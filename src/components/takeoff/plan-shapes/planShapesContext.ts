@@ -27,9 +27,14 @@ export type PlanShapesNotice = {
   undo?: string;
   /** « Rétablir »: poses again, under a new identity, the shape just removed. */
   restore?: Pick<PlanShapeView, "kind" | "box" | "label" | "itemId">;
-  /** « Nommer »: the shape just posed, to give it a label. */
+  /** « Nommer » and « Rattacher… »: the shape just posed, to give it a label or a poste. */
   name?: string;
+  /** « Annuler » of a link: the shape back to the poste it had (null: « à rattacher »). */
+  relink?: { id: string; itemId: string | null };
 };
+
+/** What a write of the shapes gave: written, or the sentence of why not (said where the gesture was made). */
+export type PlanShapesWrite = { ok: true } | { ok: false; message: string };
 
 export type PlanShapesStatus = "none" | "loading" | "ready" | "error" | "refused";
 
@@ -65,6 +70,20 @@ export type PlanShapesContextValue = {
   remove: (id: string) => void;
   /** Gives a shape its label (null clears it); true once written. */
   rename: (id: string, label: string | null) => Promise<boolean>;
+  /** The shape whose window « Rattacher la forme » is open, or null. */
+  linking: string | null;
+  askLink: (id: string | null) => void;
+  /**
+   * Links a shape to a poste (`label`, its designation, says it), or back to « à rattacher » (null). Linked to the poste
+   * shown counted in pieces, the shape is counted at once (count). The window says a refusal; the card, the outcome.
+   */
+  attach: (id: string, itemId: string | null, label?: string | null) => Promise<PlanShapesWrite>;
+  /** Whether a shape may be counted here: linked to the poste shown, counted in pieces, its marks open on this page. */
+  countable: (shape: PlanShapeView) => boolean;
+  /** Whether a live mark of the poste lies within the shape on this page: it is counted already (one mark per shape). */
+  counted: (shape: PlanShapeView) => boolean;
+  /** Adds the poste's mark at the shape's centre, not saved: « 1 par forme » through the marks, never a second count. */
+  count: (id: string) => void;
   busy: boolean;
   notice: PlanShapesNotice | null;
   /** Says a word on the card (and to assistive tech). */

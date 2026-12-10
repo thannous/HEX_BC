@@ -71,7 +71,10 @@ function DrawnShape({ kind, box, width, height, stroke, dashed, selected, testId
   );
 }
 
-/** The card of the shape selected: what it is, its poste, its label to change, « Retirer ». */
+/**
+ * The card of the shape selected: what it is, its poste, its label to change; « Rattacher… » (« Changer de poste… » and
+ * « Détacher » once linked), « Compter cette forme » on the poste shown counted in pieces (or that it is counted), « Retirer ».
+ */
 function ShapeCard({ shape, poste, at }: { shape: PlanShapeView; poste: string | null; at: { left: number; top: number } }) {
   const shapes = usePlanShapes();
   const [draft, setDraft] = useState(shape.label ?? "");
@@ -114,11 +117,28 @@ function ShapeCard({ shape, poste, at }: { shape: PlanShapeView; poste: string |
         </form>
       ) : shape.label ? <p className="px-1">« {shape.label} »</p> : null}
       {frozen ? <p className="px-1 text-muted-foreground">{PLAN_SHAPE_SENTENCES.frozen}</p> : null}
-      <div className="flex justify-end gap-1">
+      {shapes.countable(shape) && shapes.counted(shape) ? (
+        <p className="px-1 text-muted-foreground" data-testid="formes-comptee">Comptée : un repère du poste est dans la forme.</p>
+      ) : null}
+      <div className="flex flex-wrap justify-end gap-1">
         {editable ? (
-          <Button size="xs" variant="outline" className="pointer-coarse:h-11" disabled={shapes.busy} onClick={() => shapes.remove(shape.id)}>
-            Retirer
-          </Button>
+          <>
+            <Button size="xs" variant="outline" className="pointer-coarse:h-11" disabled={shapes.busy} onClick={() => shapes.askLink(shape.id)}>
+              {poste ? "Changer de poste…" : "Rattacher…"}
+            </Button>
+            {poste ? (
+              <Button size="xs" variant="outline" className="pointer-coarse:h-11" disabled={shapes.busy}
+                onClick={() => void shapes.attach(shape.id, null).then((written) => { if (!written.ok) shapes.inform(written.message); })}>
+                Détacher
+              </Button>
+            ) : null}
+            {shapes.countable(shape) && !shapes.counted(shape) ? (
+              <Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => shapes.count(shape.id)}>Compter cette forme</Button>
+            ) : null}
+            <Button size="xs" variant="outline" className="pointer-coarse:h-11" disabled={shapes.busy} onClick={() => shapes.remove(shape.id)}>
+              Retirer
+            </Button>
+          </>
         ) : null}
         <Button size="xs" variant="ghost" className="pointer-coarse:h-11" onClick={() => shapes.select(null)}>Fermer</Button>
       </div>

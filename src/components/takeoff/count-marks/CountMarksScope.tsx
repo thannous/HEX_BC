@@ -558,6 +558,17 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     setMode({ kind: "idle" });
   }, [markOf, mode, propose, touchesInFlight]);
 
+  const addAt = useCallback((point: CountMarkPoint) => {
+    if (refuseGesture()) return false;
+    if (pointingBlocked || !drawn) {
+      setNotice(pointingBlocked ?? "Le plan n’est pas affiché : un repère se pose sur la page dessinée.");
+      return false;
+    }
+    setMode({ kind: "idle" });
+    propose("add", null, point);
+    return true;
+  }, [drawn, pointingBlocked, propose, refuseGesture]);
+
   const answerQuestion = useCallback((word: CountMarkObjectAnswer | "cancel") => {
     const asked = question;
     setQuestion(null);
@@ -946,7 +957,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setAttempt((value) => value + 1);
     },
     dialog, panel, proofAsked, openDialog, closeDialog: () => setDialog(null),
-    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, decide, reattribute,
+    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, addAt, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, decide, reattribute,
     verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, giveDistinct, save, discard, loadMore, showRemoved,
     dismissNotice: () => setNotice(""),
     start, screen, readAgain,

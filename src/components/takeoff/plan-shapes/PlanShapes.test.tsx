@@ -1,15 +1,20 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { CountMarksContext, type CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
 import {
   frame, GEOMETRY, ITEM, OTHER_ITEM, PLAN, pointerEvent, PROJECT, setUpHandMeasuresTests, VIEWER,
 } from "@/components/takeoff/hand-measures/HandMeasures.test-utils";
 import { WorkspaceToolbar } from "@/components/workspace";
+import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
-import type { PlanShapeCommand, PlanShapeEditResult, PlanShapesView, PlanShapeView } from "@/lib/takeoff/plan-shapes/contracts";
+import {
+  PLAN_SHAPE_EDIT_REFUSALS, type PlanShapeCommand, type PlanShapeEditResult, type PlanShapesView, type PlanShapeView,
+} from "@/lib/takeoff/plan-shapes/contracts";
 import type { PlanShapesClient } from "@/lib/takeoff/plan-shapes/client";
 import { HAND_STROKE_COLOR_TOKENS } from "@/lib/takeoff/plan-traces/hand-stroke-style";
 
+import { PlanShapeLinkWindow } from "./PlanShapeLinkWindow";
 import { PlanShapesLayer } from "./PlanShapesLayer";
 import { PlanShapesScope } from "./PlanShapesScope";
 import { PlanShapesCard, PlanShapesToolButton } from "./PlanShapesTools";
@@ -19,9 +24,13 @@ import { PlanShapesCard, PlanShapesToolButton } from "./PlanShapesTools";
 // keyboard, seen from every poste of the plan until it is linked; a label; the member's own colour and weight.
 
 setUpHandMeasuresTests();
-afterEach(() => window.localStorage.clear());
+afterEach(() => {
+  window.localStorage.clear();
+  vi.unstubAllGlobals();
+});
 
 const POSTE_LABEL = "Regards EU fictifs";
+const OTHER_LABEL = "Autre poste fictif";
 const target = { itemId: ITEM, unit: "u", plan: PLAN };
 const shapeId = (n: number) => `f1000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const shape = (n: number, values: Partial<PlanShapeView> = {}): PlanShapeView => ({
@@ -42,7 +51,7 @@ function double(options: { shapes?: PlanShapeView[]; edit?: PlanShapesView["edit
     pages: state.revision ? [{ page: 1, revision: state.revision, planFileId: PLAN.planFileId, planGeneration: null,
       geometry: { ...countPageGeometry(GEOMETRY), view_box: [0, 0, 1000, 500] }, shapes: state.shapes }] : [],
     sentItemIds: state.sent, removedItemIds: [], edit: state.edit, viewerId: VIEWER, names: {},
-    postes: { [ITEM]: POSTE_LABEL, [OTHER_ITEM]: "Autre poste fictif" },
+    postes: { [ITEM]: POSTE_LABEL, [OTHER_ITEM]: OTHER_LABEL },
   });
   const apply = (command: PlanShapeCommand): PlanShapeEditResult => {
     if (command.seen_revision !== state.revision) return { outcome: "stale", revision: state.revision };
@@ -66,16 +75,37 @@ function double(options: { shapes?: PlanShapeView[]; edit?: PlanShapesView["edit
   return { state, client };
 }
 
-function mount(client: PlanShapesClient) {
-  return render(
+/** The poste's marks as the shapes see them: open on page 1, the marks shown, « Ajouter un repère » at a point. */
+function marksOf(shown: Array<{ x: number; y: number; state: string }> = []) {
+  const addAt = vi.fn(() => true);
+  const value = { status: "ready", answer: { answerId: "a1000000-0000-4000-8000-000000000001", jobId: "b1000000-0000-4000-8000-000000000001",
+    scopePages: [1] }, page: 1, mode: { kind: "idle" }, cancelMode: vi.fn(), addAt,
+    shown: shown.map((mark, index) => ({ markId: `m${index}`, origin: "manual", mark: null, unsaved: false, ...mark })) };
+  return { addAt, value: value as unknown as CountMarksContextValue };
+}
+
+function mount(client: PlanShapesClient, options: { unit?: string; marks?: CountMarksContextValue } = {}) {
+  const content = (
     <div data-workspace="">
-      <PlanShapesScope projectId={PROJECT} target={target} page={1} client={client}>
+      <PlanShapesScope projectId={PROJECT} target={{ ...target, unit: options.unit ?? target.unit }} page={1} client={client}>
         <WorkspaceToolbar label="Outils du plan"><PlanShapesToolButton /></WorkspaceToolbar>
         <PlanShapesCard />
         <PlanShapesLayer frame={frame()} />
+        <PlanShapeLinkWindow projectId={PROJECT} canReview createJob={null} />
       </PlanShapesScope>
-    </div>,
+    </div>
   );
+  return render(options.marks ? <CountMarksContext.Provider value={options.marks}>{content}</CountMarksContext.Provider> : content);
+}
+
+/** The affaire's list as « Rattacher la forme » reads it: the poste shown and another one. */
+function serveList() {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input).includes("/takeoff/item-list")
+    ? Response.json({ ok: true, data: { canWrite: true, current: { revision: 3, items: [
+      { id: OTHER_ITEM, label: OTHER_LABEL, sections: [{ id: "s1", title: "Réseaux" }], expectedUnit: "ml" },
+      { id: ITEM, label: POSTE_LABEL, sections: [], expectedUnit: "u" },
+    ] } } })
+    : Response.json({ ok: false, error: { code: "NOT_FOUND", message: "x" } }, { status: 404 }))));
 }
 
 const toolbar = () => within(screen.getByRole("toolbar", { name: "Outils du plan" }));
@@ -240,5 +270,101 @@ describe("the shapes of the plan", () => {
     expect(state.commands[1].seen_revision).toBe(2);
     expect(state.commands[1].intent_key).not.toBe(state.commands[0].intent_key);
     await waitFor(() => expect(screen.getAllByTestId("formes-forme")).toHaveLength(3));
+  });
+});
+
+describe("a shape linked to a poste", () => {
+  it("links a shape « à rattacher » to another poste from its card: it leaves this poste's plan, « Annuler » brings it back", async () => {
+    serveList();
+    const { client, state } = double({ shapes: [shape(1, { label: "Regard à créer" })] });
+    mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Cercle « Regard à créer », à rattacher" }));
+    fireEvent.click(within(screen.getByTestId("formes-forme-choisie")).getByRole("button", { name: "Rattacher…" }));
+
+    const window = within(await screen.findByRole("dialog", { name: "Rattacher la forme" }));
+    // The poste shown first, said so; the other one after it.
+    const choices = await window.findAllByRole("radio");
+    expect(choices.map((choice) => choice.closest("label")!.textContent)).toEqual([`${POSTE_LABEL} (u)Poste affiché`, `${OTHER_LABEL} (ml)`]);
+    fireEvent.change(window.getByRole("searchbox", { name: "Rechercher un poste" }), { target: { value: "reseaux" } });
+    expect(window.getAllByRole("radio")).toHaveLength(1);
+    fireEvent.click(window.getByRole("button", { name: "Rattacher" }));
+
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures).toEqual([{ type: "link", id: shapeId(1), item_id: OTHER_ITEM }]);
+    expect(await screen.findByTestId("formes-avis")).toHaveTextContent(`Forme rattachée à « ${OTHER_LABEL} »`);
+    await waitFor(() => expect(screen.queryAllByTestId("formes-forme")).toHaveLength(0));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(within(screen.getByTestId("formes-avis")).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1].gestures).toEqual([{ type: "link", id: shapeId(1), item_id: null }]);
+    await waitFor(() => expect(screen.getAllByTestId("formes-forme")).toHaveLength(1));
+  });
+
+  it("says a link refused in the window, with the command's own sentence, and keeps the window open", async () => {
+    serveList();
+    const { client, state } = double({ shapes: [shape(1, { label: "Regard à créer" })] });
+    (client.edit as ReturnType<typeof vi.fn>).mockImplementationOnce(async (command: PlanShapeCommand) => {
+      state.commands.push(command);
+      throw new TakeoffApiError("x", 409, null, "TAKEOFF_SHAPES_PLAN_SENT");
+    });
+    mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Cercle « Regard à créer », à rattacher" }));
+    fireEvent.click(within(screen.getByTestId("formes-forme-choisie")).getByRole("button", { name: "Rattacher…" }));
+    const window = within(await screen.findByRole("dialog", { name: "Rattacher la forme" }));
+    await window.findAllByRole("radio");
+    fireEvent.click(window.getByRole("button", { name: "Rattacher" }));
+    expect(await window.findByTestId("formes-rattacher-erreur")).toHaveTextContent(PLAN_SHAPE_EDIT_REFUSALS.TAKEOFF_SHAPES_PLAN_SENT);
+    expect(screen.queryByTestId("formes-avis")).toBeNull();
+  });
+
+  it("counts a shape linked to the poste shown, counted in pieces: one mark of the poste at its centre, not saved", async () => {
+    serveList();
+    const marks = marksOf();
+    const { client, state } = double({ shapes: [shape(1, { box: [0.2, 0.2, 0.4, 0.6] })] });
+    mount(client, { marks: marks.value });
+    fireEvent.click(await screen.findByRole("button", { name: "Cercle, à rattacher" }));
+    fireEvent.click(within(screen.getByTestId("formes-forme-choisie")).getByRole("button", { name: "Rattacher…" }));
+    const window = within(await screen.findByRole("dialog", { name: "Rattacher la forme" }));
+    fireEvent.click((await window.findAllByRole("radio"))[0]);
+    fireEvent.click(window.getByRole("button", { name: "Rattacher" }));
+
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures).toEqual([{ type: "link", id: shapeId(1), item_id: ITEM }]);
+    await waitFor(() => expect(marks.addAt).toHaveBeenCalledTimes(1));
+    const [centre] = marks.addAt.mock.calls[0] as unknown as [{ x: number; y: number }];
+    expect(centre.x).toBeCloseTo(0.3, 9);
+    expect(centre.y).toBeCloseTo(0.4, 9);
+    expect(await screen.findByTestId("formes-avis")).toHaveTextContent("Forme rattachée à ce poste. Repère ajouté au centre de la forme, non enregistré");
+  });
+
+  it("says a shape counted already, and counts none on a poste measured in metres", async () => {
+    const counted = marksOf([{ x: 0.3, y: 0.4, state: "retained" }]);
+    const first = mount(double({ shapes: [shape(1, { box: [0.2, 0.2, 0.4, 0.6], itemId: ITEM })] }).client, { marks: counted.value });
+    fireEvent.click(await screen.findByRole("button", { name: `Cercle, rattaché au poste ${POSTE_LABEL}` }));
+    expect(within(screen.getByTestId("formes-forme-choisie")).getByTestId("formes-comptee")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Compter cette forme" })).toBeNull();
+    first.unmount();
+
+    const none = marksOf();
+    mount(double({ shapes: [shape(1, { itemId: ITEM })] }).client, { marks: none.value, unit: "ml" });
+    fireEvent.click(await screen.findByRole("button", { name: `Cercle, rattaché au poste ${POSTE_LABEL}` }));
+    expect(screen.queryByRole("button", { name: "Compter cette forme" })).toBeNull();
+    expect(screen.queryByTestId("formes-comptee")).toBeNull();
+  });
+
+  it("counts a linked shape on « Compter cette forme », and detaches it on « Détacher »", async () => {
+    const marks = marksOf();
+    const { client, state } = double({ shapes: [shape(1, { itemId: ITEM })] });
+    mount(client, { marks: marks.value });
+    fireEvent.click(await screen.findByRole("button", { name: `Cercle, rattaché au poste ${POSTE_LABEL}` }));
+    fireEvent.click(within(screen.getByTestId("formes-forme-choisie")).getByRole("button", { name: "Compter cette forme" }));
+    expect(marks.addAt).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("formes-avis")).toHaveTextContent("Repère ajouté au centre de la forme");
+
+    fireEvent.click(within(screen.getByTestId("formes-forme-choisie")).getByRole("button", { name: "Détacher" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures).toEqual([{ type: "link", id: shapeId(1), item_id: null }]);
+    expect(await screen.findByTestId("formes-avis")).toHaveTextContent("Forme détachée : elle est de nouveau à rattacher.");
   });
 });

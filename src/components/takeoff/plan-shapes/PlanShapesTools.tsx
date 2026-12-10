@@ -109,8 +109,8 @@ export function PlanShapesToolButton({ rail = false, onDisabledPress }: { rail?:
 
 /**
  * The shape tool's controls beside the toolbar, for a pen or a finger without any key: the kind of shape, how to pose it,
- * « Quitter l’outil »; and what the last command did, with « Annuler » (the shape just posed), « Nommer » (its label),
- * « Rétablir » (the shape just removed).
+ * « Quitter l’outil »; and what the last command did, with « Annuler » (the shape just posed, or a link), « Rattacher… »
+ * and « Nommer » (the shape just posed), « Rétablir » (the shape just removed).
  */
 export function PlanShapesCard({ className }: { className?: string }) {
   const shapes = usePlanShapes();
@@ -139,12 +139,20 @@ export function PlanShapesCard({ className }: { className?: string }) {
         <p className={cn("flex flex-wrap items-center gap-2 px-1 text-xs", notice.tone === "danger" ? "text-danger" : "text-foreground")}
           role={notice.tone === "danger" ? "alert" : "status"} data-testid="formes-avis">
           <span>{notice.text}</span>
-          {notice.undo ? <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={shapes.undoNotice}>Annuler</Button> : null}
+          {notice.undo || notice.relink ? (
+            <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={shapes.undoNotice}>Annuler</Button>
+          ) : null}
           {notice.name ? (
-            <Button size="sm" variant="outline" className={touch} disabled={busy}
-              onClick={() => { const id = notice.name!; shapes.dismissNotice(); shapes.select(id, { naming: true }); }}>
-              Nommer
-            </Button>
+            <>
+              <Button size="sm" variant="outline" className={touch} disabled={busy}
+                onClick={() => { const id = notice.name!; shapes.dismissNotice(); shapes.askLink(id); }}>
+                Rattacher…
+              </Button>
+              <Button size="sm" variant="outline" className={touch} disabled={busy}
+                onClick={() => { const id = notice.name!; shapes.dismissNotice(); shapes.select(id, { naming: true }); }}>
+                Nommer
+              </Button>
+            </>
           ) : null}
           {notice.restore ? <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={shapes.undoNotice}>Rétablir</Button> : null}
           <Button size="sm" variant="ghost" className={touch} onClick={shapes.dismissNotice}>Fermer</Button>

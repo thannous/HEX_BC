@@ -8,17 +8,19 @@ import { useHandMeasuresScope, type HandMeasuresTarget } from "@/components/take
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import { sameCountPage } from "@/lib/takeoff/count-marks-view";
+import { canRemoveRecordedCountMark, sameCountPage } from "@/lib/takeoff/count-marks-view";
 import { createPlanShapesClient, type PlanShapesClient } from "@/lib/takeoff/plan-shapes/client";
 import {
   PLAN_SHAPE_EDIT_REFUSALS, PLAN_SHAPE_READ_ONLY_LABELS, planShapeEditRefusal, visiblePlanShapes, type PlanShapeBox, type PlanShapeCommand,
   type PlanShapeGesture, type PlanShapeKind, type PlanShapesView, type PlanShapeView,
 } from "@/lib/takeoff/plan-shapes/contracts";
-import { roundPlanShapeBox } from "@/lib/takeoff/plan-shapes/geometry";
+import { planShapeBoxContains, roundPlanShapeBox } from "@/lib/takeoff/plan-shapes/geometry";
 import { handMeasureCommandPage } from "@/lib/takeoff/plan-traces/hand-measures";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 
-import { PlanShapesContext, type PlanShapesContextValue, type PlanShapesFrame, type PlanShapesNotice, type PlanShapesStatus }
-  from "./planShapesContext";
+import {
+  PlanShapesContext, type PlanShapesContextValue, type PlanShapesFrame, type PlanShapesNotice, type PlanShapesStatus, type PlanShapesWrite,
+} from "./planShapesContext";
 
 /** The sentences of the shapes' tool, in French as the interface is. */
 export const PLAN_SHAPE_SENTENCES = {
@@ -34,6 +36,10 @@ export const PLAN_SHAPE_SENTENCES = {
   posed: "Forme posée, à rattacher.",
   removed: "Forme retirée.",
   frozen: "Ce plan a déjà été envoyé au devis pour le poste de cette forme : elle ne change plus.",
+  linkedHere: "Forme rattachée à ce poste.",
+  linkedElsewhere: "Forme rattachée à « {poste} » : elle se voit désormais sur ce poste.",
+  unlinked: "Forme détachée : elle est de nouveau à rattacher.",
+  counted: "Repère ajouté au centre de la forme, non enregistré : enregistrez les repères du poste.",
 } as const;
 
 const newKey = () => crypto.randomUUID();
@@ -73,6 +79,7 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   const setSelectedId = useCallback((id: string | null) => setSelection(id ? { id, naming: false } : null), []);
   const [pending, setPending] = useState(0);
   const [notice, setNotice] = useState<PlanShapesNotice | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const reads = useRef(0);
   const identityRef = useRef(identity);
@@ -111,6 +118,7 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
     setView(null);
     setSelectedId(null);
     setNotice(null);
+    setLinking(null);
     setStatus(identity ? "loading" : "none");
     if (!identity) setToolState(false);
     void read();
@@ -156,10 +164,13 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   const commandPage = useCallback(() => (target && frame ? handMeasureCommandPage({ plan: target.plan, page,
     registered: pageView?.geometry ?? null, frameGeometry: frame.geometry }) : null), [frame, page, pageView, target]);
 
-  /** One command on the page shown: the shapes read again once it is written; null when nothing was written. */
-  const send = useCallback(async (gestures: PlanShapeGesture[]): Promise<boolean> => {
+  /**
+   * One command on the page shown: the shapes read again once it is written. Not written, its sentence is said on the card,
+   * or only given back (`quiet`) to the window the gesture was made in.
+   */
+  const send = useCallback(async (gestures: PlanShapeGesture[], quiet = false): Promise<PlanShapesWrite> => {
     const pageNow = commandPage();
-    if (!pageNow) return false;
+    if (!pageNow) return { ok: false, message: PLAN_SHAPE_SENTENCES.notShown };
     const command: PlanShapeCommand = { command_version: 1, intent_key: newKey(), page: pageNow,
       seen_revision: pageView?.revision ?? 0, gestures };
     setPending((count) => count + 1);
@@ -171,22 +182,22 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
         const revision = fresh?.pages.find((entry) => entry.page === pageNow.page)?.revision ?? 0;
         result = await client.edit({ ...command, intent_key: newKey(), seen_revision: revision });
         if (result.outcome === "stale") {
-          setNotice({ text: PLAN_SHAPE_SENTENCES.stale, tone: "danger" });
+          if (!quiet) setNotice({ text: PLAN_SHAPE_SENTENCES.stale, tone: "danger" });
           void read();
-          return false;
+          return { ok: false, message: PLAN_SHAPE_SENTENCES.stale };
         }
       }
       await read();
-      return true;
+      return { ok: true };
     } catch (error) {
       if (isRightRefusal(error)) refusedRef.current?.(error);
       const refusal = isTakeoffApiError(error) ? planShapeEditRefusal(error.code) : null;
       const text = refusal ? PLAN_SHAPE_EDIT_REFUSALS[refusal]
         : isTakeoffApiError(error) && error.status >= 400 && error.status < 500 ? error.message : PLAN_SHAPE_SENTENCES.writeFailed;
-      setNotice({ text, tone: "danger" });
+      if (!quiet) setNotice({ text, tone: "danger" });
       // What the page holds may have changed: what is shown follows it.
       if (isTakeoffApiError(error) && (error.status === 404 || error.status === 409)) void read();
-      return false;
+      return { ok: false, message: text };
     } finally {
       setPending((count) => count - 1);
     }
@@ -196,7 +207,7 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
     if (!canEdit) return;
     const id = newKey();
     void send([{ type: "add", id, kind, box: roundPlanShapeBox(box), label: null, item_id: null }]).then((written) => {
-      if (written) setNotice({ text: PLAN_SHAPE_SENTENCES.posed, tone: "success", undo: id, name: id });
+      if (written.ok) setNotice({ text: PLAN_SHAPE_SENTENCES.posed, tone: "success", undo: id, name: id });
     });
   }, [canEdit, kind, send]);
 
@@ -206,7 +217,7 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
     const shape = shapeById(id);
     if (!shape) return;
     void send([{ type: "remove", id }]).then((written) => {
-      if (!written) return;
+      if (!written.ok) return;
       setSelection((current) => (current?.id === id ? null : current));
       setNotice({ text: PLAN_SHAPE_SENTENCES.removed, tone: "neutral",
         restore: { kind: shape.kind, box: shape.box, label: shape.label, itemId: shape.itemId } });
@@ -215,8 +226,42 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
 
   const rename = useCallback((id: string, label: string | null) => {
     const trimmed = label?.trim() || null;
-    return send([{ type: "label", id, label: trimmed }]);
+    return send([{ type: "label", id, label: trimmed }]).then((written) => written.ok);
   }, [send]);
+
+  // « 1 par forme » on a poste counted in pieces: a mark of the poste at the shape's centre, through the marks' own session
+  // (its word asked beside a retained mark, saved with the poste's marks), never a second count.
+  const unit = target?.unit ?? null;
+  const marksOpen = Boolean(marks && marks.status === "ready" && marks.answer && marks.page === page);
+  const countable = useCallback((shape: PlanShapeView) => Boolean(itemId && shape.itemId === itemId && isTakeoffCountUnit(unit) && marksOpen),
+    [itemId, marksOpen, unit]);
+  const liveMarks = marks?.shown;
+  const counted = useCallback((shape: PlanShapeView) => (liveMarks ?? []).some((mark) => canRemoveRecordedCountMark(mark.state)
+    && planShapeBoxContains(shape.box, mark)), [liveMarks]);
+  /** Whether the mark went into the marks' session (or asked its word there). */
+  const countShape = useCallback((shape: PlanShapeView) => Boolean(marks && countable(shape) && !counted(shape)
+    && marks.addAt({ x: (shape.box[0] + shape.box[2]) / 2, y: (shape.box[1] + shape.box[3]) / 2 })), [countable, counted, marks]);
+  const count = useCallback((id: string) => {
+    const shape = shapes.find((entry) => entry.id === id);
+    if (shape && countShape(shape)) setNotice({ text: PLAN_SHAPE_SENTENCES.counted, tone: "success" });
+  }, [countShape, shapes]);
+
+  const attach = useCallback(async (id: string, to: string | null, label?: string | null): Promise<PlanShapesWrite> => {
+    const shape = shapeById(id);
+    if (!shape) return { ok: false, message: PLAN_SHAPE_EDIT_REFUSALS.TAKEOFF_SHAPES_SHAPE_NOT_FOUND };
+    const next = to?.toLowerCase() ?? null;
+    const written = await send([{ type: "link", id, item_id: next }], true);
+    if (!written.ok) return written;
+    const here = next !== null && next === itemId;
+    // Linked elsewhere, the shape leaves this poste's plan: its selection goes with it.
+    if (next && !here) setSelection((current) => (current?.id === id ? null : current));
+    // Linked to the poste shown counted in pieces: counted at once, the mark said with the link.
+    const countedNow = here && countShape({ ...shape, itemId: next });
+    const said = !next ? PLAN_SHAPE_SENTENCES.unlinked : here ? PLAN_SHAPE_SENTENCES.linkedHere
+      : PLAN_SHAPE_SENTENCES.linkedElsewhere.replace("{poste}", label ?? "ce poste");
+    setNotice({ text: countedNow ? `${said} ${PLAN_SHAPE_SENTENCES.counted}` : said, tone: "success", relink: { id, itemId: shape.itemId } });
+    return written;
+  }, [countShape, itemId, send, shapeById]);
 
   const undoNotice = useCallback(() => {
     const held = notice;
@@ -224,6 +269,8 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
     setNotice(null);
     if (held.undo) {
       void send([{ type: "remove", id: held.undo }]);
+    } else if (held.relink) {
+      void send([{ type: "link", id: held.relink.id, item_id: held.relink.itemId }]);
     } else if (held.restore) {
       const { kind: restoredKind, box, label, itemId: restoredItem } = held.restore;
       void send([{ type: "add", id: newKey(), kind: restoredKind, box, label, item_id: restoredItem }]);
@@ -245,10 +292,11 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   const value = useMemo<PlanShapesContextValue>(() => ({
     status, itemId, page, view, shapes, unavailable: reason, canEdit, frozen, unlinked, frame, setFrame,
     tool, setTool, planTaken, kind, setKind, pose, selectedId, naming: Boolean(selection?.naming),
-    select: (id, options) => setSelection(id ? { id, naming: Boolean(options?.naming) } : null), remove, rename, busy: pending > 0, notice,
+    select: (id, options) => setSelection(id ? { id, naming: Boolean(options?.naming) } : null), remove, rename, linking, askLink: setLinking,
+    attach, countable, counted, count, busy: pending > 0, notice,
     inform: (text) => setNotice({ text, tone: "neutral" }), dismissNotice: () => setNotice(null), undoNotice,
     retry: () => setAttempt((count) => count + 1),
-  }), [canEdit, frame, frozen, itemId, kind, notice, page, pending, planTaken, pose, reason, remove, rename, selectedId, selection?.naming,
+  }), [attach, canEdit, count, countable, counted, frame, frozen, itemId, kind, linking, notice, page, pending, planTaken, pose, reason, remove, rename, selectedId, selection?.naming,
     setTool, shapes, status, tool, undoNotice, unlinked, view]);
 
   return <PlanShapesContext.Provider value={value}>{children}</PlanShapesContext.Provider>;

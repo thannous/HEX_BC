@@ -162,6 +162,11 @@ export type CountMarksContextValue = {
   startMove: (markId?: string | null) => void;
   movePointer: (point: CountMarkPoint) => void;
   place: (point?: CountMarkPoint) => void;
+  /**
+   * Adds a mark at a point of the page shown, as « Ajouter un repère » places it (its word asked beside a retained mark), not
+   * saved: a shape counted for the poste (plan-shapes). Returns whether the gesture went into the session or asked its word.
+   */
+  addAt: (point: CountMarkPoint) => boolean;
   cancelMode: () => void;
   answerQuestion: (word: CountMarkObjectAnswer | "cancel") => void;
   remove: (markId: string, reason: TakeoffCountMarkRemovalReason, note: string | null) => void;

@@ -33,11 +33,9 @@ import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
-import { PlanShapesLayer } from "@/components/takeoff/plan-shapes/PlanShapesLayer";
-import { PlanShapesScope } from "@/components/takeoff/plan-shapes/PlanShapesScope";
+import { PlanPickWindows, PlanShapesLayer, PlanShapesScope } from "@/components/takeoff/plan-shapes";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { PlanAreasLayer } from "@/components/takeoff/item-detail/PlanAreasLayer";
-import { TracePickWindow } from "@/components/takeoff/trace-pick/TracePickWindow";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
@@ -50,7 +48,6 @@ import { noteWithBandSentence } from "@/lib/takeoff/shared-bands/bands";
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
-import { tracePickDoneSentence } from "@/lib/takeoff/plan-traces/trace-pick";
 import { vectorLengthNote, vectorLengthOffer, type VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
 import { useVectorRun, VectorLengthRetainAction, VectorRunLayer } from "@/components/takeoff/item-detail/VectorLengthRetain";
 import {
@@ -1490,7 +1487,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             <HandMeasuresScope projectId={projectId} target={scopedHandTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
               planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried}
               showPage={(next) => go({ page: next, observationId: null })}>
-              {/* The shapes lie on the same copy as the tracés, whatever the poste's unit: they mark what to measure. */}
               <PlanShapesScope projectId={projectId} target={handTarget} page={opening.page} unavailable={handUnavailable} onRefused={onRefused}>
               <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
                 alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
@@ -1524,8 +1520,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}
                       <Fragment key={itemId}>
                         <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
-                        <HandMeasuresLayer frame={frame} />
-                        <PlanShapesLayer frame={frame} />
+                        <HandMeasuresLayer frame={frame} /><PlanShapesLayer frame={frame} />
                         {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
                         <SharedBandsLayer frame={frame} />
                         {vectorOffer ? <VectorRunLayer frame={frame} page={vectorOffer.page} run={vectorRun} /> : null}
@@ -1601,11 +1596,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan> : null} />
             </CountSymbolReviewReader>
               </PlanLayersScope>
-              {showItem && !hasPlanAreas ? <TracePickWindow projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
+              {showItem ? <PlanPickWindows trace={!hasPlanAreas} projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
                 canReview={canReview} createJob={canReview && !olderReading && !sentJob && address.marksRevision === undefined
-                  ? view?.reading?.jobId ?? null : null} onDone={(done) => setNotice(tracePickDoneSentence(done))} /> : null}
-              </PlanShapesScope>
-            </HandMeasuresScope>
+                  ? view?.reading?.jobId ?? null : null} onNotice={setNotice} /> : null}
+              </PlanShapesScope></HandMeasuresScope>
             </SharedBandsScope>
           </CountSymbolSearchScope>
         </CountMarksScope>

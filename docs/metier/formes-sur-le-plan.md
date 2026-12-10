@@ -3,7 +3,8 @@
 Outil « Forme » de la barre du plan (touche F), sur le détail de n'importe quel
 poste, quelle que soit son unité : un cercle, un losange ou un rectangle posé sur
 le plan repère ce qu'il reste à mesurer ou à créer comme poste. Une forme n'est
-pas une quantité : elle ne compte rien et ne change aucun total.
+pas une quantité : sur un poste compté à l'unité, elle compte par un repère du
+poste (« Compter une forme »), jamais par elle-même.
 
 ## Poser une forme
 
@@ -19,7 +20,7 @@ pas une quantité : elle ne compte rien et ne change aucun total.
   pose la forme, Échap quitte l'outil. Dès que le stylet a servi, le doigt
   déplace le plan, comme pour les tracés.
 - L'outil reste allumé après une pose ; la carte dit « Forme posée, à
-  rattacher » avec « Annuler » et « Nommer ».
+  rattacher » avec « Annuler », « Rattacher… » et « Nommer ».
 - Un seul outil tient le plan : allumer « Forme » éteint un tracé, la pose d'un
   repère, le rectangle de la recherche ou « Symboles identiques », et inversement.
 
@@ -38,10 +39,34 @@ pas une quantité : elle ne compte rien et ne change aucun total.
   sélectionne ; l'intérieur laisse passer la tape vers ce qu'il entoure. Au
   clavier, Tab atteint chaque forme par son libellé.
 - Sa carte dit sa nature et son poste ou « À rattacher », change son libellé
-  (une ligne de 80 caractères au plus, facultatif) et propose « Retirer », puis
+  (une ligne de 80 caractères au plus, facultatif) et propose « Rattacher… »
+  (« Changer de poste… » et « Détacher » une fois rattachée) et « Retirer », puis
   « Rétablir ».
 - Une forme rattachée à un poste dont le plan a été envoyé au devis ne change
   plus.
+
+## Rattacher une forme
+
+- « Rattacher la forme » liste les postes de la liste, toutes unités, le poste
+  affiché en tête, sauf ceux dont le plan a été envoyé au devis ; « Rechercher un
+  poste » filtre sur la désignation et les chapitres.
+- « Créer un poste… » propose le libellé de la forme, une unité comptée (u, pce,
+  ens, lot), m ou m², puis rattache la forme. Le poste est créé comme par
+  « [Tracer puis choisir](tracer-puis-choisir.md) » : lu sur ce plan quand son
+  analyse publiée le prend, sinon dans la liste seulement ; une seule fois, même
+  si le rattachement échoue (« Réessayer » le reprend).
+- Un refus s'affiche dans la fenêtre ; « Annuler » sur la carte ramène la forme à
+  son poste précédent.
+
+## Compter une forme
+
+- Une forme rattachée au poste affiché, compté à l'unité, ajoute un repère du
+  poste au centre de la forme, non enregistré : on l'enregistre avec les autres
+  repères (« Repères du poste »). Près d'un repère retenu, la question « même
+  objet ou distinct ? » vient d'abord.
+- « Compter cette forme » fait de même pour une forme déjà rattachée ; une forme
+  dont le cadre contient déjà un repère vivant du poste est dite « Comptée ».
+- Retirer ou détacher la forme ne retire pas son repère.
 
 ## Outil grisé
 
