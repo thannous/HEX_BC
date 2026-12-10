@@ -279,7 +279,8 @@ export function measureNetworks(input: {
   const bundleMarked = (segments: readonly RawSegment[]) => bundle(segments, independentlyMarked, retained.size ? scopeReview : undefined, bandOf(segments));
   const bands = [...byNetwork.keys()].sort().flatMap((key) => {
     const segments = byNetwork.get(key) ?? [];
-    return dropCapsAndFittings(bundleMarked(withoutTerminalSymbols(segments, model.extraction.groups, BAND_MAX_PT, terminals)), bandOf(segments).width);
+    const band = bandOf(segments);
+    return dropCapsAndFittings(bundleMarked(withoutTerminalSymbols(segments, model.extraction.groups, BAND_MAX_PT, terminals)), band === PIPE_BAND ? undefined : band);
   });
   // Distinct specifications at the two printed leader tips identify separate pipes. A station outside the
   // other trace does not say which pipe occupies their common footprint.

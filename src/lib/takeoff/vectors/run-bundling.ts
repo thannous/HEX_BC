@@ -185,8 +185,13 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: Indepen
   return runs;
 }
 
-/** Short runs lying across a longer run of their bundle (caps, fittings; a duct's joints, `bandWidth` its band's). */
-export function dropCapsAndFittings(runs: Run[], bandWidth = BAND_MAX_PT): Run[] {
+/**
+ * Short runs lying across a longer run of their bundle (caps, fittings). In a duct's bundle (`duct`, its band), a joint
+ * spans the duct within its width, a flange overhanging its edges by a quarter of it at most: a duct crossing it from
+ * beyond both its edges stays.
+ */
+export function dropCapsAndFittings(runs: Run[], duct?: Pick<BandTolerance, "width">): Run[] {
+  const bandWidth = duct?.width ?? BAND_MAX_PT;
   const segments = runs.map(runSegment);
   const width = segments.reduce((max, segment) => Math.max(max, segment.x0, segment.x1), 1);
   const index = new SegmentIndex(segments, width);
@@ -200,7 +205,11 @@ export function dropCapsAndFittings(runs: Run[], bandWidth = BAND_MAX_PT): Run[]
       const host = runs[other];
       if (host.b - host.a <= length) return false;
       if (orientationGap(orientation(segments[other]), orientation(segment)) < Math.PI / 6) return false;
-      return distanceToSegment(mid, segments[other]) <= host.width / 2 + 1;
+      if (distanceToSegment(mid, segments[other]) > host.width / 2 + 1) return false;
+      if (!duct) return true;
+      const reach = host.width / 2 + RUN_GAP_PT + 0.25 * host.width;
+      const fromAxis = (x: number, y: number) => Math.abs(x * host.n.x + y * host.n.y - host.offset);
+      return fromAxis(segment.x0, segment.y0) <= reach && fromAxis(segment.x1, segment.y1) <= reach;
     });
   });
 }

@@ -23,7 +23,8 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 //   duct widens every duct's band;
 // - a legend row naming one air network and coding another (« Air repris (AS) ») is taken for the code;
 // - two ducts of a shared colour whose labels name two networks are joined at an elbow, and neither is measured;
-// - a main continuing past a tee near its end is cut back to the branch, as an elbow's overshooting leg is.
+// - a main continuing past a tee near its end is cut back to the branch, as an elbow's overshooting leg is;
+// - a short duct crossing a wider one from beyond both its edges is dropped as a joint drawn across it.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -155,7 +156,7 @@ function text(str: string, x: number, y: number, height = 6): VectorText {
  * a legend of air codes is read), the given strokes (5 m long, a duct drawn as its two edges `band` apart) and labels.
  */
 function ductPage(rows: readonly { code: string; color: string }[], strokes: readonly { color: string; y: number; band?: number }[],
-  labels: readonly VectorText[], verticals: readonly { color: string; x: number; from: number; band: number }[] = []): VectorPageExtraction {
+  labels: readonly VectorText[], verticals: readonly { color: string; x: number; from: number; band: number; length?: number }[] = []): VectorPageExtraction {
   const colors = [...new Set([...rows, ...strokes, ...verticals].map(({ color }) => color))];
   const groups: VectorGroupKey[] = colors.map((color) => ({ layer: null, color, width: 0.5, dash: null }));
   const legend = rows.map(({ code }, index) => text(code, 40, 60 + index * 20, 8));
@@ -164,8 +165,8 @@ function ductPage(rows: readonly { code: string; color: string }[], strokes: rea
       legend[index].x + legend[index].width + 50, legend[index].y - 4] })),
     ...strokes.flatMap(({ color, y, band }) => (band ? [y - band / 2, y + band / 2] : [y])
       .map((at) => ({ color, points: [100, at, 100 + FIVE_M, at] }))),
-    ...verticals.flatMap(({ color, x, from, band }) => [x - band / 2, x + band / 2]
-      .map((at) => ({ color, points: [at, from, at, from + FIVE_M] }))),
+    ...verticals.flatMap(({ color, x, from, band, length = FIVE_M }) => (band ? [x - band / 2, x + band / 2] : [x])
+      .map((at) => ({ color, points: [at, from, at, from + length] }))),
   ];
   const paths: VectorPath[] = [];
   const coordinates: number[] = [];
@@ -253,6 +254,14 @@ describe("the band of a duct sized by its diameter alone, and a wide duct of a s
     const runs = (readAt50(page).networks?.runs ?? []).map(({ network, length_pt }) => [network, Math.round(length_pt)]);
     expect(runs).toEqual(expect.arrayContaining([["AS", Math.round(FIVE_M)], ["AS", Math.round(FIVE_M + METRE_WIDE / 2)]]));
     expect(runs).toHaveLength(2);
+  });
+
+  it("keeps a short duct crossing a wider one from beyond both its edges, dropping a joint drawn across it", () => {
+    // Codex's case: a 20 pt duct 100 pt long (1.76 m) across a 1000 mm main; a joint is one stroke from edge to edge.
+    const across = (verticals: Parameters<typeof ductPage>[3]) => (readAt50(ductPage(legend, [{ color: BLUE, y: 300, band: METRE_WIDE }],
+      [text("AS Ø 1000", 150, 302)], verticals)).networks?.runs ?? []).map(({ network, length_pt }) => [network, Math.round(length_pt)]);
+    expect(across([{ color: BLUE, x: 250, from: 250, band: 20, length: 100 }])).toEqual(expect.arrayContaining([["AS", 283], ["AS", 100]]));
+    expect(across([{ color: BLUE, x: 250, from: 300 - METRE_WIDE / 2 - 2, band: 0, length: METRE_WIDE + 4 }])).toEqual([["AS", 283]]);
   });
 
   it("attaches a label printed beside a wide duct of a colour two air networks share", () => {

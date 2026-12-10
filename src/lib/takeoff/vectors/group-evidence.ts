@@ -436,7 +436,11 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
   }
   const labelsOf = (tallies: ReadonlyMap<number, ReadonlyMap<string, number>>, group: number, limit: number) => [...(tallies.get(group) ?? new Map<string, number>()).entries()]
     .sort((left, right) => right[1] - left[1]).slice(0, limit).map(([text, count]) => ({ text, count }));
-  const networkIds = model.segments.flatMap((_, id) => (networkOf[model.segmentGroup[id]] !== null && !model.segmentNearWhite[id] ? [id] : []));
+  // An air duct's strokes give no band either: their network is never hinted to a stroke drawn along them.
+  const networkIds = model.segments.flatMap((_, id) => {
+    const network = networkOf[model.segmentGroup[id]];
+    return network !== null && !isAirNetwork(network) && !model.segmentNearWhite[id] ? [id] : [];
+  });
   // Cells of twice the band's reach: a query meets few network segments (the default 24 pt cells hold hundreds on a dense plan).
   const networkIndex = new SegmentIndex(networkIds.map((id) => model.segments[id]), width, 2 * GROUP_EVIDENCE.band.reachPt);
   const parallel = Math.sin((GROUP_EVIDENCE.band.parallelDeg * Math.PI) / 180);

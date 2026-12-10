@@ -35,7 +35,8 @@ import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 // Rules:
 // - the same colour gives a parent instead of the exact class; a band gives
 //   the direction it cannot see; a grey or pale group takes a network; a band
-//   along half or less of the group is taken.
+//   along half or less of the group is taken; an air duct's network (lot 1,
+//   evidence only) is hinted to a stroke drawn along it.
 // Answers:
 // - « gaine » and « symbole » are counted apart, so « autre » loses to a
 //   network it should beat; the confidence is the first probability, not the
@@ -231,6 +232,17 @@ describe("rules before the model (group-rules.ts)", () => {
     expect(of(BEIGE).rules.band.network).toBe("CHW-R");
     expect(ruleClassOf(of(BEIGE))).toBeNull();
     expect(ruleClassOf({ ...of(BLUE, 1.2), stats: { ...of(BLUE, 1.2).stats, grey: true } })).toBeNull();
+  });
+
+  it("never hints an air duct's network to a group drawn along it (air ducts, lot 1: pipes only)", () => {
+    // An AS duct classed by its legend, and an unlabelled darker blue stroke 3 pt beside it, maybe a pipe.
+    const AIR_BLUE = "#0070c0", DARK_BLUE = "#003860";
+    const rows = [legendRow("AS", 0, [AIR_BLUE]), legendRow("AR", 1, [RED])];
+    const strokes = [...rows.flatMap((row) => row.strokes), line(AIR_BLUE, 300, 400, 900, 400), line(DARK_BLUE, 300, 403, 900, 403)];
+    const { of, reading } = evidenceOf(page(strokes, [text("LEGENDE", 40, 40, 8), ...rows.flatMap((row) => row.texts)]));
+    expect(reading.groups.map((group) => group.class)).toContain("AS");
+    expect(of(DARK_BLUE).rules).toMatchObject({ same_colour: null, tint_family: null, band: { network: null, share: 0 } });
+    expect(ruleClassOf(of(DARK_BLUE))).toBeNull();
   });
 });
 
