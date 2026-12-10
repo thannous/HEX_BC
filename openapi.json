@@ -82571,6 +82571,7 @@
                       "type": "string",
                       "enum": [
                         "kit_without_lines",
+                        "kit_with_unreadable_lines",
                         "too_many_lines",
                         "duplicate_kit",
                         "line_without_kit",

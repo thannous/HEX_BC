@@ -66,6 +66,22 @@ describe("readWorkbookKits", () => {
     ]);
   });
 
+  it("leaves out a kit one of whose lines it cannot read, never imports it shortened", () => {
+    const header = ["ID_kit", "ID_comp", "Désignation", "Qte", "h MO"];
+    const kits = [["ID_kit", "Désignation"], ["K_TUB_15", "Tuyauterie fictive"], ["K_TUB_20", "Tuyauterie fictive 20"]];
+    const lines = [header, ["K_TUB_15", "TUB.F.15", "Tube", 1, 0.2], ["K_TUB_15", "MAN.F.15", "Manchon", "#N/A", 0.1],
+      ["K_TUB_20", "TUB.F.20", "Tube", 1, 0.2], ["K_TUB_20", "COU.F.20", "Coude", 1, "#N/A"],
+      ["K_TUB_25", "TUB.F.25", "Tube", 1, 0.2]];
+    const reading = readWorkbookKits({ kits: [...kits, ["K_TUB_25", "Tuyauterie fictive 25"]], kitLines: lines });
+    expect(reading.kits.map((kit) => kit.code)).toEqual(["K_TUB_25"]);
+    expect(reading.issues.map(({ sheet, row, kit_code, reason }) => [sheet, row, kit_code, reason])).toEqual([
+      ["Kits_Lignes", 3, "K_TUB_15", "quantity_unreadable"],
+      ["Kits_Lignes", 5, "K_TUB_20", "number_unreadable"],
+      ["Kits", 2, "K_TUB_15", "kit_with_unreadable_lines"],
+      ["Kits", 3, "K_TUB_20", "kit_with_unreadable_lines"],
+    ]);
+  });
+
   it("says which sheet lacks its headers", () => {
     expect(readWorkbookKits({ kits: [["Kit"]], kitLines: LINES }).missing_headers).toEqual([{ sheet: "Kits", headers: ["ID_kit", "Désignation"] }]);
   });

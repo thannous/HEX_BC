@@ -33,6 +33,7 @@ const sheetSchema = z.enum(["Kits", "Kits_Lignes"]);
 export const costingWorkbookKitReasonSchema = z.enum([
   // The reading.
   "kit_without_lines",
+  "kit_with_unreadable_lines",
   "too_many_lines",
   "duplicate_kit",
   "line_without_kit",

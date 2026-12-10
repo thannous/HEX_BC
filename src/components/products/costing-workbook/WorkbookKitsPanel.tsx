@@ -30,6 +30,7 @@ const LISTED = 50;
 
 export const KIT_REASON_LABELS: Record<CostingWorkbookKitReason, string> = {
   kit_without_lines: "Kit sans ligne",
+  kit_with_unreadable_lines: "Kit écarté : une de ses lignes est illisible",
   too_many_lines: "Plus de 50 lignes : un ouvrage n’en a pas plus",
   duplicate_kit: "Code de kit en double : le premier est gardé",
   line_without_kit: "Ligne d’un kit absent de l’onglet « Kits »",

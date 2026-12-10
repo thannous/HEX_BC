@@ -136,6 +136,10 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
   for (const product of [...(byId.data ?? []), ...(byReference.data ?? [])] as unknown as ProductRow[]) products.set(product.id, product);
   const productIds = [...products.keys()];
 
+  const readSupplierItems = (ids: readonly string[]) => readAllRowsInChunks(ids, (chunk) => supabase
+    .from("supplier_catalog_items")
+    .select("id, product_id, supplier_id, supplier_sku, reference_needs_review", { count: "exact" })
+    .eq("tenant_id", tenantId).in("product_id", chunk));
   const [packagings, pricesById, pricesByProduct, items] = await Promise.all([
     readAllRowsInChunks(productIds, (ids) => supabase.from("product_packagings").select("id, product_id", { count: "exact" })
       .eq("tenant_id", tenantId).in("product_id", ids)),
@@ -143,14 +147,20 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
       .eq("tenant_id", tenantId).in("id", ids)),
     readAllRowsInChunks(productIds, (ids) => supabase.from("supplier_pricebook").select(PRICE_COLUMNS, { count: "exact" })
       .eq("tenant_id", tenantId).in("product_id", ids)),
-    readAllRowsInChunks(productIds, (ids) => supabase.from("supplier_catalog_items")
-      .select("id, product_id, supplier_id, supplier_sku, reference_needs_review", { count: "exact" })
-      .eq("tenant_id", tenantId).in("product_id", ids)),
+    readSupplierItems(productIds),
   ]);
   if (packagings.error) readFailed(packagings.error as PostgrestError, "Impossible de lire les conditionnements des articles.");
   if (pricesById.error) readFailed(pricesById.error as PostgrestError, "Impossible de lire les tarifs du fichier.");
   if (pricesByProduct.error) readFailed(pricesByProduct.error as PostgrestError, "Impossible de lire les tarifs du fichier.");
   if (items.error) readFailed(items.error as PostgrestError, "Impossible de lire les références fournisseurs.");
+  // A tariff named by its ID may belong to an article the file names without a reference: its supplier reference
+  // (the SKU the export falls back to) is read too, or the unchanged row would be refused.
+  const known = new Set(productIds);
+  const tariffProductIds = [...new Set(((pricesById.data ?? []) as unknown as PriceRow[])
+    .map((price) => price.product_id).filter((id) => !known.has(id)))];
+  const tariffItems = await readSupplierItems(tariffProductIds);
+  if (tariffItems.error) readFailed(tariffItems.error as PostgrestError, "Impossible de lire les références fournisseurs.");
+  const supplierItemRows = [...(items.data ?? []), ...(tariffItems.data ?? [])];
 
   const access = buildCatalogueAccess({ userId, role: tenantRole, engineersCanEditShared });
   const withPackagings = new Set(((packagings.data ?? []) as Array<{ product_id: string }>).map((row) => row.product_id));
@@ -174,7 +184,7 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
     })),
     // Any admin or engineer updates a tariff (policy « Tenant editors can update supplier pricebook »).
     prices: byIdOrder(prices.values()).map((price) => ({ ...price, min_quantity: Number(price.min_quantity), can_edit: true })),
-    supplierItems: byIdOrder((items.data ?? []) as Array<{ id: string; product_id: string; supplier_id: string;
+    supplierItems: byIdOrder(supplierItemRows as Array<{ id: string; product_id: string; supplier_id: string;
       supplier_sku: string | null; reference_needs_review: boolean }>)
       .map(({ product_id, supplier_id, supplier_sku, reference_needs_review }) => ({ product_id, supplier_id, supplier_sku, reference_needs_review })),
     canAdd: true,

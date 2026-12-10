@@ -108,6 +108,30 @@ describe("previewMergeOneWorkbook", () => {
     expect(preview.sheets[0].rows[0]).toMatchObject({ status: "error", errors: [expect.stringContaining("Poseur B")] });
   });
 
+  it("reads the supplier reference of a tariff named by its ID whose article has no reference", async () => {
+    const fake = seed("admin");
+    const noReference = "30000000-0000-4000-8000-000000000002";
+    const supplier = "60000000-0000-4000-8000-000000000001";
+    const tariff = "70000000-0000-4000-8000-000000000001";
+    fake.tables.products.push(productRow(noReference, TENANT, "x", { reference: null, reference_normalized: null }));
+    fake.tables.suppliers.push({ id: supplier, tenant_id: TENANT, name: "Comptoir Démo", is_active: true });
+    fake.tables.supplier_catalog_items.push({ id: "80000000-0000-4000-8000-000000000001", tenant_id: TENANT, product_id: noReference,
+      supplier_id: supplier, supplier_sku: "CD-20", reference_needs_review: false });
+    fake.tables.supplier_pricebook.push({ id: tariff, tenant_id: TENANT, product_id: noReference, supplier_id: supplier,
+      supplier_sku: null, unit_price_cents: 175, unit: "u", currency: "EUR", min_quantity: 1, valid_from: "2026-11-01",
+      valid_to: "2027-04-30", notes: null, is_active: true, updated_at: "2026-12-01T10:00:00Z", zero_price_kind: null,
+      estimate_units_per_purchase_unit: null });
+    // As the export writes it: no article reference, the supplier reference's SKU in place of the tariff's empty one.
+    const exported: Record<string, string | number | null> = { id: tariff, supplier: "Comptoir Démo", product_reference: "",
+      product_designation: "Article x", supplier_sku: "CD-20", unit_price: 1.75, unit: "u", currency: "EUR", min_quantity: 1,
+      valid_from: "2026-11-01", valid_to: "2027-04-30", state: "À jour", archived: "non" };
+    const preview = await previewMergeOneWorkbook({ version: "4.0", source_name: "export-mergeone.xlsx", sheets: {
+      tariffs: { headers: headersOf("tariffs"), rows: [{ row: 2, cells: TARIFF_COLUMNS.map((column) => exported[column.key] ?? null) }] },
+    } });
+    expect(preview.sheets[0].rows).toEqual([]);
+    expect(preview.error_count).toBe(0);
+  });
+
   it("gives the same fingerprint to the same file on the same catalogue", async () => {
     seed("admin");
     const first = await previewMergeOneWorkbook(input([RENAMED, CREATED]));

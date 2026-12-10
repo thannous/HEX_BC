@@ -93,6 +93,7 @@ export type WorkbookKit = {
 
 export type WorkbookKitIssueReason =
   | "kit_without_lines"
+  | "kit_with_unreadable_lines"
   | "too_many_lines"
   | "duplicate_kit"
   | "line_without_kit"
@@ -190,6 +191,9 @@ export function readWorkbookKits(input: {
   });
 
   const lineCell = reader(lineRows[lineHeader], LINE_COLUMNS);
+  // A kit with a line the reader refuses is not imported at all: cut of that line, it would be created incomplete and
+  // underpriced, and a later import would count it as already there.
+  const unreadable = new Set<WorkbookKit>();
   lineRows.forEach((cells, index) => {
     if (index <= lineHeader) return;
     const kitCode = text(lineCell(cells, "kit"));
@@ -198,7 +202,10 @@ export function readWorkbookKits(input: {
     const kit = byCode.get(kitCode.toLocaleLowerCase("fr-FR"));
     if (!kit) return issue(WORKBOOK_KIT_LINES_SHEET, row, kitCode, "line_without_kit");
     const quantity = numberOf(lineCell(cells, "quantity"));
-    if (quantity === null || quantity < 0) return issue(WORKBOOK_KIT_LINES_SHEET, row, kitCode, "quantity_unreadable", orNull(text(lineCell(cells, "quantity"))));
+    if (quantity === null || quantity < 0) {
+      unreadable.add(kit);
+      return issue(WORKBOOK_KIT_LINES_SHEET, row, kitCode, "quantity_unreadable", orNull(text(lineCell(cells, "quantity"))));
+    }
     const priceCell = lineCell(cells, "price");
     const price = text(priceCell) === "" ? { cents: 0, rounded_from: null } : workbookPriceCents(priceCell);
     const hours = text(lineCell(cells, "hours")) === "" ? 0 : numberOf(lineCell(cells, "hours"));
@@ -207,6 +214,7 @@ export function readWorkbookKits(input: {
     const kFo = kFoManual ? numberOf(kFoCell) : 1;
     const kMo = text(lineCell(cells, "kMo")) === "" ? 1 : numberOf(lineCell(cells, "kMo"));
     if (!price || hours === null || hours < 0 || kFo === null || kFo < 0 || kMo === null || kMo < 0) {
+      unreadable.add(kit);
       return issue(WORKBOOK_KIT_LINES_SHEET, row, kitCode, "number_unreadable",
         [priceCell, lineCell(cells, "hours"), lineCell(cells, "kFo"), lineCell(cells, "kMo")].map((value) => text(value)).join(" / "));
     }
@@ -231,7 +239,8 @@ export function readWorkbookKits(input: {
   });
 
   reading.kits = reading.kits.filter((kit) => {
-    if (kit.lines.length === 0) issue(WORKBOOK_KITS_SHEET, kit.row, kit.code, "kit_without_lines", kit.status);
+    if (unreadable.has(kit)) issue(WORKBOOK_KITS_SHEET, kit.row, kit.code, "kit_with_unreadable_lines");
+    else if (kit.lines.length === 0) issue(WORKBOOK_KITS_SHEET, kit.row, kit.code, "kit_without_lines", kit.status);
     else if (kit.lines.length > WORKBOOK_KIT_MAX_LINES) issue(WORKBOOK_KITS_SHEET, kit.row, kit.code, "too_many_lines", String(kit.lines.length));
     else return true;
     return false;
