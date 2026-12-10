@@ -109,8 +109,19 @@ export function AssemblyPicker({
   } = useSWR<EstimateAssemblySummary[]>(
     isOpen && debouncedSearch ? ["assembly-picker-search", debouncedSearch] : null,
     () => fetchEstimateAssemblies({ search: debouncedSearch, limit: 100, order: "recent" }),
-    { revalidateOnFocus: false, keepPreviousData: true }
+    // No previous data: the results of an earlier text must never stay clickable under the new one.
+    { revalidateOnFocus: false }
   );
+  // Every ouvrage seen since the picker opened, so that one chosen under an earlier search keeps its name and preview.
+  const [seenById, setSeenById] = useState<Record<string, EstimateAssemblySummary>>({});
+  useEffect(() => {
+    if (searchResults.length === 0) return;
+    setSeenById((previous) => {
+      const next = { ...previous };
+      searchResults.forEach((assembly) => { next[assembly.id] = assembly; });
+      return next;
+    });
+  }, [searchResults]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -118,6 +129,7 @@ export function AssemblyPicker({
     setDebouncedSearch("");
     setSelectedAssemblyId(null);
     setSelectedAssemblyIds([]);
+    setSeenById({});
     setPriceOptions(null);
     setPriceOptionsFailed(false);
     setActionError(null);
@@ -200,10 +212,11 @@ export function AssemblyPicker({
     return [...searchResults, ...byComponent];
   }, [assemblies, debouncedSearch, detailById, searchResults]);
   const knownAssemblies = useMemo(() => {
-    const byId = new Map(assemblies.map((assembly) => [assembly.id, assembly]));
+    const byId = new Map(Object.entries(seenById));
+    assemblies.forEach((assembly) => byId.set(assembly.id, assembly));
     searchResults.forEach((assembly) => byId.set(assembly.id, assembly));
     return [...byId.values()];
-  }, [assemblies, searchResults]);
+  }, [assemblies, searchResults, seenById]);
 
   useEffect(() => {
     if (!isOpen) return;

@@ -128,4 +128,26 @@ describe("AssemblyPicker, search", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Ajouter « Tuyauterie inox 304L sertie/ }));
     await waitFor(() => expect(onInsert).toHaveBeenCalledWith(id("409"), []));
   });
+
+  it("never leaves the results of an earlier text clickable while the new search loads", async () => {
+    const tube = { id: id("411"), name: "Tuyauterie tube cuivre", description: null, unit: "ml", itemCount: 3,
+      targetPriceCents: null };
+    let releaseValve: (value: unknown[]) => void = () => undefined;
+    (fetchEstimateAssemblies as Mock).mockImplementation(async (query?: { search?: string }) => {
+      if (query?.search === "tube cuivre") return [tube];
+      if (query?.search === "vanne") return new Promise((resolve) => { releaseValve = resolve; });
+      return [];
+    });
+    renderPicker({ tariffs: false });
+
+    fireEvent.change(screen.getByLabelText("Rechercher"), { target: { value: "tube cuivre" } });
+    await screen.findByRole("button", { name: /Tuyauterie tube cuivre/ });
+    fireEvent.change(screen.getByLabelText("Rechercher"), { target: { value: "vanne" } });
+
+    await waitFor(() => expect(fetchEstimateAssemblies).toHaveBeenCalledWith({ search: "vanne", limit: 100, order: "recent" }));
+    expect(screen.queryByRole("button", { name: /Tuyauterie tube cuivre/ })).not.toBeInTheDocument();
+    releaseValve([]);
+    expect(await screen.findByText("Aucun ouvrage trouvé.")).toBeInTheDocument();
+  });
 });
+
