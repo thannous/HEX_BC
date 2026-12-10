@@ -206,7 +206,7 @@ export async function runUserCorrespondenceCommand(rawJobId: string, rawPageId: 
     if (result.kind === "refused") return { action: "refused", message: result.message };
     const keptRow = loaded.kept.find((row) => row.group_id === result.pen.group_id && row.network === command.network);
     return {
-      action: "preview", pen: result.pen, network: result.network, previous: result.previous, length_m: result.length_m,
+      action: "preview", pen: result.pen, network: command.network, previous: result.previous, length_m: result.length_m,
       added_m: result.added_m, scale_denominator: loaded.denominator, segments: result.segments, segments_cut: result.segments_cut,
       page_size_pt: result.page_size_pt,
       kept: keptRow ? rowView(keptRow, context.userId) : null,
