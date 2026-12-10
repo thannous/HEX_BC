@@ -96,6 +96,28 @@ describe("EvidencePanel", () => {
     expect(dialog.textContent).not.toMatch(/%/);
   });
 
+  // N80, written before the fix: the panel of a free reading's line named its designation and its proof but never the
+  // quantity it proves, nor where it sits on the plan: the member validated a figure the panel did not show.
+  it("shows the line's quantity with its unit, and where it sits on the plan", () => {
+    render(<EvidencePanel item={makeItem({ quantity: 12.5, unit: "ml", source_file_name: "CVC-R+1.pdf", source_page: 3,
+      metadata: { category: "tuyauterie", rule_inputs: { level: "R+1", zone: "Z2" } } })} {...defaultProps} />);
+    const dialog = screen.getByRole("dialog");
+    const quantity = within(dialog).getByRole("region", { name: "Quantité" });
+    expect(quantity).toHaveTextContent("12,5 ml");
+    const location = within(dialog).getByRole("region", { name: "Emplacement sur le plan" });
+    expect(within(location).getByText("CVC-R+1.pdf")).toBeVisible();
+    expect(within(location).getByText("3")).toBeVisible();
+    expect(within(location).getByText("R+1")).toBeVisible();
+    expect(within(location).getByText("Z2")).toBeVisible();
+    expect(within(location).queryByText("Bâtiment")).toBeNull();
+  });
+
+  it("says when nothing places the line on the plan", () => {
+    render(<EvidencePanel item={makeItem({ designation: "Calorifuge", source_file_name: null, source_page: null })} {...defaultProps} />);
+    const location = within(screen.getByRole("dialog")).getByRole("region", { name: "Emplacement sur le plan" });
+    expect(location).toHaveTextContent("Emplacement non renseigné.");
+  });
+
   it("shows a vector line read before the rule at medium, not high, with the reason to read it again", () => {
     render(<EvidencePanel item={makeItem({ confidence: 0.9, metadata: { vector: { group_id: "g-1" } } })} {...defaultProps} />);
     const dialog = screen.getByRole("dialog");

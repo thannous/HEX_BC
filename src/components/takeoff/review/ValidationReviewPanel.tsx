@@ -20,6 +20,7 @@ import {
 } from "@/lib/takeoff/apply-readiness";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
 import { lineConfidence } from "@/lib/takeoff/quantity-review-policy";
+import { editReviewItem } from "@/lib/takeoff/review-item-edits";
 import type { TakeoffDpgfComparisonSummary } from "@/lib/takeoff/types";
 import { CircleCheckIcon } from "lucide-react";
 
@@ -214,7 +215,9 @@ export function ValidationReviewPanel({
   onOpenDetailedReview,
   onOpenApplyWizard,
 }: ValidationReviewPanelProps) {
-  const [filter, setFilter] = useState<ValidationFilter>("priority");
+  // Null until the member picks a filter: « À traiter d'abord » while a line is a priority, else every signal, so a
+  // line that only waits for its validation (a free reading's line once reintegrated) is never hidden by default.
+  const [chosenFilter, setChosenFilter] = useState<ValidationFilter | null>(null);
 
   const includedItems = useMemo(() => items.filter((item) => !item.is_excluded), [items]);
   const excludedItems = useMemo(() => items.filter((item) => item.is_excluded), [items]);
@@ -228,10 +231,25 @@ export function ValidationReviewPanel({
       }),
     [items, requiresLocalizedProof]
   );
+  const hasPriority = flaggedItems.some((flagged) => matchesFilter(flagged, "priority"));
+  const filter: ValidationFilter = chosenFilter ?? (hasPriority ? "priority" : "all");
   const filteredItems = useMemo(
     () => flaggedItems.filter((flagged) => matchesFilter(flagged, filter)),
     [flaggedItems, filter]
   );
+
+  // « Réintégrer » keeps the line in view: the list shows every signal when the filter in use would not list it, and it
+  // stays on « Tous les signaux » when that is the default, so a later priority line never switches it back to « À
+  // traiter d'abord » and hides a line reintegrated before it. The line is read as the review will hold it
+  // (editReviewItem: included, its validation withdrawn with the content change).
+  const includeItem = onIncludeItem ? (itemId: string) => {
+    const item = items.find((candidate) => candidate.id === itemId);
+    if (item?.is_excluded) {
+      const [included] = flagItems([editReviewItem(item, { is_excluded: false, exclusion_reason: null })], requiresLocalizedProof);
+      if (filter === "all" || (included && !matchesFilter(included, filter))) setChosenFilter("all");
+    }
+    onIncludeItem(itemId);
+  } : undefined;
 
   const summary = useMemo(() => {
     const total = includedItems.length;
@@ -303,7 +321,7 @@ export function ValidationReviewPanel({
   }
 
   const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
-  const handlers = { onOpenEvidencePanel, onVerifyItem, onExcludeItem, onIncludeItem, requiresLocalizedProof };
+  const handlers = { onOpenEvidencePanel, onVerifyItem, onExcludeItem, onIncludeItem: includeItem, requiresLocalizedProof };
 
   return (
     <div className="review-band">
@@ -334,7 +352,7 @@ export function ValidationReviewPanel({
             <div role="group" aria-labelledby="validation-filter-label" className="review-filters">
               <span id="validation-filter-label" className="typo-meta">Filtrer :</span>
               {FILTER_OPTIONS.map((option) => (
-                <button key={option.value} type="button" onClick={() => setFilter(option.value)}
+                <button key={option.value} type="button" onClick={() => setChosenFilter(option.value)}
                   aria-pressed={filter === option.value}>
                   {option.label}
                 </button>

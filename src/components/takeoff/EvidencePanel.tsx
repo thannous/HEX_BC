@@ -3,6 +3,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
@@ -21,6 +22,8 @@ import {
 } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
+import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { takeoffItemLocation } from "@/lib/takeoff/scope-location";
 import { CONFIDENCE_LEVEL_LABELS, lineConfidence, type QuantityConfidenceLevel } from "@/lib/takeoff/quantity-review-policy";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { toNonEmptyString } from "@/lib/value-guards";
@@ -116,6 +119,21 @@ function buildSignedDocumentHref(url: string, sourcePage: number | null): string
   }
 }
 
+/**
+ * Where the line sits on the plan, as far as it is known: its file and page, then the building, level and zone its rule
+ * inputs, its quantity source, its designation or its file name name once (takeoffItemLocation). Nothing is guessed.
+ */
+function planLocationFacts(item: ReviewItem): DefinitionItem[] {
+  const located = takeoffItemLocation({ designation: item.designation, source_file_name: item.source_file_name, metadata: item.metadata });
+  const facts: DefinitionItem[] = [];
+  if (item.source_file_name) facts.push({ term: "Plan", value: <OneLine>{item.source_file_name}</OneLine> });
+  if (item.source_page !== null) facts.push({ term: "Page", value: String(item.source_page) });
+  if (located.building) facts.push({ term: "Bâtiment", value: located.building });
+  if (located.level) facts.push({ term: "Niveau", value: located.level });
+  if (located.zone) facts.push({ term: "Zone", value: located.zone });
+  return facts;
+}
+
 const INVALID_SOURCE_PAGE_MESSAGE =
   "Saisissez un numéro de page entier supérieur à 0.";
 
@@ -152,6 +170,8 @@ export function EvidencePanel({
   const sourcePageHelpId = useId();
   const sourcePageErrorId = useId();
   const verificationStatusId = useId();
+  const quantityHeadingId = useId();
+  const locationHeadingId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const hasInvalidSourcePage =
@@ -251,6 +271,7 @@ export function EvidencePanel({
   }, [item.evidence, item.source_page]);
 
   const anomalies = detectAnomalies(item);
+  const locationFacts = planLocationFacts(item);
   const confidence = lineConfidence(item);
   const signedDocumentUrl = resolveSignedDocumentUrl(item.metadata);
   const signedDocumentHref = signedDocumentUrl
@@ -312,6 +333,12 @@ export function EvidencePanel({
             </p>
           </section>
 
+          {/* The figure the proof stands for, what « Valider cet item » signs: read as the item table reads it (3 decimals). */}
+          <section aria-labelledby={quantityHeadingId}>
+            <h3 id={quantityHeadingId} className="review-subtitle">Quantité</h3>
+            <p className="typo-data text-sm text-foreground">{formatItemQuantity(item.quantity, item.unit)}</p>
+          </section>
+
           <section>
             <h3 className="review-subtitle">Confiance</h3>
             <span className="review-state text-sm">
@@ -326,28 +353,25 @@ export function EvidencePanel({
             ) : null}
           </section>
 
-          {(item.source_file_name || item.source_page !== null || signedDocumentHref) && (
-            <section>
-              <h3 className="review-subtitle">Source</h3>
-              <p className="typo-data flex min-w-0 items-baseline gap-2 text-muted-foreground">
-                {item.source_file_name ? <OneLine>{item.source_file_name}</OneLine> : null}
-                {item.source_page !== null && (
-                  <span className="shrink-0">page {item.source_page}</span>
-                )}
-              </p>
-              {signedDocumentHref && (
-                <a
-                  href={signedDocumentHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
-                >
-                  Ouvrir le document source
-                  <span className="sr-only"> (nouvel onglet)</span>
-                </a>
-              )}
-            </section>
-          )}
+          <section aria-labelledby={locationHeadingId}>
+            <h3 id={locationHeadingId} className="review-subtitle">Emplacement sur le plan</h3>
+            {locationFacts.length > 0 ? (
+              <DefinitionList items={locationFacts} />
+            ) : (
+              <p className="text-sm italic text-muted-foreground">Emplacement non renseigné.</p>
+            )}
+            {signedDocumentHref && (
+              <a
+                href={signedDocumentHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Ouvrir le document source
+                <span className="sr-only"> (nouvel onglet)</span>
+              </a>
+            )}
+          </section>
 
           {anomalies.length > 0 && (
             <section>
