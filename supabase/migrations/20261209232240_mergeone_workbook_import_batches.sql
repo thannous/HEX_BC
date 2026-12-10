@@ -7,11 +7,12 @@
 -- template_changes (no new table, no new column):
 --   template_counts  {created_products, updated_products, created_prices, updated_prices, created_kits, updated_kits};
 --   template_changes {products: [{id, created, updated_at, before}], prices: [{id, created, updated_at, before}],
---                     supplier_items: [{id, created, updated_at, before}], kits: [{id, created, updated_at, before}]}.
+--                     supplier_items: [{id, created, updated_at, before, after}], kits: [{id, created, updated_at, before}]}.
 --   updated_at is the row's value right after the import; before is what the import overwrote: an article's
 --   designation, family, type, material, grade, dimensions, standard, unit and state; a tariff's price, unit,
---   currency, minimum quantity, validity, comment and state; a supplier reference's state, code and address; a kit's
---   name, code, unit, description and, when its composition was rewritten, its lines and sub-ouvrages.
+--   currency, minimum quantity, validity, comment and state; a kit's name, code, unit, description and, when its
+--   composition was rewritten, its lines and sub-ouvrages. On an existing supplier reference the journal holds
+--   before and after values for each changed field among is_active, supplier_sku and product_url.
 --   An article's reference price is never written on an existing article (see apply below): it has no before.
 --
 -- Write path. public.import_mergeone_workbook_batch (security invoker) runs, in one transaction:
@@ -19,24 +20,25 @@
 --    holding the company's template lock (one catalogue template write at a time, shared with the v3 template), and
 --    reads from the database the current values of every row the payload will overwrite. A row of another company,
 --    unknown, or no longer at the previewed version refuses the import (MERGEONE_WORKBOOK_CHANGED); an id the payload
---    calls new that already exists too. A caller never supplies a before-image.
+--    calls new that already exists too. Supplier references are locked from their before-image through the write.
+--    A caller never supplies a before-image.
 -- 2. public.apply_mergeone_workbook (invoker, under the member's row policies): creates and updates the articles
 --    (an existing article keeps its reference price: the price is validated on the article, never by an import),
---    creates tariffs through public.bulk_create_supplier_prices (as the v3 template), updates tariffs, creates and
---    updates kits and rewrites a kit's composition through public.replace_estimate_assembly_contents (the ouvrage
+--    creates tariffs through public.bulk_create_supplier_prices (as the v3 template), updates tariffs (a converted
+--    tariff keeps its purchase unit), creates and updates kits and rewrites a kit's composition through
+--    public.replace_estimate_assembly_contents (the ouvrage
 --    editor's write path, so a linked line keeps following its article's reference price). Every count is checked:
 --    a mismatch is MERGEONE_WORKBOOK_CHANGED and nothing is written.
 -- 3. public.finish_mergeone_workbook_import (definer): only for the batch the same transaction started (its xact),
 --    records the rows created and changed as the database holds them, and the counts.
--- public.undo_mergeone_workbook_batch (definer) undoes the whole import or nothing: it refuses, naming the rows,
--- when the undo would destroy later work (a row modified since; an article, tariff or kit the import created and that
--- is used since; an article or tariff the caller may not edit). Otherwise it deletes what the import created and
--- gives the rows it changed their previous values, kits' compositions included. Integer cents only; estimate
--- snapshots are neither read nor written.
+-- public.undo_mergeone_workbook_batch (definer) restores the whole batch atomically. It checks row versions,
+-- later usage and article edit rights. For an existing supplier reference it compares the changed fields under a
+-- row lock and restores only those fields. An older journal without after-values can pass only if nothing needs restoring on that reference.
+-- Integer cents only; estimate snapshots are neither read nor written.
 --
 -- Tenant scope: every function compares the target company with public.current_tenant_id() and filters every row on
 -- it; ids of another company are never matched (they count as unknown).
--- Regression: supabase/tests/database/mergeone-workbook-import-batches.test.sql.
+-- Regressions: supabase/tests/database/mergeone-workbook-{import-batches,supplier-undo}.test.sql.
 
 begin;
 
@@ -145,6 +147,13 @@ begin
     raise exception 'MERGEONE_WORKBOOK_CHANGED';
   end if;
 
+  -- A new reference needs a foreign-key lock on its product. Lock the parents first so a reference
+  -- inserted concurrently cannot appear between the before-image and the tariff upsert as our own creation.
+  perform 1 from public.products as product
+  where product.tenant_id = active_tenant_id and product.id in (
+    select row.product_id from pg_catalog.jsonb_to_recordset(coalesce(p_payload->'price_creates', '[]')) as row(product_id uuid)
+  ) order by product.id for update;
+
   with product_rows as (
     select row.id, coalesce(row.is_new, false) as is_new
     from pg_catalog.jsonb_to_recordset(coalesce(p_payload->'products', '[]')) as row(id uuid, is_new boolean)
@@ -154,6 +163,12 @@ begin
       coalesce(nullif(price.value->>'valid_from', '')::date, current_date) as valid_from,
       coalesce(nullif(price.value->>'min_quantity', '')::numeric(12,3), 1) as min_quantity
     from pg_catalog.jsonb_array_elements(coalesce(p_payload->'price_creates', '[]')) as price(value)
+  ), locked_items as materialized (
+    select item.id, item.is_active, item.supplier_sku, item.product_url
+    from public.supplier_catalog_items as item
+    where item.tenant_id = active_tenant_id
+      and (item.product_id, item.supplier_id) in (select key.product_id, key.supplier_id from price_keys as key)
+    order by item.product_id, item.supplier_id for update of item
   ), kit_rows as (
     select row.id, coalesce(row.is_new, false) as is_new, coalesce(row.replace_contents, false) as replace_contents
     from pg_catalog.jsonb_to_recordset(coalesce(p_payload->'kits', '[]')) as row(id uuid, is_new boolean, replace_contents boolean)
@@ -184,12 +199,8 @@ begin
     ), '[]'),
     'price_keys', coalesce((select pg_catalog.jsonb_agg(pg_catalog.to_jsonb(key)) from price_keys as key), '[]'),
     'existing_items', coalesce((
-      select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', item.id, 'updated_at', item.updated_at,
-        'before', pg_catalog.jsonb_build_object(
-          'is_active', item.is_active, 'supplier_sku', item.supplier_sku, 'product_url', item.product_url)))
-      from public.supplier_catalog_items as item
-      where item.tenant_id = active_tenant_id
-        and (item.product_id, item.supplier_id) in (select key.product_id, key.supplier_id from price_keys as key)
+      select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', item.id, 'before', pg_catalog.to_jsonb(item) - 'id'))
+      from locked_items as item
     ), '[]'),
     'existing_price_ids', coalesce((
       select pg_catalog.jsonb_agg(price.id)
@@ -346,6 +357,7 @@ begin
       is_active = row.is_active
     from rows as row
     where price.id = row.id and price.tenant_id = p_tenant_id and price.updated_at = row.expected_updated_at
+      and (price.estimate_units_per_purchase_unit is null or price.unit = row.unit)
     returning price.id
   )
   select (select pg_catalog.count(*) from updated), (select pg_catalog.count(*) from rows)
@@ -490,13 +502,19 @@ begin
     join public.supplier_pricebook as price on price.id = prior.id and price.tenant_id = batch.tenant_id
     where price.updated_at is distinct from prior.updated_at
   ), items as (
-    select item.id, item.updated_at, prior.id is null as created, prior.before
+    select item.id, item.updated_at, prior.id is null as created, delta.before, delta.after
     from public.supplier_catalog_items as item
     left join pg_catalog.jsonb_to_recordset(batch.template_changes->'existing_items')
-      as prior(id uuid, updated_at timestamptz, before jsonb) on prior.id = item.id
+      as prior(id uuid, before jsonb) on prior.id = item.id
+    cross join lateral (
+      select pg_catalog.jsonb_object_agg(field.key, field.value) as before,
+        pg_catalog.jsonb_object_agg(field.key, pg_catalog.to_jsonb(item)->field.key) as after
+      from pg_catalog.jsonb_each(prior.before) as field
+      where field.value is distinct from pg_catalog.to_jsonb(item)->field.key
+    ) as delta
     where item.tenant_id = batch.tenant_id
       and (item.product_id, item.supplier_id) in (select key.product_id, key.supplier_id from price_keys as key)
-      and (prior.id is null or item.updated_at is distinct from prior.updated_at)
+      and (prior.id is null or delta.before is not null)
   ), created_kits as (
     select kit.id, kit.updated_at from public.estimate_assemblies as kit
     where kit.tenant_id = batch.tenant_id
@@ -514,7 +532,7 @@ begin
       coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', p.id, 'created', true, 'updated_at', p.updated_at, 'before', null) order by p.id) from created_prices as p), '[]')
       || coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', p.id, 'created', false, 'updated_at', p.updated_at, 'before', p.before) order by p.id) from updated_prices as p), '[]'),
     'supplier_items', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
-        'id', i.id, 'created', i.created, 'updated_at', i.updated_at, 'before', case when i.created then null else i.before end) order by i.id)
+        'id', i.id, 'created', i.created, 'updated_at', i.updated_at, 'before', i.before, 'after', i.after) order by i.id)
       from items as i), '[]'),
     'kits',
       coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', k.id, 'created', true, 'updated_at', k.updated_at, 'before', null) order by k.id) from created_kits as k), '[]')
@@ -644,7 +662,7 @@ begin
       as e(id uuid, created boolean, updated_at timestamptz, before jsonb)
   ), recorded_items as (
     select * from pg_catalog.jsonb_to_recordset(batch.template_changes->'supplier_items')
-      as e(id uuid, created boolean, updated_at timestamptz)
+      as e(id uuid, created boolean, updated_at timestamptz, before jsonb, after jsonb)
   ), recorded_kits as (
     select * from pg_catalog.jsonb_to_recordset(batch.template_changes->'kits')
       as e(id uuid, created boolean, updated_at timestamptz, before jsonb)
@@ -713,7 +731,9 @@ begin
     join public.supplier_catalog_items as item on item.id = recorded.id and item.tenant_id = active_tenant_id
     join public.products as product on product.id = item.product_id
     cross join lateral (
-      select 'modified' as code where item.updated_at is distinct from recorded.updated_at
+      select 'modified' as code where case when recorded.created then item.updated_at is distinct from recorded.updated_at
+        -- Earlier journals have no after-image to distinguish the import's fields from a colleague's edits.
+        else not (pg_catalog.to_jsonb(item) @> coalesce(recorded.after, recorded.before)) end
       union all
       select 'supplier_data_added' where recorded.created and exists (
         select 1 from public.supplier_pricebook as price
@@ -816,13 +836,11 @@ begin
         where (e->>'created')::boolean);
 
     update public.supplier_catalog_items as item
-    set is_active = (prior.before->>'is_active')::boolean,
-      supplier_sku = prior.before->>'supplier_sku',
-      product_url = prior.before->>'product_url'
-    from pg_catalog.jsonb_to_recordset(batch.template_changes->'supplier_items') as prior(id uuid, created boolean, before jsonb)
-    where item.id = prior.id and item.tenant_id = active_tenant_id and not prior.created
-      and (item.is_active, item.supplier_sku, item.product_url) is distinct from
-        ((prior.before->>'is_active')::boolean, prior.before->>'supplier_sku', prior.before->>'product_url');
+    set is_active = case when prior.before ? 'is_active' then (prior.before->>'is_active')::boolean else item.is_active end,
+      supplier_sku = case when prior.before ? 'supplier_sku' then prior.before->>'supplier_sku' else item.supplier_sku end,
+      product_url = case when prior.before ? 'product_url' then prior.before->>'product_url' else item.product_url end
+    from pg_catalog.jsonb_to_recordset(batch.template_changes->'supplier_items') as prior(id uuid, created boolean, before jsonb, after jsonb)
+    where item.id = prior.id and item.tenant_id = active_tenant_id and not prior.created and prior.after is not null;
 
     delete from public.products as product
     where product.tenant_id = active_tenant_id

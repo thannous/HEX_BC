@@ -504,8 +504,8 @@
     "20261209220552_supplier_offer_validity_state.sql": "fcec6a25fa19450063ba10a9f8aa8343e7a841d4a084a48e84393fe6fd889f1b",
     "20261209223347_kit_insertion_price_sources.sql": "731122049c647fa7592dc2dc3b8d40b9b6ab70355bf21514131e6d78f1be7540",
     "20261209225030_estimate_line_price_sources.sql": "61513abe809bf005d7f6e78fe957fe43d5be3a45545cc2686abdd14e8cc4fbf9",
-    "20261209232240_mergeone_workbook_import_batches.sql": "d66420a1a6376c83381de431e27bc5ac052a35513eb0747257ac0196a6a43b59",
+    "20261209232240_mergeone_workbook_import_batches.sql": "9d2f91e6480361028c16d05baffc5f76db29f9356d44bf8c3080775bcbf956d3",
     "20261209233000_products_article_labor_defaults.sql": "1e88f955d85756228e04f74ad5f3c07b05fd6f57711d40135c20f5204ee2c290",
-    "20261210002138_mergeone_workbook_article_labor_defaults.sql": "72e16e5f448922d6d1419df24ee10c62c92fec187a6edb96c9e4aa0944104406"
+    "20261210002138_mergeone_workbook_article_labor_defaults.sql": "3e4e5490f1409fa40fa4fc177be0ffe5aaebea0c6113d362b35a33ef19a05521"
   }
 }

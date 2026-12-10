@@ -1,21 +1,24 @@
 begin;
 
--- Keep the existing batch transaction, grants and concurrency guards. Only the article projection changes.
+-- Extend the recorded, applied and restored article fields. On replay each completed replacement is already present.
 do $migration$
 declare
   definition text;
   anchor text;
   replacement text;
+  write_changed boolean := false;
 begin
   select pg_catalog.pg_get_functiondef('public.start_mergeone_workbook_import(uuid, text, jsonb)'::regprocedure) into definition;
   anchor := $old$          'is_active', product.is_active)))$old$;
   replacement := $new$          'is_active', product.is_active,
           'labor_hours_per_unit', product.labor_hours_per_unit, 'labor_role_id', product.labor_role_id,
           'default_k_fo', product.default_k_fo, 'default_k_mo', product.default_k_mo)))$new$;
-  if pg_catalog.strpos(definition, anchor) = 0 then
-    raise exception 'MERGEONE_WORKBOOK_LAYING_RECORD_ANCHOR';
+  if pg_catalog.strpos(definition, replacement) = 0 then
+    if pg_catalog.strpos(definition, anchor) = 0 then
+      raise exception 'MERGEONE_WORKBOOK_LAYING_RECORD_ANCHOR';
+    end if;
+    execute pg_catalog.replace(definition, anchor, replacement);
   end if;
-  execute pg_catalog.replace(definition, anchor, replacement);
 
   select pg_catalog.pg_get_functiondef('public.apply_mergeone_workbook(uuid, jsonb)'::regprocedure) into definition;
   for anchor, replacement in values
@@ -79,12 +82,16 @@ begin
       default_k_fo = case when row.value ? 'default_k_fo' then row.default_k_fo else product.default_k_fo end,
       default_k_mo = case when row.value ? 'default_k_mo' then row.default_k_mo else product.default_k_mo end$new$)
   loop
+    continue when pg_catalog.strpos(definition, replacement) > 0;
     if pg_catalog.strpos(definition, anchor) = 0 then
       raise exception 'MERGEONE_WORKBOOK_LAYING_WRITE_ANCHOR: %', anchor;
     end if;
     definition := pg_catalog.replace(definition, anchor, replacement);
+    write_changed := true;
   end loop;
-  execute definition;
+  if write_changed then
+    execute definition;
+  end if;
 
   select pg_catalog.pg_get_functiondef('public.undo_mergeone_workbook_batch(uuid)'::regprocedure) into definition;
   anchor := $old$      is_active = (prior.before->>'is_active')::boolean
@@ -96,10 +103,12 @@ begin
       default_k_fo = case when prior.before ? 'default_k_fo' then (prior.before->>'default_k_fo')::numeric else product.default_k_fo end,
       default_k_mo = case when prior.before ? 'default_k_mo' then (prior.before->>'default_k_mo')::numeric else product.default_k_mo end
     from pg_catalog.jsonb_to_recordset(batch.template_changes->'products')$new$;
-  if pg_catalog.strpos(definition, anchor) = 0 then
-    raise exception 'MERGEONE_WORKBOOK_LAYING_UNDO_ANCHOR';
+  if pg_catalog.strpos(definition, replacement) = 0 then
+    if pg_catalog.strpos(definition, anchor) = 0 then
+      raise exception 'MERGEONE_WORKBOOK_LAYING_UNDO_ANCHOR';
+    end if;
+    execute pg_catalog.replace(definition, anchor, replacement);
   end if;
-  execute pg_catalog.replace(definition, anchor, replacement);
 end;
 $migration$;
 
