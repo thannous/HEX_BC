@@ -109,6 +109,15 @@ l’affaire qu’il vient de créer. Un joker dans le chemin ou une concaténati
 les routes de la famille identifiée. Une collection complétée par des segments
 dans un tableau couvre aussi ses routes enfants. Une écoute de famille seule
 laisse une route inconnue soumise à la suite complète.
+Pour le repérage des verticales, Calc retient les phases dont un parcours ou un
+helper atteint les pages ou les routes du repérage, y compris via une URL
+d’affaire calculée ou une commande de l’écran. Un point d’entrée applicatif
+inconnu déclenche les 22 phases.
+
+Sur une PR prête, le job `army-calc-v3` vérifie le plan et les preuves des
+groupes sur le commit testé. Ce même job publie le contrôle et transmet à
+Critical le reçu des parcours partagés après réussite.
+
 Comparer le plan initial et le plan après filtrage dans le job `army-critical selection`.
 
 Sur une PR, un script ajouté à `package.json` ou `nonRuntime` qu’aucun job CI

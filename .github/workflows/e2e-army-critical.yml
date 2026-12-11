@@ -73,18 +73,93 @@ jobs:
     name: Calc phases
     if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     uses: ./.github/workflows/e2e-army-calc-v3.yml
+    with:
+      aggregate_in_caller: true
 
-  # Preserve the protected check name for PRs. Other events have the standalone Calc workflow.
+  # GitHub publishes the stable PR check directly from the job verifying the group evidence.
   calc-pr-result:
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true && 'army-calc-v3' || 'Calc PR only' }}
     needs: calc-pr
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
+    outputs:
+      shared_receipt: ${{ steps.aggregate.outputs.shared_receipt }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CI: "1"
+      DO_NOT_TRACK: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_TELEMETRY_DISABLED: "1"
+      SUPABASE_TELEMETRY_DISABLED: "1"
     steps:
-      - name: Require the Calc workflow to pass
+      - name: Refuse any Supabase target other than loopback or the distinct staging host
+        id: target_guard
         env:
-          RESULT: ${{ needs.calc-pr.result }}
-        run: test "$RESULT" = success
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+        run: |
+          set -euo pipefail
+          normalize() {
+            local value="$1"
+            value="${value#"${value%%[![:space:]]*}"}"
+            value="${value%"${value##*[![:space:]]}"}"
+            printf '%s' "${value,,}"
+          }
+          refuse() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          url="$(normalize "${NEXT_PUBLIC_SUPABASE_URL:-}")"
+          url="${url%/}"
+          staging="$(normalize "${E2E_STAGING_SUPABASE_HOST:-}")"
+          production="$(normalize "${PRODUCTION_SUPABASE_HOST:-}")"
+
+          loopback_pattern='^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?$'
+          if [[ "$url" =~ $loopback_pattern ]]; then
+            echo "Cible Supabase : boucle locale du runner."
+            exit 0
+          fi
+
+          label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
+          host_pattern="^${label}(\.${label})+$"
+          remote_pattern="^https://(${label}(\.${label})+)$"
+          [[ "$url" =~ $remote_pattern ]] \
+            || refuse "NEXT_PUBLIC_SUPABASE_URL doit être une origine https nue (sans identifiants, port, chemin ni paramètre) ou une adresse de boucle locale."
+          host="${BASH_REMATCH[1]}"
+
+          [[ -n "$staging" ]] \
+            || refuse "Variable E2E_STAGING_SUPABASE_HOST absente : aucun projet de recette distinct de la production n'est déclaré."
+          [[ -n "$production" ]] \
+            || refuse "Variable PRODUCTION_SUPABASE_HOST absente : impossible de prouver que la cible n'est pas la production."
+          # Hotes nus seulement : sous forme d'URL, avec port, point final ou
+          # joker, la comparaison avec la production serait toujours vraie et
+          # la garde laisserait passer la production.
+          [[ "$staging" =~ $host_pattern ]] \
+            || refuse "E2E_STAGING_SUPABASE_HOST doit être un nom d'hôte nu (sans schéma, port, chemin ni point final), par exemple <ref>.supabase.co."
+          [[ "$production" =~ $host_pattern ]] \
+            || refuse "PRODUCTION_SUPABASE_HOST doit être un nom d'hôte nu (sans schéma, port, chemin ni point final), par exemple <ref>.supabase.co."
+          [[ "$staging" != "$production" ]] \
+            || refuse "E2E_STAGING_SUPABASE_HOST désigne le projet de production."
+          [[ "$host" != "$production" ]] \
+            || refuse "NEXT_PUBLIC_SUPABASE_URL désigne le projet de production."
+          [[ "$host" == "$staging" ]] \
+            || refuse "NEXT_PUBLIC_SUPABASE_URL ne désigne pas l'hôte de recette E2E_STAGING_SUPABASE_HOST."
+          echo "Cible Supabase : hôte de recette distinct de la production."
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the Calc groups and retain their evidence
+        id: aggregate
+        uses: ./.github/actions/aggregate-calc-v3
+        with:
+          phases: ${{ needs.calc-pr.outputs.phases }}
+          groups: ${{ needs.calc-pr.outputs.groups }}
+          plan-result: ${{ needs.calc-pr.outputs.plan_result }}
+          group-result: ${{ needs.calc-pr.outputs.group_result }}
+      - name: Fail a rejected phase workflow
+        if: ${{ !cancelled() && needs.calc-pr.result != 'success' }}
+        run: exit 1
 
   army-select:
     if: github.event.pull_request.draft != true
@@ -813,7 +888,7 @@ jobs:
   # after a cancelled run.
   army-critical:
     name: ${{ github.event.pull_request.draft && 'Brouillon · army-critical' || 'army-critical' }}
-    needs: [army-select, army-critical-shard, army-critical-pr-shard, calc-pr]
+    needs: [army-select, army-critical-shard, army-critical-pr-shard, calc-pr-result]
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -903,7 +978,7 @@ jobs:
         id: aggregate
         env:
           ARMY_SHARE_JOURNEYS: ${{ github.event_name == 'pull_request' }}
-          ARMY_SHARED_RECEIPT: ${{ needs.calc-pr.outputs.shared_receipt }}
+          ARMY_SHARED_RECEIPT: ${{ needs.calc-pr-result.result == 'success' && needs.calc-pr-result.outputs.shared_receipt || '' }}
           SELECT_RESULT: ${{ needs.army-select.result }}
           SHARDS_RESULT: ${{ github.event_name == 'pull_request' && needs.army-critical-pr-shard.result || needs.army-critical-shard.result }}
         run: >-

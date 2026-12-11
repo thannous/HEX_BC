@@ -42,6 +42,22 @@ export const CALC_V3_OUTSIDE_AREAS: readonly OutsideArea[] = [
   { id: "takeoff-screens", paths: ["src/app/dashboard/takeoff/**", "src/app/dashboard/admin/takeoff/**"], proof: "unvisited" },
 ];
 
+// Only these pages and handlers belong to the vertical survey. A new route reached through
+// the same server module must establish its own impact in calcV3Impact.
+const verticalRegister = "src/app/dashboard/affaires/[projectId]/takeoff/liaisons-verticales";
+const surveyApi = "src/app/api/affaires/[projectId]/takeoff/reperage";
+const surveyEntries = [
+  `${verticalRegister}/page.tsx`, `${verticalRegister}/reperage/page.tsx`,
+  `${surveyApi}/detect/route.ts`, `${surveyApi}/propose-calage/route.ts`,
+];
+/** Links to the register from the estimate editor, the takeoff item and the affaire, and controls on its survey. */
+export function namesVerticalSurvey(text: string): boolean {
+  return /liaisons[- ]verticales|plan de repérage|détecter les verticales|propose-calage|reperage\/detect/iu.test(text)
+    || /(?:ouvrir|compléter) la rubrique|repérée sur/iu.test(text)
+    // The accessible name of the receipt link is just "Reçu"; supplier messages also use the word in sentences.
+    || /["'`/|^]reçu(?:["'`/$|])/iu.test(text);
+}
+
 const APP = "src/app/";
 const ROUTE_FILE = /\/(?:page|route)\.[cm]?[jt]sx?$/u;
 /** The control calls of a sign-in, compared without whitespace. */
@@ -185,30 +201,51 @@ export function calcV3Outside(input: {
   const { root, map, graph, repositoryFiles } = input;
   const read = (file: string) => { try { return fs.readFileSync(path.join(root, file), "utf8"); } catch { return ""; } };
   const once = <T>(compute: () => T) => { let value: T | undefined; return () => (value ??= compute()); };
-  const phaseFiles = once(() => {
-    const closure = new Set<string>();
-    const pending = CALC_V3_PHASES.flatMap((phase) => [...CALC_V3_PHASE_DEFINITIONS[phase].tests]);
-    while (pending.length) {
-      const file = pending.pop()!;
-      if (closure.has(file)) continue;
-      closure.add(file);
-      for (const target of graph.imports.get(file) ?? []) pending.push(target);
+  const owners = once(() => {
+    const byFile = new Map<string, Set<CalcV3Phase>>();
+    for (const phase of CALC_V3_PHASES) {
+      const pending = [...CALC_V3_PHASE_DEFINITIONS[phase].tests];
+      while (pending.length) {
+        const file = pending.pop()!;
+        const phases = byFile.get(file) ?? new Set<CalcV3Phase>();
+        if (phases.has(phase)) continue;
+        phases.add(phase);
+        byFile.set(file, phases);
+        for (const target of graph.imports.get(file) ?? []) pending.push(target);
+      }
     }
-    return closure;
+    return byFile;
   });
+  const phaseFiles = once(() => new Set(owners().keys()));
   const routes = once(() => repositoryFiles.flatMap((file) => {
     const segments = routeUrlSegments(file);
     return segments?.length ? [{ file, segments }] : [];
   }));
-  const visited = once(() => {
+  const visits = once(() => {
     const topLevel = new Set(routes().map((route) => route.segments[0]));
-    const named = new Set<string>();
-    for (const file of phaseFiles()) {
+    const named = new Map<string, Set<CalcV3Phase>>();
+    for (const [file, phases] of owners()) {
       for (const reference of pathReferences(read(file), topLevel)) {
-        for (const route of routes()) if (referenceMatchesRoute(reference, route.segments, false)) named.add(route.file);
+        for (const route of routes()) {
+          if (!referenceMatchesRoute(reference, route.segments, false)) continue;
+          const visitors = named.get(route.file) ?? new Set<CalcV3Phase>();
+          for (const phase of phases) visitors.add(phase);
+          named.set(route.file, visitors);
+        }
       }
     }
     return named;
+  });
+  const visited = once(() => new Set(visits().keys()));
+  const surveyPhases = once(() => {
+    // Keep family URLs (including a computed affaire suffix), direct API access and the
+    // visible controls that enter the survey. A hit in an imported helper counts for each owner.
+    const phases = new Set(surveyEntries.flatMap((entry) => [...(visits().get(entry) ?? [])]));
+    for (const [file, users] of owners()) {
+      if (!namesVerticalSurvey(read(file))) continue;
+      for (const phase of users) phases.add(phase);
+    }
+    return CALC_V3_PHASES.filter((phase) => phases.has(phase));
   });
   const jobCorpus = once(() => calcV3JobCorpus({ root, map, graph, repositoryFiles, runner: input.runner, phaseFiles: phaseFiles(), ownInputs: input.ownInputs }));
   const login = once(() => {
@@ -249,6 +286,11 @@ export function calcV3Outside(input: {
     if (member.startsWith("scripts/")) {
       if (matchesAny(member, map.full) || runByJob(member)) return null;
       return { reason: `${member}: no calc-v3 job runs, loads or names it`, phases: [] };
+    }
+    if (surveyEntries.includes(member)) {
+      const phases = surveyPhases();
+      if (!phases.length) return null;
+      return { reason: `${member}: phases reaching the vertical survey by route or control (${phases.join(", ")})`, phases };
     }
     const found = area(member);
     if (!found) return null;

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-  CALC_V3_OUTSIDE_AREAS, calcV3Outside, pathReferences, signInPairs, signInProof, signInWitnesses,
+  CALC_V3_OUTSIDE_AREAS, calcV3Outside, namesVerticalSurvey, pathReferences, signInPairs, signInProof, signInWitnesses,
 } from "../../scripts/tester-army/calc-v3-outside";
 import { CALC_V3_PHASE_DEFINITIONS, CALC_V3_PHASES, type CalcV3Phase } from "../../scripts/tester-army/calc-v3-phases";
 import { ciCorpus, executableText, invokedScriptNames, namedFiles, type InvocationCorpus } from "../../scripts/tester-army/ci-invocations";
@@ -245,6 +245,42 @@ describe("entry points outside the calc-v3 phases", () => {
       "src/app/api/takeoff/health/route.ts",
       "src/app/login/deleted-helper.ts", "scripts/deleted-tool.mjs",
     ]) expect(calc([file]).phases, file).toEqual(CALC_V3_PHASES);
+  });
+
+  it("recognizes the links into the vertical survey from the affaire, item, receipt and estimate editor", () => {
+    for (const [component, label] of [
+      ["src/app/dashboard/affaires/[projectId]/_components/AffaireTakeoffContent.tsx", "Liaisons verticales"],
+      ["src/components/estimates/components/estimate-editor-row/VerticalProofDetails.tsx", "Ouvrir la rubrique"],
+      ["src/components/takeoff/item-detail/PosteVerticalLinks.tsx", "Compléter la rubrique"],
+      ["src/components/takeoff/VerticalPosteStatus.tsx", "Reçu"],
+      ["src/components/takeoff/TakeoffVerticalRegister.tsx", "Repérée sur"],
+      ["src/app/dashboard/affaires/[projectId]/takeoff/liaisons-verticales/page.tsx", "Plan de repérage"],
+    ]) {
+      expect(read(component), component).toContain(label);
+      expect(namesVerticalSurvey(`screen.getByRole("link", "${label}").click()`), label).toBe(true);
+    }
+    expect(namesVerticalSurvey('getByRole("link", /^Reçu$/i)')).toBe(true);
+    expect(namesVerticalSurvey('expect("le fournisseur n’a rien reçu")')).toBe(false);
+  });
+
+  it("runs the owners of the vertical survey routes and keeps other changed paths and new consumers", () => {
+    const leaf = "src/lib/takeoff/reperage/detect-passages.ts";
+    const phases = ["source-coverage-decisions", "source-coverage-edits", "source-coverage-recovery"];
+    const mobile = "e2e/army/local/mobile-journeys.e2e.ts";
+    expect(calc([leaf]).phases).toEqual(phases);
+    expect(calc([leaf, mobile]).phases).toEqual([...phases, "mobile"]);
+    expect(calc([leaf, "supabase/migrations/new.sql"]).phases).toEqual(CALC_V3_PHASES);
+
+    const { map, graph, runner, files } = repository;
+    // A phase starts loading the helper that visits an affaire under a computed URL.
+    const imports = new Map(graph.imports).set(mobile, new Set([...graph.imports.get(mobile) ?? [], "e2e/army/local/source-coverage-support.ts"]));
+    const changed = { ...graph, imports };
+    const outside = calcV3Outside({ root, map, graph: changed, repositoryFiles: files, runner, ownInputs: [], seconds: measured });
+    expect(calcV3Impact(map, changed, runner, leaf, outside)).toMatchObject({ phases: [...phases, "mobile"] });
+    // An additional unaudited application entry uses the same server code.
+    const server = "src/lib/takeoff/reperage/server.ts";
+    const importers = new Map(graph.importers).set(server, new Set([...graph.importers.get(server) ?? [], "src/app/new-survey/page.tsx"]));
+    expect(calcV3Impact(map, { ...graph, importers }, runner, leaf, outside)).toMatchObject({ all: expect.stringContaining("new-survey") });
   });
 
   it("reads the pages and routes the phases open, so that an unread phase never looks like an unvisited page", () => {
