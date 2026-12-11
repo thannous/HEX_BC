@@ -423,7 +423,7 @@ describe("Critical shard workflow wiring (issue #715)", () => {
     expect(optionalSteps).toEqual([
       "name: Preinitialize this runner's private database",
       "name: Download the production build of this run",
-      "name: Restore the verified draft build for this PR merge",
+      "name: Restore the verified production build for this PR merge",
     ]);
   });
 });

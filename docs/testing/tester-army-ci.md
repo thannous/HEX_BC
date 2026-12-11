@@ -226,15 +226,19 @@ paquet, le CLI épinglé, son bundle PostgreSQL et les types générés. Après 
 Les compilations à froid simultanées se disputent la mémoire du runner.
 Laisser de la marge pour découper un fichier qui approche du plafond.
 
-Critical et Takeoff préparent chacun jusqu’à trois bases privées pendant la sélection.
+Pendant la sélection, Critical prépare jusqu’à cinq bases privées et Takeoff six.
 Une pile native neuve sans seed garde les migrations du démarrage si inventaire
 et types concordent. Sinon, le runner réinitialise et vérifie la base. Les parcours
-attendent leur plan.
-Quand la qualification anticipée est désactivée, un brouillon interne peut
-préparer le build seul. Le runner vérifie son producteur, son arbre et ses
-empreintes avant de le reprendre, sinon il compile localement. Les trois phases
-Calc `source-coverage-*` utilisent 4, 4 et 3 workers Chromium avec des données
-distinctes dès 4 cœurs et 12 Gio disponibles, sinon deux workers par phase.
+attendent leur plan définitif.
+Sur une PR interne, les trois suites partagent une compilation du commit de
+fusion. Après le lancement de sa pile, le runner attend au plus 65 s le job
+producteur. Il vérifie son succès, la tentative, l’arbre et les empreintes.
+En cas de doute ou d’absence, il compile localement.
+
+Calc `source-coverage-*` utilise 4, 4 et 3 workers Chromium dès 4 cœurs et
+12 Gio disponibles, sinon deux par phase. Le parcours nominal saisit les huit
+exigences dans l’éditeur. Sur pile isolée, les variantes préparent ces mêmes
+exigences par l’API utilisateur dans des devis distincts avant leurs assertions.
 
 Le smoke lance deux groupes natifs et MCP sur un serveur anonyme Turbopack neuf. Les trois
 clients et la fusion des rapports doivent réussir.

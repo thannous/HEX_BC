@@ -1,9 +1,10 @@
-// A PR cache transports bytes. The successful draft job attests their digest independently.
+// The cache transports bytes. The completed build job attests their digest independently.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { appendFile, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const workflow = ".github/workflows/e2e-army-critical.yml";
@@ -18,16 +19,20 @@ async function digest(file) {
   return hash.digest("hex");
 }
 
-/** GitHub, independently of the cache, identifies the producer and its exact successful proof step. */
-export async function verifiedDraft({ repository, pr, head, branch, base, run, attempt, tree, sha256 }, get) {
+/** Only this very run can still be active. A previous run must already be green. */
+export async function verifiedBuild({ repository, pr, head, branch, base, run, attempt, tree, sha256 }, get, current) {
   if (!positive(run) || !positive(attempt) || !positive(pr) || typeof branch !== "string" || !branch || ![base, head, tree].every(s => /^[0-9a-f]{40}$/u.test(s)) ||
       !/^[0-9a-f]{64}$/u.test(sha256)) return false;
   const route = `actions/runs/${run}/attempts/${attempt}`;
   const producer = await get(route);
-  if (!successful(producer) || producer.id !== run || producer.run_attempt !== attempt || producer.event !== "pull_request" ||
+  const sameRun = current?.run === run;
+  if (sameRun && attempt !== current.attempt) return false;
+  if (!successful(producer) && !(sameRun && producer.status === "in_progress" && producer.conclusion === null)) return false;
+  if (producer.id !== run || producer.run_attempt !== attempt || producer.event !== "pull_request" ||
       producer.path !== workflow || producer.repository?.full_name !== repository || producer.head_repository?.full_name !== repository ||
       producer.head_sha !== head || producer.head_branch !== branch) return false;
-  const { jobs } = await get(`${route}/jobs?per_page=100`);
+  const { jobs, total_count } = await get(`${route}/jobs?per_page=100`);
+  if (jobs.length !== total_count) return false;
   const builds = jobs.filter(j => j.name === "army-build");
   if (builds.length !== 1) return false;
   const [job] = builds;
@@ -35,11 +40,44 @@ export async function verifiedDraft({ repository, pr, head, branch, base, run, a
     job.steps?.some(step => successful(step) && step.name === `Army PR build ${pr} ${base} ${tree} ${sha256}`);
 }
 
+function metadata(token, signal) {
+  return async (route) => {
+    const url = `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/${route}`;
+    const request = key => fetch(url, { headers: { Accept: "application/vnd.github+json", ...(key && { Authorization: `Bearer ${key}` }) }, redirect: "error", signal });
+    let response = await request(token);
+    if (response.status === 403 && token) {
+      token = undefined; // Public metadata needs no Actions permission.
+      response = await request();
+    }
+    if (!response.ok) throw new Error(`GitHub Actions metadata HTTP ${response.status}`);
+    return response.json();
+  };
+}
+
+// Wait only after the private database and browser preparation have started.
+// No producer, no metadata, or a late build simply leaves the local path open.
+export async function waitForBuild({ run, attempt }, get, pause = () => delay(5000)) {
+  if (!positive(run) || attempt !== 1) return;
+  for (let n = 0; ; n++) {
+    const { jobs } = await get(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`);
+    const builds = jobs.filter(j => j.name === "army-build" && j.run_id === run && j.run_attempt === attempt);
+    if (builds.length !== 1 || builds[0].status === "completed" || n === 12) return;
+    await pause();
+  }
+}
+
 async function main([command, directory, cache], env = process.env) {
+  const current = { run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT) };
+  if (command === "wait") {
+    const deadline = AbortSignal.timeout(65_000);
+    await waitForBuild(current, metadata(env.GITHUB_TOKEN, deadline), () => delay(5000, undefined, { signal: deadline }))
+      .catch(() => console.log("Shared build status unavailable. Checking the cache without waiting."));
+    return;
+  }
   const { number: pr, pull_request: pull } = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"));
   const repository = env.GITHUB_REPOSITORY;
   if (!["pack", "restore"].includes(command) || !directory || !cache || env.GITHUB_EVENT_NAME !== "pull_request" ||
-      pull?.draft !== (command === "pack") || !positive(pr) || pull.head.repo.full_name !== repository || pull.base.repo.full_name !== repository ||
+      typeof pull?.draft !== "boolean" || !positive(pr) || pull.head.repo.full_name !== repository || pull.base.repo.full_name !== repository ||
       git("HEAD") !== env.GITHUB_SHA || env.GITHUB_REF !== `refs/pull/${pr}/merge`) throw new Error("Unexpected PR merge checkout");
   // Shallow checkouts still contain the parent IDs in the raw commit object.
   const headers = execFileSync("git", ["cat-file", "-p", "HEAD"], { encoding: "utf8" }).split("\n\n", 1)[0];
@@ -59,16 +97,8 @@ async function main([command, directory, cache], env = process.env) {
   if (!stat.isFile() || stat.size > 1024) throw new Error("Invalid cached producer identity");
   const { run, attempt } = JSON.parse(await readFile(receipt, "utf8"));
   const sha256 = await digest(archive);
-  const signal = AbortSignal.timeout(6000);
-  const get = async (route) => {
-    const url = `https://api.github.com/repos/${repository}/${route}`;
-    const request = token => fetch(url, { headers: { Accept: "application/vnd.github+json", ...(token && { Authorization: `Bearer ${token}` }) }, redirect: "error", signal });
-    let response = await request(env.GITHUB_TOKEN);
-    if (response.status === 403 && env.GITHUB_TOKEN) response = await request(); // Public metadata needs no Actions permission.
-    if (!response.ok) throw new Error(`GitHub Actions metadata HTTP ${response.status}`);
-    return response.json();
-  };
-  if (!await verifiedDraft({ repository, pr, head: pull.head.sha, branch: pull.head.ref, base: pull.base.sha, run, attempt, tree, sha256 }, get)) {
+  const get = metadata(env.GITHUB_TOKEN, AbortSignal.timeout(6000));
+  if (!await verifiedBuild({ repository, pr, head: pull.head.sha, branch: pull.head.ref, base: pull.base.sha, run, attempt, tree, sha256 }, get, current)) {
     throw new Error("The successful PR producer did not attest this archive and Git tree");
   }
   await mkdir(directory, { recursive: true });
@@ -79,7 +109,7 @@ async function main([command, directory, cache], env = process.env) {
   }
   await appendFile(env.GITHUB_ENV, `ARMY_PR_BUILD_TREE=${tree}\nARMY_PR_BUILD_SHA256=${sha256}\n`);
   await appendFile(env.GITHUB_OUTPUT, "verified=true\n");
-  console.log(`Verified draft build from run ${run}, attempt ${attempt}, tree ${tree}, archive ${sha256}`);
+  console.log(`Verified PR build from run ${run}, attempt ${attempt}, tree ${tree}, archive ${sha256}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { verifiedDraft } from "../../scripts/tester-army/pr-build.mjs";
+import { verifiedBuild, waitForBuild } from "../../scripts/tester-army/pr-build.mjs";
 
 const input = { repository: "owner/repo", head: "a".repeat(40), base: "b".repeat(40), tree: "c".repeat(40),
   sha256: "d".repeat(64), branch: "candidate", pr: 20, run: 42, attempt: 2 };
@@ -10,10 +10,35 @@ const run = { ...green, id: input.run, run_attempt: input.attempt, event: "pull_
   head_sha: input.head, head_branch: input.branch, repository, head_repository: repository };
 const step = { ...green, name: `Army PR build ${input.pr} ${input.base} ${input.tree} ${input.sha256}` };
 const job = { ...green, name: "army-build", run_id: input.run, run_attempt: input.attempt, head_sha: input.head, steps: [step] };
-const verify = (params = input, workflow = run, jobs = [job]) => verifiedDraft(params, (route: string) =>
-  Promise.resolve(route === "actions/runs/42/attempts/2" ? workflow : route === "actions/runs/42/attempts/2/jobs?per_page=100" ? { jobs } : {}));
+const verify = (params = input, workflow: unknown = run, jobs = [job], current = { run: 44, attempt: 1 }, total = jobs.length) =>
+  verifiedBuild(params, (route: string) =>
+    Promise.resolve(route === "actions/runs/42/attempts/2" ? workflow : route === "actions/runs/42/attempts/2/jobs?per_page=100" ? { jobs, total_count: total } : {}), current);
 
-describe("draft build cache provenance", () => {
+describe("shared PR build cache provenance", () => {
+  it("only accepts an active run for its own attempt and finished producer", async () => {
+    const active = { ...run, status: "in_progress", conclusion: null };
+    expect(await verify(input, active, [job], input)).toBe(true);
+    expect(await verify(input, active, [job])).toBe(false);
+    expect(await verify(input, active, [job], { run: 42, attempt: 3 })).toBe(false);
+    expect(await verify(input, active, [{ ...job, status: "in_progress" }], input)).toBe(false);
+    expect(await verify(input, active, [job], input, 101)).toBe(false);
+    expect(await verify(input, { ...active, conclusion: "failure" }, [job], input)).toBe(false);
+  });
+  it("bounds the wait, stops on completion and never waits on a rerun", async () => {
+    let calls = 0;
+    const current = { run: 42, attempt: 1 };
+    const poll = async (until: number) => ({ jobs: [{ ...job, run_attempt: 1, status: ++calls >= until ? "completed" : "in_progress" }] });
+    const pause = async () => {};
+    await waitForBuild(current, () => poll(3), pause);
+    expect(calls).toBe(3);
+    await waitForBuild(current, () => poll(Infinity), pause);
+    expect(calls).toBe(16);
+    await waitForBuild(input, () => poll(Infinity), pause);
+    expect(calls).toBe(16);
+    for (const jobs of [[], [job], [job, job], [{ ...job, run_id: 43, run_attempt: 1 }]]) {
+      await waitForBuild(current, async () => ({ jobs }), () => { throw new Error("Unrelated producer"); });
+    }
+  });
   it("binds the archive to the same SHA even when another attempt republishes it", () => {
     const prefix = "army-pr-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.sha }}-";
     const key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}";
