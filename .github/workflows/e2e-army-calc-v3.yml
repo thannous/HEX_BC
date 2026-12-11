@@ -164,6 +164,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       # phases: the selection; groups: the matrix of the jobs that run it.
       - name: Plan the calc-v3 phases
         id: plan
@@ -195,7 +196,7 @@ jobs:
   # the Next build cache on a push to main.
   army-calc-v3-build:
     name: army-calc-v3-build
-    # PR groups compile on their own stack while its database resets.
+    # PR groups use the caller's army-build while preparing their database.
     if: github.event_name != 'pull_request'
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
@@ -479,8 +480,8 @@ jobs:
         with:
           name: army-calc-v3-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
-      - name: Restore the verified draft build for this PR merge
-        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+      - name: Restore the verified production build for this PR merge
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         id: pr_build
         continue-on-error: true
         uses: ./.github/actions/restore-army-pr-build

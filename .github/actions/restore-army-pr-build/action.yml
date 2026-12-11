@@ -1,4 +1,4 @@
-name: Restore the draft build of this PR merge
+name: Restore the shared build of this PR merge
 description: Check the producer and exact Git tree before unpacking cached production output.
 outputs:
   verified:
@@ -7,6 +7,23 @@ outputs:
 runs:
   using: composite
   steps:
+    # A draft can have produced just the build. Don't wait for a second
+    # compilation when those bytes are available. This probe grants no trust.
+    - name: Look for an existing build of this exact PR merge
+      if: github.event.action == 'ready_for_review'
+      id: existing
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        lookup-only: true
+        path: ${{ runner.temp }}/army-pr-build-cache
+        key: army-pr-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: army-pr-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.sha }}-
+    - name: Give the concurrent producer a bounded head start
+      if: steps.existing.outputs.cache-matched-key == '' || steps.existing.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: node scripts/tester-army/pr-build.mjs wait
     - name: Restore only the cache of this PR merge commit
       id: cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

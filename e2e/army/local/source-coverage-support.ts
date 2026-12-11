@@ -338,15 +338,21 @@ export async function verifyCitation(c: Case, requirementId: string) {
   }
 }
 
-export async function establishS1(c: Case) {
-  const lines = await prepareEstimate(c);
-  await exportsAt(c, "s0");
-  const register = await createRegister(c);
-  await retainReference(c, "A");
-  await openCoverage(c);
-  expect((await workspace(c)).counts.total).toBe(0);
+export const coverageDimensions = [["zone", "Zone A — chaufferie"], ["network", "CH-A"], ["zone", "Zone B — étage"], ["network", "ECS-B"]] as const;
+export function coverageLinks(alias: string, lines: Awaited<ReturnType<typeof prepareEstimate>>, register: Awaited<ReturnType<typeof createRegister>>) {
+  const links: Record<string, Array<{ kind: "component" | "line" | "register"; id: string; title: string }>> = {
+    E1: [{ kind: "component", id: lines.L1.id, title: lines.L1.title }],
+    E3: [{ kind: "line", id: lines.L2.id, title: lines.L2.title }, { kind: "line", id: lines.L3.id, title: lines.L3.title }],
+    E4: [{ kind: "line", id: lines.L3.id, title: lines.L3.title }],
+    E7: [{ kind: "register", id: register.H1.id, title: register.H1.text }, { kind: "register", id: register.M1.id, title: register.M1.text }],
+    E8: [{ kind: "register", id: register.H1.id, title: register.H1.text }],
+  };
+  return links[alias] ?? [];
+}
+
+export async function createRequirementsInEditor(c: Case, lines: Awaited<ReturnType<typeof prepareEstimate>>, register: Awaited<ReturnType<typeof createRegister>>) {
   await c.screen.getByRole("button", "Ajouter une exigence", { exact: true }).tap();
-  for (const [kind, label] of [["zone", "Zone A — chaufferie"], ["network", "CH-A"], ["zone", "Zone B — étage"], ["network", "ECS-B"]]) {
+  for (const [kind, label] of coverageDimensions) {
     await c.screen.getByRole("button", "Ajouter une zone ou un réseau", { exact: true }).tap();
     const dialog = c.screen.getByRole("dialog", "Déclarer un périmètre d’affaire", { exact: true });
     await dialog.getByLabel("Type de périmètre", { exact: true }).selectOption({ value: kind });
@@ -383,11 +389,7 @@ export async function establishS1(c: Case) {
     const id = ids[spec.alias];
     await selectRequirement(c, id); await verifyCitation(c, id);
     if (spec.alias === "E2") continue;
-    const links = spec.alias === "E1" ? [{ kind: "component", id: lines.L1.id, title: lines.L1.title }]
-      : spec.alias === "E3" ? [{ kind: "line", id: lines.L2.id, title: lines.L2.title }, { kind: "line", id: lines.L3.id, title: lines.L3.title }]
-        : spec.alias === "E4" ? [{ kind: "line", id: lines.L3.id, title: lines.L3.title }]
-          : spec.alias === "E7" ? [{ kind: "register", id: register.H1.id, title: register.H1.text }, { kind: "register", id: register.M1.id, title: register.M1.text }]
-            : spec.alias === "E8" ? [{ kind: "register", id: register.H1.id, title: register.H1.text }] : [];
+    const links = coverageLinks(spec.alias, lines, register);
     for (const link of links) {
       if (!await c.screen.getByLabel("Justification du lien", { exact: true }).isVisible()) await c.screen.getByRole("button", "Ajouter un lien", { exact: true }).tap();
       await c.screen.getByLabel("Type de cible", { exact: true }).selectOption({ value: link.kind });
@@ -428,12 +430,7 @@ export async function establishS1(c: Case) {
     await expect.poll(async () => (await workspace(c, id)).selectedRequirement?.links.length).toBe(links.length);
     await decide(c, (await workspace(c, id)).selectedRequirement!, spec.treatment);
   }
-  await c.browser.reload();
-  const state = await workspace(c);
-  expect(state.counts).toEqual(s1Counts);
-  await recordEvidence(c.army, "s1-eight-requirements", state);
-  await financial(c, "s1-finances");
-  return { ids, lines, register, state };
+  return ids;
 }
 
 export async function exportsAt(c: Case, label: string) {
