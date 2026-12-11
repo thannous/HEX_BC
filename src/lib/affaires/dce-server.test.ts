@@ -2,13 +2,40 @@ import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { dceAction, downloadDce } from "./dce-server";
 import { beginDce } from "./dce-client";
+import { createEmptyAffaireIntakeExtractedMetadata, type AffaireIntakeExtractedMetadata } from "./intake";
 import { createAffaireIntakeUpload } from "./intake-upload-server";
 import { requireAffaireAccess } from "./access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 const active = new Set<string>();
+const metadata = new Map<string, AffaireIntakeExtractedMetadata>();
+const write = vi.fn((id: string, value: AffaireIntakeExtractedMetadata) => {
+  metadata.set(id, value);
+  return { data: { id } };
+});
+const database = {
+  from: () => ({
+    update: ({ extracted_metadata }: { extracted_metadata: AffaireIntakeExtractedMetadata }) => {
+      let id = "";
+      const query = {
+        eq: (key: string, value: string) => {
+          if (key === "id") id = value;
+          return query;
+        },
+        select: () => query,
+        maybeSingle: async () => write(id, extracted_metadata),
+      };
+      return query;
+    },
+  }),
+};
 vi.mock("@/lib/supabase/read-all", () => ({
-  readAllRows: async () => ({ data: [...active].map((id) => ({ id })) }),
+  readAllRows: async () => ({
+    data: [...active].map((id) => ({
+      id,
+      extracted_metadata: metadata.get(id) ?? createEmptyAffaireIntakeExtractedMetadata(),
+    })),
+  }),
 }));
 const objects = new Map<string, Buffer>();
 let manifestReads = 0;
@@ -16,7 +43,7 @@ let tenant = "a",
   owner = "owner";
 vi.mock("./access-server", () => ({
   requireAffaireAccess: vi.fn(async (id: string) => ({
-    context: { tenantId: tenant, userId: owner },
+    context: { tenantId: tenant, userId: owner, supabase: database },
     project: { id, user_id: owner },
   })),
   readAffaireRow: async () => ({ data: { created_at: "today", user_id: owner } }),
@@ -56,6 +83,8 @@ const files = [
 ];
 const begin = async () => (await dceAction("p", { action: "begin", files })) as { id: string };
 beforeEach(() => {
+  active.clear();
+  metadata.clear();
   objects.clear();
   manifestReads = 0;
   tenant = "a";
@@ -99,6 +128,60 @@ it("transfers 4,000 long paths in bounded requests and checks the whole inventor
     request.mockRestore();
   }
 }, 15000);
+
+async function twoSelections() {
+  const { id } = await begin();
+  const root =
+    [...objects.keys()].find((key) => key.endsWith("/manifests/" + id))!.split("manifests/")[0] + id + "/";
+  const finish = (i: number) => {
+    const receipt = String(i).repeat(64);
+    objects.set(
+      root + "choices/" + receipt,
+      Buffer.from(
+        JSON.stringify({
+          date: "2026-01-02T00:00:00.000Z",
+          decisions: i ? ["reference", "keep"] : ["keep", "reference"],
+          lots: ["Lot " + i],
+        }),
+      ),
+    );
+    active.add("doc" + i);
+    objects.set(root + "copies/" + receipt + "/" + i + "_doc" + i, Buffer.from("doc" + i));
+    return () => dceAction("p", { action: "finish", id, receipt });
+  };
+  return [finish(0), finish(1)];
+}
+
+it("claims one shared revision before publishing concurrent disjoint selections", async () => {
+  const [first, second] = await twoSelections();
+  const results = await Promise.allSettled([first(), second()]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  expect([...objects.keys()].filter((k) => k.includes("/applied/"))).toHaveLength(1);
+  expect(write).toHaveBeenCalledTimes(1);
+  await second();
+  await expect(first()).rejects.toThrow(/plus récente/);
+  for (const value of metadata.values()) expect(value.dceScopes?.[0].lots).toEqual(["Lot 1"]);
+});
+
+it("includes a new working copy even if its tab lost the first revision slot", async () => {
+  const [, second] = await twoSelections();
+  const id = [...objects.keys()].find((key) => key.includes("/manifests/"))!.split("/").at(-1)!;
+  metadata.set("doc0", { ...createEmptyAffaireIntakeExtractedMetadata(), dce: { id, index: 0 } });
+  await second();
+  expect(metadata.get("doc0")?.dceScopes?.[0].lots).toEqual(["Lot 1"]);
+});
+
+it("covers disjoint documents from an interrupted revision before the new scope is published", async () => {
+  const [first, second] = await twoSelections();
+  write.mockImplementationOnce(() => {
+    throw Error("interrupted");
+  });
+  await expect(first()).rejects.toThrow("interrupted");
+  await second();
+  active.delete("doc1");
+  expect(metadata.get("doc0")?.dceScopes?.[0].lots).toEqual(["Lot 1"]);
+  await expect(first()).rejects.toThrow(/plus récente/);
+});
 
 it("checks project write access before any privileged read, including downloads", async () => {
   vi.mocked(requireAffaireAccess)

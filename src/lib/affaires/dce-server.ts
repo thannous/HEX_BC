@@ -144,6 +144,10 @@ async function archive(projectId: string) {
 }
 
 type Archive = Awaited<ReturnType<typeof archive>>;
+type Revision = { date: string; receipt: string; documents: string[] };
+function order(a: Omit<Revision, "documents">, b: Omit<Revision, "documents">) {
+  return a.date.localeCompare(b.date) || a.receipt.localeCompare(b.receipt);
+}
 const manifest = (id: string) => "manifests/" + id;
 async function complete(store: Archive, id: string, files: DceFile[]) {
   const sent = new Set(await store.list(id + "/parts"));
@@ -241,7 +245,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
         ...(await store.read<z.infer<typeof selection> & { date: string }>(id + "/choices/" + receipt)),
       })),
     );
-    const latest = choices.sort((a, b) => b.date.localeCompare(a.date))[0];
+    const latest = choices.sort((a, b) => order(b, a))[0];
     return {
       count: files.length,
       choice: latest
@@ -293,23 +297,38 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
     id + "/choices/" + cmd.receipt,
   );
   if (cmd.action === "finish") {
+    // Reserve a shared revision before any row update, even for disjoint selections.
+    // An overlapping writer either loses the immutable slot or must cover the previous
+    // writer's entire set, including rows that have not yet received their first scope.
+    const journal = id + "/revisions/";
+    const next = (await store.list(id + "/revisions")).length;
+    const previous = next ? await store.read<Revision>(journal + (next - 1)) : null;
+    const decision = { id, receipt: cmd.receipt, date: saved.date, lots: saved.lots };
+    if (previous && order(previous, decision) > 0)
+      throw conflict("Une validation plus récente existe. Rouvrez le dépôt.");
     const { data, done } = await activeCopies(store, id, cmd.receipt);
     if (saved.decisions.some((v, i) => v === "keep" && !done.has(String(i))))
       throw conflict("Ajout incomplet. Rouvrez le dépôt pour reprendre.");
-    const retained = new Set(done.values());
-    const decision = { id, receipt: cmd.receipt, date: saved.date, lots: saved.lots };
+    const retained = new Set([...done.values(), ...(previous?.documents ?? [])]);
+    const documents = data
+      .filter((doc) => retained.has(doc.id))
+      .map((doc) => doc.id)
+      .sort();
+    const revision: Revision = { date: saved.date, receipt: cmd.receipt, documents };
+    await store.save(journal + next, Buffer.from(JSON.stringify(revision)));
     const { context } = store.access;
     // Keep an independent copy of the scope on each retained piece. Removing any one
     // of them cannot revive an earlier decision. This metadata also revisions the brief.
     for (const doc of data) {
       const parsed = affaireIntakeExtractedMetadataSchema.safeParse(doc.extracted_metadata);
-      const keep = retained.has(doc.id);
+      // Copies from a competing tab may already exist even if it lost the first journal slot.
+      const keep = retained.has(doc.id) || parsed.data?.dce?.id === id;
       if (!keep && !parsed.data?.dceScopes?.some((scope) => scope.id === id)) continue;
       if (!parsed.success || ["queued", "processing"].includes(doc.classification_status ?? ""))
         throw conflict("Pièce indisponible ou en cours de classement. Réessayez.");
       const metadata = parsed.data;
       const scopes = metadata.dceScopes ?? [];
-      if (scopes.some((scope) => scope.id === id && scope.date > saved.date))
+      if (scopes.some((scope) => scope.id === id && order(scope, decision) > 0))
         throw conflict("Une validation plus récente existe. Rouvrez le dépôt.");
       if (scopes.some((scope) => scope.id === id && scope.receipt === cmd.receipt)) continue;
       const dceScopes = scopes.filter((scope) => scope.id !== id);
@@ -325,6 +344,8 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
         .maybeSingle();
       if (!updated) throw conflict("La sélection a changé. Reprenez le dépôt.");
     }
+    if ((await store.list(id + "/revisions")).length !== next + 1)
+      throw conflict("La sélection a changé. Reprenez le dépôt.");
     await store.save(id + "/applied/" + cmd.receipt, Buffer.from(JSON.stringify(decision)));
     return { finished: true };
   }

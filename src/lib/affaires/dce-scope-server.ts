@@ -31,7 +31,9 @@ export async function confirmedScopes(project: AffaireAccessProject, scopes: Sco
   const root = dceRoot(project.tenant_id, project.id, project.user_id, data.created_at);
   const latest = new Map<string, Scope>();
   for (const scope of scopes) {
-    if ((latest.get(scope.id)?.date ?? "") < scope.date) latest.set(scope.id, scope);
+    const old = latest.get(scope.id);
+    if (!old || old.date < scope.date || (old.date === scope.date && old.receipt < scope.receipt))
+      latest.set(scope.id, scope);
   }
   for (const scope of latest.values()) {
     const receipt = await service.storage
