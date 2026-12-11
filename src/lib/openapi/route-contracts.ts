@@ -721,6 +721,20 @@ const administrationContracts: RouteContract[] = [
     body: { schema: itemTemplatePublishRequestSchema, description: "Révision du brouillon lue et clé d'intention." },
   },
   {
+    id: "download-affaire-dce", method: "get", path: "/api/affaires/{projectId}/intake/dce",
+    summary: "Télécharger un original du dossier de consultation",
+    description: "Accès en écriture à l’affaire requis. Paramètres id (empreinte SHA-256 du dépôt) et index (position de la pièce à partir de zéro). Réponse binaire en pièce jointe.",
+    tags: ["Affaires"], pathParameters: [projectIdParameter],
+  },
+  {
+    id: "prepare-affaire-dce", method: "post", path: "/api/affaires/{projectId}/intake/dce",
+    summary: "Conserver et trier un dossier de consultation de 2 Gio",
+    description: "En-tête X-MergeOne-DCE: 1 requis. Inventaire de 4 000 fichiers au plus. Fragments de 3 Mio vérifiés par SHA-256. Seules les pièces exploitables retenues lors de la validation peuvent rejoindre le dossier de travail.",
+    tags: ["Affaires"], pathParameters: [projectIdParameter],
+    body: { contentType: "multipart/form-data", schema: z.object({ command: z.string(), part: z.any().optional() }),
+      description: "Commande JSON. Utiliser list pour les dépôts, begin pour un inventaire court ou stage par groupes de 500 fichiers puis assemble avec leurs empreintes ordonnées. Joindre un fragment binaire à part. open renvoie le nombre de fichiers, read les fichiers et leurs indices de classement par groupes de cinq. Valider avec approve, copy et finish." },
+  },
+  {
     id: "create-affaire-intake-files",
     method: "post",
     path: "/api/affaires/{projectId}/intake/files",
