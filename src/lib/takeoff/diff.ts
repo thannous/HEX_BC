@@ -113,19 +113,65 @@ function getPageDistance(left: TakeoffJobItem, right: TakeoffJobItem) {
   return Number.MAX_SAFE_INTEGER;
 }
 
-function getNormalizedDesignation(item: TakeoffJobItem): string {
-  return normalizeCompareText(item.designation);
+type ComparisonLine = { item: TakeoffJobItem; index: number; token: string };
+
+function indexLine(item: TakeoffJobItem, index: number): ComparisonLine {
+  return { item, index, token: normalizeCompareText(item.designation) };
 }
 
-function getNormalizedDesignationWithPage(item: TakeoffJobItem): string | null {
-  const normalizedDesignation = getNormalizedDesignation(item);
-  const sourcePage = normalizeNumberValue(item.source_page);
+function withPageToken(line: ComparisonLine): ComparisonLine {
+  const page = normalizeNumberValue(line.item.source_page);
+  return { ...line, token: line.token && page !== null ? `${line.token} p${page}` : "" };
+}
 
-  if (!normalizedDesignation || sourcePage === null) {
-    return null;
+function linesByLabel(lines: ComparisonLine[]) {
+  const groups = new Map<string, ComparisonLine[]>();
+  for (const line of lines) {
+    if (!line.token) continue;
+    const group = groups.get(line.token);
+    if (group) group.push(line);
+    else groups.set(line.token, [line]);
+  }
+  return groups;
+}
+
+function matchExactLabels(
+  baseLines: ComparisonLine[],
+  otherLines: ComparisonLine[],
+  matchedByBase: Map<number, MatchedPair>,
+  matchedOtherIndexes: Set<number>
+) {
+  function pair(base: ComparisonLine, other: ComparisonLine) {
+    matchedByBase.set(base.index, { otherIndex: other.index, score: 1, strategy: "designation_fuzzy" });
+    matchedOtherIndexes.add(other.index);
   }
 
-  return `${normalizedDesignation} p${sourcePage}`;
+  const otherGroups = linesByLabel(otherLines);
+  for (const [label, bases] of linesByLabel(baseLines)) {
+    const others = otherGroups.get(label);
+    if (!others) continue;
+    if (bases.length === 1 && others.length === 1) {
+      pair(bases[0], others[0]);
+      continue;
+    }
+
+    // For repeated labels, exact pairs on the same known page win all ties.
+    // Pop the first available other index for each base in the original order.
+    const byPage = new Map<number, ComparisonLine[]>();
+    for (let i = others.length - 1; i >= 0; i--) {
+      const other = others[i];
+      const page = normalizeNumberValue(other.item.source_page);
+      if (page === null) continue;
+      const group = byPage.get(page);
+      if (group) group.push(other);
+      else byPage.set(page, [other]);
+    }
+    for (const base of bases) {
+      const page = normalizeNumberValue(base.item.source_page);
+      const other = page === null ? undefined : byPage.get(page)?.pop();
+      if (other) pair(base, other);
+    }
+  }
 }
 
 export function computeTakeoffSimilarityRatio(left: string, right: string) {
@@ -137,46 +183,26 @@ export function computeTakeoffSimilarityRatio(left: string, right: string) {
 }
 
 function buildCandidates(input: {
-  baseItems: TakeoffJobItem[];
-  otherItems: TakeoffJobItem[];
+  baseLines: ComparisonLine[];
+  otherLines: ComparisonLine[];
   threshold: number;
   strategy: TakeoffDiffMatchStrategy;
-  baseIndexes: number[];
-  otherIndexes: number[];
 }): CandidateMatch[] {
   const candidates: CandidateMatch[] = [];
 
-  for (const baseIndex of input.baseIndexes) {
-    const baseItem = input.baseItems[baseIndex];
-    if (!baseItem) continue;
-
-    const baseToken =
-      input.strategy === "designation_fuzzy"
-        ? getNormalizedDesignation(baseItem)
-        : getNormalizedDesignationWithPage(baseItem);
-
-    if (!baseToken) continue;
-
-    for (const otherIndex of input.otherIndexes) {
-      const otherItem = input.otherItems[otherIndex];
-      if (!otherItem) continue;
-
-      const otherToken =
-        input.strategy === "designation_fuzzy"
-          ? getNormalizedDesignation(otherItem)
-          : getNormalizedDesignationWithPage(otherItem);
-
-      if (!otherToken) continue;
-
-      const score = computeTakeoffSimilarityRatio(baseToken, otherToken);
+  for (const base of input.baseLines) {
+    if (!base.token) continue;
+    for (const other of input.otherLines) {
+      if (!other.token) continue;
+      const score = computeTakeoffSimilarityRatio(base.token, other.token);
       if (score + EPSILON < input.threshold) continue;
 
       candidates.push({
-        baseIndex,
-        otherIndex,
+        baseIndex: base.index,
+        otherIndex: other.index,
         score,
         strategy: input.strategy,
-        pageDistance: getPageDistance(baseItem, otherItem),
+        pageDistance: getPageDistance(base.item, other.item),
       });
     }
   }
@@ -289,46 +315,34 @@ function toStableScore(score: number) {
 
 export function buildTakeoffDiff(input: BuildTakeoffDiffInput): BuildTakeoffDiffResult {
   const threshold = normalizeDiffThreshold(input.threshold);
-  const baseItems = [...input.baseItems];
-  const otherItems = [...input.otherItems];
-
-  const baseIndexes = baseItems.map((_, index) => index);
-  const otherIndexes = otherItems.map((_, index) => index);
-
+  const { baseItems, otherItems } = input;
+  const baseLines = baseItems.map(indexLine);
+  const otherLines = otherItems.map(indexLine);
   const matchedByBase = new Map<number, MatchedPair>();
   const matchedOtherIndexes = new Set<number>();
 
-  const primaryCandidates = buildCandidates({
-    baseItems,
-    otherItems,
-    threshold,
-    strategy: "designation_fuzzy",
-    baseIndexes,
-    otherIndexes,
-  });
+  matchExactLabels(baseLines, otherLines, matchedByBase, matchedOtherIndexes);
 
+  const remainingBase = baseLines.filter(line => !matchedByBase.has(line.index));
+  const remainingOther = otherLines.filter(line => !matchedOtherIndexes.has(line.index));
   assignGreedyMatches({
-    candidates: primaryCandidates,
+    candidates: buildCandidates({
+      baseLines: remainingBase,
+      otherLines: remainingOther,
+      threshold,
+      strategy: "designation_fuzzy",
+    }),
     matchedByBase,
     matchedOtherIndexes,
   });
 
-  const unmatchedBaseIndexes = baseIndexes.filter((index) => !matchedByBase.has(index));
-  const unmatchedOtherIndexes = otherIndexes.filter(
-    (index) => !matchedOtherIndexes.has(index)
-  );
-
-  const secondaryCandidates = buildCandidates({
-    baseItems,
-    otherItems,
-    threshold,
-    strategy: "designation_plus_page_fuzzy",
-    baseIndexes: unmatchedBaseIndexes,
-    otherIndexes: unmatchedOtherIndexes,
-  });
-
   assignGreedyMatches({
-    candidates: secondaryCandidates,
+    candidates: buildCandidates({
+      baseLines: remainingBase.filter(line => !matchedByBase.has(line.index)).map(withPageToken),
+      otherLines: remainingOther.filter(line => !matchedOtherIndexes.has(line.index)).map(withPageToken),
+      threshold,
+      strategy: "designation_plus_page_fuzzy",
+    }),
     matchedByBase,
     matchedOtherIndexes,
   });

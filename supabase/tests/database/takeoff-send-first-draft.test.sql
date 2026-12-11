@@ -640,27 +640,44 @@ create function pg_temp.reads(p_job integer) returns jsonb language sql as $$
     'receipt', (select count(*) from public.takeoff_send_receipts where job_id = pg_temp.fixture(p_job)),
     'plan', (select count(*) from public.plan_files where id = pg_temp.fixture(50)))
 $$;
+-- Both readers receive the same authenticated session. Compare complete rows so altered fields, duplicates and extra
+-- rows all fail even when the number of items happens to match.
+create function pg_temp.compare_item_reads(reader text) returns text language sql security invoker as $$
+  select results_eq(
+    $query$select to_jsonb(item) from public.read_takeoff_apply_items(pg_temp.fixture(10), pg_temp.fixture(61)) item
+      order by item.created_at, item.id$query$,
+    $query$select to_jsonb(item) from public.takeoff_items item
+      where item.tenant_id = pg_temp.fixture(10) and item.job_id = pg_temp.fixture(61)
+      order by item.created_at, item.id$query$,
+    'Revision comparison reads the same sent items as the table for ' || reader
+  )
+$$;
 select pg_temp.sign_in(1);
 set local role authenticated;
 select is(pg_temp.reads(61), '{"job":1,"items":2,"results":1,"receipt":1,"plan":1}'::jsonb, 'the owner reads the sent takeoff');
+select pg_temp.compare_item_reads('the owner');
 reset role;
 select pg_temp.sign_in(4);
 set local role authenticated;
 select is(pg_temp.reads(61), '{"job":1,"items":2,"results":1,"receipt":1,"plan":1}'::jsonb, 'an administrator reads it');
+select pg_temp.compare_item_reads('the admin');
 reset role;
 select pg_temp.sign_in(3);
 set local role authenticated;
 select is(pg_temp.reads(61), '{"job":1,"items":2,"results":1,"receipt":1,"plan":1}'::jsonb,
   'a director who read it before the send still reads it, with its plan');
+select pg_temp.compare_item_reads('the director');
 reset role;
 select pg_temp.sign_in(2);
 set local role authenticated;
 select is(pg_temp.reads(61), '{"job":0,"items":0,"results":0,"receipt":0,"plan":0}'::jsonb,
   'an engineer of another affaire still reads nothing');
+select pg_temp.compare_item_reads('the other engineer');
 reset role;
 select pg_temp.sign_in(5);
 set local role authenticated;
 select is(pg_temp.reads(61), '{"job":0,"items":0,"results":0,"receipt":0,"plan":0}'::jsonb, 'another tenant reads nothing');
+select pg_temp.compare_item_reads('the other tenant');
 reset role;
 
 -- 10. Only issued versions: the copy receives the lines, the original is unchanged.

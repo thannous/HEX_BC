@@ -1,7 +1,7 @@
 import type { GroupClass } from "@/lib/takeoff/vectors/classify";
 import type { VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { FILL_GROUP_ID, fillRooms, type FillRejection } from "@/lib/takeoff/vectors/fill";
-import { angleGap, pointInRing, returnsToStart, ringArea, squarePointsToSquareMetres, textCentre, type Point } from "@/lib/takeoff/vectors/geometry";
+import { angleGap, emptyBox, extendBox, pointInRing, returnsToStart, ringArea, squarePointsToSquareMetres, textCentre, type Point } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines } from "@/lib/takeoff/vectors/labels";
 import { groupId, type PageModel } from "@/lib/takeoff/vectors/page-model";
 
@@ -64,9 +64,10 @@ function roomLabel(text: VectorText, before: string, texts: readonly VectorText[
   // Offsets from the area's baseline start: along its baseline, and up (towards the top of its glyphs, y down).
   const along = (other: VectorText) => (other.x - text.x) * c + (other.y - text.y) * s;
   const up = (other: VectorText) => (other.x - text.x) * s - (other.y - text.y) * c;
-  const above = texts.filter((other) => other !== text && angleGap(other.angle, text.angle) < 0.02 && !AREA_PATTERN.test(other.str)
-    && up(other) > 0.5 * h && up(other) < 3.4 * h
-    && along(other) < text.width + h && along(other) + other.width > -h).sort((left, right) => up(right) - up(left));
+  const above = texts.filter((other) => up(other) > 0.5 * h && up(other) < 3.4 * h
+    && along(other) < text.width + h && along(other) + other.width > -h
+    && other !== text && angleGap(other.angle, text.angle) < 0.02 && !AREA_PATTERN.test(other.str))
+    .sort((left, right) => up(right) - up(left));
   const kept: VectorText[] = [];
   let bottom = 0;
   for (const line of [...above].reverse()) {
@@ -85,6 +86,44 @@ export function visibleClosedPaths(extraction: VectorPageExtraction, minimumPoin
     && !hidden.has(extraction.groups[path.group]?.layer ?? ""));
 }
 
+type RoomAnchor = { text: VectorText; anchor: Point };
+
+/** A ring belongs to a room only when that room has the sole anchor inside. */
+function findRoomRings(rooms: readonly RoomAnchor[], extraction: VectorPageExtraction) {
+  const best = rooms.map((): { area: number; path: VectorPath } | null => null);
+  if (!rooms.length) return best;
+  const byX = rooms.map((room, index) => ({ anchor: room.anchor, index }))
+    .sort((left, right) => left.anchor.x - right.anchor.x);
+  for (const path of visibleClosedPaths(extraction, 4)) {
+    const box = emptyBox();
+    for (let i = path.start; i < path.start + path.count; i++) {
+      extendBox(box, extraction.points[2 * i], extraction.points[2 * i + 1]);
+    }
+    let first = 0, end = byX.length;
+    while (first < end) {
+      const middle = (first + end) >>> 1;
+      if (byX[middle].anchor.x < box.x0) first = middle + 1;
+      else end = middle;
+    }
+    let owner = -1;
+    for (let i = first; i < byX.length && byX[i].anchor.x <= box.x1; i++) {
+      const { anchor, index } = byX[i];
+      if (anchor.y < box.y0 || anchor.y > box.y1 || !pointInRing(anchor, extraction.points, path.start, path.count)) continue;
+      if (owner !== -1) {
+        owner = -1;
+        break;
+      }
+      owner = index;
+    }
+    if (owner === -1) continue;
+    const { text } = rooms[owner];
+    const area = ringArea(extraction.points, path.start, path.count);
+    const previous = best[owner];
+    if (area > 4 * text.width * text.height && (!previous || area < previous.area)) best[owner] = { area, path };
+  }
+  return best;
+}
+
 /**
  * Room surfaces of a page: the smallest ring around each printed area first, else (given the page's groups and
  * classes) the floor filled between its walls.
@@ -92,7 +131,6 @@ export function visibleClosedPaths(extraction: VectorPageExtraction, minimumPoin
 export function readRoomSurfaces(extraction: VectorPageExtraction, denominator: number | null,
   walls?: { model: PageModel; classes: readonly GroupClass[] }): RoomSurface[] {
   const surfaces: RoomSurface[] = [];
-  const closed = visibleClosedPaths(extraction, 4);
   const lines = mergeTextLines(extraction.texts);
   const rooms = lines.flatMap((text) => {
     const match = AREA_PATTERN.exec(text.str);
@@ -102,18 +140,7 @@ export function readRoomSurfaces(extraction: VectorPageExtraction, denominator: 
     const room = roomLabel(text, text.str.slice(0, match.index), lines);
     return room ? [{ text, room, printed, anchor: textCentre(text) }] : [];
   });
-  const rings: Array<{ area: number; path: VectorPath } | null> = rooms.map(({ text, anchor }) => {
-    let best: { area: number; path: VectorPath } | null = null;
-    for (const path of closed) {
-      if (!pointInRing(anchor, extraction.points, path.start, path.count)) continue;
-      const area = ringArea(extraction.points, path.start, path.count);
-      if (area <= 4 * text.width * text.height || (best && area >= best.area)) continue;
-      // One room per outline: a ring around another room's label too is an envelope or a frame.
-      if (rooms.some((other) => other.text !== text && pointInRing(other.anchor, extraction.points, path.start, path.count))) continue;
-      best = { area, path };
-    }
-    return best;
-  });
+  const rings = findRoomRings(rooms, extraction);
   const fills = walls && denominator !== null && rings.some((ring) => ring === null)
     ? fillRooms({ extraction, model: walls.model, classes: walls.classes, denominator,
       rooms: rooms.map(({ text, printed, anchor }, index) => ({ anchor, printed_m2: printed, height: text.height, fill: rings[index] === null })) })

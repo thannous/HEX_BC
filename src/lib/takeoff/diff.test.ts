@@ -104,6 +104,34 @@ describe("buildTakeoffDiff", () => {
     expect(new Set(matchedIds).size).toBe(2);
   });
 
+  it("matches exact unique labels first and keeps page and input order for duplicates", () => {
+    const diff = buildTakeoffDiff({
+      baseItems: [
+        makeItem("b0", "Prise double", { source_page: 1 }),
+        makeItem("b1", "Prise doublé", { source_page: 2 }),
+        makeItem("b2", "Prise double", { source_page: 2 }),
+        makeItem("b3", "Prise doublée", { source_page: 2 }),
+        makeItem("b4", "---"),
+      ],
+      otherItems: [
+        makeItem("o0", "PRISE DOUBLEE", { quantity: 3 }),
+        makeItem("o1", "Prise double", { source_page: 2 }),
+        makeItem("o2", "Prise double", { source_page: 2 }),
+        makeItem("o3", "Prise double", { source_page: 1 }),
+        makeItem("o4", "..."),
+      ],
+    });
+
+    expect(diff.unchanged.map(({ base_item, other_item }) => [base_item.id, other_item.id]))
+      .toEqual([["b0", "o3"], ["b1", "o1"], ["b2", "o2"]]);
+    expect(diff.changed).toMatchObject([{
+      base_item: { id: "b3" }, other_item: { id: "o0" },
+      match_strategy: "designation_fuzzy", match_score: 1,
+    }]);
+    expect(diff.removed.map(entry => entry.base_item.id)).toEqual(["b4"]);
+    expect(diff.added.map(entry => entry.other_item.id)).toEqual(["o4"]);
+  });
+
   it("handles larger datasets without exploding", () => {
     const baseItems: TakeoffJobItem[] = [];
     const otherItems: TakeoffJobItem[] = [];

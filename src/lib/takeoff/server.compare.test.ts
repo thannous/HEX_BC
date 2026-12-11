@@ -193,43 +193,19 @@ function createSupabaseMock(input?: {
         };
       }
 
-      if (table === "takeoff_items") {
-        return {
-          select: vi.fn(() => {
-            const filters: Record<string, string> = {};
-            let rangeStart = 0;
-            let rangeEnd = 0;
-
-            const builder = {
-              eq: vi.fn((column: string, value: string) => {
-                filters[column] = value;
-                return builder;
-              }),
-              order: vi.fn(() => builder),
-              range: vi.fn(async (start: number, end: number) => {
-                rangeStart = start;
-                rangeEnd = end;
-
-                const rows = state.items.filter(
-                  (item) =>
-                    (!filters.tenant_id || item.tenant_id === filters.tenant_id) &&
-                    (!filters.job_id || item.job_id === filters.job_id)
-                );
-
-                return {
-                  data: rows.slice(rangeStart, rangeEnd + 1),
-                  count: rows.length,
-                  error: null,
-                };
-              }),
-            };
-
-            return builder;
-          }),
-        };
-      }
-
       throw new Error(`Unexpected table: ${table}`);
+    }),
+    rpc: vi.fn((name: string, args: { p_tenant_id: string; p_job_id: string }) => {
+      if (name !== "read_takeoff_apply_items") throw new Error(`Unexpected RPC: ${name}`);
+      const rows = state.items.filter((item) => item.tenant_id === args.p_tenant_id && item.job_id === args.p_job_id);
+      const builder = {
+        select: () => builder,
+        order: () => builder,
+        range: async (start: number, end: number) => ({
+          data: rows.slice(start, end + 1), count: rows.length, error: null,
+        }),
+      };
+      return builder;
     }),
   };
 
