@@ -27,6 +27,8 @@ armyTest("NOM01 the admin previews document numbers, short codes and the annual 
   await browser.setViewport({ width: 390, height: 844 });
   await screen.getByRole("button", "Documents", { exact: true }).click();
   await screen.getByRole("button", /Bon de commande/).click();
+  await expect(screen.getByRole("heading", "Bon de commande", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Confirmation de commande", { exact: true })).toBeVisible();
   expect(await browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await app.screenshot("NOM01-mobile");
 });

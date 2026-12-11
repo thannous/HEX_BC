@@ -6,14 +6,14 @@
 .root button:focus-visible {outline:2px solid var(--ink);outline-offset:2px}
 .tabs {display:flex;gap:var(--space-8);border-bottom:1px solid var(--border);margin-bottom:var(--space-6);flex-wrap:wrap}
 .tabs button {height:auto;padding:var(--space-4) 0;border-radius:0;color:var(--muted-foreground);border-bottom:2px solid transparent;font-size:var(--font-size-sm);font-weight:600}
-.tabs button[aria-pressed=true] {border-color:currentColor;color:var(--ink)}
+.tabs button[aria-pressed=true] {border-bottom-color:currentColor;color:var(--ink)}
 .split {display:grid;grid-template-columns:18rem minmax(0,1fr);gap:var(--space-6);align-items:start}
 .panel,.types,.card {background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);min-width:0;font-size:var(--font-size-sm)}
 .panel {padding:var(--space-6)}
 .types {padding:var(--space-2)}
 .caption {font-weight:650;letter-spacing:var(--tracking-widest);text-transform:uppercase;font-size:var(--font-size-micro);color:var(--muted-foreground);margin:var(--space-2) var(--space-2) var(--space-2)}
 .types button {height:auto;justify-content:flex-start;width:100%;padding:var(--space-4) var(--space-2);border-radius:var(--radius-control);font-weight:550;font-size:var(--font-size-sm)}
-.types button:hover {background:var(--background)}
+@media (hover:hover) { .types button:hover {background:var(--background)} }
 .types button[aria-pressed=true] {background:var(--wash);color:var(--ink);font-weight:650}
 .types code {margin-inline-start:auto;font-size:var(--font-size-2xs)}
 .block {padding:var(--space-6);min-width:0}
