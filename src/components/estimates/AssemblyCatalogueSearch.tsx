@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatEUR } from "@/lib/money";
+import { pluralCount } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 
@@ -163,10 +164,6 @@ export function AssemblyCatalogueInput({
   );
 }
 
-function plural(count: number, one: string, many: string) {
-  return `${count.toLocaleString("fr-FR")} ${count > 1 ? many : one}`;
-}
-
 /**
  * « Ajouter plusieurs articles » (kits, lot B): searches the company's validated articles, as the line search does,
  * and adds the articles ticked as linked lines at once. The ticks are kept from one search to the next.
@@ -292,7 +289,7 @@ export function AssemblyArticlesPicker({
       ) : null}
       {tooMany ? (
         <p className="text-xs font-medium text-warning">
-          {`${MAX_ASSEMBLY_LINES} lignes au plus par ouvrage : ${plural(room, "place restante", "places restantes")}.`}
+          {`${MAX_ASSEMBLY_LINES} lignes au plus par ouvrage : ${pluralCount(room, "place restante", "places restantes")}.`}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
@@ -301,7 +298,7 @@ export function AssemblyArticlesPicker({
           disabled={disabled || chosen.size === 0 || tooMany}
           onClick={() => onAdd(Array.from(chosen.values()))}
         >
-          {`Ajouter ${plural(chosen.size, "article", "articles")}`}
+          {`Ajouter ${pluralCount(chosen.size, "article", "articles")}`}
         </Button>
         <Button variant="ghost" size="sm" disabled={disabled} onClick={onClose}>
           Fermer

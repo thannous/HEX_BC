@@ -1,9 +1,12 @@
 "use client";
 
-import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { planLayerColorForItem, type PlanLayerPoint } from "@/lib/takeoff/plan-layers/contracts";
+import { useMemo } from "react";
 
-import { usePlanLayers } from "./PlanLayersScope";
+import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
+import { planLayerColorForItem, type PlanLayerPoint, type PlanLayersResponse } from "@/lib/takeoff/plan-layers/contracts";
+
+import { usePlanLayers, type PlanLayersContextValue } from "./PlanLayersScope";
 
 const NUMBER_FR = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 
@@ -29,15 +32,21 @@ function ringPath(points: readonly PlanLayerPoint[], width: number, height: numb
  */
 export function PlanLayersOverlay({ frame }: { frame: ItemDetailPageFrame }) {
   const layers = usePlanLayers();
-  if (!layers || !layers.data || !layers.hasActiveOverlay) return null;
-
-  const { data, prefs, hiddenSet, activeItemId } = layers;
-  if (data.page !== frame.page) return null;
-
   const width = frame.size.width * frame.scale;
   const height = frame.size.height * frame.scale;
-  if (!(width > 0) || !(height > 0)) return null;
+  const shown = layers && layers.data && layers.hasActiveOverlay && layers.data.page === frame.page && width > 0 && height > 0
+    ? layers : null;
+  const data = shown?.data ?? null;
+  const prefs = shown?.prefs;
+  const hiddenSet = shown?.hiddenSet;
+  const activeItemId = shown?.activeItemId;
+  // Every other poste's traces and marks, rebuilt only when the layers or the sheet's size change.
+  return useMemo(() => (data && prefs && hiddenSet && activeItemId !== undefined
+    ? overlayOf(data, prefs, hiddenSet, activeItemId, width, height) : null), [activeItemId, data, hiddenSet, height, prefs, width]);
+}
 
+function overlayOf(data: PlanLayersResponse, prefs: PlanLayersContextValue["prefs"], hiddenSet: ReadonlySet<string>,
+  activeItemId: string, width: number, height: number) {
   const active = activeItemId.toLowerCase();
   const labelByItem = new Map(data.items.map((item) => [item.itemId.toLowerCase(), item.label]));
 
@@ -116,7 +125,7 @@ export function PlanLayersOverlay({ frame }: { frame: ItemDetailPageFrame }) {
             : trace.value?.unit === "m2"
               ? `${NUMBER_FR.format(trace.value.value)} m²`
               : null;
-        const coords = trace.points.map((pt) => `${pt.x * width},${pt.y * height}`).join(" ");
+        const coords = svgPointsOf(trace.points, width, height);
         const center = centroid(trace.points, width, height);
 
         if (trace.kind === "surface") {

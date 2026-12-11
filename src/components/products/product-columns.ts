@@ -2,10 +2,8 @@ import {
   columnsInTableOrder,
   defaultColumns,
   isDefaultColumns,
-  parseColumns,
   readStoredColumnIds,
   scopedStorageKey,
-  serializeColumns,
   type TableColumn,
   type TableColumnsConfig,
 } from "@/components/data-table/table-columns";
@@ -105,12 +103,9 @@ export function isDefaultProductColumns(visible: ReadonlySet<ProductColumnId>) {
   return isDefaultColumns(PRODUCT_COLUMNS_CONFIG, visible);
 }
 
-/** The optional columns a stored value shows; the default set when nothing usable is stored. */
-export function parseProductColumns(raw: string | null): Set<ProductColumnId> {
-  return parseColumns(PRODUCT_COLUMNS_CONFIG, raw);
-}
-
-/** The value to store; null (nothing stored) for the default set. */
-export function serializeProductColumns(visible: ReadonlySet<ProductColumnId>): string | null {
-  return serializeColumns(PRODUCT_COLUMNS_CONFIG, visible);
-}
+/**
+ * The density of the table, kept under its own key (shared « Compacte / Confortable » control): « Compacte », one
+ * line per article (the default, 2 500 imported articles read at a glance), or « Confortable », the stacked cells
+ * with the price source, the review link and the supplier tariff each on its own line.
+ */
+export const PRODUCTS_TABLE_ID = "products";

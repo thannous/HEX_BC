@@ -10,6 +10,7 @@ import { PlusIcon, RefreshCwIcon, TagsIcon } from "lucide-react";
 import { fetchApi } from "@/components/catalogue/api";
 import { nextSortDirection } from "@/components/data-table/SortableHeader";
 import { TableDensityControl } from "@/components/data-table/TableDensityControl";
+import { useTableDensity } from "@/components/data-table/table-density";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -27,10 +28,10 @@ import type {
 import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu";
 import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-urls";
 import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
+import { PRODUCTS_TABLE_ID } from "@/components/products/product-columns";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
 import { ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
 import { ProductsTable } from "@/components/products/ProductsTable";
-import { useProductsTableDensity } from "@/components/products/products-table-density";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
 import { useProductColumns } from "@/components/products/useProductColumns";
 import { Alert } from "@/components/ui/alert";
@@ -195,7 +196,7 @@ export default function ProductsPage() {
   /** Articles of the page chosen for an action on several at once (TI-711), and the supply type to give them. */
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [bulkSupplyTypeId, setBulkSupplyTypeId] = useState("");
-  const [density, setDensity] = useProductsTableDensity();
+  const [density, setDensity] = useTableDensity(PRODUCTS_TABLE_ID);
   const [bulkAction, setBulkAction] = useState<"validate" | "assign" | "kit" | null>(null);
   const [kitEditor, setKitEditor] = useState<KitEditorState | null>(null);
   const [isKitSaving, setIsKitSaving] = useState(false);

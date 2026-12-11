@@ -16,9 +16,9 @@ type Options = {
   count?: { label: string; points: readonly CountPoint[] };
 };
 
-function safeName(value: string) {
+export function safeName(value: string, max = 100) {
   return value.normalize("NFKD").replace(/\p{M}/gu, "").replace(/[^A-Za-z0-9._-]+/g, "-")
-    .replace(/^[.-]+|[.-]+$/g, "").slice(0, 100) || "Plan";
+    .replace(/^[.-]+|[.-]+$/g, "").slice(0, max) || "Plan";
 }
 
 export function metreDxfScale(page: MetreDxfPage) {

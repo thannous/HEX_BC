@@ -1,12 +1,12 @@
 import "server-only";
 
-import { z } from "zod";
-
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { readCountMarkSummariesForAccess } from "@/lib/takeoff/count-marks-server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
+import { readItemLabels } from "@/lib/takeoff/list-item-labels-server";
+import { closeSize, sealsCopy } from "@/lib/takeoff/plan-traces/sealed-plans";
 import { readPlanTraces } from "@/lib/takeoff/plan-traces/server";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
@@ -48,78 +48,6 @@ type Client = {
 };
 
 const clientOf = (access: AffaireAccess) => access.context.supabase as unknown as Client;
-
-const close = (left: number, right: number) => Math.abs(left - right) <= 0.001 * Math.max(left, right);
-
-const sealedSourceSchema = z.object({
-  document_id: z.string(),
-  kind: z.string(),
-  active: z.boolean(),
-  confirmed: z.boolean(),
-  plan_set_id: z.string().nullable().optional(),
-  content_hash: z.string().nullable().optional(),
-});
-
-/** `listed`: the entry was found in the latest revision of the list (the poste is in the current list). */
-type ItemLabelEntry = { label: string; expectedUnit: string | null; listed: boolean };
-/** Earlier revisions of the list read at once for the items the latest one no longer holds. */
-const LABEL_REVISIONS_AT_ONCE = 6;
-
-async function readItemLabels(access: AffaireAccess, itemIds: readonly string[]): Promise<Map<string, ItemLabelEntry>> {
-  const labels = new Map<string, ItemLabelEntry>();
-  const uniqueIds = [...new Set(itemIds.map((id) => id.toLowerCase()))];
-  if (!uniqueIds.length) return labels;
-
-  const client = clientOf(access);
-  const { context, project } = access;
-  const revisionsResult = await readAllRows<{ id: string; revision: number }, unknown>(() =>
-    client
-      .from("takeoff_list_revisions")
-      .select("id, revision", { count: "exact" })
-      .eq("tenant_id", context.tenantId)
-      .eq("project_id", project.id) as never,
-  );
-  if (revisionsResult.error) throw mapSupabaseError(revisionsResult.error as never, READ_FAILURE);
-
-  const orderedRevisions = [...(revisionsResult.data ?? [])].sort((a, b) => b.revision - a.revision);
-  const readRevision = (revisionId: string, ids: readonly string[]) =>
-    readAllRowsInChunks<{ item_id: string; label: string; expected_unit: string | null }, unknown>(
-      ids,
-      (chunk) =>
-        client
-          .from("takeoff_list_revision_entries")
-          .select("item_id, label, expected_unit", { count: "exact" })
-          .eq("tenant_id", context.tenantId)
-          .eq("project_id", project.id)
-          .eq("revision_id", revisionId)
-          .in("item_id", chunk) as never,
-      { primaryKey: "item_id" },
-    );
-
-  // Each item's label in the newest revision that holds it: the latest list first, then the items it no longer holds in
-  // the earlier revisions, several at once (LABEL_REVISIONS_AT_ONCE) instead of one after the other.
-  let remainingIds = uniqueIds;
-  for (let start = 0; start < orderedRevisions.length && remainingIds.length; ) {
-    const listed = start === 0;
-    const batch = orderedRevisions.slice(start, listed ? 1 : start + LABEL_REVISIONS_AT_ONCE);
-    start += batch.length;
-    const asked = remainingIds;
-    const results = await Promise.all(batch.map((rev) => readRevision(rev.id, asked)));
-    // Newest revision first: an item keeps the label of the newest one that holds it.
-    for (const entriesResult of results) {
-      if (entriesResult.error) throw mapSupabaseError(entriesResult.error as never, READ_FAILURE);
-      for (const entry of entriesResult.data ?? []) {
-        const key = entry.item_id.toLowerCase();
-        if (!labels.has(key)) {
-          labels.set(key, { label: entry.label, expectedUnit: entry.expected_unit ?? null, listed });
-        }
-      }
-    }
-    remainingIds = remainingIds.filter((id) => !labels.has(id));
-  }
-
-  return labels;
-}
 
 type CountPageRow = {
   id: string;
@@ -219,10 +147,12 @@ async function readSheetCountMarks(
 
   const currentAnswerIds = [...answerToItem.keys()];
   // Retained marks first and apart: a page full of proposals never pushes a retained one out of the read.
-  const retained = await readAttributions(client, access, countPage.id, currentAnswerIds, answerToItem, ["retained"],
-    PLAN_LAYERS_LIMITS.retainedCountMarksPerPage);
-  const others = await readAttributions(client, access, countPage.id, currentAnswerIds, answerToItem, ["proposed", "to_attribute"],
-    PLAN_LAYERS_LIMITS.countMarksPerPage);
+  const [retained, others] = await Promise.all([
+    readAttributions(client, access, countPage.id, currentAnswerIds, answerToItem, ["retained"],
+      PLAN_LAYERS_LIMITS.retainedCountMarksPerPage),
+    readAttributions(client, access, countPage.id, currentAnswerIds, answerToItem, ["proposed", "to_attribute"],
+      PLAN_LAYERS_LIMITS.countMarksPerPage),
+  ]);
 
   return {
     countMarks: [...retained.collected, ...others.collected],
@@ -431,28 +361,15 @@ async function readSheetRoomOutlines(
   for (const vp of vectorPages) {
     if (!vp.plan_file_id) continue;
     const job = jobsById.get(vp.job_id.toLowerCase());
-    if (!job?.plan_set_id || !Array.isArray(job.sources)) continue;
-    const sealed = job.sources.some((entry) => {
-      const parsed = sealedSourceSchema.safeParse(entry);
-      return (
-        parsed.success
-        && parsed.data.kind === "plan"
-        && parsed.data.active
-        && parsed.data.confirmed
-        && parsed.data.plan_set_id === job.plan_set_id
-        && parsed.data.document_id.toLowerCase() === vp.plan_file_id!.toLowerCase()
-        && parsed.data.content_hash?.toLowerCase() === digest
-      );
-    });
-    if (!sealed) continue;
+    if (!job || !sealsCopy(job, vp.plan_file_id.toLowerCase(), digest)) continue;
 
     const reading = roomPageGeometrySchema.safeParse({ size_pt: vp.size_pt, rotate: vp.rotate, scale: vp.scale });
     if (!reading.success) continue;
     const { size_pt: sizePt, rotate, scale } = reading.data;
     if (
       expectedGeometry
-      && (!close(sizePt[0], expectedGeometry.width)
-        || !close(sizePt[1], expectedGeometry.height)
+      && (!closeSize(sizePt[0], expectedGeometry.width)
+        || !closeSize(sizePt[1], expectedGeometry.height)
         || rotate !== expectedGeometry.rotation)
     ) {
       continue;
@@ -692,7 +609,7 @@ export async function readPlanLayers(
   // The answers whose poste retained a mark here: their totals over every page say « 2 ici · 7 au total ».
   const markedAnswers = [...new Set(countResult.countMarks.map((mark) => mark.answerId))];
   const [labels, roomResult, decided] = await Promise.all([
-    readItemLabels(access, allItemIds),
+    readItemLabels(access, allItemIds, READ_FAILURE),
     readSheetRoomOutlines(access, digest, page, candidatePlanFileIds, expectedGeometry),
     readCountDecisions(access, markedAnswers, countResult.answerToItem),
   ]);

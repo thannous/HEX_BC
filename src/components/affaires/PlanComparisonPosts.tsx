@@ -10,11 +10,11 @@ import { comparisonAmounts, comparisonTotals, MAX_PLAN_COMPARISON_POSTS,
   type ComparisonEstimateLine, type ComparisonFile, type ComparisonProof, type ComparisonRow,
 } from "@/lib/affaires/plan-set-comparison";
 import { downloadBlob } from "@/lib/browser-download";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { parseQuantity } from "@/lib/numeric-input/parsers";
 
-const quantityFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
-const quantityText = (value: number | null, unit: string) => value === null ? "—" : `${quantityFormat.format(value)} ${unit}`;
+const quantityText = (value: number | null, unit: string) => value === null ? "—" : `${QUANTITY_FORMAT.format(value)} ${unit}`;
 const signedMoney = (cents: number, currency: SupportedEstimateCurrency) =>
   (cents > 0 ? "+" : "") + formatCurrency(cents, currency);
 const decisions = { pending: "À vérifier", retained: "Retenu", excluded: "Écarté" } as const;

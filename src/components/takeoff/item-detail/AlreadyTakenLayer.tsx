@@ -9,6 +9,7 @@ import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymb
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { anotherPlanToolActive } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { usePlanLayers } from "@/components/takeoff/plan-layers/PlanLayersScope";
+import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import { Button } from "@/components/ui/button";
 import { WorkspaceToolAction, WorkspaceToolButton } from "@/components/workspace";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
@@ -16,8 +17,8 @@ import {
   ALREADY_TAKEN_WORDS as WORDS, alreadyTakenKey, alreadyTakenOnPage, alreadyTakenSaying, alreadyTakenSummary, readAlreadyTaken,
   subscribeAlreadyTaken, writeAlreadyTaken, type AlreadyTakenPage,
 } from "@/lib/takeoff/already-taken";
-import { PLAN_POINTER_SLOP } from "@/lib/takeoff/plan-pointer-arbitration";
-import type { PlanLayerPoint } from "@/lib/takeoff/plan-layers/contracts";
+import { isCoarsePointer, PLAN_HIT_WIDTH, PLAN_POINTER_SLOP, planPointer } from "@/lib/takeoff/plan-pointer-arbitration";
+import { distanceToSegment } from "@/lib/takeoff/vectors/geometry";
 
 import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
 
@@ -58,8 +59,6 @@ export function AlreadyTakenToggle({ rail = false }: { rail?: boolean }) {
     : <WorkspaceToolAction icon={<CheckCheck aria-hidden="true" />} pressed={on} compactLabel onClick={toggle}>{WORDS.tool}</WorkspaceToolAction>;
 }
 
-const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
-
 /** The grey and its casing, as classes: the theme's tokens (dark mode included), the text's ink when more contrast is asked. */
 const INK = "fill-muted-foreground contrast-more:fill-foreground";
 const LINE = "stroke-muted-foreground contrast-more:stroke-foreground";
@@ -68,15 +67,12 @@ const HALO = "var(--trace-halo)";
 const PASTILLE = 8;
 /** The ring around a mark of the poste shown that another poste took: outside its 16 px sign. */
 const CONTESTED = 13;
-/** How far a press reaches a mark (a finger's 44 px across), a tracé's line (its whole width). */
+/** How far a press reaches a mark (a finger's 44 px across); a tracé's line, its whole width (PLAN_HIT_WIDTH). */
 const REACH = { fine: 10, coarse: 22 } as const;
-const LINE_REACH = { fine: 14, coarse: 28 } as const;
 /** What lies over the plan and keeps its own press: a mark of the poste shown, a shape's outline, a button, a link, a field,
  * the card. */
 const KEEPS_ITS_PRESS = "button, a[href], input, select, textarea, [role='button'], [role='dialog'], [data-mark], [data-shape]";
 
-const pointsOf = (points: readonly PlanLayerPoint[], width: number, height: number) =>
-  points.map((point) => `${point.x * width},${point.y * height}`).join(" ");
 /** Every disc of radius `r` in one path (two arcs each), so hundreds of marks are one element. */
 const discsPath = (marks: AlreadyTakenPage["marks"], width: number, height: number, r: number) =>
   marks.map(({ x, y }) => `M${x * width - r} ${y * height}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join("");
@@ -84,12 +80,6 @@ const ticksPath = (marks: AlreadyTakenPage["marks"], width: number, height: numb
   marks.map(({ x, y }) => `M${x * width - 3.5} ${y * height + 0.2}l2.4 2.5l4.6 -5`).join("");
 
 type Pixel = { x: number; y: number };
-const segmentDistance = (p: Pixel, a: Pixel, b: Pixel) => {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const length = dx * dx + dy * dy;
-  const t = length ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length)) : 0;
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-};
 
 /** A grey element under the member's hand: which one, where (normalised), and whether a press pinned it. */
 type Pointed = { key: string; itemIds: readonly string[]; at: { x: number; y: number }; pinned: boolean; place: string;
@@ -109,7 +99,8 @@ function elementAt(shown: AlreadyTakenPage, at: Pixel, sheet: { width: number; h
     const pixels = trace.points.map((point) => ({ x: point.x * sheet.width, y: point.y * sheet.height }));
     const ring = trace.kind === "surface" ? [...pixels, pixels[0]] : pixels;
     for (let index = 1; index < ring.length; index += 1) {
-      if (segmentDistance(at, ring[index - 1], ring[index]) <= lineReach / 2) {
+      const [from, to] = [ring[index - 1], ring[index]];
+      if (distanceToSegment(at, { x0: from.x, y0: from.y, x1: to.x, y1: to.y }) <= lineReach / 2) {
         return { key: `t:${trace.key}`, itemIds: trace.itemIds, contested: false };
       }
     }
@@ -141,9 +132,9 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
   }, [data, hiddenSet, itemId, prefs?.showOtherPostes]);
   const width = frame.size.width * frame.scale;
   const height = frame.size.height * frame.scale;
-  const fingers = coarse();
+  const fingers = isCoarsePointer();
   const reach = fingers ? REACH.coarse : REACH.fine;
-  const lineReach = fingers ? LINE_REACH.coarse : LINE_REACH.fine;
+  const lineReach = fingers ? PLAN_HIT_WIDTH.coarse : PLAN_HIT_WIDTH.fine;
   const visible = on && shown !== null && shown.page === frame.page && width > 0 && height > 0;
   const place = `${frame.page}:${itemId}:${data?.planContentSha256 ?? ""}`;
 
@@ -171,8 +162,7 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
     let down: { x: number; y: number; slop: number } | null = null;
     const keepsItsPress = (target: EventTarget | null) => target instanceof Element && target.closest(KEEPS_ITS_PRESS) !== null;
     const onDown = (event: PointerEvent) => {
-      down = { x: event.clientX, y: event.clientY,
-        slop: PLAN_POINTER_SLOP[event.pointerType === "pen" ? "pen" : event.pointerType === "touch" ? "touch" : "mouse"] };
+      down = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[planPointer(event.pointerType)] };
     };
     const onClick = (event: MouseEvent) => {
       const start = down;
@@ -244,7 +234,7 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
     return (
       <>
         {shown.traces.map((trace) => {
-          const points = pointsOf(trace.points, width, height);
+          const points = svgPointsOf(trace.points, width, height);
           const Shape = trace.kind === "surface" ? "polygon" : "polyline";
           return (
             <g key={trace.key} data-testid="deja-pris-trace">

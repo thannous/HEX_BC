@@ -22,7 +22,7 @@ import type {
   CountMarkShown,
   CountRegion,
 } from "@/lib/takeoff/count-marks-view";
-import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
+import type { PdfPageGeometry } from "@/components/takeoff/review/usePdfPage";
 
 /**
  * What the counted marks' scope (CountMarksScope) shares: the types of its context, the context the layer, the list, the
@@ -50,7 +50,7 @@ export type CountMarksTarget = { answerId: string; itemId: string; label: string
 export type CountMarksPlanFrame = {
   page: number;
   size: CountMarkPageSize;
-  geometry: { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number } | null;
+  geometry: PdfPageGeometry | null;
   centre: (point: CountMarkPoint) => void;
   /** Brings a box of the page into view at the shared rule's scale (plan-bring.ts); absent where the plan cannot zoom. */
   bring?: ItemDetailPageFrame["bring"];

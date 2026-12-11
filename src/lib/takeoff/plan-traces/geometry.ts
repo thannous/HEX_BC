@@ -1,17 +1,15 @@
 import type { PlanTracePoint, PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
-import { screenPointToVisible, visiblePointToScreen, type PdfPageRotation, type PdfPageView } from "@/lib/takeoff/pdf-page-geometry";
 import { distanceToSegment, pointInRing } from "@/lib/takeoff/vectors/geometry";
 
 /**
- * The conversions the two plan renderers need between the screen, the normalised visible page a tracé is kept in, the
- * page's points and the sheet the layer draws on — in one place, so that a tracé lands on the same spot of the plan
+ * The conversions the two plan renderers need between the normalised visible page a tracé is kept in, the page's points
+ * and the sheet the layer draws on — in one place, so that a tracé lands on the same spot of the plan
  * whatever renderer, zoom or rotation shows it — and the plain geometry of a tracé in page points.
  *
  * - normalised: [0, 1] on each axis of the visible page (after /Rotate), from its top-left corner (what is kept);
  * - page points: the visible page at scale 1 (1/72 in, UserUnit applied): pdf.js's viewport at scale 1, the vector
  *   reading's `size_pt`, a counted page's geometry width and height;
- * - sheet pixels: the page drawn at the screen's scale, from its top-left corner (what the layer draws in);
- * - screen: the plan's frame, where pointer events land; the sheet sits in it at the view's pan (PdfPageView).
+ * - sheet pixels: the page drawn at the screen's scale, from its top-left corner (what the layer draws in).
  */
 
 /** The visible page at scale 1, in points. */
@@ -28,25 +26,8 @@ export function fromPagePoint(point: PlanPagePoint, size: PlanPageSize): PlanTra
   return { x: point.x / size.width, y: point.y / size.height };
 }
 
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
-
-/**
- * The point of the page under a point of the screen, held to the page's edge: a stroke that runs off the sheet follows
- * its edge rather than breaking (pdf-page-geometry's screenPointToVisible answers null outside, for a click).
- */
-export function screenToTracePoint(point: PlanPagePoint, size: PlanPageSize, view: PdfPageView): PlanTracePoint | null {
-  const width = size.width * view.scale;
-  const height = size.height * view.scale;
-  if (!(width > 0) || !(height > 0)) return null;
-  return { x: clamp01((point.x - view.offset.x) / width), y: clamp01((point.y - view.offset.y) / height) };
-}
-
-/** Whether a point of the screen falls on the page itself (a stroke starts only there). */
-export function screenPointOnPage(point: PlanPagePoint, size: PlanPageSize, view: PdfPageView) {
-  return screenPointToVisible(point, size, view) !== null;
-}
-
-export const tracePointToScreen = (point: PlanTracePoint, size: PlanPageSize, view: PdfPageView) => visiblePointToScreen(point, size, view);
+/** A normalised coordinate held to the page: [0, 1]. */
+export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
 /** A tracé's point on the sheet the layer draws on, in CSS pixels from its top-left corner. */
 export function tracePointToSheet(point: PlanTracePoint, sheet: PlanSheetSize): PlanPagePoint {
@@ -58,25 +39,6 @@ export const sheetScale = (sheet: PlanSheetSize, size: PlanPageSize) => (size.wi
 
 /** A tolerance felt on the screen (a finger's width, a pen's) in page points at the current scale. */
 export const screenToleranceInPoints = (pixels: number, scale: number) => (scale > 0 ? pixels / scale : Infinity);
-
-/**
- * The same place of the page after turning the visible page by quarter turns clockwise: what a renderer that showed the
- * page under another rotation would need (pdfPointToVisible turns the unrotated page the same way).
- */
-export function turnTracePoint(point: PlanTracePoint, quarterTurns: number): PlanTracePoint {
-  const turns = ((Math.round(quarterTurns) % 4) + 4) % 4;
-  let { x, y } = point;
-  for (let turn = 0; turn < turns; turn += 1) [x, y] = [1 - y, x];
-  return { x, y };
-}
-
-/** The point of the PDF's user space (y upwards from the view box's bottom) under a point of the visible page: pdfPointToVisible's inverse. */
-export function visibleToPdfPoint(point: PlanTracePoint, page: { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation }) {
-  const [x0, y0, x1, y1] = page.viewBox;
-  // Back to the unrotated page, normalised from its top-left corner.
-  const { x: u, y: v } = turnTracePoint(point, -page.rotation / 90);
-  return { x: x0 + u * (x1 - x0), y: y1 - v * (y1 - y0) };
-}
 
 // The geometry of a tracé, in page points.
 
@@ -93,7 +55,8 @@ export function perimeterInPoints(points: readonly PlanTracePoint[], size: PlanP
   return points.length < 2 ? 0 : lengthInPoints([...points, points[0]], size);
 }
 
-function signedTwiceArea(points: readonly PlanTracePoint[]) {
+/** Twice the signed area of an outline (the shoelace sum), in normalised units. */
+export function signedTwiceArea(points: readonly PlanTracePoint[]) {
   let twice = 0;
   for (let index = 0; index < points.length; index += 1) {
     const next = points[(index + 1) % points.length];
@@ -191,7 +154,8 @@ export function halfwayAlong(points: readonly PlanTracePoint[], size: PlanPageSi
   return { point: points[0], direction: { x: 1, y: 0 } };
 }
 
-function distanceToPolyline(point: PlanPagePoint, points: readonly PlanTracePoint[], size: PlanPageSize, closed: boolean) {
+/** How far a point of the page (in points) is from a polyline of normalised points, its closing edge too when `closed`. */
+export function distanceToPolyline(point: PlanPagePoint, points: readonly PlanTracePoint[], size: PlanPageSize, closed: boolean) {
   const page = points.map((entry) => toPagePoint(entry, size));
   if (page.length === 1) return Math.hypot(point.x - page[0].x, point.y - page[0].y);
   let best = Infinity;
@@ -217,24 +181,4 @@ export function distanceToPlanTrace(shape: PlanTraceShape, point: PlanPagePoint,
     default:
       return distanceToPolyline(point, shape.points, size, false);
   }
-}
-
-/**
- * The tracé under a point of the page for the eraser and the selection: the nearest within the tolerance (in points),
- * a line before a surface it lies in (a run drawn inside a room stays reachable), the last drawn on a tie.
- */
-export function planTraceAt<T extends { id: string; shape: PlanTraceShape }>(traces: readonly T[], point: PlanTracePoint,
-  size: PlanPageSize, tolerancePt: number): T | null {
-  const at = toPagePoint(point, size);
-  let best: { trace: T; distance: number; inside: boolean } | null = null;
-  for (const trace of traces) {
-    const distance = distanceToPlanTrace(trace.shape, at, size);
-    if (distance > tolerancePt) continue;
-    // Inside a surface, its outline or any line drawn over it is a better answer than its interior.
-    const inside = trace.shape.kind === "surface" && distance === 0 &&
-      distanceToPolyline(at, trace.shape.points, size, true) > tolerancePt;
-    const better = !best || (best.inside && !inside) || (best.inside === inside && distance <= best.distance);
-    if (better) best = { trace, distance, inside };
-  }
-  return best?.trace ?? null;
 }

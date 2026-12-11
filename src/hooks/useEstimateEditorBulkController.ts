@@ -22,7 +22,7 @@ import {
   type EstimateVersionTotalsPatch,
 } from "@/lib/estimates/editor-items";
 import { toFiniteNumber } from "@/lib/estimates/editor-values";
-import { resolvePromotedEstimateLineNature } from "@/lib/estimates/line-nature";
+import { applyLinePatch } from "@/lib/estimates/line-nature";
 import type { EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
 import { buildSiblingOrderByParent } from "@/lib/estimates/editor-item-tree";
 
@@ -341,14 +341,7 @@ export function useEstimateEditorBulkController({
       if (selectedLines.length === 0) return false;
 
       reportError(null);
-      const updatedLines = selectedLines.map((item) => {
-        const patch = patchById.get(item.id) ?? {};
-        return normalizeLine({
-          ...item,
-          ...patch,
-          line_nature: resolvePromotedEstimateLineNature(item, patch),
-        });
-      });
+      const updatedLines = selectedLines.map((item) => normalizeLine(applyLinePatch(item, patchById.get(item.id) ?? {})));
 
       try {
         if (
@@ -732,11 +725,7 @@ export function useEstimateEditorBulkController({
               }
             : {}),
         };
-        return normalizeLine({
-          ...line,
-          ...patch,
-          line_nature: resolvePromotedEstimateLineNature(line, patch),
-        });
+        return normalizeLine(applyLinePatch(line, patch));
       });
 
       try {

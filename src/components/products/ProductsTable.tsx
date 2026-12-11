@@ -17,11 +17,11 @@ import {
 
 import { SortableHeader, type TableSort } from "@/components/data-table/SortableHeader";
 import { TableScrollRegion } from "@/components/data-table/TableScrollRegion";
+import type { TableDensity } from "@/components/data-table/table-density";
 import type { ProductRecord } from "@/components/products/ProductFormModal";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { ProductPriceCell } from "@/components/products/ProductPriceCell";
-import type { ProductsTableDensity } from "@/components/products/products-table-density";
 import {
   PRODUCT_COLUMNS,
   defaultProductColumns,
@@ -38,8 +38,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { formatTimestampDay } from "@/components/catalogue/prices-manager/utils";
 import { MERGEONE_TEMPLATE_URL } from "@/lib/catalogue/mergeone-workbook-urls";
-import { PARIS_DAY_FORMAT } from "@/lib/format/fr";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_COLUMNS: ReadonlySet<ProductColumnId> = defaultProductColumns();
@@ -60,13 +60,6 @@ const COMPACT_HEADER_CLASS: Partial<Record<ProductColumnId, string>> = {
 
 /** Columns read as amounts, aligned on the right. */
 const RIGHT_ALIGNED = new Set<ProductColumnId>(["price", "suppliers"]);
-
-/** A day in Paris from a timestamp; null when there is none or it cannot be read. */
-function formatParisDay(value: string | null | undefined) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : PARIS_DAY_FORMAT.format(date);
-}
 
 function NotFilled() {
   return (
@@ -122,7 +115,7 @@ type ProductsTableProps = {
   totalItems: number;
   updatingStatusId: string | null;
   /** Compact: one line per article; comfortable (default): the stacked cells. */
-  density?: ProductsTableDensity;
+  density?: TableDensity;
   /** The list's sort; with `onSort`, the headers of the columns that have a sort key sort the list. */
   sort?: TableSort;
   onSort?: (key: string) => void;
@@ -450,7 +443,7 @@ export function ProductsTable({
                       case "updatedAt":
                         return (
                           <td key={column.id} className="whitespace-nowrap">
-                            <TextValue value={formatParisDay(product.updated_at ?? product.created_at)} />
+                            <TextValue value={formatTimestampDay(product.updated_at ?? product.created_at)} />
                           </td>
                         );
                     }

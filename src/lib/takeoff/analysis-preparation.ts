@@ -8,6 +8,8 @@ import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "@/lib/takeoff/preparation-from-
 import { describeTakeoffRequestPages } from "@/lib/takeoff/request-activity";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { toLengthMetres } from "@/lib/takeoff/vectors/scale";
+import { listOf } from "@/lib/text/list";
+import { plural } from "@/lib/text/plural";
 
 /**
  * What a reading launched but not started will read, as its preparation says it: the rows of the reading card before any
@@ -23,13 +25,6 @@ const SHORT_MEASURES: Partial<Record<string, string>> = {
   compare_dpgf: "comparaison à la DPGF", prepare_purchase: "quantités d’achat",
 };
 
-const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
-
-/** « a, b et c »: the last two joined by « et ». */
-function joinWords(words: readonly string[]) {
-  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} et ${words.at(-1)}`;
-}
-
 function capitalise(text: string) {
   return text.charAt(0).toLocaleUpperCase("fr") + text.slice(1);
 }
@@ -39,7 +34,7 @@ export function describePreparedMeasures(objective: TakeoffObjective) {
   if (!objective) return null;
   if (objective === "measure_all" || objective === "estimate") return TAKEOFF_PREPARATION_OBJECTIVES[objective];
   const words = getTakeoffObjectives(objective).flatMap((value) => SHORT_MEASURES[value] ?? []);
-  return words.length ? capitalise(joinWords(words)) : null;
+  return words.length ? capitalise(listOf(words)) : null;
 }
 
 /** The scale a pointed cote gives, « 1:50 », when its two lengths say one. */

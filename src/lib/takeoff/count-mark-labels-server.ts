@@ -1,7 +1,6 @@
 import "server-only";
 
 import { countMarkPageFrames } from "./count-mark-geometry-server";
-import { createHash } from "node:crypto";
 
 import { schematicTargets, type PageBlockTargets, type Schematic } from "./count-mark-blocks";
 import type { OcrText } from "./count-mark-label-ocr";
@@ -13,6 +12,7 @@ import {
 import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
+import { sha256Hex } from "./sha256";
 import { extractVectorPage, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, type VectorPageExtraction } from "./vectors/extraction";
 import { isRasterExtraction } from "./vectors/pipeline";
 
@@ -115,7 +115,7 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
       if (!byText) unread.push(read.frame.page);
       continue;
     }
-    digest ??= createHash("sha256").update(input.bytes).digest("hex");
+    digest ??= sha256Hex(input.bytes);
     const key = `${digest}:${read.frame.page}`;
     let pending = ocrCache.get(key);
     if (!pending) {

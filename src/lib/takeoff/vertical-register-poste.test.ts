@@ -5,7 +5,7 @@ import {
 } from "@/lib/takeoff/vertical-register";
 import type { ItemVerticalPart } from "@/lib/takeoff/item-table";
 import {
-  checkVerticalPart, defaultRubricKeys, natureMatchesNetwork, posteVerticalMeasure, rubricDefaults, rubricQuantity, rubricSelection,
+  checkVerticalPart, natureMatchesNetwork, posteVerticalMeasure, rubricDefaults, rubricQuantity, rubricSelection,
   rubricView, verticalPartFacts, verticalPartKeys, verticalPartRubricScope, type RubricScope, type VerticalPartFacts,
 } from "@/lib/takeoff/vertical-register-poste";
 
@@ -144,9 +144,9 @@ describe("rubricView and rubricSelection", () => {
   });
 });
 
-describe("defaultRubricKeys", () => {
+describe("rubricDefaults keys", () => {
   const lines = rubricView(register()).lines!;
-  const ticked = (qualifiers: Parameters<typeof defaultRubricKeys>[1], label = "") => defaultRubricKeys(lines, qualifiers, label)
+  const ticked = (qualifiers: Parameters<typeof rubricDefaults>[1], label = "") => rubricDefaults(lines, qualifiers, label).keys
     .map((key) => lines.find((line) => line.key === key)!).map((line) => `${line.nature} ${line.diameter}`);
 
   it("ticks the lines of the poste's material and diameter, spellings grouped as the totals group them", () => {
@@ -168,7 +168,7 @@ describe("defaultRubricKeys", () => {
     const families = rubricView(register([vertical("EU", "3", GT1, run("RDC", "R+1", "PVC", "DN 100")),
       vertical("EU", "4", GT1, run("RDC", "R+1", "PVC", "100"))])).lines!;
     expect(families.filter((line) => line.nature === "EU").map((line) => line.diameter).sort()).toEqual(["100", "DN 100", "Ø100"]);
-    const tick = (diameter: string) => defaultRubricKeys(families, { network: "EU/EV", material: "PVC", diameter }, "")
+    const tick = (diameter: string) => rubricDefaults(families, { network: "EU/EV", material: "PVC", diameter }, "").keys
       .map((key) => families.find((line) => line.key === key)!).map((line) => `${line.nature} ${line.diameter}`);
     expect(tick("Ø100")).toEqual(["EU Ø100", "EV Ø100"]);
     expect(tick("DN100")).toEqual(["EU DN 100"]);
@@ -202,7 +202,7 @@ describe("defaultRubricKeys", () => {
     // A rubric whose only PVC Ø100 lines are waste water: a label of another network, written in words the reader does
     // not know or with its code away from the head, never ticks them.
     const wasteOnly = rubricView(register()).lines!.filter((line) => line.nature === "EU");
-    const tick = (label: string, network?: string) => defaultRubricKeys(wasteOnly, { network, material: "PVC", diameter: "Ø100" }, label);
+    const tick = (label: string, network?: string) => rubricDefaults(wasteOnly, { network, material: "PVC", diameter: "Ø100" }, label).keys;
     for (const label of ["Descente pluviale PVC Ø100", "Chute eaux pluviales PVC Ø100", "Chute PVC Ø100 EP", "Gaine VMC PVC Ø100",
       "Ventilation primaire PVC Ø100"]) expect(tick(label), label).toEqual([]);
     expect(tick("Chute EU PVC Ø100")).toHaveLength(1);
@@ -219,7 +219,7 @@ describe("defaultRubricKeys", () => {
   });
 
   it("says what the ticks matched, the network and where it was read included", () => {
-    const said = (qualifiers: Parameters<typeof defaultRubricKeys>[1], label = "") => rubricDefaults(lines, qualifiers, label).matched;
+    const said = (qualifiers: Parameters<typeof rubricDefaults>[1], label = "") => rubricDefaults(lines, qualifiers, label).matched;
     expect(said({ network: "EU", material: "PVC", diameter: "Ø100" })).toBe("PVC, Ø100, réseau EU");
     expect(said({ material: "PVC", diameter: "Ø100" }, "Chute EU PVC Ø100")).toBe("PVC, Ø100, réseau EU d’après le libellé du poste");
     expect(said({ material: "Fonte SMU", diameter: "Ø150" })).toBeNull();

@@ -3,6 +3,8 @@
  * always shown (`fixed`); the others are offered in « Colonnes », a default set shown until the person chooses.
  */
 
+import { isRecord } from "@/lib/value-guards";
+
 export type TableColumn<Id extends string> = {
   id: Id;
   /** The column header. */
@@ -60,9 +62,7 @@ export function isDefaultColumns<Id extends string>(config: TableColumnsConfig<I
 export function readStoredColumnIds(raw: string): unknown[] | undefined {
   try {
     const parsed: unknown = JSON.parse(raw);
-    const columns = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as { columns?: unknown }).columns
-      : undefined;
+    const columns = isRecord(parsed) ? parsed.columns : undefined;
     return Array.isArray(columns) ? columns : undefined;
   } catch {
     return undefined;

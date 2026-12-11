@@ -1,5 +1,5 @@
 import type { LevelAltitudeCandidate, LevelAltitudeNature } from "@/lib/takeoff/level-altitudes";
-import { takeoffLevelLabelRank } from "@/lib/takeoff/level-altitudes";
+import { LEVEL_ALTITUDE_RANGE, takeoffLevelLabelRank } from "@/lib/takeoff/level-altitudes";
 
 /**
  * The levels of each building of an affaire, as the cadrage shows and edits them: what the plans' reading proposes,
@@ -339,7 +339,7 @@ export function parseLevelAltitude(text: string): number | null {
   const value = text.trim().replace(/\s+/gu, "").replace("−", "-").replace(",", ".");
   if (!/^[+-]?\d{1,5}(?:\.\d{1,3})?$/u.test(value)) return null;
   const number = Number(value);
-  return number >= -1000 && number <= 10000 ? number : null;
+  return number >= LEVEL_ALTITUDE_RANGE.min && number <= LEVEL_ALTITUDE_RANGE.max ? number : null;
 }
 
 function asValue(level: EditableLevel): EditableLevel {

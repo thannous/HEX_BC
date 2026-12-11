@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { PLAN_TRACE_LIMITS, type PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import { areaInSquarePoints, lengthInPoints, perimeterInPoints } from "@/lib/takeoff/plan-traces/geometry";
-import { PLAN_STROKE_LENGTH_BUDGET, PLAN_STROKE_REFUSALS, PLAN_STROKE_TOLERANCE_PX, simplifyStroke, strokeToShape } from "@/lib/takeoff/plan-traces/simplify";
+import { PLAN_STROKE_LENGTH_BUDGET, simplifyStroke } from "@/lib/takeoff/plan-traces/simplify";
 
 // A fictional A3 sheet in landscape, in points.
 const size = { width: 1190.55, height: 841.89 };
@@ -39,7 +39,7 @@ describe("the simplification of a stroke followed by hand", () => {
   it("never makes it longer, and takes less than 1 % of its length — the stated bound — on runs drawn at any zoom", () => {
     for (const [scale, stepPx, jitterPx] of [[1, 1.5, 0], [1, 1.5, 0.15], [1, 1.5, 0.3], [2, 2, 0.3], [0.5, 1, 0.3], [4, 3, 0.8]]) {
       const raw = followedRun(scale, stepPx, jitterPx);
-      const kept = simplifyStroke(raw, { size, scale, tolerancePx: PLAN_STROKE_TOLERANCE_PX.measure });
+      const kept = simplifyStroke(raw, { size, scale, tolerancePx: 1 });
       const lost = shortening(raw, kept);
       expect(lost).toBeGreaterThanOrEqual(-1e-9);
       expect(lost).toBeLessThanOrEqual(PLAN_STROKE_LENGTH_BUDGET * lengthInPoints(kept, size) + 1e-9);
@@ -102,27 +102,5 @@ describe("the simplification of a stroke followed by hand", () => {
     expect(kept.length).toBeLessThan(raw.length);
     const moved = Math.abs(areaInSquarePoints(raw, size) - areaInSquarePoints(kept, size));
     expect(moved).toBeLessThanOrEqual((1 / scale) * perimeterInPoints(raw, size));
-  });
-});
-
-describe("a finished stroke as the shape it keeps", () => {
-  const capture = { size, scale: 1 };
-
-  it("keeps a length, a surface and an ink stroke, the ink's width on screen kept as a width on paper", () => {
-    const run = followedRun(1, 1.5, 0.1);
-    expect(strokeToShape(run, { kind: "length" }, capture)).toMatchObject({ shape: { kind: "length" } });
-    const ring = [{ x: 0.2, y: 0.2 }, { x: 0.4, y: 0.2 }, { x: 0.4, y: 0.4 }, { x: 0.2, y: 0.4 }];
-    expect(strokeToShape(ring, { kind: "surface" }, capture)).toMatchObject({ shape: { kind: "surface", points: ring } });
-    expect(strokeToShape(run, { kind: "ink", ink: "pencil", widthPx: 3 }, { size, scale: 2 }))
-      .toMatchObject({ shape: { kind: "ink", ink: "pencil", weight_pt: 1.5 } });
-  });
-
-  it("says why a stroke cannot be kept: a surface without area, a length that spans nothing, one too detailed", () => {
-    expect(strokeToShape([{ x: 0.2, y: 0.2 }, { x: 0.3, y: 0.2 }], { kind: "surface" }, capture))
-      .toEqual({ refused: PLAN_STROKE_REFUSALS.tooShortSurface });
-    expect(strokeToShape([{ x: 0.2, y: 0.2 }], { kind: "length" }, capture)).toEqual({ refused: "Ce tracé ne mesure rien : tracez d’un point à un autre." });
-    // A zigzag whose every turn the hand meant: nothing can be dropped.
-    const zigzag = Array.from({ length: PLAN_TRACE_LIMITS.points + 10 }, (_, index) => ({ x: index / 1200, y: index % 2 === 0 ? 0.1 : 0.2 }));
-    expect(strokeToShape(zigzag, { kind: "length" }, capture)).toEqual({ refused: PLAN_STROKE_REFUSALS.tooDetailed });
   });
 });

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { useSWRConfig } from "swr";
 
+import { errorMessageOr } from "@/components/takeoff/error-message";
 import { postItemListCommand } from "@/components/takeoff/TakeoffItemListActions";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { MANUAL_POSTE_UNITS } from "@/lib/takeoff/manual-poste-contracts";
-import { createManualPoste, MANUAL_POSTE_UNANSWERED, readManualPosteAllowed } from "@/lib/takeoff/manual-poste-client";
+import { createManualPoste, MANUAL_POSTE_UNANSWERED, readManualPosteAllowed, refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
 import { proposeManualPosteUnit } from "@/lib/takeoff/poste-unit-proposal";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
@@ -300,11 +301,7 @@ export function AddManualPosteDialog({
       // The item has been saved even if reading the updated list fails.
     }
 
-    await mutate(
-      (key) => Array.isArray(key)
-        && ((key[2] === projectId && (key[0] === "item-table" || key[0] === "unlisted-finds"))
-          || (key[0] === "affaire-quantity-review" && key[1] === projectId)),
-    ).catch(() => undefined);
+    await refreshPosteLists(mutate, projectId);
 
     const opened = Boolean(openAfter && createdId && onOpenPoste);
     const openFailed = Boolean(openAfter && onOpenPoste && !createdId);
@@ -333,11 +330,7 @@ export function AddManualPosteDialog({
     try {
       const created = await createManualPoste(projectId, { intent_key: intent.current, job_id: plan.jobId, label: trimmedLabel,
         unit: unit.trim(), measurement_basis: basis.trim() || null, qualifiers, section_of_item_id: section || null });
-      await mutate(
-        (key) => Array.isArray(key)
-          && ((key[2] === projectId && (key[0] === "item-table" || key[0] === "unlisted-finds"))
-            || (key[0] === "affaire-quantity-review" && key[1] === projectId)),
-      ).catch(() => undefined);
+      await refreshPosteLists(mutate, projectId);
       setPending(false);
       resetForm();
       onOpenChange(false);
@@ -351,7 +344,7 @@ export function AddManualPosteDialog({
         setPlanAllowed(await readManualPosteAllowed(projectId, plan.jobId).then(({ allowed }) => allowed, () => false));
       }
       setPending(false);
-      setSubmitError(caught instanceof Error && caught.message ? caught.message : MANUAL_POSTE_UNANSWERED);
+      setSubmitError(errorMessageOr(caught, MANUAL_POSTE_UNANSWERED));
     }
   };
 
@@ -361,7 +354,7 @@ export function AddManualPosteDialog({
     else void submitPoste(false);
   };
 
-  const sections = snapshot?.current ? sectionOptionsOf(snapshot.current.items) : [];
+  const sections = useMemo(() => (snapshot?.current ? sectionOptionsOf(snapshot.current.items) : []), [snapshot]);
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!pending) onOpenChange(next); }}>

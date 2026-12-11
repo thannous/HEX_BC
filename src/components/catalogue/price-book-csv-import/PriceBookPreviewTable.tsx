@@ -1,7 +1,7 @@
 "use client";
 
 import type { PriceBookPreviewRow, PriceBookValidationResult } from "@/lib/catalogue/csv-import";
-import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
+import { euroInputFromCents, formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { measurementUnitSymbol } from "@/lib/units/normalize";
 
 import { EmptyTableRow } from "@/components/layout/empty-state";
@@ -34,7 +34,7 @@ function PriceWithUnit({ row }: Readonly<{ row: PriceBookPreviewRow }>) {
   const cents = row.unitPriceCents;
   if (typeof cents !== "number") return <>{row.values.unit_price}</>;
   const currency = normalizeEstimateCurrency(row.values.currency || "EUR");
-  const price = currency ? formatCurrency(cents, currency) : `${(cents / 100).toFixed(2).replace(".", ",")} ${row.values.currency}`;
+  const price = currency ? formatCurrency(cents, currency) : `${euroInputFromCents(cents)} ${row.values.currency}`;
   const unit = row.metadata?.unit;
   const note = unitNote(row.metadata);
   return (

@@ -9,11 +9,12 @@ import {
   SURFACE_DEDUCTION_LIMITS,
   type SurfaceDeductionReport,
 } from "@/lib/takeoff/surface-deduction-contracts";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 
 import type { useSurfaceDeductionEditor } from "./useSurfaceDeductionEditor";
 
-const areaNumber = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
-const squareMetres = (value: number) => `${areaNumber.format(value)}\u00a0m²`;
+/** An area in square metres, its unit after a non-breaking space: « 12,5 m² ». */
+export const squareMetres = (value: number) => `${QUANTITY_FORMAT.format(value)}\u00a0m²`;
 
 export function SurfaceTotals({ gross, net, deducted }: { gross: number; net: number; deducted: number }) {
   return <dl aria-label="Bilan de surface" className="grid gap-1 tabular-nums">

@@ -4,6 +4,7 @@ import {
   isArticleToChooseLine,
   LINE_HOURS_PER_UNIT_KEY,
   laborHoursForQuantity,
+  readArticleLayingValues,
   roundedLaborHoursNote,
   withLineHoursPerUnit,
 } from "@/lib/estimates/assembly-article-link";
@@ -45,6 +46,28 @@ export type VariantArticle = {
   default_k_fo: number | null;
   default_k_mo: number | null;
 };
+
+const textOrNull = (value: unknown) => (typeof value === "string" ? value : null);
+
+/** An article row read with `VARIANT_ARTICLE_COLUMNS`, or a catalogue search result, as the grid reads it. */
+export function toVariantArticle(row: Record<string, unknown> & { id: string }): VariantArticle {
+  const laying = readArticleLayingValues(row);
+  return {
+    id: row.id,
+    reference: textOrNull(row.reference),
+    workbook_source_reference: textOrNull(row.workbook_source_reference),
+    designation: textOrNull(row.designation) ?? "",
+    material: textOrNull(row.material),
+    dimensions: textOrNull(row.dimensions),
+    unit: textOrNull(row.unit),
+    unit_price_cents: typeof row.unit_price_cents === "number" ? row.unit_price_cents : 0,
+    reference_price_validation_id: textOrNull(row.reference_price_validation_id),
+    labor_hours_per_unit: laying.labor_hours_per_unit,
+    labor_role_id: laying.labor_role_id,
+    default_k_fo: laying.default_k_fo,
+    default_k_mo: laying.default_k_mo,
+  };
+}
 
 /** An article as the grid shows it. */
 export type VariantArticleSummary = VariantArticle & { has_reference_price: boolean; dimension: string | null };

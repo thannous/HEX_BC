@@ -1,7 +1,7 @@
 import { difference, intersection, union } from "polyclip-ts";
 
 import { PLAN_TRACE_LIMITS, type PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
-import { planTraceShapeProblem, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { clamp01, planTraceShapeProblem, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { outlineRingArea, roomOutlineIntersectionPieces } from "@/lib/takeoff/vectors/room-outlines";
 
@@ -108,8 +108,7 @@ export type TraceOverlapCheck = {
 type Pt = { x: number; y: number };
 const onPage = (points: readonly PlanTracePoint[], size: PlanPageSize): Pt[] => points.map((point) => ({ x: point.x * size.width,
   y: point.y * size.height }));
-const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
-const offPage = (point: Pt, size: PlanPageSize): PlanTracePoint => ({ x: clampUnit(point.x / size.width), y: clampUnit(point.y / size.height) });
+const offPage = (point: Pt, size: PlanPageSize): PlanTracePoint => ({ x: clamp01(point.x / size.width), y: clamp01(point.y / size.height) });
 
 /**
  * The part [lo, hi] of a segment (from `a`, along the unit `u`, `length` long) that runs beside the segment q0 q1 within

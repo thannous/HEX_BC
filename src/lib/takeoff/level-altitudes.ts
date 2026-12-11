@@ -12,6 +12,9 @@ import { TAKEOFF_LEVEL_PATTERNS, TAKEOFF_ROOF_LEVEL, takeoffLevelRank } from "@/
 
 export type LevelAltitudeNature = "fini" | "brut" | "unknown";
 
+/** The altitudes a level may have, in metres, bounds included: read on a plan, typed or saved. */
+export const LEVEL_ALTITUDE_RANGE = { min: -1000, max: 10000 } as const;
+
 export type LevelAltitudeCandidate = {
   /** The canonical token (RDC, R+1, SS1, TOITURE), or a half level as written (SS2-bis). */
   level: string;
@@ -120,7 +123,7 @@ export function readLevelAltitudeLine(line: string): LevelAltitudeCandidate | nu
   if (altitudes.length !== 1) return null;
   const [, sign, units, decimals] = altitudes[0];
   const value = Number(`${units}.${decimals}`) * (sign === "-" || sign === "−" ? -1 : 1) || 0;
-  if (!Number.isFinite(value) || value < -1000 || value > 10000) return null;
+  if (!Number.isFinite(value) || value < LEVEL_ALTITUDE_RANGE.min || value > LEVEL_ALTITUDE_RANGE.max) return null;
   const fini = NATURE_FINI.test(text), brut = NATURE_BRUT.test(text);
   return {
     level: [...levels][0],

@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ComponentProps } from
 import { useSWRConfig } from "swr";
 
 import { fetchItemListSnapshot } from "@/components/takeoff/AddManualPosteDialog";
+import { freshAttempt, type CreationAttempt } from "@/components/takeoff/trace-pick/creation-attempt";
 import { createTracePickPoste } from "@/components/takeoff/trace-pick/createTracePickPoste";
 import { TracePickWindow } from "@/components/takeoff/trace-pick/TracePickWindow";
 import { Alert } from "@/components/ui/alert";
@@ -11,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { readManualPosteAllowed } from "@/lib/takeoff/manual-poste-client";
+import { readManualPosteAllowed, refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
 import { MANUAL_POSTE_LABEL_MAX } from "@/lib/takeoff/manual-poste-contracts";
 import { PLAN_SHAPE_POSTE_UNITS, planShapeLinkPostes, type PlanShapeLinkPoste } from "@/lib/takeoff/plan-shapes/link";
 import { tracePickDoneSentence } from "@/lib/takeoff/plan-traces/trace-pick";
@@ -30,10 +31,6 @@ import { usePlanShapes } from "./planShapesContext";
  */
 
 type ListState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; postes: PlanShapeLinkPoste[] };
-/** A creation sent whose poste may exist (`written`): sent again under the same intention, on the same analysis. */
-type Attempt = { intent: string; written: "unanswered" | "accepted" | null; jobId: string | null };
-
-const freshAttempt = (): Attempt => ({ intent: crypto.randomUUID(), written: null, jobId: null });
 
 export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
   projectId: string;
@@ -56,8 +53,8 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
   const [name, setName] = useState("");
   const [unit, setUnit] = useState<string>(PLAN_SHAPE_POSTE_UNITS[0]);
   const [created, setCreated] = useState<{ itemId: string; label: string } | null>(null);
-  const attempt = useRef<Attempt>(freshAttempt());
-  const [written, setWritten] = useState<Attempt["written"]>(null);
+  const attempt = useRef<CreationAttempt>(freshAttempt());
+  const [written, setWritten] = useState<CreationAttempt["written"]>(null);
   const firstChoice = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
 
@@ -119,9 +116,7 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
   if (!shapes || !shape) return null;
   const poste = shape.itemId && !shapes.unlinked(shape) ? shapes.view?.postes[shape.itemId] ?? null : null;
 
-  const refresh = () => mutate((key) => Array.isArray(key)
-    && ((key[2] === projectId && (key[0] === "item-table" || key[0] === "unlisted-finds"))
-      || (key[0] === "affaire-quantity-review" && key[1] === projectId))).catch(() => undefined);
+  const refresh = () => refreshPosteLists(mutate, projectId);
   const finish = () => {
     setPending(false);
     shapes.askLink(null);

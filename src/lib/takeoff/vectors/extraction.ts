@@ -6,7 +6,9 @@ import { z } from "zod";
 
 import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
 import { PDF_PATH_GRID_STEPS_PER_POINT } from "@/lib/takeoff/vectors/geometry";
-import { decodeGlyphIndexTexts, GLYPH_INDEX_FONT_LIMITS, glyphIndexFont } from "@/lib/takeoff/vectors/glyph-index-text";
+import {
+  decodeGlyphIndexTexts, GLYPH_INDEX_FONT_LIMITS, GLYPH_INDEX_TEXT_MAX, glyphIndexFont,
+} from "@/lib/takeoff/vectors/glyph-index-text";
 
 // Server extraction of one PDF page's vectors (TI-662 step 1): the stroked
 // paths, their style and layer, and the text with positions. pdfjs-dist legacy
@@ -747,7 +749,7 @@ async function main() {
       const ux = lin[0] * tr[2] + lin[2] * tr[3], uy = lin[1] * tr[2] + lin[3] * tr[3];
       const along = Math.hypot(dx, dy) || 1;
       const pageScale = Math.sqrt(Math.abs(vt[0] * vt[3] - vt[1] * vt[2]));
-      texts.push({ str: item.str.slice(0, 500), x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100,
+      texts.push({ str: item.str.slice(0, ${GLYPH_INDEX_TEXT_MAX}), x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100,
         width: Math.round(item.width * pageScale * 100) / 100, height: Math.round(Math.hypot(ux, uy) * 100) / 100,
         angle: Math.round(Math.atan2(dy, dx) * 10000) / 10000 });
     }
@@ -798,7 +800,7 @@ const GroupKeySchema = z.object({
   fillRule: z.enum(["even_odd", "nonzero"]).optional(),
 }).strict();
 const TextSchema = z.object({
-  str: z.string().max(500), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),
+  str: z.string().max(GLYPH_INDEX_TEXT_MAX), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),
   height: z.number().finite().nonnegative(), angle: z.number().finite(),
 }).strict();
 /** A text as the child returns it: `font` indexes `fonts` when its font returned glyph indices as characters. */

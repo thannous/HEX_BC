@@ -5,6 +5,7 @@ import type { PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { formatHandQuantity, HAND_MEASURE_UNIT, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { PlanTraceSum } from "@/lib/takeoff/plan-traces/values";
+import { listOf } from "@/lib/text/list";
 import { plural } from "@/lib/text/plural";
 import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
@@ -97,7 +98,7 @@ export const sharedBandExclusionZoneSchema = z.strictObject({ outline: outlineSc
 export function joinNames(names: readonly string[]) {
   const unique = [...new Set(names)];
   if (unique.length > 3) return `${unique.slice(0, 2).join(", ")} et ${unique.length - 2} autres`;
-  return unique.length <= 1 ? unique[0] ?? "" : `${unique.slice(0, -1).join(", ")} et ${unique.at(-1)}`;
+  return listOf(unique);
 }
 
 /** An entry's note holds 500 characters (the entry's own limit). */

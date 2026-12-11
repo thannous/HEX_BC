@@ -39,7 +39,7 @@ export const WINDOW_IDS = { postes: "poste-detail-fenetre-postes", poste: "poste
 export const ITEM_DETAIL_ZONE_IDS = { block: "poste-detail-bloc-postes", tabs: "poste-detail-fenetres-onglets" } as const;
 
 /** A window of the screen's own panels (useWorkspacePanels) as a tab of the zone. */
-export function itemDetailPanelTab<Name extends string>(panels: WorkspacePanels<Name>, name: Name,
+function itemDetailPanelTab<Name extends string>(panels: WorkspacePanels<Name>, name: Name,
   tab: Pick<WorkspaceWindowTab, "id" | "label" | "short" | "icon" | "badge" | "attention" | "offered">): WorkspaceWindowTab {
   return {
     ...tab, open: panels.open[name] === true, set: (open) => panels.set(name, open), usedAt: panels.control(name).usedAt,

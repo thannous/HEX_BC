@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { TableDensityControl } from "@/components/data-table/TableDensityControl";
-import { productsTableDensityKey, useProductsTableDensity } from "@/components/products/products-table-density";
+import { tableDensityKey, useTableDensity } from "@/components/data-table/table-density";
+import { PRODUCTS_TABLE_ID } from "@/components/products/product-columns";
 
 /**
  * Failure modes guarded here (products table density control):
@@ -12,7 +13,7 @@ import { productsTableDensityKey, useProductsTableDensity } from "@/components/p
  */
 
 function Harness() {
-  const [density, setDensity] = useProductsTableDensity();
+  const [density, setDensity] = useTableDensity(PRODUCTS_TABLE_ID);
   return (
     <>
       <TableDensityControl value={density} onChange={setDensity} />
@@ -39,7 +40,7 @@ describe("TableDensityControl", () => {
     await user.click(screen.getByRole("radio", { name: "Confortable" }));
     expect(screen.getByLabelText("Densité appliquée")).toHaveTextContent("comfortable");
     // Outside UserProvider (no signed-in person): the guest key.
-    expect(window.localStorage.getItem(productsTableDensityKey(null, null))).toBe("comfortable");
+    expect(window.localStorage.getItem(tableDensityKey(PRODUCTS_TABLE_ID, null, null))).toBe("comfortable");
 
     view.unmount();
     render(<Harness />);

@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
+import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import { useHandMeasuresScope } from "../hand-measures/handMeasuresContext";
 import { TakeoffBrowserToolsEnabledContext } from "../takeoff-tool-view";
 import { pipeProposalTool, pipeActionTool, readPipeTool, type PipeAction, type PipeReading, type PipeFeedback } from "@/lib/assistant/pipe-proposal-contract";
@@ -153,15 +154,21 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
   }, []);
   const routes = scoped ?? result?.routes;
   const route = search ? routes?.[index] : undefined;
-  const value = route && hand ? hand.pick.pipeValue(route.points) : null;
+  const pipeValue = hand?.pick.pipeValue;
+  const value = useMemo(() => (route && pipeValue ? pipeValue(route.points) : null), [pipeValue, route]);
   const measured = value?.measure === "length" && !("refused" in value) ? value : null;
-  const matches = route ? hand?.pageView?.traces.filter(t => t.kind === "length" && t.origin === "drawing" && samePipePoints(t.points, route.points)) : [];
+  const pageTraces = hand?.pageView?.traces;
+  const matches = useMemo(() => (route
+    ? pageTraces?.filter(t => t.kind === "length" && t.origin === "drawing" && samePipePoints(t.points, route.points)) : []), [pageTraces, route]);
   const existing = matches?.find(t => t.itemId === hand?.itemId) ?? (matches?.length === 1 ? matches[0] : null);
   const itemId = existing?.itemId;
   const { data: facts } = useSWR(itemId && projectId && planKey && hand?.canEdit ? ["item-table", "pipe-entry", projectId, itemId, planKey] : null,
     () => readTracePickEntry(projectId!, itemId!, planKey!, true));
   const entry = facts?.entry ?? (itemId && itemId === hand?.itemId ? hand?.retain?.entry : null);
-  const net = itemId && hand ? tracePickNet(hand.view, itemId, "length", bands?.zonesOf ?? null) : null;
+  const handOn = Boolean(hand);
+  const handView = hand?.view ?? null;
+  const zonesOf = bands?.zonesOf ?? null;
+  const net = useMemo(() => (itemId && handOn ? tracePickNet(handView, itemId, "length", zonesOf) : null), [handOn, handView, itemId, zonesOf]);
   const sourceKey = useMemo(() => pipeSourceKey(hand?.view ?? null, itemId), [hand?.view, itemId]);
   const { data: sourceRef } = useSWR(sourceKey ? ["pipe-source", sourceKey] : null, () => pipeSourceRef(sourceKey!));
   const retained = Boolean(entry && handMeasureOf(entry.unit) === "length" && net !== null && entryAgrees(entry, net, entry.unit) && sourceRef
@@ -334,7 +341,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
           viewBox={`0 0 ${width} ${height}`}
         >
           {(mustChoose ? routes! : [route]).map((r, i) => {
-            const vertices = r.points.map(p => `${p.x * width},${p.y * height}`).join(" ");
+            const vertices = svgPointsOf(r.points, width, height);
             return <g key={i} data-pipe-choice={i+1}>
               <polyline fill="none" stroke="white" strokeWidth="6" vectorEffect="non-scaling-stroke" points={vertices} />
               <polyline fill="none" stroke={i === index || !mustChoose ? "var(--primary)" : "var(--trace-measure-orange)"}

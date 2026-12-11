@@ -19,6 +19,7 @@ import type {
 } from "@/lib/catalogue/costing-workbook-purchases-contract";
 import { rankSupplierCandidates } from "@/lib/catalogue/costing-workbook-review";
 import { WORKBOOK_NAMED_PRODUCTS, workbookCodesOfProduct } from "@/lib/catalogue/costing-workbook-server";
+import { groupBy } from "@/lib/catalogue/group-by";
 import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
 import { PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
 import { supplierPickerLabels } from "@/lib/catalogue/supplier-labels";
@@ -78,17 +79,6 @@ type PriceRow = {
 const MAX_CANDIDATES = 20;
 const skuKey = (sku: string) => sku.trim().toLocaleLowerCase("fr-FR");
 const pairKey = (productId: string, supplierId: string) => `${productId}/${supplierId}`;
-
-function groupBy<T>(entries: readonly T[], keyOf: (entry: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const entry of entries) {
-    const key = keyOf(entry);
-    const group = groups.get(key);
-    if (group) group.push(entry);
-    else groups.set(key, [entry]);
-  }
-  return groups;
-}
 
 async function planPurchases(context: AuthenticatedTenantContext, reading: WorkbookPurchaseReading, sourceName: string | null) {
   const { supabase, tenantId } = context;
