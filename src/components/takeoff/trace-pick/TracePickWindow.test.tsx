@@ -1,3 +1,4 @@
+import { webcrypto } from "node:crypto";
 import { createRef } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -394,7 +395,7 @@ describe("Tracé de conduite proposé", () => {
       <PipeProposalLayer frame={shown} /></TakeoffBrowserToolsEnabledContext.Provider> });
     const tool = desktopProposalTools().find(t => t.name === "proposer_trace_conduite")!;
     const context = { signal: new AbortController().signal };
-    await act(async () => { expect(await tool.execute({ dn: 20 }, context)).toEqual({ recherche_demandee: true }); });
+    await act(async () => { expect(await tool.execute({ dn: 20 }, context)).toEqual({ recherche_demandee: true, troncons: 0, message: "Aucun repère textuel lisible sur cette page." }); });
     expect(await screen.findByText("Aucun repère textuel lisible sur cette page.")).toBeVisible();
     expect(state.commands).toHaveLength(0);
     view.unmount();
@@ -408,6 +409,7 @@ describe("Tracé de conduite proposé", () => {
     list.read.mockResolvedValue({canWrite:true,current:{ revision:3,items:[
       {...items[0],label:material}, {...items[1],label:"EF - PVC DN25"}, {...items[1],id:NEW_ITEM,label:"EF - Cuivre DN20"},
     ]}});
+    vi.stubGlobal("crypto", webcrypto);
     vi.stubGlobal("Worker", class {
       onmessage?: (event: unknown) => void;
       postMessage() { queueMicrotask(() => this.onmessage?.({data:[{dn:25, network:"EF",
@@ -425,8 +427,8 @@ describe("Tracé de conduite proposé", () => {
       fireEvent.click(screen.getByRole("button",{name:"Chercher le tracé"}));
       await screen.findByText(/Le PDF indique DN25/);
       fireEvent.click(screen.getByRole("button",{name:/Repère 1/}));
-      expect(shown.bring).toHaveBeenCalledWith(box,{outline:true});
-      fireEvent.click(screen.getByRole("button",{name:"Revoir la proposition"}));
+      expect(shown.bring).toHaveBeenCalledWith(box,expect.objectContaining({outline:true, reserve:expect.any(Object)}));
+      fireEvent.click(screen.getByRole("button",{name:"Revenir au tronçon"}));
       await waitFor(() => expect(screen.getByRole("button",{name:action})).toBeEnabled());
       fireEvent.click(screen.getByRole("button",{name:action}));
       const dialog=await screen.findByRole("dialog",{name:/Longueur tracée/});

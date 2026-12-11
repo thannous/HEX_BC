@@ -157,7 +157,7 @@ describe("Tracer puis choisir", () => {
 });
 
 describe("Proposition de conduite", () => {
-  test("TPC02 vérifie la preuve, applique le DN imprimé et retrouve ses preuves après rechargement",
+  test("TPC02 vérifie la preuve, applique puis retient une seule fois le même tronçon, avec ses preuves et son chiffrage",
     { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
       const { app, army, screen } = ui;
       const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "TPC2" });
@@ -185,7 +185,6 @@ describe("Proposition de conduite", () => {
         await screen.getByRole("menuitem","Proposer un tracé de conduite",exact).click();
       };
       await open();
-      await calibrateSheet(ui);
       await ask();
       await screen.getByLabel("Diamètre nominal recherché (DN)").fill("20");
       await screen.getByRole("button","Chercher le tracé",exact).click();
@@ -193,8 +192,25 @@ describe("Proposition de conduite", () => {
       const branch = branches.getByRole("option", /EF DN25/);
       await branches.selectOption({ value: (await branch.getAttribute("value"))! });
       await expect(screen.getByText("Le PDF indique DN25.", {exact:false})).toBeVisible({timeout:60_000});
+      await screen.getByRole("button", "Garder l’écart à vérifier", exact).click();
+      await expect(screen.getByRole("button", "Écart gardé sur cet appareil", exact)).toBeDisabled();
+      await screen.getByRole("button","Étalonner ici",exact).click();
+      await expect(screen.getByText(/d’au moins 1 cm sur la feuille/)).toHaveCount(1);
+      // The reader has returned to the full page for the printed dimension.
+      await expect.poll(async () => {
+        const card = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
+        if (!card) return false;
+        return ui.browser.evaluate((pt) => Boolean(globalThis.document.elementFromPoint(pt.x,pt.y)?.closest('[data-testid="mesures-main-calque"]')),
+          { x: card.x + DIMENSION.from / SHEET.width * card.width, y: card.y + (1-DIMENSION.y/SHEET.height)*card.height });
+      }).toBe(true);
+      await tapSheet(ui, DIMENSION.from, DIMENSION.y);
+      await tapSheet(ui, DIMENSION.to, DIMENSION.y);
+      const scale = screen.getByTestId("mesures-main-trait");
+      await scale.getByLabel("Longueur réelle de la cote").fill("5");
+      await scale.getByRole("button","Poser l’échelle",exact).click();
+      await expect(screen.getByRole("region","Tracé de conduite proposé",exact)).toContainText("en plan");
       await screen.getByRole("button",/^Repère 1/).click();
-      await screen.getByRole("button","Revoir la proposition",exact).click();
+      await screen.getByRole("button","Revenir au tronçon",exact).click();
       await screen.getByRole("button","Appliquer au plan",exact).click();
       const dialog = screen.getByRole("dialog", /^Longueur tracée/);
       await expect(dialog.getByRole("radio", /^EF - Cuivre DN25/)).toBeChecked();
@@ -211,17 +227,58 @@ describe("Proposition de conduite", () => {
       await screen.getByRole("button","Revoir les preuves du tracé sélectionné",exact).click();
       await expect(screen.getByRole("button",/^Repère 1/)).toBeVisible({timeout:60_000});
       expect(await traces(seeded.projectId)).toEqual([seeded.items[actual]]);
+      const proposal = screen.getByRole("region","Tracé de conduite proposé",exact);
+      if (process.env.E2E_ARMY_NATIVE_WEBMCP === "1") {
+        const read = await ui.browser.webmcp.callTool("lire_trace_conduite") as { selection: string };
+        expect(read).toMatchObject({ page: 2, dn_lu: 25, reseau: "EF", reperes: 1, etat: "applique" });
+        await ui.browser.webmcp.callTool("examiner_trace_conduite",{ selection: read.selection, action: "repere", repere: 1 });
+        await proposal.getByRole("button","Revenir au tronçon",exact).click();
+      }
+      await proposal.getByRole("button",/^Retenir ce tracé/).click();
+      const existing = screen.getByRole("dialog",/^Longueur tracée/);
+      await expect(existing.getByTestId("tracer-choisir-retenir")).toContainText("1 tracé sur ce plan");
+      await existing.getByRole("button",/^Retenir le tracé existant/).click();
+      await expect.poll(() => readOwnedEntries(seeded.projectId)).toHaveLength(1);
+      expect(await traces(seeded.projectId)).toEqual([seeded.items[actual]]);
+      const [retained] = await readOwnedEntries(seeded.projectId);
+      expect(Number(retained.quantity)).toBeCloseTo(320 / POINTS_PER_METRE_AT_50, 1);
+      expect(retained.note).toContain(actual);
+      await proposal.getByRole("button","Voir la quantité retenue",exact).click();
+      await expect(proposal).toContainText("Quantité retenue sur le poste");
+      await proposal.getByRole("button","Préparer le chiffrage",exact).click();
+      await proposal.getByLabel("Longueur d’une barre fournisseur (m)").fill("4");
+      await expect(proposal.getByRole("region","Brouillon de chiffrage")).toContainText("8,00 m à acheter");
       await screen.getByRole("region","Tracé de conduite proposé",exact).getByRole("button","Fermer",exact).click();
+      await ask();
+      await screen.getByRole("button", /Revoir l’écart 1 · DN20 demandé, DN25 lu/).click();
+      await proposal.getByRole("button", "Délimiter entre A et B", exact).click();
+      await expect(proposal).toContainText("Pointez le départ A");
+      await tapSheet(ui, 150, 420);
+      await expect(proposal).toContainText("Pointez l’arrivée B");
+      await tapSheet(ui, 320, 420);
+      await expect(proposal).toContainText(/(?:2,9\d|3,0\d) m en plan/);
+      expect(await traces(seeded.projectId)).toEqual([seeded.items[actual]]);
+      const native = process.env.E2E_ARMY_NATIVE_WEBMCP === "1";
+      const scoped = native
+        ? await ui.browser.webmcp.callTool("lire_trace_conduite") as { selection: string }
+        : null;
+      if (native) expect(scoped).toMatchObject({ selection: expect.any(String) });
+      await proposal.getByRole("button", "Fermer", exact).click();
+      if (scoped) {
+        expect(await ui.browser.webmcp.callTool("lire_trace_conduite")).toEqual({ message: "Aucun tronçon sélectionné." });
+        expect(await ui.browser.webmcp.callTool("examiner_trace_conduite", { selection: scoped.selection, action: "retention" })).toHaveProperty("erreur");
+        await expect(screen.getByRole("dialog", /^Longueur tracée/)).toHaveCount(0);
+      }
       await ask();
       await screen.getByLabel("Diamètre nominal recherché (DN)").fill("32");
       await screen.getByRole("button","Chercher le tracé",exact).click();
       await screen.getByRole("button","Retenir au métré",exact).click();
       const confirmation = screen.getByRole("dialog", /^Longueur tracée/);
       await expect(confirmation.getByRole("radio", /^ECS - Cuivre DN32/)).toBeChecked();
-      expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
+      expect((await readOwnedEntries(seeded.projectId)).map(e => e.item_id)).toEqual([seeded.items[actual]]);
       await confirmation.getByRole("button","Ajouter et retenir",exact).click();
-      await expect.poll(async () => (await readOwnedEntries(seeded.projectId)).map(e => e.item_id)).toEqual([seeded.items[second]]);
-      const [entry] = await readOwnedEntries(seeded.projectId);
+      await expect.poll(async () => (await readOwnedEntries(seeded.projectId)).map(e => e.item_id)).toEqual(expect.arrayContaining([seeded.items[actual],seeded.items[second]]));
+      const entry = (await readOwnedEntries(seeded.projectId)).find(e => e.item_id === seeded.items[second])!;
       expect(entry.category).toBe("documented_calculation");
       expect(Math.abs(Number(entry.quantity) - 200 / POINTS_PER_METRE_AT_50)).toBeLessThan(0.1);
       expect(entry.note).toContain(second);

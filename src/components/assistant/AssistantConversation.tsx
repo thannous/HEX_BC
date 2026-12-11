@@ -1,5 +1,6 @@
 "use client";
 
+import { PipeConversationResult } from "./PipeConversationResult";
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 
@@ -141,6 +142,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const [heldAsked, setHeldAsked] = useState(false);
   const [workbookAction, setWorkbookAction] = useState<{ messageId: string; snapshot: WorkbookSnapshot; criterion: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pipeTurn, setPipeTurn] = useState<{ store: string | null; sheet: string } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const keepNotice = useRef(false);
@@ -439,7 +441,11 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         } else if (part.type === "workflow") {
           // A preview the screen refuses (another one waits for the member) leaves the answer running.
           const preview = voiceWorkflowEventSchema.safeParse(part);
-          if (preview.success && here()) interaction?.showWorkflow(preview.data.workflow);
+          if (preview.success && here()) {
+            const work = preview.data.workflow;
+            const opened = interaction?.showWorkflow(work);
+            if (opened && (work.kind === "pipe_trace_proposal" || work.kind === "pipe_trace_action")) setPipeTurn({ store, sheet: work.sheet });
+          }
         } else if (part.type === "done") {
           finished = true;
           const answerId = part.message?.id ?? crypto.randomUUID();
@@ -537,7 +543,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
       ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(open ? { materialDraft: open } : {}),
       ...(cards.takeoff ? { takeoffItemId: cards.takeoffItemId } : {}),
-      ...(pipeSheet ? { pipeSheet } : {}),
+      ...(pipeSheet ? { pipeSheet, pipeReading: interaction?.pipeReading ?? undefined } : {}),
       ...(roomOutlineSheet ? { roomOutlineSheet } : {}),
       ...(deductionSurface ? { deductionSurface } : {}),
       ...(countSymbolSheet ? { countSymbolSheet } : {}),
@@ -686,6 +692,9 @@ export default function AssistantConversation({ context, userId, tenantId, visib
               className={full ? undefined : "line-clamp-4"} /> : null}
             {shownDraft.running ? <ReadingLine text={shownDraft.running + "…"} /> : shownDraft.text ? null : <ReadingLine text="L’assistant répond…" />}
           </div> : null}
+          {pipeTurn?.store === store && interaction?.pipeReading && pipeTurn?.sheet === interaction.pipeReading.sheet && (
+            <PipeConversationResult reading={interaction.pipeReading} open={interaction.showWorkflow} />
+          )}
           {checkingHere ? <div className="px-2"><ReadingLine text={CHECKING} /></div> : null}
           {voiceReading ? <div className="px-2"><ReadingLine text={voiceReading} /></div> : null}
           {failureShown && !voice.active ? (

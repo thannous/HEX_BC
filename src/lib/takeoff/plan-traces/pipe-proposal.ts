@@ -14,7 +14,7 @@ import { createPipeTraceIndex } from "../vectors/pipe-trace";
 import type { NetworkCode } from "../trade-keys";
 
 export type PipeEvidence = { text: string; box: Box };
-export type PipeProposal = { dn: number; network: NetworkCode; points: Point[]; proof: PipeEvidence[]; constraintLabels: string[] };
+export type PipeProposal = { continuity?: string; dn: number; network: NetworkCode; points: Point[]; proof: PipeEvidence[]; constraintLabels: string[] };
 export type PipeSearch = { dn: number; network?: NetworkCode };
 type Landing = { block: LabelBlock; tip: Point; group: string; ambiguous: boolean; singleTarget: boolean };
 type Axis = { line: Segment; width: number };
@@ -332,7 +332,10 @@ export function findPipeProposals(
           },
         }));
       const constraintLabels = [...new Set(specs.map((block) => block.text))];
-      proposals.push({ dn, network: printedNetwork, points, proof, constraintLabels });
+      const material = specs.find(block => block.label.material)?.label.material ?? null;
+      const sub = specs.map(block => subNetworkOfLabel(block.text, printedNetwork)).find(Boolean);
+      const continuity = JSON.stringify([group, printedNetwork, dn, material, mark.block.label.insulated, foldSubNetwork(sub ?? "")]);
+      proposals.push({ continuity, dn, network: printedNetwork, points, proof, constraintLabels });
     }
   }
   return proposals.sort(

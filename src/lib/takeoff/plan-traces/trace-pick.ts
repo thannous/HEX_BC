@@ -163,11 +163,25 @@ export function tracePickName(clue: PlanClue | null) {
   return printed.slice(0, MANUAL_POSTE_LABEL_MAX);
 }
 
+/** Coordinates already stored for the same vector run, including a walk from the opposite end. */
+export function samePipePoints(a: readonly PlanTracePoint[], b: readonly PlanTracePoint[]): boolean {
+  const close = (p: PlanTracePoint, q: PlanTracePoint) => Math.abs(p.x - q.x) <= 1e-6 && Math.abs(p.y - q.y) <= 1e-6;
+  return a.length === b.length && (a.every((p, i) => close(p, b[i])) || a.every((p, i) => close(p, b[b.length - 1 - i])));
+}
+
+export function appliedPipeTrace(view: PlanTracesView | null, itemId: string | null, page: number, points: readonly PlanTracePoint[]) {
+  return view?.pages.find((p) => p.page === page)?.traces.find((t) => t.itemId === itemId
+    && t.origin === "drawing" && t.kind === "length" && samePipePoints(t.points, points));
+}
+
 /**
  * A poste's tracés of the measure on this copy of the plan, the tracé picked added: their sum, and the pages that carry
  * them. A poste not yet in the list (being created) has only the tracé picked.
  */
 export function tracePickSum(view: PlanTracesView | null, itemId: string | null, picked: TracePicked): { sum: PlanTraceSum; pages: number[] } {
+  if (picked.pipe && itemId && appliedPipeTrace(view, itemId, picked.page, picked.points)) {
+    return tracePickSaved(view, itemId, picked.kind);
+  }
   const own = itemId && view ? view.pages.flatMap((page) => page.traces
     .filter((trace) => trace.itemId.toLowerCase() === itemId.toLowerCase() && trace.kind === picked.kind)
     .map((trace) => ({ page: page.page, value: trace.value as PlanTraceValue }))) : [];
@@ -187,7 +201,7 @@ export function tracePickSaved(view: PlanTracesView | null, itemId: string, kind
 /** The copy's tracés as they would be with the tracé picked laid for the poste: what the shared bands are read on. */
 export const TRACE_PICK_DRAFT_ID = "00000000-0000-4000-8000-000000000000";
 export function tracePickView(view: PlanTracesView | null, itemId: string, picked: TracePicked): PlanTracesView | null {
-  if (!view || !picked.value || "refused" in picked.value) return view;
+  if (!view || !picked.value || "refused" in picked.value || (picked.pipe && appliedPipeTrace(view, itemId, picked.page, picked.points))) return view;
   const trace = { id: TRACE_PICK_DRAFT_ID, itemId, kind: picked.kind, origin: "hand" as const, points: picked.points,
     createdBy: view.viewerId, createdAt: new Date(0).toISOString(), value: picked.value };
   return { ...view, pages: view.pages.some((page) => page.page === picked.page)
@@ -222,7 +236,7 @@ export type TracePickRetain =
  */
 export function tracePickRetain(input: { unit: string; measure: HandMeasure; sum: PlanTraceSum; pages: readonly number[];
   refusal: string | null; entry: { quantity: number; unit: string } | null;
-  band?: SharedBandExclusion | null }): TracePickRetain {
+  band?: SharedBandExclusion | null; documentPipe?: boolean }): TracePickRetain {
   const unavailable = (reason: string): TracePickRetain => ({ kind: "unavailable", reason });
   if (input.refusal) return unavailable(input.refusal);
   if (handMeasureOf(input.unit) !== input.measure) return unavailable(HAND_MEASURE_SENTENCES.unitNotServed);
@@ -238,7 +252,7 @@ export function tracePickRetain(input: { unit: string; measure: HandMeasure; sum
   const counted = input.sum.counted;
   const where = `${plural(counted, "tracé", "tracés")} sur ce plan`;
   const entry = input.entry;
-  if (entry && entryAgrees(entry, total, input.unit)) {
+  if (entry && entryAgrees(entry, total, input.unit) && !input.documentPipe) {
     return unavailable(`La saisie de ce plan dit déjà ${shown} : il n’y a rien à retenir de plus.`);
   }
   const base = handMeasureNote({ counted, pages: input.pages, provenances: input.sum.provenances, leftOut: input.sum.leftOut });

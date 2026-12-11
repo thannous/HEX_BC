@@ -95,13 +95,13 @@ export type PlanTap = { point: PdfPoint; pointer: "mouse" | "pen" | "touch"; tol
  * as the rectangle of a search, has not ended yet when its click comes): whether no other plan tool takes the press. A
  * press on a control laid over the plan (a mark, a button) is the control's.
  */
-export type PlanTapListener = { idle: () => boolean; tap: (tap: PlanTap) => void };
+export type PlanTapListener = { priority?: boolean; idle: () => boolean; tap: (tap: PlanTap) => void };
 
 /**
  * How a box is brought: `keepCloser` keeps a closer view the member chose (a visit from symbol to symbol); `outline`
  * outlines it for a moment (what a list's click brought, which nothing else marks on the plan).
  */
-export type PlanBringOptions = { keepCloser?: boolean; outline?: boolean;
+export type PlanBringOptions = { reserve?: { left: number; bottom: number }; keepCloser?: boolean; outline?: boolean;
   /** Zoom only when the box is out of sight or drawn smaller than COMFORTABLE_PX; else keep the scale (centre it only). */
   zoomIfNeeded?: boolean };
 
@@ -256,6 +256,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const pinch = useRef<Pinch | null>(null);
   const suppressClick = useRef(false);
   const tapListener = useRef<PlanTapListener | null>(null);
+  const directedTap = useRef<PlanTapListener | null>(null);
   const moving = useRef<Animation | null>(null);
   /**
    * When the view was last moved on the member's word: by them (a drag, a pinch, the wheel, the zoom) or brought where they
@@ -265,8 +266,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const movedAt = useCallback(() => movedAtRef.current, []);
   const tapPress = useRef<{ pointerId: number; pointer: PlanPointer; idle: boolean } | null>(null);
   const listenTaps = useCallback((listener: PlanTapListener) => {
-    tapListener.current = listener;
-    return () => { if (tapListener.current === listener) tapListener.current = null; };
+    const slot = listener.priority ? directedTap : tapListener;
+    slot.current = listener;
+    return () => { if (slot.current === listener) slot.current = null; };
   }, []);
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const frameWidth = frameSize.width;
@@ -548,7 +550,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       // The free area the box is shown in: what the panels leave, or the whole frame.
       const area = insets !== undefined ? { width: freeWidth, height: freeHeight } : frameSize;
       // A bring chooses at most bringMaxZoom; a closer zoom the member chose (up to PLAN_MAX_ZOOM) stays with keepCloser.
-      const shownScale = broughtScale({ box, page: pageSize, area, fitted: at.fit, ceiling: at.fit * bringMaxZoom,
+      const reserved = options.reserve ?? { left: 0, bottom: 0 };
+      const usable = { width: Math.max(1, area.width - reserved.left), height: Math.max(1, area.height - reserved.bottom) };
+      const shownScale = broughtScale({ box, page: pageSize, area: usable, fitted: at.fit, ceiling: at.fit * bringMaxZoom,
         current: at.fit * view.zoom, keepCloser: options.keepCloser, keepCeiling: at.fit * PLAN_MAX_ZOOM });
       const zoom = options.zoomIfNeeded && seenWell ? view.zoom : zoomedBy(1, shownScale / at.fit, PLAN_MAX_ZOOM);
       const nextScale = at.fit * zoom;
@@ -558,7 +562,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       const target = insets !== undefined ? { x: live.x, y: live.y } : { x: frameSize.width / 2, y: frameSize.height / 2 };
       const shift = contained ? { x: at.x - (pageSize.width * nextScale) / 2, y: at.y - (pageSize.height * nextScale) / 2 } : { x: 0, y: 0 };
       return { key: viewKey, frame: frameElement, view: { ...view, zoom, offset: {
-        x: target.x - point.x * pageSize.width * nextScale - shift.x, y: target.y - point.y * pageSize.height * nextScale - shift.y,
+        x: target.x + reserved.left / 2 - point.x * pageSize.width * nextScale - shift.x,
+        y: target.y - reserved.bottom / 2 - point.y * pageSize.height * nextScale - shift.y,
       } } };
     });
   }, [contained, frameElement, frameSize, free.left, free.top, freeHeight, freeWidth, insets, keepBasis, bringMaxZoom, live, pageSize,
@@ -649,7 +654,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   }, [live, viewOf, frameSize.width, frameSize.height]);
   /** A tap at a point of the screen, given to the listener as a point of the page. The pointer arbitration calls it too. */
   function tapAt(client: PdfPoint, pointer: PlanPointer) {
-    const listener = tapListener.current;
+    const listener = directedTap.current ?? tapListener.current;
     const bounds = frameElement?.getBoundingClientRect();
     // Where the page is seen: a zoom of the wheel still at rest's edge is where the member sees it, not drawn yet.
     const seen = live.placement();
@@ -657,6 +662,15 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     const width = pageSize.width * seen.scale, height = pageSize.height * seen.scale;
     listener.tap({ pointer, tolerance: TAP_REACH_PX / width,
       point: { x: (client.x - bounds.left - seen.x) / width, y: (client.y - bounds.top - seen.y) / height } });
+  }
+  function takePlanClick(event: ReactMouseEvent<HTMLDivElement>) {
+    const started = tapPress.current;
+    tapPress.current = null;
+    if (!started?.idle || suppressClick.current || event.defaultPrevented) return false;
+    const control = event.target instanceof Element ? event.target.closest(NOT_THE_PLAN) : null;
+    if (control && event.currentTarget.contains(control)) return false;
+    tapAt({ x: event.clientX, y: event.clientY }, started.pointer);
+    return true;
   }
   function touchPoint(event: ReactPointerEvent<HTMLDivElement>): PdfPoint {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -708,7 +722,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         suppressClick.current = false;
         if (event.target instanceof Element) press.current = { pointerId: event.pointerId, target: event.target };
         tapPress.current = { pointerId: event.pointerId, pointer: planPointer(event.pointerType),
-          idle: tapListener.current?.idle() ?? false };
+          idle: (directedTap.current ?? tapListener.current)?.idle() ?? false };
       } else tapPress.current = null;
       if (insets !== undefined && event.pointerType === "touch") {
         if (touches.current.size === 2) { event.stopPropagation(); return; }
@@ -784,19 +798,17 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     onMouseDownCapture: pan.frame.onMouseDownCapture,
     onAuxClickCapture: pan.frame.onAuxClickCapture,
     onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
-      if (!suppressClick.current || event.detail === 0) return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (event.detail === 0) return;
+      if (suppressClick.current) {
+        event.preventDefault();
+        event.stopPropagation();
+      } else if (directedTap.current && takePlanClick(event)) {
+        // When designating A or B, the hit area of an already drawn trace is part of the plan.
+        event.stopPropagation();
+      }
     },
-    // A click no control laid over the plan took (a mark stops its own): a tap on the plan, if it began with no tool busy.
-    onClick: (event: ReactMouseEvent<HTMLDivElement>) => {
-      const started = tapPress.current;
-      tapPress.current = null;
-      if (!started?.idle || suppressClick.current || event.defaultPrevented) return;
-      const control = event.target instanceof Element ? event.target.closest(NOT_THE_PLAN) : null;
-      if (control && event.currentTarget.contains(control)) return;
-      tapAt({ x: event.clientX, y: event.clientY }, started.pointer);
-    },
+    // In ordinary selection mode each mark gets its click before the underlying plan.
+    onClick: takePlanClick,
   };
 
   // Where a workspace fits and centres the plan, in the frame's coordinates: what its floating parts leave free.

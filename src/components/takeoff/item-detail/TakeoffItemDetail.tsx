@@ -1493,7 +1493,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}
                       <Fragment key={itemId}>
                         <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
-                        {pipeAvailable && <PipeProposalLayer openRef={openPipe}
+                        {pipeAvailable && <PipeProposalLayer openRef={openPipe} projectId={projectId} planKey={view?.plan.key}
+                          reserveKey={`mergeone:pipe-reserves:${JSON.stringify([viewer, projectId, itemId, scopedHandTarget.plan, frame.page])}`}
                           key={JSON.stringify([viewerKey, projectId, itemId, scopedHandTarget.plan, frame.page])} frame={frame} />}
                         <HandMeasuresLayer frame={frame} /><PlanShapesLayer frame={frame} />
                         {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}

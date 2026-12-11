@@ -1,3 +1,4 @@
+import { pipeSourceKey, pipeSourceNote, pipeSourceRef } from "./pipe-source";
 import { describe, expect, it } from "vitest";
 
 import type { PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
@@ -71,6 +72,20 @@ describe("the total « … et retenir » announces", () => {
 
   it("reads the poste's tracés once written, the tracé laid among them", () => {
     expect(tracePickSaved(onPlan, EU, "length")).toMatchObject({ sum: { total: 16.5, counted: 2 }, pages: [1, 3] });
+  });
+
+  it("lie le calcul aux tracés exacts et à la copie, même pour deux métrés de même valeur", async () => {
+    const source = { ...onPlan, planLogicalId: EF, planContentSha256: "1".repeat(64) };
+    const key = pipeSourceKey(source, EU)!;
+    expect(pipeSourceKey({ ...source, pages: [...source.pages].reverse() }, EU)).toBe(key);
+    expect(pipeSourceKey({ ...source, planLogicalId: SOL }, EU)).not.toBe(key);
+    expect(pipeSourceKey({ ...source, pages: source.pages.map(p => ({ ...p, traces: p.traces.map(t => ({ ...t, id: WC })) })) }, EU)).not.toBe(key);
+    expect(pipeSourceKey(source, WC)).toBeNull();
+    const ref = await pipeSourceRef(key);
+    const note = pipeSourceNote("Mesuré à la main sur le plan", 3, ["EF - Cuivre DN25"], ref);
+    expect(note).toContain("Repère imprimé p. 3");
+    expect(note.endsWith(ref)).toBe(true);
+    expect(pipeSourceNote("Calcul", 2, ["A".repeat(700)], ref)).toHaveLength(500);
   });
 
   it("offers the total in the poste's unit, said before the gesture, with the tool's note", () => {

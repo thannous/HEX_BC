@@ -6,7 +6,7 @@ import { itemTemplateEditorRequestSchema, itemTemplateWorkflowSchema } from "./i
 import { assistantPageSchema, type AssistantPage } from "./page-context";
 import { pricingRoundWorkflowSchema } from "./pricing-round-contract";
 import { countSymbolSheetRequestSchema, countSymbolWorkflowSchema } from "./count-symbol-contract";
-import { pipeProposalWorkflowSchema, pipeSheetSchema } from "./pipe-proposal-contract";
+import { pipeActionWorkflowSchema, pipeProposalWorkflowSchema, pipeFeedbackSchema, pipeSheetSchema } from "./pipe-proposal-contract";
 import { roomOutlineSheetRequestSchema, roomOutlineWorkflowSchema } from "./room-outline-contract";
 import { surfaceDeductionSurfaceRequestSchema, surfaceDeductionWorkflowSchema } from "./surface-deduction-contract";
 import { takeoffReviewWorkflowSchema } from "./takeoff-review-contract";
@@ -193,7 +193,7 @@ const materialWorkflowSchema = z.strictObject({
 });
 export const assistantWorkflowSchema = z.discriminatedUnion("kind", [
   cctpWorkflowSchema, materialWorkflowSchema, materialCorrectionWorkflowSchema, takeoffReviewWorkflowSchema,
-  pricingRoundWorkflowSchema, pipeProposalWorkflowSchema, roomOutlineWorkflowSchema, surfaceDeductionWorkflowSchema, countSymbolWorkflowSchema,
+  pricingRoundWorkflowSchema, pipeProposalWorkflowSchema, pipeActionWorkflowSchema, roomOutlineWorkflowSchema, surfaceDeductionWorkflowSchema, countSymbolWorkflowSchema,
   ...itemTemplateWorkflowSchema.options,
 ]);
 
@@ -242,6 +242,7 @@ export const assistantPageRequestSchema = z.object({
   takeoffItemId: z.uuid().nullable().optional(),
   /** The retained editable vector sheet the takeoff viewer shows, to propose a room outline draft on it. */
   pipeSheet: pipeSheetSchema.optional(),
+  pipeReading: pipeFeedbackSchema.optional(),
   roomOutlineSheet: roomOutlineSheetRequestSchema.optional(),
   /** The measured surface the takeoff viewer has selected on a retained sheet, to propose a deduction draft on it. */
   deductionSurface: surfaceDeductionSurfaceRequestSchema.optional(),
