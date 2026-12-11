@@ -102,18 +102,17 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   useEffect(() => {
     if (cardShown) hold?.();
   }, [cardShown, hold]);
-  // A tool takes the keyboard on the plan, wherever it was turned on from (the toolbar, a key).
-  useEffect(() => {
-    if (tool) surface.current?.focus({ preventScroll: true });
-    // A hover frame requested while the tool was on is dropped with it.
+  const cancelHoverFrame = useCallback(() => {
     if (hoverFrame.current !== null) {
       cancelAnimationFrame(hoverFrame.current);
       hoverFrame.current = null;
     }
-  }, [tool, tip.hover]);
-  useEffect(() => () => {
-    if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current);
   }, []);
+  // A tool takes the keyboard on the plan. A pending preview belongs to this page and tool alone.
+  useEffect(() => {
+    if (tool) surface.current?.focus({ preventScroll: true });
+    return cancelHoverFrame;
+  }, [cancelHoverFrame, tool, tip.hover]);
 
   const width = frame.size.width * frame.scale;
   const height = frame.size.height * frame.scale;
@@ -177,7 +176,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
     const box = surface.current?.getBoundingClientRect();
     const point = box && box.width > 0 && box.height > 0
       ? onPlanPage({ x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height }) : null;
-    if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current);
+    cancelHoverFrame();
     hoverFrame.current = requestAnimationFrame(() => {
       hoverFrame.current = null;
       tip.hover(point, "mouse");
@@ -318,7 +317,8 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         <div ref={surface} role="group" tabIndex={0} aria-label={label} aria-describedby={helpId} data-testid="mesures-main-surface"
           className={cn("pointer-events-auto absolute inset-0 cursor-crosshair focus-visible:outline-2 focus-visible:outline-offset-2",
             "focus-visible:outline-ring")}
-          onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerMove={onPointerMove} onPointerLeave={() => tip.hover(null)} onKeyDown={onKeyDown}>
+          onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerMove={onPointerMove}
+          onPointerLeave={() => { cancelHoverFrame(); tip.hover(null); }} onKeyDown={onKeyDown}>
           <p id={helpId} className="sr-only">{uiText(tool === "fill" ? SAY.fillKeys : words.keys)}</p>
           {hand.pointer ? (
             <span data-testid="mesures-main-reticule" aria-hidden="true"

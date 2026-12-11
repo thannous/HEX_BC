@@ -92,6 +92,16 @@ describe("each device", () => {
     expect(card()).toHaveTextContent("2 points · 7,06 m");
   });
 
+  it("drops the mouse preview if the pointer leaves before the next frame", async () => {
+    mount(double({ pages: [page()] }).client);
+    await startTool("Tracer une longueur");
+    await waitFor(() => expect(card()).not.toHaveTextContent("Lecture des traits"));
+    fireEvent.pointerMove(surface(), { clientX: 100, clientY: 100, pointerType: "mouse", buttons: 0 });
+    fireEvent.pointerOut(surface(), { pointerType: "mouse", relatedTarget: document.body });
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    expect(screen.queryByTestId("mesures-main-accroche")).not.toBeInTheDocument();
+  });
+
   it("previews under a hovering pen", async () => {
     mount(double({ pages: [page()] }).client);
     await startTool("Suivre un trait du plan");
