@@ -187,6 +187,7 @@ describe("sendEstimateEmail transactional workflow", () => {
       content_revision: 2,
     });
     offerMocks.load.mockResolvedValue({
+      documentFilename: "XYZ-DEV-2611-1_ORION_AVT_1_V2.pdf",
       buffer: Buffer.from("pdf"),
       sealHash: SEAL_HASH,
       sealPayloadVersion: 5,
@@ -391,6 +392,7 @@ describe("sendEstimateEmail transactional workflow", () => {
     expect(outboxMocks.prepare).toHaveBeenCalledWith(
       expect.objectContaining({
         dispatchId: activeDispatch.id,
+        attachmentFilename: "XYZ-DEV-2611-1_ORION_AVT_1_V2.pdf",
         documentPath: `${TENANT_ID}/${VERSION_ID}/contract.pdf`,
         documentSha256: PDF_HASH,
       })

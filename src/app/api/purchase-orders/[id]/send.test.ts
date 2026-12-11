@@ -262,6 +262,14 @@ describe("POST /api/purchase-orders/{id}/send", () => {
     expect(provider).not.toHaveBeenCalled();
   });
 
+  it("uses the PDF filename frozen by internal validation", async () => {
+    const { member } = signIn(AUTHOR);
+    const filename = "XYZ-COM-2611-1_ORION_ALPHA.pdf";
+    Object.assign(member.tables.purchase_orders![0]!, { reference: "XYZ-COM-2611-1", document_filename: filename });
+    expect((await post(ORDER, request)).status).toBe(200);
+    expect(provider.mock.calls[0]![0]).toMatchObject({ attachments: [{ filename }] });
+  });
+
   it("6 redirects to the test mailbox by default, the supplier named in the subject, and records the send as written", async () => {
     const { member, server } = signIn(AUTHOR);
     const response = await post(ORDER, request);
@@ -448,6 +456,7 @@ describe("POST /api/purchase-orders/{id}/send", () => {
 
   it.each([
     ["PURCHASE_ORDER_ACCESS_DENIED", "42501", 403, "FORBIDDEN"],
+    ["PURCHASE_ORDER_VALIDATION_REQUIRED", "55000", 409, "PURCHASE_ORDER_VALIDATION_REQUIRED"],
     ["PURCHASE_ORDER_SEND_NOT_DRAFT", "55000", 409, "PURCHASE_ORDER_SEND_NOT_DRAFT"],
     ["PURCHASE_ORDER_REVISION_CONFLICT", "40001", 409, "PURCHASE_ORDER_REVISION_CONFLICT"],
     ["PURCHASE_ORDER_SEND_EMPTY", "22023", 422, "PURCHASE_ORDER_SEND_EMPTY"],

@@ -14,6 +14,7 @@ import {
   ShieldAlertIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
+  TagsIcon,
   Trash2Icon,
 } from "lucide-react";
 
@@ -109,6 +110,12 @@ export default async function AdminHubPage() {
             icon={<CalculatorIcon strokeWidth={1.75} />}
             title="Calcul des devis"
             description="Coefficients de vente par défaut et taux de TVA autorisés"
+          />
+          <HubCard
+            href="/dashboard/admin/nomenclature"
+            icon={<TagsIcon strokeWidth={1.75} />}
+            title="Nomenclature"
+            description="Références des devis et des commandes, codes courts et numérotation annuelle"
           />
           <HubCard
             href="/dashboard/admin/catalogue-rights"

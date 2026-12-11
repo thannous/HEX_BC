@@ -11,8 +11,8 @@ export const PURCHASE_ORDER_STATUSES = ["draft", "sent", "confirmed", "received"
 export const PURCHASE_ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   draft: "Brouillon",
   sent: "Envoyée",
-  confirmed: "Confirmée",
-  received: "Reçue",
+  confirmed: "Confirmation de commande",
+  received: "Réceptionnée",
   canceled: "Annulée",
 };
 

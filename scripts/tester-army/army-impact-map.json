@@ -372,6 +372,19 @@
       ]
     },
     {
+      "id": "document-nomenclature",
+      "note": "La fiche présente les séries annuelles, les champs du fichier et le circuit de validation.",
+      "paths": [
+        "src/app/dashboard/admin/page.tsx",
+        "src/app/dashboard/admin/nomenclature/**",
+        "src/components/purchase-orders/OrderValidation.tsx"
+      ],
+      "journeys": [
+        "e2e/army/critical/nomenclature.e2e.ts",
+        "e2e/army/critical/material-request-order-confirmation.e2e.ts"
+      ]
+    },
+    {
       "id": "dashboard-ux-pages",
       "note": "Pages auditées par UX01-UX30.",
       "paths": [
