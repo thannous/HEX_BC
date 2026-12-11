@@ -37,7 +37,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
 
       - name: Check verified inputs from main
         id: smoke_proof
@@ -53,6 +53,15 @@ jobs:
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+
+      # The installed tree covers the usual case. Restore npm tarballs only
+      # when npm ci will consume them, using setup-node’s existing cache key.
+      - name: Restore npm cache for installation
+        if: steps.smoke_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
 
       - name: Install dependencies
         if: steps.smoke_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -74,16 +83,10 @@ jobs:
         if: steps.smoke_proof.outputs.reused != 'true'
         run: npx @e2e-dev/web install chromium
 
-      - name: Run and merge the two native smoke shards
+      - name: Run the native smoke shards and MCP session on one anonymous app
         id: smoke
         if: steps.smoke_proof.outputs.reused != 'true'
-        run: node scripts/run-tester-army.mjs smoke-sharded
-
-      - name: Check the local e2e MCP session on MergeOne
-        id: mcp_smoke
-        if: steps.smoke_proof.outputs.reused != 'true'
-        shell: bash
-        run: node scripts/tester-army/anonymous-mcp-smoke.mjs | tee .e2e/army/mcp-smoke.json
+        run: node scripts/run-tester-army.mjs smoke-ci
 
       - name: Save Playwright Chromium cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true'
@@ -94,7 +97,7 @@ jobs:
 
       # Only a green smoke run from a push to main can supply a reusable result.
       - name: Smoke verified inputs ${{ steps.smoke_proof.outputs.digest }}
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.smoke.conclusion == 'success' && steps.mcp_smoke.conclusion == 'success' && steps.smoke_proof.outputs.digest != '' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.smoke.conclusion == 'success' && steps.smoke_proof.outputs.digest != '' }}
         run: "true"
 
       - name: Retain anonymous evidence

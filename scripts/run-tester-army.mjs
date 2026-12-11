@@ -18,7 +18,8 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 // Read before loadEnvConfig: a shared-base write is acknowledged per run, never by a .env file.
 const sharedWriteAcknowledgement = process.env[SHARED_WRITE_ACKNOWLEDGEMENT];
 const requestedMode = process.argv[2] ?? "smoke";
-const nativeShards = requestedMode === "smoke-sharded";
+const smokeCi = requestedMode === "smoke-ci";
+const nativeShards = smokeCi || requestedMode === "smoke-sharded";
 const full = requestedMode === "full" || requestedMode === "full-list";
 const development = requestedMode === "development" || requestedMode === "development-list";
 const polish = requestedMode === "polish" || requestedMode === "polish-list";
@@ -30,7 +31,7 @@ if (development) {
   process.env.E2E_ARMY_SERVER_MODE = "development";
 }
 if (!["smoke", "agent", "list", "critical", "critical-list", "coverage", "coverage-list", "performance", "performance-list", "performance-grid", "performance-navigation", "performance-navigation-live", "performance-affaire"].includes(mode)) {
-  throw new Error("Usage: node scripts/run-tester-army.mjs [smoke|smoke-sharded|agent|list|critical|critical-list|full|full-list|development|development-list|polish|polish-list|coverage|coverage-list|performance|performance-list|performance-grid|performance-navigation|performance-navigation-live|performance-affaire] [runner flags]");
+  throw new Error("Usage: node scripts/run-tester-army.mjs [smoke|smoke-sharded|smoke-ci|agent|list|critical|critical-list|full|full-list|development|development-list|polish|polish-list|coverage|coverage-list|performance|performance-list|performance-grid|performance-navigation|performance-navigation-live|performance-affaire] [runner flags]");
 }
 const critical = mode.startsWith("critical");
 const coverage = mode.startsWith("coverage");
@@ -44,6 +45,7 @@ const output = path.join(root, ".e2e", "army", ...(coverage ? ["coverage"] : cri
 const reportPath = path.join(output, "report.json");
 
 const extraArgs = process.argv.slice(3).filter((arg) => arg !== "--");
+if (smokeCi && extraArgs.length) throw new Error("The CI smoke must run the complete anonymous selection.");
 for (let index = 0; index < extraArgs.length; index += 1) {
   const arg = extraArgs[index];
   if (arg === "--target" || arg.startsWith("--target=")) {
@@ -250,6 +252,11 @@ let setupAppLog = { reason: "runner-not-started" };
 let reportBeforeSha256;
 const appLog = path.join(output, "logs", "app.log");
 try {
+  if (smokeCi) {
+    const receipt = path.join(output, "mcp-smoke.json");
+    await assertSetupPath(root, receipt, { allowMissing: true });
+    await rm(receipt, { force: true });
+  }
   manifest.toolchain = assertInstalledDependencies(root);
   if (nativeShards && (await readdir(root)).some((name) => /^\.env(?:$|\.(?!example$))/u.test(name))) {
     throw new Error("Run sharded smoke from a checkout without active .env files.");
@@ -309,6 +316,7 @@ try {
   inputs = [
     path.join(root, "e2e.config.ts"),
     path.join(root, "scripts", "run-tester-army.mjs"),
+    ...(smokeCi ? ["anonymous-smoke-app.mjs", "anonymous-mcp-smoke.mjs"].map((name) => path.join(root, "scripts/tester-army", name)) : []),
     // The journey lists; a coverage run fingerprints all of scripts/tester-army below.
     ...(coverage ? [] : [path.join(root, "scripts", "tester-army", "installed-dependencies.mjs"), path.join(root, "scripts", "tester-army", "journey-selections.mjs")]),
     path.join(root, "package-lock.json"),
@@ -380,7 +388,8 @@ try {
     runnerOutput.bytes += retained.length;
   };
   let interrupted = false;
-  const run = (command) => new Promise((resolve, reject) => {
+  const run = (command, appSignal) => new Promise((resolve, reject) => {
+    if (appSignal?.aborted) { resolve(130); return; }
     const child = spawn(process.execPath, command, {
       cwd: root,
       shell: false,
@@ -400,7 +409,8 @@ try {
         ...(nativeShards ? {
           NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
           NEXT_PUBLIC_SUPABASE_ANON_KEY: "army-anonymous-smoke-no-auth",
-          E2E_ARMY_SERVER_MODE: "development",
+          E2E_ARMY_SERVER_MODE: smokeCi ? "owned-anonymous" : "development",
+          ...(smokeCi ? { E2E_ARMY_BASE_URL: normalizedOrigin.origin } : {}),
         } : {}),
       },
     });
@@ -416,9 +426,14 @@ try {
     const forwardSignal = (signal) => { interrupted = true; child.kill(signal); };
     const interrupt = () => forwardSignal("SIGINT");
     const terminate = () => forwardSignal("SIGTERM");
-    process.on("SIGINT", interrupt);
-    process.on("SIGTERM", terminate);
+    if (appSignal) {
+      appSignal.addEventListener("abort", terminate, { once: true });
+    } else {
+      process.on("SIGINT", interrupt);
+      process.on("SIGTERM", terminate);
+    }
     const removeHandlers = () => {
+      appSignal?.removeEventListener("abort", terminate);
       process.off("SIGINT", interrupt);
       process.off("SIGTERM", terminate);
     };
@@ -435,23 +450,53 @@ try {
     const shardDirectories = [path.join(staging, "first"), path.join(staging, "second")];
     const merged = path.join(staging, "merged");
     manifest.nativeMerge = { staging: relative(staging), inputs: [] };
-    for (const [index, directory] of shardDirectories.entries()) {
+    const runShard = async (directory, index, signal) => {
       const shard = `${index + 1}/${shardDirectories.length}`;
-      const exitCode = await run([...args, "--retries", "0", "--shard", shard, "--output", relative(directory)]);
-      manifest.nativeMerge.inputs.push({ shard, exitCode });
-      if (interrupted) break;
+      const exitCode = await run([...args, "--retries", "0", "--shard", shard, "--output", relative(directory)], signal);
+      return { shard, exitCode };
+    };
+    if (smokeCi) {
+      const { withAnonymousSmokeApp } = await import("./tester-army/anonymous-smoke-app.mjs");
+      await withAnonymousSmokeApp(root, normalizedOrigin, async (signal) => {
+        // Each SDK shard owns its output tree and browser contexts. Wait for all
+        // consumers, including a failed one, before shutting down their app.
+        const clients = await Promise.allSettled([
+          ...shardDirectories.map((directory, index) => runShard(directory, index, signal)),
+          run([path.join(root, "scripts/tester-army/anonymous-mcp-smoke.mjs"), "--owned-app"], signal),
+        ]);
+        const results = clients.map((client) => {
+          if (client.status === "rejected") throw client.reason;
+          return client.value;
+        });
+        manifest.nativeMerge.inputs = results.slice(0, shardDirectories.length);
+        manifest.nativeMerge.mcpExitCode = results.at(-1);
+      });
+    } else {
+      for (const [index, directory] of shardDirectories.entries()) {
+        manifest.nativeMerge.inputs.push(await runShard(directory, index));
+        if (interrupted) break;
+      }
     }
     const mergeCode = interrupted ? null : await run([args[0], "merge-reports", ...shardDirectories.map(relative), "--output", relative(merged)]);
     manifest.nativeMerge.exitCode = mergeCode;
-    childExitCode = interrupted ? 130 : mergeCode || manifest.nativeMerge.inputs.find((input) => input.exitCode !== 0)?.exitCode || 0;
+    childExitCode = interrupted ? 130 : mergeCode || manifest.nativeMerge.mcpExitCode || manifest.nativeMerge.inputs.find((input) => input.exitCode !== 0)?.exitCode || 0;
     await assertSetupPath(root, sdkEvidence, { allowMissing: true });
     if (await stat(path.join(merged, "report.json")).then(() => true, (error) => {
       if (error.code === "ENOENT") return false;
       throw error;
     })) {
-      await rename(path.join(merged, "results"), sdkEvidence).catch((error) => {
-        if (error.code !== "ENOENT") throw error;
-      });
+      if (smokeCi) {
+        // The MCP session writes its own evidence to results/mcp. Keep it
+        // alongside the merged SDK results, which were cleared before spawning.
+        await mkdir(sdkEvidence, { recursive: true });
+        for (const name of await readdir(path.join(merged, "results"))) {
+          await rename(path.join(merged, "results", name), path.join(sdkEvidence, name));
+        }
+      } else {
+        await rename(path.join(merged, "results"), sdkEvidence).catch((error) => {
+          if (error.code !== "ENOENT") throw error;
+        });
+      }
       await rename(path.join(merged, "report.json"), reportPath);
     }
   } else {

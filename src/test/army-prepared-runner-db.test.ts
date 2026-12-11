@@ -41,7 +41,7 @@ describe("single-use runner database", () => {
     if (destroyed) {
       await result;
       expect(runLocalSupabaseCi).toHaveBeenLastCalledWith(options);
-      expect(record).toHaveBeenCalledWith(expect.objectContaining({ mode: "fresh-reset", phase: "reset local database" }));
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ mode: "fresh-reset", migrationSource: "native-reset", phase: "reset local database" }));
       await cleanupRunnerDatabase();
       await cleanupRunnerDatabase();
       expect(fs.existsSync(dir)).toBe(false);
@@ -55,6 +55,7 @@ describe("single-use runner database", () => {
   it("rejects another attempt, and runs an application failure only once with the normal redaction", async () => {
     vi.mocked(runLocalSupabaseCi).mockImplementationOnce(async (input) => {
       input?.onStackStarted?.(status);
+      input?.useVerifiedStartupMigrations?.("native-start");
       await input?.runApplication?.({ RLS_E2E: "1" });
       input?.onCleanupCompleted?.(true);
     });
@@ -66,7 +67,7 @@ describe("single-use runner database", () => {
     await expect(withPreparedRunnerDatabase(options, record)).rejects.toThrow(/^Phase failed: run application validation$/);
     expect(application).toHaveBeenCalledOnce();
     expect(runLocalSupabaseCi).toHaveBeenCalledTimes(1);
-    expect(record).toHaveBeenCalledWith(expect.objectContaining({ mode: "runner-preinitialized" }));
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ mode: "runner-preinitialized", migrationSource: "native-start" }));
     await producer;
     expect(fs.existsSync(path.join(dir, "ready"))).toBe(false);
     await cleanupRunnerDatabase();

@@ -140,7 +140,7 @@ function validateMigrationManifest(
 function extractTomlSection(config: string, sectionName: string) {
   const lines = config.split(/\r?\n/);
   const startIndex = lines.findIndex(
-    (line) => line.trim() === `[${sectionName}]`
+    (line) => line.split("#", 1)[0].trim() === `[${sectionName}]`
   );
   if (startIndex < 0) {
     return "";
@@ -148,7 +148,7 @@ function extractTomlSection(config: string, sectionName: string) {
 
   const sectionLines: string[] = [];
   for (const line of lines.slice(startIndex + 1)) {
-    if (/^\s*\[[^\]]+\]\s*$/.test(line)) {
+    if (/^\s*\[/.test(line)) {
       break;
     }
     sectionLines.push(line);
@@ -156,20 +156,23 @@ function extractTomlSection(config: string, sectionName: string) {
   return sectionLines.join("\n");
 }
 
+export function isSupabaseSeedEnabled(config: string): boolean | undefined {
+  const match = extractTomlSection(config, "db.seed").match(/^\s*enabled\s*=\s*(true|false)\s*$/m);
+  return match ? match[1] === "true" : undefined;
+}
+
 function validateSeedConfiguration(rootDirectory: string, errors: string[]) {
   const configPath = path.join(rootDirectory, "supabase", "config.toml");
   const config = fs.readFileSync(configPath, "utf8");
-  const seedSection = extractTomlSection(config, "db.seed");
-  const enabledMatch = seedSection.match(/^\s*enabled\s*=\s*(true|false)\s*$/m);
+  const enabled = isSupabaseSeedEnabled(config);
 
-  if (!enabledMatch) {
+  if (enabled === undefined) {
     errors.push("supabase/config.toml must declare [db.seed].enabled explicitly");
     return;
   }
 
-  const seedEnabled = enabledMatch[1] === "true";
   const defaultSeedPath = path.join(rootDirectory, "supabase", "seed.sql");
-  if (seedEnabled && !fs.existsSync(defaultSeedPath)) {
+  if (enabled && !fs.existsSync(defaultSeedPath)) {
     errors.push("database seeding is enabled but supabase/seed.sql is absent");
   }
 

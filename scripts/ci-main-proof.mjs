@@ -338,7 +338,7 @@ export const SCOPES = {
     workflowPath: ".github/workflows/e2e-army-smoke.yml",
     workflowFile: "e2e-army-smoke.yml",
     jobName: () => "smoke",
-    checkSteps: ["Run and merge the two native smoke shards", "Check the local e2e MCP session on MergeOne"],
+    checkSteps: ["Run the native smoke shards and MCP session on one anonymous app"],
     markerPrefix: "Smoke verified inputs",
     collectFiles(root) {
       const files = new Set([

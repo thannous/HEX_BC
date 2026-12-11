@@ -16,6 +16,7 @@ import {
   validatePgTapReport,
   validateRlsMatrixReport,
 } from "@/test/local-supabase-ci";
+import { isSupabaseSeedEnabled } from "@/test/supabase-migrations";
 import {
   assertLocalOnlySupabaseArgs,
   assertNoRemoteSupabaseEnvironment,
@@ -89,6 +90,7 @@ function createDependencies(options: {
       environment: {},
       log,
       prepareProject: vi.fn(async () => ({
+        canUseStartupMigrations: false,
         projectId: "miaouffrage-ci-test",
         rootDirectory: "C:/temp/miaouffrage-supabase-ci-test",
       })),
@@ -109,7 +111,7 @@ function createDependencies(options: {
       removeProject: vi.fn(),
       supabase,
       validateProject: vi.fn(() => []),
-      verifyMigrations: vi.fn(() => []),
+      verifyMigrations: vi.fn((): string[] => []),
       verifyDatabaseTypes: vi.fn(),
     },
   };
@@ -457,6 +459,52 @@ describe("local Supabase CI", () => {
     const miscounted = createDependencies({ pgTapOutput: "Files=22, Tests=205,  1 wallclock secs\nResult: PASS\n" });
     await expect(runLocalSupabaseCi({ ...miscounted.dependencies, pgTapFiles: ["a.test.sql"] }))
       .rejects.toThrow("did not execute all 1 SQL files");
+  });
+
+  it("only accepts an explicit disabled seed in the seed section for a fresh native database", () => {
+    expect(isSupabaseSeedEnabled("[db.seed] # private stack\nenabled = false")).toBe(false);
+    expect(isSupabaseSeedEnabled("[db.seed]\nenabled = true")).toBe(true);
+    for (const header of ["[api] # unrelated", "[[other.services]]"]) {
+      expect(isSupabaseSeedEnabled(`[db.seed]\n${header}\nenabled = false`)).toBeUndefined();
+    }
+  });
+
+  it.each([
+    { eligible: true, partial: false, mode: "native-start", checks: 1 },
+    { eligible: true, partial: true, mode: "native-reset", checks: 2 },
+    { eligible: false, partial: false, mode: "native-reset", checks: 1 },
+  ])("verifies the fresh native schema or resets it ($mode, partial=$partial)", async ({ eligible, partial, mode, checks }) => {
+    const { dependencies, calls } = createDependencies();
+    dependencies.prepareProject.mockResolvedValue({
+      projectId: "miaouffrage-ci-test", rootDirectory: "C:/temp/miaouffrage-supabase-ci-test",
+      canUseStartupMigrations: eligible,
+    });
+    if (partial) dependencies.verifyMigrations.mockReturnValueOnce(["missing migration"]);
+    const migrationSource = vi.fn();
+    const runApplication = vi.fn();
+    await runLocalSupabaseCi({ ...dependencies, runApplication, delegatedDatabaseChecks: "rls-matrix",
+      useVerifiedStartupMigrations: migrationSource });
+    expect(migrationSource).toHaveBeenCalledWith(mode);
+    expect(dependencies.verifyMigrations).toHaveBeenCalledTimes(checks);
+    expect(dependencies.verifyDatabaseTypes).toHaveBeenCalledOnce();
+    expect(calls.filter(command => command.startsWith("db reset"))).toHaveLength(Number(mode === "native-reset"));
+    expect(runApplication).toHaveBeenCalledOnce();
+  });
+
+  it("fails closed when the generated types still diverge after the startup schema falls back to reset", async () => {
+    const { dependencies, calls } = createDependencies();
+    dependencies.prepareProject.mockResolvedValue({
+      projectId: "miaouffrage-ci-test", rootDirectory: "C:/temp/miaouffrage-supabase-ci-test",
+      canUseStartupMigrations: true,
+    });
+    dependencies.verifyDatabaseTypes.mockImplementation(() => { throw Error("type drift"); });
+    const runApplication = vi.fn();
+    await expect(runLocalSupabaseCi({ ...dependencies, runApplication, delegatedDatabaseChecks: "rls-matrix",
+      useVerifiedStartupMigrations: vi.fn() })).rejects.toThrow("verify generated database types");
+    expect(dependencies.verifyDatabaseTypes).toHaveBeenCalledTimes(2);
+    expect(calls.filter(command => command.startsWith("db reset"))).toHaveLength(1);
+    expect(runApplication).not.toHaveBeenCalled();
+    expect(calls.at(-1)).toMatch(/^stack destroy/);
   });
 
   // On a pull request the required check `rls-matrix` runs pgTAP and the behavioral RLS matrix once; the Army

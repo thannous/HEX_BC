@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createPhaseError, runLocalSupabaseCi, type LocalSupabaseStatus } from "../../src/test/local-supabase-ci";
+import { createPhaseError, runLocalSupabaseCi, type LocalSupabaseStatus, type NativeMigrationSource } from "../../src/test/local-supabase-ci";
 import { assertNoRemoteSupabaseEnvironment, createLocalCiEnvironment } from "../../src/test/supabase-cli";
 import { ARMY_DEFAULT_APP_PORT, ARMY_PR_BUILD_API_PORT } from "./application-environment";
 import { resolveDelegatedDatabaseChecks } from "./database-checks";
@@ -66,6 +66,7 @@ export async function prepareRunnerDatabase() {
   fs.mkdirSync(path.join(dir, "producer"), { mode: 0o700 });
   const began = Date.now();
   let destroyed = false;
+  let migrationSource: NativeMigrationSource | undefined;
   let job: string | undefined;
   let status: Readonly<LocalSupabaseStatus> | undefined;
   let failure: unknown;
@@ -82,15 +83,16 @@ export async function prepareRunnerDatabase() {
     await runLocalSupabaseCi({
       reservedPorts: new Set([ARMY_DEFAULT_APP_PORT]), preferredApiPort: ARMY_PR_BUILD_API_PORT,
       delegatedDatabaseChecks: "rls-matrix",
+      useVerifiedStartupMigrations: (source) => { migrationSource = source; },
       onStackStarted: (started) => { status = started; },
       onCleanupCompleted: (complete) => { destroyed = complete; },
       runApplication: async (environment) => {
-        if (!status) throw new Error("Missing status of initialized runner database");
+        if (!status || !migrationSource) throw new Error("Missing status or migration proof of initialized runner database");
         const access = Object.fromEntries(Object.entries(environment).filter(([name]) =>
           /^(?:RLS_E2E(?:_|$)|NEXT_PUBLIC_SUPABASE_|SUPABASE_SERVICE_ROLE_KEY$|E2E_ARMY_LOCAL_(?:DB_URL|PSQL)$)/u.test(name)));
         const ready = Date.now();
-        publish(dir, "ready", { access, status, began, ready, job });
-        console.log(`Runner database preinitialized with native db reset, inventory, types and local Auth in ${ready - began} ms.`);
+        publish(dir, "ready", { access, status, began, ready, job, migrationSource });
+        console.log(`Runner database preinitialized with ${migrationSource}, inventory, types and local Auth in ${ready - began} ms.`);
         await until(() => fs.existsSync(path.join(dir, "release")), journeyLimitMs, "runner database release");
       },
     });
@@ -131,7 +133,7 @@ export async function cleanupRunnerDatabase() {
 }
 
 export async function withPreparedRunnerDatabase(options: Options, record: (receipt: {
-  mode: string; job: string; initializationMs?: number; readyBeforeApplicationMs?: number; phase?: string;
+  mode: string; job: string; migrationSource: NativeMigrationSource; initializationMs?: number; readyBeforeApplicationMs?: number; phase?: string;
 }) => void) {
   assertNoRemoteSupabaseEnvironment(process.env);
   if (!options.runApplication || options.delegatedDatabaseChecks !== "rls-matrix") throw new Error("Prepared runner database requires a delegated application run");
@@ -147,15 +149,16 @@ export async function withPreparedRunnerDatabase(options: Options, record: (rece
       throw new Error("Prepared database did not offer a verified, safely destroyed initialization failure");
     }
     options.log?.(`Runner database preparation failed during ${closed.phase}; destruction confirmed, starting a fresh native reset.`);
-    record({ mode: "fresh-reset", job, phase: closed.phase });
+    record({ mode: "fresh-reset", job, migrationSource: "native-reset", phase: closed.phase });
     return runLocalSupabaseCi(options);
   }
   try {
-    const { access, status, ready, began, job: source } = read(dir, "ready");
+    const { access, status, ready, began, migrationSource, job: source } = read(dir, "ready");
     if (source !== job) throw new Error("Runner database receipt belongs to a different source");
-    const receipt = { mode: "runner-preinitialized", job, initializationMs: ready - began, readyBeforeApplicationMs: Date.now() - ready };
+    if (migrationSource !== "native-start" && migrationSource !== "native-reset") throw new Error("Missing native migration source");
+    const receipt = { mode: "runner-preinitialized", job, migrationSource, initializationMs: ready - began, readyBeforeApplicationMs: Date.now() - ready };
     record(receipt);
-    options.log?.(`Runner database preinitialized: native reset verified, own job ${job}, ${receipt.initializationMs} ms.`);
+    options.log?.(`Runner database preinitialized: ${migrationSource} verified, own job ${job}, ${receipt.initializationMs} ms.`);
     try { options.onStackStarted?.(status); }
     catch (error) { throw createPhaseError("read local status", error); }
     try { await options.runApplication({ ...createLocalCiEnvironment(process.env), ...access }); }
