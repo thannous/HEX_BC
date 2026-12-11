@@ -51,25 +51,34 @@ export function createFollowReader(index: DrawnSelectionIndex) {
     job.done(data);
   }
 
+  function connect() {
+    if (worker) return worker;
+    const created = new Worker(new URL("../../../workers/drawn-follow.worker.ts", import.meta.url),
+      { type: "module", name: "mergeone-suivi" });
+    worker = created;
+    created.onmessage = receive;
+    created.onerror = created.onmessageerror = () => { if (worker === created) fallback(); };
+    created.postMessage({ type: "page", strokes: index.strokes } satisfies FollowRequest);
+    return created;
+  }
+
   function send(job: Job) {
     try {
-      if (!worker) {
-        const created = new Worker(new URL("../../../workers/drawn-follow.worker.ts", import.meta.url),
-          { type: "module", name: "mergeone-suivi" });
-        worker = created;
-        created.onmessage = receive;
-        created.onerror = created.onmessageerror = () => { if (worker === created) fallback(); };
-        created.postMessage({ type: "page", strokes: index.strokes } satisfies FollowRequest);
-      }
+      const connected = connect();
       running = job;
       timer = setTimeout(fallback, 15_000);
-      worker.postMessage({ ...job.query, id: job.id } satisfies FollowRequest);
+      connected.postMessage({ ...job.query, id: job.id } satisfies FollowRequest);
     } catch {
       fallback();
     }
   }
 
   return {
+    // On dense sheets, prepare the index when the user activates the tool, before the first move.
+    prepare() {
+      if (local || !offloadPreview(index)) return;
+      try { connect(); } catch { fallback(); }
+    },
     request(query: FollowQuery, done: Job["done"]) {
       wanted = null;
       if (path && same(path.query, query)) {

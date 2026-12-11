@@ -71,6 +71,7 @@ export function useHandFollow({ index, size, active, page }: {
 }) {
   const reader = useMemo(() => active && index ? createFollowReader(index) : null, [active, index]);
   useLayoutEffect(() => () => reader?.dispose(), [reader, page]);
+  useEffect(() => { reader?.prepare(); }, [reader, page]);
   const [search, setSearch] = useState<typeof reader>(null);
   if (search && search !== reader) setSearch(null);
   const searching = reader !== null && search === reader;

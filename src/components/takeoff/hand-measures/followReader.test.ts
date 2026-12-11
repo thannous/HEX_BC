@@ -37,6 +37,21 @@ afterEach(() => {
 });
 
 describe("follow the drawing in a worker", () => {
+  it("prepares dense sheets once before moving the pointer and leaves small ones local", () => {
+    const small = setup();
+    small.reader.prepare();
+    expect(small.posts).toHaveLength(0);
+    small.reader.dispose();
+    const { reader, posts, terminate } = setup(true);
+    reader.prepare();
+    reader.prepare();
+    expect(posts.map(message => message.type)).toEqual(["page"]);
+    reader.request({ type: "preview", point: p(40, 50), tolerance: 2 }, vi.fn());
+    expect(posts.map(message => message.type)).toEqual(["page", "preview"]);
+    reader.dispose();
+    expect(terminate).toHaveBeenCalledOnce();
+  });
+
   it("posts one copy of the page, coalesces identical work, and reuses only the exact path", () => {
     const { reader, posts, reply, index } = setup();
     const first = vi.fn(), latest = vi.fn();
