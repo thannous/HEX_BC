@@ -35,7 +35,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   const { tenantId, userId } = await signUpWorkerOwner({ app, screen, browser, army }, "PC");
   const projectId = randomUUID(), versionId = randomUUID();
   const referenceId = randomUUID(), revisedId = randomUUID();
-  const pipeId = randomUUID(), valveId = randomUUID();
+  const sectionId = randomUUID(), pipeId = randomUUID(), valveId = randomUUID();
   expect((await setup.from("estimate_projects").insert({
     id: projectId, tenant_id: tenantId, user_id: userId, name: `${army.runPrefix} comparaison fictive`,
   })).error).toBeNull();
@@ -43,10 +43,13 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   expect((await setup.from("estimate_versions").insert({
     id: versionId, tenant_id: tenantId, project_id: projectId, version_number: 1, title: "Plomberie fictive", calc_engine_version: 1,
   })).error).toBeNull();
+  expect((await setup.from("estimate_items").insert({
+    id: sectionId, tenant_id: tenantId, version_id: versionId, item_type: "section", position: 0, title: "Lot plomberie",
+  })).error).toBeNull();
   expect((await setup.from("estimate_items").insert([
-    { id: pipeId, tenant_id: tenantId, version_id: versionId, item_type: "line", title: "Conduite EF DN 50",
+    { id: pipeId, tenant_id: tenantId, version_id: versionId, parent_id: sectionId, item_type: "line", title: "Conduite EF DN 50",
       position: 0, quantity: 24, description: "m", unit_price_ht_cents: 4500, pu_ht_cents: 4500 },
-    { id: valveId, tenant_id: tenantId, version_id: versionId, item_type: "line", title: "Vannes d’isolement",
+    { id: valveId, tenant_id: tenantId, version_id: versionId, parent_id: sectionId, item_type: "line", title: "Vannes d’isolement",
       position: 1, quantity: 6, description: "u", unit_price_ht_cents: 12000, pu_ht_cents: 12000 },
   ])).error).toBeNull();
   await querySql(`update public.estimate_versions set status='sent' where id='${versionId}';
