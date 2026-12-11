@@ -2093,6 +2093,18 @@
         "La sonde HEAD de PostgREST a reconnu la nouvelle signature et renvoyé 401 avec SQLSTATE 42501 pour le rôle anonyme. La route témoin inexistante a répondu 404 PGRST202. Aucun rechargement manuel du cache n’a été envoyé.",
         "Les conseillers de sécurité passent de 209 à 210 avis (52 INFO, 157 puis 158 WARN). Le seul ajout est authenticated_security_definer_function_executable pour public.confirm_takeoff_detected_verticals. Les 773 avis de performance (767 INFO, 6 WARN) sont identiques avant et après. Les avis ont été comparés par catégorie, sévérité, détail et objet."
       ]
+    },
+    {
+      "date": "2026-12-11",
+      "title": "Dossier · comparaison des jeux de plans",
+      "migrations": ["20261211003135_affaire_plan_comparisons"],
+      "checks": [
+        "La PR #1253 a été revue et fusionnée dans main au commit dd01b5a04c7bd0ab317be81fdccd1079adb0e361 après réussite des six contrôles requis. https://github.com/thannous/HEX_BC/pull/1253",
+        "La cible était ACTIVE_HEALTHY. Avant application, le rapprochement des 513 fichiers de main avec les 565 entrées distantes a retrouvé les deux migrations d’octobre sous leurs alias historiques. La décision d’abandon 20261201083015 et la migration hors périmètre 20261210055241 restent consignées. La table de comparaison et son entrée de registre étaient absentes. La clé (id, tenant_id) d’estimate_projects et private.can_access_takeoff_scope existaient. Aucun verrou n’attendait sur estimate_projects.",
+        "La migration a été appliquée seule sous son nom complet. Le registre est passé de 565 à 566 entrées. La version distante 20261211030626 contient un seul bloc de 1 273 octets avec le SHA-256 du fichier fusionné et du manifeste, 0f1bdb76ebbf75152750a483cb141561c0ba1ad88eb1b723a9407d641d7af2cb. L’empreinte des entrées antérieures est restée 6a2160ab51a86433bf3ca696792c7c2afdad5b196f18247a6a8c15b071e3d9fe.",
+        "La clé étrangère composite de l’affaire est validée et l’index de clé primaire est valide. La RLS est active et l’unique politique SELECT d’authenticated vérifie l’accès à l’affaire dans l’entreprise active. Les ACL donnent SELECT à authenticated et SELECT, INSERT, UPDATE et DELETE à service_role. PUBLIC et anon n’ont aucun droit sur la table.",
+        "La cible est restée ACTIVE_HEALTHY. Le nombre d’avis de sécurité reste à 210 et aucun avis ne vise la table. Le nombre d’avis de performance passe de 773 à 774. Le nouvel avis INFO unindexed_foreign_keys concerne l’ordre des colonnes de la clé étrangère (project_id, tenant_id)."
+      ]
     }
   ]
 }
