@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { declaredProxyOrigin } from "@/lib/http/dev-https-proxy";
+import { isLocalRuntime } from "@/lib/local-runtime";
 import { entry, isLocalDevStackHost, localDevStackDirectory, readDevLogins, readOwner } from "@/test/local-dev-supabase-owner";
 
 const loopbackHost = /^(?:localhost|127\.0\.0\.1|\[::1\]):\d{1,5}$/i;
@@ -14,7 +15,7 @@ function quickLoginProxyOrigins() {
 }
 
 export function localAccountsEnabled() {
-  return process.env.NODE_ENV === "development" &&
+  return isLocalRuntime() &&
     process.env.MERGEONE_DEV_SUPABASE_TARGET === "local" &&
     (process.env.MERGEONE_DEV_QUICK_LOGIN === "1" || quickLoginProxyOrigins().length > 0);
 }

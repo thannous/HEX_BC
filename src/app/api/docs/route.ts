@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
+import { isLocalRuntime } from "@/lib/local-runtime";
 import { generateOpenApiDocument } from "@/lib/openapi/generate";
 
 export const runtime = "nodejs";
@@ -20,7 +21,7 @@ function isOpenApiDocsEnabled(): boolean {
     return true;
   }
 
-  if (process.env.NODE_ENV !== "production") {
+  if (process.env.NODE_ENV !== "production" || isLocalRuntime()) {
     return true;
   }
 

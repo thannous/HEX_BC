@@ -14,6 +14,8 @@ import {
   withChatGptLock, writePrivateJson,
   type ChatGptOwner, type ChatGptProfile,
 } from "@/lib/ai/chatgpt-local-store";
+import { isLocalRuntime } from "@/lib/local-runtime";
+import { getDevHttpsOrigins } from "@/lib/supabase/public-env";
 
 const ISSUER = "https://auth.openai.com";
 const RESOURCE = "https://api.openai.com/v1";
@@ -35,11 +37,11 @@ const tokenSchema = z.object({
 });
 
 export function isLocalChatGptEnabled() {
-  if (process.env.MERGEONE_DEV_SUPABASE_TARGET === "production") return false;
-  // Development enables the personal integration. The host allowlist is separate.
-  // Test/CLI opt-in remains explicit; a production build can never enable it.
-  return process.env.NODE_ENV === "development" ||
-    (process.env.NODE_ENV !== "production" && process.env.MERGEONE_CHATGPT_LOCAL === "1" && !process.env.VERCEL && !process.env.CI);
+  // MergeOne local (next dev, or the local production build) enables the personal integration. The host allowlist is separate.
+  if (isLocalRuntime()) return true;
+  // Test/CLI opt-in (owned worker processes, unit tests) remains explicit; no other production build enables it.
+  return process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "development" &&
+    process.env.MERGEONE_CHATGPT_LOCAL === "1" && !process.env.VERCEL && !process.env.CI;
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -100,7 +102,7 @@ function explicitDevelopmentHosts(raw = process.env.MERGEONE_DEV_HOSTS ?? "") {
 }
 
 export function assertLocalChatGptHost(host: string | null, protocol: string | null = "http") {
-  if (!isLocalChatGptEnabled()) throw new Error("ChatGPT est disponible uniquement en développement.");
+  if (!isLocalChatGptEnabled()) throw new Error("ChatGPT est disponible uniquement sur MergeOne local.");
   // Only an exact http or https scheme. Null means the header was absent.
   const scheme = (protocol ?? "http").toLowerCase();
   if ((scheme !== "http" && scheme !== "https") || !host || /[\s/@\\?#]/.test(host)) {
@@ -117,8 +119,10 @@ export function assertLocalChatGptHost(host: string | null, protocol: string | n
   }
   const devPort = developmentPort();
   const loopback = LOOPBACK_HOSTS.has(hostname) && port === devPort;
-  // Extra names only. Network interfaces from resolveDevelopmentOrigins stay out of this list.
-  const listed = explicitDevelopmentHosts().has(hostname) && (url.port === "" || url.port === devPort);
+  // Extra names only. Network interfaces from resolveDevelopmentOrigins stay out of this list. A listed name may also
+  // carry the port of an HTTPS proxy origin the launcher declared (Tailscale Serve may publish one).
+  const declaredPort = scheme === "https" && getDevHttpsOrigins().includes(url.origin);
+  const listed = explicitDevelopmentHosts().has(hostname) && (url.port === "" || url.port === devPort || declaredPort);
   if (!loopback && !listed) throw new Error(INVALID_DEV_ORIGIN);
   return url.origin;
 }

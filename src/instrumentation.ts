@@ -9,9 +9,11 @@ export async function register() {
     );
     installProcessErrorHooks();
 
+    // MergeOne local (next dev or the local production build) runs its workers itself; the hosted application has none.
     // One set of worker loops per process, even if Next registers this hook again (each extra set polls Supabase).
     const process_ = globalThis as typeof globalThis & { __mergeoneLocalWorkersStarted?: boolean };
-    if (process.env.NODE_ENV === "development" && !process_.__mergeoneLocalWorkersStarted) {
+    const { isLocalRuntime } = await import("@/lib/local-runtime");
+    if (isLocalRuntime() && !process_.__mergeoneLocalWorkersStarted) {
       process_.__mergeoneLocalWorkersStarted = true;
       const { startLocalIntakeRecovery } = await import("@/lib/workflows/intake-launch-recovery");
       startLocalIntakeRecovery();

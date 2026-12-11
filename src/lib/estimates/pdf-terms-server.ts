@@ -2,6 +2,8 @@ import "server-only";
 
 import path from "node:path";
 
+import { isLocalRuntime } from "@/lib/local-runtime";
+
 const hostingMarkers = ["VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_TARGET_ENV"] as const;
 const nativeBackendOrigin = "http://127.0.0.1:45585";
 /** The developers' long-running recipe stack (API 45585, DB 33485): never an owned calc-v3 backend. */
@@ -58,7 +60,7 @@ function isOwnedCalcV3ProductionProfile(): boolean {
 /** Draft terms remain a local sandbox source, never legally reviewed terms. */
 export function canUseDevelopmentEstimateTerms(): boolean {
   if (hostingMarkers.some((name) => process.env[name] !== undefined)) return false;
-  if (process.env.NODE_ENV === "development") return true;
+  if (isLocalRuntime()) return true;
   if (process.env.NODE_ENV !== "production") return false;
 
   return (process.env.E2E_OFFER_SANDBOX_TERMS === "1" &&

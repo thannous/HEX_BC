@@ -15,19 +15,21 @@ export function devDate(iso: string) {
 }
 
 /**
- * The development badge: branch, commit and date of the running version; pressed (mouse, finger or pencil), it lists
- * the last changes. It sits in the footer (status bar), in place of the application's version.
+ * The badge of MergeOne local: branch, commit and date of the running version, tagged DEV on a development server and
+ * LOCAL on the local production build; pressed (mouse, finger or pencil), it lists the last changes. It sits in the footer
+ * (status bar), in place of the application's version.
  */
 export function DevVersionMenu({ version }: Readonly<{ version: DevVersion }>) {
   const [last] = version.changes;
+  const local = version.build === "local";
   return (
     <Popover>
       <PopoverTrigger
         data-testid="dev-version"
         className={styles.trigger}
-        aria-label={`Version de développement ${last.commit}, branche ${version.branch} : voir les nouveautés`}
+        aria-label={`${local ? "Version locale" : "Version de développement"} ${last.commit}, branche ${version.branch} : voir les nouveautés`}
       >
-        <span className={styles.tag}>DEV</span>
+        <span className={styles.tag}>{local ? "LOCAL" : "DEV"}</span>
         <span>{`${version.branch} · ${last.commit} · ${devDate(last.committedAt)}`}</span>
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-[min(26rem,calc(100vw-1rem))] gap-2">
