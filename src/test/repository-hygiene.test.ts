@@ -46,6 +46,16 @@ describe("repository confidentiality guard", () => {
     expect(result.stdout).toContain("Repository hygiene passed");
   });
 
+  it("rejects client-exposed provider keys before anyone assigns a value", () => {
+    put(".env.example", ["OPENAI_API_KEY", "OPENAI_DECISIONS_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"]
+      .map((key) => `NEXT_PUBLIC_${key}=`).join("\n"));
+    put("src/bad.ts", "export const key = process.env.NEXT_PUBLIC_" + "OPENAI_DECISIONS_API_KEY;");
+    const result = run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(".env.example: credential signature");
+    expect(result.stderr).toContain("src/bad.ts: credential signature");
+  });
+
   it("rejects already tracked private basenames even after they become ignored", () => {
     put("nested/CLAUDE.local.md", "private configuration");
     put("nested/settings.local.json", "{}");

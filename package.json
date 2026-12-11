@@ -24,6 +24,7 @@
     "e2e:army:critical": "node scripts/run-tester-army.mjs critical",
     "e2e:army:critical:list": "node scripts/run-tester-army.mjs critical-list",
     "e2e:army:performance": "node scripts/run-tester-army.mjs performance",
+    "e2e:army:performance:compare": "node scripts/tester-army/compare-page-performance.ts",
     "e2e:army:performance:list": "node scripts/run-tester-army.mjs performance-list",
     "e2e:army:performance:grid": "node scripts/run-tester-army.mjs performance-grid",
     "e2e:army:performance:navigation": "node scripts/run-tester-army.mjs performance-navigation",

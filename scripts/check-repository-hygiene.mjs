@@ -16,6 +16,7 @@ const PRIVATE_DIRECTORIES = new Set([
   ".private", ".auth", "outputs", ".e2e", "test-results", "playwright-report", ".codex-security-work",
 ]);
 const SIGNATURES = [
+  /\bNEXT_PUBLIC_(?:OPENAI_(?:DECISIONS_)?API_KEY|SUPABASE_SERVICE_ROLE_KEY)\b/,
   /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{36,}\b/,
   /\bgithub_pat_[A-Za-z0-9_]{50,}\b/,
