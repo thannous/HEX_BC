@@ -21,7 +21,7 @@ const MODES_ON_ANY_AFFAIRE: Record<TenantRole, readonly AffaireAccessMode[]> = {
 export const AFFAIRE_ACCESS_PROJECT_COLUMNS = "id, tenant_id, user_id, name, reference, client_name, is_archived";
 // TI-768: the affaire's fiche client and interlocutor, read with it (the interlocutor by its composite key, in the
 // member's active tenant like the affaire).
-const AFFAIRE_ROW_COLUMNS = `${AFFAIRE_ACCESS_PROJECT_COLUMNS}, site_address, site_contacts, customer_id, customer_contact_id, ${AFFAIRE_CUSTOMER_CONTACT_EMBED}`;
+const AFFAIRE_ROW_COLUMNS = `${AFFAIRE_ACCESS_PROJECT_COLUMNS}, created_at, site_address, site_contacts, customer_id, customer_contact_id, ${AFFAIRE_CUSTOMER_CONTACT_EMBED}`;
 
 export type AffaireAccessProject = {
   id: string;

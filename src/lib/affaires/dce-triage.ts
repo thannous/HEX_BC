@@ -1,0 +1,134 @@
+import { usable, type DceFile } from "./dce";
+
+const trades: [string, RegExp][] = [
+  ["Plomberie", /\b(plomberie|plumbing|water services|sanitaires?|public health|eau froide|eau chaude|ph)\b/],
+  ["Tuyauterie", /\b(piping|pipework|tuyauterie|chilled water|hydraulique|hydraulic)\b/],
+  ["Ventilation", /\b(ventilation|ductwork|aeraulique|ahu|gaines)\b/],
+  ["Climatisation", /\b(dx|detente directe|climatisation|air conditioning|vrv|vrf)\b/],
+  ["Désenfumage", /\b(smoke|desenfumage)\b/],
+  ["Sécurité incendie", /\b(incendie|fire safety|fire protection|sprinklers?)\b/],
+  ["Électricité", /\b(electricite|electrical|cfo|cfa)\b/],
+  ["Gros œuvre", /\b(gros oeuvre|gros œuvre|structure beton)\b/],
+  ["Chauffage", /\b(chauffage|heating)\b/],
+  ["CVC", /\b(cvc|hvac|mechanical)\b/],
+];
+const clean = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[-_./]/g, " ");
+const numberPattern = /\blot\s*(?:n[°ºo]?\s*)?(\d{1,4}[a-z]?(?:\.\d+)?)\b/i;
+function tradeNames(text: string) {
+  const values = trades.filter(([, pattern]) => pattern.test(clean(text))).map(([name]) => name);
+  return values.length > 1 ? values.filter((name) => name !== "CVC") : values;
+}
+export function identify(path: string, text?: string) {
+  const segments = path.split("/").reverse();
+  const explicit = segments.find((s) => numberPattern.test(s.replaceAll("_", " ")));
+  const title = explicit?.replaceAll("_", " ").replace(/\.[a-z0-9]{2,5}$/i, "");
+  const number = title?.match(numberPattern)?.[1] ?? text?.match(numberPattern)?.[1];
+  const direct = segments.map(tradeNames).find((v) => v.length);
+  const names = tradeNames(title ?? "");
+  const found = names.length ? names : (direct ?? tradeNames(text ?? ""));
+  const label = title
+    ?.split(numberPattern)
+    .at(-1)
+    ?.replace(/^[ .–-]+/, "")
+    .trim()
+    .slice(0, 60);
+  const common =
+    /\b(interface[s]?|planning|combined|additif|addendum|reglement|ccap|modificatif|changes|deviations|limites? de prestations?|tce)\b/.test(
+      clean(segments.slice(0, 2).join(" ")),
+    );
+  const passage = text
+    ?.split(/[\n\r]+/)
+    .find((line) => /à la charge|hors lot|limite[s]? de prestation|by others|interface|lot\s*\d/i.test(line))
+    ?.trim()
+    .slice(0, 200);
+  return {
+    number: number?.toUpperCase(),
+    label,
+    found,
+    common,
+    passage,
+    reading: text === undefined ? "path" : text.trim() ? "excerpt" : "empty",
+  } as const;
+}
+export type Signal = ReturnType<typeof identify>;
+export type Decision = "keep" | "review" | "skip" | "reference";
+export const labels = { keep: "Retenir", review: "À vérifier", skip: "Écarter", reference: "En référence" };
+
+export function buildTriage(files: DceFile[], signals: Signal[]) {
+  const numbered = new Map<string, { name: string; trades: string[] }>();
+  for (const { number, found, label } of signals) {
+    if (!number) continue;
+    const prev = numbered.get(number);
+    if (!prev || (!prev.trades.length && found.length))
+      numbered.set(number, {
+        name: ["Lot " + number, found.join(" / ") || label].filter(Boolean).join(" · "),
+        trades: found,
+      });
+  }
+  const copies = new Map<string, number>();
+  const revisions = new Map<string, number>();
+  const keys = files.map((file) =>
+    file.path.replace(/[-_ ](?:ind(?:ice)?|rev(?:ision)?|[pc])[-_ ]?[a-z0-9]{1,4}(?=\.[^.]+$)/i, "").toLowerCase(),
+  );
+  keys.forEach((key) => revisions.set(key, (revisions.get(key) ?? 0) + 1));
+  const rows = signals.map((s, i) => {
+    const lots = s.number
+      ? [numbered.get(s.number)!.name]
+      : s.found.flatMap((name) => {
+          const matches = Array.from(numbered.values()).filter((v) => v.trades.includes(name));
+          return matches.length ? matches.map((v) => v.name) : [name];
+        });
+    const key = files[i].parts.join(",");
+    const copy = key ? copies.get(key) : undefined;
+    if (key && copy === undefined) copies.set(key, i);
+    return {
+      ...s,
+      lots: [...new Set(lots)],
+      copy,
+      revision: revisions.get(keys[i])! > 1,
+      file: files[i],
+      index: i,
+    };
+  });
+  const lots = [...new Set(rows.flatMap((r) => r.lots))]
+    .sort((a, b) => a.localeCompare(b, "fr", { numeric: true }))
+    .map((name) => {
+      const group = rows.filter((r) => r.lots.includes(name));
+      const explicit = group.find((r) => r.number);
+      const written = group.find((r) =>
+        /\b(cctp|dpgf|bpu|dqe|specifications?|quantitatif)\b/.test(clean(r.file.path)),
+      );
+      return {
+        name,
+        count: group.length,
+        source: (explicit ?? written ?? group[0]).file.path,
+        reason: explicit ? "Lot numéroté" : written ? "Pièce écrite" : "Discipline repérée",
+        suggested: Boolean(explicit || (!numbered.size && written)),
+      };
+    });
+  return { rows, lots };
+}
+export function propose(
+  row: ReturnType<typeof buildTriage>["rows"][number],
+  selected: string[],
+): [Decision, string] {
+  if (row.copy !== undefined)
+    return [
+      "review",
+      "Doublon exact de la pièce " + (row.copy + 1) + " · " + (row.lots.join(", ") || "lot à vérifier"),
+    ];
+  if (!usable(row.file))
+    return ["reference", "Original seul · pièce vide, format non pris en charge ou plus de 50 Mo"];
+  if (row.revision) return ["review", "Indices à comparer"];
+  if (row.common || (row.passage && !row.lots.some((name) => selected.includes(name))))
+    return ["review", "Interface ou pièce commune"];
+  if (row.reading === "empty") return ["review", "Texte non lisible"];
+  if (row.lots.length > 1) return ["review", "Plusieurs lots possibles"];
+  if (!row.lots.length) return ["review", "Affectation incertaine"];
+  return selected.includes(row.lots[0]) ? ["keep", row.lots[0]] : ["reference", "Autre lot · " + row.lots[0]];
+}

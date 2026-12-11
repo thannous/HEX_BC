@@ -292,6 +292,7 @@ function buildBriefGenerationPrompt(input: {
     "Chaque entrée doit réutiliser uniquement les sourceDocumentIds présents dans l'inventaire.",
     "Un lien documentaire n'est pas une citation vérifiée. N'attribue un document que si ses métadonnées étayent directement l'entrée.",
     "N'invente ni document, ni lot, ni client, ni échéance.",
+    "dce.lots indique le périmètre choisi par le chiffreur pour tout le dépôt, jamais une preuve du contenu de cette pièce.",
     "Le ton doit être professionnel, concis et exploitable par un chiffreur ou une validatrice.",
     "Rédige chaque texte en français correct, avec ses accents et sa ponctuation.",
     "",
@@ -579,6 +580,13 @@ export async function generateAffaireBriefDraft(input: {
     fallback,
     documents: input.documents,
   });
+  const selected = normalizeAffaireIntakeTextList(
+    input.documents.flatMap(document=>document.extracted_metadata.dce?.lots??[]),
+    {maxItems:20,maxLength:160}
+  );
+  // Scope is a human decision. Cite only pieces with independent evidence for that lot.
+  if(selected.length)generation.lots=selected.map(lot=>createBriefEntry(lot,
+    input.documents.filter(d=>d.extracted_metadata.detectedLots.includes(lot)).map(d=>d.id).slice(0,6)));
   const lastGeneratedAt = new Date().toISOString();
 
   return toAffaireBriefDraft({

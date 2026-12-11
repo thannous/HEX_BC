@@ -196,6 +196,7 @@ const intakePlanRevisionProofSchema = z.object({
 export type IntakePlanRevisionProof = z.infer<typeof intakePlanRevisionProofSchema>;
 
 export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchema.extend({
+  dce: z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().nonnegative(), lots: z.array(z.string().max(160)).max(20) }).optional(),
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
   planRevisionProof: intakePlanRevisionProofSchema.optional(),
   planOrigin: planExportOriginSchema.optional(),
@@ -538,6 +539,7 @@ export function normalizeAffaireIntakeExtractedMetadata(
 /** Source facts belong to the deposit and survive every classification of its bytes. */
 export function intakeDocumentSourceMetadata(metadata: AffaireIntakeExtractedMetadata) {
   return {
+    ...(metadata.dce && { dce: metadata.dce }),
     ...(metadata.planRevisionProof !== undefined && { planRevisionProof: metadata.planRevisionProof }),
     ...(metadata.planOrigin && { planOrigin: metadata.planOrigin }),
   };

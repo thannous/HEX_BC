@@ -23,13 +23,13 @@ const ZIP64 = 0xffffffff;
 let crcTable: Uint32Array | null = null;
 
 /** The CRC-32 a zip keeps of each entry. */
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array, previous = 0): number {
   crcTable ??= Uint32Array.from({ length: 256 }, (_, index) => {
     let value = index;
     for (let bit = 0; bit < 8; bit += 1) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
     return value >>> 0;
   });
-  let crc = 0xffffffff;
+  let crc = previous ^ 0xffffffff;
   for (let at = 0; at < bytes.length; at += 1) crc = crcTable[(crc ^ bytes[at]) & 0xff] ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;
 }
@@ -39,7 +39,7 @@ const CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒ
   "└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0";
 const utf8Path = new TextDecoder("utf-8", { fatal: true });
 
-function exportEntryName(raw: Uint8Array, extra: Uint8Array, flags: number): string | null {
+export function exportEntryName(raw: Uint8Array, extra: Uint8Array, flags: number): string | null {
   try {
     if (flags & 0x0800) return utf8Path.decode(raw);
     const view = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);

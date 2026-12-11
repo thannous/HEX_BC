@@ -126,7 +126,8 @@ async function recordRepeatedPlanDelivery(access: AffaireAccess, uploadId: strin
 
 export async function createAffaireIntakeUpload(
   projectId: string,
-  formData: FormData
+  formData: FormData,
+  dce?: { id: string; index: number; lots: string[] }
 ): Promise<CreateAffaireIntakeUploadResult> {
   const { context, project } = await requireAffaireAccess(projectId, "write");
   const files = collectFilesFromFormData(formData);
@@ -181,7 +182,8 @@ export async function createAffaireIntakeUpload(
 
   for (const [index, file] of files.entries()) {
     const planOrigin = planOrigins[index];
-    const metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), ...(planOrigin && { planOrigin }) };
+    const metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), ...(planOrigin && { planOrigin }),
+      ...(dce && { dce }) };
     const documentId = randomUUID();
     const { mimeType, body: storedBody } = toStoredUpload(file);
     const storagePath = buildAffaireIntakeStoragePath({

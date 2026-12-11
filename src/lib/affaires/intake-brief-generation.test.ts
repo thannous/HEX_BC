@@ -8,6 +8,19 @@ const DOC_ALPHA = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const DOC_BETA = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 describe("affaire intake server brief regressions", () => {
+  it("keeps the approved scope without citing a file as evidence for unrelated lots", async () => {
+    const lots = ["Plomberie", "Ventilation"];
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Essai", reference: null, client_name: null, is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [],
+      documents: [{ id: DOC_BETA, file_name: "notice.txt", document_kind: "cctp", confidence: 1, issues: [],
+        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["Ventilation"], dce: { id: "c".repeat(64), index: 0, lots } } }],
+      ai: { source: "rules_only", run: async () => { throw new Error("Appel IA inattendu"); } },
+    });
+    expect(draft.lots).toEqual(lots);
+    expect(draft.sources.filter(s => s.blockKey === "lots").map(s => s.entryIndex)).toEqual([1]);
+  });
+
   it("keeps every received piece and its identity across lots and after reloading the brief", async () => {
     const project = {
       id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", tenant_id: DOC_ALPHA, user_id: DOC_BETA,

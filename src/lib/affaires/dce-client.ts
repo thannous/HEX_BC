@@ -1,0 +1,102 @@
+import { inventory, split, type Source } from "./dce-input";
+import type { DceFile } from "./dce";
+import type { Decision, Signal } from "./dce-triage";
+
+export type Progress = (label: string, value: number, total: number) => void;
+export type Selection = { lots: string[]; decisions: Decision[] };
+export type SavedChoice = Selection & { operation: string; receipt: string; done: string[] };
+export type Dossier = { id: string; files: DceFile[]; signals: Signal[]; choice?: SavedChoice };
+
+export function endpoint(project: string) {
+  return "/api/affaires/" + project + "/intake/dce";
+}
+
+export async function callDce<T>(project: string, cmd: object, part?: Uint8Array<ArrayBuffer>): Promise<T> {
+  const body = new FormData();
+  body.append("command", JSON.stringify(cmd));
+  if (part) body.append("part", new Blob([part]));
+  const res = await fetch(endpoint(project), { method: "POST", headers: { "X-MergeOne-DCE": "1" }, body });
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || !payload?.ok) throw new Error(payload?.error?.message ?? "Le dépôt est indisponible. Réessayez.");
+  return payload.data;
+}
+
+export async function transfer(project: string, sources: Source[], report: Progress) {
+  const total = sources.reduce((sum, s) => sum + s.size, 0);
+  const ordered = sources.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const files = await inventory(ordered, (n) => report("Inventaire", n, total));
+  const result = await callDce<{ id: string; sent: string[] }>(project, { action: "begin", files });
+  const sent = new Set(result.sent);
+  let done = 0;
+  report("Transfert", 0, total);
+  for (const [index, source] of ordered.entries()) {
+    if (files[index].parts.every((hash) => sent.has(hash))) {
+      done += source.size;
+      report("Transfert", done, total);
+      continue;
+    }
+    let part = 0;
+    for await (const bytes of split(source)) {
+      const hash = files[index].parts[part];
+      if (!sent.has(hash)) {
+        await callDce(project, { action: "part", id: result.id, index, part }, bytes);
+        sent.add(hash);
+      }
+      done += bytes.length;
+      part++;
+      report("Transfert", done, total);
+    }
+  }
+  return result.id;
+}
+
+export async function openDce(project: string, id: string, report: Progress): Promise<Dossier> {
+  const { files, choice, cached } = await callDce<{ files: DceFile[]; choice?: SavedChoice; cached: string[] }>(
+    project,
+    { action: "open", id },
+  );
+  const signals: Signal[] = [];
+  for (let index = 0; index < files.length; index += 5) {
+    report("Préanalyse des pièces", index, files.length);
+    const batch = await callDce<{ signals: Signal[] }>(project, {
+      action: "read",
+      id,
+      index,
+      cached: cached.includes(String(index)),
+    });
+    signals.push(...batch.signals);
+  }
+  return { id, files, signals, choice };
+}
+
+export async function applyDce(project: string, { id, choice }: Dossier, selection: Selection, report: Progress) {
+  const keep = selection.decisions.flatMap((v, i) => (v === "keep" ? [i] : []));
+  const resume =
+    choice &&
+    choice.done.length < keep.length &&
+    JSON.stringify(selection.lots) === JSON.stringify(choice.lots) &&
+    selection.decisions.every((v, i) => v === choice.decisions[i]);
+  const { receipt } = resume
+    ? choice
+    : await callDce<{ receipt: string }>(project, {
+        action: "approve",
+        id,
+        selection,
+        operation: crypto.randomUUID(),
+      });
+  const remaining = resume ? keep.filter((i) => !choice.done.includes(String(i))) : keep;
+  const documents = new Set<string>();
+  for (const [n, index] of remaining.entries()) {
+    report("Ajout au dossier de travail", n, remaining.length);
+    try {
+      documents.add(
+        (await callDce<{ documentId: string }>(project, { action: "copy", id, receipt, index })).documentId,
+      );
+    } catch (error) {
+      throw new Error(
+        "Arrêt à la pièce " + (index + 1) + ". " + (error instanceof Error ? error.message : "Réessayez."),
+      );
+    }
+  }
+  return documents.size;
+}

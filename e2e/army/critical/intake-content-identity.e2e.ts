@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { zipSync } from "fflate";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PDFDocument, StandardFonts } from "pdf-lib";
@@ -8,6 +9,34 @@ import { nativeTest as test, expect, localClient, loginWithUi } from "../takeoff
 import { querySql } from "../local/calculation-gate-support";
 import { recordEvidence } from "./fixtures";
 import { waitForHydration } from "./hydration-support";
+
+test("A complete dossier keeps its originals separate until lots and pieces are approved", {
+  session: "army", tags: ["critical", "local"], timeout: 120_000,
+}, async ({ ui: page }) => {
+  await loginWithUi(page);
+  const created = await page.request.post("/api/estimates", { data: {
+    project: { name: page.army.runPrefix+"-Consultation" }, version: { title: "Dossier fictif", expected_calc_engine_version: 3 },
+  } });
+  expect(created.status()).toBe(201);
+  const {data:{project:{id:projectId}}}=await created.json() as {data:{project:{id:string}}};
+  await page.app.open("/dashboard/affaires/"+projectId+"?view=dossier");
+  await waitForHydration(page.browser);
+  await page.getByRole("button",{name:"Dossier complet · 2 Gio"}).click();
+  const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),"Lot 18_Ventilation/plan.txt":Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original")});
+  await page.getByLabel("Archive du dossier").setInputFiles({name:"dossier.zip",mimeType:"application/zip",buffer:Buffer.from(zip)});
+  await page.getByRole("checkbox",{name:/Lot 18 · Ventilation/}).uncheck();
+  await page.getByRole("button",{name:"Valider les lots"}).click();
+  const {client}=await localClient();
+  const documents=async()=>client.from("affaire_intake_documents").select("file_name").eq("project_id",projectId);
+  expect((await documents()).data).toEqual([]);
+  await page.getByRole("button",{name:"Ajouter la sélection (1)"}).click();
+  await expect(page.getByText(/contenu.*traité.*déjà présentes/)).toBeVisible({timeout:30000});
+  expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
+  await page.getByRole("button",{name:/Ouvrir le dépôt/}).click();
+  await page.getByText("Consulter les originaux (3)").click();
+  await expect(page.getByRole("link",{name:/maquette.nwd/})).toBeVisible();
+  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:3,working:1});
+});
 
 test("Intake content identity prevents batch, repeated, legacy and concurrent duplicates", {
   session: "army", tags: ["critical", "local"], timeout: 180_000,

@@ -1,0 +1,258 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { badRequest, conflict, internalError, notFound } from "@/lib/http/api-response";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { requireAffaireAccess, readAffaireRow } from "./access-server";
+import { AFFAIRE_INTAKE_BUCKET, inferAffaireIntakeMimeType } from "./intake";
+import { buildClassificationFilePayload } from "./intake-file-payload";
+import {
+  INTAKE_DUPLICATE_MESSAGE,
+  releaseInterruptedAndFindDuplicateIntakeDocument,
+} from "./intake-content-identity";
+import { createAffaireIntakeUpload } from "./intake-upload-server";
+import { DCE_FILES, dceHash, dceManifest, PART_BYTES, usable, type DceFile } from "./dce";
+import { identify, type Signal } from "./dce-triage";
+
+const index = z
+  .number()
+  .int()
+  .min(0)
+  .max(DCE_FILES - 1);
+const selection = z
+  .object({
+    lots: z.array(z.string().trim().min(1).max(160)).min(1).max(20),
+    decisions: z
+      .array(z.enum(["keep", "skip", "reference"]))
+      .min(1)
+      .max(DCE_FILES),
+  })
+  .strict();
+const commands = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("list") }),
+  z.object({ action: z.literal("begin"), files: dceManifest }),
+  z.object({ action: z.literal("part"), id: dceHash, index, part: index }),
+  z.object({ action: z.literal("open"), id: dceHash }),
+  z.object({ action: z.literal("read"), id: dceHash, index, cached: z.boolean() }),
+  z.object({ action: z.literal("approve"), id: dceHash, selection, operation: z.string().uuid() }),
+  z.object({ action: z.literal("copy"), id: dceHash, receipt: dceHash, index }),
+]);
+function sha(bytes: Uint8Array | string) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+function at<T>(values: T[], i: number) {
+  const value = values[i];
+  if (value === undefined) throw badRequest("Pièce ou fragment inconnu.");
+  return value;
+}
+
+// Service-only namespace. Never accept a bucket, object name, company or user from the browser.
+// Its first segment cannot be a tenant UUID. The ordinary document policies cannot mutate originals.
+async function archive(projectId: string) {
+  const { context, project } = await requireAffaireAccess(projectId, "write");
+  const { data: identity } = await readAffaireRow(context.supabase, context.tenantId, projectId);
+  if (!identity?.created_at || identity.user_id !== project.user_id) throw notFound("Affaire introuvable.");
+  const storage = createServiceRoleClient().storage.from(AFFAIRE_INTAKE_BUCKET);
+  const root =
+    "dce-v1/" + context.tenantId + "/" + project.id + "/" + sha(project.user_id + "/" + identity.created_at) + "/";
+  async function list(folder: string) {
+    const names: string[] = [];
+    for (;;) {
+      const { data, error } = await storage.list(root + folder, {
+        offset: names.length,
+        limit: 500,
+        sortBy: { column: "name", order: "asc" },
+      });
+      if (error) throw internalError("Inventaire des dépôts indisponible.");
+      names.push(...data.map((row) => row.name));
+      if (data.length < 500) return names;
+    }
+  }
+  async function load(path: string) {
+    const { data, error } = await storage.download(root + path);
+    if (error || !data) throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
+    return new Uint8Array(await data.arrayBuffer());
+  }
+  async function save(path: string, bytes: Uint8Array) {
+    const { error } = await storage.upload(root + path, Buffer.from(bytes), {
+      contentType: "application/octet-stream",
+      upsert: false,
+      cacheControl: "0",
+    });
+    if (!error) return;
+    // A concurrent transfer or a lost response may have already written exactly these bytes.
+    if (sha(await load(path)) !== sha(bytes)) throw conflict("Le dépôt a changé. Rechargez-le.");
+  }
+  async function read<T>(path: string): Promise<T> {
+    return JSON.parse(new TextDecoder().decode(await load(path)));
+  }
+  async function chunk(id: string, hash: string, size: number) {
+    const bytes = await load(id + "/parts/" + hash);
+    if (bytes.length !== size || sha(bytes) !== hash) throw conflict("Empreinte incorrecte. Vérifiez le dépôt.");
+    return bytes;
+  }
+  async function original(id: string, file: DceFile) {
+    const bytes = new Uint8Array(file.size);
+    for (const [i, hash] of file.parts.entries())
+      bytes.set(await chunk(id, hash, Math.min(PART_BYTES, file.size - i * PART_BYTES)), i * PART_BYTES);
+    return bytes;
+  }
+  return { list, read, save, original, chunk, user: context.userId, access: { context, project } };
+}
+
+type Archive = Awaited<ReturnType<typeof archive>>;
+const manifest = (id: string) => "manifests/" + id;
+async function complete(store: Archive, id: string, files: DceFile[]) {
+  const sent = new Set(await store.list(id + "/parts"));
+  if (files.some((file) => file.parts.some((hash) => !sent.has(hash))))
+    throw conflict("Dépôt incomplet. Sélectionnez de nouveau le dossier pour reprendre.");
+}
+async function inspect(store: Archive, id: string, file: DceFile) {
+  const fileName = file.path.split("/").at(-1)!;
+  if (!file.size || file.size > 50 * 1024 ** 2 || !/\.(pdf|docx|xlsx?|xlsm|txt|eml|csv)$/i.test(fileName))
+    return identify(file.path);
+  const bytes = await store.original(id, file);
+  try {
+    // Macro-enabled workbooks are parsed as data only. No macro or remote model is executed.
+    const mimeType = /\.xlsm$/i.test(fileName)
+      ? "application/vnd.ms-excel"
+      : (inferAffaireIntakeMimeType(fileName) ?? "");
+    const payload = await buildClassificationFilePayload({
+      fileName,
+      mimeType,
+      bytes: bytes.buffer,
+      readScans: false,
+    });
+    return identify(
+      file.path,
+      payload?.mimeType.startsWith("text/") ? Buffer.from(payload.data, "base64").toString("utf8") : "",
+    );
+  } catch {
+    return identify(file.path, "");
+  }
+}
+
+export async function dceAction(projectId: string, input: unknown, body?: File) {
+  const cmd = commands.parse(input);
+  const store = await archive(projectId);
+  if (cmd.action === "list") return { ids: await store.list("manifests") };
+  if (cmd.action === "begin") {
+    const bytes = Buffer.from(JSON.stringify(cmd.files));
+    const id = sha(bytes);
+    await store.save(manifest(id), bytes);
+    return { id, sent: await store.list(id + "/parts") };
+  }
+  const { id } = cmd;
+  const files = await store.read<DceFile[]>(manifest(id));
+  if (cmd.action === "part") {
+    const file = at(files, cmd.index);
+    const hash = at(file.parts, cmd.part);
+    if (!body || body.size !== Math.min(PART_BYTES, file.size - PART_BYTES * cmd.part))
+      throw badRequest("Taille du fragment invalide.");
+    const bytes = new Uint8Array(await body.arrayBuffer());
+    if (sha(bytes) !== hash) throw badRequest("Le fichier a changé pendant le transfert.");
+    await store.save(id + "/parts/" + hash, bytes);
+    return { hash };
+  }
+  if (cmd.action === "open") {
+    await complete(store, id, files);
+    const receipts = await store.list(id + "/choices");
+    const choices = await Promise.all(
+      receipts.map(async (receipt) => ({
+        receipt,
+        ...(await store.read<z.infer<typeof selection> & { date: string }>(id + "/choices/" + receipt)),
+      })),
+    );
+    const latest = choices.sort((a, b) => b.date.localeCompare(a.date))[0];
+    return {
+      files,
+      choice: latest ? { ...latest, done: await store.list(id + "/copies/" + latest.receipt) } : null,
+      cached: await store.list(id + "/signals"),
+    };
+  }
+  if (cmd.action === "read") {
+    at(files, cmd.index);
+    const path = id + "/signals/" + cmd.index;
+    if (cmd.cached) return { signals: await store.read<Signal[]>(path) };
+    const batch = files.slice(cmd.index, cmd.index + 5);
+    const signals: Signal[] = [];
+    for (const file of batch) signals.push(await inspect(store, id, file));
+    await store.save(path, Buffer.from(JSON.stringify(signals)));
+    return { signals };
+  }
+  if (cmd.action === "approve") {
+    const { decisions } = cmd.selection;
+    if (
+      decisions.length !== files.length ||
+      !decisions.includes("keep") ||
+      decisions.some((v, i) => v === "keep" && !usable(files[i]))
+    )
+      throw badRequest("Sélection incomplète ou fichier non exploitable.");
+    await complete(store, id, files);
+    const receipt = sha(cmd.operation + store.user + JSON.stringify(cmd.selection));
+    const path = id + "/choices/" + receipt;
+    if (!(await store.list(id + "/choices")).includes(receipt))
+      await store.save(
+        path,
+        Buffer.from(
+          JSON.stringify({
+            ...cmd.selection,
+            operation: cmd.operation,
+            by: store.user,
+            date: new Date().toISOString(),
+          }),
+        ),
+      );
+    return { receipt };
+  }
+  const saved = await store.read<z.infer<typeof selection>>(id + "/choices/" + cmd.receipt);
+  const file = at(files, cmd.index);
+  if (saved.decisions[cmd.index] !== "keep" || !usable(file)) throw badRequest("Pièce hors sélection.");
+  const content = await store.original(id, file);
+  const record = async (documentId: string) => {
+    await store.save(id + "/copies/" + cmd.receipt + "/" + cmd.index, Buffer.from(documentId));
+    return { documentId };
+  };
+  const duplicate = await releaseInterruptedAndFindDuplicateIntakeDocument(
+    store.access,
+    sha(content),
+    content.length,
+  );
+  if (duplicate?.message === INTAKE_DUPLICATE_MESSAGE) return record(duplicate.documentId);
+  if (duplicate) throw conflict(duplicate.message);
+  const form = new FormData();
+  form.set("file", new File([content], file.path.split("/").at(-1)!));
+  const result = await createAffaireIntakeUpload(projectId, form, { id, index: cmd.index, lots: saved.lots });
+  const doc = result.files[0];
+  if (doc.status !== "uploaded" && doc.rejectionReason !== INTAKE_DUPLICATE_MESSAGE)
+    throw conflict(doc.rejectionReason ?? "Ajout impossible.");
+  return record(doc.documentId);
+}
+
+export async function downloadDce(projectId: string, key: unknown, position: unknown) {
+  const id = dceHash.parse(key),
+    i = index.parse(position);
+  const store = await archive(projectId);
+  const file = at(await store.read<DceFile[]>(manifest(id)), i);
+  let next = 0;
+  const stream = new ReadableStream({
+    async pull(controller) {
+      if (next === file.parts.length) {
+        controller.close();
+        return;
+      }
+      const size = Math.min(PART_BYTES, file.size - next * PART_BYTES);
+      controller.enqueue(await store.chunk(id, file.parts[next++], size));
+    },
+  });
+  const name = encodeURIComponent(file.path.split("/").at(-1)!);
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Content-Length": String(file.size),
+      "Content-Disposition": "attachment; filename*=UTF-8''" + name,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
