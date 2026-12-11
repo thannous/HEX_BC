@@ -188,6 +188,22 @@ describe("the shapes of the plan", () => {
     expect(screen.queryByTestId("formes-surface")).toBeNull();
   });
 
+  it("does not reopen a shape when its label is saved after the selection has moved on", async () => {
+    const { client } = double({ shapes: [shape(1, { label: "Regard" })] });
+    const pause = Promise.withResolvers<void>();
+    const edit = client.edit;
+    mount({ ...client, edit: async (command) => { await pause.promise; return edit(command); } });
+    fireEvent.click(await screen.findByRole("button", { name: "Cercle « Regard », à rattacher" }));
+    const chosen = within(screen.getByTestId("formes-forme-choisie"));
+    fireEvent.change(chosen.getByRole("textbox", { name: "Libellé de la forme" }), { target: { value: "Regard EU" } });
+    fireEvent.click(chosen.getByRole("button", { name: "Enregistrer" }));
+    fireEvent.click(chosen.getByRole("button", { name: "Fermer" }));
+    expect(screen.queryByTestId("formes-forme-choisie")).toBeNull();
+    await act(async () => { pause.resolve(); });
+    await screen.findByRole("button", { name: "Cercle « Regard EU », à rattacher" });
+    expect(screen.queryByTestId("formes-forme-choisie")).toBeNull();
+  });
+
   it("selects a shape by its label, renames it, removes it and puts it back on « Rétablir »", async () => {
     const { client, state } = double({ shapes: [shape(1, { label: "Regard à créer" })] });
     mount(client);

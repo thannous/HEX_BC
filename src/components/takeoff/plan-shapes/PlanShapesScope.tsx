@@ -331,7 +331,11 @@ export function PlanShapesScope({ projectId, target: offered, unverified = false
 
   const rename = useCallback((id: string, label: string | null) => {
     const trimmed = label?.trim() || null;
-    return send([{ type: "label", id, label: trimmed }]).then((written) => written.ok);
+    return send([{ type: "label", id, label: trimmed }]).then((written) => {
+      // Saving a label may finish after the member has already selected another object.
+      if (written.ok) setSelection((current) => current?.id === id && current.naming ? { ...current, naming: false } : current);
+      return written.ok;
+    });
   }, [send]);
 
   // « 1 par forme » on a poste counted in pieces: a mark of the poste at the shape's centre, through the marks' own session

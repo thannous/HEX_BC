@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  PLAN_SHAPE_DEFAULT_SIDE_PT, planShapeBoxAround, planShapeBoxContains, planShapeBoxFromDrag, planShapeOutline, roundPlanShapeBox,
+  PLAN_SHAPE_DEFAULT_SIDE_PT, planShapeBoxAround, planShapeBoxContains, planShapeBoxFromDrag, planShapeContains, planShapeOutline, roundPlanShapeBox,
 } from "./geometry";
 
 // A fictional page of 1000 × 500 points: a point across is 0.001 of its width, a point down 0.002 of its height.
 const SIZE = { width: 1000, height: 500 };
+
+it("selects only the interior of the drawn figure, even on a non-square page", () => {
+  const box: [number, number, number, number] = [0.1, 0.1, 0.3, 0.5];
+  for (const kind of ["circle", "diamond", "rectangle"] as const) {
+    expect(planShapeContains(kind, box, { x: 0.2, y: 0.3 })).toBe(true);
+    expect(planShapeContains(kind, box, { x: 0.4, y: 0.3 })).toBe(false);
+    expect(planShapeContains(kind, box, { x: 0.11, y: 0.12 })).toBe(kind === "rectangle");
+    expect(planShapeContains(kind, box, { x: 0.14, y: 0.18 })).toBe(kind !== "diamond");
+  }
+});
 
 describe("the box a drag gives", () => {
   it("keeps a rectangle or a diamond as dragged, from whichever corner", () => {

@@ -13,6 +13,7 @@ import { chooseItemDetailPlan } from "@/lib/takeoff/item-detail";
 import { fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
 import { itemTableSectionTitleSchema, type ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
+import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { UUID_PATTERN } from "@/lib/value-guards";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
@@ -171,7 +172,8 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         if (signal.aborted || current().href !== from.href) return CANCELLED;
         const titles = (overview.facets.sections ?? []).map(({ value }) => value);
         const requested = parsed.data.section;
-        const candidates = requested === undefined ? [] : titles.filter((title) => normalizeSection(title) === normalizeSection(requested));
+        const normalized = requested === undefined ? null : normalizeSection(requested);
+        const candidates = normalized === null ? [] : titles.filter((title) => normalizeSection(title) === normalized);
         const section = candidates.find((title) => title === requested) ?? (candidates.length === 1 ? candidates[0] : null);
         if (requested !== undefined && section === null) return sectionRefusal(titles, candidates.length > 1);
         if (overview.hasDpgfReference === false) return MISSING_REFERENCE;
@@ -247,13 +249,24 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
             ? { ...lineFacts(line), poste: itemId, plan: null, planIndisponible: shown.unavailable }
             : { ...lineFacts(line), poste: itemId, plan: { nom: shown.name ? cut(shown.name, 70) : null, page: proof.page, affiche: shown.painted } };
         }
-        const item = await fetchItemLine(projectId, itemId, false, { signal }).catch((error: unknown) => {
-          if (isTakeoffApiError(error) && error.status === 404) return null;
-          throw error;
-        });
-        if (signal.aborted || current().href !== from.href) return CANCELLED;
-        if (!item || item.projectId !== projectId.toLowerCase() || item.line.itemId !== itemId) return { erreur: TAKEOFF_TOOL_NOT_FOUND };
-        const href = itemTableLineDetailHref(projectId, item.line, from.searchParams);
+        // A visible affaire row supplies only the poste id. Never pin a job from that snapshot:
+        // the detail resolves the current reading and verifies its decision and PDF before we answer.
+        const table = store.read().table;
+        const visible = table?.query === queryOf(from) && "page" in table
+          && readItemTableAddress(from.searchParams, ITEM_TABLE_PARAM_PREFIX).scope.kind === "affaire"
+          && table.page.lines.some((row) => "line" in row && row.line.itemId === itemId);
+        let href: string;
+        if (visible) {
+          href = takeoffItemDetailHref({ projectId, itemId, from: from.searchParams });
+        } else {
+          const item = await fetchItemLine(projectId, itemId, false, { signal }).catch((error: unknown) => {
+            if (isTakeoffApiError(error) && error.status === 404) return null;
+            throw error;
+          });
+          if (signal.aborted || current().href !== from.href) return CANCELLED;
+          if (!item || item.projectId !== projectId.toLowerCase() || item.line.itemId !== itemId) return { erreur: TAKEOFF_TOOL_NOT_FOUND };
+          href = itemTableLineDetailHref(projectId, item.line, from.searchParams);
+        }
         const query = queryOf(new URL(href, from.origin));
         router.push(href, { scroll: false });
 

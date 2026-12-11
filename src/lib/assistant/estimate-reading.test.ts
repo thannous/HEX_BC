@@ -49,6 +49,19 @@ const reading: EstimateReading = {
 };
 
 describe("estimate reading for the assistant", () => {
+  it("keeps empty and homonymous sections separate and stops accumulating at the end of each branch", () => {
+    const outline = estimateOutline({ ...reading, nodes: [
+      section("a", null, "Lot", 1), section("b", "a", "Divers", 1), section("c", "b", "Divers", 1),
+      line("x", "c", "À chiffrer", 1, null, { pricingStatus: "not_priced" }),
+      line("y", "b", "Avoir", 2, -500), section("d", "a", "Divers", 2),
+      section("e", null, "Lot", 2), line("z", "e", "Pose", 1, 1500),
+    ] });
+    expect(outline.sections.map((entry) => [entry.id, entry.lignes, entry.lignes_non_chiffrees, entry.total_ht])).toEqual([
+      ["a", 2, 1, "-5,00 €"], ["b", 2, 1, "-5,00 €"], ["c", 1, 1, "0,00 €"],
+      ["d", 0, 0, "0,00 €"], ["e", 1, 0, "15,00 €"],
+    ]);
+  });
+
   it("outlines sections with the total and the count of all the lines below them", () => {
     const outline = estimateOutline(reading);
     expect(outline.sections).toEqual([

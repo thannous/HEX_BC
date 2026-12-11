@@ -405,6 +405,42 @@ describe("Tracé de conduite proposé", () => {
     expect(shown.drawnStrokes).toHaveBeenCalledTimes(before);
   });
 
+  it("laisse la sélection active si elle est demandée pendant une recherche entre repères", async () => {
+    const { client, state } = double({ pages: [page()] });
+    const pause = Promise.withResolvers<void>();
+    const shown = frame({ overlay: document.body, printedLabels: async () => {
+      await pause.promise;
+      return { status: "read", labels: [], lines: [] };
+    } });
+    vi.stubGlobal("Worker", class {
+      onmessage?: (event: unknown) => void;
+      postMessage() {
+        queueMicrotask(() => this.onmessage?.({ data: [{ dn: 25, network: "EF", points: [at(100, 100), at(300, 100)],
+          proof: [{ text: "EF DN25", box: { x0: 0.1, y0: 0.2, x1: 0.17, y1: 0.22 } }], constraintLabels: [] }] }));
+      }
+      terminate() {}
+    });
+    try {
+      const layer = (current: typeof shown) => <TakeoffBrowserToolsEnabledContext.Provider value>
+        <PipeProposalLayer frame={current} /></TakeoffBrowserToolsEnabledContext.Provider>;
+      const view = mount(client, { frame: shown, children: layer(shown) });
+      const tool = desktopProposalTools().find(t => t.name === "proposer_trace_conduite")!;
+      const leaveSelection = vi.fn();
+      let response!: ReturnType<typeof tool.execute>;
+      act(() => { response = tool.execute({ dn: 25, entre_reperes: true }, { signal: new AbortController().signal }); });
+      view.update({ children: layer({ ...shown, leaveSelection }) });
+      await act(async () => {
+        pause.resolve();
+        await expect(response).resolves.toMatchObject({ troncons: 1 });
+      });
+      expect(leaveSelection).not.toHaveBeenCalled();
+      expect(screen.queryByText(/Pointez le départ A/)).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: "Délimiter entre A et B" }));
+      expect(leaveSelection).toHaveBeenCalledOnce();
+      expect(state.commands).toHaveLength(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it.each(["Appliquer au plan", "Retenir au métré"])("vérifie la preuve et confirme %s au poste du diamètre imprimé", async (action) => {
     const source = "EF DN25", material = "EF - Cuivre DN25", box = {x0:0.1,y0:0.2,x1:0.17,y1:0.22};
     list.read.mockResolvedValue({canWrite:true,current:{ revision:3,items:[

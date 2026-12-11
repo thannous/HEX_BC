@@ -111,6 +111,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
     const controller = new AbortController();
     const signal = external ? AbortSignal.any([controller.signal, external]) : controller.signal;
     pending.current = controller;
+    if (request.entre_reperes) shown.leaveSelection?.();
     scope.pick.preparePipe();
     setAsking(false);
     setSearch(request);
@@ -133,8 +134,9 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
       if (signal.aborted || !live.current) return { erreur: "La recherche a été interrompue." };
       setResult(found);
       if (found.routes[0]) {
-        if (request.entre_reperes) setPointing("A");
-        else showRoutes(current.current.frame, [found.routes[0]]);
+        if (request.entre_reperes) {
+          if (!current.current.frame.leaveSelection) setPointing("A");
+        } else showRoutes(current.current.frame, [found.routes[0]]);
       }
       const first = found.routes[0];
       const length = first && current.current.hand?.pick.pipeValue(first.points);
@@ -195,10 +197,13 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
     }
   }, [scaling, measured, route]);
   const resetSelection = () => { setSelection(crypto.randomUUID()); setShowEntry(false); setPricing(null); setNotice(""); };
-  const delimit = () => { resetSelection(); setPointing("A"); setA(null); setFolded(false); };
-  const { listenTaps } = frame;
+  const delimit = () => { frame.leaveSelection?.(); resetSelection(); setPointing("A"); setA(null); setFolded(false); };
+  const { listenTaps, leaveSelection } = frame;
   useEffect(() => {
-    if (!pointing || !result) return;
+    if (leaveSelection && pointing) { setPointing(null); setA(null); }
+  }, [leaveSelection, pointing]);
+  useEffect(() => {
+    if (!pointing || !result || leaveSelection) return;
     return listenTaps({ priority: true, idle: () => !current.current.hand?.tool && !current.current.hand?.busy,
       tap: (tap) => {
         if (tap.point.x < 0 || tap.point.x > 1 || tap.point.y < 0 || tap.point.y > 1) return;
@@ -208,7 +213,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
         if (!found.length) { setPointing("A"); setA(null); setNotice("Aucun chemin justifié entre ces points. Rapprochez les repères sur la conduite."); return; }
         resetSelection(); setPointing(null); setScoped(found); setChosenBranch(false); setIndex(0); showRoutes(current.current.frame, found);
       } });
-  }, [pointing, a, result, listenTaps]);
+  }, [pointing, a, result, listenTaps, leaveSelection]);
 
   const unavailable = hand?.pick.unavailable || (!hand?.canEdit ? "La page doit être modifiable pour appliquer le tracé."
     : hand.tool || hand.pick.picked || hand.busy ? "Terminez le geste en cours pour utiliser ce tracé."

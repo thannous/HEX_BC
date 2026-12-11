@@ -284,6 +284,29 @@ describe("Outils WebMCP du métré", () => {
     expect(bounded).toMatchObject({ lignes: expect.arrayContaining([expect.objectContaining({ libelle: "«".repeat(60) })]) });
   });
 
+  it.each(["visible", "other query", "reloading"] as const)("uses only the current row for navigation and the reloaded detail for facts (%s)", async (source) => {
+    window.history.replaceState(null, "", `${base}?posteGap=review`);
+    const { executeTool, rerender } = await mountTools();
+    const rows = source === "reloading" ? { total: 1, lines: [{ itemId: lavabo.itemId, label: lavabo.label, etat: "Poste à relire" }] } : filtered();
+    rerender(page(<Screen table={{ query: source === "other query" ? "posteSection=Autre" : query(), page: rows }} />));
+    const reply = vi.fn();
+    const call = executeTool(detailTool, { poste: lavabo.itemId }).then(reply);
+    await waitFor(() => expect(router.push).toHaveBeenCalledOnce());
+    expect(fetchItemLine).toHaveBeenCalledTimes(source === "visible" ? 0 : 1);
+    expect(reply).not.toHaveBeenCalled();
+    if (source === "visible") {
+      expect(new URLSearchParams(query()).get("lecture")).toBeNull();
+      expect(new URLSearchParams(query()).get("plan")).toBeNull();
+    }
+    const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
+    const detail = { ...detailFacts(), query: query(), line: { ...lavabo, label: "Lu sur la fiche",
+      readings: [fixtureReading(1, "plan-rdc", fixtureAnswer("measured", 4))] }, planName: "B", planIdentity: identity,
+      decision: { shown: true } as const };
+    rerender(page(<Screen detail={detail} plan={{ query: query(), name: "B", identity, painted: true, unavailable: null }} />));
+    await call;
+    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ libelle: "Lu sur la fiche" }));
+  });
+
   it.each(["painted", "unavailable", "timeout"] as const)("attend le plan du détail (%s) et garde les filtres", async (outcome) => {
     window.history.replaceState(null, "", `${base}?posteSection=Plomberie&posteGap=review`);
     const { executeTool, rerender, registerTool } = await mountTools();

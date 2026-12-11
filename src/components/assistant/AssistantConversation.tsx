@@ -355,6 +355,17 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     if (!toolSignal) cards.round?.asked();
     let written = "";
     let activity: AssistantActivity[] = [];
+    // Collect every delta immediately for Stop and saving. Show the first words at once and
+    // coalesce subsequent text until the next frame. A tool change supersedes that pending frame.
+    let textFrame: number | null = null;
+    const cancelText = () => {
+      if (textFrame !== null) cancelAnimationFrame(textFrame);
+      textFrame = null;
+    };
+    const showDraft = (running: string | null) => {
+      cancelText();
+      if (!signal.aborted && alive.current) setDraft({ of: home, text: written, activity, running });
+    };
     const running = new Map<string, { name: string; activity: string }>();
     let finished = false;
     let accepted = false;
@@ -429,15 +440,17 @@ export default function AssistantConversation({ context, userId, tenantId, visib
           cards.rename(local, questionId);
           if (part.thread && here()) threads.started(part.thread);
         } else if (part.type === "text") {
+          const first = !written;
           written += part.delta;
-          setDraft({ of: home, text: written, activity, running: null });
+          if (first) showDraft(null);
+          else textFrame ??= requestAnimationFrame(() => showDraft(null));
         } else if (part.type === "tool_started") {
           running.set(part.callId, { name: part.name, activity: part.activity });
-          setDraft({ of: home, text: written, activity, running: part.activity });
+          showDraft(part.activity);
         } else if (part.type === "tool_finished") {
           const tool = running.get(part.callId);
           if (tool) activity = [...activity, { ...tool, ok: part.ok }];
-          setDraft({ of: home, text: written, activity, running: null });
+          showDraft(null);
         } else if (part.type === "workflow") {
           // A preview the screen refuses (another one waits for the member) leaves the answer running.
           const preview = voiceWorkflowEventSchema.safeParse(part);
@@ -447,6 +460,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
             if (opened && (work.kind === "pipe_trace_proposal" || work.kind === "pipe_trace_action")) setPipeTurn({ store, sheet: work.sheet });
           }
         } else if (part.type === "done") {
+          cancelText();
           finished = true;
           const answerId = part.message?.id ?? crypto.randomUUID();
           const criterion = analysisSnapshot ? part.workbookExclusion : undefined;
@@ -475,6 +489,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       if (!finished) throw new Error("Flux interrompu");
       return outcome ?? { erreur: "L’assistant n’a renvoyé aucune réponse." };
     } catch {
+      cancelText();
       const stopped = signal.aborted;
       if (!finished) keep(stopped ? "interrupted" : "failed");
       // Before the server said it had the question, it may have saved it all the same. The conversation looks for it
@@ -510,6 +525,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       } else fail({ code: "AI_FAILED", message: "L’envoi a été interrompu. Réessayez.", retryable: accepted || Boolean(retry) });
       return { erreur: stopped ? "La réponse a été interrompue." : "L’envoi a été interrompu. Réessayez." };
     } finally {
+      cancelText();
       controller.current = null;
       setDraft(null);
       if (target && alive.current) threads.refresh();

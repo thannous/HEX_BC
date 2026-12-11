@@ -108,7 +108,8 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   const hand = useHandMeasures();
   const shapes = usePlanShapes();
   // The shape tool too: its presses pose shapes, none asks for a symbol.
-  const otherTool = anotherPlanToolActive(marks, search, hand) || Boolean(shapes?.tool);
+  const leaveSelection = frame.leaveSelection;
+  const otherTool = Boolean(leaveSelection) || anotherPlanToolActive(marks, search, hand) || Boolean(shapes?.tool);
   const held = anotherPlanToolHolds(marks, search, hand);
   const { attested, page, listenTaps, bring } = frame;
   const place = attested ? `${attested.jobId}:${attested.planFileId}:${page}` : null;
@@ -151,12 +152,13 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
     if (!at || taken) return;
     // A search's leftover error gives way: it said what failed, the member now asks for another tool. So does a hand
     // measure's tool with nothing begun: one tool on the plan at a time.
-    if (other) searching?.dismissError();
+    leaveSelection?.();
+    if (other && searching?.error) searching.dismissError();
     if (measuring?.tool) measuring.setTool(null);
     if (shaping?.tool) shaping.setTool(false);
     armed.current = true;
     setState({ kind: "armed", place: at });
-  }, []);
+  }, [leaveSelection]);
   /**
    * The toolbar's button or its key: arms the tool, or leaves it. A silent tap still running (the bar not shown) is not
    * the tool engaged: the press arms it, the tap goes on and the bar says it searches.

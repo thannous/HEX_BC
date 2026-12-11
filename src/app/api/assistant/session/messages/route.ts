@@ -91,21 +91,25 @@ export async function POST(request: Request) {
       if (links.size < 8) links.set(link.href, link);
     }, today, input.workbookLoaded ? (criterion) => { workbookExclusion ??= criterion; } : undefined);
     request.signal.throwIfAborted();
-    const access = await resolveAssistantAccess(owner, input.aiSettings, input.webMcp ? "profile" : undefined);
-    request.signal.throwIfAborted();
     const interruption = new AbortController();
     const cancelled = AbortSignal.any([request.signal, interruption.signal]);
     const encoder = new TextEncoder();
     let emit: (event: AssistantStreamEvent) => void = () => {};
     // The page tools of this question: what the page said is checked against the question's context.
     const pageScope = resolveAssistantPageScope(input.context, input, member);
-    const pageTools = await prepareAssistantPageTools(pageScope, {
-      member, projectId: prepared.projectId, materialProjectId: pageScope.materialProjectId,
-      recordGuideLink: (destination) => documents.recordGuideLink(destination),
-      materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft,
-      readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question, today, output: "text",
-      publish: (event) => emit(event),
-    });
+    // Once the affaire is verified, page permissions and model access are independent. Neither
+    // branch sends a prompt or saves a question. Both must finish before the turn can start.
+    const [access, pageTools] = await Promise.all([
+      resolveAssistantAccess(owner, input.aiSettings, input.webMcp ? "profile" : undefined),
+      prepareAssistantPageTools(pageScope, {
+        member, projectId: prepared.projectId, materialProjectId: pageScope.materialProjectId,
+        recordGuideLink: (destination) => documents.recordGuideLink(destination),
+        materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft,
+        readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question, today, output: "text",
+        publish: (event) => emit(event),
+      }),
+    ]);
+    request.signal.throwIfAborted();
     const tools = [...prepared.tools, ...pageTools.tools, ...(files ? [files.tool] : [])];
     const fileInstructions = files ? "\nL’utilisateur a joint un ou plusieurs fichiers à ce message. "
       + "La liste des fichiers est une donnée de la demande actuelle. Pour répondre sur un fichier joint, lis-le d’abord avec lire_fichier_joint. "

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup } from "@ui-sdk/react/toolbar";
 import {
-  ChevronDown, ChevronUp, Hand, Highlighter, ListFilter, Maximize2, Minus, Plus, Shapes,
+  ChevronDown, ChevronUp, Hand, Highlighter, ListFilter, Maximize2, Minus, MousePointer2, Plus, Shapes,
 } from "lucide-react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -13,6 +13,7 @@ import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMea
 import {
   HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable,
 } from "@/components/takeoff/hand-measures/HandMeasuresTools";
+import { useSharedBands } from "@/components/takeoff/shared-bands/sharedBandsContext";
 import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
 import { PlanShapesCard, PlanShapesToolButton } from "@/components/takeoff/plan-shapes/PlanShapesTools";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -34,6 +35,9 @@ import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyAction 
 import { itemDetailOutcomeLabel, planZoomWords } from "@/lib/takeoff/item-detail-labels";
 import { ITEM_UNIT_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { POSTE_HIGHLIGHT_WORDS } from "@/lib/takeoff/poste-highlight";
+import { planShapeContains } from "@/lib/takeoff/plan-shapes/geometry";
+import { signedTwiceArea } from "@/lib/takeoff/plan-traces/geometry";
+import { pointInOutline } from "@/lib/takeoff/shared-bands/geometry";
 import { cn } from "@/lib/utils";
 
 import styles from "./item-detail.module.css";
@@ -322,6 +326,7 @@ export function ItemDetailPlanToolbar({
             <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
             <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
           </ToolbarGroup>
+          <PlanPointerTools plan={plan} narrow />
           {(plan.symbolTool.available || symbolUnavailableReason || posteHighlight || posteHighlightReason || alreadyTaken) ? (
             <ToolbarGroup aria-label="Analyse et affichage" className="flex items-center gap-1">
               {plan.symbolTool.available ? (
@@ -354,13 +359,72 @@ export function ItemDetailPlanToolbar({
 }
 
 /**
- * « Déplacer le plan », the first tool of the rail: the screen's neutral mode, where a drag moves the plan (what the
- * plan's frame does whenever no tool takes its presses). Pressed while no tool of the plan is armed; pressing it leaves
- * the armed one, as pressing that tool's own button again does. Already pressed, it does nothing.
+ * A drag still pans. In selection mode, a tap not already taken by a mark, line, edge or label
+ * reaches the inside of a placed shape, then the smallest enclosing surface. No new overlay
+ * masks the existing targets. Only a tap needs to look through the outlines.
  */
-function PlanMoveTool({ plan }: { plan: ItemDetailPlan }) {
-  const tools = usePlanTools(plan);
-  return <WorkspaceToolButton label="Déplacer le plan" icon={<Hand />} pressed={!tools.armed} onClick={tools.leave} />;
+function PlanPointerTools({ plan, narrow = false }: { plan: ItemDetailPlan; narrow?: boolean }) {
+  const { armed, leave, hand, shapes, marks, bands } = usePlanTools(plan);
+  const { selecting, setSelecting, frame, pageFrame } = plan;
+  const active = selecting && !armed;
+  const listen = pageFrame?.listenTaps;
+  const clear = (keep?: "trace" | "shape" | "mark" | "band") => {
+    if (hand?.selectedId && keep !== "trace") hand.select(null);
+    if (shapes?.selectedId && keep !== "shape") shapes.select(null);
+    if (marks?.activeId && keep !== "mark") marks.select(null);
+    if (bands?.selectedId && keep !== "band") bands.select(null);
+  };
+  // Edges and labels handle their own clicks. Leave only the last object selected, even
+  // when moving from one layer to another, without intercepting drag or pinch gestures.
+  const previous = useRef<Record<string, string | null | undefined>>({});
+  useLayoutEffect(() => {
+    const ids = { trace: hand?.selectedId, shape: shapes?.selectedId, mark: marks?.activeId, band: bands?.selectedId };
+    const last = previous.current;
+    previous.current = ids;
+    if (!active) return;
+    for (const kind of ["trace", "shape", "mark", "band"] as const) {
+      if (ids[kind] && ids[kind] !== last[kind]) { clear(kind); break; }
+    }
+  });
+  const pick = useEffectEvent((point: { x: number; y: number }) => {
+    const shape = shapes?.status === "ready" && !shapes.planTaken
+      ? shapes.shapes.findLast(({ kind, box }) => planShapeContains(kind, box, point)) : null;
+    if (shape) {
+      if (shapes?.selectedId !== shape.id) shapes?.select(shape.id);
+      return;
+    }
+    if (hand?.status !== "ready") { clear(); return; }
+    let id: string | null = null;
+    let smallest = Infinity;
+    for (const trace of hand.traces) {
+      if (trace.shape.kind !== "surface" || !pointInOutline(point, trace.shape.points)) continue;
+      const area = Math.abs(signedTwiceArea(trace.shape.points));
+      if (area <= smallest) { id = trace.id; smallest = area; }
+    }
+    if (!id) clear();
+    else if (id !== hand.selectedId) hand.select(id);
+  });
+  const escape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !bareKeyMayDecide(event, frame.current?.closest("[data-workspace]") ?? null)) return;
+    event.preventDefault();
+    clear();
+    setSelecting(false);
+  });
+  useLayoutEffect(() => {
+    if (armed) { setSelecting(false); return; }
+    if (!active) return;
+    const stop = listen?.({ selection: true, idle: () => true, tap: ({ point }) => pick(point) });
+    document.addEventListener("keydown", escape);
+    return () => { stop?.(); document.removeEventListener("keydown", escape); };
+  }, [active, armed, listen, setSelecting]);
+  return (
+    <>
+      {!narrow && <WorkspaceToolButton label="Déplacer le plan" icon={<Hand />} pressed={!armed && !active}
+        onClick={() => { leave(); if (active) clear(); setSelecting(false); }} />}
+      <WorkspaceToolButton label="Sélectionner" icon={<MousePointer2 />} pressed={active}
+        onClick={() => { leave("select"); clear(); setSelecting(!active); }} />
+    </>
+  );
 }
 
 /**
@@ -374,19 +438,22 @@ function usePlanTools(plan: ItemDetailPlan) {
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
   const shapes = usePlanShapes();
+  const bands = useSharedBands();
   const drawing = Boolean(hand?.tool || hand?.scaleFirst);
   const shaping = Boolean(shapes?.tool);
   const pointing = Boolean(marks && marks.mode.kind !== "idle");
   const framing = Boolean(search?.selecting);
   const matching = plan.symbolTool.engaged;
   return {
-    armed: drawing || shaping || pointing || framing || matching,
-    leave() {
+    hand, shapes, marks, bands,
+    armed: Boolean(bands?.drawing) || drawing || shaping || pointing || framing || matching,
+    leave(next?: "select") {
+      if (bands?.drawing) bands.cancel();
       if (drawing) hand?.setTool(null);
       if (shaping) shapes?.setTool(false);
       if (pointing) marks?.cancelMode();
       if (framing) search?.cancel();
-      if (matching) plan.symbolTool.toggle();
+      if (matching && next !== "select") plan.symbolTool.toggle();
     },
   };
 }
@@ -420,7 +487,7 @@ export function ItemDetailKeys({ plan, on, root, onAction }: {
   const { armed } = usePlanTools(plan);
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     const screen = root.current;
-    if (armed || event.key === "Escape" || !bareKeyMayDecide(event, screen) || isItemDetailFieldTarget(event.target)) return;
+    if (armed || plan.selecting || event.key === "Escape" || !bareKeyMayDecide(event, screen) || isItemDetailFieldTarget(event.target)) return;
     const target = event.target instanceof Element ? event.target : null;
     if (MOVING_KEYS.has(event.key)) {
       const region = screen?.querySelector(PLAN_REGION) ?? null;
@@ -448,7 +515,7 @@ export const PLAN_REGION = "[data-workspace] > [data-workspace-pane]";
 
 /**
  * The start rail of the detail, from 64rem: the tools that act on the plan, icons alone, each with its name and its key
- * in a tooltip. « Déplacer le plan » first, then the hand measures (L, U), « Forme » (F), « Symboles identiques » (S)
+ * in a tooltip. « Déplacer le plan », « Sélectionner », then the hand measures (L, U), « Forme » (F), « Symboles identiques » (S)
  * where it runs, « Ajouter un repère » (N); at its foot the page being drawn, the zoom and « Ajuster », then « Plan
  * seul » (M), which the frame adds. Same names, keys and conditions as the toolbar under 64rem. The ways out of the
  * screen (the workshop's room tool, the surface deductions) are links of « Actions » (ItemDetailActionsMenu), in the end
@@ -492,7 +559,7 @@ export function ItemDetailPlanRail({
     ) : null}>
       {shown ? (
         <WorkspaceRailGroup label="Outils">
-          <PlanMoveTool plan={plan} />
+          <PlanPointerTools plan={plan} />
           <HandMeasuresToolbarTools rail unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
           <PlanShapesToolButton rail onDisabledPress={onDisabledTool} />
           {plan.symbolTool.available ? (

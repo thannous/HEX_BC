@@ -2554,6 +2554,24 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
   const names = (buttons: HTMLElement[]) => buttons.map((button) => button.getAttribute("aria-label")
     ?? button.ownerDocument.getElementById(button.getAttribute("aria-labelledby") ?? "")?.textContent?.replace(/⁦.*$/u, "") ?? button.textContent);
 
+  it("switches between selecting objects and moving the plan without deciding a poste", async () => {
+    const { onGesture } = open(address({}));
+    await settle();
+    const tools = rail("Outils du plan");
+    const select = tools.getByRole("button", { name: "Sélectionner" });
+    const move = tools.getByRole("button", { name: "Déplacer le plan" });
+    fireEvent.click(select);
+    expect(select).toHaveAttribute("aria-pressed", "true");
+    expect(move).toHaveAttribute("aria-pressed", "false");
+    fireEvent.keyDown(document.body, { key: "v" });
+    expect(onGesture).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(move).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(select);
+    fireEvent.click(move);
+    expect(select).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("lays the plan's tools along the start edge and one button per window along the end one, the post alone open", async () => {
     open(address({}));
     await settle();
@@ -2564,7 +2582,7 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(windows).toHaveAttribute("aria-orientation", "vertical");
     // « Déplacer le plan » first, pressed while no tool is armed; the zoom, « Ajuster » and « Plan seul » at the foot.
     const toolNames = names(within(tools).getAllByRole("button"));
-    expect(toolNames[0]).toBe("Déplacer le plan");
+    expect(toolNames.slice(0, 2)).toEqual(["Déplacer le plan", "Sélectionner"]);
     expect(toolNames.slice(-5)).toEqual(["Zoom avant", "100 % · Rétablir le zoom à 100 %", "Zoom arrière", "Ajuster", "Plan seul"]);
     expect(rail("Outils du plan").getByRole("button", { name: "Déplacer le plan" })).toHaveAttribute("aria-pressed", "true");
     // The windows, in the order they stack: the list closed, the post open, each button naming its window.
@@ -2787,6 +2805,11 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(tools.closest("[data-workspace-slot]")).toHaveAttribute("data-workspace-slot", "bottom");
     expect(names(within(tools).getAllByRole("button")).slice(0, 4)).toEqual(["Zoom arrière", "100 % · Rétablir le zoom à 100 %", "Zoom avant", "Ajuster"]);
     expect(screen.queryByRole("button", { name: "Déplacer le plan" })).toBeNull();
+    const select = within(tools).getByRole("button", { name: "Sélectionner" });
+    fireEvent.click(select);
+    expect(select).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(select);
+    expect(select).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("button", { name: /^Poste précédent/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Fermer / })).toBeNull();
     // The list is the start column's panel, open, and holds the focus and the keys.
