@@ -41,11 +41,9 @@ name: TesterArmy Critical
 # nothing. Never with the label army-full; the full campaign of main still runs
 # every journey after the merge.
 #
-# The army-build job builds the production application once, beside army-select,
-# outside pull requests. Critical and takeoff shards on a pull request start after
-# selection and build for their own stack during its database reset. Other shards
-# reuse the shared build when it is provably theirs
-# (scripts/tester-army/prebuilt-build.ts) and build it themselves otherwise.
+# Production builds run once on a candidate draft and outside PRs. Ready PR shards
+# use an attested build of their exact tree when available and compile locally on a miss.
+# Each PR journey runner preinitializes an independent, natively migrated database.
 on:
   workflow_dispatch:
   pull_request:
@@ -165,7 +163,7 @@ jobs:
   # affected suite during the final selection; an empty scope allocates no such runner.
   army-pr-scope:
     name: Army PR scope
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    if: github.event_name == 'pull_request' && (github.event.pull_request.draft != true || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -467,13 +465,16 @@ jobs:
 
   # The production build of this run, made once in parallel with army-select
   # (docs/testing/tester-army-ci.md, "Pile, confidentialité et diagnostic"):
-  # outside pull requests, the takeoff and critical shards download it and serve it
-  # only when the runner proves it is their checkout's build for their stack.
-  # When this job fails, those shards build for themselves. On a pull request it
-  # does not run: each shard builds during its database reset, sooner than waiting.
+  # A first-party draft with affected journeys prepares the same package for its own merge.
+  # Ready PR shards never wait for it; they build locally on a miss or failed verification.
   army-build:
     name: army-build
-    if: github.event_name != 'pull_request'
+    needs: army-pr-scope
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == true &&
+          github.event.pull_request.head.repo.full_name == github.repository && needs.army-pr-scope.result == 'success' &&
+          (contains(fromJSON('["files","full"]'), needs.army-pr-scope.outputs.critical) ||
+           contains(fromJSON('["files","all"]'), needs.army-pr-scope.outputs.takeoff))) }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
     timeout-minutes: 25
@@ -579,9 +580,22 @@ jobs:
         # Well under the job's limit: a hung build fails here and the warning below still runs.
         timeout-minutes: 15
         run: node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt"
+      - name: Package the draft build for its merge tree
+        if: github.event_name == 'pull_request'
+        id: bundle
+        run: node scripts/tester-army/pr-build.mjs pack "$RUNNER_TEMP/army-prebuilt" "$RUNNER_TEMP/army-pr-build-cache"
+      - name: Save this PR merge's production build
+        if: steps.bundle.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/army-pr-build-cache
+          key: army-pr-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Army PR build ${{ github.event.number }} ${{ github.event.pull_request.base.sha }} ${{ steps.bundle.outputs.tree }} ${{ steps.bundle.outputs.sha256 }}
+        if: steps.bundle.outcome == 'success'
+        run: echo 'Verified PR archive packaged'
       # One day: the jobs of this run, and a rerun of its failed jobs, read it.
       - name: Publish the production build to this run's jobs
-        if: steps.build.outcome == 'success'
+        if: steps.build.outcome == 'success' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: army-prebuilt-build
@@ -593,7 +607,7 @@ jobs:
           overwrite: true
       - name: Offer the build to this run's jobs
         id: published
-        if: steps.build.outcome == 'success'
+        if: steps.build.outcome == 'success' && github.event_name != 'pull_request'
         run: echo "built=true" >> "$GITHUB_OUTPUT"
       - name: Warn that the shards build the application themselves
         if: failure()
@@ -696,6 +710,18 @@ jobs:
         with:
           path: ~/.supabase/cache/stack
           key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+      - name: Preinitialize this runner's private database
+        id: db_prepare
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          ARMY_DATABASE_CHECKS_DELEGATED_TO: rls-matrix
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/army-prepared-db"
+          mkdir -m 700 "$directory"
+          echo "ARMY_PREPARED_DB_DIR=$directory" >> "$GITHUB_ENV"
+          ARMY_PREPARED_DB_DIR="$directory" nohup node --import tsx scripts/tester-army/prepare-runner-db.ts start > "$directory/prepare.log" 2>&1 < /dev/null &
       # In the background: Chromium installs while the stack, the database
       # checks and the build run (about 20 s off the job). The runner waits for
       # the exit-code file before the journeys and fails with install.log when
@@ -721,9 +747,14 @@ jobs:
         with:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
+      - name: Restore the verified draft build for this PR merge
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        id: pr_build
+        continue-on-error: true
+        uses: ./.github/actions/restore-army-pr-build
       # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
       - name: Restore the Army Next build cache
-        if: steps.prebuilt.outcome != 'success'
+        if: steps.prebuilt.outcome != 'success' && steps.pr_build.outputs.verified != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/tester-army/next/cache/turbopack
@@ -771,7 +802,7 @@ jobs:
           ARMY_SCENARIOS: ${{ steps.first.outputs.scenarios || matrix.scenarios }}
           ARMY_SHARD: ${{ matrix.shard }}/${{ steps.first.outputs.total || matrix.total }}
           ARMY_BROWSER_INSTALL_DIR: ${{ runner.temp }}/army-browser-install
-          ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
+          ARMY_PREBUILT_BUILD_DIR: ${{ (github.event_name != 'pull_request' || steps.pr_build.outputs.verified == 'true') && format('{0}/army-prebuilt', runner.temp) || '' }}
           # Outside every uploaded folder: the run's secrets (mode 0600), for the
           # diagnostic's exact check, and its process list 36 minutes in, two
           # minutes before this step's limit kills its process tree.
@@ -804,6 +835,9 @@ jobs:
         if: ${{ !cancelled() && steps.journeys.outcome == 'failure' && (steps.journeys.outputs.evidence == '' || steps.journeys.outputs.oom_kills != '' && steps.journeys.outputs.oom_kills != '0') }}
         timeout-minutes: 2
         run: node --import tsx scripts/tester-army/hang-diagnostic.ts --out "$RUNNER_TEMP/army-hang-diagnostic" --watch "$RUNNER_TEMP/army-hang-watch"
+      - name: Release this runner's private database
+        if: always() && steps.db_prepare.outcome == 'success'
+        run: node --import tsx scripts/tester-army/prepare-runner-db.ts cleanup
       - name: Retain sanitized business evidence
         if: always() && steps.journeys.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -965,6 +999,18 @@ jobs:
         with:
           path: ~/.supabase/cache/stack
           key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+      - name: Preinitialize this runner's private database
+        id: db_prepare
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          ARMY_DATABASE_CHECKS_DELEGATED_TO: rls-matrix
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/army-prepared-db"
+          mkdir -m 700 "$directory"
+          echo "ARMY_PREPARED_DB_DIR=$directory" >> "$GITHUB_ENV"
+          ARMY_PREPARED_DB_DIR="$directory" nohup node --import tsx scripts/tester-army/prepare-runner-db.ts start > "$directory/prepare.log" 2>&1 < /dev/null &
       # In the background, as in the critical shards.
       - name: Install TesterArmy Chromium
         run: |
@@ -984,9 +1030,14 @@ jobs:
         with:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
+      - name: Restore the verified draft build for this PR merge
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        id: pr_build
+        continue-on-error: true
+        uses: ./.github/actions/restore-army-pr-build
       # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
       - name: Restore the Army Next build cache
-        if: steps.prebuilt.outcome != 'success'
+        if: steps.prebuilt.outcome != 'success' && steps.pr_build.outputs.verified != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/tester-army/next/cache/turbopack
@@ -1024,9 +1075,11 @@ jobs:
           ARMY_SCENARIOS: ${{ steps.first.outputs.scenarios || matrix.scenarios }}
           ARMY_SHARD: ${{ matrix.shard }}/${{ steps.first.outputs.total || matrix.total }}
           ARMY_BROWSER_INSTALL_DIR: ${{ runner.temp }}/army-browser-install
-          # Empty on a pull request: army-build does not run, the shard builds during its database reset.
-          ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
+          ARMY_PREBUILT_BUILD_DIR: ${{ (github.event_name != 'pull_request' || steps.pr_build.outputs.verified == 'true') && format('{0}/army-prebuilt', runner.temp) || '' }}
         run: node --import tsx scripts/run-tester-army-ci.ts full --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"} ${ARMY_SCENARIOS:+--scenarios "$ARMY_SCENARIOS"}
+      - name: Release this runner's private database
+        if: always() && steps.db_prepare.outcome == 'success'
+        run: node --import tsx scripts/tester-army/prepare-runner-db.ts cleanup
       - name: Retain sanitized business evidence
         if: always() && steps.journeys.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

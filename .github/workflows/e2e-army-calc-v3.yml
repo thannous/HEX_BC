@@ -446,6 +446,18 @@ jobs:
         with:
           path: ~/.supabase/cache/stack
           key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+      - name: Preinitialize this runner's private database
+        id: db_prepare
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          ARMY_DATABASE_CHECKS_DELEGATED_TO: rls-matrix
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/army-prepared-db"
+          mkdir -m 700 "$directory"
+          echo "ARMY_PREPARED_DB_DIR=$directory" >> "$GITHUB_ENV"
+          ARMY_PREPARED_DB_DIR="$directory" nohup node --import tsx scripts/tester-army/prepare-runner-db.ts start > "$directory/prepare.log" 2>&1 < /dev/null &
       - name: Restore Playwright Chromium cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -465,9 +477,14 @@ jobs:
         with:
           name: army-calc-v3-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
+      - name: Restore the verified draft build for this PR merge
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        id: pr_build
+        continue-on-error: true
+        uses: ./.github/actions/restore-army-pr-build
       # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
       - name: Restore the Army Next build cache
-        if: steps.prebuilt.outcome != 'success'
+        if: steps.prebuilt.outcome != 'success' && steps.pr_build.outputs.verified != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/tester-army/next/cache/turbopack
@@ -485,7 +502,7 @@ jobs:
           ARMY_DATABASE_CHECKS_DELEGATED_TO: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main') && 'rls-matrix' || '' }}
           # The group's phases, comma-separated; "all": the explicit complete campaign.
           CALC_V3_PHASES: ${{ matrix.phases }}
-          ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
+          ARMY_PREBUILT_BUILD_DIR: ${{ (github.event_name != 'pull_request' || steps.pr_build.outputs.verified == 'true') && format('{0}/army-prebuilt', runner.temp) || '' }}
         run: |
           set -uo pipefail
           if [[ "$CALC_V3_PHASES" == "all" ]]; then
@@ -493,6 +510,9 @@ jobs:
           else
             node --import tsx scripts/run-tester-army-ci.ts calc-v3 --phase "$CALC_V3_PHASES"
           fi
+      - name: Release this runner's private database
+        if: always() && steps.db_prepare.outcome == 'success'
+        run: node --import tsx scripts/tester-army/prepare-runner-db.ts cleanup
       - name: Retain sanitized business evidence
         if: always() && steps.journeys.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -12,6 +12,7 @@ import {
 } from "../src/test/local-supabase-ci";
 import { createLocalCiEnvironment, type SupabaseEnvironment } from "../src/test/supabase-cli";
 import type { Database } from "../src/types/database";
+import { withPreparedRunnerDatabase } from "./tester-army/prepared-runner-db";
 import { prepareBusinessJourneyFixtures } from "./tester-army/business-journey-fixtures";
 import { startBlockedStatementWatch } from "./tester-army/blocked-statements";
 import { awaitBrowserInstall } from "./tester-army/browser-install";
@@ -337,7 +338,7 @@ async function reusePrebuiltBuild(backend: URL, anonKey: string): Promise<Prebui
  * scripts/tester-army/build-local.mjs here, as before. The manifest records which, and why.
  */
 async function productionBuild(environment: NodeJS.ProcessEnv, backend: URL, anonKey: string) {
-  // PR shards and Calc groups deliberately have no artifact. Reach runNode's spawn
+  // On a PR cache miss, reach runNode's spawn
   // before yielding so the child runs during the synchronous database reset.
   const buildsForPrStack = (suite === "critical" || suite === "full" || suite === "calc-v3") && process.env.GITHUB_EVENT_NAME === "pull_request" &&
     !process.env.ARMY_PREBUILT_BUILD_DIR;
@@ -348,6 +349,7 @@ async function productionBuild(environment: NodeJS.ProcessEnv, backend: URL, ano
   if (decision.reuse && offered) {
     manifest.build = {
       source: "prebuilt", artifact: offered.prebuilt.artifact, buildId: offered.build.buildId,
+      ...(process.env.ARMY_PR_BUILD_TREE ? { testedTree: process.env.ARMY_PR_BUILD_TREE, archiveSha256: process.env.ARMY_PR_BUILD_SHA256 } : {}),
       buildManifest: `builds/${offered.buildDirectoryName}/manifest.json`, buildManifestSha256: offered.buildManifestSha256,
       compiledOutputDigest: offered.prebuilt.compiledOutputDigest,
     };
@@ -975,7 +977,12 @@ async function main() {
     if (delegatedDatabaseChecks) {
       manifest.database = { ...(manifest.database as Record<string, unknown>), checks: { status: "delegated", to: delegatedDatabaseChecks } };
     }
-    await runLocalSupabaseCi({
+    const runDatabase = process.env.ARMY_PREPARED_DB_DIR && ["critical", "full", "calc-v3"].includes(suite)
+      ? (options: NonNullable<Parameters<typeof runLocalSupabaseCi>[0]>) => withPreparedRunnerDatabase(options, (initialization) => {
+        manifest.database = { ...(manifest.database as Record<string, unknown>), initialization };
+      })
+      : runLocalSupabaseCi;
+    await runDatabase({
       reservedPorts: new Set([appPort]),
       runApplication,
       ...(delegatedDatabaseChecks ? { delegatedDatabaseChecks } : {}),

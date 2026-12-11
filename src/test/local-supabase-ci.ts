@@ -147,10 +147,9 @@ interface LocalSupabaseCiDependencies {
   environment: SupabaseEnvironment;
   reservedPorts: ReadonlySet<number>;
   log: (message: string) => void;
-  /**
-   * Called with the isolated project before its stack starts: a supervisor
-   * that dies afterwards leaves enough to stop and destroy that exact stack.
-   */
+  /** Lets a preinitializing runner offer a normal reset only after its resources were actually released. */
+  onCleanupCompleted?: (destroyed: boolean) => void;
+  /** Records the project before startup so a supervisor can stop and destroy that exact stack. */
   onProjectPrepared?: (project: Readonly<IsolatedSupabaseProject>) => void;
   /**
    * Called with the started stack's status, before its database is reset: work that needs only its URL and keys (the Army production
@@ -915,7 +914,7 @@ function cliFailureExcerpt({ streams }: SupabaseCliCommandError) {
   return [redactRlsEnvironmentValues(streams.stdout, {}).trim().slice(-(6_000 - stderr.length)), stderr].filter(Boolean).join("\n");
 }
 
-function createPhaseError(phase: string, error: unknown) {
+export function createPhaseError(phase: string, error: unknown) {
   const cause = asError(error);
   let detail = SAFE_DIAGNOSTIC_PHASES.has(phase) || cause instanceof SafeDiagnosticError ? `: ${cause.message}` : "";
   if (
@@ -935,7 +934,7 @@ function createPhaseError(phase: string, error: unknown) {
 export async function withBareLocalStack<T>(
   work: (status: Readonly<LocalSupabaseStatus>) => Promise<T>,
   overrides: Partial<Pick<LocalSupabaseCiDependencies, "acquireStackSlot" | "ensureRuntime" | "environment" | "log" |
-    "prepareProject" | "removeProject" | "reservedPorts" | "supabase">> = {}
+    "prepareProject" | "removeProject" | "reservedPorts" | "supabase" | "preferredApiPort">> = {}
 ): Promise<T> {
   const dependencies = { ...defaultDependencies(), ...overrides };
   assertNoRemoteSupabaseEnvironment(dependencies.environment);
@@ -966,7 +965,7 @@ export async function withBareLocalStack<T>(
   };
   const removeSignalHandlers = cleanUpOnTerminationSignals(() => { destroy(); });
   try {
-    project = await dependencies.prepareProject(dependencies.reservedPorts, dependencies.environment, { bare: true });
+    project = await dependencies.prepareProject(dependencies.reservedPorts, dependencies.environment, { bare: true, ...(dependencies.preferredApiPort ? { preferredApiPort: dependencies.preferredApiPort } : {}) });
     slot.recordStack(project.rootDirectory);
     started = true;
     dependencies.supabase(withWorkdir(["start", "--runtime", "native"]), true);
@@ -1229,6 +1228,7 @@ export async function runLocalSupabaseCi(
   } finally {
     destroyStack();
     removeSignalHandlers();
+    dependencies.onCleanupCompleted?.(cleanupErrors.length === 0);
   }
 
   if (interrupted && !primaryError) primaryError = new Error(`Interrupted by ${interrupted}; the local stack was destroyed`);

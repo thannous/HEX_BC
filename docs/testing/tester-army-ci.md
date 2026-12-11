@@ -202,19 +202,19 @@ paquet, le CLI épinglé, son bundle PostgreSQL et les types générés. Après 
 Les compilations à froid simultanées se disputent la mémoire du runner.
 Laisser de la marge pour découper un fichier qui approche du plafond.
 
-Sur PR, un premier runner Critical et un premier runner Takeoff démarrent
-pendant la sélection. Ils attendent le plan du run avant de lancer les parcours.
-Les autres shards démarrent dès que le plan est prêt. Les shards et les groupes
-Calc compilent pendant le reset de leur propre base. Les trois phases Calc
-`source-coverage-*` utilisent deux workers Chromium avec des fixtures distinctes.
+Un runner Critical et un Takeoff préparent leur base privée pendant la sélection.
+Chaque runner PR applique les migrations natives en parallèle des autres préparatifs.
+Les parcours attendent leur plan. Un brouillon du dépôt peut compiler en avance.
+Le runner vérifie le producteur, l’arbre de fusion et les empreintes du build ;
+sur refus, il compile localement. Mesurer les six verts depuis le brouillon et
+depuis la mise en revue. Les phases Calc `source-coverage-*` utilisent deux
+workers Chromium avec des fixtures distinctes.
 
-Une sélection partielle vise 90 s de parcours par shard, avec au plus huit
-shards Critical et six Takeoff. Les fichiers OPTIMA et worker-lifecycle dans
-leur version chronométrée peuvent être répartis par scénario, sur des piles
-isolées. Après ce découpage, le runner déjà préparé prend le shard dont la
-durée estimée est la plus longue. L’agrégation vérifie chaque scénario sur
-sa cible, une seule fois, à partir de la liste native complète. Un fichier modifié repasse entier. Critical attend
-le reçu de Calc uniquement quand il lui a confié des parcours.
+En sélection partielle, viser 90 s par shard (8 Critical, 6 Takeoff maximum).
+OPTIMA, éditeur et worker-lifecycle se répartissent par scénario si leur fichier
+chronométré est intact. Le premier runner prend le groupe le plus long.
+L’agrégateur vérifie chaque couple scénario/cible une fois sur la liste native
+complète. Critical attend Calc s’il lui a délégué des parcours.
 
 Changer les durées change aussi les voisins qui se partagent la base. Vérifier
 les réglages globaux, le worker susceptible de prendre une demande de métré et

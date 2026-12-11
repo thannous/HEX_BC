@@ -4,6 +4,8 @@ import path from "node:path";
 import { createLocalCiEnvironment } from "../../src/test/supabase-cli";
 
 /** The application port of an Army run that names none (run-tester-army-ci.ts --app-port). */
+// Each GitHub-hosted job has its own loopback namespace. Prefer the same origin when preparing a PR build and its database.
+export const ARMY_PR_BUILD_API_PORT = 8431;
 export const ARMY_DEFAULT_APP_PORT = 3107;
 
 /**

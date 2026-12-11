@@ -1174,7 +1174,9 @@ describe("TesterArmy critical workflow wiring", () => {
 
     // The critical workflow no longer follows a push to main: it restores the Next build cache and never saves it.
     // The one save is the full campaign's build job, on a push to main, once the build succeeded.
-    expect(workflow).not.toMatch(/uses: actions\/cache\/save@/u);
+    const draftSaves = steps(workflow).filter((step) => /uses: actions\/cache\/save@/u.test(step));
+    expect(draftSaves.map((save) => save.trimStart().split("\n")[0])).toEqual(["Save this PR merge's production build"]);
+    expect(draftSaves[0]).toContain("if: steps.bundle.outcome == 'success'");
     expect(workflow).not.toMatch(/uses: actions\/cache@/u);
     const full = read(".github/workflows/e2e-army-full.yml");
     const saves = steps(full).filter((step) => /uses: actions\/cache\/save@/u.test(step));
