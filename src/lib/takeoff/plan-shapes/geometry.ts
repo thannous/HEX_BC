@@ -63,6 +63,14 @@ export function planShapeBoxContains(box: PlanShapeBox, point: PlanShapePoint, m
   return point.x >= box[0] - margin && point.x <= box[2] + margin && point.y >= box[1] - margin && point.y <= box[3] + margin;
 }
 
+/** The interior of the actual figure. Its box alone would select the empty corners of a circle or a diamond. */
+export function planShapeContains(kind: PlanShapeKind, box: PlanShapeBox, point: PlanShapePoint) {
+  if (!planShapeBoxContains(box, point)) return false;
+  const x = Math.abs((2 * point.x - box[0] - box[2]) / (box[2] - box[0]));
+  const y = Math.abs((2 * point.y - box[1] - box[3]) / (box[3] - box[1]));
+  return kind === "circle" ? x * x + y * y <= 1 : kind === "diamond" ? x + y <= 1 : true;
+}
+
 /** The outline of a shape on a sheet drawn `width` by `height` pixels: the SVG element and its attributes. */
 export function planShapeOutline(kind: PlanShapeKind, box: PlanShapeBox, width: number, height: number):
   | { element: "ellipse"; cx: number; cy: number; rx: number; ry: number }

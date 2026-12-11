@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 
@@ -18,7 +19,8 @@ import { cn } from "@/lib/utils";
  * answer read. While the answer is written, or if it was kept on screen without
  * the server's word, they stay plain text.
  */
-export function AnswerText({ text, streaming, projectId, verified, planProof, pageGuide, className }: {
+// Previously answered messages keep their citations while the next answer streams.
+export const AnswerText = memo(function AnswerText({ text, streaming, projectId, verified, planProof, pageGuide, className }: {
   text: string; streaming: boolean; projectId?: string; verified: boolean; planProof?: boolean; pageGuide?: boolean;
   className?: string;
 }) {
@@ -63,7 +65,7 @@ export function AnswerText({ text, streaming, projectId, verified, planProof, pa
       })}
     </p>
   );
-}
+});
 
 /** An answer as the member reads it, to be said: its citations by their labels, never their ids. */
 export function answerReading(text: string) {

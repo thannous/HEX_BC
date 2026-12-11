@@ -93,7 +93,7 @@ export type PlanTap = { point: PdfPoint; pointer: "mouse" | "pen" | "touch"; tol
  * as the rectangle of a search, has not ended yet when its click comes): whether no other plan tool takes the press. A
  * press on a control laid over the plan (a mark, a button) is the control's.
  */
-export type PlanTapListener = { priority?: boolean; idle: () => boolean; tap: (tap: PlanTap) => void };
+export type PlanTapListener = { priority?: boolean; selection?: boolean; idle: () => boolean; tap: (tap: PlanTap) => void };
 
 /**
  * How a box is brought: `keepCloser` keeps a closer view the member chose (a visit from symbol to symbol); `outline`
@@ -138,6 +138,8 @@ export type ItemDetailPageFrame = {
   overlay: HTMLElement | null;
   /** Listens to the plan's taps until the function returned is called. */
   listenTaps: (listener: PlanTapListener) => () => void;
+  /** Present while the pointer selects objects. A tool taking the sheet puts it down. */
+  leaveSelection?: () => void;
   /** Brings a box of a page once that page is shown and drawn (the caller turns to it), as `bring`. */
   bringOn: (page: number, box: PlanBox, options?: PlanBringOptions) => void;
   /** « Symboles identiques »'s channel with the plan's toolbar: see PlanSymbolTool. */
@@ -254,6 +256,10 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const pinch = useRef<Pinch | null>(null);
   const suppressClick = useRef(false);
   const tapListener = useRef<PlanTapListener | null>(null);
+  // Explicit selection receives gaps between the existing hit targets before the idle symbol lookup.
+  const [selecting, setSelecting] = useState(false);
+  const leaveSelection = useCallback(() => setSelecting(false), []);
+  const selectionTap = useRef<PlanTapListener | null>(null);
   const directedTap = useRef<PlanTapListener | null>(null);
   const moving = useRef<Animation | null>(null);
   /**
@@ -264,7 +270,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const movedAt = useCallback(() => movedAtRef.current, []);
   const tapPress = useRef<{ pointerId: number; pointer: PlanPointer; idle: boolean } | null>(null);
   const listenTaps = useCallback((listener: PlanTapListener) => {
-    const slot = listener.priority ? directedTap : tapListener;
+    const slot = listener.priority ? directedTap : listener.selection ? selectionTap : tapListener;
     slot.current = listener;
     return () => { if (slot.current === listener) slot.current = null; };
   }, []);
@@ -622,9 +628,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   }, [live]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
     ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser, drawnStrokes,
-      printedLabels, hold, pinchedSince, attested, bring, bringOn, free: freeArea, overlay: overlayElement, listenTaps, symbols, latest } : null),
+      printedLabels, hold, pinchedSince, attested, bring, bringOn, free: freeArea, overlay: overlayElement, listenTaps, symbols, latest, leaveSelection: selecting ? leaveSelection : undefined } : null),
   [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, drawnStrokes, printedLabels, hold,
-    pinchedSince, attested, bring, bringOn, freeArea, overlayElement, listenTaps, symbols, latest]);
+    pinchedSince, attested, bring, bringOn, freeArea, overlayElement, listenTaps, symbols, latest, selecting, leaveSelection]);
   if (pageFrame) latestFrame.current = pageFrame;
   // A pen on the plan, and when it last lifted: a touch then is the palm resting beside it (the shared arbitration's rule).
   const penDown = useRef(false);
@@ -652,7 +658,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   }, [live, viewOf, frameSize.width, frameSize.height]);
   /** A tap at a point of the screen, given to the listener as a point of the page. The pointer arbitration calls it too. */
   function tapAt(client: PdfPoint, pointer: PlanPointer) {
-    const listener = directedTap.current ?? tapListener.current;
+    const listener = directedTap.current ?? selectionTap.current ?? tapListener.current;
     const bounds = frameElement?.getBoundingClientRect();
     // Where the page is seen: a zoom of the wheel still at rest's edge is where the member sees it, not drawn yet.
     const seen = live.placement();
@@ -725,7 +731,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         suppressClick.current = false;
         if (event.target instanceof Element) press.current = { pointerId: event.pointerId, target: event.target };
         tapPress.current = { pointerId: event.pointerId, pointer: planPointer(event.pointerType),
-          idle: (directedTap.current ?? tapListener.current)?.idle() ?? false };
+          idle: (directedTap.current ?? selectionTap.current ?? tapListener.current)?.idle() ?? false };
       } else tapPress.current = null;
       if (insets !== undefined && event.pointerType === "touch") {
         if (touches.current.size === 2) { event.stopPropagation(); return; }
@@ -820,7 +826,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const fitArea = insets !== undefined ? { x: free.left, y: free.top, width: freeWidth, height: freeHeight } : null;
   return {
     resolution, view, page, pageCount, pageChoices, pagesOfInterest, previous, next, onPage, rendering, message, unavailable,
-    canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea, bringOn, planAreasVerified,
+    canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea, bringOn, planAreasVerified, selecting, setSelecting,
     planAreasWrongCopy: Boolean(hashPlan && areaCheck?.hashPlan === hashPlan && areaCheck.expected === expectedAreaHash && !areaCheck.matches),
     /** The plan is being panned (a drag past its slop, or the middle button held): the frame shows the grabbing hand. */
     panning: pan.panning,
@@ -834,7 +840,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     attach: { frame: attachFrame, canvas: attachCanvas, spareCanvas: attachSpareCanvas, detailCanvas: attachDetailCanvas,
       spareDetailCanvas: attachSpareDetailCanvas, overlay: attachOverlay, barSlot: attachBarSlot, sheet: attachSheet },
     /** « Symboles identiques » for the toolbar: whether it runs on this plan, whether it is engaged, and the press. */
-    symbolTool: { ...symbolsState, toggle: () => setSymbolToggles((count) => count + 1) },
+    symbolTool: { ...symbolsState, engaged: !selecting && symbolsState.engaged, toggle: () => setSymbolToggles((count) => count + 1) },
     /** The zoom shown over the fitted sheet, as drawn: a gesture's (the wheel, a pinch) once it ends (usePlanLiveView). */
     zoom: current.zoom,
     zoomOut: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25, PLAN_MAX_ZOOM) })),
@@ -869,6 +875,7 @@ export function ItemDetailPlanFrame({ plan, layer, className, children }: {
     <div ref={plan.attach.frame} data-testid="poste-detail-plan" data-plan-search-scope="" data-symbol-tool={plan.symbolTool.engaged ? "" : undefined}
       className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden active:cursor-grabbing", fitArea && "touch-none",
         // A tool that waits for a tap shows the cross where the pointer is precise; a pan under way, the grabbing hand.
+        plan.selecting && !plan.panning && "cursor-default",
         plan.symbolTool.engaged && !plan.panning && "pointer-fine:cursor-crosshair pointer-fine:active:cursor-crosshair",
         plan.panning && "cursor-grabbing", className)}
       {...plan.pointer}>

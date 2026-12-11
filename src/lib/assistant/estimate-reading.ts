@@ -113,7 +113,9 @@ function walk(reading: EstimateReading) {
   for (const node of reading.nodes) {
     // A node whose parent is missing is read at the root rather than dropped.
     const parent = node.parentId !== null && known.has(node.parentId) ? node.parentId : null;
-    children.set(parent, [...(children.get(parent) ?? []), node]);
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(node);
+    else children.set(parent, [node]);
   }
   const ordered: Array<{ node: EstimateReadingNode; path: string[] }> = [];
   const visit = (parent: string | null, path: string[], depth: number) => {
@@ -134,7 +136,8 @@ function linesUnder(ordered: ReturnType<typeof walk>, sectionId: string | null) 
   if (start === -1) throw new AssistantToolError("Section introuvable dans ce devis.");
   const depth = ordered[start]!.path.length;
   const lines: typeof ordered = [];
-  for (const entry of ordered.slice(start + 1)) {
+  for (let i = start + 1; i < ordered.length; i += 1) {
+    const entry = ordered[i]!;
     if (entry.path.length <= depth) break;
     if (entry.node.type === "line") lines.push(entry);
   }
@@ -151,14 +154,26 @@ function versionSummary(reading: EstimateReading) {
 
 /** Each section with the sum of the engine's net line totals below it, sub-sections included. */
 function sectionTotals(reading: EstimateReading, ordered = walk(reading)) {
-  return ordered.filter((entry) => entry.node.type === "section").map((entry) => {
-    const lines = linesUnder(ordered, entry.node.id);
-    return {
-      id: entry.node.id, path: [...entry.path, entry.node.title].join(" > "), lines: lines.length,
-      unpriced: lines.filter((item) => item.node.line?.pricingStatus === NOT_PRICED).length,
-      netHtCents: lines.reduce((sum, item) => sum + (item.node.line?.amounts?.netHtCents ?? 0), 0),
-    };
-  });
+  // The walk is depth first. Keep its open sections and add each net line in reading order
+  // to those sections only. Equal section names never identify the group.
+  type Section = { id: string; path: string; lines: number; unpriced: number; netHtCents: number };
+  const sections: Section[] = [];
+  const parents: Section[] = [];
+  for (const { node, path } of ordered) {
+    parents.length = path.length;
+    if (node.type === "section") {
+      const section = { id: node.id, path: [...path, node.title].join(" > "), lines: 0, unpriced: 0, netHtCents: 0 };
+      sections.push(section);
+      parents.push(section);
+    } else if (node.type === "line") {
+      for (const section of parents) {
+        section.lines += 1;
+        if (node.line?.pricingStatus === NOT_PRICED) section.unpriced += 1;
+        section.netHtCents += node.line?.amounts?.netHtCents ?? 0;
+      }
+    }
+  }
+  return sections;
 }
 
 /** Whether the footer is known: a draft the engine refuses has no amount to show or compare. */

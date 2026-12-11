@@ -141,6 +141,20 @@ it("stages one material draft checked against the member's question, never again
 });
 
 // TI-745: on the takeoff page, a written « écarte-le » asks the page to open « Écarter » on the item it showed.
+it("checks takeoff rights while model access is pending and never dispatches when access is refused", async () => {
+  const access = Promise.withResolvers<never>();
+  mocks.access.mockReturnValueOnce(access.promise);
+  mocks.takeoffRight.mockResolvedValueOnce(true);
+  const context = { kind: "project", projectId, screen: { screen: "takeoff_review" } };
+  const response = ask({ content: "Quels écarts restent à lire ?", context, page: "takeoff" });
+  await vi.waitFor(() => expect(mocks.takeoffRight).toHaveBeenCalledOnce());
+  expect(mocks.model).not.toHaveBeenCalled();
+  access.reject(conflict("Accès refusé."));
+  expect((await response).status).toBe(409);
+  expect(mocks.model).not.toHaveBeenCalled();
+  expect(mocks.append).not.toHaveBeenCalled();
+});
+
 it("asks the takeoff page to open a confirmation on the item shown when the question was written", async () => {
   const itemId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0007";
   mocks.takeoffRight.mockResolvedValue(true);

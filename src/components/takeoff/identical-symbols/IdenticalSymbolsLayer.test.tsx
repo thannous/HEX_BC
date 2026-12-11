@@ -27,9 +27,12 @@ const ready = { state: "ready", view: {
   document: { kind: "attested", href: `/api/takeoff/jobs/${JOB}/vector-plans/${FILE}` },
 } } as unknown as ItemDetailPlanResolution;
 
-function Plan({ page = 1 }: { page?: number }) {
+function Plan({ page = 1, selection = false }: { page?: number; selection?: boolean }) {
   const plan = useItemDetailPlan({ resolution: ready, page, pagesOfInterest: [1, 2], emptyMessage: "Aucun plan.", onPage: () => undefined });
-  return <ItemDetailPlanFrame plan={plan} layer={(frame) => <IdenticalSymbolsLayer frame={frame} projectId={PROJECT} />} />;
+  return <>
+    {selection && <button type="button" aria-pressed={plan.selecting} onClick={() => plan.setSelecting(true)}>Sélectionner</button>}
+    <ItemDetailPlanFrame plan={plan} layer={(frame) => <IdenticalSymbolsLayer frame={frame} projectId={PROJECT} />} />
+  </>;
 }
 
 const copy = (x: number, y: number, legend = false) => ({ box: { x0: x - 0.01, y0: y - 0.01, x1: x + 0.01, y1: y + 0.01 }, legend });
@@ -89,6 +92,26 @@ afterEach(() => {
 });
 
 describe("« Symboles identiques » on the plan", () => {
+  it("gives a pending search up for selection and returns to symbols only when explicitly armed", async () => {
+    let release: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+    render(<Plan selection />);
+    await settle();
+    await tap(500, 300);
+    const select = screen.getByRole("button", { name: "Sélectionner" });
+    fireEvent.click(select);
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    await act(async () => { release(answer(NINE)); });
+    await settle();
+    expect(bar()).toBeNull();
+    fireEvent.keyDown(document.body, { key: "s" });
+    expect(select).toHaveAttribute("aria-pressed", "false");
+    expect(said()).toHaveTextContent("Touchez un symbole sur le plan.");
+    fireEvent.click(select);
+    expect(bar()).toBeNull();
+    expect(select).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("asks for the symbol under a tap and counts its copies, the legend's apart and never counted", async () => {
     render(<Plan />);
     await settle();

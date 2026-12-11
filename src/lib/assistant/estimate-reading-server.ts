@@ -49,6 +49,8 @@ export async function listAffaireEstimateVersions(projectId: string) {
   }));
 }
 
+export type EstimateReadingCache = Map<string, { revision: string; reading: EstimateReading }>;
+
 /**
  * Reads one estimate of the conversation's affaire with the caller's own rights.
  * A draft is computed by its pinned engine, as the editor shows it; an issued
@@ -56,7 +58,7 @@ export async function listAffaireEstimateVersions(projectId: string) {
  * A member who reads the affaire without opening its estimates in the editor
  * (a director) gets the document view.
  */
-export async function loadEstimateReading(input: { versionId: string; projectId: string; cache?: Map<string, EstimateReading> }): Promise<EstimateReading> {
+export async function loadEstimateReading(input: { versionId: string; projectId: string; cache?: EstimateReadingCache }): Promise<EstimateReading> {
   const { context, project } = await affaireReadAccess(input.projectId, NO_ACCESS);
   const versionRead = await context.supabase.from("estimate_versions").select("*")
     .eq("id", input.versionId).eq("tenant_id", context.tenantId).maybeSingle();
@@ -67,8 +69,10 @@ export async function loadEstimateReading(input: { versionId: string; projectId:
   }
   const view = canAccessOwnerResource({ context, resourceUserId: project.user_id }) ? "editor" : "document";
   const cached = input.cache?.get(version.id);
-  if (cached?.view === view) return cached;
-  const items = await readAllEstimateItems({ supabase: context.supabase, tenantId: context.tenantId, versionId: version.id });
+  const revision = JSON.stringify([version.content_revision, version.updated_at, version.status]);
+  if (cached?.revision === revision && cached.reading.view === view) return cached.reading;
+  // A second tool call can see a newer revision within the same request. Its lines must match.
+  const items = await readAllEstimateItems({ supabase: context.supabase, tenantId: context.tenantId, versionId: version.id, fresh: true });
 
   let calculation: EstimateReadingSource["calculation"] = { kind: "frozen" };
   const isV3 = usesSaleCoefficients(requireEstimateEngineVersion(version));
@@ -97,6 +101,6 @@ export async function loadEstimateReading(input: { versionId: string; projectId:
     throw error;
   });
   const reading = buildEstimateReading({ version, items, calculation }, view);
-  input.cache?.set(version.id, reading);
+  input.cache?.set(version.id, { revision, reading });
   return reading;
 }

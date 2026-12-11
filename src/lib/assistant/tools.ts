@@ -5,8 +5,8 @@ import { z } from "zod";
 import { listAffaireDocuments, loadAffaireDocument, readAffaireBriefAndRegister } from "@/lib/assistant/affaire-reading-server";
 import { AssistantDocumentLedger, DOCUMENT_READ_LIMITS } from "@/lib/assistant/document-citations";
 import { assertDocumentBudget, prepareDocumentRead, type PreparedDocumentRead } from "@/lib/assistant/document-reading";
-import { compareEstimates, estimateLineDetail, estimateLines, estimateOutline, type EstimateReading } from "@/lib/assistant/estimate-reading";
-import { listAffaireEstimateVersions, loadEstimateReading } from "@/lib/assistant/estimate-reading-server";
+import { compareEstimates, estimateLineDetail, estimateLines, estimateOutline } from "@/lib/assistant/estimate-reading";
+import { listAffaireEstimateVersions, loadEstimateReading, type EstimateReadingCache } from "@/lib/assistant/estimate-reading-server";
 import { AssistantToolError, AssistantToolResult, withUserFacingRefusals, type AssistantTool } from "@/lib/assistant/loop";
 import { SEND_BLOCKERS_ACTIVITY, SEND_BLOCKERS_TOOL_DESCRIPTION, SEND_BLOCKERS_TOOL_NAME, sendBlockersToolOutput } from "@/lib/assistant/send-blockers";
 import { readEstimateSendBlockers } from "@/lib/assistant/send-blockers-server";
@@ -43,7 +43,7 @@ export function buildAssistantTools(scope: {
   // it is downloaded once (access is still checked on every read).
   const downloads = new Map<string, Promise<Uint8Array>>();
   // Reuse the computed estimate within one answer after checking access and view.
-  const readings = new Map<string, EstimateReading>();
+  const readings: EstimateReadingCache = new Map();
   const reading = (versionId: string) => loadEstimateReading({ versionId, projectId: scope.projectId, cache: readings });
 
   const tools: AssistantTool[] = [
@@ -88,7 +88,9 @@ export function buildAssistantTools(scope: {
       input: z.object({ versionIdA: id, versionIdB: id }).strict(),
       run: async (raw) => {
         const input = raw as { versionIdA: string; versionIdB: string };
-        return compareEstimates(await reading(input.versionIdA), await reading(input.versionIdB));
+        const first = reading(input.versionIdA);
+        const [a, b] = await Promise.all([first, input.versionIdA === input.versionIdB ? first : reading(input.versionIdB)]);
+        return compareEstimates(a, b);
       },
     },
     {

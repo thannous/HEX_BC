@@ -568,6 +568,18 @@ describe("Mesure à la main d’un poste en surface", () => {
       expect(await sheetPlace(ui)).not.toBe(placed);
       await expect(chosen).toHaveCount(0);
 
+      // In explicit selection mode the same interior selects the room. A tap outside clears it.
+      const select = tools.getByRole("button", "Sélectionner", exact);
+      await select.click();
+      await expect(select).toHaveAttribute("aria-pressed", "true");
+      await tapSheet(ui, inside.x, inside.y);
+      await expect(chosen).toContainText(/1[12],\d\d m²/);
+      await tapSheet(ui, ROOM.x1 + 80, ROOM.y1 + 60);
+      await expect(chosen).toHaveCount(0);
+      await select.click();
+      await expect(select).toHaveAttribute("aria-pressed", "false");
+      await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(1);
+
       // A tap on the room's edge chooses its surface: its value and « Retirer » at hand.
       const onEdge = { x: ROOM.x0, y: (ROOM.y0 + ROOM.y1) / 2 + 25 };
       expect(await pressedAt(ui, onEdge.x, onEdge.y)).toBe("bord");

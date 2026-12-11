@@ -21,6 +21,7 @@ import { HandMeasuresContext, type HandMeasuresContextValue } from "@/components
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import type { ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { ItemDetailKeys, ItemDetailPlanRail, ItemDetailPlanToolbar } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
+import { SharedBandsContext, type SharedBandsContextValue } from "@/components/takeoff/shared-bands/sharedBandsContext";
 import { Workspace } from "@/components/workspace";
 import type { ItemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
 
@@ -29,6 +30,7 @@ type Tools = {
   marks?: CountMarksContextValue["mode"]["kind"];
   selecting?: boolean;
   symbols?: boolean;
+  bands?: SharedBandsContextValue;
 };
 
 /** The detail's frame as the screen lays it: the keys read on the document, the plan with the marks' layer, the rail. */
@@ -44,7 +46,7 @@ function Frame({ plan, onAction }: { plan: ItemDetailPlan; onAction: (action: It
   );
 }
 
-function open({ hand, marks = "idle", selecting = false, symbols = false }: Tools = {}) {
+function open({ hand, marks = "idle", selecting = false, symbols = false, bands }: Tools = {}) {
   const setTool = vi.fn();
   const cancelMode = vi.fn();
   const startAdd = vi.fn();
@@ -57,12 +59,12 @@ function open({ hand, marks = "idle", selecting = false, symbols = false }: Tool
     pickOnly: false, pick: { unavailable: null, measure: "length", picked: null, erased: false }, ...hand } as unknown as HandMeasuresContextValue;
   const marksValue = { status: "ready", canEdit: true, mode: { kind: marks }, pointingBlocked: null, planFrame: {}, cancelMode, startAdd, save,
     panel: { open: false, set: vi.fn() } } as unknown as CountMarksContextValue;
-  const plan = { rendering: false, zoom: 2.5, zoomIn: vi.fn(), zoomOut: vi.fn(), zoomReset: vi.fn(), fit: vi.fn(),
+  const plan = { selecting: false, setSelecting: vi.fn(), rendering: false, zoom: 2.5, zoomIn: vi.fn(), zoomOut: vi.fn(), zoomReset: vi.fn(), fit: vi.fn(),
     symbolTool: { available: true, engaged: symbols, toggle } } as unknown as ItemDetailPlan;
   render(
     <HandMeasuresContext.Provider value={handValue}>
       <CountMarksContext.Provider value={marksValue}>
-        <Frame plan={plan} onAction={onAction} />
+        <SharedBandsContext.Provider value={bands ?? null}><Frame plan={plan} onAction={onAction} /></SharedBandsContext.Provider>
       </CountMarksContext.Provider>
     </HandMeasuresContext.Provider>,
   );
@@ -99,6 +101,17 @@ describe("« Déplacer le plan », the first tool of the rail", () => {
     const { tools, move } = open(armed);
     expect(move).toHaveAttribute("aria-pressed", "false");
     if (pressed) expect(tools.getByRole("button", { name: pressed })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("stops a shared band drawing before selecting, without saving it or adding a point", () => {
+    const bands = { drawing: { mode: "rectangle", points: [{ x: 0.1, y: 0.2 }] }, cancel: vi.fn(), act: vi.fn(), declare: vi.fn() };
+    const { tools, move, plan } = open({ bands: bands as unknown as SharedBandsContextValue });
+    expect(move).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(tools.getByRole("button", { name: "Sélectionner" }));
+    expect(bands.cancel).toHaveBeenCalledOnce();
+    expect(bands.act).not.toHaveBeenCalled();
+    expect(bands.declare).not.toHaveBeenCalled();
+    expect(plan.setSelecting).toHaveBeenLastCalledWith(true);
   });
 
   it("leaves a hand measure as its own button does, whether it draws or waits for its scale", () => {

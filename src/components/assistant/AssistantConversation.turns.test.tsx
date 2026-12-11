@@ -500,6 +500,27 @@ describe("the tab's conversation", () => {
     expect(screen.queryByRole("list", { name: "Fichiers à envoyer" })).not.toBeInTheDocument();
   });
 
+  it("coalesces a burst of words and keeps the last unpainted text when stopped", async () => {
+    const user = userEvent.setup();
+    const answer = live();
+    ask.mockImplementationOnce(answer.respond);
+    render(<Conversation context={catalogue} pathname="/dashboard/products" page={plain} />);
+    await write(user, "Total ?");
+    await act(() => answer.send({ type: "started", question: message("q7", "user", "Total ?") }));
+    await act(() => answer.send({ type: "text", delta: "Le prix" }));
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 123);
+    try {
+      await act(() => answer.send({ type: "text", delta: " est de " }));
+      await act(() => answer.send({ type: "text", delta: "120 € HT" }));
+      expect(raf).toHaveBeenCalledOnce();
+      expect(screen.getByTestId("assistant-draft")).toHaveTextContent("Le prix");
+      expect(screen.getByTestId("assistant-draft")).not.toHaveTextContent("120");
+      fireEvent.click(screen.getByRole("button", { name: "Arrêter la réponse" }));
+      expect(await log().findByText("Le prix est de 120 € HT")).toBeVisible();
+      expect(screen.queryByTestId("assistant-draft")).toBeNull();
+    } finally { raf.mockRestore(); }
+  });
+
   it("stops an answer with « Arrêter la réponse », keeping what was written", async () => {
     const user = userEvent.setup();
     const answer = live();

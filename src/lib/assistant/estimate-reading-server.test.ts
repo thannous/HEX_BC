@@ -67,6 +67,31 @@ describe("estimate read by the assistant", () => {
     expect(requests).toEqual([]);
   });
 
+  it("reads distinct estimates concurrently and reads a repeated version only once", async () => {
+    member("admin", "member-1", [issued, { ...issued, id: "v-2", total_ht_cents: 96_000 }]);
+    const tool = buildAssistantTools({ context: {} as never, projectId: AFFAIRE }).find(({ name }) => name === "comparer_devis")!;
+    const compare = (versionIdB: string) => tool.run({ versionIdA: issued.id, versionIdB }, new AbortController().signal);
+    const comparison = compare("v-2");
+    expect(requireAffaireAccess).toHaveBeenCalledTimes(2);
+    await expect(comparison).resolves.toMatchObject({ ecart_total_ht: "+10,00 €" });
+    await expect(compare(issued.id)).resolves.toMatchObject({ sections_differentes: [] });
+    expect(requireAffaireAccess).toHaveBeenCalledTimes(3);
+    expect(readAllEstimateItems).toHaveBeenCalledTimes(2);
+  });
+
+  it("reuses unchanged readings but reloads lines after a concurrent edit within the same response", async () => {
+    member("admin");
+    const readLine = lineReader();
+    const first = await readLine();
+    await expect(readLine()).resolves.toEqual(first);
+    expect(readAllEstimateItems).toHaveBeenCalledTimes(1);
+    member("admin", "member-1", [{ ...issued, content_revision: 8 }]);
+    vi.mocked(readAllEstimateItems).mockResolvedValue([{ ...line, title: "Ligne révisée" }] as never);
+    expect(JSON.stringify(await readLine())).toContain("Ligne révisée");
+    expect(readAllEstimateItems).toHaveBeenCalledTimes(2);
+    expect(readAllEstimateItems).toHaveBeenLastCalledWith(expect.objectContaining({ fresh: true }));
+  });
+
   it("refuses a cached line when the same member loses access to the affaire", async () => {
     member("admin");
     const readLine = lineReader();
