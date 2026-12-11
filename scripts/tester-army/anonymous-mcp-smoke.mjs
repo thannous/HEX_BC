@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readdir } from "node:fs/promises";
+import { readdir, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { assertInstalledDependencies } from "./installed-dependencies.mjs";
@@ -14,7 +14,8 @@ assert(origin?.hostname === "localhost" && origin.port && origin.port !== "0" &&
 assert(!(await readdir(root)).some((name) => /^\.env(?:$|\.(?!example$))/u.test(name)),
   "Run MCP smoke from a checkout without active .env files.");
 const { packages } = assertInstalledDependencies(root);
-await prepareArmyTypeScriptConfig(root);
+const ownedApp = process.argv[2] === "--owned-app";
+if (!ownedApp) await prepareArmyTypeScriptConfig(root);
 
 // The probe issues only fixed MCP requests. Its server reads the same anonymous
 // app target as smoke and receives no project credentials or model keys.
@@ -24,6 +25,7 @@ const child = spawn(process.execPath, [fileURLToPath(runner), "mcp", "--target",
     ...Object.fromEntries(["PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP", "PLAYWRIGHT_BROWSERS_PATH"]
       .filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]])),
     E2E_ARMY_BASE_URL: origin.origin,
+    ...(ownedApp ? { E2E_ARMY_SUITE: "anonymous", E2E_ARMY_SERVER_MODE: "owned-anonymous" } : {}),
     NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
     NEXT_PUBLIC_SUPABASE_ANON_KEY: "army-anonymous-smoke-no-auth",
     E2E_TELEMETRY_DISABLED: "1",
@@ -90,5 +92,7 @@ try {
   process.off("SIGTERM", terminate);
 }
 assert.equal(serverExitCode, 0, "MCP server did not shut down cleanly.");
-console.log(JSON.stringify({ runner: packages.e2e.version, target: "chromium-desktop", path: "/login", locator: loginLocator,
-  checkpoints: ["observe", "run_code", "test_lines", "close_session"], status: "passed" }));
+const receipt = JSON.stringify({ runner: packages.e2e.version, target: "chromium-desktop", path: "/login", locator: loginLocator,
+  checkpoints: ["observe", "run_code", "test_lines", "close_session"], status: "passed" });
+if (ownedApp) await writeFile(new URL("../../.e2e/army/mcp-smoke.json", import.meta.url), `${receipt}\n`, { flag: "wx" });
+console.log(receipt);

@@ -202,13 +202,17 @@ paquet, le CLI épinglé, son bundle PostgreSQL et les types générés. Après 
 Les compilations à froid simultanées se disputent la mémoire du runner.
 Laisser de la marge pour découper un fichier qui approche du plafond.
 
-Un runner Critical et un Takeoff préparent leur base privée pendant la sélection.
-Chaque runner PR applique les migrations natives en parallèle des autres préparatifs.
-Les parcours attendent leur plan. Un brouillon du dépôt peut compiler en avance.
-Le runner vérifie le producteur, l’arbre de fusion et les empreintes du build ;
-sur refus, il compile localement. Mesurer les six verts depuis le brouillon et
-depuis la mise en revue. Les phases Calc `source-coverage-*` utilisent deux
-workers Chromium avec des fixtures distinctes.
+Critical et Takeoff préparent leur première base privée pendant la sélection.
+Une pile native neuve sans seed garde les migrations du démarrage si inventaire
+et types concordent. Sinon, le runner réinitialise et vérifie la base. Les parcours
+attendent leur plan.
+Un brouillon peut compiler en avance. Le runner vérifie le producteur, l’arbre
+et les empreintes du build. En cas de refus, il compile localement. Mesurer les
+six verts depuis l’ouverture et la mise en revue. Les phases Calc
+`source-coverage-*` ont deux workers Chromium avec des fixtures distinctes.
+
+Le smoke lance deux groupes natifs et MCP sur un serveur anonyme Turbopack neuf. Les trois
+clients et la fusion des rapports doivent réussir.
 
 En sélection partielle, viser 90 s par shard (8 Critical, 6 Takeoff maximum).
 OPTIMA, éditeur et worker-lifecycle se répartissent par scénario si leur fichier

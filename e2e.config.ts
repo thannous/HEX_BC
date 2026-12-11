@@ -27,6 +27,7 @@ const tests = critical
     ? coverageSelection(process.env.E2E_COVERAGE_SCENARIO_SET, process.env.E2E_GENERATED_COMPONENTS_SELECTION)
     : performance ? PERFORMANCE_SELECTION : ANONYMOUS_SELECTION;
 const live = performance && process.env.E2E_ARMY_SERVER_MODE === "live";
+const ownedAnonymous = process.env.E2E_ARMY_SUITE === "anonymous" && process.env.E2E_ARMY_SERVER_MODE === "owned-anonymous";
 const production = performance || process.env.E2E_ARMY_SERVER_MODE === "production";
 const output = coverage ? ".e2e/army/coverage" : critical ? ".e2e/army/critical" : performance ? ".e2e/army/performance" : ".e2e/army";
 const baseUrl = new URL(
@@ -84,7 +85,7 @@ const app = {
   url: baseUrl.origin,
   readyUrl: `${baseUrl.origin}/login`,
   environment: "test" as const,
-  ...(!live ? { command: {
+  ...(!live && !ownedAnonymous ? { command: {
     executable: process.execPath,
     args: [
       path.resolve("node_modules/next/dist/bin/next"),

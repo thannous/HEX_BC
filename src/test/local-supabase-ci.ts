@@ -25,6 +25,7 @@ import {
 import {
   inspectSupabaseMigrations,
   parseSupabaseMigrationList,
+  isSupabaseSeedEnabled,
   validateAppliedMigrationRows,
 } from "@/test/supabase-migrations";
 import { verifyLocalDatabaseTypes } from "@/test/database-types";
@@ -133,7 +134,11 @@ interface ProvisionedUsers {
   userIds: string[];
 }
 
+export type NativeMigrationSource = "native-start" | "native-reset";
+
 interface IsolatedSupabaseProject {
+  /** A newly created project with native migrations and no configured seed. */
+  canUseStartupMigrations?: boolean;
   projectId: string;
   rootDirectory: string;
   /** The isolated ports written into its config.toml. */
@@ -147,6 +152,8 @@ interface LocalSupabaseCiDependencies {
   environment: SupabaseEnvironment;
   reservedPorts: ReadonlySet<number>;
   log: (message: string) => void;
+  /** A PR runner may use the migrations applied by native start on its own newly created database. */
+  useVerifiedStartupMigrations?: (source: NativeMigrationSource) => void;
   /** Lets a preinitializing runner offer a normal reset only after its resources were actually released. */
   onCleanupCompleted?: (destroyed: boolean) => void;
   /** Records the project before startup so a supervisor can stop and destroy that exact stack. */
@@ -361,7 +368,7 @@ async function prepareIsolatedProject(additionalReservedPorts: ReadonlySet<numbe
   const rootDirectory = fs.mkdtempSync(
     path.join(os.tmpdir(), "miaouffrage-supabase-ci-")
   );
-  const projectId = `miaouffrage-ci-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+  const projectId = `miaouffrage-ci-${process.pid}-${crypto.randomUUID()}`;
 
   try {
     const sourceDirectory = path.join(process.cwd(), "supabase");
@@ -372,7 +379,7 @@ async function prepareIsolatedProject(additionalReservedPorts: ReadonlySet<numbe
 
     const { config, ports } = await prepareNativeStackConfig(sourceDirectory, projectId, additionalReservedPorts, options.preferredApiPort);
     fs.writeFileSync(path.join(targetDirectory, "config.toml"), config, "utf8");
-    return { projectId, rootDirectory, ports: Object.values(ports) };
+    return { projectId, rootDirectory, ports: Object.values(ports), canUseStartupMigrations: !options.bare && isSupabaseSeedEnabled(config) === false };
   } catch (error) {
     removeIsolatedProject({ projectId, rootDirectory });
     throw error;
@@ -1025,7 +1032,7 @@ export async function runLocalSupabaseCi(
     project?.rootDirectory ?? "",
   ];
   const resetDatabase = () => {
-    activePhase = "reset local database";
+    checkpoint("reset local database");
     const startedAt = Date.now();
     dependencies.supabase(withWorkdir(["db", "reset", "--local"]), true);
     dependencies.log(`Local database reset completed in ${elapsedSeconds(startedAt)} s.`);
@@ -1114,12 +1121,28 @@ export async function runLocalSupabaseCi(
       ) });
     }
 
-    resetDatabase();
-    verifyMigrationInventory();
-
-    checkpoint("verify generated database types");
-    dependencies.verifyDatabaseTypes(project.rootDirectory);
-    dependencies.log("Generated database types match the migrated local schema.");
+    const projectRoot = project.rootDirectory;
+    const verifySchema = () => {
+      verifyMigrationInventory();
+      checkpoint("verify generated database types");
+      dependencies.verifyDatabaseTypes(projectRoot);
+      dependencies.log("Generated database types match the migrated local schema.");
+    };
+    let migrationSource: NativeMigrationSource = "native-reset";
+    if (dependencies.useVerifiedStartupMigrations && project.canUseStartupMigrations && dependencies.delegatedDatabaseChecks === "rls-matrix") {
+      try {
+        verifySchema();
+        migrationSource = "native-start";
+        dependencies.log("The new native stack started with the complete repository schema.");
+      } catch {
+        dependencies.log("Initial native schema could not be verified; running the normal database reset.");
+      }
+    }
+    if (migrationSource === "native-reset") {
+      resetDatabase();
+      verifySchema();
+    }
+    dependencies.useVerifiedStartupMigrations?.(migrationSource);
 
     if (dependencies.delegatedDatabaseChecks) {
       dependencies.log(`Database pgTAP tests and behavioral RLS matrix delegated to ${dependencies.delegatedDatabaseChecks}: not run on this stack.`);

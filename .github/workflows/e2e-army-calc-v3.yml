@@ -427,17 +427,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
       - name: Restore node_modules cache
         id: node_modules_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          # A module hit needs no second copy of the packages in ~/.npm.
+          package-manager-cache: false
+          cache: ${{ steps.node_modules_cache.outputs.cache-hit != 'true' && 'npm' || '' }}
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
@@ -602,6 +604,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The evidence verifier reads its implementation and the shared journey fixtures.
+          sparse-checkout: |
+            scripts/tester-army
+            e2e/army
+            .github/actions/aggregate-calc-v3
       - name: Verify the Calc groups and retain their evidence
         id: aggregate
         uses: ./.github/actions/aggregate-calc-v3
