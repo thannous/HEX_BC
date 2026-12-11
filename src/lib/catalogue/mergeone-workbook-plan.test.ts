@@ -314,6 +314,18 @@ describe("planCatalogueSheets: tariffs", () => {
     expect(plan.price_updates).toEqual([expect.objectContaining({ id: ID.price, unit_price_cents: 180, min_quantity: 10 })]);
   });
 
+  it("resolves shared start dates by the original currency and quantity and refuses ambiguity", () => {
+    const second = price({ id: "0d000000-0000-4000-8000-000000000002", currency: "USD", min_quantity: 10 });
+    const row = { ...PRICE_AS_EXPORTED, id: null, currency: "USD", min_quantity: 10, unit_price: 2 };
+    const plan = planCatalogueSheets({
+      tariffs: [tariff(2, row), tariff(3, { ...row, currency: "EUR" })],
+    }, snapshot({ prices: [price(), second] }), newId);
+    expect(plan.price_updates.map((update) => update.id)).toEqual([second.id]);
+    expect(plan.price_creates).toEqual([]);
+    expect(plan.sheets[0].counts.errors).toBe(1);
+    expect(plan.sheets[0].rows.find((line) => line.row === 3)?.errors[0]).toContain("Plusieurs tarifs");
+  });
+
   it("creates a tariff for another start date and for an article created by the same file", () => {
     const plan = planCatalogueSheets({
       articles: [article(2, { reference: "DEMO-NEW", designation: "Nouveau", unit: "u" })],

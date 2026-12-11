@@ -88,7 +88,7 @@ describe("getEstimateVersionDetails export calculation context", () => {
     vi.mocked(isFeatureEnabled).mockResolvedValue(true);
   });
 
-  const readDetails = async (version: object, line: object, status: string, proofs:object = {}) => {
+  const readDetails = async (version: object, line: object, status: string, proofs:object = {}, includeItems?: "legacy") => {
     const { supabase, read } = createSupabase(version, status, proofs);
     vi.mocked(readAllEstimateItems).mockResolvedValue((Array.isArray(line) ? line : [line]) as never);
     vi.mocked(getAuthenticatedContext).mockResolvedValue({
@@ -97,9 +97,21 @@ describe("getEstimateVersionDetails export calculation context", () => {
       tenantId: SENT_ESTIMATE_IDS.tenant,
       tenantRole: "engineer",
     });
-    const details = await getEstimateVersionDetails(SENT_ESTIMATE_IDS.version, { includeExportCalculationContext: true });
+    const details = await getEstimateVersionDetails(SENT_ESTIMATE_IDS.version, { includeExportCalculationContext: true, includeItems });
     return { details, read };
   };
+
+  it("reads legacy workbook lines once and lets the V3 document read its own lines", async () => {
+    const legacy = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "sent", {}, "legacy");
+    expect(readAllEstimateItems).toHaveBeenCalledTimes(1);
+    expect(legacy.details.items.map((item) => item.id)).toEqual([SENT_ENGINE_1_LINE.id]);
+    vi.clearAllMocks();
+    const version3 = { ...SENT_ENGINE_1_VERSION, calc_engine_version: 3 };
+    const current = await readDetails(version3, SENT_ENGINE_1_LINE, "draft", {}, "legacy");
+    expect(current.details.items).toEqual([]);
+    expect(readAllEstimateItems).not.toHaveBeenCalled();
+    expect(assertEstimateVersionUnchanged).toHaveBeenCalledOnce();
+  });
 
   it("uses this version’s journal for lines without a job and drops a persisted proof after withdrawal",async () => {
     const item = {...SENT_ENGINE_1_LINE,source_job_id:null,source_metadata:{takeoff_vertical_proof:{revision:0},reference:"A"}};

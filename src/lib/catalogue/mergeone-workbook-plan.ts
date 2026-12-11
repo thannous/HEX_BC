@@ -571,11 +571,28 @@ function planArticles(
 const priceKey = (productId: string, supplierId: string, currency: string, validFrom: string, minQuantity: number) =>
   JSON.stringify([productId, supplierId, currency, validFrom, Number(minQuantity.toFixed(3))]);
 
+const priceStartKey = (productId: string, supplierId: string, validFrom: string) =>
+  JSON.stringify([productId, supplierId, validFrom]);
+
+// A unique start identifies a tariff even when its terms are being edited.
+// For shared starts the original currency and quantity must identify exactly one tariff.
+function indexOriginalTariffs(prices: readonly PlanPrice[]) {
+  const matches = new Map<string, PlanPrice | null>();
+  for (const price of prices) {
+    const start = priceStartKey(price.product_id, price.supplier_id, price.valid_from);
+    const terms = priceKey(price.product_id, price.supplier_id, price.currency, price.valid_from, price.min_quantity);
+    matches.set(start, matches.has(start) ? null : price);
+    matches.set(terms, matches.has(terms) ? null : price);
+  }
+  return matches;
+}
+
 function planTariffs(
   rows: readonly MergeOneRawRow[],
   snapshot: PlanSnapshot,
   out: CataloguePlan,
 ): MergeOneSheetPreview {
+  let originalTariffs: ReturnType<typeof indexOriginalTariffs> | undefined;
   const pricesById = new Map(snapshot.prices.map((price) => [price.id, price]));
   const productsByReference = new Map(snapshot.products.flatMap((product) =>
     product.reference ? [[normalizedReference(product.reference), product] as const] : []));
@@ -666,14 +683,15 @@ function planTariffs(
       if (earlier !== undefined) errors.push(`Cet ID MergeOne figure déjà ligne ${earlier}.`);
       else seenIds.set(id, line.row);
     } else if (productId && supplier && validFrom && !productIsNew) {
-      const candidates = snapshot.prices.filter((price) =>
-        price.product_id === productId && price.supplier_id === supplier.id && price.valid_from === validFrom);
-      const exact = candidates.filter((price) =>
-        price.currency === currency && Number(price.min_quantity) === Number(minQuantity.toFixed(3)));
-      if (candidates.length === 1) existing = candidates[0];
-      else if (exact.length === 1) existing = exact[0];
-      else if (candidates.length > 1) {
-        errors.push("Plusieurs tarifs de ce fournisseur pour cet article commencent ce jour-là : renseignez l’ID MergeOne de celui à modifier.");
+      originalTariffs ??= indexOriginalTariffs(snapshot.prices);
+      const byStart = originalTariffs.get(priceStartKey(productId, supplier.id, validFrom));
+      if (byStart === null) {
+        existing = originalTariffs.get(priceKey(productId, supplier.id, currency, validFrom, minQuantity)) ?? undefined;
+        if (!existing) {
+          errors.push("Plusieurs tarifs de ce fournisseur pour cet article commencent ce jour-là : renseignez l’ID MergeOne de celui à modifier.");
+        }
+      } else {
+        existing = byStart;
       }
       if (existing) {
         const earlier = seenIds.get(existing.id);
