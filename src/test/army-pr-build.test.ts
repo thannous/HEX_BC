@@ -19,6 +19,7 @@ describe("draft build cache provenance", () => {
     const key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}";
     const consumer = readFileSync(".github/actions/restore-army-pr-build/action.yml", "utf8");
     const producer = readFileSync(".github/workflows/e2e-army-critical.yml", "utf8");
+    expect(consumer.match(/^description:/gmu)).toHaveLength(1);
     expect(producer.split("\n").map(line => line.trim())).toContain("key: " + key);
     expect(consumer.split("\n").map(line => line.trim())).toContain("restore-keys: " + prefix);
     expect(consumer).toContain("if: steps.cache.outputs.cache-matched-key != ''");

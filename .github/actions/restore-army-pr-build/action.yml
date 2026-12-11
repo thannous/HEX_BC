@@ -1,5 +1,4 @@
 name: Restore the draft build of this PR merge
-description: Check the producer and archive before offering the build to this runner
 description: Check the producer and exact Git tree before unpacking cached production output.
 outputs:
   verified:
