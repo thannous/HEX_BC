@@ -155,7 +155,7 @@ async function startDevices() {
   if (!run("npm", ["run", "supabase:local", "--", "start"]).ok) throw new Error("Supabase local n’a pas démarré.");
 
   const env = { ...process.env, ...nextEnvironment(options) };
-  const supabase = new URL(supabaseDevEnvironment("local", [], env).NEXT_PUBLIC_SUPABASE_URL);
+  const supabase = new URL(supabaseDevEnvironment([], env).NEXT_PUBLIC_SUPABASE_URL);
   if (supabase.protocol !== "http:" || supabase.hostname !== "127.0.0.1" || !supabase.port) {
     throw new Error("L’API Supabase locale doit écouter sur http://127.0.0.1:<port>/.");
   }

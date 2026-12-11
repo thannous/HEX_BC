@@ -26,11 +26,6 @@ beforeEach(async () => {
     "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY=fixture-public-local",
   ].join("\n"));
-  await writeFile(join(cwd, ".env.supabase.production.local"), [
-    "NEXT_PUBLIC_SUPABASE_URL=https://project-fixture.supabase.co",
-    "NEXT_PUBLIC_SUPABASE_ANON_KEY=fixture-public-production",
-    "SUPABASE_SERVICE_ROLE_KEY=fixture-service-production",
-  ].join("\n"));
 });
 
 afterEach(async () => {
@@ -86,13 +81,12 @@ describe("test-account buttons behind an HTTPS proxy", () => {
     ["an origin the proxy does not serve", { MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin, MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "https://other.dev.test" }, []],
     ["an origin without any proxy", { MERGEONE_DEV_QUICK_LOGIN_ORIGINS: proxyOrigin }, []],
     ["an http origin", { MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin, MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "http://mergeone.dev.test" }, []],
-    ["hosted Supabase", optedIn, ["--supabase=production-full"]],
     ["a TesterArmy run", { ...optedIn, E2E_ARMY: "1" }, []],
     // Next keeps the forwarded headers a client sends: only a loopback Next makes them the proxy's word.
     ["a Next server every interface can reach", optedIn, ["--hostname", "0.0.0.0"]],
     ["a Next server the local network can reach", optedIn, ["-H192.168.1.5"]],
   ])("refuses to start with %s", async (_case, variables, args) => {
-    const result = await start(variables, args.some((arg) => arg.startsWith("--supabase=")) ? args : ["--supabase=local", ...args]);
+    const result = await start(variables, ["--supabase=local", ...args]);
     expect(result.code).toBe(1);
     expect(result.stderr).toMatch(/MERGEONE_DEV_QUICK_LOGIN_ORIGINS|HTTPS proxy origins/);
     expect(nextEnvironment(result.stdout)).toBeNull();

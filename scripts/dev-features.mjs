@@ -8,8 +8,8 @@ const one = (value) => value === "1";
 /**
  * The features a variable switches, in the order a launch lists them.
  *
- * `local` is the value a launch on local Supabase gives the variable when neither the shell nor an .env file sets
- * it: what costs nothing on a database the developer owns. A feature that bills an API or needs credentials has no
+ * `local` is the value a MergeOne local launch (always on the local Supabase stack) gives the variable when neither
+ * the shell nor an .env file sets it: what costs nothing on a database the developer owns. A feature that bills an API or needs credentials has no
  * `local` and stays a deliberate choice. `enabled` reads the variable; `value` is what a developer
  * sets to change the feature from its unset state.
  */
@@ -22,9 +22,9 @@ export const devFeatures = [
   },
   {
     variable: "MERGEONE_ATELIER_UI_SDK", name: "Atelier driven by the browser's agent", local: "1", value: "1",
-    enabled: one, localOnly: true, unless: "MERGEONE_ATELIER_WEBMCP",
+    enabled: one, unless: "MERGEONE_ATELIER_WEBMCP",
   },
-  { variable: "NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", name: "Proposed pipe traces with PDF evidence", local: "1", value: "1", enabled: one, localOnly: true },
+  { variable: "NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", name: "Proposed pipe traces with PDF evidence", local: "1", value: "1", enabled: one },
   { variable: "MERGEONE_WEBMCP", name: "WebMCP tools of the takeoff and quote pages", local: "1", value: "1", enabled: one },
   {
     variable: "MERGEONE_UI_AGENT", name: "UI SDK tools of the quote editor", value: "0",
@@ -60,10 +60,10 @@ export const devFeatures = [
   },
 ];
 
-/** What the .env files Next loads in development define, the first file winning as it does for Next. */
-export function readDevelopmentFiles() {
+/** What the .env files Next loads (in development by default) define, the first file winning as it does for Next. */
+export function readDevelopmentFiles(files = developmentFiles) {
   const settings = {};
-  for (const file of developmentFiles.toReversed()) {
+  for (const file of files.toReversed()) {
     try {
       Object.assign(settings, parseEnv(readFileSync(file, "utf8")));
     } catch (error) {
@@ -78,15 +78,14 @@ export function readDevelopmentFiles() {
  * shows. `environment` is the shell's, `files` what the .env files define; both win over a local default.
  * `chatgptLocal` says whether this launch links the local ChatGPT plan, without which the assistant stays off.
  */
-export function devFeatureEnvironment({ mode, chatgptLocal, environment, files }) {
+export function devFeatureEnvironment({ chatgptLocal, environment, files }) {
   // A TesterArmy run sets each variable its journeys rely on: nothing is added to it.
   if (environment.E2E_ARMY === "1") return { defaults: {}, lines: [] };
-  const local = mode === "local";
   // An empty value, as .env.example writes it, sets nothing.
   const set = (variable) => [environment[variable], files[variable]].find((value) => value !== undefined && value !== "");
   const defaults = {};
   for (const feature of devFeatures) {
-    if (!local || feature.local === undefined || set(feature.variable) !== undefined) continue;
+    if (feature.local === undefined || set(feature.variable) !== undefined) continue;
     if (feature.unless && set(feature.unless) !== undefined) continue;
     if (feature.chatgpt && !chatgptLocal) continue;
     defaults[feature.variable] = feature.local;
@@ -95,11 +94,10 @@ export function devFeatureEnvironment({ mode, chatgptLocal, environment, files }
   const lines = devFeatures.map((feature) => {
     const { variable } = feature;
     const value = defaults[variable] ?? set(variable);
-    const reachable = (!feature.localOnly || local) && (!feature.chatgpt || chatgptLocal);
+    const reachable = !feature.chatgpt || chatgptLocal;
     const on = reachable && feature.enabled(value);
     let detail;
-    if (feature.localOnly && !local) detail = "local Supabase only";
-    else if (feature.chatgpt && !chatgptLocal) detail = `${variable}=${feature.value}, with npm run dev:chatgpt`;
+    if (feature.chatgpt && !chatgptLocal) detail = `${variable}=${feature.value}, with npm run dev:chatgpt`;
     else if (variable in defaults) detail = `${variable}=${value} (local default)`;
     else if (value !== undefined) detail = `${variable}=${value}`;
     else detail = `${variable}=${feature.value} to turn ${on ? "off" : "on"}${feature.needs ? ` (${feature.needs})` : ""}`;

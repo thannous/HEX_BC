@@ -13,7 +13,7 @@ MagicDNS complet du poste, lu dans `tailscale status`.
 npm run dev:devices -- --origin https://poste.exemple.ts.net
 ```
 
-La commande démarre Supabase local, Next et un proxy Caddy en boucle locale
+La commande démarre Supabase local, Next en développement et un proxy Caddy en boucle locale
 (ports 3000 et 3080, ou `--port` et `--proxy-port`). Dans un second terminal,
 `tailscale serve 3080` sert ce proxy en HTTPS (pas `--bg`, qui survit à la
 commande). Ouvrir `/login` sur l’appareil. Supabase local reste démarré après
@@ -25,6 +25,14 @@ locale. Garder le frontal sur ses propres appareils, jamais publié sur Internet
 test, sur l’appareil et en boucle locale : on y entre alors sans mot de passe,
 administrateur compris. Un membre connecté peut aussi y saisir ou remplacer sa
 clé API.
+
+## Build de production
+
+Plus rapide sur une tablette, avec les mêmes fonctions et la base locale :
+`npm run serve:local -- --port 3000 --origin https://poste.exemple.ts.net --quick-login`.
+Il ne démarre ni Supabase ni Caddy : reprendre la configuration de
+`scripts/dev-devices.mjs` avec le port de Next. L’origine peut porter le port
+que publie le frontal.
 
 ## Montage manuel
 

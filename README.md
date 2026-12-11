@@ -42,9 +42,9 @@ que l’assistant avec `npm run dev:chatgpt`. Au démarrage, il affiche chaque
 fonction, son état et la variable qui la change. Une valeur posée dans
 `.env.local` ou dans le shell l’emporte. Les fonctions qui facturent une API
 (Decisions) ou demandent des clés (Google Drive) restent éteintes tant que vous
-ne les réglez pas. Avec Supabase de production, rien n’est ajouté.
+ne les réglez pas.
 
-- Port 3001 occupé. Lancez `npm run start -- --port 3002`, puis ouvrez
+- Port 3001 occupé. Lancez `npm run dev -- --port 3002`, puis ouvrez
   [localhost:3002/login](http://localhost:3002/login). Il faut un checkout
   distinct pour faire tourner deux serveurs Next en même temps.
 - Pour arrêter Next, faites Ctrl+C dans son terminal. Quand vous avez terminé
@@ -54,21 +54,26 @@ ne les réglez pas. Avec Supabase de production, rien n’est ajouté.
   [guide TesterArmy](docs/testing/tester-army-local-development.md). Pour activer
   le forfait ChatGPT, suivez le [guide ChatGPT local](docs/testing/chatgpt-local.md#utilisation).
 
-## Développement avec Supabase de production
+## Build de production local
 
-Choisissez explicitement ce mode pour une session qui utilise des données de
-production. Les lanceurs de production écoutent uniquement sur la boucle locale.
+Tout lancement local utilise la base Supabase locale ; seule l’application
+hébergée atteint Supabase de production. Pour une tablette, plus rapide qu’un
+serveur de développement :
 
-| Commande | Configuration Supabase |
-| --- | --- |
-| `npm run dev:prod -- --port 4200` | L’URL HTTPS et la clé publique ensemble dans `.env.local` ou `.env`. Les actions utilisent les droits du compte connecté. |
-| `npm run start:prod` ou `npm run dev:prod:full -- --port 4200` | L’URL, la clé publique et `SUPABASE_SERVICE_ROLE_KEY` dans le fichier ignoré `.env.supabase.production.local`. Les actions serveur peuvent écrire en production. |
+```sh
+npm run supabase:local -- start
+npm run serve:local -- --port 3001
+```
 
-`npm run start` choisit Supabase local sur les ports 3000 à 3009 (3000 par
-défaut) et la production en mode complet sur les ports 4200 à 4209. Gardez
-la clé de service de production dans son fichier dédié. Pour les autres
-variables, consultez [`.env.example`](.env.example). Pour servir un build Next
-existant, utilisez `npm run start:build`.
+La commande construit l’application avec les réglages de la base locale, puis
+la sert sur `127.0.0.1` avec les mêmes fonctions que `npm run dev:chatgpt` :
+forfait ChatGPT, métré et lectures locales, comptes de test, version et
+nouveautés en pied de page (étiquette LOCAL). `--skip-build` sert le dernier
+build fait par cette commande avec les mêmes réglages. Derrière le proxy HTTPS
+de [l’accès HTTPS](docs/testing/development-https.md), ajoutez
+`--origin https://<nom>[:<port>]`, et `--quick-login` pour les comptes de test
+sur cette origine. Pour les autres variables, consultez
+[`.env.example`](.env.example).
 
 ## Vérifier une modification
 

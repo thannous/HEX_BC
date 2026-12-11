@@ -1,15 +1,14 @@
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
-const defaultSettingsFile = {
-  local: ".env.supabase.local",
-  production: ".env.local",
-  "production-full": ".env.supabase.production.local",
-};
+/** The local stack's settings, written by `npm run supabase:local -- start`. MergeOne local never targets another stack. */
+export const localSettingsFile = ".env.supabase.local";
 /** The files Next loads in development, the first one that defines a variable winning. */
 export const developmentFiles = [".env.development.local", ".env.local", ".env.development", ".env"];
-const productionFiles = [defaultSettingsFile.production, ".env"];
-const modes = Object.keys(defaultSettingsFile);
+/** The files Next loads for `next build` and `next start`, the first one that defines a variable winning. */
+export const productionFiles = [".env.production.local", ".env.local", ".env.production", ".env"];
+/** The files a plain `next dev` or `next start` would read hosted settings from. */
+const sharedFiles = [".env.local", ".env"];
 
 function readConfig(file) {
   try {
@@ -30,9 +29,9 @@ export function isLoopback(host) {
 
 export function parseDevArguments(args) {
   const modeArgs = args.filter((arg) => arg === "--supabase" || arg.startsWith("--supabase="));
-  const mode = modeArgs[0]?.slice("--supabase=".length) ?? "local";
-  if (modeArgs.length > 1 || !modes.includes(mode)) {
-    throw new Error("Select one Supabase target with --supabase=local, --supabase=production or --supabase=production-full.");
+  // --supabase=local stays accepted (older commands spell it); MergeOne local has no other target.
+  if (modeArgs.some((arg) => arg !== "--supabase=local")) {
+    throw new Error("MergeOne local always uses the local Supabase stack: --supabase accepts only local. Only the hosted application reaches production Supabase.");
   }
   const forwarded = args.filter((arg) => !modeArgs.includes(arg));
   const hostnames = forwarded.flatMap((arg, index) => {
@@ -41,31 +40,25 @@ export function parseDevArguments(args) {
     if (arg.startsWith("-H") && arg.length > 2) return [arg.slice(2).replace(/^=/, "")];
     return [];
   });
-  return { mode, forwarded, hostnames };
+  return { forwarded, hostnames };
 }
 
-function readSupabaseSettings(mode, environment) {
-  if (mode === "production-full") {
-    return readConfig(defaultSettingsFile[mode]) ?? {};
-  }
-  if (mode === "local") {
-    if (environment.E2E_ARMY === "1") return environment;
-    const dedicated = readConfig(defaultSettingsFile[mode]);
-    if (dedicated) return dedicated;
-    if (hasPublicSettings(environment)) return environment;
-  }
-  // Keep the project URL and key from the same source. Production uses the
-  // existing shared .env.local independently of a .env.development.local override.
-  const files = mode === "local" ? developmentFiles : productionFiles;
-  for (const file of files) {
+function readSupabaseSettings(environment) {
+  if (environment.E2E_ARMY === "1") return environment;
+  const dedicated = readConfig(localSettingsFile);
+  if (dedicated) return dedicated;
+  if (hasPublicSettings(environment)) return environment;
+  // Keep the project URL and key from the same source.
+  for (const file of developmentFiles) {
     const config = readConfig(file);
     if (hasPublicSettings(config)) return config;
   }
   return environment;
 }
 
+/** A plain `next dev` or `next start` (not through a launcher) would load these files' service key for a hosted project. */
 export function warnIfDirectNextLoadsServiceKey() {
-  for (const file of productionFiles) {
+  for (const file of sharedFiles) {
     let config;
     try {
       config = readConfig(file);
@@ -76,7 +69,7 @@ export function warnIfDirectNextLoadsServiceKey() {
     if (!config?.SUPABASE_SERVICE_ROLE_KEY?.trim()) continue;
     const url = URL.parse(config.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "");
     if (url && ["http:", "https:"].includes(url.protocol) && !isLoopback(url.hostname)) {
-      console.warn(`Direct next dev would hold production's service rights from ${file}. Move the full configuration to ${defaultSettingsFile["production-full"]}.`);
+      console.warn(`Direct next dev or next start would hold production's service rights from ${file}. Launch MergeOne local through npm run dev or npm run serve:local, which select the local stack; only the hosted application reaches production Supabase.`);
       return;
     }
   }
@@ -114,23 +107,19 @@ function quickLoginOrigins(value, proxyOrigins) {
   return origins;
 }
 
-export function supabaseDevEnvironment(mode, hostnames, environment) {
-  const hosted = mode !== "local";
+/** The local stack's settings and the proxy and test-account options a MergeOne local launch passes to Next. */
+export function supabaseDevEnvironment(hostnames, environment) {
   const proxyOrigins = httpsOrigins(environment.MERGEONE_DEV_HTTPS_ORIGINS);
   const quickProxyOrigins = quickLoginOrigins(environment.MERGEONE_DEV_QUICK_LOGIN_ORIGINS, proxyOrigins);
-  if (proxyOrigins.length && (hosted || environment.E2E_ARMY === "1" ||
-    hostnames.some((host) => !isLoopback(host)))) {
-    throw new Error("HTTPS proxy origins require local Supabase and a loopback Next server outside TesterArmy.");
+  if (proxyOrigins.length && (environment.E2E_ARMY === "1" || hostnames.some((host) => !isLoopback(host)))) {
+    throw new Error("HTTPS proxy origins require a loopback Next server outside TesterArmy.");
   }
-  if (hosted && (environment.E2E_ARMY === "1" || hostnames.some((host) => !isLoopback(host)))) {
-    throw new Error("Production Supabase is available only in a loopback development server outside TesterArmy.");
-  }
-  const config = readSupabaseSettings(mode, environment);
+  const config = readSupabaseSettings(environment);
   const url = config.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = config.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   const service = config.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? "";
   if (!url || !key) {
-    throw new Error(`Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY together in ${defaultSettingsFile[mode]}.`);
+    throw new Error(`Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY together in ${localSettingsFile} (npm run supabase:local -- start writes it).`);
   }
   let backend;
   try {
@@ -142,31 +131,23 @@ export function supabaseDevEnvironment(mode, hostnames, environment) {
     (backend.protocol !== "http:" && backend.protocol !== "https:")) {
     throw new Error("NEXT_PUBLIC_SUPABASE_URL must be a valid Supabase origin.");
   }
-  if (mode === "local" && !isLoopback(backend.hostname)) {
-    throw new Error(`Local Supabase requires a loopback URL. Set ${defaultSettingsFile.local} or explicitly select --supabase=production.`);
-  }
-  if (hosted && (isLoopback(backend.hostname) || backend.protocol !== "https:")) {
-    throw new Error("Production Supabase requires a hosted HTTPS URL.");
+  if (!isLoopback(backend.hostname)) {
+    throw new Error(`MergeOne local requires the local Supabase stack's loopback URL. Run npm run supabase:local -- start, which writes ${localSettingsFile}; only the hosted application reaches production Supabase.`);
   }
   if (isPrivilegedKey(key) || key === service) {
     throw new Error("NEXT_PUBLIC_SUPABASE_ANON_KEY must be a public Supabase key.");
   }
-  if (mode === "production-full" && !service) {
-    throw new Error(`Set SUPABASE_SERVICE_ROLE_KEY in ${defaultSettingsFile[mode]}.`);
-  }
   return {
-    MERGEONE_DEV_SUPABASE_TARGET: mode,
+    MERGEONE_DEV_SUPABASE_TARGET: "local",
     // Opting a proxy origin in opens loopback too: a browser on this machine reaches Next directly.
-    MERGEONE_DEV_QUICK_LOGIN: !hosted && (!proxyOrigins.length || quickProxyOrigins.length > 0) &&
+    MERGEONE_DEV_QUICK_LOGIN: (!proxyOrigins.length || quickProxyOrigins.length > 0) &&
       environment.E2E_ARMY !== "1" && hostnames.every(isLoopback) ? "1" : "0",
     // Always set, even empty, so neither the shell nor a .env file opts a proxy origin in unchecked.
     MERGEONE_DEV_QUICK_LOGIN_ORIGINS: quickProxyOrigins.join(","),
     NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigins.join(","),
     NEXT_PUBLIC_SUPABASE_URL: backend.origin,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: key,
-    // An empty value prevents Next from filling in a service key from the other target.
-    SUPABASE_SERVICE_ROLE_KEY: mode === "production" ? "" : service,
-    ...(mode === "production" ? { MERGEONE_CHATGPT_LOCAL: "0" } : {}),
-    ...(mode === "production-full" ? { MERGEONE_CHATGPT_LOCAL: "1" } : {}),
+    // Always set, even empty, so Next never fills in a hosted service key from .env.local.
+    SUPABASE_SERVICE_ROLE_KEY: service,
   };
 }

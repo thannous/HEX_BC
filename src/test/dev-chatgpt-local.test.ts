@@ -25,7 +25,6 @@ const hostedSettings = [
   "NEXT_PUBLIC_SUPABASE_ANON_KEY=fixture-public-production",
   "SUPABASE_SERVICE_ROLE_KEY=fixture-service-production",
 ].join("\n");
-const productionConfigFile = ".env.supabase.production.local";
 
 async function launchWithNextOutput(output: string, waitForSignal: boolean, args: string[] = []) {
   const cwd = await mkdtemp(join(tmpdir(), "mergeone-dev-chatgpt-"));
@@ -33,7 +32,6 @@ async function launchWithNextOutput(output: string, waitForSignal: boolean, args
     const nextDir = join(cwd, "node_modules/next/dist/bin");
     await mkdir(nextDir, { recursive: true });
     await writeFile(join(cwd, ".env.local"), hostedSettings);
-    await writeFile(join(cwd, productionConfigFile), hostedSettings);
     await writeFile(join(nextDir, "next"), `
       process.on("SIGTERM", () => {
         console.log("Next received SIGTERM");
@@ -115,23 +113,6 @@ describe("dev:chatgpt reload-loop guard", () => {
       expect(observe(request("/dashboard"), i * 1_250 + 10)).toBeUndefined();
     }
     expect(observe(compile, 13_750)).toEqual({ pathname: "/dashboard", count: 11, windowMs: 15_000 });
-  });
-
-  it("stops a hosted page flood even without compile lines", () => {
-    const observe = createReloadLoopMonitor({ hosted: true });
-    for (let i = 0; i < 19; i++) {
-      expect(observe(request("/dashboard/affaires"), i * 160)).toBeUndefined();
-    }
-    expect(observe(request("/dashboard/affaires"), 19 * 160)).toEqual({
-      pathname: "/dashboard/affaires", count: 20, windowMs: 15_000,
-    });
-  });
-
-  it.each(["production", "production-full"])("stops the %s launcher after twenty hosted renders without a compile", async (target) => {
-    const result = await launchWithNextOutput(request("/dashboard/affaires").repeat(20), true, [`--supabase=${target}`]);
-    expect(result.code).toBe(1);
-    expect(result.stdout).toContain("Next received SIGTERM");
-    expect(result.stderr).toContain("Possible reload loop. Next rendered /dashboard/affaires 20 times");
   });
 
   it("catches six paired renders thirty seconds apart, even with slow responses", () => {
@@ -241,35 +222,13 @@ describe("dev:chatgpt Turbopack cache reuse", () => {
     });
   });
 
-  it("does not reuse a Turbopack cache across Supabase targets", async () => {
+  it("does not reuse a Turbopack cache across local stacks", async () => {
     await withCacheFixture(async ({ cacheDir, start }) => {
       await start();
-      const hosted = {
-        ...localEnv,
-        NEXT_PUBLIC_SUPABASE_URL: "https://project-fixture.supabase.co",
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-public-production",
-      };
-      const args = ["--supabase=production"];
-      expect((await start(undefined, args, hosted)).stdout).toContain("cold cache");
-      expect((await readFile(join(cacheDir, stampName), "utf8"))).not.toContain(hosted.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-      expect((await start(undefined, args, hosted)).stdout).toContain("warm cache");
-      expect((await start()).stdout).toContain("cold cache");
-    });
-  });
-
-  it("keeps a separate Turbopack cache stamp for each of the three targets", async () => {
-    await withCacheFixture(async ({ cwd, cacheDir, start }) => {
-      await writeFile(join(cwd, ".env.local"), hostedSettings);
-      await writeFile(join(cwd, productionConfigFile), hostedSettings);
-      const stamps = new Set();
-      for (const args of [[], ["--supabase=production"], ["--supabase=production-full"]]) {
-        expect((await start(undefined, args)).stdout).toContain("cold cache");
-        const stamp = await readFile(join(cacheDir, stampName), "utf8");
-        expect(stamp).not.toContain("fixture-service-production");
-        stamps.add(stamp);
-        expect((await start(undefined, args)).stdout).toContain("warm cache");
-      }
-      expect(stamps.size).toBe(3);
+      const other = { ...localEnv, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54400", NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-anon-other" };
+      expect((await start(undefined, [], other)).stdout).toContain("cold cache");
+      expect((await readFile(join(cacheDir, stampName), "utf8"))).not.toContain(other.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+      expect((await start(undefined, [], other)).stdout).toContain("warm cache");
       expect((await start()).stdout).toContain("cold cache");
     });
   });
