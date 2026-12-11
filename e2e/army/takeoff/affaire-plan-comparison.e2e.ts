@@ -58,6 +58,17 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   ])).error).toBeNull();
   // The faux devis uses the real manual emission workflow. Open only these two
   // status calls on its exact loopback URL. Email actions stay under the guard.
+  await takeLease(browser, versionId);
+  const pdfPath = `/api/estimates/${versionId}/pdf`;
+  const requestedPdf = await apiRequest<{ error?: { code: string } }>(browser, "POST", `${pdfPath}?force=1`, {});
+  expect([requestedPdf.status, requestedPdf.body.error?.code ?? null]).toEqual([202, null]);
+  await expect.poll(async () => {
+    const pdf = await apiRequest<{ data?: { status: string }; error?: { code: string; message: string } }>(
+      browser, "GET", `${pdfPath}?format=json`,
+    );
+    if (pdf.status >= 400) throw new Error(`PDF fictif indisponible (${pdf.body.error?.code ?? pdf.status}).`);
+    return pdf.body.data?.status;
+  }, { timeout: 45_000 }).toBe("ready");
   const statusPath = `/api/estimates/${versionId}/status`;
   const statusUrl = new URL(statusPath, app.baseUrl!).href;
   for (const status of ["sent", "accepted"] as const) {
@@ -67,7 +78,6 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
       else await route.fallback();
     });
     try {
-      if (status === "sent") await takeLease(browser, versionId);
       const { version } = await readEstimate(browser, versionId);
       const response = await apiRequest<{ data?: { version?: { status: string } }; error?: { code: string } }>(
         browser, "PATCH", statusPath, { status }, { "if-match": version.updated_at },
