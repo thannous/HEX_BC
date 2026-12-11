@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "scripts/tester-army/local-native.py"
 CONFIG = ROOT / ".e2e/retro-runtime/config/recipe-go-20261012-03/native-config.json"
 FIXTURE = ROOT / "src/test/fixtures/estimate-offer-contract-regression.sql"
-DOC = ROOT / "docs/testing/offer-contract-sql.md"
 
 
 def sha(path):
@@ -33,7 +32,7 @@ private.mkdir()
 migration = (ROOT / args.migration).resolve()
 if migration.parent != (ROOT / "supabase/migrations").resolve() or migration.is_symlink():
     raise RuntimeError("Explicit repository migration required")
-sources = [NATIVE, NATIVE.parent / "local-native-catalog.sql", NATIVE.parent / "local-native-privileges.sql", CONFIG, FIXTURE, DOC, Path(__file__).resolve(), migration]
+sources = [NATIVE, NATIVE.parent / "local-native-catalog.sql", NATIVE.parent / "local-native-privileges.sql", CONFIG, FIXTURE, Path(__file__).resolve(), migration]
 hashes = {p.relative_to(ROOT).as_posix(): sha(p) for p in sources}
 
 

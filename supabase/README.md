@@ -5,29 +5,9 @@
 Suivre le [démarrage local](../README.md#démarrer) pour utiliser les comptes de test.
 La pile persistante est partagée entre les checkouts du même utilisateur. `npm run supabase:local -- destroy --yes` efface la pile et ses données sous `~/.supabase/`. Vérifier l'identité de la pile avant toute intervention.
 
-## Ajouter une migration et régénérer les types
-
-Lire les migrations et les contrôles serveur et RLS du domaine avant d'écrire le SQL et sa régression. Préserver les données existantes et les empreintes des migrations appliquées.
-
-```bash
-npx supabase migration new nom_de_la_modification
-npm run supabase:manifest:add
-npm run supabase:types
-```
-
-Relire le diff du schéma et des types. Réutiliser la preuve SQL/RLS produite lors de la génération des types si ses entrées sont toujours les mêmes.
-Pour résoudre un conflit de manifeste, conserver les empreintes appliquées et compléter les entrées nouvelles avec `supabase:manifest:add`.
-
-Si une migration plus récente est entrée dans `main`, réconcilier la branche et réhorodater uniquement une migration non appliquée. Relire le diff réécrit avant le commit.
-
-```bash
-npm run supabase:migrations:restamp -- supabase/migrations/<fichier>.sql --dry-run
-npm run supabase:migrations:restamp -- supabase/migrations/<fichier>.sql
-```
-
 ## Appliquer sur une base partagée
 
-Après revue et fusion dans `main`, vérifier le projet cible sans afficher ses secrets. Pour une [opération soumise à accord](../AGENTS.md#actions-requiring-the-owners-go), vérifier que l'accord la couvre.
+Après revue et fusion dans `main`, vérifier le projet cible sans afficher ses secrets. Pour une [opération soumise à accord](../AGENTS.md), vérifier que l'accord la couvre.
 Comparer l'historique de la cible à `main`. Pour le projet partagé, consulter `sharedMigrationDecisions` dans [l'index des applications partagées](../docs/testing/shared-supabase-applications.json). Appliquer dans l'ordre le SQL exact des migrations manquantes retenues pour la cible.
 Vérifier ensuite l'historique, les objets ciblés et les advisors de sécurité. Dans ce même index, renseigner la date, le titre, les migrations appliquées par nom exact et les contrôles réellement exécutés dans `checks`.
 
@@ -37,7 +17,8 @@ Avant une publication autorisée, appliquer les migrations requises. Avec des do
 
 ## Données de test
 
-La base partagée sert aussi la production. Gérer les tenants de test et les affaires à conserver via une migration relue ou un SQL du propriétaire.
+La base partagée sert la production. Pour un test partagé autorisé, enregistrer le fichier du Drive privé MergeOne du propriétaire dans `.private/shared-qa-credentials.json` (mode `0600`, ignoré par Git). Utiliser le compte et le tenant **ARMY TesterArmy QA**.
+Gérer les tenants de test et les affaires à conserver via une migration relue ou un SQL du propriétaire.
 Activer `TEST_DATA_PURGE_ENABLED` après application de la migration, déploiement de la route et revue d'un déclenchement à blanc du [workflow de purge](../.github/workflows/purge-test-data.yml).
 Pour une affaire en échec, consulter l'avertissement Postgres `purge_test_tenant_drafts failed` et résoudre la cause ou classer l'affaire parmi celles à garder.
 Vérifier ensemble la rétention des affaires, la reprise après interruption du lot et le nettoyage différé des objets associés.

@@ -10,8 +10,7 @@ Pour un alias DNS ou un tunnel, définir le nom d’hôte exact dans
 
 ## Utilisation
 
-1. Démarrer Supabase comme indiqué dans le [démarrage local](../../README.md#démarrer),
-   puis lancer `npm run dev:chatgpt -- --supabase=local --port 3001`.
+1. Lancer `npm run local:dev`.
 2. Ouvrir [localhost:3001/login](http://localhost:3001/login) avec un compte de
    test, puis **Mon profil**. En cas de changement de port, modifier aussi l’URL.
    Garder la même adresse pendant le parcours OAuth.
@@ -19,24 +18,11 @@ Pour un alias DNS ou un tunnel, définir le nom d’hôte exact dans
    consentir avec un compte éligible. **Tester la connexion** utilise le forfait
    pour une demande réelle. **Gérer ma consommation** ouvre les limites ChatGPT.
 
-Un effort supérieur peut augmenter la durée et la consommation. Garder le
-serveur ouvert pendant le métré. L’accès et la facturation
-[Decisions](decisions.md) sont indépendants du forfait.
+Les appels Decisions relèvent d’une facturation distincte.
 
 ## Analyse en attente du Mac autorisé
 
-Une analyse en file sur le forfait attend son Mac : ce n'est pas un résultat inconnu. La reprise hébergée ne
-la clôt qu'une fois les avis de fin activés, et dans deux cas.
-
-- **Délai de prise en charge** (`pickup_grace`, 15 min par défaut, 10 min au moins) : le Mac est actif depuis
-  ce délai, n'a rien sous bail, n'a rien pris, renouvelé ni terminé pendant ce délai, les limites d'admission
-  du tenant lui permettraient de la prendre, et l'analyse attend depuis ce délai (`TAKEOFF_WORKER_NOT_STARTED`).
-- **Plafond d'attente** (`wait_ceiling`, 24 h par défaut, 1 h au moins) : seule issue pour un Mac en veille,
-  jamais manifesté (`TAKEOFF_WORKER_HOST_SILENT`), occupé ou retenu par ces limites
-  (`TAKEOFF_WORKER_QUEUE_EXPIRED`).
-
-Les deux durées se règlent dans la ligne d'activation. Une analyse ainsi close ne peut plus être prise en
-charge ni relancée.
+Avant toute reprise, vérifier que le Mac associé à l’analyse est réveillé, connecté et disponible. Un travail en file peut encore démarrer.
 
 ## Stockage et frontières
 
@@ -55,26 +41,3 @@ du réseau quand le navigateur accède directement à la boucle locale.
 **Tester le modèle** effectue un appel facturable sans document client.
 **Retirer** désactive l’accès local. Révoquer la clé chez OpenAI depuis le
 compte du fournisseur.
-
-Un essai réel du propriétaire couvre l’écriture et la relecture dans le
-Trousseau macOS. Pour le faire, enregistrer la clé dans **Mon profil**, tester
-le modèle, puis choisir **Clé API OpenAI** et le plan fictif
-`army-chatgpt-plan` dans le [labo métré](takeoff-lab.md#clé-api-openai).
-Comparer le résultat à la vérité terrain du plan et relever le modèle et le coût.
-
-Garder tous les accès à la clé brute dans la saisie loopback et l’adaptateur
-secret. Éviter les actions serveur pour la clé brute, dont les arguments sont
-affichés dans le terminal en développement.
-
-## Vérification
-
-Les transports simulés prouvent le câblage. Qualifier séparément le
-consentement OAuth, l’inférence réelle avec le forfait et le comportement de
-`security` sur un Trousseau réel. Garder le pouls local indépendant de la
-reprise pour qu’une analyse longue n’interrompe pas le signal de présence.
-
-Pour un essai d’inférence explicitement autorisé, préparer
-`.private/chatgpt-local-live-probe.json` dans un checkout de QA isolé avec
-`accessToken`, `model`, `expiresAt` et `reasoningEffort`. Conserver les
-jetons de rafraîchissement et d’identité hors de ce fichier. Utiliser un
-backend loopback et le plan fictif. Retirer le fichier privé après le run.

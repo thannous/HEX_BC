@@ -216,6 +216,16 @@ describe("labour split atelier / chantier (same trigger as v2)", () => {
 
 // TI-534 : provision FO de ligne (pertes, chutes, petites fournitures), distincte de K FO. Attendus calculés à la main.
 describe("TI-534 FO provision (FO_u = P x provision FO x k_fo)", () => {
+  it("applies the supply coefficient before margin and leaves labor alone", () => {
+    const { lines } = computeEstimateV3Breakdown(v3Input([
+      v3Line(1, { unit_price_ht_cents: 14243, k_fo: "1.13" }),
+      v3Line(2, { unit_price_ht_cents: 5843, k_fo: "1.02" }),
+      v3Line(3, { h_mo_per_unit: "4.5", labor_rate_cents: 3900, k_fo: "1.13" }),
+    ]));
+    expect(lines.map(({ pu_ht_cents }) => pu_ht_cents)).toEqual([16095, 5960, 17550]);
+    expect(lines[2]).toMatchObject({ gross_fo_ht_cents: 0, gross_mo_ht_cents: 17550 });
+  });
+
   it("multiplies with k_fo: P 1 000 x 1.010 x 1.5 = 1 515", () => {
     const [line] = computeEstimateV3Breakdown(
       v3Input([v3Line(1, { unit_price_ht_cents: 1000, fo_provision: "1.01", k_fo: "1.5" })])

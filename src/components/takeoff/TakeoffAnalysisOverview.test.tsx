@@ -61,6 +61,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("TakeoffAnalysisOverview", () => {
+  it("links to the preserved takeoff rules from the method sheet", async () => {
+    renderOverview();
+    fireEvent.click(screen.getByRole("button", { name: "Voir la méthode du métré" }));
+    expect(await screen.findByRole("link", { name: "Consulter les règles du métré" })).toHaveAttribute("href",
+      "https://github.com/thannous/HEX_BC/blob/d9861b5a48b36a49aadf875f03c493ae233cce80/docs/metier/regles-metre.md");
+  });
+
   it("says the measured items as « measured / total », with a progress for assistive tech and the same sentence", () => {
     renderOverview();
     const reading = screen.getByRole("region", { name: "Lecture du 21 novembre" });

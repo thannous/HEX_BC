@@ -6,10 +6,6 @@ suppression hors de l’application, révoquer à la main uniquement si aucune
 autre connexion ne l’utilise. Vérifier cette condition également en cas de
 reconnexion simultanée.
 
-Une opération déjà envoyée peut aboutir malgré la désactivation. Le dernier
-contrôle de droits et l’appel à Google ne forment pas une transaction atomique.
-Les écritures proposées se limitent au commentaire et au renommage explicites.
-
 Pour une installation avec des doublons, faire choisir au membre le compte à
 conserver avant la migration. Arrêter les anciens serveurs avant l’ouverture
 du nouveau parcours.

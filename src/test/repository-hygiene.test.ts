@@ -46,6 +46,16 @@ describe("repository confidentiality guard", () => {
     expect(result.stdout).toContain("Repository hygiene passed");
   });
 
+  it("rejects client-exposed provider keys before anyone assigns a value", () => {
+    put(".env.example", ["OPENAI_API_KEY", "OPENAI_DECISIONS_API_KEY", "SUPABASE_SERVICE_ROLE_KEY"]
+      .map((key) => `NEXT_PUBLIC_${key}=`).join("\n"));
+    put("src/bad.ts", "export const key = process.env.NEXT_PUBLIC_" + "OPENAI_DECISIONS_API_KEY;");
+    const result = run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(".env.example: credential signature");
+    expect(result.stderr).toContain("src/bad.ts: credential signature");
+  });
+
   it("rejects already tracked private basenames even after they become ignored", () => {
     put("nested/CLAUDE.local.md", "private configuration");
     put("nested/settings.local.json", "{}");
@@ -72,13 +82,36 @@ describe("repository confidentiality guard", () => {
     expect(result.stderr).not.toContain("LISEZ-MOI.md");
   });
 
-  it("rejects verification receipts even if they are force-added to Git", () => {
-    put(".gitignore", "outputs/\n");
-    put("outputs/example/receipt.json", "{}\n");
-    git("add", "--force", "outputs/example/receipt.json");
+  it("ignores local credentials and evidence but rejects every force-added path", () => {
+    put(".gitignore", fs.readFileSync(".gitignore"));
+    const privateFiles = [
+      ".private/shared-qa-credentials.json", ".env", ".env.local", "CLAUDE.local.md",
+      ".claude/settings.local.json", "outputs/example/receipt.json", "tools/outputs/trace.json",
+      ".e2e/session.json", "playwright-report/index.html", "test-results/journey/video.webm",
+      ".codex-security-work/findings.json", "docs/test-logins.local.md",
+    ];
+    for (const name of privateFiles) {
+      put(name, "unpublished fixture");
+      git("check-ignore", "--quiet", "--", name);
+    }
+    put(".env.example", "API_TOKEN=\n");
+    put("e2e/fixtures/business/sample.json", "{}\n");
+    put("src/lib/outputs.ts", "export const example = 1;\n");
+    const clean = run();
+    expect(clean.status, clean.stderr).toBe(0);
+    git("add", "--force", "--", ...privateFiles);
+    fs.unlinkSync(path.join(root, ".env"));
     const result = run();
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("outputs/example/receipt.json: private path");
+    for (const name of privateFiles) expect(result.stderr).toContain(`${name}: private path`);
+    expect(result.stderr).not.toContain("unpublished fixture");
+  });
+
+  it("rejects a shared QA access file copied outside the private directory", () => {
+    put("shared-qa-credentials.json", "{}");
+    const result = run();
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("shared-qa-credentials.json: private path");
   });
 
   it("finds high confidence credential signatures inside Office members without printing their values", () => {

@@ -1,4 +1,5 @@
 import { Workbook, type Worksheet } from "exceljs";
+import { strFromU8, unzipSync } from "fflate";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/estimates/version-read-server", () => ({
@@ -25,6 +26,7 @@ import { fixtureLineId, v3Line, v3Params } from "@/lib/estimates/engine-v3/oracl
 import type { EstimateV3ItemInput, EstimateV3Params } from "@/lib/estimates/engine-v3/types";
 import { prepareEstimateV3DocumentData, type EstimateItem } from "@/lib/estimates/prepare-estimate-document-data";
 import { loadEstimateV3ExportDocument, type EstimateV3ExportDocument } from "@/lib/estimates/v3-export";
+import { takeoffProvisionMetadata } from "@/lib/estimates/v3-export-document.fixtures";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 
 // Fictional plumbing estimate: two levels and zones, then networks, every line status, a trade kit, a POSE SEULE line,
@@ -106,6 +108,7 @@ function documentItem(overrides: Partial<EstimateItem>): EstimateItem {
 /** The document the server prepares from a version frozen by the pure engine (same path as the PDF and exports). */
 function frozenDocument(options: {
   params?: Partial<EstimateV3Params>; status?: string; exclusions?: string | null; provisional?: boolean;
+  tubeSource?: EstimateItem["source_metadata"];
   /** A provisional quantity on the kit's first component (line 10), hidden from the client. */
   kitProvisional?: boolean;
 } = {}) {
@@ -123,6 +126,7 @@ function frozenDocument(options: {
       const input = inputs[index];
       return documentItem({
         id: input.id, parent_id: line.parent, position: line.position, title: line.title,
+        ...(line.n === 1 && options.tubeSource ? { source_provider: "takeoff", source_metadata: options.tubeSource } : {}),
         quantity: Number(input.quantity), unit_price_ht_cents: Number(input.unit_price_ht_cents), unit_code: input.unit_code,
         k_fo: Number(input.k_fo), h_mo_per_unit: input.h_mo_per_unit === null ? null : Number(input.h_mo_per_unit),
         pricing_status: breakdown.lines[index].pricing_status, tax_rate_bp: breakdown.lines[index].tax_rate_bp,
@@ -168,7 +172,7 @@ async function exportWorkbook(document: EstimateV3ExportDocument) {
   const buffer = Buffer.from(await new Response(exported.stream).arrayBuffer());
   const workbook = new Workbook();
   await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
-  return { workbook, filename: exported.filename };
+  return { workbook, filename: exported.filename, buffer };
 }
 
 type Row = { values: unknown[]; designation: string };
@@ -237,6 +241,26 @@ describe("DPGF client export", () => {
       expect(property ?? "").toBe("");
     }
     expect(workbook.definedNames.model).toEqual([]);
+  });
+
+  it("keeps network material overrides and their justifications out of every part of the client XLSX", async () => {
+    const tubeSource = {
+      ...takeoffProvisionMetadata({ forced: true, forced_reason: "rule_false_positive" }),
+      verification_justification: { reason_code: "system_documented", system_reference: "ARMY-CERT-INTERNE-685" },
+      forced_justifications: ["ARMY-REVUE-INTERNE-685"],
+    };
+    const { document } = frozenDocument({ tubeSource });
+    expect(document.items.find(item => item.id === fixtureLineId(1))?.source_metadata).toEqual(tubeSource);
+    const { workbook, buffer } = await exportWorkbook(document);
+    const ordinary = await exportWorkbook(frozenDocument().document);
+    const rows = readRows(workbook.worksheets[0]);
+    expect(findRow(rows, "Tube cuivre Ø 14").values[2]).toBe(12.5);
+    expect(rows).toEqual(readRows(ordinary.workbook.worksheets[0]));
+    for (const [part, bytes] of Object.entries(unzipSync(buffer))) {
+      expect(strFromU8(bytes), part).not.toMatch(
+        /rule_false_positive|system_documented|ARMY-CERT-INTERNE-685|ARMY-REVUE-INTERNE-685|takeoff_provision|verification_justification|forced_justifications/,
+      );
+    }
   });
 
   it("keeps the estimate sections as headings, with each line amount equal to the engine's, to the cent", async () => {

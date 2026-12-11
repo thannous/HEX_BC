@@ -3,12 +3,30 @@ import { describe, expect, it } from "vitest";
 
 import vitestInclude from "../../config/vitest-include.json";
 import {
-  brokenMarkdownLinks, declaresCascadeLayer, headingAnchors, importsIntoLayer, lfBytes, ownValueDeclarations,
-  staleBaselineEntries, structuralPgtapAssertions, structuralPgtapProblems, textBudgetProblems, unrunTestFiles,
+  brokenMarkdownLinks, declaresCascadeLayer, headingAnchors, importsIntoLayer, isAgentText, lfBytes, ownValueDeclarations,
+  replaysStorageMigration, staleBaselineEntries, structuralPgtapAssertions, structuralPgtapProblems, textBudgetProblems, unrunTestFiles,
 } from "../../scripts/check-conventions.mjs";
 
 // scripts/check-conventions.mjs replaces prose rules about SQL tests, stylesheets and documentation.
 describe("repository conventions check", () => {
+  it("refuses a partial replay of the storage migration in the tenant isolation test", () => {
+    const sql = "drop policy a on storage.objects;\ndrop policy b on storage.objects;";
+    const test = `begin;\n${sql}\nrollback;\n`;
+    expect(replaysStorageMigration("-- Source\n" + sql, test.replaceAll("\n", "\r\n"))).toBe(true);
+    expect(replaysStorageMigration(sql, test.replace("policy b", "policy c"))).toBe(false);
+    expect(replaysStorageMigration(sql, "")).toBe(false);
+  });
+
+  it("counts alternate instruction formats without charging code or fixture data", () => {
+    const instructions = [
+      ".cursorrules", "web/.cursor/rules/controls.mdc", ".cursor/rules/layout", "docs/spec.mdx",
+      "server/.claude/rules/services.txt", "llms-full.txt", ".agents/skills/db/SKILL.md",
+      ".github/instructions/domain.instructions.md", ".codex/rules/default.rules", "AGENTS.override.md",
+    ];
+    expect([...instructions, "skills-lock.json", "src/lib/rules.ts", "public/dict.txt", "docs/fixture.json",
+      ".agents/skills/db/scripts/run.py"].filter(isAgentText)).toEqual(instructions);
+  });
+
   it("reports pgTAP assertions on the shape of the schema, not those on behaviour or in comments", () => {
     const sql = [
       "select has_table('public', 'estimates', 'exists');",
