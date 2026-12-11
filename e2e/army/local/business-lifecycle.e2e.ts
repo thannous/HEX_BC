@@ -215,8 +215,9 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
   await screen.getByLabel("Unité, ligne 1", { exact: true }).fill("m");
   await screen.getByLabel("Prix unitaire HT, ligne 1", { exact: true }).fill("1,23");
   await expect(screen.getByLabel("Taux de TVA (%), ligne 1", { exact: true })).toHaveValue("20");
-  await screen.getByLabel("TVA commune (%)", { exact: true }).fill("5,5");
-  await screen.getByRole("button", "Appliquer aux lignes modifiables", { exact: true }).tap();
+  await screen.getByLabel("Taux de TVA à appliquer (%)", { exact: true }).fill("5,5");
+  const applyRate = screen.getByRole("button", "Appliquer à toutes les lignes", { exact: true });
+  await applyRate.tap();
   await expect(screen.getByLabel("Taux de TVA (%), ligne 1", { exact: true })).toHaveValue("5,5");
   await screen.getByRole("button", "+ Ajouter une ligne", { exact: true }).tap();
   await expect(screen.getByLabel("Taux de TVA (%), ligne 2", { exact: true })).toHaveValue("5,5");
@@ -224,6 +225,13 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
   await screen.getByLabel("Unité, ligne 2", { exact: true }).fill("u");
   await screen.getByLabel("Prix unitaire HT, ligne 2", { exact: true }).fill("2");
   await screen.getByLabel("Taux de TVA (%), ligne 2", { exact: true }).fill("0");
+  await applyRate.tap();
+  const confirmation = screen.getByRole("alertdialog", "Remplacer les taux de TVA saisis ?", { exact: true });
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", "Annuler", { exact: true }).tap();
+  await expect(confirmation).toBeHidden();
+  await expect(screen.getByLabel("Taux de TVA (%), ligne 1", { exact: true })).toHaveValue("5,5");
+  await expect(screen.getByLabel("Taux de TVA (%), ligne 2", { exact: true })).toHaveValue("0");
   await screen.getByLabel("Instructions complémentaires", { exact: true }).fill(`${scenario.prefix} livraison`);
   const [created] = await Promise.all([browser.waitForResponse("**/api/purchase-orders"),
     screen.getByRole("button", "Créer le bon de commande", { exact: true }).tap()]);
