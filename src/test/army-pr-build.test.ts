@@ -10,19 +10,32 @@ const run = { ...green, id: input.run, run_attempt: input.attempt, event: "pull_
   head_sha: input.head, head_branch: input.branch, repository, head_repository: repository };
 const step = { ...green, name: `Army PR build ${input.pr} ${input.base} ${input.tree} ${input.sha256}` };
 const job = { ...green, name: "army-build", run_id: input.run, run_attempt: input.attempt, head_sha: input.head, steps: [step] };
-const verify = (params = input, workflow: unknown = run, jobs = [job], current = { run: 44, attempt: 1 }, total = jobs.length) =>
+const caller = { run: 42, attempt: 2, workflowRef: "owner/repo/.github/workflows/e2e-army-critical.yml@refs/pull/20/merge", headRef: "candidate" };
+const verify = (params = input, workflow: unknown = run, jobs = [job], current = { ...caller, run: 44, attempt: 1 }, total = jobs.length) =>
   verifiedBuild(params, (route: string) =>
     Promise.resolve(route === "actions/runs/42/attempts/2" ? workflow : route === "actions/runs/42/attempts/2/jobs?per_page=100" ? { jobs, total_count: total } : {}), current);
 
 describe("shared PR build cache provenance", () => {
   it("only accepts an active run for its own attempt and finished producer", async () => {
     const active = { ...run, status: "in_progress", conclusion: null };
-    expect(await verify(input, active, [job], input)).toBe(true);
+    const requests: string[] = [];
+    expect(await verifiedBuild(input, async (route: string) => {
+      requests.push(route);
+      return { jobs: [job], total_count: 1 };
+    }, caller)).toBe(true);
+    expect(requests).toEqual(["actions/runs/42/attempts/2/jobs?per_page=100"]);
     expect(await verify(input, active, [job])).toBe(false);
-    expect(await verify(input, active, [job], { run: 42, attempt: 3 })).toBe(false);
-    expect(await verify(input, active, [{ ...job, status: "in_progress" }], input)).toBe(false);
-    expect(await verify(input, active, [job], input, 101)).toBe(false);
-    expect(await verify(input, { ...active, conclusion: "failure" }, [job], input)).toBe(false);
+    for (const change of [{ attempt: 3 }, { workflowRef: "other" }, { headRef: "other" }]) {
+      expect(await verify(input, active, [job], { ...caller, ...change })).toBe(false);
+    }
+    for (const change of [{ status: "in_progress" }, { conclusion: "failure" }, { head_sha: input.base }, { run_id: 43 },
+      { run_attempt: 1 }, { steps: [step, step] }, { steps: [{ ...step, conclusion: "skipped" }] }]) {
+      expect(await verify(input, active, [{ ...job, ...change }], caller)).toBe(false);
+    }
+    for (const change of [{ pr: 21 }, { base: input.head }, { head: input.base }, { tree: input.head }, { sha256: "e".repeat(64) }]) {
+      expect(await verify({ ...input, ...change }, active, [job], caller)).toBe(false);
+    }
+    expect(await verify(input, active, [job], caller, 101)).toBe(false);
   });
   it("bounds the wait, stops on completion and never waits on a rerun", async () => {
     let calls = 0;

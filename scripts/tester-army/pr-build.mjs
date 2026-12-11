@@ -19,31 +19,42 @@ async function digest(file) {
   return hash.digest("hex");
 }
 
-/** Only this very run can still be active. A previous run must already be green. */
+/** Bind the active run to the runner's workflow ref. Only a previous run
+ * needs its own workflow lookup and a successful overall conclusion. */
 export async function verifiedBuild({ repository, pr, head, branch, base, run, attempt, tree, sha256 }, get, current) {
+  const reject = reason => {
+    if (process.env.GITHUB_ACTIONS === "true") console.log(`PR build refused: ${reason}`);
+    return false;
+  };
   if (!positive(run) || !positive(attempt) || !positive(pr) || typeof branch !== "string" || !branch || ![base, head, tree].every(s => /^[0-9a-f]{40}$/u.test(s)) ||
-      !/^[0-9a-f]{64}$/u.test(sha256)) return false;
+      !/^[0-9a-f]{64}$/u.test(sha256)) return reject("invalid receipt");
   const route = `actions/runs/${run}/attempts/${attempt}`;
-  const producer = await get(route);
-  const sameRun = current?.run === run;
-  if (sameRun && attempt !== current.attempt) return false;
-  if (!successful(producer) && !(sameRun && producer.status === "in_progress" && producer.conclusion === null)) return false;
-  if (producer.id !== run || producer.run_attempt !== attempt || producer.event !== "pull_request" ||
-      producer.path !== workflow || producer.repository?.full_name !== repository || producer.head_repository?.full_name !== repository ||
-      producer.head_sha !== head || producer.head_branch !== branch) return false;
+  if (current?.run === run) {
+    if (attempt !== current.attempt) return reject("different attempt");
+    if (current.workflowRef !== `${repository}/${workflow}@refs/pull/${pr}/merge` || current.headRef !== branch) return reject("different caller");
+  } else {
+    const producer = await get(route);
+    if (!successful(producer) || producer.id !== run || producer.run_attempt !== attempt || producer.event !== "pull_request" ||
+        producer.path !== workflow || producer.repository?.full_name !== repository || producer.head_repository?.full_name !== repository ||
+        producer.head_sha !== head || producer.head_branch !== branch) return reject("unverified previous run");
+  }
   const { jobs, total_count } = await get(`${route}/jobs?per_page=100`);
-  if (jobs.length !== total_count) return false;
+  if (jobs.length !== total_count) return reject("incomplete job list");
   const builds = jobs.filter(j => j.name === "army-build");
-  if (builds.length !== 1) return false;
+  if (builds.length !== 1) return reject("missing or ambiguous producer");
   const [job] = builds;
-  return successful(job) && job.head_sha === head && job.run_id === run && job.run_attempt === attempt &&
-    job.steps?.some(step => successful(step) && step.name === `Army PR build ${pr} ${base} ${tree} ${sha256}`);
+  if (!successful(job) || job.head_sha !== head || job.run_id !== run || job.run_attempt !== attempt) return reject("producer identity or conclusion");
+  const proofs = job.steps?.filter(step => step.name.startsWith("Army PR build ")) ?? [];
+  if (proofs.length !== 1 || !successful(proofs[0])) return reject("missing or ambiguous successful proof");
+  if (proofs[0].name !== `Army PR build ${pr} ${base} ${tree} ${sha256}`) return reject("merge or archive digest mismatch");
+  return true;
 }
 
 function metadata(token, signal) {
   return async (route) => {
     const url = `https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/${route}`;
-    const request = key => fetch(url, { headers: { Accept: "application/vnd.github+json", ...(key && { Authorization: `Bearer ${key}` }) }, redirect: "error", signal });
+    const request = key => fetch(url, { headers: { Accept: "application/vnd.github+json", "Cache-Control": "no-cache",
+      ...(key && { Authorization: `Bearer ${key}` }) }, redirect: "error", signal });
     let response = await request(token);
     if (response.status === 403 && token) {
       token = undefined; // Public metadata needs no Actions permission.
@@ -67,7 +78,8 @@ export async function waitForBuild({ run, attempt }, get, pause = () => delay(50
 }
 
 async function main([command, directory, cache], env = process.env) {
-  const current = { run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT) };
+  const current = { run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT),
+    workflowRef: env.GITHUB_WORKFLOW_REF, headRef: env.GITHUB_HEAD_REF };
   if (command === "wait") {
     const deadline = AbortSignal.timeout(65_000);
     await waitForBuild(current, metadata(env.GITHUB_TOKEN, deadline), () => delay(5000, undefined, { signal: deadline }))
