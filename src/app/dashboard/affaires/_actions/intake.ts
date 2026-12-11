@@ -136,9 +136,6 @@ async function startIntakeAiBatch(
   phase?: IntakeLaunchPhase,
 ) {
   const requested = intakeAiChoiceSchema.parse(choice);
-  if (retry && requested.source === "rules_only" && !isIntakeDecisionsSelected()) {
-    throw badRequest("Choisissez une source IA disponible pour relancer l’analyse.");
-  }
   const selection = await resolveIntakeAiSelection(owner, requested);
   const { data, error } = await service.rpc("start_affaire_intake_ai_batch", {
     p_project_id: projectId, p_tenant_id: owner.tenantId, p_payer_id: owner.userId,
@@ -194,10 +191,11 @@ export async function readAffaireIntakeRetryStatus(projectId: string, batchId: s
 }
 
 export async function retryAffaireDocumentAnalysis(input: {
-  projectId: string; documentIds: string[]; choice: IntakeAiChoice;
+  projectId: string; documentIds: string[]; firstAnalysisIds?: string[]; choice: IntakeAiChoice;
 }) {
   const projectId = z.uuid().parse(input.projectId);
   const documentIds = [...new Set(z.array(z.uuid()).min(1).parse(input.documentIds).map(id => id.toLowerCase()))];
+  const firstAnalysisIds = new Set(z.array(z.uuid()).parse(input.firstAnalysisIds ?? []).map(id => id.toLowerCase()));
   const { context, project } = await requireAffaireAccess(projectId, "write");
   const service = createServiceRoleClient();
   const { data: matching, error: documentsError } = await readAllRowsInChunks(documentIds, (chunk) =>
@@ -213,6 +211,9 @@ export async function retryAffaireDocumentAnalysis(input: {
   });
   let batchId: string;
   try {
+    if (input.choice.source === "rules_only" && !isIntakeDecisionsSelected() && documentIds.some(id => !firstAnalysisIds.has(id))) {
+      throw badRequest("Choisissez une source IA disponible pour relancer l’analyse.");
+    }
     const reservation = await startIntakeAiBatch(service, context, project.id, input.choice, true);
     batchId = z.uuid().parse(reservation?.batch_id);
   } catch (error) {
@@ -233,6 +234,7 @@ export async function retryAffaireDocumentAnalysis(input: {
   const deferred: (() => Promise<void>)[] = [];
   const attempts: IntakeAnalysisAttempt[] = [];
   const analyzedDocumentIds: string[] = [];
+  const selectedForSync = new Set<string>();
   let uploadId: string | undefined;
   let remaining: string[] = [];
   let stopped = false;
@@ -240,9 +242,13 @@ export async function retryAffaireDocumentAnalysis(input: {
   for (const [index, document] of documents.entries()) {
     try {
       const result = await retryAffaireDocumentAnalysisServer({
-        projectId, documentId: document.id, ai, readAi: readBatch, defer: (effect) => deferred.push(effect),
+        projectId, documentId: document.id, firstAnalysis: firstAnalysisIds.has(document.id),
+        ai, readAi: readBatch, defer: (effect) => deferred.push(effect),
       });
-      if (result.analyzed) uploadId = result.uploadId;
+      if (result.analyzed) {
+        uploadId = result.uploadId;
+        selectedForSync.add(document.id);
+      }
       analyzedDocumentIds.push(document.id);
       attempts.push({ fileName: document.file_name, succeeded: !result.usedFallback,
         manualPreserved: result.preservedManualClassification,
@@ -261,7 +267,9 @@ export async function retryAffaireDocumentAnalysis(input: {
       break;
     }
   }
-  const hasDeferred = Boolean(deferred.length || (!stopped && uploadId));
+  const includesFirstAnalysis = documentIds.some(id => firstAnalysisIds.has(id));
+  const refreshDossier = Boolean(uploadId && (!stopped || includesFirstAnalysis));
+  const hasDeferred = deferred.length > 0 || refreshDossier;
   const finish = async () => {
     const { error } = await service.rpc("finish_affaire_intake_ai_retry", { ...intakeAiScopeArgs(scope), p_batch_id: batchId });
     if (error) console.error("Impossible de clôturer le lot de relance.", { batchId });
@@ -274,10 +282,12 @@ export async function retryAffaireDocumentAnalysis(input: {
       for (const reading of readings) {
         if (reading.status === "rejected") console.error("Impossible de clôturer une transcription de la relance.", { batchId });
       }
-      if (!stopped && uploadId) {
+      if (refreshDossier && uploadId) {
         try {
-          await refreshAffaireIntakeFromActiveDocuments({ supabase: service, project, uploadId, actorUserId: context.userId,
-            ai: await readBatch(), retry: true });
+          await refreshAffaireIntakeFromActiveDocuments({
+            supabase: service, project, uploadId, actorUserId: context.userId,
+            ...(includesFirstAnalysis ? { selectedDocumentIds: selectedForSync } : { ai: await readBatch(), retry: true }),
+          });
         } catch (error) {
           if (!(error instanceof IntakeAiBudgetStopped)) console.error("Impossible d’actualiser le brief après la relance.", { batchId });
         }

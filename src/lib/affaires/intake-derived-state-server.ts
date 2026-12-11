@@ -53,6 +53,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
   retry?: boolean;
   /** False when the caller must not wait on Drive (a deletion only retires copies). */
   readDrive?: boolean;
+  selectedDocumentIds?: ReadonlySet<string>;
   /** Synchronize working copies and gaps without regenerating or publishing the brief. */
   reconcileOnly?: boolean;
   /** A provenance-only confirmation can keep an up-to-date brief after reconciliation. */
@@ -79,6 +80,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
         tenant_id: input.project.tenant_id,
       },
       documents: input.documents,
+      selectedDocumentIds: input.selectedDocumentIds,
       readDriveDocument: input.readDrive === false ? undefined : readLinkedDriveDocument,
       beforeDriveRead: checkRight,
     });
@@ -167,11 +169,19 @@ export async function refreshAffaireBriefFromDocuments(input: {
   return published;
 }
 
-async function hasStartedAffaireIntake(supabase: Awaited<ReturnType<typeof requireAffaireAccess>>["context"]["supabase"], projectId: string) {
+// A whole-dossier launch covers every plan. A targeted classification leaves
+// its upload deposited, so remember its scope across later manual corrections.
+async function readPlanSyncScope(supabase: Awaited<ReturnType<typeof requireAffaireAccess>>["context"]["supabase"], projectId: string) {
   const { data, error } = await supabase.from("affaire_intake_uploads").select("id")
     .eq("project_id", projectId).neq("status", "deposited").limit(1);
   if (error) throw mapSupabaseError(error, "Impossible de vérifier les analyses du dossier.");
-  return data.length > 0;
+  if (data.length > 0) return undefined;
+  const events = await readAllRows(() => supabase.from("affaire_intake_events")
+    .select("id,document_id", { count: "exact" })
+    .eq("project_id", projectId).in("event_type", ["document.classified", "document.classification_failed"])
+    .contains("before_payload", { classification_status: "awaiting_launch" }));
+  if (events.error) throw mapSupabaseError(events.error, "Impossible de vérifier les pièces analysées.");
+  return new Set((events.data ?? []).flatMap(event => event.document_id ? [event.document_id] : []));
 }
 
 /** Reconcile system gaps after a plan file has been uploaded or removed. */
@@ -179,7 +189,8 @@ export async function reconcileAffairePlanPresence(projectId: string) {
   const { context, project } = await requireAffaireAccess(projectId, "write");
   // Opening the dossier also calls this route. A hand-classified first deposit
   // must not fetch its Drive working copy in the background before the press.
-  if (!await hasStartedAffaireIntake(context.supabase, project.id)) return { changed: false };
+  const selectedDocumentIds = await readPlanSyncScope(context.supabase, project.id);
+  if (selectedDocumentIds?.size === 0) return { changed: false };
 
   // Revisit unfinished intake-to-plan copies before reconciling the plan gap.
   // Other document categories are deliberately outside this operation.
@@ -196,6 +207,7 @@ export async function reconcileAffairePlanPresence(projectId: string) {
       supabase: context.supabase as never,
       project: { id: project.id, tenant_id: project.tenant_id },
       documents,
+      selectedDocumentIds,
       readDriveDocument: readLinkedDriveDocument,
     });
     planCopiesChanged = planSync.syncedDocumentCount > 0 || planSync.removedDocumentCount > 0;
@@ -215,6 +227,7 @@ export async function refreshAffaireIntakeFromActiveDocuments(input: {
   uploadId: string;
   actorUserId: string;
   readDrive?: boolean;
+  selectedDocumentIds?: ReadonlySet<string>;
   reconcileOnly?: boolean;
   reuseBriefForConfirmation?: boolean;
   ai?: IntakeAiRunner;
@@ -222,7 +235,8 @@ export async function refreshAffaireIntakeFromActiveDocuments(input: {
 }) {
   // Further edits to a hand-classified first deposit also stay metadata-only
   // until a member presses. A legacy upload already carries its analysis request.
-  if (!await hasStartedAffaireIntake(input.supabase, input.project.id)) return;
+  const selectedDocumentIds = input.selectedDocumentIds ?? await readPlanSyncScope(input.supabase, input.project.id);
+  if (selectedDocumentIds?.size === 0) return;
   const { data, error } = await resolveSupabaseQuery<{
     data: unknown[];
     error: unknown;
@@ -248,7 +262,8 @@ export async function refreshAffaireIntakeFromActiveDocuments(input: {
     documents,
     actorUserId: input.actorUserId,
     readDrive: input.readDrive,
-    reconcileOnly: input.reconcileOnly,
+    selectedDocumentIds,
+    reconcileOnly: Boolean(selectedDocumentIds) || input.reconcileOnly,
     reuseBriefForConfirmation: input.reuseBriefForConfirmation, ai: input.ai, retry: input.retry,
   });
 }
