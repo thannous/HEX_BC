@@ -99,20 +99,25 @@ describe("the check the Army jobs of a pull request delegate to", () => {
   const job = workflow.slice(workflow.indexOf("\n  rls-matrix:\n"));
 
   // A naive path scope that skipped the database checks for "documentation only" let Army jobs delegate to a check
-  // that ran nothing. Only the cryptographic main-proof check (ci-main-proof.mjs, verifying SHA-256 of every DB input
-  // against a completed green push run on main) may reuse a prior main verdict; every other condition is forbidden.
+  // that ran nothing. Allow a matching completed PR draft or the cryptographic main-proof check, never a path filter.
   it("runs the complete database checks on every qualifying event unless a verified main proof matches byte-for-byte", () => {
     expect(workflow).toMatch(/\n {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review, converted_to_draft\]\n {4}branches: \["main"\]\n/u);
     expect(workflow).not.toMatch(/\n {2}pull_request:\n(?: {4}.*\n)* {4}paths(?:-ignore)?:/u);
-    expect([...job.matchAll(/^ {4}if: (.+)$/gmu)].map((match) => match[1])).toEqual(["github.event.pull_request.draft != true"]);
+    expect([...job.matchAll(/^ {4}if: (.+)$/gmu)].map((match) => match[1])).toEqual(["${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') }}"]);
     expect(job).not.toContain("steps.scope");
     const proofStep = steps(job).find((step) => step.includes("run: node scripts/ci-main-proof.mjs rls-matrix"));
     expect(proofStep).toBeDefined();
-    expect(proofStep).not.toMatch(/^\s+if:/mu);
+    expect(proofStep).toContain("if: needs.proof.outputs.source == ''");
+    expect(job).toContain("needs: proof");
+    expect(workflow).toContain("uses: ./.github/workflows/ci-pr-qualification.yml");
+    expect(workflow).toContain("workflow: e2e-rls-matrix.yml");
+    expect(job).toContain("Revalidate draft run ${{ needs.proof.outputs.source }}");
     // Every step-level `if:` inside rls-matrix must strictly be a cryptographic proof / cache / main-marker guard.
     const stepIfs = [...job.matchAll(/^ {8}if: (.+)$/gmu)].map((match) => match[1].trim());
     for (const condition of stepIfs) {
-      expect(condition).toMatch(
+      if (condition === "github.event.pull_request.draft && (steps.rls_proof.outputs.reused == 'true' || steps.migration_guard.conclusion == 'success' && steps.db_ci_local.conclusion == 'success')") continue;
+      if (condition === "needs.proof.outputs.source != ''" || condition === "needs.proof.outputs.source == ''") continue;
+      expect(condition.replace(/^needs\.proof\.outputs\.source == '' && /u, "")).toMatch(
         /^(?:steps\.rls_proof\.outputs\.reused != 'true'(?: && steps\.node_modules_cache\.outputs\.cache-hit != 'true')?|github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.supabase_stack_cache\.outputs\.cache-hit != 'true'|\$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.migration_guard\.conclusion == 'success' && steps\.db_ci_local\.conclusion == 'success' && steps\.rls_proof\.outputs\.digest != '' \}\})$/u
       );
     }

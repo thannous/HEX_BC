@@ -1,12 +1,14 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { shardMatrix, type Selection } from "./select-journeys.ts";
+import { selectFromRepository, shardMatrix, type Selection } from "./select-journeys.ts";
 
 type Suite = "critical" | "takeoff";
 type Producer = { run: string; attempt: string; revision: string };
-type Published = Selection & { producer?: Producer };
+type Published = Selection & { producer: Producer; prepared: Record<Suite, number> };
+const MAX_PREPARED = 3;
 
 export function prMatrix(selection: Selection, suite: Suite) {
   const critical = suite === "critical";
@@ -17,13 +19,39 @@ export function prMatrix(selection: Selection, suite: Suite) {
   return rows;
 }
 
-export function firstShard(selection: Published, suite: Suite, expected: Producer) {
+// The two jobs run concurrently. Size the wave from the same unfiltered merge
+// in both, independently of any carry-over, model decision or scenario splitting.
+function scope() {
+  const parent = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD^2"], { encoding: "utf8" });
+  const forced = process.env.ARMY_FULL_LABEL === "true" || parent.status !== 0 || parent.stdout.trim() !== process.env.PR_HEAD_SHA;
+  return selectFromRepository(process.cwd(), { event: "pull_request", base: "HEAD^1", head: "HEAD",
+    forceFull: forced ? "full PR scope" : null });
+}
+
+export function preparedSlots(upper: Selection, suite: Suite) {
+  return prMatrix(upper, suite).slice(0, MAX_PREPARED).map(row => row.shard);
+}
+
+export function routeShards(upper: Selection, selection: Selection, suite: Suite) {
+  const reserved = preparedSlots(upper, suite).length;
+  const rows = prMatrix(selection, suite);
+  return { prepared: Math.min(reserved, rows.length), remaining: rows.slice(reserved) };
+}
+
+export function preparedShard(selection: Published, suite: Suite, expected: Producer, slot: number) {
   const actual = selection.producer;
   if (selection.event !== "pull_request" || !actual || actual.run !== expected.run ||
       actual.attempt !== expected.attempt || actual.revision !== expected.revision) {
     throw new Error("The selector did not publish this plan for the expected run, attempt and revision");
   }
-  return prMatrix(selection, suite)[0];
+  const rows = prMatrix(selection, suite);
+  const count = selection.prepared?.[suite];
+  if (!Number.isInteger(slot) || slot < 1 || slot > MAX_PREPARED ||
+      !Number.isInteger(count) || count < 0 || count > Math.min(rows.length, MAX_PREPARED)) {
+    throw new Error("Invalid prepared shard assignment");
+  }
+  // Narrowing can leave prepared runners idle. Only the final plan assigns work.
+  return slot <= count ? rows[slot - 1] : undefined;
 }
 
 type Job = {
@@ -61,11 +89,11 @@ export async function producerAttempt(selector: Job, historical: (attempt: numbe
   return String(origin);
 }
 
-async function waitForSelector(producer: Producer, suite: Suite) {
+async function waitForSelector(producer: Producer, suite: Suite, slot: number) {
   const base = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${producer.run}`;
   let token = process.env.GH_TOKEN;
   const deadline = Date.now() + 18 * 60_000;
-  // Both workers read only this public workflow's job metadata. Native download-artifact
+  // Prepared runners read only this public workflow's job metadata. Native download-artifact
   // separately retrieves the selection using the current run's artifact service.
   async function jobs(route: string): Promise<Job[]> {
     const entries: Job[] = [];
@@ -89,7 +117,7 @@ async function waitForSelector(producer: Producer, suite: Suite) {
   }
   while (Date.now() < deadline) {
     const latest = await jobs("jobs?filter=latest");
-    const selector = completedSelector(latest, producer.run, producer.attempt, `army-${suite} shard 1 (préparé)`);
+    const selector = completedSelector(latest, producer.run, producer.attempt, `army-${suite} shard ${slot} (préparé)`);
     if (selector) return producerAttempt(selector, attempt => jobs(`attempts/${attempt}/jobs?`));
     await delay(8000);
   }
@@ -108,20 +136,35 @@ async function main() {
     throw new Error("Missing GitHub run identity");
   }
   const producer = { run, attempt, revision };
-  if (command === "publish") {
-    const selection: Published = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (command === "scope") {
+    const upper = scope();
+    output("mode", upper.mode);
+    output("full_only_mode", upper.fullOnly.mode);
     for (const suite of ["critical", "takeoff"] as const) {
-      output(`${suite}_remaining`, JSON.stringify(prMatrix(selection, suite).slice(1)));
+      output(`${suite}_slots`, JSON.stringify(preparedSlots(upper, suite).map(shard => ({ shard }))));
     }
-    fs.writeFileSync(file, JSON.stringify({ ...selection, producer }, null, 2) + "\n");
+    return;
+  }
+  if (command === "publish") {
+    const selection: Selection = JSON.parse(fs.readFileSync(file, "utf8"));
+    const upper = scope();
+    const prepared = { critical: 0, takeoff: 0 };
+    for (const suite of ["critical", "takeoff"] as const) {
+      const row = routeShards(upper, selection, suite);
+      prepared[suite] = row.prepared;
+      output(`${suite}_remaining`, JSON.stringify(row.remaining));
+    }
+    fs.writeFileSync(file, JSON.stringify({ ...selection, producer, prepared }, null, 2) + "\n");
     return;
   }
   const suite = process.env.ARMY_PREPARE_FIRST;
   if (suite !== "critical" && suite !== "takeoff") throw new Error("Unknown starter suite");
+  const slot = Number(process.env.ARMY_PREPARED_SLOT);
+  if (!Number.isInteger(slot) || slot < 1 || slot > MAX_PREPARED) throw new Error("Unknown prepared runner slot");
   if (command === "wait") {
-    output("attempt", await waitForSelector(producer, suite));
+    output("attempt", await waitForSelector(producer, suite, slot));
   } else if (command === "read") {
-    const row = firstShard(JSON.parse(fs.readFileSync(file, "utf8")), suite, { ...producer, attempt: process.env.SELECTOR_ATTEMPT! });
+    const row = preparedShard(JSON.parse(fs.readFileSync(file, "utf8")), suite, { ...producer, attempt: process.env.SELECTOR_ATTEMPT! }, slot);
     output("run", String(Boolean(row)));
     if (row) {
       output("total", String(row.total));

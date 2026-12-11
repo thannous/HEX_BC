@@ -16,9 +16,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  proof:
+    name: PR qualification
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.draft || github.event.action == 'ready_for_review')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-pr-qualification.yml
+    with:
+      workflow: e2e-army-smoke.yml
+
   smoke:
     name: ${{ github.event.pull_request.draft && 'Brouillon · smoke' || 'smoke' }}
-    if: github.event.pull_request.draft != true
+    needs: proof
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -28,18 +39,29 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       E2E_TELEMETRY_DISABLED: "1"
     steps:
+      - name: Revalidate draft run ${{ needs.proof.outputs.source }}
+        if: needs.proof.outputs.source != ''
+        env:
+          SOURCE: ${{ needs.proof.outputs.source }}
+          RESULT: ${{ needs.proof.result }}
+        run: |
+          [[ "$RESULT" == success && "$SOURCE" =~ ^[1-9][0-9]*$ ]]
+          echo "Verified [draft run $SOURCE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE) for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Checkout
+        if: needs.proof.outputs.source == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup Node.js
+        if: needs.proof.outputs.source == ''
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
 
       - name: Check verified inputs from main
+        if: needs.proof.outputs.source == ''
         id: smoke_proof
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
@@ -48,7 +70,7 @@ jobs:
 
       - name: Restore node_modules cache
         id: node_modules_cache
-        if: steps.smoke_proof.outputs.reused != 'true'
+        if: needs.proof.outputs.source == '' && steps.smoke_proof.outputs.reused != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
@@ -57,14 +79,14 @@ jobs:
       # The installed tree covers the usual case. Restore npm tarballs only
       # when npm ci will consume them, using setup-node’s existing cache key.
       - name: Restore npm cache for installation
-        if: steps.smoke_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: needs.proof.outputs.source == '' && steps.smoke_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
-        if: steps.smoke_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: needs.proof.outputs.source == '' && steps.smoke_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
 
       # Cache the Chromium binary installed for @e2e-dev/web's pinned playwright-core.
@@ -72,7 +94,7 @@ jobs:
       # install chromium still runs as a sub-second check and heals any miss.
       - name: Restore Playwright Chromium cache
         id: playwright_cache
-        if: steps.smoke_proof.outputs.reused != 'true'
+        if: needs.proof.outputs.source == '' && steps.smoke_proof.outputs.reused != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
@@ -80,12 +102,12 @@ jobs:
 
       # Browsers for the playwright-core version @e2e-dev/web pins, not the root playwright package.
       - name: Install TesterArmy Chromium
-        if: steps.smoke_proof.outputs.reused != 'true'
+        if: needs.proof.outputs.source == '' && steps.smoke_proof.outputs.reused != 'true'
         run: npx @e2e-dev/web install chromium
 
       - name: Run the native smoke shards and MCP session on one anonymous app
         id: smoke
-        if: steps.smoke_proof.outputs.reused != 'true'
+        if: needs.proof.outputs.source == '' && steps.smoke_proof.outputs.reused != 'true'
         run: node scripts/run-tester-army.mjs smoke-ci
 
       - name: Save Playwright Chromium cache
@@ -101,7 +123,7 @@ jobs:
         run: "true"
 
       - name: Retain anonymous evidence
-        if: always() && steps.smoke_proof.outputs.reused != 'true'
+        if: needs.proof.outputs.source == '' && always() && steps.smoke_proof.outputs.reused != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: army-anonymous-evidence
@@ -114,3 +136,7 @@ jobs:
             .e2e/army/native-shards-*/
             .e2e/army/mcp-smoke.json
           retention-days: 14
+
+      - name: Draft evidence complete
+        if: github.event.pull_request.draft && (steps.smoke_proof.outputs.reused == 'true' || steps.smoke.conclusion == 'success')
+        run: echo "Verified by this job or an exact protected main proof."

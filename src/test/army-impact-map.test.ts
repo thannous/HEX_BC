@@ -1192,7 +1192,7 @@ describe("TesterArmy critical workflow wiring", () => {
   it("runs the takeoff journeys a change reaches in parallel shard jobs, at one worker, skipping only an explicit none", () => {
     const workflow = read(".github/workflows/e2e-army-critical.yml");
     const jobs = jobBlocks(workflow);
-    expect(Object.keys(jobs)).toEqual(["calc-pr", "calc-pr-result", "army-pr-scope", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-critical-pr-first", "army-takeoff-shard", "army-takeoff-pr-first", "army-critical-independent", "army-critical-shared", "army-takeoff"]);
+    expect(Object.keys(jobs)).toEqual(["proof", "calc-pr", "calc-pr-result", "army-pr-scope", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-critical-pr-first", "army-takeoff-shard", "army-takeoff-pr-first", "army-critical-independent", "army-critical-shared", "army-takeoff"]);
     const shard = jobs["army-takeoff-shard"];
     // Same decision as the critical shards: army-select's, read once, never recomputed; army-build's result never skips it.
     expect(shard).toMatch(/^ {4}needs: \[army-select, army-build\]$/mu);

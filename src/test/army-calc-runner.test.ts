@@ -19,6 +19,7 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { coverageWorkers } from "../../scripts/tester-army/coverage-phases";
 import { runCalcV3Campaign } from "../../scripts/tester-army/calc-v3-campaign";
 import { CALC_V3_PHASES, calcV3Scope, parseCalcV3Phases } from "../../scripts/tester-army/calc-v3-phases";
 
@@ -56,6 +57,15 @@ function runRunner(args: string[]) {
 }
 
 describe("calc-v3 --phase list", () => {
+  it("uses one worker per independent coverage case only on sufficiently provisioned hosts", () => {
+    const gib = 1024 ** 3;
+    expect(coverageWorkers(4, 4, 16 * gib, 0)).toBe(4);
+    expect(coverageWorkers(3, 4, 16 * gib, 12 * gib)).toBe(3);
+    expect(coverageWorkers(4, 2, 16 * gib, 0)).toBe(2);
+    expect(coverageWorkers(4, 4, 8 * gib, 0)).toBe(2);
+    expect(coverageWorkers(4, 4, 16 * gib, 8 * gib)).toBe(2);
+  });
+
   it("reads one phase or several distinct ones, in the order given", () => {
     expect(parseCalcV3Phases("access")).toEqual(["access"]);
     expect(parseCalcV3Phases("generated-atomic,access,mobile")).toEqual(["generated-atomic", "access", "mobile"]);
@@ -76,7 +86,8 @@ describe("calc-v3 --phase list", () => {
     const cases: Array<[args: string[], expected: Record<string, unknown>]> = [
       [["--phase", "access,generated-atomic"], { scope: "calc-v3-access,generated-atomic", calcV3Phases: ["access", "generated-atomic"] }],
       [["--phase", "access"], { scope: "calc-v3-access", calcV3Phases: ["access"], workers: 1 }],
-      [["--phase", "source-coverage-edits,access"], { scope: "calc-v3-source-coverage-edits,access", calcV3Phases: ["source-coverage-edits", "access"], workers: 2 }],
+      [["--phase", "source-coverage-edits,access"], { scope: "calc-v3-source-coverage-edits,access", calcV3Phases: ["source-coverage-edits", "access"], workers: coverageWorkers(4) }],
+      [["--phase", "source-coverage-recovery"], { scope: "calc-v3-source-coverage-recovery", workers: coverageWorkers(3) }],
       [["--phase", "access", "--grep", "^GA01\\s"], { scope: "filtered-calc-v3", grep: "^GA01\\s", calcV3Phases: ["access"] }],
     ];
     for (const [args, expected] of cases) {

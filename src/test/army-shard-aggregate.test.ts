@@ -531,6 +531,24 @@ describe("PR scenario slices", () => {
     expect(sliced("past")).toMatchObject({ status: "passed", proven: [] });
   });
 
+  it.each([0, 1, 2, 3])("checks each producer and the carry ledger with %i prepared shards", (prepared) => {
+    const shards = [[SETUP, A], [SETUP, B], [SETUP, C]];
+    const selection = criticalSelection({ prepared: { critical: prepared } }, shards);
+    const jobs = { ...results, "army-critical-pr-first": prepared ? "success" : "skipped",
+      "army-critical-shard": prepared === shards.length ? "skipped" : "success" };
+    writeCriticalShards(shards, index => ({ ci: { runId: RUN_ID, runAttempt: RUN_ATTEMPT,
+      job: index <= prepared ? "army-critical-pr-first" : "army-critical-pr-shard" } }));
+    expect(aggregateEvidence(critical(selection, jobs))).toMatchObject({ status: "passed", proven: [A, B, C] });
+    expect(aggregateEvidence(critical(selection, { ...jobs, "army-critical-pr-first": "failure" })))
+      .toMatchObject({ status: "failed", proven: [] });
+    expect(aggregateEvidence(critical(selection, { ...jobs, "army-critical-shard": "failure" })))
+      .toMatchObject({ status: "failed", proven: [] });
+    const wrong = { ...selection, prepared: { critical: prepared === 2 ? 1 : 2 } };
+    expect(problems(critical(wrong, jobs))).toMatchObject({ status: "failed", problems: expect.stringContaining("expected producer") });
+    expect(aggregateEvidence(critical({ ...selection, prepared: { critical: 4 } }, jobs)))
+      .toMatchObject({ status: "failed", proven: [] });
+  });
+
   it("checks the first producer even when there are no other shards", () => {
     const selection = criticalSelection({}, [[SETUP, A]]);
     writeCriticalShards([[SETUP, A]], () => ({ ci: { runId: RUN_ID, runAttempt: RUN_ATTEMPT, job: "army-critical-pr-first" } }));
@@ -872,7 +890,7 @@ describe("TesterArmy full and calc-v3 aggregation", () => {
     });
     const passed = run("army-select=success,army-critical-shard=success");
     expect(passed.status, passed.stderr).toBe(0);
-    expect(fs.readFileSync(output, "utf8")).toBe(`evidence=${out}\n`);
+    expect(fs.readFileSync(output, "utf8")).toBe(`clean=true\nevidence=${out}\n`);
     fs.rmSync(out, { recursive: true, force: true });
     fs.rmSync(output);
     const failed = run("army-select=success,army-critical-shard=failure");

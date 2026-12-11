@@ -67,18 +67,29 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  proof:
+    name: PR qualification
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.draft || github.event.action == 'ready_for_review')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-pr-qualification.yml
+    with:
+      workflow: e2e-army-critical.yml
+
   calc-pr:
     name: Calc phases
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    needs: proof
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.proof.outputs.source == '' }}
     uses: ./.github/workflows/e2e-army-calc-v3.yml
     with:
       aggregate_in_caller: true
 
   # GitHub publishes the stable PR check directly from the job verifying the group evidence.
   calc-pr-result:
-    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true && 'army-calc-v3' || 'Calc PR only' }}
-    needs: calc-pr
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
+    name: ${{ github.event.pull_request.draft && 'Brouillon · army-calc-v3' || github.event_name == 'pull_request' && 'army-calc-v3' || 'Calc PR only' }}
+    needs: [calc-pr, proof]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') }}
     outputs:
       shared_receipt: ${{ steps.aggregate.outputs.shared_receipt }}
     runs-on: ubuntu-24.04
@@ -143,7 +154,16 @@ jobs:
           [[ "$host" == "$staging" ]] \
             || refuse "NEXT_PUBLIC_SUPABASE_URL ne désigne pas l'hôte de recette E2E_STAGING_SUPABASE_HOST."
           echo "Cible Supabase : hôte de recette distinct de la production."
+      - name: Revalidate draft run ${{ needs.proof.outputs.source }}
+        if: needs.proof.outputs.source != ''
+        env:
+          SOURCE: ${{ needs.proof.outputs.source }}
+          RESULT: ${{ needs.proof.result }}
+        run: |
+          [[ "$RESULT" == success && "$SOURCE" =~ ^[1-9][0-9]*$ ]]
+          echo "Verified [draft run $SOURCE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE) for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Checkout
+        if: needs.proof.outputs.source == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -153,6 +173,7 @@ jobs:
             e2e/army
             .github/actions/aggregate-calc-v3
       - name: Verify the Calc groups and retain their evidence
+        if: needs.proof.outputs.source == ''
         id: aggregate
         uses: ./.github/actions/aggregate-calc-v3
         with:
@@ -160,20 +181,26 @@ jobs:
           groups: ${{ needs.calc-pr.outputs.groups }}
           plan-result: ${{ needs.calc-pr.outputs.plan_result }}
           group-result: ${{ needs.calc-pr.outputs.group_result }}
+      - name: Draft evidence complete
+        if: github.event.pull_request.draft && steps.aggregate.outputs.clean == 'true'
+        run: echo "Verified selection without quarantined or intermittent journeys."
       - name: Fail a rejected phase workflow
-        if: ${{ !cancelled() && needs.calc-pr.result != 'success' }}
+        if: ${{ needs.proof.outputs.source == '' && !cancelled() && needs.calc-pr.result != 'success' }}
         run: exit 1
 
-  # The unfiltered plan is an upper bound. Start the most expensive shard of each
-  # affected suite during the final selection; an empty scope allocates no such runner.
+  # Prepare a bounded first wave per suite during selection. The unfiltered
+  # scope controls capacity only. The final selector owns every assignment.
   army-pr-scope:
     name: Army PR scope
-    if: github.event_name == 'pull_request' && (github.event.pull_request.draft != true || github.event.pull_request.head.repo.full_name == github.repository)
+    needs: proof
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.proof.outputs.source == '' && (github.event.pull_request.draft != true || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       critical: ${{ steps.scope.outputs.mode }}
       takeoff: ${{ steps.scope.outputs.full_only_mode }}
+      critical_slots: ${{ steps.scope.outputs.critical_slots }}
+      takeoff_slots: ${{ steps.scope.outputs.takeoff_slots }}
     steps:
       - name: Refuse any Supabase target other than loopback or the distinct staging host
         id: target_guard
@@ -238,22 +265,16 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Find suites that may need a prepared runner
+      - name: Size the first wave of runners
         id: scope
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          FORCE_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
-        run: |
-          set -euo pipefail
-          if [[ "$FORCE_FULL" == true || "$(git rev-parse --verify --quiet 'HEAD^2' || true)" != "$HEAD_SHA" ]]; then
-            echo "mode=full" >> "$GITHUB_OUTPUT"
-            echo "full_only_mode=all" >> "$GITHUB_OUTPUT"
-          else
-            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/select-journeys.ts --event pull_request --base HEAD^1 --head HEAD
-          fi
+        env: &scope-inputs
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts scope
 
   army-select:
-    if: github.event.pull_request.draft != true
+    needs: proof
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.proof.outputs.source == '' }}
     name: army-critical selection
     runs-on: ubuntu-24.04
     # The checkout, the selection, an install and the decision model (6 minutes at most) with room to narrow.
@@ -354,7 +375,8 @@ jobs:
       # commit and the proofs it cannot verify are not carried.
       - name: Read the carry-over ledger of this pull request's earlier runs
         id: carry
-        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'army-full')
+        # When draft verification misses, never narrow the fallback with that draft's ledger.
+        if: github.event_name == 'pull_request' && github.event.action != 'ready_for_review' && !contains(github.event.pull_request.labels.*.name, 'army-full')
         timeout-minutes: 4
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -453,6 +475,7 @@ jobs:
       - name: Route the final selection to the prepared and remaining runners
         id: starters
         if: github.event_name == 'pull_request'
+        env: *scope-inputs
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts publish .e2e/army/ci/selection.json
       # Paths, revisions, map digest and shard plan: why these journeys, or
       # none, ran, and where. The army-critical job reads its plan from here.
@@ -470,13 +493,13 @@ jobs:
 
   # The production build of this run, made once in parallel with army-select
   # (docs/testing/tester-army-ci.md, "Pile, confidentialité et diagnostic"):
-  # A first-party draft with affected journeys prepares the same package for its own merge.
+  # Drafts changing CI definitions prepare only the build. Eligible drafts run the actual suites.
   # Ready PR shards never wait for it; they build locally on a miss or failed verification.
   army-build:
     name: army-build
-    needs: army-pr-scope
+    needs: [army-pr-scope, proof]
     if: >-
-      ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == true &&
+      ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == true && needs.proof.outputs.prepare != 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository && needs.army-pr-scope.result == 'success' &&
           (contains(fromJSON('["files","full"]'), needs.army-pr-scope.outputs.critical) ||
            contains(fromJSON('["files","all"]'), needs.army-pr-scope.outputs.takeoff))) }}
@@ -556,13 +579,20 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
       - name: Restore node_modules cache
         id: node_modules_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+      - name: Restore npm cache for installation
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
@@ -755,7 +785,7 @@ jobs:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
       - name: Restore the verified draft build for this PR merge
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
         id: pr_build
         continue-on-error: true
         uses: ./.github/actions/restore-army-pr-build
@@ -781,7 +811,7 @@ jobs:
         with:
           name: army-critical-selection
           path: ${{ runner.temp }}/army-final-selection
-      - name: Read the first shard of this run and selector attempt
+      - name: Read this slot's shard from the verified selector attempt
         if: env.ARMY_PREPARE_FIRST != ''
         id: first
         env:
@@ -889,13 +919,14 @@ jobs:
 
   army-critical-pr-first:
     name: army-critical shard ${{ matrix.shard }} (préparé)
-    needs: army-pr-scope
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.army-pr-scope.outputs.critical != 'none' }}
+    needs: [army-pr-scope, proof]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.army-pr-scope.result == 'success' && needs.army-pr-scope.outputs.critical != 'none' }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 65
     strategy:
+      fail-fast: false
       matrix:
-        shard: [1]
+        include: ${{ fromJSON(needs.army-pr-scope.outputs.critical_slots) }}
     env:
       CI: "1"
       DO_NOT_TRACK: "1"
@@ -903,6 +934,7 @@ jobs:
       E2E_TELEMETRY_DISABLED: "1"
       SUPABASE_TELEMETRY_DISABLED: "1"
       ARMY_PREPARE_FIRST: critical
+      ARMY_PREPARED_SLOT: ${{ matrix.shard }}
     steps: *critical-shard-steps
 
   # Takeoff journeys (the "fullOnly" journeys of select-journeys.ts): only the
@@ -929,6 +961,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       E2E_TELEMETRY_DISABLED: "1"
       SUPABASE_TELEMETRY_DISABLED: "1"
+      ARMY_SHARED_BUILD_AVAILABLE: ${{ needs.army-build.outputs.built }}
     steps: &takeoff-shard-steps
       - name: Refuse any Supabase target other than loopback or the distinct staging host
         id: target_guard
@@ -1033,14 +1066,14 @@ jobs:
       # and builds as before otherwise, saying why. A missing artifact is no error.
       - name: Download the production build of this run
         id: prebuilt
-        if: needs.army-build.outputs.built == 'true'
+        if: env.ARMY_SHARED_BUILD_AVAILABLE == 'true'
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
       - name: Restore the verified draft build for this PR merge
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
         id: pr_build
         continue-on-error: true
         uses: ./.github/actions/restore-army-pr-build
@@ -1066,7 +1099,7 @@ jobs:
         with:
           name: army-critical-selection
           path: ${{ runner.temp }}/army-final-selection
-      - name: Read the first shard of this run and selector attempt
+      - name: Read this slot's shard from the verified selector attempt
         if: env.ARMY_PREPARE_FIRST != ''
         id: first
         env:
@@ -1103,13 +1136,14 @@ jobs:
 
   army-takeoff-pr-first:
     name: army-takeoff shard ${{ matrix.shard }} (préparé)
-    needs: army-pr-scope
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.army-pr-scope.outputs.takeoff != 'none' }}
+    needs: [army-pr-scope, proof]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.army-pr-scope.result == 'success' && needs.army-pr-scope.outputs.takeoff != 'none' }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 80
     strategy:
+      fail-fast: false
       matrix:
-        shard: [1]
+        include: ${{ fromJSON(needs.army-pr-scope.outputs.takeoff_slots) }}
     env:
       CI: "1"
       DO_NOT_TRACK: "1"
@@ -1117,6 +1151,7 @@ jobs:
       E2E_TELEMETRY_DISABLED: "1"
       SUPABASE_TELEMETRY_DISABLED: "1"
       ARMY_PREPARE_FIRST: takeoff
+      ARMY_PREPARED_SLOT: ${{ matrix.shard }}
     steps: *takeoff-shard-steps
 
   # The check of the critical journeys: green only when the selection job and
@@ -1125,12 +1160,12 @@ jobs:
   # aggregate-shards.ts). It runs after a failed or skipped shard too, never
   # after a cancelled run.
   army-critical-independent:
-    name: ${{ github.event.pull_request.draft && 'Brouillon · army-critical' || needs['army-select'].outputs.needs_calc_receipt == 'true' && 'Critical sans partage' || 'army-critical' }}
-    needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first]
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.army-select.outputs.needs_calc_receipt != 'true' }}
+    name: ${{ needs['army-select'].outputs.needs_calc_receipt == 'true' && 'Critical sans partage' || github.event.pull_request.draft && 'Brouillon · army-critical' || 'army-critical' }}
+    needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first, proof]
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.army-select.outputs.needs_calc_receipt != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env: &critical-aggregate-env
+    env:
       CI: "1"
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
@@ -1190,7 +1225,16 @@ jobs:
           [[ "$host" == "$staging" ]] \
             || refuse "NEXT_PUBLIC_SUPABASE_URL ne désigne pas l'hôte de recette E2E_STAGING_SUPABASE_HOST."
           echo "Cible Supabase : hôte de recette distinct de la production."
+      - name: Revalidate draft run ${{ needs.proof.outputs.source }}
+        if: needs.proof.outputs.source != ''
+        env:
+          SOURCE: ${{ needs.proof.outputs.source }}
+          RESULT: ${{ needs.proof.result }}
+        run: |
+          [[ "$RESULT" == success && "$SOURCE" =~ ^[1-9][0-9]*$ ]]
+          echo "Verified [draft run $SOURCE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE) for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Checkout
+        if: needs.proof.outputs.source == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -1199,37 +1243,38 @@ jobs:
             scripts/tester-army
             e2e/army
       - name: Setup Node.js
+        if: needs.proof.outputs.source == ''
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: No critical journey reached by this change
-        if: needs.army-select.outputs.mode == 'none'
+        if: needs.proof.outputs.source == '' && needs.army-select.outputs.mode == 'none'
         run: echo "::notice title=TesterArmy critical::Aucun parcours critical concerné (documentation ou chemins hors suite) ; parcours non exécutés, aucune preuve revendiquée."
-      - name: Download the journey selection
+      - name: Download the selection and shard evidence together
+        if: needs.proof.outputs.source == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: army-critical-selection
-          path: .e2e/army/ci/aggregate-input/selection
-      - name: Download the shard evidence
-        if: needs.army-select.outputs.mode != 'none'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: army-critical-shard-*-evidence
-          path: .e2e/army/ci/aggregate-input/shards
+          pattern: '{army-critical-selection,army-critical-shard-*-evidence}'
+          path: ${{ runner.temp }}/army-aggregate
       - name: Aggregate the critical shards
+        if: needs.proof.outputs.source == ''
         id: aggregate
         env:
           ARMY_SHARE_JOURNEYS: ${{ github.event_name == 'pull_request' }}
-          ARMY_SHARED_RECEIPT: ${{ needs.calc-pr-result.result == 'success' && needs.calc-pr-result.outputs.shared_receipt || '' }}
+          # A pattern matching only the selection (none) extracts it flat.
+          PLAN_DIR: ${{ needs.army-select.outputs.mode == 'none' && '.' || 'army-critical-selection' }}
           SELECT_RESULT: ${{ needs.army-select.result }}
           FIRST_RESULT: ${{ github.event_name == 'pull_request' && format(',army-critical-pr-first={0}', needs.army-critical-pr-first.result) || '' }}
           SHARDS_RESULT: ${{ github.event_name == 'pull_request' && needs.army-critical-pr-shard.result || needs.army-critical-shard.result }}
         run: >-
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/aggregate-shards.ts critical
-          --plan .e2e/army/ci/aggregate-input/selection/selection.json
-          --evidence .e2e/army/ci/aggregate-input/shards --out .e2e/army/ci/aggregate
+          --plan "$RUNNER_TEMP/army-aggregate/$PLAN_DIR/selection.json"
+          --evidence "$RUNNER_TEMP/army-aggregate" --out .e2e/army/ci/aggregate
           --results "army-select=$SELECT_RESULT,army-critical-shard=$SHARDS_RESULT$FIRST_RESULT" --revision "$GITHUB_SHA"
           --ledger .e2e/army/ci/ledger/ledger.json
+      - name: Draft evidence complete
+        if: github.event.pull_request.draft && steps.aggregate.outputs.clean == 'true'
+        run: echo "Verified selection without quarantined or intermittent journeys."
       - name: Retain sanitized business evidence
         if: always() && steps.aggregate.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1262,12 +1307,18 @@ jobs:
   # Only the branch that verifies the plan owns the protected name. A missing
   # receipt fails verification whenever the plan delegates a journey to Calc.
   army-critical-shared:
-    name: ${{ github.event.pull_request.draft != true && needs['army-select'].outputs.needs_calc_receipt == 'true' && 'army-critical' || 'Critical avec partage' }}
-    needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first, calc-pr-result]
-    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.army-select.outputs.needs_calc_receipt == 'true' }}
+    name: ${{ needs['army-select'].outputs.needs_calc_receipt != 'true' && 'Critical avec partage' || github.event.pull_request.draft && 'Brouillon · army-critical' || 'army-critical' }}
+    needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first, calc-pr-result, proof]
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.army-select.outputs.needs_calc_receipt == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env: *critical-aggregate-env
+    env:
+      CI: "1"
+      DO_NOT_TRACK: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_TELEMETRY_DISABLED: "1"
+      SUPABASE_TELEMETRY_DISABLED: "1"
+      ARMY_SHARED_RECEIPT: ${{ needs.calc-pr-result.result == 'success' && needs.calc-pr-result.outputs.shared_receipt || '' }}
     steps: *critical-aggregate-steps
 
   # The check of the takeoff journeys, as army-critical is for the critical
@@ -1275,8 +1326,8 @@ jobs:
   # succeeded and their evidence ran exactly the selected full-only journeys.
   army-takeoff:
     name: ${{ github.event.pull_request.draft && 'Brouillon · army-takeoff' || 'army-takeoff' }}
-    needs: [army-select, army-takeoff-shard, army-takeoff-pr-first]
-    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    needs: [army-select, army-takeoff-shard, army-takeoff-pr-first, proof]
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -1339,7 +1390,16 @@ jobs:
           [[ "$host" == "$staging" ]] \
             || refuse "NEXT_PUBLIC_SUPABASE_URL ne désigne pas l'hôte de recette E2E_STAGING_SUPABASE_HOST."
           echo "Cible Supabase : hôte de recette distinct de la production."
+      - name: Revalidate draft run ${{ needs.proof.outputs.source }}
+        if: needs.proof.outputs.source != ''
+        env:
+          SOURCE: ${{ needs.proof.outputs.source }}
+          RESULT: ${{ needs.proof.result }}
+        run: |
+          [[ "$RESULT" == success && "$SOURCE" =~ ^[1-9][0-9]*$ ]]
+          echo "Verified [draft run $SOURCE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE) for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Checkout
+        if: needs.proof.outputs.source == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -1348,35 +1408,37 @@ jobs:
             scripts/tester-army
             e2e/army
       - name: Setup Node.js
+        if: needs.proof.outputs.source == ''
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: No takeoff journey reached by this change
-        if: needs.army-select.outputs.full_only_mode == 'none'
+        if: needs.proof.outputs.source == '' && needs.army-select.outputs.full_only_mode == 'none'
         run: echo "::notice title=TesterArmy takeoff::Aucun parcours du métré concerné ; parcours non exécutés, aucune preuve revendiquée."
-      - name: Download the journey selection
+      - name: Download the selection and shard evidence together
+        if: needs.proof.outputs.source == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: army-critical-selection
-          path: .e2e/army/ci/aggregate-input/selection
-      - name: Download the shard evidence
-        if: needs.army-select.outputs.full_only_mode != 'none'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: army-takeoff-shard-*-evidence
-          path: .e2e/army/ci/aggregate-input/shards
+          pattern: '{army-critical-selection,army-takeoff-shard-*-evidence}'
+          path: ${{ runner.temp }}/army-aggregate
       - name: Aggregate the takeoff shards
+        if: needs.proof.outputs.source == ''
         id: aggregate
         env:
+          # A pattern matching only the selection (none) extracts it flat.
+          PLAN_DIR: ${{ needs.army-select.outputs.full_only_mode == 'none' && '.' || 'army-critical-selection' }}
           SELECT_RESULT: ${{ needs.army-select.result }}
           FIRST_RESULT: ${{ github.event_name == 'pull_request' && format(',army-takeoff-pr-first={0}', needs.army-takeoff-pr-first.result) || '' }}
           SHARDS_RESULT: ${{ needs.army-takeoff-shard.result }}
         run: >-
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/aggregate-shards.ts takeoff
-          --plan .e2e/army/ci/aggregate-input/selection/selection.json
-          --evidence .e2e/army/ci/aggregate-input/shards --out .e2e/army/ci/aggregate
+          --plan "$RUNNER_TEMP/army-aggregate/$PLAN_DIR/selection.json"
+          --evidence "$RUNNER_TEMP/army-aggregate" --out .e2e/army/ci/aggregate
           --results "army-select=$SELECT_RESULT,army-takeoff-shard=$SHARDS_RESULT$FIRST_RESULT" --revision "$GITHUB_SHA"
           --ledger .e2e/army/ci/ledger/ledger.json
+      - name: Draft evidence complete
+        if: github.event.pull_request.draft && steps.aggregate.outputs.clean == 'true'
+        run: echo "Verified selection without quarantined or intermittent journeys."
       - name: Retain sanitized business evidence
         if: always() && steps.aggregate.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

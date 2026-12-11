@@ -4,22 +4,26 @@ import path from "node:path";
 import { LOGIN_SETUP } from "./journey-selections.mjs";
 import type { Selection, ShardDurations, ShardPlan } from "./select-journeys.ts";
 
-// Weights are successful first attempts on the witness, rounded to seconds.
+// Weights are successful first attempts on the witness, in seconds.
 // Each pilot case owns its fixtures. Keep each group on a separate stack, in the file's normal run order.
 const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, number>> }> = {
-  // PR #1272, run 48802823723, Critical shard 1.
+  // Mean first-attempt seconds on PRs #1290 and #1291, runs 48839631528 and 48841117335.
+  "e2e/army/critical/hub-launch-metre.e2e.ts": {
+    sha256: "414428bfa5c0bb8475a193910abd6dc315b00e8ed357b490f6dcfdefdf812a9e",
+    seconds: { HUB01: 11.9, PRE01: 15.1, PRE02: 9.7, PRE03: 7.4, PRE04: 10.2, PRE05: 7.6, PRE06: 8.7, PRE07: 8.3 },
+  },
   "e2e/army/local/engine-v3-editor-actions.e2e.ts": {
     sha256: "514bef98959d97c94d1d1ab326a450ab17f2180bea7cf8c00b835fbb56166b9a",
-    seconds: { V3E05: 9, V3E06: 5, V3E07: 5, V3E08: 4, V3E09: 6, V3E10: 6, V3E11: 7,
-      V3E12: 4, V3E13: 3, V3E14: 6, V3E15: 3, V3E16: 2, V3E17: 3, V3E18: 4, V3E19: 6,
-      V3E20: 5, V3E21: 5, V3E22: 4, V3E23: 13, V3E24: 5 },
+    seconds: { V3E05: 9.6, V3E06: 7.1, V3E07: 5.2, V3E08: 3.7, V3E09: 7.2, V3E10: 5.8, V3E11: 6.5,
+      V3E12: 5, V3E13: 3.4, V3E14: 7.2, V3E15: 3.2, V3E16: 2.7, V3E17: 3.6, V3E18: 4.1, V3E19: 6.3,
+      V3E20: 5.7, V3E21: 5, V3E22: 4.5, V3E23: 14.7, V3E24: 5.8 },
   },
-  // OPTIMA and Takeoff: PR #1267, run 48781699106.
   "e2e/army/local/engine-v3-import-optima.e2e.ts": {
     sha256: "5eaec72d2b8174233959fdf19448b7ba66318534c4b0f2e5ec349f62c98b82dc",
-    seconds: { IO01: 46, IO03: 21, V3E20: 34, IO04: 3, IO05: 2, IO06: 2, IO07: 6,
-    IO08: 2, IO09: 2, IO10: 3, IO11: 5, IO12: 5, IO13: 12, IO14: 2 },
+    seconds: { IO01: 50.4, IO03: 23.1, V3E20: 28.8, IO04: 3.7, IO05: 1.5, IO06: 2.1, IO07: 7.1,
+      IO08: 2.1, IO09: 1.7, IO10: 3.4, IO11: 4.5, IO12: 4.8, IO13: 13.5, IO14: 2.3 },
   },
+  // Takeoff: PR #1267, run 48781699106.
   "e2e/army/takeoff/worker-lifecycle.e2e.ts": {
     sha256: "e95acd9d6734918a0ae5065a56a0179f7bc8828765b7c261dabf1096734ab6ca",
     seconds: { TKW01: 25, TKW12: 5, TKW02: 11, TKW03: 8, TKW04: 9, TKW05: 11, TKW06: 3,
@@ -82,7 +86,8 @@ function eligiblePilot(files: string[], root: string) {
 
 function splitIsolatedFiles(plan: ShardPlan, maxShards: number, root: string) {
   const free = maxShards - plan.shards.length;
-  if (free < 1 || plan.shards.some((shard) => shard.scenarios)) return plan;
+  // Keep the original numbering when the selector references it in a diagnostic.
+  if (plan.warnings?.length || plan.shards.some((shard) => shard.scenarios)) return plan;
   const candidates = plan.shards.map(({ files }) => eligiblePilot(files, root));
   // When the cap binds, give the next runner to the heaviest remaining file per allocated group.
   for (let slot = 0; slot < free; slot++) {
@@ -103,18 +108,17 @@ function splitIsolatedFiles(plan: ShardPlan, maxShards: number, root: string) {
     for (const [code, weight] of pilot.weights) {
       const group = groups.reduce((lowest, current) => current.seconds < lowest.seconds ? current : lowest);
       group.scenarios.push(code);
-      group.seconds += weight;
+      group.seconds = Number((group.seconds + weight).toFixed(1));
     }
     splits.push(`${pilot.file} into ${pilot.count} scenario groups`);
     return groups.map((group) => ({ ...original, ...group, costSeconds: group.seconds }));
   });
-  if (!splits.length) return plan;
-  // Slot 1 is already preparing its runner while selection finishes. Spend that head start on the critical path.
-  const longest = shards.reduce((best, shard) =>
-    (shard.costSeconds ?? shard.seconds) > (best.costSeconds ?? best.seconds) ? shard : best);
-  const ordered = [longest, ...shards.filter((shard) => shard !== longest)];
-  return { ...plan, reason: `${shards.length} shards after splitting ${splits.join(", ")}; initial plan: ${plan.reason}`,
-    shards: ordered.map((shard, i) => ({ ...shard, shard: i + 1, total: shards.length })) };
+  // Give every prepared slot to the longest remaining work, even at capacity.
+  // Stable sort preserves the original order of equally costly shards.
+  shards.sort((a, b) => (b.costSeconds ?? b.seconds) - (a.costSeconds ?? a.seconds));
+  if (!splits.length && shards.every((shard, i) => shard === plan.shards[i])) return plan;
+  const reason = splits.length ? `${shards.length} shards after splitting ${splits.join(", ")}; initial plan: ${plan.reason}` : plan.reason;
+  return { ...plan, reason, shards: shards.map((shard, i) => ({ ...shard, shard: i + 1, total: shards.length })) };
 }
 
 /** Call only on the final selection after the model, carry-over and sharing have assigned work. */

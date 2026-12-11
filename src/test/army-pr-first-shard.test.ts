@@ -1,31 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { completedSelector, firstShard, prMatrix, producerAttempt } from "../../scripts/tester-army/pr-first-shard.ts";
+import { completedSelector, preparedShard, preparedSlots, prMatrix, producerAttempt, routeShards } from "../../scripts/tester-army/pr-first-shard.ts";
 import { selectFromRepository } from "../../scripts/tester-army/select-journeys.ts";
 
 const identity = { run: "412", attempt: "2", revision: "a".repeat(40) };
 
-describe("assign the first PR shard to the prepared runner", () => {
-  it("partitions the real full Critical and Takeoff plans without dropping or running a shard twice", () => {
-    const selection = selectFromRepository(process.cwd(), { event: "pull_request", forceFull: "army-full" });
-    expect(selection.mode).toBe("full");
-    expect(selection.fullOnly.mode).toBe("all");
+describe("assign a bounded first wave of PR shards to prepared runners", () => {
+  it("partitions the final plan exactly once even when narrowing, splitting or dropping all shards", () => {
+    const full = selectFromRepository(process.cwd(), { event: "pull_request", forceFull: "army-full" });
+    const empty = selectFromRepository(process.cwd(), { event: "pull_request", paths: ["docs/README.md"] });
+    expect(full.mode).toBe("full");
+    expect(full.fullOnly.mode).toBe("all");
+    expect(empty.mode).toBe("none");
     for (const suite of ["critical", "takeoff"] as const) {
-      const matrix = prMatrix(selection, suite);
-      const first = firstShard({ ...selection, producer: identity }, suite, identity);
-      expect(matrix.length).toBeGreaterThan(1);
-      expect([first, ...matrix.slice(1)]).toEqual(matrix);
-      expect(first?.shard).toBe(1);
+      expect(preparedSlots(full, suite)).toEqual([1, 2, 3]);
+      expect(preparedSlots(empty, suite)).toEqual([]);
+      const field = suite === "critical" ? "shards" : "takeoffShards";
+      const small = { ...full, [field]: { ...full[field], shards: [{ ...full[field].shards[0], total: 1 }] } };
+      expect(preparedSlots(small, suite)).toEqual([1]);
+      for (const upper of [empty, small, full]) for (const final of [empty, small, full]) {
+        const slots = preparedSlots(upper, suite);
+        const { prepared, remaining } = routeShards(upper, final, suite);
+        const published = { ...final, producer: identity, prepared: { critical: 0, takeoff: 0, [suite]: prepared } };
+        const early = slots.map(slot => preparedShard(published, suite, identity, slot)).filter(Boolean);
+        expect(early).toHaveLength(prepared);
+        expect([...early, ...remaining]).toEqual(prMatrix(final, suite));
+      }
     }
+    const published = { ...full, producer: identity, prepared: { critical: 3, takeoff: 3 } };
     for (const expected of [{ ...identity, run: "413" }, { ...identity, attempt: "1" }, { ...identity, revision: "b".repeat(40) }]) {
-      expect(() => firstShard({ ...selection, producer: identity }, "critical", expected)).toThrow(/expected run/u);
+      expect(() => preparedShard(published, "critical", expected, 2)).toThrow(/expected run/u);
     }
-  });
-
-  it("starts no journeys on an explicit empty plan and rejects a missing shard in an active plan", () => {
-    const selection = selectFromRepository(process.cwd(), { event: "pull_request", paths: ["docs/README.md"] });
-    expect(selection.mode).toBe("none");
-    expect(firstShard({ ...selection, producer: identity }, "critical", identity)).toBeUndefined();
-    expect(() => prMatrix({ ...selection, mode: "files" }, "critical")).toThrow(/Invalid critical shard plan/u);
+    for (const slot of [0, 1.5, 4]) {
+      expect(() => preparedShard(published, "critical", identity, slot)).toThrow(/Invalid prepared/u);
+    }
+    expect(() => preparedShard({ ...published, prepared: { critical: 4, takeoff: 1 } }, "critical", identity, 1)).toThrow(/Invalid prepared/u);
+    expect(() => prMatrix({ ...empty, mode: "files" }, "critical")).toThrow(/Invalid critical shard plan/u);
   });
 
   it("finds the execution that produced the plan even when GitHub renumbers a retained success on a failed-job rerun", async () => {

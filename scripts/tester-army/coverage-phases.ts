@@ -1,3 +1,4 @@
+import { availableParallelism, totalmem } from "node:os";
 import type { CalcV3PhaseDefinition } from "./calc-v3-phases.ts";
 import { ASSEMBLY_TOTALS_JOURNEY, COVERAGE_JOURNEYS, LOGIN_SETUP } from "./journey-selections.mjs";
 
@@ -13,9 +14,16 @@ const phase = (file: string, count: number): CalcV3PhaseDefinition => ({
   maxDuration: 3_600_000,
 });
 
+// Use stable host limits in both the runner's manifest and the SDK subprocess.
+// Keep the two-worker profile on smaller hosts and memory-constrained containers.
+export function coverageWorkers(count: 3 | 4, cores = availableParallelism(), bytes = totalmem(), limit = process.constrainedMemory()) {
+  const capacity = Math.min(bytes, limit || bytes);
+  return cores >= 4 && capacity >= 12 * 1024 ** 3 ? count : 2;
+}
+
 // Each source-coverage scenario owns a different estimate, documents and register.
-const sourcePhase = (count: number, defaultGrep: string): CalcV3PhaseDefinition => ({
-  ...phase(sourceCoverage, count), defaultGrep, parallelWorkers: 2,
+const sourcePhase = (count: 3 | 4, defaultGrep: string): CalcV3PhaseDefinition => ({
+  ...phase(sourceCoverage, count), defaultGrep, parallelWorkers: coverageWorkers(count),
 });
 
 // Standing selections for the former manual coverage recipes. Each phase owns

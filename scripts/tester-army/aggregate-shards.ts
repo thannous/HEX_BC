@@ -322,6 +322,15 @@ function firstJob(input: AggregateInput) {
   return (input.suite === "critical" || input.suite === "takeoff") && Object.hasOwn(input.results, name) ? name : undefined;
 }
 
+function preparedCount(input: AggregateInput) {
+  if (!firstJob(input)) return 0;
+  const prepared = record(input.plan).prepared;
+  // Historical PR plans assigned only shard 1 to the prepared job.
+  if (prepared === undefined) return 1;
+  const count = record(prepared)[input.suite];
+  return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : -1;
+}
+
 function checkJobs(input: AggregateInput, units: Unit[], plan: Plan | undefined, problems: string[]) {
   const jobs = AGGREGATE_JOBS[input.suite];
   const expect = (job: string, wanted: string) => {
@@ -331,8 +340,12 @@ function checkJobs(input: AggregateInput, units: Unit[], plan: Plan | undefined,
   };
   expect(jobs.plan, "success");
   const first = firstJob(input);
-  if (first && (units.length > 0 || input.results[first] !== "skipped")) expect(first, "success");
-  const needsMatrix = units.some((unit) => unit.kind !== "development" && (!first || unit.shard?.shard !== 1));
+  const prepared = preparedCount(input);
+  if (prepared < 0 || (prepared > units.length && record(input.plan).prepared !== undefined)) {
+    problems.push("Invalid number of prepared shards in the PR selection.");
+  }
+  if (first && ((units.length > 0 && prepared > 0) || input.results[first] !== "skipped")) expect(first, "success");
+  const needsMatrix = units.some((unit) => unit.kind !== "development" && (!first || (unit.shard?.shard ?? 0) > prepared));
   expect(jobs.units, needsMatrix ? "success" : "skipped");
   if (jobs.development) expect(jobs.development, plan?.development === "separate" ? "success" : "skipped");
 }
@@ -554,7 +567,7 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
     if (plan?.workers != null && manifest.workers !== plan.workers) broken(`${where} ran ${String(manifest.workers)} workers, planned ${plan.workers}.`);
     const first = firstJob(input);
     if (first && unit.shard) {
-      const producer = unit.shard.shard === 1 ? first : (input.suite === "critical" ? "army-critical-pr-shard" : "army-takeoff-shard");
+      const producer = unit.shard.shard <= preparedCount(input) ? first : (input.suite === "critical" ? "army-critical-pr-shard" : "army-takeoff-shard");
       if (result.runner?.job !== producer || !input.run || result.runner.runId !== input.run.id ||
           !Number.isSafeInteger(result.runner.runAttempt) || Number(result.runner.runAttempt) < 1 || Number(result.runner.runAttempt) > input.run.attempt) {
         broken(`${where} does not identify its expected producer ${producer} in this workflow run.`);
@@ -749,8 +762,10 @@ function provenFiles(input: AggregateInput, plan: Plan | undefined, records: Uni
   const run = input.run;
   const suite = input.suite;
   const first = firstJob(input);
-  if (!run || (first && input.results[first] !== "success") ||
-      input.results[AGGREGATE_JOBS[suite].units] !== (first && shards.length <= 1 ? "skipped" : "success")) return { proven: [], ran };
+  const prepared = preparedCount(input);
+  if (!run || prepared < 0 || prepared > shards.length ||
+      (first && input.results[first] !== (prepared ? "success" : "skipped")) ||
+      input.results[AGGREGATE_JOBS[suite].units] !== (first && shards.length <= prepared ? "skipped" : "success")) return { proven: [], ran };
   const current = (unit: UnitRecord) => unit.runner?.status === "passed" && unit.runner.runId === run.id &&
     unit.runner.runAttempt === run.attempt && SHARD_JOBS[suite].includes(String(unit.runner.job));
   const eligible = shards.filter((unit) => unit.verified && unit.intact && current(unit));
@@ -877,6 +892,9 @@ function main() {
     input.sharing = { runId: process.env.GITHUB_RUN_ID, receipt: JSON.parse(process.env.ARMY_SHARED_RECEIPT || "null") };
   }
   const result = aggregateEvidence(input);
+  if (process.env.GITHUB_OUTPUT && result.status !== "failed" && !result.quarantined.length && !result.knownIntermittent.length) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, "clean=true\n");
+  }
   if (process.env.GITHUB_OUTPUT && result.evidence) fs.appendFileSync(process.env.GITHUB_OUTPUT, `evidence=${result.evidence}\n`);
   const ledgerFile = values.get("--ledger");
   // Red or green: what passed is proven, and a later push does not run it again unless its changes reach it. A

@@ -14,6 +14,9 @@ inputs:
     description: Result of the group matrix
     required: true
 outputs:
+  clean:
+    description: No quarantined or intermittent journeys in the successful aggregate
+    value: ${{ steps.aggregate.outputs.clean }}
   shared_receipt:
     description: Verified Chromium results shared with Critical
     value: ${{ steps.aggregate.outputs.shared_receipt }}
