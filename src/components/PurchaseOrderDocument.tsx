@@ -249,16 +249,16 @@ export function PurchaseOrderDocument({
   });
 
   return (
-    <BusinessDocumentFrame>
-      <div className="mb-6">
+    <BusinessDocumentFrame className="purchase-order-document">
+      <div className="purchase-order-heading mb-6 print:mb-3 print:break-inside-avoid">
         <BusinessDocumentBrandHeader />
 
-        <div className="mt-5 grid grid-cols-[240px_minmax(0,1fr)_190px] items-start gap-x-5 print:mt-3 print:grid-cols-[220px_minmax(0,1fr)_160px] print:gap-x-3">
-          <div className="min-w-0 text-sm">
+        <div className="mt-5 grid grid-cols-[240px_minmax(0,1fr)_190px] items-start gap-x-5 print:mt-2 print:grid-cols-[250px_minmax(0,1fr)_110px] print:gap-x-3">
+          <div className="min-w-0 text-sm print:text-xs print:leading-tight">
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Émis par
             </p>
-            <p className="text-lg font-bold leading-tight text-brand-blue print:text-base">
+            <p className="text-lg font-bold leading-tight text-brand-blue print:text-sm">
               {issuerDisplay.displayName}
             </p>
             {issuerDisplay.displayRole && (
@@ -292,8 +292,8 @@ export function PurchaseOrderDocument({
         </div>
       </div>
 
-      <div className="mb-8 grid grid-cols-2 gap-8 print:mb-4 print:gap-7">
-        <div className="purchase-order-party-card flex flex-col justify-between rounded-card border border-border bg-surface-subtle p-6 print:p-5">
+      <div className="mb-8 grid grid-cols-2 gap-8 print:mb-3 print:gap-5">
+        <div className="purchase-order-party-card flex flex-col justify-between rounded-card border border-border bg-surface-subtle p-6 print:p-3">
           <div>
             <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
               Fournisseur
@@ -333,45 +333,45 @@ export function PurchaseOrderDocument({
                 ) : null}
               </div>
             ) : (
-              <p className="mb-2 text-2xl font-extrabold leading-tight text-foreground">
+              <p className="mb-2 text-2xl font-extrabold leading-tight text-foreground print:mb-1 print:text-base">
                 {supplier?.name ?? "-"}
               </p>
             )}
             {supplier && (
               <>
                 {supplier.address && (
-                  <p className="text-[15px] font-semibold leading-snug text-secondary-foreground">{supplier.address}</p>
+                  <p className="text-[15px] font-semibold leading-snug text-secondary-foreground print:text-xs">{supplier.address}</p>
                 )}
-                <p className="text-[15px] font-semibold leading-snug text-secondary-foreground">
+                <p className="text-[15px] font-semibold leading-snug text-secondary-foreground print:text-xs">
                   {supplier.postal_code} {supplier.city}
                 </p>
                 {supplier.contact_name && (
-                  <p className="mt-4 text-[15px] font-semibold leading-snug text-secondary-foreground">
+                  <p className="mt-4 text-[15px] font-semibold leading-snug text-secondary-foreground print:mt-2 print:text-xs">
                     Contact {supplier.contact_name}
                   </p>
                 )}
                 {supplier.phone && (
-                  <p className="text-[15px] font-semibold leading-snug text-secondary-foreground">{supplier.phone}</p>
+                  <p className="text-[15px] font-semibold leading-snug text-secondary-foreground print:text-xs">{supplier.phone}</p>
                 )}
                 {supplier.email && (
-                  <p className="text-[15px] font-semibold leading-snug text-secondary-foreground">{supplier.email}</p>
+                  <p className="text-[15px] font-semibold leading-snug text-secondary-foreground print:text-xs">{supplier.email}</p>
                 )}
               </>
             )}
           </div>
         </div>
 
-        <div className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-6 print:p-5">
+        <div className="purchase-order-party-card rounded-card border border-border bg-surface-subtle p-6 print:p-3">
           <h3 className="mb-4 text-center text-xs font-bold uppercase tracking-wide text-brand-orange print:mb-2">
             informations livraison
           </h3>
-          <div className="space-y-4 print:space-y-2">
+          <div className="space-y-4 print:space-y-1">
             {affaire ? (
               <div>
                 <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   affaire
                 </p>
-                <p className="text-[15px] font-semibold leading-snug text-foreground break-words">{affaire.name}</p>
+                  <p className="text-[15px] font-semibold leading-snug text-foreground break-words print:text-xs">{affaire.name}</p>
               </div>
             ) : null}
             <div>
@@ -430,7 +430,7 @@ export function PurchaseOrderDocument({
                 {deliveredByMode ? "mode de livraison" : "adresse"}
               </p>
               {deliveredByMode && deliveryMode ? (
-                <div className="text-[15px] font-medium leading-snug text-secondary-foreground">
+                <div className="text-[15px] font-medium leading-snug text-secondary-foreground print:text-xs">
                   <p className="font-semibold text-foreground">{PURCHASE_ORDER_DELIVERY_MODE_LABELS[deliveryMode]}</p>
                   {deliveryMode === "site" && affaire?.address?.trim() ? (
                     <p className="mt-1 whitespace-pre-line">{affaire.address}</p>
@@ -467,7 +467,7 @@ export function PurchaseOrderDocument({
                 </div>
               ) : null}
               {showDeliveryDetails && (
-                <div className="text-[15px] font-medium leading-snug text-secondary-foreground">
+                <div className="text-[15px] font-medium leading-snug text-secondary-foreground print:text-xs">
                   {deliverySite.address && (
                     <p className="whitespace-pre-line">{deliverySite.address}</p>
                   )}
@@ -476,7 +476,7 @@ export function PurchaseOrderDocument({
                       {deliverySite.postal_code} {deliverySite.city}
                     </p>
                   )}
-                  <p className="mb-1 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="mb-1 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground print:mt-1">
                     contact sur site
                   </p>
                   {deliverySite.contact_name || deliverySite.contact_phone ? (
@@ -496,7 +496,7 @@ export function PurchaseOrderDocument({
         </div>
       </div>
 
-      <div className="mb-6 rounded-card border border-border bg-surface p-5 print:mb-4 print:p-3">
+      <div className="mb-6 rounded-card border border-border bg-surface p-5 print:mb-3 print:p-3">
           <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-brand-blue print:mb-1">
             Instructions complémentaires
           </h3>
@@ -513,7 +513,7 @@ export function PurchaseOrderDocument({
               }}
             />
           ) : (
-            <p className="min-h-[40px] whitespace-pre-wrap text-sm leading-snug text-secondary-foreground print:min-h-[32px] print:text-xs">
+            <p className="min-h-[40px] whitespace-pre-wrap text-sm leading-snug text-secondary-foreground print:min-h-0 print:text-xs">
               {notes ?? ""}
             </p>
           )}
@@ -554,16 +554,16 @@ export function PurchaseOrderDocument({
           ) : null}
         </div>
       ) : null}
-      <div className="mb-6 overflow-x-auto rounded-card border border-border shadow-sm print:mb-4">
+      <div className="mb-6 overflow-x-auto rounded-card border border-border shadow-sm print:mb-3 print:overflow-visible print:shadow-none">
         <table className="w-full">
           <thead>
             <tr className="table-head bg-brand-blue text-left text-xs font-bold uppercase tracking-wide text-white print-color-adjust">
               <th className="px-6 py-4 align-middle whitespace-nowrap print:px-4 print:py-2">Désignation</th>
-              <th className="w-24 px-3 py-4 text-center align-middle whitespace-nowrap print:px-2 print:py-2">Qté</th>
-              <th className="w-24 px-3 py-4 text-center align-middle whitespace-nowrap print:px-2 print:py-2">Unité</th>
-              <th className="w-28 px-3 py-4 text-right align-middle whitespace-nowrap print:px-2 print:py-2">P.U. HT</th>
-              {showTaxRates ? <th scope="col" className="w-20 px-3 py-4 text-right align-middle whitespace-nowrap print:px-2 print:py-2">TVA (%)</th> : null}
-              <th className="w-32 px-4 py-4 text-right align-middle whitespace-nowrap print:px-2 print:py-2">Total HT</th>
+              <th className="w-24 px-3 py-4 text-center align-middle whitespace-nowrap print:w-12 print:px-2 print:py-2">Qté</th>
+              <th className="w-24 px-3 py-4 text-center align-middle whitespace-nowrap print:w-12 print:px-2 print:py-2">Unité</th>
+              <th className="w-28 px-3 py-4 text-right align-middle whitespace-nowrap print:w-24 print:px-2 print:py-2">P.U. HT</th>
+              {showTaxRates ? <th scope="col" className="w-20 px-3 py-4 text-right align-middle whitespace-nowrap print:w-16 print:px-2 print:py-2">TVA (%)</th> : null}
+              <th className="w-32 px-4 py-4 text-right align-middle whitespace-nowrap print:w-28 print:px-2 print:py-2">Total HT</th>
               {editable && <th className="w-12 px-4 py-4 align-middle"></th>}
             </tr>
           </thead>
@@ -580,7 +580,7 @@ export function PurchaseOrderDocument({
                 key={item.key}
                 className={editable ? "doc-table-row-editable" : ""}
               >
-                <td className="px-6 py-4 font-medium text-foreground break-words print:px-4 print:py-2 print:text-foreground">
+                <td className="px-6 py-4 font-medium text-foreground break-words print:px-4 print:[overflow-wrap:anywhere] print:text-foreground">
                   {amountKind ? (
                     <span className="mb-1 mr-2 inline-flex rounded-full border border-border bg-surface-subtle px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-brand-blue">
                       {PURCHASE_ORDER_AMOUNT_LINE_DESIGNATIONS[amountKind]}
@@ -627,7 +627,7 @@ export function PurchaseOrderDocument({
                     </p>
                   ) : null}
                 </td>
-                <td className="w-24 px-3 py-4 text-center font-bold print:px-2 print:py-2">
+                <td className="w-24 px-3 py-4 text-center font-bold print:w-12 print:px-2">
                   {editable && !amountKind ? (
                     <input
                       type="text"
@@ -643,7 +643,7 @@ export function PurchaseOrderDocument({
                     formatOrderQuantity(item.quantity)
                   )}
                 </td>
-                <td className="w-24 px-3 py-4 text-center text-sm print:px-2 print:py-2">
+                <td className="w-24 px-3 py-4 text-center text-sm print:w-12 print:px-2">
                   {amountKind ? (
                     <span className="text-muted-foreground">—</span>
                   ) : editable && !item.unitReadOnly ? (
@@ -662,7 +662,7 @@ export function PurchaseOrderDocument({
                     </span>
                   )}
                 </td>
-                <td className="w-28 px-3 py-4 text-right print:px-2 print:py-2">
+                <td className="w-28 px-3 py-4 text-right print:w-24 print:px-2">
                   {priceEditable ? (
                     <input
                       type="text"
@@ -690,7 +690,7 @@ export function PurchaseOrderDocument({
                   )}
                 </td>
                 {showTaxRates ? (
-                  <td className="w-20 px-3 py-4 text-right tabular-nums whitespace-nowrap print:px-2 print:py-2">
+                  <td className="w-20 px-3 py-4 text-right tabular-nums whitespace-nowrap print:w-16 print:px-2">
                     {lineEditable && item.taxRateInput !== undefined ? (
                       <Input
                         type="text"
@@ -706,7 +706,7 @@ export function PurchaseOrderDocument({
                     ) : taxRate ? `${taxRate} %` : "—"}
                   </td>
                 ) : null}
-                <td className="w-32 px-4 py-4 text-right font-bold print:px-2 print:py-2">
+                <td className="w-32 px-4 py-4 text-right font-bold print:w-28 print:px-2">
                   {item.validationError ? "À vérifier" : formatEUR(signedLineAmount(item.lineTotalHtCents, item.lineKind))}
                 </td>
                 {editable && (
@@ -769,65 +769,67 @@ export function PurchaseOrderDocument({
         )}
       </div>
 
-      <div className="mb-8 flex justify-end print:mb-4">
-        <div className="w-full max-w-[320px] space-y-2">
-          <div className="rounded-card border border-border overflow-hidden">
-            {/* Total HT - Highlighted for B2B */}
-            <div className="flex justify-between items-center px-5 py-3 bg-brand-blue print-color-adjust">
-              <span className="text-xs font-bold uppercase tracking-wide text-white/80">
-                Total HT
-              </span>
-              <span className="text-xl font-bold text-white">
-                {totalsPending ? "À vérifier" : formatEUR(totalHtCents)}
-              </span>
-            </div>
-            <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle border-b border-border">
-              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                TVA
-              </span>
-              <span className="text-sm font-medium text-slate-600">
-                {totalsPending ? "À vérifier" : formatEUR(totalTaxCents)}
-              </span>
-            </div>
-            <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle">
-              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Total TTC
-              </span>
-              <span className="text-sm font-semibold text-slate-600">
-                {totalsPending ? "À vérifier" : formatEUR(totalTtcCents)}
-              </span>
+      <div className="contents print:block print:break-inside-avoid">
+        <div className="mb-8 flex justify-end print:mb-3">
+          <div className="w-full max-w-[320px] space-y-2">
+            <div className="rounded-card border border-border overflow-hidden">
+              {/* Total HT - Highlighted for B2B */}
+              <div className="flex justify-between items-center px-5 py-3 bg-brand-blue print-color-adjust print:py-2">
+                <span className="text-xs font-bold uppercase tracking-wide text-white/80">
+                  Total HT
+                </span>
+                <span className="text-xl font-bold text-white">
+                  {totalsPending ? "À vérifier" : formatEUR(totalHtCents)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle border-b border-border print:py-1">
+                <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  TVA
+                </span>
+                <span className="text-sm font-medium text-slate-600">
+                  {totalsPending ? "À vérifier" : formatEUR(totalTaxCents)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center px-5 py-2 bg-surface-subtle print:py-1">
+                <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Total TTC
+                </span>
+                <span className="text-sm font-semibold text-slate-600">
+                  {totalsPending ? "À vérifier" : formatEUR(totalTtcCents)}
+                </span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <div className="note-container mb-12 rounded-r-card p-5 print-color-adjust print:mb-4 print:p-3">
-        <div className="flex items-center gap-4">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange/15 text-brand-orange">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="16" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12.01" y2="8" />
-            </svg>
+        <div className="note-container mb-12 rounded-r-card p-5 print-color-adjust print:mb-3 print:p-3">
+          <div className="flex items-center gap-4">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-orange/15 text-brand-orange print:size-6">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12.01" y2="8" />
+              </svg>
+            </div>
+            <p className="text-sm font-medium leading-relaxed text-slate-600 print:text-xs">
+              Merci de confirmer la bonne prise en compte de ce bon de commande et
+              de valider les dates de livraison le cas échéant.
+            </p>
           </div>
-          <p className="text-sm font-medium leading-relaxed text-slate-600">
-            Merci de confirmer la bonne prise en compte de ce bon de commande et
-            de valider les dates de livraison le cas échéant.
-          </p>
         </div>
-      </div>
 
-      <BusinessDocumentFooter />
+        <BusinessDocumentFooter />
+      </div>
     </BusinessDocumentFrame>
   );
 }

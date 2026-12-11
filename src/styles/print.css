@@ -3,6 +3,11 @@
   margin: 0;
 }
 
+@page purchase-order {
+  size: A4;
+  margin: 7mm 0;
+}
+
 .print-page-footer {
   display: none;
 }
@@ -110,6 +115,51 @@
     left: 6mm !important;
     right: 6mm !important;
     bottom: 6mm !important;
+  }
+
+  .document-page.purchase-order-document {
+    page: purchase-order;
+    display: block !important;
+    min-height: 0 !important;
+    padding: 0 6mm !important;
+  }
+
+  /* The dashboard's bottom bar is hidden in print. Its space must not take up
+     room on the paper or constrain fragmentation inside the content column. */
+  [data-app-shell]:has(.purchase-order-document),
+  [data-app-shell]:has(.purchase-order-document) > div:has(> main) {
+    display: block;
+    min-height: 0;
+    margin-inline: 0;
+    padding-block: 0;
+  }
+
+  .purchase-order-heading img {
+    height: 56px;
+  }
+
+  .purchase-order-document .purchase-order-party-card {
+    min-height: 0;
+    break-inside: avoid;
+  }
+
+  .purchase-order-document .delivery-badge-orange {
+    padding: 3px 8px;
+  }
+
+  .purchase-order-document .delivery-badge-orange span {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  .purchase-order-document tbody td {
+    padding-block: 4px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .purchase-order-document .purchase-order-footer {
+    position: static !important;
   }
 
   thead {
