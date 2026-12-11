@@ -211,8 +211,9 @@ Calc compilent pendant le reset de leur propre base. Les trois phases Calc
 Une sélection partielle vise 90 s de parcours par shard, avec au plus huit
 shards Critical et six Takeoff. Les fichiers OPTIMA et worker-lifecycle dans
 leur version chronométrée peuvent être répartis par scénario, sur des piles
-isolées. L’agrégation vérifie la liste native complète et chaque scénario sur
-sa cible, une seule fois. Un fichier modifié repasse entier. Critical attend
+isolées. Après ce découpage, le runner déjà préparé prend le shard dont la
+durée estimée est la plus longue. L’agrégation vérifie chaque scénario sur
+sa cible, une seule fois, à partir de la liste native complète. Un fichier modifié repasse entier. Critical attend
 le reçu de Calc uniquement quand il lui a confié des parcours.
 
 Changer les durées change aussi les voisins qui se partagent la base. Vérifier

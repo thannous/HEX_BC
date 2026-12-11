@@ -85,8 +85,12 @@ function splitIsolatedFile(plan: ShardPlan, maxShards: number, root: string) {
   }
   const shards = plan.shards.flatMap((original, i) => i === index
     ? groups.map((group) => ({ ...original, ...group, costSeconds: group.seconds })) : [original]);
+  // Slot 1 is already preparing its runner while selection finishes. Spend that head start on the critical path.
+  const longest = shards.reduce((best, shard) =>
+    (shard.costSeconds ?? shard.seconds) > (best.costSeconds ?? best.seconds) ? shard : best);
+  const ordered = [longest, ...shards.filter((shard) => shard !== longest)];
   return { ...plan, reason: `${shards.length} shards after splitting ${file} into ${count} scenario groups; initial plan: ${plan.reason}`,
-    shards: shards.map((shard, i) => ({ ...shard, shard: i + 1, total: shards.length })) };
+    shards: ordered.map((shard, i) => ({ ...shard, shard: i + 1, total: shards.length })) };
 }
 
 /** Call only on the final selection after the model, carry-over and sharing have assigned work. */
