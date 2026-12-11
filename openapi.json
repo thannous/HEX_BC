@@ -32353,7 +32353,7 @@
         "summary": "Creer un bon de commande",
         "description": "Crée atomiquement un brouillon et ses lignes. Quantités positives à trois décimales, unité explicite, arrondi HT puis TVA par ligne.",
         "requestBody": {
-          "description": "Fournisseur, chantier et lignes de commande.",
+          "description": "Fournisseur, chantier, lignes et choix facultatif du modèle avec sa révision. Sans choix, le modèle par défaut de l’entreprise est conservé sur le bon.",
           "required": true,
           "content": {
             "application/json": {
@@ -131005,6 +131005,31 @@
       "CreatePurchaseOrderRequest": {
         "type": "object",
         "properties": {
+          "template": {
+            "type": "object",
+            "properties": {
+              "tenantId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,48}$"
+              }
+            },
+            "required": [
+              "tenantId",
+              "revision",
+              "id"
+            ],
+            "additionalProperties": false
+          },
           "supplierId": {
             "type": "string",
             "format": "uuid",
