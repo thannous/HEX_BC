@@ -5,7 +5,7 @@ import {uiString} from "@/components/i18n/ui-copy";
 import Link from "next/link";
 import { LegalLinks } from "@/components/public/legal-links";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { motion, AnimatePresence, MotionConfig, useReducedMotion } from "motion/react";
 import { FileSpreadsheetIcon, FileUpIcon, ReceiptIcon } from "lucide-react";
 
@@ -103,6 +103,7 @@ const features = [
 ];
 
 const localRoles = ["admin", "engineer", "director", "viewer"] as const satisfies readonly TenantRole[];
+type SignInMethod = "password" | TenantRole;
 
 export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: boolean }) {
   const router = useRouter();
@@ -115,49 +116,47 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [localRole, setLocalRole] = useState<TenantRole | null>(null);
+  const [signInMethod, setSignInMethod] = useState<SignInMethod>("password");
+  const [isSigningIn, startSignIn] = useTransition();
+  const signInInFlight = useRef(false);
 
-  function openDashboard() {
-    router.push("/dashboard");
-    router.refresh();
-  }
-
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (localRole) return;
+  function signIn(method: SignInMethod) {
+    // The ref guards both entry points before React can disable their buttons.
+    if (signInInFlight.current || isSigningIn) return;
+    signInInFlight.current = true;
     setError(null);
-    setLoading(true);
+    setSignInMethod(method);
 
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    startSignIn(async () => {
+      const localError = "Connexion au compte de test impossible. Vérifiez que Supabase local est démarré.";
+      try {
+        if (method === "password") {
+          const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+          if (signInError) {
+            setError(toFrenchAuthError(signInError.message));
+            return;
+          }
+        } else if (!(await signInAsLocalAccount(method))) {
+          setError(localError);
+          return;
+        }
 
-    setLoading(false);
-
-    if (signInError) {
-      setError(toFrenchAuthError(signInError.message));
-      return;
-    }
-
-    openDashboard();
-  }
-
-  async function onLocalSignIn(role: TenantRole) {
-    setError(null);
-    setLocalRole(role);
-    try {
-      if (await signInAsLocalAccount(role)) {
-        openDashboard();
-        return;
+        // Keep the pending state while Next.js opens the dashboard.
+        startSignIn(() => {
+          router.push("/dashboard");
+          router.refresh();
+        });
+      } catch {
+        setError(method === "password" ? "Connexion impossible. Réessayez dans quelques instants." : localError);
+      } finally {
+        signInInFlight.current = false;
       }
-    } catch {
-      // The server or connection can be restarted during development.
-    } finally {
-      setLocalRole(null);
-    }
-    setError("Connexion au compte de test impossible. Vérifiez que Supabase local est démarré.");
+    });
+  }
+
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    signIn("password");
   }
 
   return (
@@ -240,12 +239,13 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
                 Connexion
               </h1>
               <p className="mt-2 text-sm text-muted-foreground sm:text-base">
-                Connectez-vous pour accéder à votre espace.
+                <span hidden={isSigningIn}>Connectez-vous pour accéder à votre espace.</span>
+                <span role="status">{isSigningIn ? "Connexion en cours…" : ""}</span>
               </p>
             </div>
 
             {showLocalAccounts && (
-              <fieldset className="space-y-2" disabled={!isHydrated || loading || localRole !== null}>
+              <fieldset className="space-y-2" disabled={!isHydrated || isSigningIn}>
                 <legend className="text-sm font-semibold text-foreground-secondary">Comptes de test locaux</legend>
                 <div className="grid grid-cols-2 gap-2">
                   {localRoles.map((role) => (
@@ -253,8 +253,8 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
                       key={role}
                       type="button"
                       variant="outline"
-                      loading={localRole === role}
-                      onClick={() => void onLocalSignIn(role)}
+                      loading={isSigningIn && signInMethod === role}
+                      onClick={() => signIn(role)}
                     >
                       {TENANT_ROLE_LABELS[role]}
                     </Button>
@@ -306,7 +306,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
                   size="sm"
                   className="absolute top-1/2 right-2 -translate-y-1/2"
                   type="button"
-                  disabled={!isHydrated}
+                  disabled={!isHydrated || isSigningIn}
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   {showPassword ? "Masquer" : "Afficher"}
@@ -330,7 +330,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
               ) : null}
             </AnimatePresence>
 
-            <Button size="xl" className="w-full" disabled={localRole !== null} loading={loading} type="submit">
+            <Button size="xl" className="w-full" disabled={isSigningIn} loading={isSigningIn && signInMethod === "password"} type="submit">
               Se connecter
             </Button>
 
