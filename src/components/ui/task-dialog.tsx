@@ -155,7 +155,9 @@ export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, ope
                 actionHeldFocus.current = confirmation !== null && confirmation.contains(event.target) ? "confirmation" : "other"
               }}
               onBlur={(event) => {
-                // Focus sent somewhere: by the member, never by an action going away (that blur has nowhere to go).
+                // UI SDK can park focus on this dialog while its confirmation is disabled.
+                // Keep the handoff to the replacement action unless the member moved elsewhere.
+                if (event.target.matches(":disabled") && event.relatedTarget === event.currentTarget.closest('[role="dialog"]')) return
                 if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget)) actionHeldFocus.current = null
               }}>
               {actions}

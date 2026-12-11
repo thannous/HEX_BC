@@ -4,11 +4,14 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { selectFromRepository, shardMatrix, type Selection } from "./select-journeys.ts";
+import { planCalcV3 } from "./select-calc-v3.ts";
+import { calcV3NeedsProductionBuild } from "./prebuilt-build.ts";
 
 type Suite = "critical" | "takeoff";
 type Producer = { run: string; attempt: string; revision: string };
 type Published = Selection & { producer: Producer; prepared: Record<Suite, number> };
-const MAX_PREPARED = 3;
+// Keep room for Calc, its build and the quality jobs on the shared runner pool.
+const MAX_PREPARED = { critical: 5, takeoff: 6 };
 
 export function prMatrix(selection: Selection, suite: Suite) {
   const critical = suite === "critical";
@@ -29,7 +32,7 @@ function scope() {
 }
 
 export function preparedSlots(upper: Selection, suite: Suite) {
-  return prMatrix(upper, suite).slice(0, MAX_PREPARED).map(row => row.shard);
+  return prMatrix(upper, suite).slice(0, MAX_PREPARED[suite]).map(row => row.shard);
 }
 
 export function routeShards(upper: Selection, selection: Selection, suite: Suite) {
@@ -46,8 +49,8 @@ export function preparedShard(selection: Published, suite: Suite, expected: Prod
   }
   const rows = prMatrix(selection, suite);
   const count = selection.prepared?.[suite];
-  if (!Number.isInteger(slot) || slot < 1 || slot > MAX_PREPARED ||
-      !Number.isInteger(count) || count < 0 || count > Math.min(rows.length, MAX_PREPARED)) {
+  if (!Number.isInteger(slot) || slot < 1 || slot > MAX_PREPARED[suite] ||
+      !Number.isInteger(count) || count < 0 || count > Math.min(rows.length, MAX_PREPARED[suite])) {
     throw new Error("Invalid prepared shard assignment");
   }
   // Narrowing can leave prepared runners idle. Only the final plan assigns work.
@@ -140,6 +143,11 @@ async function main() {
     const upper = scope();
     output("mode", upper.mode);
     output("full_only_mode", upper.fullOnly.mode);
+    // Calc can be the only consumer of a production build.
+    if (upper.mode === "none" && upper.fullOnly.mode === "none") {
+      const { phases } = planCalcV3(process.cwd(), { ...process.env, EVENT_NAME: "pull_request" });
+      output("calc_build", String(calcV3NeedsProductionBuild(phases)));
+    }
     for (const suite of ["critical", "takeoff"] as const) {
       output(`${suite}_slots`, JSON.stringify(preparedSlots(upper, suite).map(shard => ({ shard }))));
     }
@@ -160,7 +168,7 @@ async function main() {
   const suite = process.env.ARMY_PREPARE_FIRST;
   if (suite !== "critical" && suite !== "takeoff") throw new Error("Unknown starter suite");
   const slot = Number(process.env.ARMY_PREPARED_SLOT);
-  if (!Number.isInteger(slot) || slot < 1 || slot > MAX_PREPARED) throw new Error("Unknown prepared runner slot");
+  if (!Number.isInteger(slot) || slot < 1 || slot > MAX_PREPARED[suite]) throw new Error("Unknown prepared runner slot");
   if (command === "wait") {
     output("attempt", await waitForSelector(producer, suite, slot));
   } else if (command === "read") {

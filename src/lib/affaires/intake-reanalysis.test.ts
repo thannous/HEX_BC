@@ -24,13 +24,14 @@ const uploadId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 const manualDate = "2026-11-09T10:00:00.000Z";
 type Row = Record<string, unknown>;
 let document: Row;
+let lotStatus: string;
 let downloadFails: boolean;
 let events: Row[];
 let clock: number;
 
 function database() {
   const project = { id: projectId, tenant_id: tenantId, user_id: userId, is_archived: false };
-  const lot = { id: uploadId, tenant_id: tenantId, project_id: projectId, status: "ready" };
+  const lot = { id: uploadId, tenant_id: tenantId, project_id: projectId, get status() { return lotStatus; } };
   return {
     rpc: async (name: string) => {
       expect(name).toBe("intake_current_brief_active");
@@ -67,6 +68,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   payerRight.mockResolvedValue({ data: true, error: null });
   vi.stubEnv("MERGEONE_INTAKE_DECISIONS", "0");
+  lotStatus = "ready";
   downloadFails = false; events = []; clock = Date.now();
   document = { id: documentId, tenant_id: tenantId, project_id: projectId, upload_id: uploadId,
     storage_path: "owned/plan.pdf", file_name: "plan.pdf", mime_type: "application/pdf", size_bytes: 12,
@@ -77,6 +79,52 @@ beforeEach(() => {
   vi.mocked(getAuthenticatedContext).mockResolvedValue({ userId, tenantId, tenantRole: "admin", supabase: database() } as never);
   vi.mocked(callStructuredAi).mockResolvedValue({ data: { documentKind: "plans", confidence: 0.97, issues: [],
     extractedMetadata: { ...createEmptyAffaireIntakeExtractedMetadata(), clientName: "Client fictif" } } } as never);
+});
+
+describe("first analysis of selected deposits", () => {
+  beforeEach(() => {
+    lotStatus = "deposited";
+    Object.assign(document, { classification_status: "awaiting_launch", document_kind: "a_classer",
+      classification_source: null, manually_overridden_at: null, classified_at: null, classified_by: null, confidence: 0 });
+  });
+
+  it("reserves the piece against a concurrent launch and prefills a reviewable category", async () => {
+    const analyze = () => retryAffaireDocumentAnalysis({ projectId, documentId, firstAnalysis: true });
+    vi.mocked(callStructuredAi).mockImplementationOnce(async () => {
+      expect(document.classification_status).toBe("processing");
+      await expect(analyze()).rejects.toThrow(/en cours/);
+      return { data: { documentKind: "plans", confidence: 0.96, issues: [],
+        extractedMetadata: createEmptyAffaireIntakeExtractedMetadata() } } as never;
+    });
+    await expect(analyze()).resolves.toMatchObject({ analyzed: true, usedFallback: false });
+    expect(document).toMatchObject({ document_kind: "plans", classification_source: "ai",
+      classification_status: "classified", manually_overridden_at: null, issues: [] });
+    await expect(analyze()).rejects.toThrow(/a changé/);
+    expect(callStructuredAi).toHaveBeenCalledTimes(1);
+    await expect(retry()).resolves.toMatchObject({ analyzed: true });
+  });
+
+  it("keeps the original selection across an unreadable source and a successful retry", async () => {
+    downloadFails = true;
+    await expect(retryAffaireDocumentAnalysis({ projectId, documentId, firstAnalysis: true }))
+      .resolves.toMatchObject({ analyzed: false, failure: { code: "DOCUMENT_UNREADABLE" } });
+    expect(document.classification_status).toBe("failed");
+    downloadFails = false;
+    await expect(retry()).resolves.toMatchObject({ analyzed: true });
+    expect(document.document_kind).toBe("plans");
+    expect(events).toMatchObject([
+      { document_id: documentId, event_type: "document.classification_failed", before_payload: { classification_status: "awaiting_launch" } },
+      { document_id: documentId, event_type: "document.classified", before_payload: { classification_status: "failed" } },
+    ]);
+  });
+
+  it("classifies without a personal source when the dossier uses filename rules", async () => {
+    await expect(retryAffaireDocumentAnalysis({
+      projectId, documentId, firstAnalysis: true, ai: { source: "rules_only", run: vi.fn() },
+    })).resolves.toMatchObject({ analyzed: true, usedFallback: false });
+    expect(document).toMatchObject({ document_kind: "plans", classification_source: "heuristic" });
+    expect(callStructuredAi).not.toHaveBeenCalled();
+  });
 });
 
 const retry = () => retryAffaireDocumentAnalysis({ projectId, documentId });

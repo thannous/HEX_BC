@@ -45,6 +45,9 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { DEVIS_BUCKET } from "@/lib/storage/buckets";
 
 import { OrderLineHistory } from "../_components/OrderLineHistory";
+import { loadTemplates } from "../templates/load";
+import { DraftTemplatePicker } from "../templates/TemplatePicker";
+import { readOrderTemplate } from "@/lib/purchase-orders/templates";
 import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
 import { formatOrderDate, statusClass, statusLabel } from "../_components/orders-model";
 
@@ -80,6 +83,9 @@ type UserProfile = {
 };
 
 type PurchaseOrder = {
+  document_template: unknown;
+  template_locked: boolean;
+  tenant_id: string;
   id: string;
   edit_revision: number;
   internal_validation_revision: number | null;
@@ -171,7 +177,7 @@ export default async function OrderPage({
   const { data: orderData, error: orderError } = await supabase
     .from("purchase_orders")
     .select(
-      "id, edit_revision, internal_validation_revision, document_filename, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, checkout_pending_discount_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey ( position, request_id, material_requests ( project_id, requested_on ) ))"
+      "id, tenant_id, document_template, template_locked, edit_revision, internal_validation_revision, document_filename, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, checkout_pending_discount_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey ( position, request_id, material_requests ( project_id, requested_on ) ))"
     )
     .eq("id", id)
     .single();
@@ -181,6 +187,7 @@ export default async function OrderPage({
   }
 
   const order = orderData as unknown as PurchaseOrder;
+  const template = readOrderTemplate(order.document_template);
   const fromRequest = order.project_id !== null;
   const affaire = storedOrderAffaire(order.estimate_projects);
   try {
@@ -270,6 +277,14 @@ export default async function OrderPage({
   const [{ data: confirmationRow }, { data: receptionRow }, { data: sendRows }, viewer] =
     await Promise.all([confirmationPromise, receptionPromise, sendsPromise, viewerPromise]);
   // A send in flight is not history yet: the page shows what is settled.
+  // Only the last 20 sends are displayed. An older accepted attempt also freezes the layout.
+  let editableTemplate = Boolean(isDraft && template && !order.template_locked && sendRows?.every(send => send.status === "failed"));
+  if (editableTemplate && sendRows?.length === 20) {
+    const { data: protectedSends } = await supabase.from("purchase_order_sends")
+      .select("id").eq("purchase_order_id", id).in("status", ["sent", "sending", "unconfirmed"]).limit(1);
+    editableTemplate = protectedSends?.length === 0;
+  }
+  const library = editableTemplate ? await loadTemplates().catch(() => null) : null;
   const sends = ((sendRows ?? []) as PurchaseOrderSendRecord[]).filter((send) => send.status !== "sending");
   const sendHistory = <OrderSendHistory sends={sends} />;
   const naming = await supabase.rpc("document_naming_enabled");
@@ -285,7 +300,7 @@ export default async function OrderPage({
       editRevision={order.edit_revision}
       supplierName={supplier?.name ?? null}
       supplierEmail={supplier?.email?.trim() || null}
-      defaultSubject={defaultSendSubject({ reference: order.reference, companyName: COMPANY_INFO.name })}
+      defaultSubject={defaultSendSubject({ reference: order.reference, companyName: template?.company.name ?? COMPANY_INFO.name })}
       defaultMessage={defaultSendMessage({
         reference: order.reference,
         affaireName: affaire?.name ?? null,
@@ -427,8 +442,17 @@ export default async function OrderPage({
         <div className="no-print mx-auto mb-4 w-full max-w-[210mm]">{sendHistory}</div>
       ) : null}
 
+      {editableTemplate && template ? (
+        <DraftTemplatePicker library={library} key={order.edit_revision} tenantId={order.tenant_id}
+          orderId={order.id} revision={order.edit_revision} template={template} />
+      ) : (
+        <p className="no-print mx-auto mb-2 max-w-[210mm] text-xs text-muted-foreground">
+          Modèle conservé · {template?.model.title ?? "Présentation d’origine"}
+        </p>
+      )}
       <OrderDocumentViewport label={`Bon de commande ${order.reference}`}>
         <PurchaseOrderDocument
+          template={template}
           editable={false}
           issuerName={userProfile?.full_name ?? "Utilisateur"}
           issuerRole={userProfile?.job_title ?? ""}

@@ -1,5 +1,10 @@
 "use client";
 import { useContext, useEffect, useRef, useState, useTransition } from "react";
+import { FileText, MapPin, RotateCw, Ruler, Send, Split } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { IconButton } from "@/components/ui/icon-button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import styles from "./TakeoffPlanSheet.module.css";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -33,6 +38,8 @@ const TakeoffPlanLocationDialog = dynamic(() =>
 const TakeoffItemSendDialog = dynamic(() =>
   import("./item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
 );
+const shortcutClass = "pointer-coarse:h-11 pointer-coarse:w-auto pointer-coarse:px-2 pointer-coarse:text-xs";
+const touchLabel = "hidden pointer-coarse:inline";
 const when = (value: string) => PARIS_SHORT_DAY_FORMAT.format(new Date(value));
 const states = {
   succeeded: "Analysé",
@@ -163,6 +170,9 @@ export function TakeoffPlanSheet({
     busy,
     refresh: () => startTransition(() => router.refresh()),
   });
+  const plans = sheet.rows.map((row) => ({ row, ...planReadingState(row.attempts) }));
+  // A poste can appear on multiple plans. Count plans, never sum the per-plan totals.
+  const pendingPlans = plans.filter(({ row, effective }) => effective && (row.pending ?? 0) > 0).length;
   const canLaunchPrepared = canLaunch && sheet.rows.some((row) => row.confirmed);
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
   const returnedFile = search.get(PLAN_REVIEW_RETURN_FILE);
@@ -178,13 +188,21 @@ export function TakeoffPlanSheet({
     });
   }, [returned, returnedFile]);
   return (
-    <section className="space-y-4" aria-labelledby="plans-metre-titre">
-      <header className="flex items-center justify-between gap-4">
+    <section className="journey-panel @container space-y-4 pt-4 [&>p]:px-cell-edge [&>a]:mx-cell-edge [&>a:last-child]:mb-4 [&>p:last-child]:pb-4" aria-labelledby="plans-metre-titre">
+      <header className="flex flex-wrap items-center gap-2 px-cell-edge">
         <h2 className="text-lg font-semibold" id="plans-metre-titre">
           Plans du métré
         </h2>
+        <Badge>{sheet.rows.length}</Badge>
+        {pendingPlans > 0 && (
+          <span className="text-sm text-foreground-secondary">
+            {pendingPlans === 1 ? "1 plan avec des postes à vérifier" : `${pendingPlans} plans avec des postes à vérifier`}
+          </span>
+        )}
         {canLaunchPrepared && (
           <Button
+            className="ml-auto"
+            leftIcon={<RotateCw aria-hidden />}
             variant="outline"
             size="sm"
             onClick={() => setDialog({ openedWith: sheet, rows: sheet.rows, title: "Tout relire", all: true })}
@@ -205,19 +223,18 @@ export function TakeoffPlanSheet({
           {emptyAction}
         </>
       ) : (
-        <div className="max-w-full overflow-x-auto">
-          <table ref={table} className="sheet-table w-full text-left text-sm" aria-labelledby="plans-metre-titre">
-            <thead>
+        <div className={styles.frame}>
+          <table ref={table} className="sheet-table w-full table-fixed text-left text-sm" aria-labelledby="plans-metre-titre">
+            <thead className="border-y border-border-subtle text-xs">
               <tr>
                 <th scope="col">Plan</th>
                 <th scope="col">État</th>
-                <th scope="col">Postes à vérifier</th>
-                <th scope="col">Actions</th>
+                <th className="w-40 text-center" scope="col">Postes à vérifier</th>
+                <th className="w-76 text-right" scope="col">Actions</th>
               </tr>
             </thead>
-            <tbody>
-              {sheet.rows.map((row) => {
-                const { effective, failures, running, attempted } = planReadingState(row.attempts);
+            <tbody className="divide-y divide-border-subtle">
+              {plans.map(({ row, effective, failures, running, attempted }) => {
                 const send = row.attempts.find((a) => a.sendAction);
                 const title = attempted ? "Relancer ce plan" : "Analyser ce plan";
                 const selectionKey = effective ? `job:${effective.id}` : "";
@@ -233,44 +250,55 @@ export function TakeoffPlanSheet({
                   : null;
                 return (
                   <tr key={row.id}>
-                    <th scope="row" className="align-top font-medium">
-                      {row.name}
-                      {sheet.planSetId && <Button variant="link" size="sm" aria-label={`Bâtiment et niveau de ${row.name}`}
-                        onClick={() => setLocating(row)}>Bâtiment et niveau</Button>}
-                      {row.attempts.length > 0 && (
-                        <details className="mt-1 text-xs font-normal">
-                          <summary>Tentatives ({row.attempts.length})</summary>
-                          <ol className="divide-y">
-                            {row.attempts.map((a) => (
-                              <AttemptDetails key={a.id} projectId={projectId} viewerKey={viewerKey} attempt={a} />
-                            ))}
-                          </ol>
-                        </details>
-                      )}
+                    <th scope="row" className="font-normal">
+                      <div className="flex items-start gap-2 font-semibold">
+                        <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                        <span>{row.name}</span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        {sheet.planSetId && <Button variant="link" size="xs" className="font-medium"
+                          aria-label={`Bâtiment et niveau de ${row.name}`} leftIcon={<MapPin aria-hidden />}
+                          onClick={() => setLocating(row)}>Bâtiment et niveau</Button>}
+                        {row.attempts.length > 0 && (
+                          <details className="open:w-full">
+                            <summary>Tentatives ({row.attempts.length})</summary>
+                            <ol className="divide-y">
+                              {row.attempts.map((a) => (
+                                <AttemptDetails key={a.id} projectId={projectId} viewerKey={viewerKey} attempt={a} />
+                              ))}
+                            </ol>
+                          </details>
+                        )}
+                      </div>
                     </th>
-                    <td className="align-top">
-                      {running && <p>En cours</p>}
+                    <td className="space-y-1 text-xs text-muted-foreground [&>span]:flex">
+                      {running && <Badge variant="info" dot>En cours</Badge>}
                       {failures.length > 0 && (
-                        <p>
+                        <p className="font-medium text-danger">
                           Échoué {failures.length} fois · {failures[0].reason}
                         </p>
                       )}
                       {effective ? (
-                        <p>Analysé le {when(effective.endedAt ?? effective.createdAt)}</p>
+                        <Badge variant="success" dot>Analysé le {when(effective.endedAt ?? effective.createdAt)}</Badge>
                       ) : (
-                        !failures.length && !running && !row.uncertainCoverage && <p>Jamais analysé</p>
+                        !failures.length && !running && !row.uncertainCoverage && <Badge>Jamais analysé</Badge>
                       )}
                       {row.uncertainCoverage && <p>Couverture des anciennes lectures inconnue</p>}
                       {effective?.revision && sheet.revision && sheet.revision > effective.revision && (
                         <p>Réglages modifiés depuis cette analyse</p>
                       )}
                     </td>
-                    <td className="align-top">
-                      {effective ? (row.pending ?? "Indéterminé") : "—"}
+                    <td className="text-center">
+                      <span aria-hidden className="mr-2 text-xs text-muted-foreground @[56rem]:hidden">Postes à vérifier</span>
+                      {effective && row.pending !== null && row.pending > 0 ? (
+                        <Badge variant="info" className="min-w-8 font-semibold tabular-nums">{row.pending}</Badge>
+                      ) : (
+                        <span className="text-muted-foreground">{effective ? (row.pending ?? "Indéterminé") : "—"}</span>
+                      )}
                       {row.proposals.length > 0 && (
-                        <details>
+                        <details className="mt-1 text-xs open:text-left">
                           <summary>Propositions ({row.proposals.length})</summary>
-                          <ul>
+                          <ul className="divide-y [&>li]:py-2 [&_button]:whitespace-normal">
                             {row.proposals.map((p) => (
                               <PlanReadingProposal
                                 key={p.id}
@@ -290,10 +318,10 @@ export function TakeoffPlanSheet({
                       )}
                     </td>
                     <td>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap items-center gap-1 @[56rem]:justify-end">
                         {review && effective && (
                           <Link
-                            className={buttonVariants({ size: "sm", variant: "primary" })}
+                            className={buttonVariants({ size: "sm", variant: "outline" })}
                             data-job={effective.id}
                             data-file={effective.anchor?.id}
                             href={review}
@@ -325,14 +353,14 @@ export function TakeoffPlanSheet({
                           </Link>
                         )}
                         {send && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={
-                              send.sendAction === "redistribute"
-                                ? `Redistribuer les apports de « ${row.name} »`
-                                : `Envoyer ce plan au devis : « ${row.name} »`
-                            }
+                          <IconButton
+                            icon={send.sendAction === "redistribute"
+                              ? <><Split /><span className={touchLabel}>Redistribuer</span></>
+                              : <><Send /><span className={touchLabel}>Envoyer au devis</span></>}
+                            label={send.sendAction === "redistribute"
+                              ? `Redistribuer les apports de « ${row.name} »`
+                              : `Envoyer ce plan au devis : « ${row.name} »`}
+                            className={shortcutClass} tooltipClassName="wrap-anywhere"
                             onClick={() =>
                               setSending({
                                 jobId: send.id,
@@ -340,37 +368,42 @@ export function TakeoffPlanSheet({
                                 redistribution: send.sendAction === "redistribute",
                               })
                             }
-                          >
-                            {send.sendAction === "redistribute" ? "Redistribuer" : "Envoyer ce plan au devis"}
-                          </Button>
+                          />
                         )}
                         {canLaunchPrepared ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })}
-                          >
-                            {title}
-                          </Button>
+                          review || running ? (
+                            <IconButton className={shortcutClass} label={title} icon={<><RotateCw /><span className={touchLabel}>Relancer</span></>}
+                              onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })} />
+                          ) : (
+                            <Button variant="outline" size="sm"
+                              onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })}>
+                              {title}
+                            </Button>
+                          )
                         ) : (!review && !send && <span className="text-sm text-muted-foreground">
                           {sheet.canPrepare || emptyAction ? "La lecture attend la préparation du métré." : "La lecture est réservée aux membres habilités."}
                         </span>)}
                         {!sheet.handOffered ? null : row.hand?.state === "analysed" && row.hand.job_id ? (
-                          <Link
-                            className={buttonVariants({ variant: "link", size: "sm" })}
-                            href={review ?? takeoffReviewHref({ projectId, jobId: row.hand.job_id })}
-                          >
-                            Mesurer ce plan à la main
-                          </Link>
+                          <Tooltip>
+                            <TooltipTrigger render={<Link
+                              aria-label="Mesurer ce plan à la main"
+                              className={buttonVariants({ variant: "ghost", size: "icon-sm", className: shortcutClass })}
+                              href={review ?? takeoffReviewHref({ projectId, jobId: row.hand.job_id })}
+                            />}>
+                              <Ruler aria-hidden /><span className={touchLabel}>Mesurer</span>
+                            </TooltipTrigger>
+                            <TooltipContent>Mesurer ce plan à la main</TooltipContent>
+                          </Tooltip>
                         ) : row.hand?.state === "open" ? (
                           <HandAnalysisOpenControl
                             projectId={projectId}
+                            className="max-w-full whitespace-normal"
                             plan={row.hand}
                             onOpened={({ jobId }) => router.push(takeoffReviewHref({ projectId, jobId }))}
                           />
                         ) : (
                           <span>
-                            <Button variant="link" size="sm" disabled>
+                            <Button variant="link" size="sm" className="whitespace-normal" disabled>
                               Mesurer ce plan à la main
                             </Button>
                             <span className="block text-xs">

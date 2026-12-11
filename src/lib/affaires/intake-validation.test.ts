@@ -75,6 +75,10 @@ function harness(options: { active?: boolean; enrolled?: () => boolean; conflict
     };
     const query = {
       select: () => query, order: () => query, limit: () => query,
+      contains: (key: string, value: Row) => {
+        filters.push(row => Object.entries(value).every(([field, expected]) => (row[key] as Row)?.[field] === expected));
+        return query;
+      },
       neq: (key: string, value: unknown) => { filters.push(row => row[key] !== value); return query; },
       eq: (key: string, value: unknown) => { filters.push((row) => row[key] === value); return query; },
       is: (key: string, value: unknown) => { filters.push((row) => (row[key] ?? null) === value); return query; },
@@ -128,6 +132,24 @@ describe("human classification confirmation", () => {
     expect(document.document_kind).toBe("cctp");
     expect(callStructuredAi).not.toHaveBeenCalled();
     expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
+  });
+
+  it.each(["document.classified", "document.classification_failed"])("copies only the selected plan after %s and a correction", async (eventType) => {
+    const { tables } = harness({ brief: null, document: { document_kind: "annexes", classification_status: "ambiguous" } });
+    tables.affaire_intake_uploads[0].status = "deposited";
+    tables.affaire_intake_events.push(
+      { project_id: projectId, document_id: documentId, event_type: eventType,
+        before_payload: { classification_status: "awaiting_launch" } },
+      { project_id: projectId, document_id: "manual-only", event_type: "document.reclassified",
+        before_payload: { classification_status: "awaiting_launch" } },
+    );
+    await reclassifyAffaireDocument({ projectId, documentId, category: "plans" });
+    await runPlanReconciliation();
+    expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenCalledWith(expect.objectContaining({
+      selectedDocumentIds: new Set([documentId]),
+      documents: [expect.objectContaining({ document_kind: "plans" })],
+    }));
+    expect(callStructuredAi).not.toHaveBeenCalled();
   });
 
   it("confirms an unchanged plan before checking its working copy", async () => {

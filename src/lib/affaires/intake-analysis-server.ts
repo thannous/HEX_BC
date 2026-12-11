@@ -572,7 +572,7 @@ class IntakeDocumentReadError extends Error {}
  * reclaimed explicitly after ten minutes, using the new caller's own account.
  */
 export async function retryAffaireDocumentAnalysis(input: {
-  projectId: string; documentId: string;
+  projectId: string; documentId: string; firstAnalysis?: boolean;
   ai?: ReturnType<typeof createIntakeAiRunner>;
   readAi?: () => Promise<ReturnType<typeof createIntakeAiRunner>>;
   defer?: (effect: () => Promise<void>) => void;
@@ -587,21 +587,30 @@ export async function retryAffaireDocumentAnalysis(input: {
   const preserveManualClassification = document.classification_source === "manual" || Boolean(document.manually_overridden_at);
   const stale = isAffaireIntakeAnalysisStale({ classificationStatus: document.classification_status, classificationUpdatedAt: document.updated_at, issues: document.issues });
   if (isAffaireIntakeReanalysisPending(document) && !stale) throw conflict("Une analyse de cette pièce est déjà en cours.");
-  if (document.upload_status !== "uploaded" || (!["classified", "ambiguous", "failed"].includes(document.classification_status) && !stale)) {
+  const firstAnalysis = document.classification_status === "awaiting_launch";
+  if (firstAnalysis !== Boolean(input.firstAnalysis) || (firstAnalysis && preserveManualClassification)) {
+    throw conflict("Le classement de cette pièce a changé. Actualisez le dossier.");
+  }
+  if (document.upload_status !== "uploaded" || (!firstAnalysis && !["classified", "ambiguous", "failed"].includes(document.classification_status) && !stale)) {
     throw conflict("Cette pièce n’est plus disponible pour une nouvelle analyse. Actualisez le dossier.");
   }
   const readLot = () => context.supabase.from("affaire_intake_uploads")
     .select("id,status").eq("tenant_id", context.tenantId).eq("project_id", project.id)
     .eq("id", document.analysis_launch_id ?? document.upload_id).maybeSingle();
   const { data: lot, error: lotError } = await readLot();
-  const allowsRetry = (status: string) => (status === "deposited" && preserveManualClassification) ||
-    ["ready", "partial_failure", "failed"].includes(status);
+  const allowsRetry = (status: string) => status === "deposited"
+    ? !document.analysis_launch_id
+    : !firstAnalysis && ["ready", "partial_failure", "failed"].includes(status);
   if (lotError || !lot) throw internalError("Impossible de préparer la relance de l’analyse.", lotError);
   if (!allowsRetry(lot.status)) {
     throw conflict("Une analyse de ce lot est déjà en cours. Réessayez après sa fin.");
   }
-  // A lease marker leaves the validated classification and plan generation unchanged.
-  const editable = () => table().update({ issues: [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
+  // Claim a waiting piece in the same write so the whole-dossier launcher cannot
+  // pick it up too. For a retry, keep the previous classification during the lease.
+  const reservedStatus = firstAnalysis ? "processing" : document.classification_status;
+  const editable = () => table().update({
+    ...(firstAnalysis ? { classification_status: reservedStatus } : {}),
+    issues: [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
     ...document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE)].slice(0, 10) })
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", document.id)
     .eq("upload_status", "uploaded").eq("classification_status", document.classification_status)
@@ -611,14 +620,14 @@ export async function retryAffaireDocumentAnalysis(input: {
   if (!reserved) throw conflict("La pièce a changé. Actualisez le dossier.");
   const fence = (query: ReturnType<ReturnType<typeof table>["update"]>) => query
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", document.id)
-    .eq("classification_status", document.classification_status).eq("updated_at", reserved.updated_at)
+    .eq("classification_status", reservedStatus).eq("updated_at", reserved.updated_at)
     .is("deleted_at", null).is("deletion_token", null);
   // Conversely, a historical worker may have claimed this lot before the document reservation.
   // Once both checks pass, any later worker sees the reservation before it can send a page.
   if (!document.analysis_launch_id) {
     const current = await readLot();
     if (current.error || !current.data || !allowsRetry(current.data.status)) {
-      const released = await fence(table().update({ issues: document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE) }));
+      const released = await fence(table().update({ classification_status: document.classification_status, issues: document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE) }));
       if (released.error || current.error) throw internalError("Impossible de préparer la relance de l’analyse.", released.error ?? current.error);
       throw conflict("Une analyse de ce lot est déjà en cours. Réessayez après sa fin.");
     }
@@ -652,7 +661,7 @@ export async function retryAffaireDocumentAnalysis(input: {
       beforeProviderCall: async () => {
         const { data: current, error: currentError } = await table().select("id").eq("id", document.id)
           .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("updated_at", reserved.updated_at)
-          .eq("classification_status", document.classification_status).is("deleted_at", null).is("deletion_token", null).maybeSingle();
+          .eq("classification_status", reservedStatus).is("deleted_at", null).is("deletion_token", null).maybeSingle();
         if (currentError || !current) throw conflict("La pièce a changé avant l’analyse. Actualisez le dossier.");
         await requireIntakePayerRight(context, project.id);
       },
@@ -663,10 +672,13 @@ export async function retryAffaireDocumentAnalysis(input: {
     const { analysisSucceeded, values } = buildAffaireIntakeReanalysisUpdate({
       document, classification, preserveManualClassification, now: new Date().toISOString(),
     });
-    const status = values.classification_status;
+    const status = firstAnalysis ? deriveAffaireIntakeClassificationStatus({
+      documentKind: classification.result.documentKind, confidence: classification.result.confidence,
+    }) : values.classification_status;
     const mayRead = isLocalChatGptEnabled() && input.ai?.source !== "rules_only" && canTranscribeIntakeDocument(mimeType);
     const { data: updated, error: updateError } = await fence(table().update({
       ...values,
+      classification_status: status,
       issues: mayRead ? [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE, ...values.issues] : values.issues,
       size_bytes: bytes.byteLength,
       ...(linked ? { drive_revision: linked.file.version ?? null, drive_modified_time: linked.file.modifiedTime ?? null } : {}),
@@ -682,14 +694,15 @@ export async function retryAffaireDocumentAnalysis(input: {
       readAi: input.readAi, defer: input.defer,
     });
     await insertAffaireIntakeEvent({ supabase: context.supabase, uploadId: lot.id, documentId: document.id,
-      actorUserId: context.userId, eventType: "document.classified", reason: "Analyse relancée manuellement.",
+      actorUserId: context.userId, eventType: "document.classified", reason: firstAnalysis ? "Classement de la sélection." : "Analyse relancée manuellement.",
       beforePayload: { document_kind: document.document_kind, classification_status: document.classification_status },
       afterPayload: { document_kind: preserveManualClassification ? document.document_kind : classification.result.documentKind,
         classification_status: status, classification_source: preserveManualClassification ? document.classification_source : classification.source,
         confidence: preserveManualClassification ? document.confidence : classification.result.confidence,
         proposed_document_kind: classification.result.documentKind, analysis_source: analysisSucceeded ? "ai" : "heuristic",
         preserved_manual_classification: preserveManualClassification, ...(classification.receipt ? { ai: classification.receipt } : {}) } });
-    return { uploadId: lot.id, analyzed: true, usedFallback: !analysisSucceeded, preservedManualClassification: preserveManualClassification,
+    const rulesApplied = firstAnalysis && input.ai?.source === "rules_only" && !classification.analysisFailure;
+    return { uploadId: lot.id, analyzed: true, usedFallback: !analysisSucceeded && !rulesApplied, preservedManualClassification: preserveManualClassification,
       failure: classification.analysisFailure,
       warning: classification.analysisFailure?.message ?? classification.result.issues.find((issue) => issue.startsWith("Analyse IA :")) ?? null };
   } catch (cause) {
@@ -704,6 +717,15 @@ export async function retryAffaireDocumentAnalysis(input: {
       issues: addIssue(document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE), (budgetStop ? cause.message : documentFailure?.message) ?? "Analyse interrompue. Vous pouvez relancer cette pièce.") })).select("id").maybeSingle();
     if (releaseError) throw internalError("Impossible d’enregistrer l’échec de l’analyse. Actualisez le dossier.", releaseError);
     if (!released) throw conflict("La pièce a changé pendant l’analyse. Actualisez le dossier.");
+    // A retry starts from "failed" and cannot reconstruct which deposit the user selected.
+    if (firstAnalysis && !budgetStop) {
+      await insertAffaireIntakeEvent({
+        supabase: context.supabase, uploadId: lot.id, documentId: document.id, actorUserId: context.userId,
+        eventType: "document.classification_failed", reason: documentFailure?.message ?? "Analyse interrompue.",
+        beforePayload: { classification_status: document.classification_status },
+        afterPayload: { classification_status: "failed" },
+      });
+    }
     if (documentFailure) return { uploadId: lot.id, analyzed: false, usedFallback: true, preservedManualClassification: preserveManualClassification,
       failure: documentFailure, warning: documentFailure.message };
     throw cause;

@@ -1,3 +1,4 @@
+import { choiceSchema } from "./templates";
 import { z } from "zod";
 import { isValidDateOnly } from "@/lib/date-only";
 import { MAX_ORDER_AMOUNT_CENTS } from "@/lib/order-calculations";
@@ -127,6 +128,7 @@ function requireNewLineUnit(items: z.infer<typeof purchaseOrderLineSchema>[], co
 }
 
 export const createPurchaseOrderSchema = z.object({
+  template: choiceSchema.optional(),
   ...headerShape,
   items: z.array(purchaseOrderLineObject.omit({ id: true }).superRefine(checkLine).transform(withAmountDefaults))
     .min(1).max(1000),

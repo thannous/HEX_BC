@@ -39,7 +39,7 @@ export async function POST(request: Request) {
       error: error instanceof OrderTotalNegativeError ? error.message : "Le montant dépasse la capacité d'une commande.",
     }, { status: 400 });
   }
-  const { data, error } = await supabase.rpc("create_purchase_order_draft", {
+  const args = {
     p_header: {
       supplier_id: payload.supplierId,
       delivery_site_id: payload.deliverySiteId,
@@ -47,7 +47,10 @@ export async function POST(request: Request) {
       notes: payload.notes || null,
     },
     p_items: payload.items.map(toPurchaseOrderLinePayload),
-  });
+  };
+  const { data, error } = payload.template
+    ? await supabase.rpc("create_templated_purchase_order_draft", { ...args, p_choice: payload.template })
+    : await supabase.rpc("create_purchase_order_draft", args);
   if (error) {
     const failure = purchaseOrderWriteError(error);
     return NextResponse.json({ error: failure.message, code: failure.code }, { status: failure.status });

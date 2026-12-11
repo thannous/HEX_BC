@@ -32,6 +32,7 @@ import {
   type AffaireIntakeDocumentKind,
 } from "@/lib/affaires/intake";
 import {
+  canAnalyzeSelectedDocument,
   canClassifyDossierDocument,
   canRetryDossierDocument,
   dossierDocumentAiConfidence,
@@ -170,10 +171,8 @@ export function AffaireDocumentDesk({
       selection.includes(document.documentId) &&
       canClassifyDossierDocument(document),
   );
-  const selectedRetryableDocuments = selectedDocuments.filter(
-    canRetryDossierDocument,
-  );
-  const canRelaunchSelection = selectedRetryableDocuments.length > 0 && selectedRetryableDocuments.every(hasPreviousDossierDocumentAnalysis);
+  const selectedAnalyzableDocuments = selectedDocuments.filter(canAnalyzeSelectedDocument);
+  const canRelaunchSelection = selectedAnalyzableDocuments.length > 0 && selectedAnalyzableDocuments.every(hasPreviousDossierDocumentAnalysis);
   const [retrySelection, setRetrySelection] = useState<DossierDocument[]>([]);
   const [pendingRetryId, setPendingRetryId] = useState<string | null>(null);
   const [retryBudgetNotice, setRetryBudgetNotice] = useState<string | null>(null);
@@ -322,7 +321,7 @@ export function AffaireDocumentDesk({
   }
   async function retryAnalysis(choice: IntakeAiChoice) {
     if (!canManage || busy || running.current) return;
-    const eligible = retrySelection.filter(canRetryDossierDocument);
+    const eligible = retrySelection.filter(canAnalyzeSelectedDocument);
     setRetrySelection([]);
     setRetryBudgetNotice(null);
     setPendingRetryId(null);
@@ -333,7 +332,11 @@ export function AffaireDocumentDesk({
     setMessage("");
     setProgress(`Analyse de ${eligible.length} pièce${eligible.length > 1 ? "s" : ""}…`);
     try {
-      const result = await retryAffaireDocumentAnalysis({ projectId, documentIds: eligible.map(item => item.documentId), choice });
+      const result = await retryAffaireDocumentAnalysis({
+        projectId, choice,
+        documentIds: eligible.map(item => item.documentId),
+        firstAnalysisIds: eligible.filter(item => item.classificationStatus === "awaiting_launch").map(item => item.documentId),
+      });
       const analyzed = new Set(result.analyzedDocumentIds ?? []);
       setDrafts(prior => {
         const next = { ...prior };
@@ -512,12 +515,12 @@ export function AffaireDocumentDesk({
                 className="document-desk-button"
                 disabled={
                   busy ||
-                  selectedRetryableDocuments.length === 0
+                  selectedAnalyzableDocuments.length === 0
                 }
-                onClick={() => setRetrySelection(selectedRetryableDocuments)}
+                onClick={() => setRetrySelection(selectedAnalyzableDocuments)}
               >
                 {canRelaunchSelection ? <RotateCw size={14} /> : <Play size={14} />}
-                {canRelaunchSelection ? "Réanalyser" : "Analyser la sélection"} ({selectedRetryableDocuments.length})
+                {canRelaunchSelection ? "Réanalyser" : "Analyser la sélection"} ({selectedAnalyzableDocuments.length})
               </button>
               <select
                 aria-label="Catégorie de la sélection"
@@ -860,6 +863,7 @@ export function AffaireDocumentDesk({
       )}
       {retrySelection.length > 0 && <IntakeAnalysisRetryDialog projectId={projectId} count={retrySelection.length}
         isRelaunch={retrySelection.every(hasPreviousDossierDocumentAnalysis)}
+        firstAnalysis={retrySelection.every(item => item.classificationStatus === "awaiting_launch")}
         onClose={() => setRetrySelection([])} onSubmit={choice => void retryAnalysis(choice)} />}
       <Dialog open={addFiles} onOpenChange={setAddFiles}>
         <DialogContent size="lg" finalFocus={addFilesTrigger}>

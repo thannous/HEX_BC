@@ -2105,6 +2105,18 @@
         "La clé étrangère composite de l’affaire est validée et l’index de clé primaire est valide. La RLS est active et l’unique politique SELECT d’authenticated vérifie l’accès à l’affaire dans l’entreprise active. Les ACL donnent SELECT à authenticated et SELECT, INSERT, UPDATE et DELETE à service_role. PUBLIC et anon n’ont aucun droit sur la table.",
         "La cible est restée ACTIVE_HEALTHY. Le nombre d’avis de sécurité reste à 210 et aucun avis ne vise la table. Le nombre d’avis de performance passe de 773 à 774. Le nouvel avis INFO unindexed_foreign_keys concerne l’ordre des colonnes de la clé étrangère (project_id, tenant_id)."
       ]
+    },
+    {
+      "date": "2026-12-11",
+      "title": "Nomenclature des documents et validation interne des commandes",
+      "migrations": ["20261211220747_document_nomenclature"],
+      "checks": [
+        "La PR #1318 a été revue et fusionnée dans main au commit 9f0a385e1b3b31378709da335dc1021e32a675e7 avec les six contrôles obligatoires au vert. https://github.com/thannous/HEX_BC/pull/1318",
+        "La comparaison des 514 fichiers de main avec les 566 entrées distantes a retrouvé les objets historiques des deux migrations d’octobre. La décision d’abandon de 20261201083015 et la migration hors périmètre 20261210055241 restent inchangées. Les fonctions d’accès et de confirmation, la contrainte de référence et la migration d’envoi étaient présentes. Aucun verrou en attente sur les trois tables vérifiées.",
+        "Seule la migration de nomenclature a été appliquée. Les 567 entrées du registre incluent la version 20261211225746 en un bloc SQL dont le SHA-256 correspond au fichier fusionné, 3974034cb8865a2bfa15e02bb65175b640d1259d0ec664937117da93c91c0157.",
+        "Les trois colonnes sont présentes et les sept déclencheurs sont actifs. Les cinq fonctions publiques vérifiées sont exécutables par authenticated et interdites à anon. Les quatre tables privées ont la RLS active et aucun droit direct de lecture ou d’écriture pour anon et authenticated. Aucun profil de nomenclature ni compteur créé.",
+        "La cible est restée ACTIVE_HEALTHY. Les avis de sécurité passent de 210 à 218. Les quatre INFO supplémentaires concernent les tables privées sans politique. Les quatre WARN supplémentaires portent sur les fonctions SECURITY DEFINER à search_path vide. Le réglage et la lecture détaillée exigent un administrateur du tenant actif, l’indicateur vérifie l’appartenance et la validation du bon vérifie le droit d’écriture. Les tests de droits ont été exécutés sur base isolée."
+      ]
     }
   ]
 }

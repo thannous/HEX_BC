@@ -91,6 +91,7 @@ type DraftItem = {
 };
 
 type ExistingOrder = {
+  document_template: unknown;
   id: string;
   /** The order's company: its pickers offer that company's suppliers and sites (#620). */
   tenant_id: string;
@@ -222,14 +223,15 @@ export default function EditOrderPage() {
     const { data, error } = await supabase
       .from("purchase_orders")
       // Kept in step with the critical campaign's read guard (e2e/army/critical/owned-purchase-reads.ts).
-      .select("id, tenant_id, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey(name, site_address), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey(position, request_id, material_requests(project_id, requested_on)))")
+      .select("id, tenant_id, document_template, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey(name, site_address), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey(position, request_id, material_requests(project_id, requested_on)))")
       .eq("id", id)
       .single();
 
     if (error) throw error;
     const stored = data as unknown as ExistingOrder;
     await assertCompletePurchaseOrderSnapshot(supabase, id, stored.edit_revision, stored.purchase_order_items.length);
-    return stored;
+    const { readOrderTemplate } = await import("@/lib/purchase-orders/templates");
+    return { ...stored, template: readOrderTemplate(stored.document_template) };
   }, [supabase, id]);
 
   const { data: order, error: orderError, isLoading: isOrderLoading, isValidating: isOrderValidating } = useSWR(
@@ -620,6 +622,7 @@ export default function EditOrderPage() {
           ) : null}
           <OrderDocumentViewport label={`Bon de commande ${reference} en cours de modification`}>
             <PurchaseOrderDocument
+              template={order?.template}
               editable={true}
               issuerName={userProfile?.full_name ?? "Chargement…"}
               issuerRole={userProfile?.job_title ?? ""}

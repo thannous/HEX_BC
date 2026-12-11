@@ -22,6 +22,7 @@ import { assertCompletePurchaseOrderSnapshot } from "@/lib/purchase-orders/acces
 import type { OrderStatus } from "@/lib/purchase-orders/lifecycle";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
+import { readOrderTemplate } from "@/lib/purchase-orders/templates";
 import { OrderDocumentViewport } from "../../_components/OrderDocumentViewport";
 import { formatFilenameDate, sanitizeDownloadFilename } from "@/lib/download-filename";
 
@@ -57,6 +58,7 @@ type UserProfile = {
 };
 
 type PurchaseOrder = {
+  document_template: unknown;
   id: string;
   edit_revision: number;
   internal_validation_revision: number | null;
@@ -111,7 +113,7 @@ export default async function OrderPrintPage({
   const { data: orderData, error: orderError } = await supabase
     .from("purchase_orders")
     .select(
-      "id, edit_revision, internal_validation_revision, document_filename, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per)"
+      "id, document_template, edit_revision, internal_validation_revision, document_filename, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per)"
     )
     .eq("id", id)
     .single();
@@ -121,6 +123,7 @@ export default async function OrderPrintPage({
   }
 
   const order = orderData as unknown as PurchaseOrder;
+  const template = readOrderTemplate(order.document_template);
   try {
     await assertCompletePurchaseOrderSnapshot(supabase, id, order.edit_revision, order.purchase_order_items.length);
   } catch (error) {
@@ -212,6 +215,7 @@ export default async function OrderPrintPage({
 
       <OrderDocumentViewport label={`Bon de commande ${order.reference}, aperçu avant impression`}>
         <PurchaseOrderDocument
+          template={template}
           editable={false}
           issuerName={userProfile?.full_name ?? "Utilisateur"}
           issuerRole={userProfile?.job_title ?? ""}

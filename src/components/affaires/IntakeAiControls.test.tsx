@@ -59,6 +59,18 @@ it("keeps launch disabled if the default source is unavailable and another perso
   expect(launchAffaireIntakeAnalysis).not.toHaveBeenCalled();
 });
 
+it("can classify a selection of new deposits with the dossier rules and no personal source", async () => {
+  const user = userEvent.setup();
+  const submit = vi.fn();
+  vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...options, defaultSource: null, sources: {} });
+  render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={2} firstAnalysis
+    isRelaunch={false} onClose={vi.fn()} onSubmit={submit} />);
+  const button = await screen.findByRole("button", { name: "Lancer l’analyse" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await user.click(button);
+  expect(submit).toHaveBeenCalledExactlyOnceWith({ source: "rules_only" });
+});
+
 it("shows one selection for the entire retry and explains the independent Decisions classification", async () => {
   const user = userEvent.setup();
   const submit = vi.fn();

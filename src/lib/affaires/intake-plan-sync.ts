@@ -422,6 +422,7 @@ export async function syncTakeoffPlanSetFromAffaireIntake(input: {
   supabase: Supabase;
   project: SyncProject;
   documents: SyncDocument[];
+  selectedDocumentIds?: ReadonlySet<string>;
   readDriveDocument?: LinkedDrivePlanReader;
   /** Runs before each Drive read, e.g. to renew a worker lease; its failure stops the sync. */
   beforeDriveRead?: () => Promise<void>;
@@ -437,7 +438,10 @@ export async function syncTakeoffPlanSetFromAffaireIntake(input: {
     };
   }
 
-  const eligibleDocuments = input.documents.filter(isEligiblePlanDocument);
+  const selected = input.selectedDocumentIds;
+  const eligibleDocuments = input.documents.filter(document =>
+    (!selected || selected.has(document.id)) && isEligiblePlanDocument(document)
+  );
   let planSet = await findProjectPlanSet({
     supabase: input.supabase,
     project: input.project,
@@ -474,6 +478,7 @@ export async function syncTakeoffPlanSetFromAffaireIntake(input: {
   const desiredDocuments = new Map(eligibleDocuments.map((document) => [document.id, document]));
   const staleFiles = syncedPlanFiles.filter((file) => {
     const intakeDocumentId = toIntakeDocumentId(file);
+    if (selected && (!intakeDocumentId || !selected.has(intakeDocumentId))) return false;
     const document = intakeDocumentId ? desiredDocuments.get(intakeDocumentId) : undefined;
     return intakeDocumentId !== null && (file.metadata.intake_cleanup_pending === true || !document || !isSameIntakePlanGeneration(file, document));
   });
