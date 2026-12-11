@@ -137,7 +137,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { files, offenders } = journeyDeclarationProblems(process.cwd());
   if (files < 100) offenders.push(`Only ${files} source file(s) found under e2e/: run this check from the repository root.`);
   if (offenders.length) {
-    console.error(["Journey declarations refused (docs/testing/tester-army-ci.md, « Tentative unique et quarantaine »):",
+    console.error(["Journey declarations refused:",
       ...offenders.map((offender) => `- ${offender}`),
       "test.fail is a quarantine for a journey that is red on main: its reason is a string literal that cites an open " +
       "Linear id (TI-681) or GitHub issue (#123)."].join("\n"));

@@ -38,12 +38,23 @@ const matchOne = (line: PriceReuseTargetLine, references: PriceReuseReferenceLin
   matchPriceReuseLines({ targets: [line], references })[0];
 
 describe("price reuse designation matching", () => {
+  it.each([
+    ["1/2 x 3/4", "3/4 x 1/2"],
+    ["Raccord réduit 1/2 x 3/4 MF", "Raccord réduit 3/4 x 1/2 MF"],
+    ["Raccord 1/2 x 3/4 M/F", "Raccord 3/4 x 1/2 F/M"],
+  ])("keeps the ambiguous pair %s and %s reviewable both ways", (a, b) => {
+    for (const [title, source] of [[a, b], [b, a]]) {
+      const match = matchOne(target(title), [reference("r1", source)]);
+      expect(match).toMatchObject({
+        status: "to_review", proposedReferenceId: "r1", candidates: [{ referenceId: "r1", exact: false }],
+      });
+    }
+  });
 
   // Controlled plumbing corpus, fixed before correcting the matcher. No human equivalence labels.
   it.each([
     ["separate pairs MF/FM", "Raccord réduit 1/2 x 3/4 M/F", "Raccord réduit 1/2 x 3/4 F/M", "to_review"],
     ["compact pair MF/FM", "Raccord réduit 1/2 x 3/4 MF", "Raccord réduit 1/2 x 3/4 FM", "to_review"],
-    ["sizes reversed before pair", "Raccord réduit 3/4 x 1/2 MF", "Raccord réduit 1/2 x 3/4 MF", "to_review"],
     ["compact mixed gender even when repeated", "Raccord réduit 1/2 x 3/4 MF", "Raccord réduit 1/2 x 3/4 MF", "to_review"],
     ["punctuation after pair", "Raccord réduit DN20x32, serti", "Raccord réduit DN 20 × 32, serti", "identical"],
     ["reversed pair before punctuation", "Réduction DN20 × DN32, à sertir", "Réduction DN32 × DN20, à sertir", "new"],
@@ -77,7 +88,6 @@ describe("price reuse designation matching", () => {
     ["only numeric suffix", "DN 20/32", "DN20/32", "to_review"],
     ["tee count", "Té réduit M1/2 x F3/4 x F3/4", "Té réduit M1/2 x M1/2 x F3/4", "new"],
     ["tee branch assignment", "Té réduit M1/2 x F3/4 x F1/4", "Té réduit M1/2 x F1/4 x F3/4", "to_review"],
-    ["only fractions", "1/2 x 3/4", "3/4 x 1/2", "to_review"],
     ["grade before tube size", "Tube inox 316 L 22x1,2", "Tube inox 316L 22x1,2", "identical"],
     ["compact grade", "Tube INOX316L DN20", "Tube inox 316L DN20", "identical"],
     ["grade after DN", "Tube inox DN20 316L", "Tube inox 316L DN20", "identical"],

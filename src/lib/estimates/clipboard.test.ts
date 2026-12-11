@@ -134,12 +134,8 @@ describe("clipboard preview rows", () => {
   });
 });
 
-describe("parseClipboardNumber - T16 : l'ambiguite se tranche par le domaine", () => {
-  // « 2,500 » ne veut pas dire la meme chose selon ce qu'on colle. La langue ne
-  // suffit pas a trancher : en francais le separateur de milliers est l'espace,
-  // et les espaces sont retires en amont. Ce qui discrimine, c'est le nombre de
-  // decimales que le domaine autorise.
-  it("money : trois chiffres = milliers (un montant a deux decimales)", () => {
+describe("parseClipboardNumber", () => {
+  it("accepte les zéros après les centimes et refuse un point ambigu", () => {
     expect(parseClipboardNumber("2,500", "money")).toBe(2.5);
     expect(parseClipboardNumber("2.500", "money")).toBeNull();
     expect(parseClipboardNumber("1,234", "money")).toBeNull();

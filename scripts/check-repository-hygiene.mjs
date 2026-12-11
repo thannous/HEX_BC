@@ -12,7 +12,11 @@ const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const MAX_MEMBER_BYTES = 8 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 const MAX_ARCHIVE_MEMBERS = 4_000;
+const PRIVATE_DIRECTORIES = new Set([
+  ".private", ".auth", "outputs", ".e2e", "test-results", "playwright-report", ".codex-security-work",
+]);
 const SIGNATURES = [
+  /\bNEXT_PUBLIC_(?:OPENAI_(?:DECISIONS_)?API_KEY|SUPABASE_SERVICE_ROLE_KEY)\b/,
   /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/,
   /\bgh[pousr]_[A-Za-z0-9]{36,}\b/,
   /\bgithub_pat_[A-Za-z0-9_]{50,}\b/,
@@ -26,11 +30,12 @@ function privatePath(name) {
   const segments = name.split("/");
   const basename = segments.at(-1);
   return (
-    segments.includes(".private") || segments.includes(".auth") || basename === ".auth.json" ||
+    segments.some((segment) => PRIVATE_DIRECTORIES.has(segment)) ||
+    basename === ".auth.json" || basename === "shared-qa-credentials.json" ||
     basename === "CLAUDE.local.md" || basename === "settings.local.json" ||
     (basename.startsWith(".env") && basename !== ".env.example") ||
     /\.(?:pem|key)$/i.test(basename) ||
-    name.startsWith("outputs/") ||
+    /^docs\/[^/]*\.local\.md$/.test(name) ||
     (name.startsWith("docs/prd_file/") && name !== "docs/prd_file/README.md") ||
     (name.startsWith("docs/handoff-prestataire-2026-10-14/") &&
       name !== "docs/handoff-prestataire-2026-10-14/LISEZ-MOI.md") ||
@@ -98,6 +103,8 @@ try {
   const errors = [];
   let checked = 0;
   for (const name of [...new Set(names)].sort()) {
+    // A force-added path remains in the index even after a local deletion.
+    if (privatePath(name)) { errors.push(`${name}: private path or unapproved archive`); continue; }
     const file = path.join(root, name);
     let stat;
     try { stat = fs.lstatSync(file); }
@@ -105,7 +112,6 @@ try {
       if (error.code === "ENOENT") continue; // A local removal awaiting staging.
       throw error;
     }
-    if (privatePath(name)) { errors.push(`${name}: private path or unapproved archive`); continue; }
     if (stat.isSymbolicLink()) { errors.push(`${name}: symbolic link requires explicit review`); continue; }
     if (!stat.isFile()) { errors.push(`${name}: unsupported Git entry`); continue; }
     if (stat.size > MAX_FILE_BYTES) { errors.push(`${name}: file limit exceeded`); continue; }

@@ -15,6 +15,27 @@ async function reported(code: string, filePath: string, rule: string) {
 }
 
 describe("convention lint rules", () => {
+  it("keeps the estimate plan independent of the server at runtime", async () => {
+    const source = [
+      'import { save } from "@/lib/estimates/server";',
+      'export * from "./server-context";',
+      'export { read } from "./copy-items-server.js";',
+      'const dynamic = import("./server");',
+      'const privileged = require("@/lib/supabase/service-role");',
+      'import type { Row } from "./version-read-server";',
+      'export { type Data } from "./server";',
+      'import { plan } from "./price-reuse-plan";',
+    ].join("\n");
+    const rule = "no-plan-server-import";
+    expect(await reported(source, "src/lib/estimates/probe-plan.ts", rule)).toHaveLength(5);
+    expect(await reported(source, "src/lib/estimates/probe-server.ts", rule)).toEqual([]);
+  }, 60_000);
+
+  it("directs new disclosures to the shared component", async () => {
+    const code = "export const Probe = () => <details><summary>Voir</summary></details>;";
+    expect(await reported(code, "src/components/probe/Probe.tsx", "no-raw-disclosure"))
+      .toEqual([expect.stringContaining("Use Disclosure")]);
+  });
   // ESLint reuses a cached result while this identity is unchanged: it must follow the code of the rules.
   it("names the plugin by a digest of its rules in the configuration ESLint caches on", async () => {
     const digest = createHash("sha256").update(fs.readFileSync("scripts/eslint/mergeone-rules.mjs")).digest("hex").slice(0, 16);
@@ -26,6 +47,39 @@ describe("convention lint rules", () => {
   it("refuses a snapshot assertion in a test", async () => {
     const code = 'import { expect, it } from "vitest";\nit("x", () => { expect({ a: 1 }).toMatchInlineSnapshot(); });\n';
     expect(await reported(code, "src/lib/probe.test.ts", "no-snapshot-assertion")).toHaveLength(1);
+  }, 60_000);
+
+  it("rejects copied layout and colour values in journey assertions", async () => {
+    const assertions = [
+      'expect(button).toHaveCSS("font-size", "14px");',
+      'expect(button).not.toHaveCSS("background-color", "rgb(0, 0, 0)");',
+      'expect(getComputedStyle(button).color).toBe("#112233");',
+      'expect(box!.width).toBeGreaterThan(280);',
+      'expect(box?.left).toBeCloseTo(-12, 1);',
+      'expect(box.height >= 44).toBe(true);',
+      'expect.poll(() => browser.evaluate(() => document.body.clientWidth)).toEqual(900);',
+    ];
+    const rule = "no-literal-layout-assertion";
+    const code = assertions.join("\n");
+    expect(await reported(code, "e2e/army/local/probe.e2e.ts", rule)).toHaveLength(assertions.length);
+    expect(await reported(code, "src/lib/probe.test.ts", rule)).toEqual([]);
+  }, 60_000);
+
+  it("allows relative geometry, actions, measured breakpoints, visibility and performance budgets", async () => {
+    const code = [
+      "expect(box.width).toBeGreaterThan(0);",
+      "expect(box.left >= 0 && box.right <= innerWidth).toBe(true);",
+      "expect(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth + 1);",
+      "expect(Math.abs(box.left - rail.right)).toBeLessThan(2);",
+      "browser.click({ x: box.left + 12, y: box.top + 16 });",
+      "browser.setViewport({ width: threshold - 1, height: 900 });",
+      "expect(point.x).toBeCloseTo(0.5, 2);",
+      'expect(button).toHaveCSS("display", "none");',
+      'expect(button).toHaveCSS("width", measuredWidth);',
+      'expect(row.label).toBe("16px");',
+      "expect(sample.duration).toBeLessThan(250);",
+    ].join("\n");
+    expect(await reported(code, "e2e/army/performance/probe.e2e.ts", "no-literal-layout-assertion")).toEqual([]);
   }, 60_000);
 
   it.each([

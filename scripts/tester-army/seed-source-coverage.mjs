@@ -21,7 +21,7 @@ if (args[0] === "--existing-owner-plan") {
   process.exit(process.exitCode ?? 0);
 }
 if (args.length === 1 && args[0] === "--help") {
-  console.log("Prepare fresh local prerequisites only after authorization: node --env-file=<local-backend.env> scripts/tester-army/seed-source-coverage.mjs --execute --profile <ignored-seed-profile.json>. See scripts/tester-army/README.md. No profile is inferred.");
+  console.log("Prepare fresh local prerequisites only after authorization: node --env-file=<local-backend.env> scripts/tester-army/seed-source-coverage.mjs --execute --profile <ignored-seed-profile.json>. Verify the profile against the current stack. No profile is inferred.");
   process.exit(0);
 }
 if (args.length !== 3 || args[0] !== "--execute" || args[1] !== "--profile") {
