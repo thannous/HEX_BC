@@ -5,9 +5,8 @@ import { expect } from "e2e";
 import { PDFDocument, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
 
-import { buildCanonicalEstimateSealPayload, computeEstimateSealHash, CURRENT_ESTIMATE_SEAL_PAYLOAD_VERSION } from "@/lib/estimates/estimate-seal";
-
-import { armyTest, recordEvidence, resolveDownload } from "../critical/fixtures";
+import { apiRequest, armyTest, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
+import { takeLease } from "../local/engine-v3-creators-support";
 import { signUpWorkerOwner } from "./worker-support";
 
 async function plumbingSheet(length: number, valveCount: number) {
@@ -39,6 +38,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   const sectionId = randomUUID(), pipeId = randomUUID(), valveId = randomUUID();
   expect((await setup.from("estimate_projects").insert({
     id: projectId, tenant_id: tenantId, user_id: userId, name: `${army.runPrefix} comparaison fictive`,
+    client_name: "Client fictif",
   })).error).toBeNull();
   army.ownedEstimates.push({ projectId, versionId });
   expect((await setup.from("estimate_versions").insert({
@@ -56,19 +56,25 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
       position: 1, quantity: 6, description: "u", unit_price_ht_cents: 12000, pu_ht_cents: 12000, tax_rate_bp: 2000,
       k_fo: 1, h_mo: 0, k_mo: 1, line_total_ht_cents: 72000, line_tax_cents: 14400, line_total_ttc_cents: 86400 },
   ])).error).toBeNull();
-  const [version, items] = await Promise.all([
-    setup.from("estimate_versions").select("*").eq("tenant_id", tenantId).eq("id", versionId).single(),
-    setup.from("estimate_items").select("*").eq("tenant_id", tenantId).eq("version_id", versionId),
-  ]);
-  if (version.error || items.error) throw new Error("Impossible de relire le devis fictif avant le gel.");
-  const sealHash = computeEstimateSealHash(buildCanonicalEstimateSealPayload({
-    version: version.data, items: items.data,
-  }, { payloadVersion: CURRENT_ESTIMATE_SEAL_PAYLOAD_VERSION }));
-  expect((await setup.from("estimate_versions").update({
-    status: "sent", seal_hash: sealHash, seal_payload_version: CURRENT_ESTIMATE_SEAL_PAYLOAD_VERSION,
-  }).eq("tenant_id", tenantId).eq("id", versionId).select("status").single()).data?.status).toBe("sent");
-  expect((await setup.from("estimate_versions").update({ status: "accepted" })
-    .eq("tenant_id", tenantId).eq("id", versionId).select("status").single()).data?.status).toBe("accepted");
+  // The faux devis uses the real manual emission workflow. Open only these two
+  // status calls on its exact loopback URL. Email actions stay under the guard.
+  const statusPath = `/api/estimates/${versionId}/status`;
+  const statusUrl = new URL(statusPath, app.baseUrl!).href;
+  for (const status of ["sent", "accepted"] as const) {
+    const matcher = { method: "PATCH", url: statusUrl };
+    await browser.route(matcher, async route => {
+      if (route.request.url === statusUrl && route.request.postData === JSON.stringify({ status })) await route.continue();
+      else await route.fallback();
+    });
+    try {
+      if (status === "sent") await takeLease(browser, versionId);
+      const { version } = await readEstimate(browser, versionId);
+      const response = await apiRequest<{ data?: { version?: { status: string } }; error?: { code: string } }>(
+        browser, "PATCH", statusPath, { status }, { "if-match": version.updated_at },
+      );
+      expect([response.status, response.body.error?.code ?? null, response.body.data?.version?.status]).toEqual([200, null, status]);
+    } finally { await browser.unroute(matcher); }
+  }
 
   expect((await setup.from("plan_sets").insert([
     { id: referenceId, tenant_id: tenantId, project_id: projectId, estimate_version_id: versionId, name: "Indices A du devis" },
