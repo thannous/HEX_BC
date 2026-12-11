@@ -1,0 +1,272 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import {
+  ArrowRight, CalendarDays, Check, Copy, FileCheck2, Files, FileText, Hash, Info,
+  LockKeyhole, PackageCheck, Pencil, Send, ShoppingCart, Tags,
+} from "lucide-react";
+
+import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { saveNaming } from "./actions";
+import {
+  codePattern, defaults, documentLabels, groups, preview, suggestCode,
+  type DocumentKind, type Entity, type Naming, type Settings,
+} from "./model";
+import styles from "./nomenclature.module.css";
+
+const kinds = Object.keys(documentLabels) as DocumentKind[];
+const icons = { quote: FileText, order: ShoppingCart, amendment: Files };
+const tabs = [
+  { title: "Documents", icon: Files },
+  { title: "Codes courts", icon: Tags },
+  { title: "Numérotation", icon: Hash },
+];
+
+function Steps({ kind }: { kind: DocumentKind }) {
+  const order = kind === "order";
+  const steps = order
+    ? ["Brouillon", "Validation interne", "Envoyer", "Confirmation de commande", "Réceptionnée"]
+    : ["Préparation", "Création de l’affaire", "Envoyer", "Réponse client"];
+  const symbols = [Pencil, LockKeyhole, Send, FileCheck2, PackageCheck];
+  return <section className={styles.block}>
+    <h3>Attribution du numéro</h3>
+    <ol className={styles.steps}>
+      {steps.map((step, index) => {
+        const Icon = symbols[index];
+        return <li key={step}><span><Icon aria-hidden="true" size={17} /></span>{step}</li>;
+      })}
+    </ol>
+    <p className={styles.note}><Info size={16} aria-hidden="true" />
+      {order ? "La validation interne fige le numéro et autorise l’envoi au fournisseur."
+        : kind === "amendment" ? "Créez une affaire distincte pour chaque avenant afin de lui attribuer son propre numéro DEV."
+          : "Les versions successives d’un devis conservent le même numéro."}
+    </p>
+  </section>;
+}
+
+type Props = { tenantId: string; company: string; naming: Naming; entities: Entity[] };
+
+export function Nomenclature({ tenantId, company, naming, entities }: Props) {
+  const [saved, setSaved] = useState<Settings>(() => ({
+    tenantId, issuer: naming.issuer ?? "", revision: naming.revision,
+    amendments: naming.amendments,
+    options: naming.options ?? defaults, codes: naming.codes,
+  }));
+  const [draft, setDraft] = useState(saved);
+  const [tab, setTab] = useState(0);
+  const [kind, setKind] = useState<DocumentKind>("order");
+  const [projectId, setProjectId] = useState("");
+  const [group, setGroup] = useState<Entity["kind"]>("project");
+  const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(40);
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [month, setMonth] = useState(naming.month);
+  const nextJanuary = String(Number(naming.month.slice(0, 2)) + 1).padStart(2, "0").slice(-2) + "01";
+  const { parts, filename } = preview(kind, draft, naming.month, naming.counters);
+  const Icon = icons[kind];
+  const fields = draft.options[kind];
+  const matches = entities.filter(entity => entity.kind === group &&
+    [entity.name, draft.codes[group + ":" + entity.id], entity.reference].some(
+      value => value?.toLocaleLowerCase("fr").includes(search.trim().toLocaleLowerCase("fr")),
+    ));
+  function edit(changes: Partial<Settings>) {
+    setDraft({ ...draft, ...changes });
+    setMessage("");
+    setError("");
+  }
+  function save() {
+    if (!/^[A-Z0-9]{1,5}$/.test(draft.issuer)) {
+      setTab(0);
+      setError("Saisissez un code émetteur de 1 à 5 lettres ou chiffres.");
+      return;
+    }
+    const seen = new Set<string>();
+    const changes: Record<string, string> = {};
+    for (const [key, code] of Object.entries(draft.codes)) {
+      const type = key.split(":")[0] as Entity["kind"];
+      if (!code) {
+        if (saved.codes[key]) changes[key] = "";
+        continue;
+      }
+      const unique = type + ":" + code;
+      if (!codePattern.test(code) || code.length > 10 || code === "FG" || seen.has(unique)) {
+        const name = entities.find(e => type + ":" + e.id === key)?.name ?? groups[type];
+        setError(seen.has(unique) ? "Le code " + code + " est en double dans " + groups[type] + "."
+          : "Choisissez un code valide pour " + name + ". FG est réservé aux frais généraux.");
+        setGroup(type);
+        setTab(1);
+        setSearch("");
+        setLimit(entities.length);
+        return;
+      }
+      seen.add(unique);
+      if (code !== saved.codes[key]) changes[key] = code;
+    }
+    startTransition(async () => {
+      try {
+        const amendments = Object.fromEntries(Object.entries(draft.amendments)
+          .filter(([id, value]) => value !== (saved.amendments[id] ?? 0)));
+        const result = await saveNaming({ ...draft, codes: changes, amendments });
+        if (result.revision == null) { setError(result.error); return; }
+        const updated = { ...draft, revision: result.revision };
+        setSaved(updated);
+        setDraft(updated);
+        setError("");
+        setMessage("Nomenclature enregistrée.");
+      } catch {
+        setError("Enregistrement interrompu. Rechargez la page pour vérifier vos réglages.");
+      }
+    });
+  }
+
+  return <form className={styles.root} onSubmit={event => { event.preventDefault(); save(); }}>
+    <PageHeader title="Nomenclature" breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }, { label: "Nomenclature" }]}
+      description="Références et noms de fichiers des documents de l’entreprise."
+      actions={<>
+        {draft !== saved && <Button variant="ghost" type="button" disabled={pending}
+          onClick={() => { setDraft(saved); setMessage(""); setError(""); }}>Annuler</Button>}
+        <Button type="submit" size="lg" loading={pending} disabled={pending || (draft === saved && !!saved.revision)}>
+          <Check aria-hidden="true" />Enregistrer
+        </Button>
+      </>} />
+    {error && <p role="alert" className="mb-4 text-danger">{error}</p>}
+    <p role="status" className="text-success">{message}</p>
+    {!saved.revision && <p className="mb-4 text-sm text-muted-foreground">
+      Le premier enregistrement active la série DEV pour les nouvelles affaires et la validation interne des bons avant envoi.
+    </p>}
+    <fieldset disabled={pending} className="min-w-0">
+      <legend className="sr-only">Réglages de nomenclature de {company}</legend>
+      <nav className={styles.tabs} aria-label="Nomenclature">
+        {tabs.map(({ title, icon: Symbol }, index) => <Button variant="ghost" key={title} type="button" aria-pressed={tab === index}
+          onClick={() => setTab(index)}><Symbol size={17} aria-hidden="true" />{title}</Button>)}
+      </nav>
+      {tab === 0 && <div className={styles.split}>
+        <aside className="grid gap-4">
+          <div className={styles.types}>
+            <p className={styles.caption}>Type de document</p>
+            {kinds.map(key => {
+              const TypeIcon = icons[key];
+              return <Button variant="ghost" key={key} type="button" aria-pressed={key === kind} onClick={() => setKind(key)}>
+                <TypeIcon size={18} aria-hidden="true" />{documentLabels[key]}<code>{key === "order" ? "COM" : "DEV"}</code>
+              </Button>;
+            })}
+          </div>
+          <div className={styles.panel}>
+            <label htmlFor="issuer">Code émetteur</label>
+            <Input className="my-2 font-mono" id="issuer" name="issuer" maxLength={5} value={draft.issuer}
+              aria-describedby="issuer-hint" autoComplete="off" spellCheck={false} autoCorrect="off"
+              onChange={event => edit({ issuer: event.target.value.toUpperCase() })} />
+            <p id="issuer-hint" className="text-xs text-muted-foreground">{company} · 1 à 5 lettres ou chiffres</p>
+          </div>
+          <div className="p-4">
+            <h3>Codes courts</h3>
+            <p className="my-1 text-sm text-muted-foreground">Affaires, clients et fournisseurs</p>
+            <Button type="button" variant="link" onClick={() => setTab(1)}>Gérer les codes <ArrowRight aria-hidden="true" /></Button>
+          </div>
+        </aside>
+        <div className={styles.card}>
+          <div className={styles.block}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2><Icon size={22} aria-hidden="true" />{documentLabels[kind]}</h2>
+              <Button type="button" variant="link" onClick={() => setTab(2)}><CalendarDays aria-hidden="true" /> Compteur annuel</Button>
+            </div>
+            <div className={styles.preview}>
+              <p className={styles.caption}>Exemple de référence officielle</p>
+              <div className={styles.parts}>
+                {parts.map((part, index) => <div key={index}><b>{part}</b>
+                  <span>{["Émetteur", "Nature", "Année et mois", "Compteur"][index]}</span></div>)}
+              </div>
+              <div className={styles.file}>
+                <FileText size={17} aria-hidden="true" /><code>{filename}</code>
+                <Button type="button" variant="ghost" size="icon" aria-label="Copier le nom du fichier" onClick={async () => {
+                  try { await navigator.clipboard.writeText(filename); setMessage("Nom du fichier copié."); }
+                  catch { setError("Copie indisponible. Sélectionnez le nom du fichier pour le copier."); }
+                }}><Copy aria-hidden="true" /></Button>
+              </div>
+            </div>
+          </div>
+          <fieldset className={styles.block}>
+            <legend className="float-left w-full font-semibold">Champs du nom de fichier</legend>
+            <div className={styles.choices}>
+              <label><input type="checkbox" checked disabled />Affaire</label>
+              {(["recipient", "subject", "version"] as const).map(key => kind === "order" && key === "version" ? null :
+                <label key={key}><input type="checkbox" name={key} checked={fields[key]} onChange={event =>
+                  edit({ options: { ...draft.options, [kind]: { ...fields, [key]: event.target.checked } } })} />
+                  {key === "recipient" ? (kind === "order" ? "Fournisseur" : "Client") : key === "subject" ? "Objet" : "Version"}
+                </label>)}
+              {kind === "amendment" && <label><input type="checkbox" checked disabled />N° d’avenant</label>}
+            </div>
+          </fieldset>
+          {kind === "amendment" && <section className={styles.block}>
+            <h3>Identifier un avenant</h3>
+            <p className="my-4 text-sm text-muted-foreground">
+              Choisissez le devis dédié à l’avenant avant son premier PDF. Effacez le rang pour le reclasser en devis.
+            </p>
+            <label htmlFor="amendment-project">Affaire de la série DEV</label>
+            <NativeSelect id="amendment-project" value={projectId} onChange={event => setProjectId(event.target.value)}
+              wrapperClassName="my-2">
+              <option value="">Choisir une affaire</option>
+              {entities.filter(e => e.kind === "project" && e.estimate_reference?.includes("-DEV-")).map(e =>
+                <option key={e.id} value={e.id}>
+                  {e.estimate_reference} · {e.name}{draft.amendments[e.id] ? " · AVT_" + draft.amendments[e.id] : ""}
+                </option>)}
+            </NativeSelect>
+            {projectId && <>
+              <label htmlFor="amendment-position">N° d’avenant</label>
+              <Input type="number" id="amendment-position" min={1} max={9999} step={1} value={draft.amendments[projectId] || ""}
+                onChange={event => edit({ amendments: { ...draft.amendments, [projectId]: Number(event.target.value) } })} />
+            </>}
+          </section>}
+          <Steps kind={kind} />
+        </div>
+      </div>}
+      {tab === 1 && <section className={styles.panel}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2>Codes courts</h2>
+          <div className="flex flex-wrap gap-1">
+            {(Object.keys(groups) as Entity["kind"][]).map(key => <Button key={key} type="button"
+              variant={group === key ? "accent" : "ghost"} aria-pressed={group === key}
+              onClick={() => { setGroup(key); setLimit(40); setSearch(""); }}>{groups[key]}</Button>)}
+          </div>
+        </div>
+        <p className="my-4 text-sm text-muted-foreground">1 à 10 caractères par code. Lettres, chiffres et tirets. FG est réservé aux frais généraux.
+          Sans code, le nom de fichier reprend les 10 premiers caractères de la référence ou du nom.</p>
+        <div role="search"><Input name="search" type="search" aria-label="Rechercher une fiche" placeholder="Nom, référence ou code"
+          value={search} onChange={event => { setSearch(event.target.value); setLimit(40); }} /></div>
+        <div className={styles.head}><span>Nom complet</span><span>Code court</span><span>Suggestion</span></div>
+        {matches.slice(0, limit).map(entity => {
+          const key = group + ":" + entity.id;
+          const suggestion = suggestCode(entity.reference?.trim() || entity.name);
+          const changeCode = (code: string) => edit({ codes: { ...draft.codes, [key]: code.toUpperCase() } });
+          return <div key={key} className={styles.entry}>
+            <label htmlFor={key}>{entity.name}</label>
+            <Input id={key} name={key} maxLength={10} value={draft.codes[key] ?? ""} autoComplete="off"
+              spellCheck={false} autoCorrect="off" className="font-mono" onChange={e => changeCode(e.target.value)} />
+            <code>{suggestion}</code>
+            <Button type="button" variant="outline" disabled={!suggestion || suggestion === "FG" || draft.codes[key] === suggestion}
+              aria-label={"Appliquer la suggestion pour " + entity.name} onClick={() => changeCode(suggestion)}>Appliquer</Button>
+          </div>;
+        })}
+        {!matches.length && <p className="py-6 text-muted-foreground">Aucune fiche trouvée.</p>}
+        {limit < matches.length && <Button type="button" variant="outline" onClick={() => setLimit(limit + 40)}>Afficher la suite</Button>}
+      </section>}
+      {tab === 2 && <section className={styles.panel}>
+        <h2>Numérotation annuelle</h2>
+        <p className="my-4 text-muted-foreground">Les compteurs repartent à 1 le 1er janvier. Les devis et les avenants partagent la série DEV.</p>
+        <div className="mb-4 flex flex-wrap gap-2">
+          {[naming.month, nextJanuary].map(value => <Button key={value} type="button" variant={month === value ? "accent" : "outline"}
+            onClick={() => setMonth(value)}>{value === naming.month ? "Ce mois" : "Simuler janvier prochain"}</Button>)}
+        </div>
+        {(["quote","order"] as const).map(key => <div key={key} className="flex flex-wrap justify-between gap-4 border-t border-border py-4">
+          <span>{key === "quote" ? "Prochain devis ou avenant" : "Prochaine commande"}</span>
+          <code>{preview(key, draft, month, month === naming.month ? naming.counters : {}).parts.join("-")}</code>
+        </div>)}
+      </section>}
+    </fieldset>
+  </form>;
+}

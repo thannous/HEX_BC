@@ -18,7 +18,7 @@ import type { PurchaseOrderListRow } from "./orders-model";
 
 type OrderStatusDialogProps = {
   /** `affaire`: an order made from a material request, confirmed and received from its own page (TI-691). */
-  order: (Pick<PurchaseOrderListRow, "id" | "reference" | "status"> & { affaire?: boolean }) | null;
+  order: (Pick<PurchaseOrderListRow, "id" | "reference" | "status"> & { affaire?: boolean; requiresValidation?: boolean }) | null;
   onClose: () => void;
   onSaved: () => void;
 };
@@ -26,7 +26,7 @@ type OrderStatusDialogProps = {
 /** Status change of a listed order, kept out of the row menu so the menu only holds actions. */
 export function OrderStatusDialog({ order, onClose, onSaved }: OrderStatusDialogProps) {
   const selectId = order ? `order-status-${order.id}` : undefined;
-  const statuses = order?.affaire ? affaireDirectStatuses(order.status) : undefined;
+  const statuses = order?.affaire || order?.requiresValidation ? affaireDirectStatuses(order.status) : undefined;
 
   return (
     <Dialog
@@ -61,7 +61,8 @@ export function OrderStatusDialog({ order, onClose, onSaved }: OrderStatusDialog
                 />
                 {statuses ? (
                   <p className="text-xs text-muted-foreground">
-                    Un bon d’affaire se confirme depuis sa page, avec ses prix réels et la confirmation du fournisseur.
+                    {order.requiresValidation ? "Ouvrez le bon pour le valider en interne avant l’envoi."
+                      : "Un bon d’affaire se confirme depuis sa page, avec ses prix réels et la confirmation du fournisseur."}
                   </p>
                 ) : null}
               </div>

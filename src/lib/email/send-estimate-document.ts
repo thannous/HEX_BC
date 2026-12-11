@@ -93,7 +93,7 @@ export async function renderEstimateDispatchDocument(dispatch: EstimateEmailDisp
     historicalCopy: captured === null,
   });
   // The copy stores the complete reference, including Vn exactly once; the editor download uses the same name.
-  const attachmentFilename = offerPdfFilename(captured?.project);
+  const attachmentFilename = preparedPdf.documentFilename ?? offerPdfFilename(captured?.project);
   const providerPayloadHash = canonicalJsonHash({
     contract: "resend-estimate-email-v1",
     from: dispatch.from_address,

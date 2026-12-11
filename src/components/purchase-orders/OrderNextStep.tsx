@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { OrderStatus } from "@/lib/purchase-orders/lifecycle";
-import { ORDER_STEP_KEYS, type OrderNextStep as OrderNextStepModel } from "@/lib/purchase-orders/next-step";
+import { type OrderNextStep as OrderNextStepModel } from "@/lib/purchase-orders/next-step";
 import { cn } from "@/lib/utils";
 
 /**
@@ -39,7 +39,7 @@ export function OrderNextStep({
             {model.done ? "Bon de commande" : "Prochaine étape"}
           </p>
           {current >= 0 ? (
-            <Badge variant="info">{`Étape ${current + 1} sur ${ORDER_STEP_KEYS.length} · ${model.steps[current].label}`}</Badge>
+            <Badge variant="info">{`Étape ${current + 1} sur ${model.steps.length} · ${model.steps[current].label}`}</Badge>
           ) : null}
         </div>
         <h2 id={headingId} className="mt-2 font-display text-xl font-semibold tracking-tight text-foreground text-balance">
@@ -49,7 +49,7 @@ export function OrderNextStep({
         {actions ? <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div> : null}
         {children ? <div className="mt-4 flex flex-col gap-2">{children}</div> : null}
       </div>
-      <ol aria-label="Étapes du bon" className="mt-4 grid grid-cols-3 gap-2 border-t border-border bg-surface-subtle px-2 py-2 sm:gap-2 sm:px-4">
+      <ol aria-label="Étapes du bon" className={cn("mt-4 grid gap-2 border-t border-border bg-surface-subtle px-2 py-2 sm:px-4", model.steps.length === 4 ? "grid-cols-2 md:grid-cols-4" : "grid-cols-3")}>
         {model.steps.map((step, index) => (
           <li
             key={step.key}

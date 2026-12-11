@@ -34,6 +34,7 @@ type StoredDocument = Database["public"]["Tables"]["estimate_documents"]["Row"] 
 };
 
 export type VerifiedOfferDocument = {
+  documentFilename?: string | null;
   proof: DocumentProof1;
   buffer: Buffer;
   sealHash: string;
@@ -201,5 +202,5 @@ export async function loadVerifiedOfferDocument(input: {
   if (createHash("sha256").update(buffer).digest("hex") !== proof.sha256Hash
     || (proof.fileSizeBytes !== null && proof.fileSizeBytes !== buffer.byteLength)) unavailable();
   await assertEstimateVersionUnchanged({ supabase: input.supabase, version: versionResult.data });
-  return { proof, buffer, sealHash, sealPayloadVersion, calculationPayloadVersion, version };
+  return { documentFilename: document.document_filename, proof, buffer, sealHash, sealPayloadVersion, calculationPayloadVersion, version };
 }

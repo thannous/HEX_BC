@@ -13,5 +13,6 @@ export default async function OrdersPage() {
   const initialPage = context
     ? await listOrdersPage(ordersListQuerySchema.parse({ view: "page" }), context).catch(() => null)
     : null;
-  return <OrdersPageClient key={scope} initialPage={initialPage} readId={readId} />;
+  const naming = await context?.supabase.rpc("document_naming_enabled");
+  return <OrdersPageClient namingEnabled={naming?.data ?? true} key={scope} initialPage={initialPage} readId={readId} />;
 }

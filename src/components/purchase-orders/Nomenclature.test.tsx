@@ -1,0 +1,46 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { Nomenclature } from "@/app/dashboard/admin/nomenclature/Nomenclature";
+import { saveNaming } from "@/app/dashboard/admin/nomenclature/actions";
+
+vi.mock("@/app/dashboard/admin/nomenclature/actions", () => ({ saveNaming: vi.fn() }));
+
+const projectId = "a9370000-0000-4000-8000-000000000201";
+const tenantId = "a9370000-0000-4000-8000-000000000101";
+
+describe("Nomenclature de l’entreprise", () => {
+  it("keeps the form after a conflict and only sends changed short codes with the loaded revision", async () => {
+    vi.mocked(saveNaming).mockResolvedValueOnce({ error: "La nomenclature a changé." }).mockResolvedValueOnce({ revision: 4 });
+    render(<Nomenclature company="Exemple" tenantId={tenantId} naming={{
+      issuer: "XYZ", options: null, revision: 3, counters: { COM: 9 }, month: "2612", amendments: {},
+      codes: { ["customer:" + tenantId]: "BATI" },
+    }} entities={[
+      { id: projectId, name: "Affaire Orme", kind: "project", estimate_reference: "XYZ-DEV-2612-4" },
+      { id: tenantId, name: "Bâtiment", kind: "customer" },
+    ]} />);
+    expect(screen.getByText("XYZ-COM-2612-10_ORION_TUBEX.pdf")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Code émetteur"), { target: { value: "acm" } });
+    fireEvent.click(screen.getByRole("button", { name: /Avenant/ }));
+    fireEvent.change(screen.getByLabelText("Affaire de la série DEV"), { target: { value: projectId } });
+    fireEvent.change(screen.getByLabelText("N° d’avenant", { selector: 'input[type="number"]' }), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Codes courts" }));
+    const field = screen.getByLabelText("Affaire Orme");
+    fireEvent.change(field, { target: { value: "fg" } });
+    const save = screen.getByRole("button", { name: "Enregistrer" });
+    fireEvent.click(save);
+    expect(saveNaming).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "orme" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("La nomenclature a changé."));
+    expect(field).toHaveValue("ORME");
+    expect(saveNaming).toHaveBeenCalledWith(expect.objectContaining({
+      tenantId, revision: 3, issuer: "ACM", codes: { ["project:" + projectId]: "ORME" }, amendments: { [projectId]: 2 },
+    }));
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    expect(await screen.findByText("Nomenclature enregistrée.")).toBeVisible();
+    expect(save).toBeDisabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
