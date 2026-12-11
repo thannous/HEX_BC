@@ -1,6 +1,8 @@
+import Decimal from "decimal.js";
 import { z } from "zod";
 
 import { parseDecimalFactor, roundCentsByParsedFactor } from "@/lib/estimate-decimal-cents";
+import { MAX_CENTS } from "@/lib/money";
 import { isSamePlanIdentity, readIndexedPlanFilename } from "@/lib/takeoff/plan-revision-identity";
 
 const uuid = z.uuid();
@@ -54,6 +56,7 @@ export type ComparisonEstimateLine = {
   unit: string;
   quantity: number;
   priceCents: number | null;
+  referenceGrossCents?: number;
 };
 
 function asIdentity(file: ComparisonFile) {
@@ -115,6 +118,13 @@ export function comparisonDraftError(
 export function comparisonAmounts(row: ComparisonRow, line: ComparisonEstimateLine | undefined) {
   const before = row.kind === "existing" ? line?.quantity ?? null : 0;
   const delta = before === null ? null : Number((row.quantity - before).toFixed(3));
+  if (before && line?.referenceGrossCents !== undefined) {
+    // Ouvrages have a sold gross, without a stored unit price. Round the prorated
+    // total once so that removing the whole ouvrage reverses its exact amount.
+    const gross = line.referenceGrossCents;
+    const updated = new Decimal(gross).mul(row.quantity).div(before).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+    return { before, delta, impact: updated > MAX_CENTS ? null : updated - gross };
+  }
   const price = row.kind === "existing" ? line?.priceCents : null;
   if (before === null || price == null) return { before, delta, impact: null };
   const initial = roundCentsByParsedFactor(price, parseDecimalFactor(before));

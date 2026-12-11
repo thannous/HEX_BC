@@ -20,16 +20,16 @@ const signedMoney = (cents: number, currency: SupportedEstimateCurrency) =>
 const decisions = { pending: "À vérifier", retained: "Retenu", excluded: "Écarté" } as const;
 type NewPost = Extract<ComparisonRow, { kind: "new" }>;
 
-function PostForm({ lines, proof, rows, newPost, onRow, onClose }: {
+function PostForm({ lines, proof, rows, newPost, onRow, onClose, onInput }: {
   lines: ComparisonEstimateLine[]; proof: ComparisonProof; rows: ComparisonRow[];
   newPost?: NewPost;
-  onRow(row: ComparisonRow): void; onClose(): void;
+  onRow(row: ComparisonRow): void; onClose(): void; onInput(): void;
 }) {
   const [lineId, setLineId] = useState(!newPost && proof.before && lines.length ? "" : "new");
   const [issue, setIssue] = useState("");
   const editing = Boolean(newPost) || rows.some(row => row.id === lineId);
   const line = lines.find(line => line.id === lineId);
-  return <form className="grid gap-4 rounded-card border p-4" onSubmit={event => {
+  return <form className="grid gap-4 rounded-card border p-4" onChange={onInput} onSubmit={event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const quantity = parseQuantity(data.get("quantity"));
@@ -82,15 +82,13 @@ function PostForm({ lines, proof, rows, newPost, onRow, onClose }: {
   </form>;
 }
 
-export function PlanComparisonPosts({ rows, lines, files, currency, proof, readOnly, canExport, exportContext, onRow, onProof }: {
+export function PlanComparisonPosts({ rows, lines, files, currency, proof, readOnly, canExport, exportContext, onRow, onProof, onFormDirty }: {
   rows: ComparisonRow[]; lines: ComparisonEstimateLine[]; files: ComparisonFile[]; currency: SupportedEstimateCurrency;
   proof: ComparisonProof | null; readOnly: boolean; canExport: boolean;
   exportContext: { estimate: string; reference: string; revised: string; partial: boolean; unmatched: number };
-  onRow(row: ComparisonRow): void; onProof(proof: ComparisonProof): void;
+  onRow(row: ComparisonRow): void; onProof(proof: ComparisonProof): void; onFormDirty(dirty: boolean): void;
 }) {
-  const [form, setForm] = useState<"add" | NewPost | null>(null);
-  const newPost = form && form !== "add" ? form : undefined;
-  const formProof = newPost?.proof ?? proof;
+  const [form, setForm] = useState<{ proof: ComparisonProof; newPost?: NewPost } | null>(null);
   const [exportError, setExportError] = useState(false);
   const byLine = new Map(lines.map(line => [line.id, line]));
   const byFile = new Map(files.map(file => [file.id, file.name]));
@@ -104,6 +102,10 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
       ...comparisonAmounts(row, line),
     };
   };
+  function closeForm() {
+    setForm(null);
+    onFormDirty(false);
+  }
   async function exportWorkbook() {
     setExportError(false);
     try {
@@ -139,16 +141,16 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
         <p className="text-sm text-muted-foreground" aria-live="polite">{totals.review} à vérifier · {totals.unpriced} à chiffrer</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {!readOnly && proof && !form ? <Button variant="outline" onClick={() => setForm("add")}><Plus aria-hidden="true" />Relever un écart</Button> : null}
+        {!readOnly && proof && !form ? <Button variant="outline" onClick={() => setForm({ proof })}><Plus aria-hidden="true" />Relever un écart</Button> : null}
         {canExport && rows.some(row => row.decision === "retained") ? (
           <Button variant="outline" onClick={exportWorkbook}><Download aria-hidden="true" />Exporter les écarts (Excel)</Button>
         ) : null}
       </div>
     </div>
     {exportError ? <p role="alert" className="text-danger">Impossible d’exporter les écarts.</p> : null}
-    {!readOnly && form && formProof ? (
-      <PostForm key={newPost?.id ?? JSON.stringify(formProof)} lines={lines} proof={formProof} rows={rows}
-        newPost={newPost} onRow={onRow} onClose={() => setForm(null)} />
+    {!readOnly && form ? (
+      <PostForm lines={lines} proof={form.proof} rows={rows} newPost={form.newPost}
+        onRow={onRow} onClose={closeForm} onInput={() => onFormDirty(true)} />
     ) : null}
     {rows.length ? (
       <div className="table-scroll">
@@ -160,10 +162,10 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
             return <tr key={row.id}>
               <th scope="row">
                 <span className="block">{title}</span>
-                <Button variant="ghost" size="sm" onClick={() => { setForm(null); onProof(row.proof); }}
+                <Button variant="ghost" size="sm" onClick={() => onProof(row.proof)}
                   aria-label={`Voir la preuve · ${title}`}>Voir les pages</Button>
                 {!readOnly && row.kind === "new" ? (
-                  <Button variant="ghost" size="sm" onClick={() => setForm(row)}
+                  <Button variant="ghost" size="sm" disabled={Boolean(form)} onClick={() => setForm({ proof: row.proof, newPost: row })}
                     aria-label={`Modifier le poste · ${title}`}>Modifier</Button>
                 ) : null}
               </th>

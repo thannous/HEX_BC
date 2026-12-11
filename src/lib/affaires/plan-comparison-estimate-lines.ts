@@ -1,5 +1,4 @@
 import type { ComparisonEstimateLine } from "@/lib/affaires/plan-set-comparison";
-import { parseDecimalFactor, roundCentsByParsedFactor } from "@/lib/estimate-decimal-cents";
 import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import { computeEstimateItemNumbering } from "@/lib/estimates/numbering";
 import { ouvrageMetadata, ouvrageQuantity } from "@/lib/estimates/ouvrage-quantity";
@@ -8,7 +7,8 @@ import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 import type { Tables } from "@/types/database.generated";
 
 type Item = Pick<Tables<"estimate_items">, "id" | "parent_id" | "position" | "item_type" | "title" | "description"
-  | "unit_code" | "quantity" | "pricing_status" | "snapshot_pu_ht_cents" | "snapshot_gross_ht_cents" | "pu_ht_cents">
+  | "unit_code" | "quantity" | "pricing_status" | "snapshot_pu_ht_cents" | "snapshot_gross_ht_cents" | "pu_ht_cents"
+  | "line_total_ht_cents">
   & { source_metadata?: unknown };
 
 const units = new Map<string, string>(MEASUREMENT_UNITS.map(unit => [unit.code, unit.symbol]));
@@ -21,11 +21,8 @@ function acceptedPrice(item: Item, usesSnapshot: boolean) {
 
 function acceptedGross(item: Item, usesSnapshot: boolean) {
   if (item.pricing_status === "included") return 0;
-  const price = acceptedPrice(item, usesSnapshot);
-  if (price === null || item.quantity == null || item.quantity < 0) return null;
-  if (usesSnapshot) return item.snapshot_gross_ht_cents;
-  const amount = roundCentsByParsedFactor(price, parseDecimalFactor(item.quantity));
-  return amount.isCapped ? null : amount.cents;
+  if (item.pricing_status !== "priced") return null;
+  return usesSnapshot ? item.snapshot_gross_ht_cents : item.line_total_ht_cents;
 }
 
 export function comparisonEstimateLines(items: Item[], usesSnapshot: boolean): ComparisonEstimateLine[] {
@@ -58,11 +55,10 @@ export function comparisonEstimateLines(items: Item[], usesSnapshot: boolean): C
     if (ouvrage) {
       const quantity = ouvrageQuantity(item);
       const unit = ouvrageMetadata(item).ouvrage_unit;
-      // The top-level ouvrage is sold as one post. Its accepted unit price is the
-      // gross of its components divided by the recorded quantity, like the editor.
-      const price = quantity > 0 && ouvrage.priced && ouvrage.count > 0 ? Math.round(ouvrage.gross / quantity) : null;
+      const gross = quantity > 0 && ouvrage.priced && ouvrage.count > 0 && ouvrage.gross <= MAX_CENTS
+        ? ouvrage.gross : undefined;
       return [{ id: item.id, title, quantity, unit: typeof unit === "string" && unit.trim() ? unit.trim() : "u",
-        priceCents: price !== null && price <= MAX_CENTS ? price : null }];
+        priceCents: null, referenceGrossCents: gross }];
     }
     if (item.item_type !== "line" || excludedStatuses.has(item.pricing_status) || item.quantity == null || item.quantity < 0) return [];
     const unit = usesSnapshot ? item.unit_code && (units.get(item.unit_code) ?? item.unit_code) : item.description?.trim();

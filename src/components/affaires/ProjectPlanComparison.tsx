@@ -42,6 +42,7 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
   const [saved, setSaved] = useState(data.draft);
   const [revision, setRevision] = useState(data.revision);
   const [saving, setSaving] = useState(false);
+  const [formDirty, setFormDirty] = useState(false);
   const [notice, setNotice] = useState<{ error?: string; saved?: boolean }>({});
   const [proof, setProof] = useState<ComparisonProof | null>(null);
   const [viewGeneration, setViewGeneration] = useState(0);
@@ -109,7 +110,7 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
   }
 
   return <div className="grid min-w-0 gap-4">
-    <LeaveImportGuard warn={dirty} guardLinks={dirty} title="Quitter sans enregistrer ?"
+    <LeaveImportGuard warn={dirty || formDirty} guardLinks={dirty || formDirty} title="Quitter sans enregistrer ?"
       description="Les modifications de cette comparaison seront perdues si vous quittez maintenant." />
     <div className="flex flex-wrap items-end gap-4">
       <label className="grid gap-1 text-sm font-medium">Contenu du jeu révisé
@@ -184,10 +185,10 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
     </section>
     <PlanComparisonPosts rows={draft.rows} lines={data.lineItems} files={[...before, ...after]} currency={data.currency}
       exportContext={{ ...data.labels, partial: draft.partial, unmatched: before.filter(file => !pairs.get(file.id)).length }}
-      proof={proof} readOnly={!editable} canExport={!dirty} onRow={putRow} onProof={showProof} />
+      proof={proof} readOnly={!editable} canExport={!dirty && !formDirty} onRow={putRow} onProof={showProof} onFormDirty={setFormDirty} />
     {canEdit ? <div className="flex flex-wrap items-center gap-4">
-      <Button disabled={!dirty || saving} onClick={save}>Enregistrer la comparaison</Button>
-      <p role="status" className="text-sm text-muted-foreground">{saving ? "Enregistrement…" : dirty ? "Modifications à enregistrer" : notice.saved ? "Comparaison enregistrée" : ""}</p>
+      <Button disabled={!dirty || formDirty || saving} onClick={save}>Enregistrer la comparaison</Button>
+      <p role="status" className="text-sm text-muted-foreground">{saving ? "Enregistrement…" : formDirty ? "Validez la saisie du poste" : dirty ? "Modifications à enregistrer" : notice.saved ? "Comparaison enregistrée" : ""}</p>
       {notice.error ? <p role="alert" className="text-sm text-danger">{notice.error}</p> : null}
     </div> : null}
   </div>;

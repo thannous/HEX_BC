@@ -60,7 +60,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
     { id: valveId, tenant_id: tenantId, version_id: versionId, parent_id: sectionId, item_type: "line", title: "Vannes d’isolement",
       position: 1, quantity: 6, description: "u", unit_price_ht_cents: 12000, pu_ht_cents: 12000, tax_rate_bp: 2000,
       k_fo: 1, h_mo: 0, k_mo: 1, line_total_ht_cents: 72000, line_tax_cents: 14400, line_total_ttc_cents: 86400 },
-    { tenant_id: tenantId, version_id: versionId, parent_id: ouvrageId, item_type: "line", title: "Robinetterie du bloc",
+    { id: randomUUID(), tenant_id: tenantId, version_id: versionId, parent_id: ouvrageId, item_type: "line", title: "Robinetterie du bloc",
       position: 0, quantity: 6, description: "u", unit_price_ht_cents: 5000, pu_ht_cents: 5000, tax_rate_bp: 2000,
       k_fo: 1, h_mo: 0, k_mo: 1, line_total_ht_cents: 30000, line_tax_cents: 6000, line_total_ttc_cents: 36000 },
   ])).error).toBeNull();
@@ -142,6 +142,9 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await screen.getByRole("button", "Modifier le poste · Disconnecteur", { exact: true }).click();
   await screen.getByLabel("Libellé", { exact: true }).fill("Disconnecteur DN 50");
   await screen.getByLabel(/Quantité révisée/).fill("2");
+  await screen.getByRole("link", "Plans", { exact: true }).click();
+  await expect(guard).toBeVisible();
+  await guard.getByRole("button", "Rester", { exact: true }).click();
   await screen.getByRole("button", "Mettre à jour le poste").click();
   await expect(screen.getByRole("button", "Modifier le poste · Disconnecteur", { exact: true })).toHaveCount(0);
   await screen.getByLabel("Décision · Disconnecteur DN 50").selectOption({ value: "retained" });

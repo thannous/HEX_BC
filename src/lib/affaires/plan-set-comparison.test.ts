@@ -39,18 +39,18 @@ describe("comparison of plan sets", () => {
     type Item = Parameters<typeof comparisonEstimateLines>[0][number];
     const component: Item = { id: id(63), parent_id: id(62), position: 0, item_type: "line", title: "Robinet",
       description: "u", unit_code: "EA", quantity: 6, pricing_status: "priced", source_metadata: {},
-      pu_ht_cents: 5000, snapshot_pu_ht_cents: 5500, snapshot_gross_ht_cents: 33000 };
+      pu_ht_cents: 5000, line_total_ht_cents: 10000, snapshot_pu_ht_cents: 5500, snapshot_gross_ht_cents: 33000 };
     const ouvrage: Item = { ...component, id: id(61), parent_id: null, item_type: "section", title: "Bloc sanitaire",
       source_metadata: { kit_metier: true, ouvrage_quantity: 3, ouvrage_unit: "bloc" } };
     const nested = { ...ouvrage, id: id(62), parent_id: ouvrage.id };
     const included = { ...component, id: id(64), pricing_status: "included" as const, snapshot_gross_ht_cents: 0 };
-    expect(comparisonEstimateLines([ouvrage, nested, component, included], false)).toEqual([
-      expect.objectContaining({ id: ouvrage.id, unit: "bloc", quantity: 3, priceCents: 10000 }),
-    ]);
+    const legacy = comparisonEstimateLines([ouvrage, nested, component, included], false);
+    expect(legacy).toEqual([expect.objectContaining({ id: ouvrage.id, unit: "bloc", quantity: 3, referenceGrossCents: 10000 })]);
+    expect(comparisonAmounts({ ...row, id: ouvrage.id, quantity: 0 }, legacy[0]).impact).toBe(-10000);
     const [sold] = comparisonEstimateLines([ouvrage, nested, component, included], true);
     expect(comparisonAmounts({ ...row, id: sold.id, quantity: 2 }, sold).impact).toBe(-11000);
-    expect(comparisonEstimateLines([ouvrage, nested, { ...component, pricing_status: "not_priced" }], true)[0].priceCents)
-      .toBeNull();
+    expect(comparisonEstimateLines([ouvrage, nested, { ...component, pricing_status: "not_priced" }], true)[0].referenceGrossCents)
+      .toBeUndefined();
   });
 
   it("requires a confirmed reference and two in-scope pages for a poste of the accepted estimate", () => {
