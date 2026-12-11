@@ -1,0 +1,51 @@
+@page purchase-order {
+  size: A4;
+  margin: 7mm 0;
+}
+
+@media print {
+  :global(.document-page).document {
+    page: purchase-order;
+    display: block !important;
+    min-height: 0 !important;
+    padding: 0 6mm !important;
+  }
+
+  /* The dashboard's bottom bar is hidden in print. Its space must not take up
+     room on the paper or constrain fragmentation inside the content column. */
+  :global([data-app-shell]):has(.document),
+  :global([data-app-shell]):has(.document) > div:has(> main) {
+    display: block;
+    min-height: 0;
+    margin-inline: 0;
+    padding-block: 0;
+  }
+
+  .heading img {
+    height: 56px;
+  }
+
+  .document :global(.purchase-order-party-card) {
+    min-height: 0;
+    break-inside: avoid;
+  }
+
+  .document :global(.delivery-badge-orange) {
+    padding: 3px 8px;
+  }
+
+  .document :global(.delivery-badge-orange) span {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+
+  .document tbody td {
+    padding-block: 4px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .document :global(.purchase-order-footer) {
+    position: static !important;
+  }
+}

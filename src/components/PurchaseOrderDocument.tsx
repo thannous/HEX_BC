@@ -23,6 +23,8 @@ import {
 } from "@/lib/purchase-orders/line-kinds";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 
+import styles from "./PurchaseOrderDocument.module.css";
+
 export const PURCHASE_ORDER_TAX_RATE_ERROR = "saisissez un taux de TVA de 0 à 100 %, avec au maximum deux décimales.";
 
 export type SupplierData = {
@@ -249,8 +251,8 @@ export function PurchaseOrderDocument({
   });
 
   return (
-    <BusinessDocumentFrame className="purchase-order-document">
-      <div className="purchase-order-heading mb-6 print:mb-3 print:break-inside-avoid">
+    <BusinessDocumentFrame className={styles.document}>
+      <div className={`${styles.heading} mb-6 print:mb-3 print:break-inside-avoid`}>
         <BusinessDocumentBrandHeader />
 
         <div className="mt-5 grid grid-cols-[240px_minmax(0,1fr)_190px] items-start gap-x-5 print:mt-2 print:grid-cols-[250px_minmax(0,1fr)_110px] print:gap-x-3">
