@@ -47,6 +47,9 @@ describe("comparison of plan sets", () => {
     const legacy = comparisonEstimateLines([ouvrage, nested, component, included], false);
     expect(legacy).toEqual([expect.objectContaining({ id: ouvrage.id, unit: "bloc", quantity: 3, referenceGrossCents: 10000 })]);
     expect(comparisonAmounts({ ...row, id: ouvrage.id, quantity: 0 }, legacy[0]).impact).toBe(-10000);
+    expect(comparisonAmounts({ ...row, id: ouvrage.id, quantity: 998_000_000.500 }, {
+      ...legacy[0], quantity: 998_000_000.001, referenceGrossCents: 1_000_000_000,
+    }).impact).toBe(0);
     const [sold] = comparisonEstimateLines([ouvrage, nested, component, included], true);
     expect(comparisonAmounts({ ...row, id: sold.id, quantity: 2 }, sold).impact).toBe(-11000);
     expect(comparisonEstimateLines([ouvrage, nested, { ...component, pricing_status: "not_priced" }], true)[0].referenceGrossCents)

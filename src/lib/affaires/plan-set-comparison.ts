@@ -10,6 +10,7 @@ const page = z.strictObject({ fileId: uuid, page: z.number().int().min(1) });
 const point = z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
 const label = (max: number) => z.string().trim().min(1).max(max);
 export const MAX_PLAN_COMPARISON_POSTS = 200;
+const OuvrageDecimal = Decimal.clone({ precision: 40 });
 
 const proofSchema = z.strictObject({
   before: page.nullable(),
@@ -122,7 +123,7 @@ export function comparisonAmounts(row: ComparisonRow, line: ComparisonEstimateLi
     // Ouvrages have a sold gross, without a stored unit price. Round the prorated
     // total once so that removing the whole ouvrage reverses its exact amount.
     const gross = line.referenceGrossCents;
-    const updated = new Decimal(gross).mul(row.quantity).div(before).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+    const updated = new OuvrageDecimal(gross).mul(row.quantity).div(before).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
     return { before, delta, impact: updated > MAX_CENTS ? null : updated - gross };
   }
   const price = row.kind === "existing" ? line?.priceCents : null;
