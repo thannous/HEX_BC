@@ -215,7 +215,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   const download = await browser.waitForDownload(() => screen.getByRole("button", "Exporter les écarts (Excel)", { exact: true }).click());
   const workbook = XLSX.read(await readFile(await resolveDownload(download)));
   const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
-  expect(exported.find(row => row[0] === "Conduite EF DN 50")?.slice(6, 8)).toEqual([
+  expect(exported.find(row => row[0] === "01.1 · Conduite EF DN 50")?.slice(6, 8)).toEqual([
     "PLB-01_A.pdf · p. 1", "PLB-01_B.pdf · p. 1",
   ]);
   expect(exported.find(row => row[0] === "Feuilles de référence sans correspondance")).toEqual(["Feuilles de référence sans correspondance", 1]);
