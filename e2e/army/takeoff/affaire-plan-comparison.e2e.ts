@@ -42,15 +42,18 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   army.ownedEstimates.push({ projectId, versionId });
   expect((await setup.from("estimate_versions").insert({
     id: versionId, tenant_id: tenantId, project_id: projectId, version_number: 1, title: "Plomberie fictive", calc_engine_version: 1,
+    total_ht_cents: 180000, total_tax_cents: 36000, total_ttc_cents: 216000,
   })).error).toBeNull();
   expect((await setup.from("estimate_items").insert({
     id: sectionId, tenant_id: tenantId, version_id: versionId, item_type: "section", position: 0, title: "Lot plomberie",
   })).error).toBeNull();
   expect((await setup.from("estimate_items").insert([
     { id: pipeId, tenant_id: tenantId, version_id: versionId, parent_id: sectionId, item_type: "line", title: "Conduite EF DN 50",
-      position: 0, quantity: 24, description: "m", unit_price_ht_cents: 4500, pu_ht_cents: 4500 },
+      position: 0, quantity: 24, description: "m", unit_price_ht_cents: 4500, pu_ht_cents: 4500, tax_rate_bp: 2000,
+      k_fo: 1, h_mo: 0, k_mo: 1, line_total_ht_cents: 108000, line_tax_cents: 21600, line_total_ttc_cents: 129600 },
     { id: valveId, tenant_id: tenantId, version_id: versionId, parent_id: sectionId, item_type: "line", title: "Vannes d’isolement",
-      position: 1, quantity: 6, description: "u", unit_price_ht_cents: 12000, pu_ht_cents: 12000 },
+      position: 1, quantity: 6, description: "u", unit_price_ht_cents: 12000, pu_ht_cents: 12000, tax_rate_bp: 2000,
+      k_fo: 1, h_mo: 0, k_mo: 1, line_total_ht_cents: 72000, line_tax_cents: 14400, line_total_ttc_cents: 86400 },
   ])).error).toBeNull();
   await querySql(`update public.estimate_versions set status='sent' where id='${versionId}';
     update public.estimate_versions set status='accepted' where id='${versionId}';`);
