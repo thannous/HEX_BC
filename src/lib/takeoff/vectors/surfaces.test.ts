@@ -277,6 +277,18 @@ describe("readRoomSurfaces, outline stroked without closePath (third review of P
 });
 
 describe("readRoomSurfaces, one room per outline (bench of the third review of PR #145)", () => {
+  it("keeps the first equal-area outline when another room lies in its concave cutout", () => {
+    const extraction = page([line("Bureau 2 m²", 10, 20), line("Réserve 3 m²", 65, 75)], []);
+    const outline = [0, 0, 100, 0, 100, 40, 40, 40, 40, 100, 0, 100, 0, 0];
+    const redrawn = [40, 40, 100, 40, 100, 0, 0, 0, 0, 100, 40, 100, 40, 40];
+    extraction.points = Float32Array.from([...outline, ...redrawn]);
+    extraction.paths = [0, 7].map(start => ({ group: 0, start, count: 7, closed: true }));
+
+    const [office, store] = readRoomSurfaces(extraction, 50);
+    expect(office).toMatchObject({ room: "Bureau", method: "ring", outline: { points: outline } });
+    expect(store).toMatchObject({ room: "Réserve", method: null, outline: null });
+  });
+
   it("never gives a room the area of a ring that also holds another room's label, and keeps a room's own ring inside it", () => {
     // An envelope around three rooms (drawn back to its start, or closed): only the office has its own outline.
     const envelope: Ring = { x: 50, y: 50, width: sheet(30), height: sheet(20) };
