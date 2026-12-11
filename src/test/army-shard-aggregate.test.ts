@@ -54,6 +54,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { aggregateEvidence, aggregateLedger, type AggregateInput } from "../../scripts/tester-army/aggregate-shards";
+import { scenarioDurations } from "../../scripts/tester-army/scenario-shards";
 import { KNOWN_INTERMITTENT } from "../../scripts/tester-army/journey-outcomes";
 
 import { sharedExecutionInputs, sharedJourneyFiles, sharedScenarios } from "../../scripts/tester-army/shared-journeys";
@@ -480,6 +481,65 @@ describe("TesterArmy shard aggregation", () => {
     expect(problems(critical(whole))).toMatchObject({ status: "failed", problems: expect.stringContaining("scope filtered-critical") });
   });
 });
+
+describe("PR scenario slices", () => {
+  const pilot = "e2e/army/local/engine-v3-import-optima.e2e.ts";
+  const codes = Object.keys(scenarioDurations(pilot)!);
+  const groups = [codes.slice(0, 3), codes.slice(3)];
+  const files = [SETUP, pilot];
+  const discovery = codes.map((code) => ({ code, titlePath: [code + " journey"], targetId: "chromium-desktop" }));
+  const results = { "army-select": "success", "army-critical-shard": "success", "army-critical-pr-first": "success" };
+
+  function sliced(fault = "") {
+    const selection = criticalSelection({}, [files, files]);
+    const plan = { ...selection, shards: { ...selection.shards, shards: selection.shards.shards.map((shard, i) => ({
+      ...shard, scenarios: fault === "plan" && i === 1 ? groups[0] : groups[i],
+    })) } };
+    groups.forEach((group, i) => {
+      const current = fault === "missing" && i === 1 ? group.slice(1) : group;
+      const title = (code: string) => [code + (fault === "disagree" && i === 1 ? " renamed" : " journey")];
+      const selected = current.map((code) => ({
+        file: pilot, testId: fault === "duplicate ID" && code === groups[1][0] ? groups[0][0] : code,
+        titlePath: title(code), targetId: "chromium-desktop", kind: "test", selected: true,
+        status: "passed", attempts: [{ index: 0, status: "passed" }],
+      }));
+      const rows = [...selected, { ...selected[0], file: SETUP, kind: "setup", titlePath: ["login"], testId: "login" }];
+      writeUnit({ suite: "critical", artifact: `army-critical-shard-${i + 1}-evidence`, phases: ["critical"],
+        scope: "filtered-critical", journeyFiles: files, ran: { critical: files }, shard: { index: i + 1, total: 2 },
+        ci: { runId: RUN_ID, runAttempt: fault === "past" && i === 0 ? RUN_ATTEMPT - 1 : RUN_ATTEMPT,
+          job: i === 0 && fault !== "producer" ? "army-critical-pr-first" : "army-critical-pr-shard" },
+        extra: { scenarios: fault === "manifest" && i === 1 ? groups[0] : group,
+          scenarioDiscovery: discovery.slice(fault === "discovery" && i === 1 ? 1 : 0).map((d) => ({ ...d, titlePath: title(d.code) })) },
+        files: { "critical/report.json": JSON.stringify({ run: { exitCode: 0, results: rows, summary: {
+          selected: rows.length, executed: rows.length, passed: rows.length, failed: 0, flaky: 0, skipped: 0, interrupted: 0,
+        } } }) },
+      });
+    });
+    return aggregateEvidence(critical(plan, results));
+  }
+
+  it("proves the file once after the complete disjoint native scenario selection passes", () => {
+    expect(sliced()).toMatchObject({ status: "passed", problems: [], proven: [pilot] });
+  });
+
+  it.each(["plan", "manifest", "discovery", "disagree", "missing", "duplicate ID", "producer"])(
+    "rejects a partial proof or an incorrect identity (%s)", (fault) => {
+      expect(sliced(fault)).toMatchObject({ status: "failed", proven: [] });
+    });
+
+  it("accepts an intact previous-attempt shard for a rerun but never carries its partial file forward", () => {
+    expect(sliced("past")).toMatchObject({ status: "passed", proven: [] });
+  });
+
+  it("checks the first producer even when there are no other shards", () => {
+    const selection = criticalSelection({}, [[SETUP, A]]);
+    writeCriticalShards([[SETUP, A]], () => ({ ci: { runId: RUN_ID, runAttempt: RUN_ATTEMPT, job: "army-critical-pr-first" } }));
+    const firstOnly = { ...results, "army-critical-shard": "skipped" };
+    expect(aggregateEvidence(critical(selection, firstOnly))).toMatchObject({ status: "passed", proven: [A] });
+    expect(aggregateEvidence(critical(selection, { ...firstOnly, "army-critical-pr-first": "failure" }))).toMatchObject({ status: "failed", proven: [] });
+  });
+});
+
 
 describe("TesterArmy full and calc-v3 aggregation", () => {
   const D = "e2e/army/extended/d.e2e.ts";

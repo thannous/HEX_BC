@@ -195,6 +195,8 @@ jobs:
   # the Next build cache on a push to main.
   army-calc-v3-build:
     name: army-calc-v3-build
+    # PR groups compile on their own stack while its database resets.
+    if: github.event_name != 'pull_request'
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
     timeout-minutes: 25
@@ -483,7 +485,7 @@ jobs:
           ARMY_DATABASE_CHECKS_DELEGATED_TO: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main') && 'rls-matrix' || '' }}
           # The group's phases, comma-separated; "all": the explicit complete campaign.
           CALC_V3_PHASES: ${{ matrix.phases }}
-          ARMY_PREBUILT_BUILD_DIR: ${{ runner.temp }}/army-prebuilt
+          ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
         run: |
           set -uo pipefail
           if [[ "$CALC_V3_PHASES" == "all" ]]; then

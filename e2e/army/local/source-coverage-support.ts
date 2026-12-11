@@ -1,14 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
-import path from "node:path";
 import ExcelJS from "exceljs";
 import { createClient } from "@supabase/supabase-js";
 import type { Browser } from "@e2e-dev/web";
 import { expect, type App, type Screen } from "e2e";
 import type { CoverageRequirement, CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
-import { apiRequest, readEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
-import { sdkResultsRoot } from "./sdk-results";
+import { apiRequest, readEstimate, recordEvidence, resolveDownload, type ArmyState } from "../critical/fixtures";
 
 export type CoverageScenario = {
   projectId: string; versionId: string; sectionA: string; sectionB: string;
@@ -438,29 +436,19 @@ export async function establishS1(c: Case) {
   return { ids, lines, register, state };
 }
 
-async function files(folder: string): Promise<string[]> {
-  const entries = await readdir(folder, { withFileTypes: true });
-  return (await Promise.all(entries.map((entry) => entry.isDirectory() ? files(path.join(folder, entry.name)) : [path.join(folder, entry.name)]))).flat();
-}
-
 export async function exportsAt(c: Case, label: string) {
   const editorPath = `/dashboard/estimates/${c.scenario.versionId}/edit`;
   if (await c.browser.evaluate(() => location.pathname) !== editorPath) await c.app.open(editorPath);
   await expect(c.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
-  const root = sdkResultsRoot();
   const evidence = [];
   for (const mode of ["standard", "dpgf"] as const) {
-    const old = new Set(await files(root));
     if (mode === "standard") await c.screen.getByRole("button", "Exporter", { exact: true }).tap();
     else await c.screen.getByTestId("estimate-page-toolbar-more-actions-button").tap();
     const download = await c.browser.waitForDownload(() => mode === "standard"
       ? c.screen.getByRole("button", "Excel (.xlsx)", { exact: true }).tap()
       : c.screen.getByTestId("estimate-page-toolbar-export-dpgf-button").tap(), { timeout: 60_000 });
-    const returned = path.normalize(download.path);
-    if (returned.split(path.sep).includes("..")) throw new Error("Download path escaped the test directory.");
-    const found = (await files(root)).filter((file) => !old.has(file) && (path.isAbsolute(returned) ? file === returned : file.endsWith(path.sep + returned)));
-    expect(found).toHaveLength(1);
-    const bytes = await readFile(found[0]);
+    const file = await resolveDownload(download);
+    const bytes = await readFile(file);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(bytes as unknown as ExcelJS.Buffer);
     const sheets: Record<string, Array<Array<string | number | null>>> = {};
@@ -493,7 +481,7 @@ export async function exportsAt(c: Case, label: string) {
         expect(row).toBeDefined(); expect([String(row![2]).trim(), ...row!.slice(3, 6), ...row!.slice(7, 11)]).toEqual(expectedRow);
       }
     }
-    evidence.push({ mode, path: found[0], sha256: createHash("sha256").update(bytes).digest("hex"), sheets });
+    evidence.push({ mode, path: file, sha256: createHash("sha256").update(bytes).digest("hex"), sheets });
   }
   await recordEvidence(c.army, `exports-${label}`, evidence);
   return evidence;

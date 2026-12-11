@@ -202,16 +202,18 @@ paquet, le CLI épinglé, son bundle PostgreSQL et les types générés. Après 
 Les compilations à froid simultanées se disputent la mémoire du runner.
 Laisser de la marge pour découper un fichier qui approche du plafond.
 
-Sur une PR, les shards critical et takeoff construisent l’application pendant
-le `db reset` de leur pile : attendre `army-build` les ferait démarrer plus
-tard. `army-build` ne sert qu’aux autres événements.
+Sur PR, un premier runner Critical et un premier runner Takeoff démarrent
+pendant la sélection. Ils attendent le plan du run avant de lancer les parcours.
+Les autres shards démarrent dès que le plan est prêt. Les shards et les groupes
+Calc compilent pendant le reset de leur propre base. Les trois phases Calc
+`source-coverage-*` utilisent deux workers Chromium avec des fixtures distinctes.
 
-Pour une sélection partielle, le plan vise 90 s de parcours par shard, avec
-au plus huit shards Critical et six Takeoff. Un fichier reste entier et peut
-dépasser cette durée. Le démarrage du runner et la préparation de la pile
-s’ajoutent au temps de parcours. Le contrôle `army-critical` attend le reçu
-de Calc si le plan lui a confié des parcours. Sinon, il publie le résultat
-dès que les shards Critical ont fourni leurs preuves.
+Une sélection partielle vise 90 s de parcours par shard, avec au plus huit
+shards Critical et six Takeoff. Les fichiers OPTIMA et worker-lifecycle dans
+leur version chronométrée peuvent être répartis par scénario, sur des piles
+isolées. L’agrégation vérifie la liste native complète et chaque scénario sur
+sa cible, une seule fois. Un fichier modifié repasse entier. Critical attend
+le reçu de Calc uniquement quand il lui a confié des parcours.
 
 Changer les durées change aussi les voisins qui se partagent la base. Vérifier
 les réglages globaux, le worker susceptible de prendre une demande de métré et
