@@ -190,6 +190,47 @@ describe("the plan moved by bursts of events", () => {
     expect(y1! - y0!).toBeCloseTo(59);
   });
 
+  it("pans with one finger without measuring the frame or rendering a mouse cursor on each drag", async () => {
+    const plan = await mount();
+    const finger = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };
+    const start = laid();
+    fireEvent.pointerDown(plan, { ...finger, clientX: 400, clientY: 300 });
+    const from = commits.length;
+    const rect = vi.spyOn(plan, "getBoundingClientRect");
+    for (let i = 1; i <= 10; i++) {
+      fireEvent.pointerMove(plan, { ...finger, clientX: 400 + i * 10, clientY: 300 + i * 5 });
+      await nextFrame();
+    }
+    expect(commits.length - from).toBe(0);
+    expect(rect).not.toHaveBeenCalled();
+    fireEvent.pointerUp(plan, { ...finger, clientX: 500, clientY: 350 });
+    expect(laid().x - start.x).toBeCloseTo(100);
+    expect(laid().y - start.y).toBeCloseTo(50);
+  });
+
+  it("measures a pinch once and keeps its anchor when an ancestor scrolls", async () => {
+    const plan = await mount();
+    const start = laid();
+    let top = 40;
+    const bounds = vi.spyOn(plan, "getBoundingClientRect").mockImplementation(() => new DOMRect(80, top, 1000, 700));
+    const first = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };
+    const second = { ...first, pointerId: 3, isPrimary: false };
+    fireEvent.pointerDown(plan, { ...first, clientX: 480, clientY: 340 });
+    fireEvent.pointerDown(plan, { ...second, clientX: 680, clientY: 340 });
+    fireEvent.pointerMove(plan, { ...first, clientX: 430, clientY: 340 });
+    fireEvent.pointerMove(plan, { ...second, clientX: 730, clientY: 340 });
+    await nextFrame();
+    expect(bounds).toHaveBeenCalledTimes(1);
+    expect(laid().x).toBeCloseTo(500 - (500 - start.x) * 1.5, 2);
+    top = 20;
+    fireEvent.scroll(plan.parentElement!);
+    fireEvent.pointerMove(plan, { ...second, clientX: 730, clientY: 340 });
+    await nextFrame();
+    expect(laid().y).toBeCloseTo(320 - (300 - start.y) * 1.5, 2);
+    fireEvent.pointerUp(plan, { ...second, clientX: 730, clientY: 340 });
+    fireEvent.pointerUp(plan, { ...first, clientX: 430, clientY: 340 });
+  });
+
   it("follows a two-finger pinch at every frame without drawing the screen again, and draws the fingers' last places at the end", async () => {
     const plan = await mount();
     const first = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };

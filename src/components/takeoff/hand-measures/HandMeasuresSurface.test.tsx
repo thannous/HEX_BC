@@ -401,7 +401,8 @@ describe("a surface saved", () => {
     const label = await screen.findByTestId("mesures-main-etiquette");
     expect(label).toHaveTextContent(/^Sans échelle$/);
     expect(label).toHaveAttribute("aria-hidden", "true");
-    expect(label).toHaveStyle({ left: "600px", top: "150px" });
+    // (600, 150) on the 1000 × 500 sheet, anchored to the same point as the sheet zooms.
+    expect(label).toHaveStyle({ left: "60%", top: "30%" });
     fireEvent.click(label);
     expect(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).toHaveTextContent("Sans échelle · à la main");
     // Pressed again, it lets go, as a line does.

@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   PLAN_TRACE_LIMITS, planTracePageSetSchema, planTraceShapeSchema, type PlanTraceHandScale, type PlanTraceShape,
 } from "@/lib/takeoff/plan-traces/contracts";
+import { planTraceShapeProblem } from "@/lib/takeoff/plan-traces/geometry";
 import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
 import {
-  PLAN_TRACE_SUM_REFUSALS, describePlanTraceValue, formatPlanTraceValue, planTraceValue, sumPlanTraceValues, valueAt, type PlanTraceValue,
+  PLAN_TRACE_SUM_REFUSALS, describePlanTraceValue, formatPlanTraceValue, planTraceValue, previewSurface, sumPlanTraceValues, valueAt, type PlanTraceValue,
 } from "@/lib/takeoff/plan-traces/values";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -24,6 +25,23 @@ const room: PlanTraceShape = { kind: "surface", points: [at(100, 100), at(200, 1
 const context = { scale: verified, hand: null, size };
 
 describe("the value of a tracé", () => {
+  it("previews the same surface as a full check, including a crossing, a touch, a flat outline and a missing scale", () => {
+    const corners = [at(100, 100), at(200, 100), at(200, 200), at(100, 200)];
+    for (const laid of [corners.slice(0, 2), corners.slice(0, 3), corners, [corners[0], corners[2], corners[1], corners[3]]]) {
+      for (const scale of [verified, null]) {
+        const preview = previewSurface(laid, { ...context, scale });
+        const closed = { kind: "surface" as const, points: laid };
+        expect(preview(null)).toEqual(planTraceShapeProblem(closed) ? null : planTraceValue(closed, { ...context, scale }));
+        for (const x of [50, 100, 150, 200, 250]) for (const y of [50, 100, 150, 200, 250]) {
+          const point = at(x, y);
+          const shape = { kind: "surface" as const, points: [...laid, point] };
+          const expected = planTraceShapeProblem(shape) ? null : planTraceValue(shape, { ...context, scale });
+          expect(preview(point)).toEqual(expected);
+        }
+      }
+    }
+  });
+
   it("is derived from its points, the page's size and the scale", () => {
     const value = planTraceValue(run, context);
     expect(value).toMatchObject({ measure: "length", scale: { denominator: 50 } });

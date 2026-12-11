@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import { uiFill, UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,7 @@ import { HandMeasuresStart } from "./HandMeasuresStart";
 import { HAND_MEASURES_WINDOW_ICON } from "./HandMeasuresTools";
 import { cardOffersScale, HandScaleChoice, HandScaleLengthForm } from "./HandScaleParts";
 import { handRetainState } from "./handRetainState";
-import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue,
-  type HandTraceShown } from "./handMeasuresContext";
+import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue } from "./handMeasuresContext";
 
 /**
  * The panel « Mesures à la main » (a WorkspacePanel in `start`, after the marks'): the page's scale, the poste's tracés
@@ -79,7 +78,8 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
       <ScaleSection hand={hand} />
       {/* Where nothing is measured yet on the page, how to: the poste's gestures, each started from here. */}
       {hand.traces.length === 0 && hand.canEdit && !hand.tool ? <HandMeasuresStart /> : null}
-      <TracesSection hand={hand} onRemove={(trace) => hand.askRemove(trace.id)} />
+      <TracesSection page={hand.page} traces={hand.traces} selectedId={hand.selectedId} select={hand.select}
+        canEdit={hand.canEdit} busy={hand.busy} askRemove={hand.askRemove} />
       {hand.otherPages.length ? (
         <section className={workspaceContent.section} aria-labelledby="mesures-main-autres-pages">
           <h3 id="mesures-main-autres-pages" className={workspaceContent.sectionTitle}>Autres pages de ce plan</h3>
@@ -166,7 +166,9 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
   );
 }
 
-function TracesSection({ hand, onRemove }: { hand: HandMeasuresContextValue; onRemove: (trace: HandTraceShown, number: number) => void }) {
+// A point laid changes the stroke's controls, not the table of saved measures.
+const TracesSection = memo(function TracesSection(hand: Pick<HandMeasuresContextValue,
+  "page" | "traces" | "selectedId" | "select" | "canEdit" | "busy" | "askRemove">) {
   const { text: uiText } = useUiLanguage();
   const origins = useTraceOrigins();
   return (
@@ -192,7 +194,7 @@ function TracesSection({ hand, onRemove }: { hand: HandMeasuresContextValue; onR
                   <td className="whitespace-normal">{origins[trace.origin]}{trace.author ? ` · ${trace.author}` : ""}
                     {trace.counted ? "" : ` · ${uiText("hors total")}`}</td>
                   <td>{hand.canEdit ? <Button size="xs" variant="outline" className={touch} disabled={hand.busy}
-                    onClick={() => onRemove(trace, index + 1)} aria-label={uiFill(uiText("Retirer le tracé {number}"), { number: index + 1 })}>
+                    onClick={() => hand.askRemove(trace.id)} aria-label={uiFill(uiText("Retirer le tracé {number}"), { number: index + 1 })}>
                     Retirer</Button> : null}</td>
                 </tr>
               );
@@ -202,7 +204,7 @@ function TracesSection({ hand, onRemove }: { hand: HandMeasuresContextValue; onR
       )}
     </section>
   );
-}
+});
 
 function TotalSection({ hand }: { hand: HandMeasuresContextValue }) {
   const { text: uiText } = useUiLanguage();

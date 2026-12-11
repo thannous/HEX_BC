@@ -173,15 +173,10 @@ export type HandMeasuresContextValue = {
   pointingBlocked: string | null;
   tool: HandTool | null;
   setTool: (tool: HandTool | null) => void;
-  /** The stroke in progress and its value (the hovering tip included). */
+  /** Only the vertices laid. The moving tip belongs to the layer and its card (useHandTip). */
   draft: readonly PlanTracePoint[];
   /** The vertices laid so far (the hovering tip is not one). */
   laid: number;
-  draftValue: PlanTraceValue | null;
-  /** The run under a hovering mouse or pen, before the tap. */
-  preview: { points: PlanTracePoint[]; value: PlanTraceValue | null } | null;
-  /** What the tip is caught on (the snap's kind), for its marker and its word: an end, a junction, a turn, the stroke. */
-  caught: { point: PlanTracePoint; kind: DrawnSnapKind } | null;
   /** « Suivre un trait » : what is selected before it is taken, and how to change it. */
   follow: {
     shown: FollowShown | null;
@@ -224,8 +219,6 @@ export type HandMeasuresContextValue = {
   movePointer: (point: PlanTracePoint) => void;
   /** A tap or a key at a point: lays a vertex, takes the run, or points a dimension's end, as the tool does. */
   act: (point: PlanTracePoint | null, pointer: HandMeasurePointer) => void;
-  /** Where the tip is above the plan, and what it is (a mouse unless said): its reach on a point laid is its own. */
-  hover: (point: PlanTracePoint | null, pointer?: HandMeasurePointer) => void;
   finish: () => void;
   undoVertex: () => void;
   /** Escape: the stroke in progress first, then the tool. */
@@ -291,6 +284,25 @@ export type HandMeasuresContextValue = {
   panel: WorkspacePanelState;
   retain: HandMeasuresRetain | null;
 };
+
+/** Only these readers follow every move of the pen. The poste, its tools and the table follow points laid. */
+export type HandTip = {
+  draft: readonly PlanTracePoint[];
+  draftValue: PlanTraceValue | null;
+  /** The run under a hovering mouse or pen, before the tap. */
+  preview: { points: PlanTracePoint[]; value: PlanTraceValue | null } | null;
+  /** What the tip is caught on (the snap's kind), for its marker and its word: an end, a junction, a turn, the stroke. */
+  caught: { point: PlanTracePoint; kind: DrawnSnapKind } | null;
+};
+
+export const HandTipContext = createContext<HandTip & {
+  /** Where the tip is above the plan, and what it is (a mouse unless said): its reach on a point laid is its own. */
+  hover: (point: PlanTracePoint | null, pointer?: HandMeasurePointer) => void;
+}>({ draft: [], draftValue: null, preview: null, caught: null, hover: () => undefined });
+
+export function useHandTip() {
+  return useContext(HandTipContext);
+}
 
 export const HandMeasuresContext = createContext<HandMeasuresContextValue | null>(null);
 

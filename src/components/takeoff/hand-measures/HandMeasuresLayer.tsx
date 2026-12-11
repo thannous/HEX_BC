@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent,
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
@@ -20,7 +20,7 @@ import { planTraceChipScaleNote } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
 
-import { useHandMeasuresScope } from "./handMeasuresContext";
+import { useHandMeasuresScope, useHandTip, type HandMeasuresContextValue } from "./handMeasuresContext";
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 import { useHandStrokes } from "./HandStrokeMenu";
 
@@ -58,10 +58,13 @@ function CaughtMarker({ kind, x, y }: { kind: DrawnSnapKind; x: number; y: numbe
 export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   // Whatever the poste's unit: « Tracer puis choisir » draws here too (its tracés are empty where the unit is not served).
   const hand = useHandMeasuresScope();
+  const tip = useHandTip();
   const { text: uiText } = useUiLanguage();
   const origins = useTraceOrigins();
   const strokes = useHandStrokes();
   const handTraces = hand?.traces;
+  const selectedId = hand?.selectedId;
+  const selectedIds = useMemo(() => selectedId ? [selectedId] : [], [selectedId]);
   const traces = useMemo(() => (handTraces ?? []).map((trace) => ({ ...trace, stroke: strokes[handTraceGesture(trace)] })),
     [handTraces, strokes]);
   const helpId = useId();
@@ -103,11 +106,11 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   useEffect(() => {
     if (tool) surface.current?.focus({ preventScroll: true });
     // A hover frame requested while the tool was on is dropped with it.
-    else if (hoverFrame.current !== null) {
+    if (hoverFrame.current !== null) {
       cancelAnimationFrame(hoverFrame.current);
       hoverFrame.current = null;
     }
-  }, [tool]);
+  }, [tool, tip.hover]);
   useEffect(() => () => {
     if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current);
   }, []);
@@ -127,10 +130,10 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         return;
       }
       // Only a pen hovers above the plan or strokes on it with a point tool (a mouse previews by its own moves, below).
-      case "hover": case "stroke-start": hand.hover(toPoint(intent.at), "pen"); return;
+      case "hover": case "stroke-start": tip.hover(toPoint(intent.at), "pen"); return;
       case "stroke-move": {
         const last = intent.samples.at(-1);
-        if (last) hand.hover(toPoint(last), "pen");
+        if (last) tip.hover(toPoint(last), "pen");
         return;
       }
       case "stroke-end": {
@@ -139,7 +142,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         if (point) hand.act(point, "pen");
         return;
       }
-      case "stroke-cancel": hand.hover(null); return;
+      case "stroke-cancel": tip.hover(null); return;
       default: return;
     }
   };
@@ -147,9 +150,6 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   /** Where a finger pressed, to tell a tap from a pan; and whether the finger's rule was said already. */
   const fingerDown = useRef<{ id: number; x: number; y: number } | null>(null);
   const fingerSaid = useRef(false);
-  /** Where a tracé was pressed, to tell the tap that selects it from a press that moved the plan. */
-  const targetDown = useRef<{ x: number; y: number; slop: number } | null>(null);
-
   if (!hand || hand.status !== "ready") return null;
 
   // A pen aims on the plan: the frame does not pan under it. A finger's press is remembered (a pinch after it lays nothing).
@@ -180,7 +180,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
     if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current);
     hoverFrame.current = requestAnimationFrame(() => {
       hoverFrame.current = null;
-      hand.hover(point, "mouse");
+      tip.hover(point, "mouse");
     });
   };
 
@@ -229,7 +229,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
     handled();
     hand.movePointer(next);
     // The keyboard's pointer acts as a pen (Space, Enter): its preview reads with a pen's reach.
-    hand.hover(next, "pen");
+    tip.hover(next, "pen");
     frame.centre(next);
   };
 
@@ -239,9 +239,9 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const drawn = tool === "pick" ? hand.pick.measure : hand.measure;
   // The scale's dimension is no tracé: it keeps the measure's blue.
   const draft: PlanTraceDraft | null = tool === "fill" ? null
-    : tool === "follow" ? (hand.preview ? { kind: "length", ...hand.preview, stroke: strokes.follow } : null)
+    : tool === "follow" ? (tip.preview ? { kind: "length", ...tip.preview, stroke: strokes.follow } : null)
     : dimension.length ? { kind: "length", points: dimension, value: null }
-      : hand.draft.length ? { kind: drawn, points: hand.draft, value: hand.draftValue, stroke: strokes.trace } : null;
+      : tip.draft.length ? { kind: drawn, points: tip.draft, value: tip.draftValue, stroke: strokes.trace } : null;
   const label = uiFill(tool === "pick" ? uiText("Tracer puis choisir, page {page}")
     : tool === "trace" ? uiText(hand.laid > 1 ? words.tracing.many : words.tracing.one)
     : tool === "follow" ? uiText("Suivre un trait du plan, page {page}") : tool === "fill" ? uiText("Remplir une zone, page {page}")
@@ -252,34 +252,12 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const selectedAt = !selected ? null : selected.shape.kind === "surface" ? surfaceCentre(selected.shape.points)
     : selected.shape.kind === "length" ? halfwayAlong(selected.shape.points, frame.size).point : null;
   const hitWidth = isCoarsePointer() ? PLAN_HIT_WIDTH.coarse : PLAN_HIT_WIDTH.fine;
-  const caught = hand.caught;
-  // The targets of a tap, in the order drawn (PlanTracesLayer): surfaces under lines, a larger surface under a smaller
-  // one, so a run drawn along a room's wall and a room traced inside another stay reachable.
-  const area = (trace: (typeof hand.traces)[number]) => (trace.shape.kind === "surface" ? areaInSquarePoints(trace.shape.points, frame.size) : -1);
-  const targets = tool ? [] : hand.traces.filter((trace) => trace.shape.kind === "length" || trace.shape.kind === "surface")
-    .map((trace, order) => ({ trace, order, area: area(trace) })).sort((left, right) => right.area - left.area || left.order - right.order);
-  /** A tap on a tracé's target selects it and goes no further; a press that slid is the plan's (it was moved). */
-  const press = (id: string) => ({
-    onPointerDown: (event: ReactPointerEvent) => {
-      targetDown.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[planPointer(event.pointerType)] };
-    },
-    onClick: (event: ReactMouseEvent) => {
-      const down = targetDown.current;
-      targetDown.current = null;
-      if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) >= down.slop) return;
-      event.stopPropagation();
-      hand.select(id === hand.selectedId ? null : id);
-    },
-  });
-  /** A line as wide as a tap's tolerance, a finger's on a touch screen: only its stroke takes the pointer, never an inside. */
-  const edge = (id: string) => ({ "data-testid": "mesures-main-cible", "data-trace": id, className: "cursor-pointer", fill: "none",
-    stroke: "transparent", strokeWidth: hitWidth, strokeLinejoin: "round" as const, pointerEvents: "stroke" as const, ...press(id) });
-
+  const caught = tip.caught;
   return (
     <div ref={setRootElement} className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="mesures-main-calque"
       data-tool={tool ?? "aucun"}>
       <PlanTracesLayer sheet={{ width, height }} page={frame.size} traces={traces} draft={draft}
-        selected={hand.selectedId ? [hand.selectedId] : []} label="Tracés du poste sur le plan" />
+        selected={selectedIds} label="Tracés du poste sur le plan" />
       <svg className="absolute inset-0 overflow-visible" width={width} height={height} aria-hidden="true">
         {/* What « Suivre un trait » has selected, not taken yet: the gesture's colour at about its weight, dashed so that it
             reads as not taken, and without a halo, so the printed line shows between the dashes. */}
@@ -316,35 +294,14 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
             )))}
           </g>
         ) : null}
-        {/* The poste's tracés take a tap where no tool is on: a wide invisible line along a length, along a surface's edge. */}
-        {targets.map(({ trace }) => (trace.shape.kind === "surface" ? (
-          <polygon key={trace.id} {...edge(trace.id)} points={svgPointsOf(trace.shape.points, width, height)} />
-        ) : trace.shape.kind === "length" ? (
-          <polyline key={trace.id} {...edge(trace.id)} points={svgPointsOf(trace.shape.points, width, height)} strokeLinecap="round" />
-        ) : null))}
         {caught ? (
           <g data-testid="mesures-main-accroche" data-kind={caught.kind}>
             <CaughtMarker kind={caught.kind} x={caught.point.x * width} y={caught.point.y * height} />
           </g>
         ) : null}
       </svg>
-      {/* A surface is chosen by the label of its value too, at its centre of area: the same words in the same type as the
-          chip drawn under it (PlanTracesLayer), unseen, so that the target is the label's size. */}
-      {targets.map(({ trace }) => {
-        const { shape, value } = trace;
-        if (shape.kind !== "surface" || !value) return null;
-        const centre = surfaceCentre(shape.points);
-        const note = "refused" in value ? null : planTraceChipScaleNote(value.scale);
-        return (
-          <span key={trace.id} aria-hidden="true" data-testid="mesures-main-etiquette" data-trace={trace.id} {...press(trace.id)}
-            className={cn("pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer select-none whitespace-nowrap border",
-              "border-transparent px-1 text-transparent pointer-coarse:p-4")}
-            style={{ left: centre.x * width, top: centre.y * height, fontFamily: "var(--font-mono-family)", fontSize: "var(--font-size-2xs)",
-              lineHeight: "var(--line-height-normal)", fontVariantNumeric: "tabular-nums" }}>
-            {"refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value)}{note ? ` · ${note}` : ""}
-          </span>
-        );
-      })}
+      {!tool ? <TraceTargets traces={hand.traces} size={frame.size} hitWidth={hitWidth}
+        selectedId={hand.selectedId} select={hand.select} /> : null}
       {selected && selectedAt ? (
         <div role="group" aria-label={uiFill(uiText("Tracé {number} sélectionné"), { number: hand.traces.indexOf(selected) + 1 })}
           data-testid="mesures-main-trace-choisi"
@@ -361,7 +318,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         <div ref={surface} role="group" tabIndex={0} aria-label={label} aria-describedby={helpId} data-testid="mesures-main-surface"
           className={cn("pointer-events-auto absolute inset-0 cursor-crosshair focus-visible:outline-2 focus-visible:outline-offset-2",
             "focus-visible:outline-ring")}
-          onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerMove={onPointerMove} onPointerLeave={() => hand.hover(null)} onKeyDown={onKeyDown}>
+          onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerMove={onPointerMove} onPointerLeave={() => tip.hover(null)} onKeyDown={onKeyDown}>
           <p id={helpId} className="sr-only">{uiText(tool === "fill" ? SAY.fillKeys : words.keys)}</p>
           {hand.pointer ? (
             <span data-testid="mesures-main-reticule" aria-hidden="true"
@@ -376,3 +333,63 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
     </div>
   );
 }
+
+/** Hit areas share the page's viewBox. Panning and zooming change neither the points nor the screen tolerance. */
+const TraceTargets = memo(function TraceTargets({ traces, size, hitWidth, selectedId, select }:
+  Pick<HandMeasuresContextValue, "traces" | "selectedId" | "select"> & { size: ItemDetailPageFrame["size"]; hitWidth: number }) {
+  const { text: uiText } = useUiLanguage();
+  /** Where a tracé was pressed, to tell the tap that selects it from a press that moved the plan. */
+  const targetDown = useRef<{ x: number; y: number; slop: number } | null>(null);
+
+  // The targets of a tap, in the order drawn (PlanTracesLayer): surfaces under lines, a larger surface under a smaller
+  // one, so a run drawn along a room's wall and a room traced inside another stay reachable.
+  const area = (trace: (typeof traces)[number]) => (trace.shape.kind === "surface" ? areaInSquarePoints(trace.shape.points, size) : -1);
+  const targets = traces.filter((trace) => trace.shape.kind === "length" || trace.shape.kind === "surface")
+    .map((trace, order) => ({ trace, order, area: area(trace) })).sort((left, right) => right.area - left.area || left.order - right.order);
+  /** A tap on a tracé's target selects it and goes no further; a press that slid is the plan's (it was moved). */
+  const press = (id: string) => ({
+    onPointerDown: (event: ReactPointerEvent) => {
+      targetDown.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[planPointer(event.pointerType)] };
+    },
+    onClick: (event: ReactMouseEvent) => {
+      const down = targetDown.current;
+      targetDown.current = null;
+      if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) >= down.slop) return;
+      event.stopPropagation();
+      select(id === selectedId ? null : id);
+    },
+  });
+  /** A line as wide as a tap's tolerance, a finger's on a touch screen: only its stroke takes the pointer, never an inside. */
+  const edge = (id: string) => ({ "data-testid": "mesures-main-cible", "data-trace": id, className: "cursor-pointer", fill: "none",
+    stroke: "transparent", strokeWidth: hitWidth, vectorEffect: "non-scaling-stroke" as const, strokeLinejoin: "round" as const, pointerEvents: "stroke" as const, ...press(id) });
+
+  return (
+    <>
+      <svg className="absolute inset-0 overflow-visible" width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden="true">
+        {/* The poste's tracés take a tap where no tool is on: a wide invisible line along a length, along a surface's edge. */}
+        {targets.map(({ trace }) => (trace.shape.kind === "surface" ? (
+          <polygon key={trace.id} {...edge(trace.id)} points={svgPointsOf(trace.shape.points, size.width, size.height)} />
+        ) : trace.shape.kind === "length" ? (
+          <polyline key={trace.id} {...edge(trace.id)} points={svgPointsOf(trace.shape.points, size.width, size.height)} strokeLinecap="round" />
+        ) : null))}
+      </svg>
+      {/* A surface is chosen by the label of its value too, at its centre of area: the same words in the same type as the
+          chip drawn under it (PlanTracesLayer), unseen, so that the target is the label's size. */}
+      {targets.map(({ trace }) => {
+        const { shape, value } = trace;
+        if (shape.kind !== "surface" || !value) return null;
+        const centre = surfaceCentre(shape.points);
+        const note = "refused" in value ? null : planTraceChipScaleNote(value.scale);
+        return (
+          <span key={trace.id} aria-hidden="true" data-testid="mesures-main-etiquette" data-trace={trace.id} {...press(trace.id)}
+            className={cn("pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer select-none whitespace-nowrap border",
+              "border-transparent px-1 text-transparent pointer-coarse:p-4")}
+            style={{ left: `${centre.x * 100}%`, top: `${centre.y * 100}%`, fontFamily: "var(--font-mono-family)", fontSize: "var(--font-size-2xs)",
+              lineHeight: "var(--line-height-normal)", fontVariantNumeric: "tabular-nums" }}>
+            {"refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value)}{note ? ` · ${note}` : ""}
+          </span>
+        );
+      })}
+    </>
+  );
+});

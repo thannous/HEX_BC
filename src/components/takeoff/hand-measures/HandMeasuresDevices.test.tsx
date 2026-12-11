@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { useHandMeasures } from "./handMeasuresContext";
 
 // The hand measures by mouse, pen and finger, and the selection tools on a vector plan: the stroke-selection index
 // wired into « Suivre un trait » (the next run, the way between two taps, every run of a pen, a two-face pipe's axis),
@@ -39,6 +40,26 @@ async function startTool(name: "Tracer une longueur" | "Suivre un trait du plan"
 }
 
 describe("each device", () => {
+  it("updates the pen's preview without redrawing the poste's other readers until the point is laid", async () => {
+    const read = vi.fn();
+    function Reader() {
+      read(useHandMeasures()?.laid);
+      return null;
+    }
+    mount(double({ pages: [page()] }).client, { children: <Reader /> });
+    await startTool("Tracer une longueur");
+    tap(100, 200, "pen");
+    const pen = { pointerId: 42, pointerType: "pen", clientY: 200 };
+    pointerEvent(surface(), "pointerdown", { ...pen, clientX: 120 });
+    await waitFor(() => expect(card()).not.toHaveTextContent("Lecture des traits"));
+    read.mockClear();
+    for (let x = 130; x <= 300; x += 10) pointerEvent(surface(), "pointermove", { ...pen, clientX: x });
+    expect(card()).toHaveTextContent("1 point · 3,53 m");
+    expect(read).not.toHaveBeenCalled();
+    pointerEvent(surface(), "pointerup", { ...pen, clientX: 300 });
+    expect(read).toHaveBeenLastCalledWith(2);
+  });
+
   it("lets a pen press, slide to aim and lay its point where it lifts, the frame not panning under it", async () => {
     mount(double({ pages: [page()] }).client);
     await startTool("Tracer une longueur");
