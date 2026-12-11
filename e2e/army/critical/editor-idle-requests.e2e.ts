@@ -14,7 +14,7 @@ armyTest(
     }, army);
     ownEstimate(army, ids);
     const sourceReads: number[] = [];
-    await browser.route("**/api/affaires/*/dpgf-source", async (route) => {
+    await browser.route(`/api/affaires/${encodeURIComponent(ids.projectId)}/dpgf-source`, async (route) => {
       sourceReads.push(Date.now());
       await route.fallback();
     });

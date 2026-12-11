@@ -102,6 +102,15 @@ Aperçu local d’un étage : `--base` et `--changed-since` sur
 Lire la base SHA et les chemins dans `army-critical-selection`, phases et
 `notes` dans `army-calc-v3-selection`. Commiter avant de comparer deux commits.
 
+Pour observer une requête précise, passer à `browser.route` ou à
+`browser.waitForResponse` le chemin de l’API depuis la racine, avec l’identifiant
+de la fixture. Le parcours de l’éditeur au repos observe ainsi `dpgf-source` pour
+l’affaire qu’il vient de créer. Un joker dans le chemin ou une concaténation garde
+les routes de la famille identifiée. Une collection complétée par des segments
+dans un tableau couvre aussi ses routes enfants. Une écoute de famille seule
+laisse une route inconnue soumise à la suite complète.
+Comparer le plan initial et le plan après filtrage dans le job `army-critical selection`.
+
 Sur une PR, un script ajouté à `package.json` ou `nonRuntime` qu’aucun job CI
 ne lance ne déclenche rien. Calc-v3 écarte pages et scripts hors phases ; clic,
 URL calculée et arrivée muette sur `/login` y échappent, `main` les couvre.

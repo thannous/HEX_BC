@@ -208,6 +208,8 @@ export type SourceGraph = {
   imports: Map<string, Set<string>>;
   importers: Map<string, Set<string>>;
   apiCallers: Map<string, Set<string>>;
+  /** Naming a handler can explain its impact. Merely watching an API family cannot. */
+  namedApiRoutes: Set<string>;
   runnerClosure: Set<string>;
 };
 
@@ -279,7 +281,39 @@ export function scanModuleSpecifiers(text: string): string[] {
   return [...specifiers];
 }
 
-export type ApiReference = { segments: string[]; prefix: boolean };
+/** Inferred references may be base URLs: when no handler matches, look for descendants. */
+export type ApiReference = { segments: string[]; scope: "endpoint" | "family" | "inferred" };
+
+/** Rooted literal network arguments identify a handler. Globs and computed suffixes only identify a family. */
+function browserApiReference(text: string, index: number): ApiReference | null {
+  const call = /\bbrowser\s*\.\s*(?:route|unroute|waitForRequest|waitForResponse)\s*\(\s*(["'`])(\*\*)?$/u
+    .exec(text.slice(Math.max(0, index - 100), index));
+  if (!call) return null;
+  const end = text.indexOf(call[1], index);
+  if (end < 0) return null;
+  const literal = text.slice(index + "/api/".length, end);
+  const tail = text.slice(end + 1).trimStart();
+  const closed = tail.startsWith(",") || tail.startsWith(")");
+  // A method such as replace() can change even the first segment.
+  if (!closed && !tail.startsWith("+")) return { segments: [], scope: "family" };
+  // Interpolations use the selector's existing URL-parameter rules.
+  if (call[1] === "`" && literal.includes("${")) return null;
+  const pathname = literal.split(/[?#]/u, 1)[0];
+  const parts = pathname.split("/");
+  if (literal.includes("\\") || parts.includes("..") || parts.includes(".")) return { segments: [], scope: "family" };
+  // A concatenation may complete the final segment.
+  if (!closed && pathname === literal) parts.pop();
+  const segments: string[] = [];
+  for (const part of parts) {
+    // The SDK applies the glob to the whole URL: even a single * can consume a query delimiter.
+    if (!/^[\w~-][\w.~-]*$/u.test(part)) return { segments, scope: "family" };
+    segments.push(part);
+  }
+  if (!closed) return { segments, scope: "family" };
+  // A leading origin glob does not make /api/estimates match its child routes.
+  return { segments, scope: call[2] ? "inferred" : "endpoint" };
+}
+
 type SourceSyntax = { specifiers: string[]; apiReferences?: ApiReference[] };
 const sourceSyntax = new Map<string, SourceSyntax>();
 
@@ -308,6 +342,13 @@ export function scanApiReferences(text: string, marker = "/api/"): ApiReference[
   for (let index = text.indexOf(marker); index !== -1; index = text.indexOf(marker, index + marker.length)) {
     // src/app/api/... or http://host/api/... is a file or an absolute URL, not a call path.
     if (index > 0 && /[A-Za-z0-9_$./-]/.test(text[index - 1])) continue;
+    if (marker === "/api/") {
+      const network = browserApiReference(text, index);
+      if (network) {
+        references.push(network);
+        continue;
+      }
+    }
     const quote = index > 0 && ["`", "\"", "'"].includes(text[index - 1]) ? text[index - 1] : "";
     let before = index - 2;
     while (before >= 0 && /\s/.test(text[before])) before -= 1;
@@ -352,7 +393,11 @@ export function scanApiReferences(text: string, marker = "/api/"): ApiReference[
     if (segments.length === 0 || segments[0] === "*") continue;
     const closed = callArgument && (text[cursor] === quote || text[cursor] === "?");
     const oneSegment = wildcard && (trailing === "param" || (trailing === "interpolation" && closed));
-    references.push({ segments, prefix: trailingSlash || (segments.at(-1) === "*" && !oneSegment) });
+    // [collection, ...children] may be joined into a URL even when the collection itself has a handler.
+    const arrayBase = marker === "/api/" && quote !== "" && text[before] === "[" && text[cursor] === quote
+      && /^\s*,\s*\.\.\./u.test(text.slice(cursor + 1));
+    const family = trailingSlash || arrayBase || (segments.at(-1) === "*" && !oneSegment);
+    references.push({ segments, scope: family ? "family" : "inferred" });
   }
   return references;
 }
@@ -370,7 +415,7 @@ export function referenceMatchesRoute(reference: ApiReference, route: string[], 
     const wanted = reference.segments[index];
     if (wanted !== "*" && !segment.startsWith("[") && segment !== wanted) return false;
   }
-  if (asPrefix || reference.prefix) return true;
+  if (asPrefix || reference.scope === "family") return true;
   const rest = route.slice(reference.segments.length);
   return rest.length === 0 || (rest.length === 1 && rest[0].startsWith("[[..."));
 }
@@ -412,6 +457,7 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
   const imports = new Map<string, Set<string>>();
   const importers = new Map<string, Set<string>>();
   const apiCallers = new Map<string, Set<string>>();
+  const namedApiRoutes = new Set<string>();
   const link = (edges: Map<string, Set<string>>, key: string, value: string) => {
     let set = edges.get(key);
     if (!set) edges.set(key, set = new Set());
@@ -430,9 +476,18 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
       matchesAny(file, map.graph.apiCallersExcluded)) continue;
     for (const reference of (syntax.apiReferences ??= scanApiReferences(text))) {
       let matched = routes.filter((route) => referenceMatchesRoute(reference, route.segments, false));
+      const named = reference.scope !== "family" && matched.length > 0;
       // A base constant ("/api/takeoff") followed by a computed suffix.
-      if (matched.length === 0) matched = routes.filter((route) => referenceMatchesRoute(reference, route.segments, true));
-      for (const route of matched) if (route.file !== file) link(apiCallers, route.file, file);
+      if (matched.length === 0 && reference.scope === "inferred") {
+        matched = routes.filter((route) => referenceMatchesRoute(reference, route.segments, true));
+      }
+      for (const route of matched) {
+        if (route.file === file) continue;
+        link(apiCallers, route.file, file);
+        if (named && reference.segments.every((part, i) => part !== "*" || route.segments[i]?.startsWith("["))) {
+          namedApiRoutes.add(route.file);
+        }
+      }
     }
   }
   const runnerClosure = new Set<string>();
@@ -443,7 +498,7 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
     runnerClosure.add(file);
     for (const target of imports.get(file) ?? []) pending.push(target);
   }
-  return { files, imports, importers, apiCallers, runnerClosure };
+  return { files, imports, importers, apiCallers, namedApiRoutes, runnerClosure };
 }
 
 /** The file and every file that loads it or names its API route, transitively. */
@@ -571,7 +626,7 @@ function fileImpact(map: ImpactMap, file: string, cache: Map<string, FileImpact>
 
 /** An entry point of the graph: nothing (but tests) loads it and no code names its API route. */
 export function isEntryPoint(graph: SourceGraph, file: string): boolean {
-  return !graph.importers.get(file)?.size && !graph.apiCallers.get(file)?.size;
+  return !graph.importers.get(file)?.size && !graph.namedApiRoutes.has(file);
 }
 
 /** Why a path named by a `full` glob of the map, or loaded by the runner itself, runs every journey. */

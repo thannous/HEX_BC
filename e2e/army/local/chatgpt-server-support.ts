@@ -265,8 +265,13 @@ export function chatGptCompileRequests(wave: ChatGptCompileWave): CompileRequest
     // the dossier read, the plan reconciliation, then the preview and the transcription of the opened document. While
     // Next compiles, every request waits for it: in CI the first reclassification's server action had not reached the
     // database 15 s after its click (runs 45477586566 and 45480694457, among others).
-    return ["", "/files", "/reconcile-plans", `/files/${absent}/preview`, `/files/${absent}/transcription`]
-      .map(name => route(`/api/affaires/${absent}/intake${name}`));
+    return [
+      `/api/affaires/${absent}/intake`,
+      `/api/affaires/${absent}/intake/files`,
+      `/api/affaires/${absent}/intake/reconcile-plans`,
+      `/api/affaires/${absent}/intake/files/${absent}/preview`,
+      `/api/affaires/${absent}/intake/files/${absent}/transcription`,
+    ].map(route);
   }
   if (wave === "intake-dpgf") {
     // Opening the import wizard fetches both routes before it can offer the launch button.
@@ -290,12 +295,18 @@ export function chatGptCompileRequests(wave: ChatGptCompileWave): CompileRequest
     // others), and the plan never appeared at 390 px (PR 887, both attempts). The detail
     // now reads its plan once more after such a failure, but that second read would still come 11 s or more into the
     // journey, and the marks and the measure are not read again on their own: compiled before the page opens, none waits.
-    const project = `/api/affaires/${absent}/takeoff`;
     return [
-      "/api/takeoff/activity-center/marker", "/api/takeoff/activity-center/analysis-settings", `${project}/items/finds`,
-      `${project}/items/${absent}`, `${project}/items/${absent}/history`, `${project}/item-detail/plan`,
-      `${project}/count-marks`, `${project}/items/measures/${absent}`, `${project}/items/remeasure`,
-      `/api/takeoff/jobs/${absent}/vector-plans/${absent}`, `${project}/items/review`, "/api/assistant/session/messages",
+      "/api/takeoff/activity-center/marker", "/api/takeoff/activity-center/analysis-settings",
+      `/api/affaires/${absent}/takeoff/items/finds`,
+      `/api/affaires/${absent}/takeoff/items/${absent}`,
+      `/api/affaires/${absent}/takeoff/items/${absent}/history`,
+      `/api/affaires/${absent}/takeoff/item-detail/plan`,
+      `/api/affaires/${absent}/takeoff/count-marks`,
+      `/api/affaires/${absent}/takeoff/items/measures/${absent}`,
+      `/api/affaires/${absent}/takeoff/items/remeasure`,
+      `/api/takeoff/jobs/${absent}/vector-plans/${absent}`,
+      `/api/affaires/${absent}/takeoff/items/review`,
+      "/api/assistant/session/messages",
     ].map(route);
   }
   if (wave === "takeoff-activity") {
