@@ -210,6 +210,13 @@ export function AffaireHubActionBar({
               Comparer les versions
             </DropdownMenuItem>
           ) : null}
+          {takeoffEnabled && currentVersion.status === "accepted" && (plansSummary?.planSetCount ?? 0) >= 2 ? (
+            <DropdownMenuItem className="min-h-10 px-2"
+              render={<Link href={`/dashboard/affaires/${summary.project.id}/plans/comparer?devis=${currentVersion.id}`} />}>
+              <GitCompareArrowsIcon aria-hidden="true" />
+              Comparer les jeux de plans
+            </DropdownMenuItem>
+          ) : null}
           {showTakeoffZone ? (
             <DropdownMenuItem className="min-h-10 px-2" onSelect={() => { takeoffZoneChosen.current = true; onOpenTakeoffZone(); }}>
               <PanelsTopLeftIcon aria-hidden="true" />

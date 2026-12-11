@@ -314,6 +314,19 @@
       ]
     },
     {
+      "id": "affaire-plan-comparison",
+      "paths": [
+        "e2e/army/local/affaire-plan-comparison.e2e.ts",
+        "src/app/dashboard/affaires/[projectId]/plans/{_actions/comparison.ts,comparer/**}",
+        "src/components/affaires/{PlanComparisonPosts,PlanRevisionComparison,ProjectPlanComparison,AffaireDossierOverview,AffaireHub,AffaireHubActionBar}.tsx",
+        "src/components/takeoff/ProjectPlanCenter.tsx",
+        "src/lib/affaires/{plan-comparison-estimate-lines,plan-set-comparison,plan-set-comparison-server,sections}.ts"
+      ],
+      "journeys": [
+        "e2e/army/local/affaire-plan-comparison.e2e.ts"
+      ]
+    },
+    {
       "id": "app-shell",
       "note": "Racine applicative et coquille du tableau de bord : toutes les pages des parcours.",
       "paths": [
