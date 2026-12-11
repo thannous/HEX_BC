@@ -342,13 +342,18 @@ function OrdersDirectory({ initialPage, readId }: OrdersBootstrap) {
         title="Bons de commande"
         description="Gérez vos achats fournisseurs et suivez l’état des commandes."
         actions={
-          <Link
-            href="/dashboard/orders/new"
-            className={buttonVariants({ variant: "accent", size: "lg", className: "w-full sm:w-auto" })}
-          >
-            <PlusIcon aria-hidden="true" />
-            Nouveau bon de commande
-          </Link>
+          <>
+            <Link href="/dashboard/orders/templates" className={buttonVariants({ variant: "outline", size: "lg" })}>
+              Modèles
+            </Link>
+            <Link
+              href="/dashboard/orders/new"
+              className={buttonVariants({ variant: "accent", size: "lg", className: "w-full sm:w-auto" })}
+            >
+              <PlusIcon aria-hidden="true" />
+              Nouveau bon de commande
+            </Link>
+          </>
         }
       />
 

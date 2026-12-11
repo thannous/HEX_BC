@@ -24,6 +24,9 @@ import {
 } from "@/lib/purchase-orders/line-kinds";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 
+import { companyLines } from "@/lib/purchase-orders/template-display";
+import type { OrderTemplate } from "@/lib/purchase-orders/templates";
+import { OrderBrand, OrderSheetV1 } from "@/components/documents/OrderSheetV1";
 import styles from "./PurchaseOrderDocument.module.css";
 
 export const PURCHASE_ORDER_TAX_RATE_ERROR = "saisissez un taux de TVA de 0 à 100 %, avec au maximum deux décimales.";
@@ -81,7 +84,8 @@ export type OrderItemData = {
 export type SupplierOption = { id: string; name: string };
 export type SiteOption = { id: string; name: string; project_code?: string | null };
 
-type PurchaseOrderDocumentProps = {
+export type PurchaseOrderDocumentProps = {
+  template?: OrderTemplate | null;
   editable?: boolean;
 
   issuerName: string;
@@ -189,7 +193,13 @@ function clampLines(value: string, maxLines: number): string {
   return lines.slice(0, maxLines).join("\n");
 }
 
-export function PurchaseOrderDocument({
+export function PurchaseOrderDocument(props: PurchaseOrderDocumentProps) {
+  if (props.template && !props.editable) return <OrderSheetV1 {...props} template={props.template} />;
+  return <OrderFormOrLegacyDocument {...props} />;
+}
+
+function OrderFormOrLegacyDocument({
+  template,
   editable = false,
   issuerName,
   issuerRole,
@@ -276,7 +286,7 @@ export function PurchaseOrderDocument({
   return (
     <BusinessDocumentFrame className={styles.document}>
       <div className={`${styles.heading} mb-6 print:mb-3 print:break-inside-avoid`}>
-        <BusinessDocumentBrandHeader />
+        {template ? <OrderBrand company={template.company} /> : <BusinessDocumentBrandHeader />}
 
         <div className="mt-5 grid grid-cols-[240px_minmax(0,1fr)_190px] items-start gap-x-5 print:mt-2 print:grid-cols-[250px_minmax(0,1fr)_110px] print:gap-x-3">
           <div className="min-w-0 text-sm print:text-xs print:leading-tight">
@@ -848,13 +858,16 @@ export function PurchaseOrderDocument({
               </svg>
             </div>
             <p className="text-sm font-medium leading-relaxed text-slate-600 print:text-xs">
-              Merci de confirmer la bonne prise en compte de ce bon de commande et
-              de valider les dates de livraison le cas échéant.
+              {template?.model.message ?? "Merci de confirmer la bonne prise en compte de ce bon de commande et de valider les dates de livraison le cas échéant."}
             </p>
           </div>
         </div>
 
-        <BusinessDocumentFooter />
+        {template ? (
+          <div className="text-center text-xs text-muted-foreground">
+            {companyLines(template.company).map((line, i) => <p key={i}>{line}</p>)}
+          </div>
+        ) : <BusinessDocumentFooter />}
       </div>
     </BusinessDocumentFrame>
   );

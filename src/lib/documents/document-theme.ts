@@ -19,3 +19,9 @@ export const BUSINESS_DOCUMENT_THEME = {
     bottomPaddingPt: 48,
   },
 } as const;
+
+// Frozen with purchase order preset version 1, including reprints.
+export const PURCHASE_ORDER_PALETTE_V1 = {
+  classic: { ink: "#1d395f", accent: "#b95106" },
+  compact: { ink: "#234b51", accent: "#93601c" },
+} as const;
