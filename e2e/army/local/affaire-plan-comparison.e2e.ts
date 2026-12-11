@@ -36,6 +36,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   const projectId = randomUUID(), versionId = randomUUID();
   const referenceId = randomUUID(), revisedId = randomUUID();
   const sectionId = randomUUID(), pipeId = randomUUID(), valveId = randomUUID();
+  const ouvrageId = randomUUID();
   expect((await setup.from("estimate_projects").insert({
     id: projectId, tenant_id: tenantId, user_id: userId, name: `${army.runPrefix} comparaison fictive`,
     client_name: "Client fictif",
@@ -43,10 +44,14 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   army.ownedEstimates.push({ projectId, versionId });
   expect((await setup.from("estimate_versions").insert({
     id: versionId, tenant_id: tenantId, project_id: projectId, version_number: 1, title: "Plomberie fictive", calc_engine_version: 1,
-    total_ht_cents: 180000, total_tax_cents: 36000, total_ttc_cents: 216000,
+    total_ht_cents: 210000, total_tax_cents: 42000, total_ttc_cents: 252000,
   })).error).toBeNull();
   expect((await setup.from("estimate_items").insert({
     id: sectionId, tenant_id: tenantId, version_id: versionId, item_type: "section", position: 0, title: "Lot plomberie",
+  })).error).toBeNull();
+  expect((await setup.from("estimate_items").insert({
+    id: ouvrageId, tenant_id: tenantId, version_id: versionId, parent_id: sectionId, item_type: "section", position: 2,
+    title: "Bloc sanitaire", source_metadata: { kit_metier: true, ouvrage_quantity: 3, ouvrage_unit: "bloc" },
   })).error).toBeNull();
   expect((await setup.from("estimate_items").insert([
     { id: pipeId, tenant_id: tenantId, version_id: versionId, parent_id: sectionId, item_type: "line", title: "Conduite EF DN 50",
@@ -55,6 +60,9 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
     { id: valveId, tenant_id: tenantId, version_id: versionId, parent_id: sectionId, item_type: "line", title: "Vannes d’isolement",
       position: 1, quantity: 6, description: "u", unit_price_ht_cents: 12000, pu_ht_cents: 12000, tax_rate_bp: 2000,
       k_fo: 1, h_mo: 0, k_mo: 1, line_total_ht_cents: 72000, line_tax_cents: 14400, line_total_ttc_cents: 86400 },
+    { tenant_id: tenantId, version_id: versionId, parent_id: ouvrageId, item_type: "line", title: "Robinetterie du bloc",
+      position: 0, quantity: 6, description: "u", unit_price_ht_cents: 5000, pu_ht_cents: 5000, tax_rate_bp: 2000,
+      k_fo: 1, h_mo: 0, k_mo: 1, line_total_ht_cents: 30000, line_tax_cents: 6000, line_total_ttc_cents: 36000 },
   ])).error).toBeNull();
   // The fictional estimate uses the real manual emission workflow on the owned stack.
   await takeLease(browser, versionId);
@@ -107,19 +115,38 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Confirmer les pages et le calage").click();
 
-  for (const [id, quantity, denomination] of [[pipeId, "32", "Conduite EF DN 50"], [valveId, "4", "Vannes d’isolement"]] as const) {
+  for (const [id, quantity, denomination] of [[pipeId, "32", "Conduite EF DN 50"], [valveId, "4", "Vannes d’isolement"],
+    [ouvrageId, "4", "Bloc sanitaire"]] as const) {
     await screen.getByRole("button", "Relever un écart").click();
     await screen.getByLabel("Poste à examiner").selectOption({ value: id });
     await screen.getByLabel(/Quantité révisée/).fill(quantity);
     await screen.getByRole("button", "Ajouter au tableau").click();
     await screen.getByLabel(new RegExp(`Décision.*${denomination}`)).selectOption({ value: "retained" });
   }
-  await expect(screen.getByText(/\+120,00/)).toBeVisible();
+  await screen.getByRole("button", "Relever un écart").click();
+  await screen.getByLabel("Poste à examiner").selectOption({ value: "new" });
+  await screen.getByLabel("Libellé", { exact: true }).fill("Disconnecteur");
+  await screen.getByLabel("Unité", { exact: true }).fill("u");
+  await screen.getByLabel(/Quantité révisée/).fill("1");
+  await screen.getByRole("button", "Ajouter au tableau").click();
+  await screen.getByRole("link", "Plans", { exact: true }).click();
+  const guard = screen.getByRole("alertdialog", "Quitter sans enregistrer ?");
+  await expect(guard).toBeVisible();
+  await guard.getByRole("button", "Rester", { exact: true }).click();
+  await expect(screen.getByText(/\+220,00/)).toBeVisible();
   await screen.getByRole("button", "Enregistrer la comparaison").click();
   await expect(screen.getByText("Comparaison enregistrée", { exact: true })).toBeVisible();
 
   await app.open(`/dashboard/affaires/${projectId}/plans/comparer?devis=${versionId}&reference=${referenceId}&revision=${revisedId}`);
-  await expect(screen.getByText(/\+120,00/)).toBeVisible();
+  await expect(screen.getByText(/\+220,00/)).toBeVisible();
+  await screen.getByRole("button", "Modifier le poste · Disconnecteur", { exact: true }).click();
+  await screen.getByLabel("Libellé", { exact: true }).fill("Disconnecteur DN 50");
+  await screen.getByLabel(/Quantité révisée/).fill("2");
+  await screen.getByRole("button", "Mettre à jour le poste").click();
+  await expect(screen.getByRole("button", "Modifier le poste · Disconnecteur", { exact: true })).toHaveCount(0);
+  await screen.getByLabel("Décision · Disconnecteur DN 50").selectOption({ value: "retained" });
+  await screen.getByRole("button", "Enregistrer la comparaison").click();
+  await expect(screen.getByText("Comparaison enregistrée", { exact: true })).toBeVisible();
   await screen.getByRole("button", /Voir la preuve.*Vannes/).click();
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
   const download = await browser.waitForDownload(() => screen.getByRole("button", "Exporter les écarts (Excel)", { exact: true }).click());
@@ -127,7 +154,8 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
   expect(exported.find(row => row[0] === "Feuilles de référence sans correspondance")).toEqual(["Feuilles de référence sans correspondance", 1]);
   expect(exported.find(row => row[0] === "Solde HT des lignes chiffrées, avant remises du devis")).toEqual([
-    "Solde HT des lignes chiffrées, avant remises du devis", "EUR", 120,
+    "Solde HT des lignes chiffrées, avant remises du devis", "EUR", 220,
   ]);
-  await recordEvidence(army, "plan-comparison", { reference: 24, revised: 32, positiveCents: 36000, negativeCents: -24000, netCents: 12000 });
+  expect(exported.find(row => row[0] === "Disconnecteur DN 50")?.slice(0, 6)).toEqual(["Disconnecteur DN 50", "u", 0, 2, 2, "À chiffrer"]);
+  await recordEvidence(army, "plan-comparison", { reference: 24, revised: 32, positiveCents: 46000, negativeCents: -24000, netCents: 22000 });
 });

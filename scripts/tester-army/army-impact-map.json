@@ -320,7 +320,7 @@
         "src/app/dashboard/affaires/[projectId]/plans/{_actions/comparison.ts,comparer/**}",
         "src/components/affaires/{PlanComparisonPosts,PlanRevisionComparison,ProjectPlanComparison,AffaireDossierOverview,AffaireHub,AffaireHubActionBar}.tsx",
         "src/components/takeoff/ProjectPlanCenter.tsx",
-        "src/lib/affaires/{plan-set-comparison,plan-set-comparison-server,sections}.ts"
+        "src/lib/affaires/{plan-comparison-estimate-lines,plan-set-comparison,plan-set-comparison-server,sections}.ts"
       ],
       "journeys": [
         "e2e/army/local/affaire-plan-comparison.e2e.ts"

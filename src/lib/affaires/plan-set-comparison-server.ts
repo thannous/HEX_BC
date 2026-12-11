@@ -2,13 +2,12 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { canWriteAffaireItemList, requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
+import { comparisonEstimateLines } from "@/lib/affaires/plan-comparison-estimate-lines";
 import {
   comparisonDraftError, planComparisonDraftSchema, planComparisonSaveSchema,
-  type ComparisonEstimateLine, type ComparisonSelection,
+  type ComparisonSelection,
 } from "@/lib/affaires/plan-set-comparison";
-import { kitComponentIds } from "@/lib/estimates/kit-presentation";
 import { requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
-import { computeEstimateItemNumbering } from "@/lib/estimates/numbering";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { badRequest, conflict, forbidden, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { normalizeEstimateCurrency } from "@/lib/money";
@@ -16,9 +15,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
 import { fetchPlanSetsForProject, listPlanFiles } from "@/lib/takeoff/plans";
-import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 
-const units = new Map<string, string>(MEASUREMENT_UNITS.map(unit => [unit.code, unit.symbol]));
 const acceptedColumns = "id, tenant_id, project_id, title, version_number, currency, calc_engine_version, content_revision, updated_at, status";
 
 async function comparisonAccess(projectId: string) {
@@ -75,21 +72,7 @@ async function readSources({ context: { supabase, tenantId }, project }: Affaire
   if (!before.length || !after.length) throw badRequest("Les deux jeux doivent contenir des plans PDF.");
   await assertEstimateVersionUnchanged({ supabase, version });
 
-  const componentIds = kitComponentIds(items);
-  const numbering = computeEstimateItemNumbering(items);
-  const usesSnapshot = usesSaleCoefficients(requireEstimateEngineVersion(version));
-  const lineItems: ComparisonEstimateLine[] = items.flatMap(item => {
-    if (item.item_type !== "line" || componentIds.has(item.id) || ["out_of_scope", "not_applicable", "for_memory"].includes(item.pricing_status)
-      || item.quantity == null || item.quantity < 0) return [];
-    const unit = usesSnapshot ? item.unit_code && (units.get(item.unit_code) ?? item.unit_code) : item.description?.trim();
-    if (!unit) return [];
-    const storedPrice = usesSnapshot ? item.snapshot_pu_ht_cents : item.pu_ht_cents;
-    return [{
-      id: item.id, title: numbering[item.id] ? `${numbering[item.id]} · ${item.title}` : item.title,
-      unit, quantity: item.quantity,
-      priceCents: item.pricing_status === "priced" && storedPrice != null && storedPrice >= 0 ? storedPrice : null,
-    }];
-  });
+  const lineItems = comparisonEstimateLines(items, usesSaleCoefficients(requireEstimateEngineVersion(version)));
   const sources = { selection, estimateRevision: version.content_revision, before, after };
   const fingerprints = (files: typeof before) => files.map(file => [file.id, file.hash ?? file.updatedAt, file.pages]);
   const sourceKey = createHash("sha256").update(JSON.stringify([

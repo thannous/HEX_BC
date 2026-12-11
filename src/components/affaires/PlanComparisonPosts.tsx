@@ -18,14 +18,16 @@ const quantityText = (value: number | null, unit: string) => value === null ? "�
 const signedMoney = (cents: number, currency: SupportedEstimateCurrency) =>
   (cents > 0 ? "+" : "") + formatCurrency(cents, currency);
 const decisions = { pending: "À vérifier", retained: "Retenu", excluded: "Écarté" } as const;
+type NewPost = Extract<ComparisonRow, { kind: "new" }>;
 
-function PostForm({ lines, proof, rows, onRow, onClose }: {
+function PostForm({ lines, proof, rows, newPost, onRow, onClose }: {
   lines: ComparisonEstimateLine[]; proof: ComparisonProof; rows: ComparisonRow[];
+  newPost?: NewPost;
   onRow(row: ComparisonRow): void; onClose(): void;
 }) {
-  const [lineId, setLineId] = useState(proof.before && lines.length ? "" : "new");
+  const [lineId, setLineId] = useState(!newPost && proof.before && lines.length ? "" : "new");
   const [issue, setIssue] = useState("");
-  const editing = rows.some(row => row.id === lineId);
+  const editing = Boolean(newPost) || rows.some(row => row.id === lineId);
   const line = lines.find(line => line.id === lineId);
   return <form className="grid gap-4 rounded-card border p-4" onSubmit={event => {
     event.preventDefault();
@@ -43,7 +45,10 @@ function PostForm({ lines, proof, rows, onRow, onClose }: {
       const title = String(data.get("title") ?? "").trim();
       const unit = String(data.get("unit") ?? "").trim();
       if (!title || !unit) { setIssue("Renseignez le libellé et l’unité du nouveau poste."); return; }
-      onRow({ id: crypto.randomUUID(), kind: "new", title, unit, quantity, proof, decision: "pending" });
+      const decision = newPost && newPost.title === title && newPost.unit === unit && newPost.quantity === quantity
+        ? newPost.decision : "pending";
+      onRow({ id: newPost?.id ?? crypto.randomUUID(), kind: "new", title, unit, quantity, proof,
+        decision });
     } else if (line && proof.before) {
       onRow({ id: line.id, kind: "existing", quantity, proof, decision: "pending" });
     } else {
@@ -52,7 +57,7 @@ function PostForm({ lines, proof, rows, onRow, onClose }: {
     }
     onClose();
   }}>
-    <label className="grid gap-1 text-sm font-medium">Poste à examiner
+    {!newPost ? <label className="grid gap-1 text-sm font-medium">Poste à examiner
       <NativeSelect value={lineId} onChange={event => { setLineId(event.target.value); setIssue(""); }} required>
         <option value="">Choisir un poste</option>
         <option value="new">Nouveau poste</option>
@@ -60,19 +65,19 @@ function PostForm({ lines, proof, rows, onRow, onClose }: {
           <option key={line.id} value={line.id}>{line.title} · {quantityText(line.quantity, line.unit)}</option>
         )) : null}
       </NativeSelect>
-    </label>
+    </label> : null}
     {lineId === "new" ? <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
-      <label className="grid gap-1 text-sm font-medium">Libellé<Input name="title" maxLength={180} required /></label>
-      <label className="grid gap-1 text-sm font-medium">Unité<Input name="unit" maxLength={24} required /></label>
+      <label className="grid gap-1 text-sm font-medium">Libellé<Input name="title" defaultValue={newPost?.title} maxLength={180} required /></label>
+      <label className="grid gap-1 text-sm font-medium">Unité<Input name="unit" defaultValue={newPost?.unit} maxLength={24} required /></label>
     </div> : null}
     <label className="grid max-w-xs gap-1 text-sm font-medium">Quantité révisée{line ? ` (${line.unit})` : ""}
-      <Input name="quantity" inputMode="decimal" maxLength={17} required />
+      <Input name="quantity" defaultValue={newPost?.quantity} inputMode="decimal" maxLength={17} required />
     </label>
     {line ? <p className="text-sm text-muted-foreground">Quantité du devis accepté · {quantityText(line.quantity, line.unit)}</p> : null}
     {issue ? <p role="alert" className="text-sm text-danger">{issue}</p> : null}
     <div className="flex flex-wrap gap-2">
       <Button type="submit">{editing ? "Mettre à jour le poste" : "Ajouter au tableau"}</Button>
-      <Button variant="outline" onClick={onClose}>Annuler</Button>
+      <Button type="button" variant="outline" onClick={onClose}>Annuler</Button>
     </div>
   </form>;
 }
@@ -83,7 +88,9 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
   exportContext: { estimate: string; reference: string; revised: string; partial: boolean; unmatched: number };
   onRow(row: ComparisonRow): void; onProof(proof: ComparisonProof): void;
 }) {
-  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState<"add" | NewPost | null>(null);
+  const newPost = form && form !== "add" ? form : undefined;
+  const formProof = newPost?.proof ?? proof;
   const [exportError, setExportError] = useState(false);
   const byLine = new Map(lines.map(line => [line.id, line]));
   const byFile = new Map(files.map(file => [file.id, file.name]));
@@ -132,15 +139,16 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
         <p className="text-sm text-muted-foreground" aria-live="polite">{totals.review} à vérifier · {totals.unpriced} à chiffrer</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {!readOnly && proof && !adding ? <Button variant="outline" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Relever un écart</Button> : null}
+        {!readOnly && proof && !form ? <Button variant="outline" onClick={() => setForm("add")}><Plus aria-hidden="true" />Relever un écart</Button> : null}
         {canExport && rows.some(row => row.decision === "retained") ? (
           <Button variant="outline" onClick={exportWorkbook}><Download aria-hidden="true" />Exporter les écarts (Excel)</Button>
         ) : null}
       </div>
     </div>
     {exportError ? <p role="alert" className="text-danger">Impossible d’exporter les écarts.</p> : null}
-    {!readOnly && adding && proof ? (
-      <PostForm key={JSON.stringify(proof)} lines={lines} proof={proof} rows={rows} onRow={onRow} onClose={() => setAdding(false)} />
+    {!readOnly && form && formProof ? (
+      <PostForm key={newPost?.id ?? JSON.stringify(formProof)} lines={lines} proof={formProof} rows={rows}
+        newPost={newPost} onRow={onRow} onClose={() => setForm(null)} />
     ) : null}
     {rows.length ? (
       <div className="table-scroll">
@@ -152,8 +160,12 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
             return <tr key={row.id}>
               <th scope="row">
                 <span className="block">{title}</span>
-                <Button variant="ghost" size="sm" onClick={() => { setAdding(false); onProof(row.proof); }}
+                <Button variant="ghost" size="sm" onClick={() => { setForm(null); onProof(row.proof); }}
                   aria-label={`Voir la preuve · ${title}`}>Voir les pages</Button>
+                {!readOnly && row.kind === "new" ? (
+                  <Button variant="ghost" size="sm" onClick={() => setForm(row)}
+                    aria-label={`Modifier le poste · ${title}`}>Modifier</Button>
+                ) : null}
               </th>
               <td className="whitespace-nowrap">{quantityText(before, unit)}</td>
               <td className="whitespace-nowrap">{quantityText(row.quantity, unit)}</td>

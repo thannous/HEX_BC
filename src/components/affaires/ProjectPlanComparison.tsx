@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { savePlanComparisonAction } from "@/app/dashboard/affaires/[projectId]/plans/_actions/comparison";
 import { PlanComparisonPosts } from "@/components/affaires/PlanComparisonPosts";
 import { PlanPdfComparison, PlanPdfSingle, type ComparisonPdf } from "@/components/affaires/PlanRevisionComparison";
+import { LeaveImportGuard } from "@/components/products/costing-workbook/LeaveImportGuard";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { suggestPlanPairs, type ComparisonFile, type ComparisonProof, type ComparisonRow,
@@ -62,13 +63,6 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
   const dirty = saved !== draft;
   const absence = draft.partial ? "Non reçue ou à rapprocher" : "Sans correspondance";
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
   function browse(next: View) {
     setProof(null);
     setView(next);
@@ -115,6 +109,8 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
   }
 
   return <div className="grid min-w-0 gap-4">
+    <LeaveImportGuard warn={dirty} guardLinks={dirty} title="Quitter sans enregistrer ?"
+      description="Les modifications de cette comparaison seront perdues si vous quittez maintenant." />
     <div className="flex flex-wrap items-end gap-4">
       <label className="grid gap-1 text-sm font-medium">Contenu du jeu révisé
         <NativeSelect value={draft.partial ? "partial" : "complete"} disabled={!editable}

@@ -9,7 +9,7 @@
 
 Dans **Dossier → Plans**, ouvrir **Comparer les jeux de plans** et sélectionner le devis accepté, son jeu de référence et le jeu révisé. Confirmer que les indices de référence ont servi au chiffrage. Pour un envoi partiel, une feuille sans correspondance reste à rapprocher.
 
-Choisir les PDF et les pages correspondantes, puis vérifier leur superposition. Au besoin, recaler les plans sur deux repères communs. Confirmer les pages et le calage avant de relever la quantité révisée d’un poste du devis. Un nouveau poste peut être relevé sur une feuille révisée seule et reste à chiffrer.
+Superposer les pages PDF et les recaler, au besoin, sur deux repères communs. Confirmer les pages et le calage avant de relever la quantité révisée d’un poste ou d’un ouvrage du devis. Un nouveau poste peut être relevé sur une feuille révisée seule et reste à chiffrer. Pour le corriger, ouvrir **Modifier** sur sa ligne.
 
 Retenir ou écarter chaque écart, puis enregistrer la comparaison. Le solde HT utilise les prix unitaires du devis accepté, avant ses remises globales. Il couvre les postes retenus et chiffrés. L’export Excel rassemble les postes retenus, leurs pages justificatives et l’état du rapprochement des jeux.
 
