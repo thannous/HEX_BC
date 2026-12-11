@@ -27,6 +27,7 @@
     "scripts/{add-supabase-migrations-to-manifest,check-architecture-budgets,check-dependency-audit,guard-supabase-migrations,run-local-supabase-ci,check-takeoff-bench,run-takeoff-provider-benchmark,sofinther-prices,supabase-migration-restamp,validate-e2e-environment,validate-supabase-migrations,verify-production-build}.ts",
     "scripts/{check-durable-recovery,extract-audit-artifact,purge-test-data,typecheck}.mjs",
     "scripts/serve-local.mjs",
+    "scripts/start-local.mjs",
     "scripts/dev-devices.mjs",
     "scripts/generate-fake-plan.py",
     "supabase/.gitignore",

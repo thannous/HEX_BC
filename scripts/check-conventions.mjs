@@ -134,6 +134,12 @@ export function brokenMarkdownLinks(file, markdown, read) {
 /** Bytes of a text as committed with LF: a checkout that converts line endings must not change a verdict. */
 export const lfBytes = (text) => Buffer.byteLength(text.replace(/\r\n/gu, "\n"));
 
+export function replaysStorageMigration(migration, regression) {
+  const statements = migration.replace(/^--[^\n]*\n/gmu, "").trim().replaceAll("\r\n", "\n");
+  const replay = regression.match(/^drop policy [^\r\n]+/gimu) ?? [];
+  return statements.length > 0 && replay.join("\n") === statements;
+}
+
 export function isAgentText(file) {
   return /\.(?:md|mdc|mdx|markdown|rst|adoc)$/iu.test(file) ||
     /(?:^|\/)(?:\.cursorrules|\.windsurfrules|\.clinerules|AGENTS|CLAUDE|llms(?:-full)?\.txt)$/iu.test(file) ||
@@ -245,6 +251,11 @@ export function runConventionChecks(root = process.cwd()) {
 
   const sqlTests = files.filter((name) =>
     name.startsWith("supabase/") && name.endsWith(".sql") && !name.startsWith("supabase/migrations/"));
+  const regression = "supabase/tests/database/devis-storage-isolation.test.sql";
+  const migration = "supabase/migrations/20261113195311_drop_broad_devis_storage_policies.sql";
+  if (!replaysStorageMigration(read(migration) ?? "", read(regression) ?? "")) {
+    problems.push(`${regression}: replay the exact policy statements from ${migration}.`);
+  }
   for (const file of sqlTests) {
     problems.push(...structuralPgtapProblems(file, read(file), baselines["conventions/structural-pgtap"][file]));
   }

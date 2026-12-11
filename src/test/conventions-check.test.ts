@@ -4,11 +4,19 @@ import { describe, expect, it } from "vitest";
 import vitestInclude from "../../config/vitest-include.json";
 import {
   brokenMarkdownLinks, declaresCascadeLayer, headingAnchors, importsIntoLayer, isAgentText, lfBytes, ownValueDeclarations,
-  staleBaselineEntries, structuralPgtapAssertions, structuralPgtapProblems, textBudgetProblems, unrunTestFiles,
+  replaysStorageMigration, staleBaselineEntries, structuralPgtapAssertions, structuralPgtapProblems, textBudgetProblems, unrunTestFiles,
 } from "../../scripts/check-conventions.mjs";
 
 // scripts/check-conventions.mjs replaces prose rules about SQL tests, stylesheets and documentation.
 describe("repository conventions check", () => {
+  it("refuses a partial replay of the storage migration in the tenant isolation test", () => {
+    const sql = "drop policy a on storage.objects;\ndrop policy b on storage.objects;";
+    const test = `begin;\n${sql}\nrollback;\n`;
+    expect(replaysStorageMigration("-- Source\n" + sql, test.replaceAll("\n", "\r\n"))).toBe(true);
+    expect(replaysStorageMigration(sql, test.replace("policy b", "policy c"))).toBe(false);
+    expect(replaysStorageMigration(sql, "")).toBe(false);
+  });
+
   it("counts alternate instruction formats without charging code or fixture data", () => {
     const instructions = [
       ".cursorrules", "web/.cursor/rules/controls.mdc", ".cursor/rules/layout", "docs/spec.mdx",
