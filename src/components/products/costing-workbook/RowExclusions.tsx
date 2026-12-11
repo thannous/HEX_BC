@@ -407,7 +407,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
     <>
     <AlertDialog open={visible && confirmLong} onOpenChange={setConfirmLong}>
       {/* « Réduire l'analyse » returns to the scope; a launched analysis sends the focus to its result (above). */}
-      <AlertDialogContent finalFocus={() => (launching.current ? false : scopeSelect.current ?? true)}>
+      <AlertDialogContent finalFocus={() => launching.current ? resultTrigger.current ?? criterionInput.current : scopeSelect.current}>
         <AlertDialogHeader>
           <AlertDialogTitle>Analyser tout l’onglet ?</AlertDialogTitle>
           <AlertDialogDescription>
