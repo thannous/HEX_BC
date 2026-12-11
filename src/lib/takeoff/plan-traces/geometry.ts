@@ -86,19 +86,38 @@ function segmentsMeet(a: PlanTracePoint, b: PlanTracePoint, c: PlanTracePoint, d
   return (o1 === 0 && onSegment(a, b, c)) || (o2 === 0 && onSegment(a, b, d)) || (o3 === 0 && onSegment(c, d, a)) || (o4 === 0 && onSegment(c, d, b));
 }
 
-/**
- * Whether a closed outline crosses or touches itself: its area would then count a part twice or not at all. Crossing is
- * kept by any stretching of the page, so the normalised points answer for every page size.
- */
-export function outlineCrossesItself(points: readonly PlanTracePoint[]) {
-  const count = points.length;
-  for (let i = 0; i < count; i += 1) {
-    for (let j = i + 2; j < count; j += 1) {
-      if (i === 0 && j === count - 1) continue;
-      if (segmentsMeet(points[i], points[i + 1], points[j], points[(j + 1) % count])) return true;
-    }
+/** Test one edge against its predecessors, excluding the adjacent edges (also the first when closing). */
+function crossesEarlier(points: readonly PlanTracePoint[], edge: number) {
+  const closing = edge === points.length - 1;
+  for (let i = closing ? 1 : 0; i < edge - 1; i += 1) {
+    if (segmentsMeet(points[i], points[i + 1], points[edge], points[closing ? 0 : edge + 1])) return true;
   }
   return false;
+}
+
+function openPathCrosses(points: readonly PlanTracePoint[]) {
+  for (let edge = 2; edge < points.length - 1; edge += 1) {
+    if (crossesEarlier(points, edge)) return true;
+  }
+  return false;
+}
+
+/** Whether a closed outline crosses or touches itself. Crossing is preserved by any stretching of the page. */
+export function outlineCrossesItself(points: readonly PlanTracePoint[]) {
+  return openPathCrosses(points) || crossesEarlier(points, points.length - 1);
+}
+
+const hasArea = (points: readonly PlanTracePoint[]) => Math.abs(signedTwiceArea(points)) > 1e-12;
+
+/** While aiming, only the edge to the tip and the closing edge change. Check the fixed open path once. */
+export function surfaceWithTip(laid: readonly PlanTracePoint[]) {
+  const crossed = openPathCrosses(laid);
+  return (tip: PlanTracePoint | null) => {
+    if (crossed || laid.length < 2) return null;
+    if (!tip) return laid.length >= 3 && !crossesEarlier(laid, laid.length - 1) && hasArea(laid) ? [...laid] : null;
+    const points = [...laid, tip];
+    return crossesEarlier(points, laid.length - 1) || crossesEarlier(points, laid.length) || !hasArea(points) ? null : points;
+  };
 }
 
 export const PLAN_TRACE_SHAPE_REFUSALS = {
@@ -116,7 +135,7 @@ export function planTraceShapeProblem(shape: PlanTraceShape): string | null {
   if (shape.kind === "surface") {
     // A crossing first: a bow tie's two lobes cancel out, it is no flat surface.
     if (outlineCrossesItself(shape.points)) return PLAN_TRACE_SHAPE_REFUSALS.crossingSurface;
-    return Math.abs(signedTwiceArea(shape.points)) > 1e-12 ? null : PLAN_TRACE_SHAPE_REFUSALS.flatSurface;
+    return hasArea(shape.points) ? null : PLAN_TRACE_SHAPE_REFUSALS.flatSurface;
   }
   return null;
 }

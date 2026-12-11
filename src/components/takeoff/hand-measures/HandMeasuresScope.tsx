@@ -52,11 +52,11 @@ import {
   type HandMeasurePointer,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { cartoucheHandScale, handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
-import { formatPlanTraceValue, planTraceValue, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
+import { formatPlanTraceValue, planTraceValue, previewSurface, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { TRACE_PICK_SENTENCES, tracePickUnavailableReason, type TracePicked } from "@/lib/takeoff/plan-traces/trace-pick";
 
 import {
-  HandMeasuresContext,
+  HandMeasuresContext, HandTipContext, type HandTip,
   type HandMeasuresContextValue,
   type HandMeasuresFrame,
   type HandMeasuresRetain,
@@ -193,9 +193,6 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [toolAsked, setToolAsked] = useState<HandTool | null>(null);
   /** « Remplir une zone »: the zone found round the last tap (`at`), on its page, not saved yet. */
   const [fill, setFill] = useState<{ page: number; points: PlanTracePoint[]; at: PlanTracePoint } | null>(null);
-  const [hovered, setHovered] = useState<PlanTracePoint | null>(null);
-  /** What hovers: its reach on a point already laid is its own (a pen's is wider than a mouse's). */
-  const [hoveredBy, setHoveredBy] = useState<HandMeasurePointer>("mouse");
   const [pointer, setPointer] = useState<PlanTracePoint | null>(null);
   const [snap, setSnap] = useState(true);
   const [scaleDraft, setScaleDraft] = useState<ScaleDraft>({ page, from: null, to: null });
@@ -288,8 +285,6 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // scale than the one drawn, and draws nothing here until it ends (usePlanLiveView). A tolerance in pixels of the screen
   // counted at a scale read at a render would be the one of the plan before the zoom.
   const scaleNow = useCallback(() => shownFrame?.scale() ?? 0, [shownFrame]);
-  // The same at this render, for what is drawn from it (the run previewed under the pointer).
-  const scale = scaleNow();
 
   // The latest read wins; a read for another poste or copy is dropped. Every page of the copy comes in one read.
   const reads = useRef(0);
@@ -405,7 +400,6 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setDraft({ page, points: [] });
     setFill(null);
     if (!scaleDraft.to) setScaleDraft({ page, from: null, to: null });
-    setHovered(null);
     setPointer(null);
     setDeclined(null);
     setWaiting(null);
@@ -531,7 +525,6 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setToolState(next);
     // No tool on, no tool shown as asked first (« Tracer » pressed with nothing on).
     if (next === null) setScaleFirst(null);
-    setHovered(null);
     setPointer(null);
     // A stroke is the tool's that laid it: one for the poste is no stroke to choose for, nor the other way round.
     if (next !== "trace" && next !== "pick") setDraft({ page, points: [] });
@@ -633,7 +626,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   useHandCarry({ carry, itemId, plan: target ? `${target.plan.logicalId}|${target.plan.contentSha256}` : null, page,
     // Not while a tool waits for the page's probe: the tool carried is the one turned on once it is answered.
     ready: status === "ready" && canEdit && !probing && toolAsked === null, tool, setTool, index,
-    strokesRefused: pageStrokes.status === "refused", select: followTool.select, scale, layDraft: layCarried, say: sayCarried, onCarried });
+    strokesRefused: pageStrokes.status === "refused", select: followTool.select, scale: scaleNow(), layDraft: layCarried, say: sayCarried, onCarried });
   const marksPointing = marks ? marks.mode.kind !== "idle" : false;
   useEffect(() => {
     if (!marksPointing) return;
@@ -650,7 +643,6 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setScaleFirst(null);
     // Left as by hand (applyTool): its stroke and its zone go with it, its tap waiting too (dropped with its tool below),
     // and where the keyboard pointed.
-    setHovered(null);
     setPointer(null);
     setDraft({ page, points: [] });
     setPicked(null);
@@ -1424,24 +1416,33 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [askTool, canEdit, pickAsked, pickUnavailable, probing, status]);
 
   const draftPoints = draft.page === page ? draft.points : [];
-  const tipCaught = (tool === "trace" || tool === "pick" || tool === "scale") && hovered && !picked ? catchAt(hovered) : null;
-  // The tip over the first or the last point of an outline, where a tap would close it and lay nothing (a mouse rests
-  // there after each click, a pen where it lifted): the outline reads as it would be saved, not with that point twice.
-  const tipCloses = strokeMeasure === "surface" && hovered !== null && draftPoints.length > 0 && handTraceTap({ measure: strokeMeasure,
-    laid: draftPoints.length, toFirstPx: pixelsBetween(hovered, draftPoints[0]!), toLastPx: pixelsBetween(hovered, draftPoints.at(-1)!),
-    pointer: hoveredBy }) !== "lay";
-  const tip = (tool === "trace" || (tool === "pick" && !picked)) && hovered && draftPoints.length && !tipCloses
-    ? [...draftPoints, tipCaught?.point ?? hovered] : draftPoints;
-  const draftValue = valueOf(tip, strokeMeasure);
   const followShown = followTool.shown;
-  const preview = useMemo(() => {
-    if (tool !== "follow" || !hovered || followShown || !index || !shownFrame) return null;
-    const pageSize = index.strokes.pageSize;
-    const points = followTool.previewAt(toPagePoint(hovered, pageSize), screenToleranceInPoints(handPickTolerancePx("mouse"), scale));
-    // No preview, nor its value, over a run this poste already has: its own tracé and chip are there.
-    if (!points || takenBy(points)) return null;
-    return { points, value: valueOf(points) };
-  }, [followShown, followTool, hovered, index, scale, shownFrame, takenBy, tool, valueOf]);
+  const surfaceAt = useMemo(() => strokeMeasure === "surface" && basisSize && draft.points.length >= 2
+    ? previewSurface(draft.points, { size: basisSize, scale: basisScale, hand }) : null,
+  [strokeMeasure, basisSize, basisScale, hand, draft.points]);
+  // Near a closing vertex the value shown is the outline as laid. It is the same at every move there.
+  const laidValue = useMemo(() => surfaceAt ? surfaceAt(null) : valueOf(draft.points, strokeMeasure),
+    [draft.points, strokeMeasure, surfaceAt, valueOf]);
+  const readTip = (hovered: PlanTracePoint | null, hoveredBy: HandMeasurePointer): HandTip => {
+    const tipCaught = (tool === "trace" || tool === "pick" || tool === "scale") && hovered && !picked ? catchAt(hovered) : null;
+    // The tip over the first or the last point of an outline, where a tap would close it and lay nothing (a mouse rests
+    // there after each click, a pen where it lifted): the outline reads as it would be saved, not with that point twice.
+    const tipCloses = strokeMeasure === "surface" && hovered !== null && draftPoints.length > 0 && handTraceTap({ measure: strokeMeasure,
+      laid: draftPoints.length, toFirstPx: pixelsBetween(hovered, draftPoints[0]!), toLastPx: pixelsBetween(hovered, draftPoints.at(-1)!),
+      pointer: hoveredBy }) !== "lay";
+    const next = (tool === "trace" || (tool === "pick" && !picked)) && hovered && draftPoints.length && !tipCloses
+      ? tipCaught?.point ?? hovered : null;
+    const tip = next ? [...draftPoints, next] : draftPoints;
+    const draftValue = !next ? laidValue : surfaceAt ? surfaceAt(next) : valueOf(tip, strokeMeasure);
+    let preview: HandTip["preview"] = null;
+    if (tool === "follow" && hovered && !followShown && index && shownFrame) {
+      const points = followTool.previewAt(toPagePoint(hovered, index.strokes.pageSize),
+        screenToleranceInPoints(handPickTolerancePx("mouse"), scaleNow()));
+      // A run already taken has its own tracé and chip.
+      if (points && !takenBy(points)) preview = { points, value: valueOf(points) };
+    }
+    return { draft: tip, draftValue, preview, caught: tipCaught };
+  };
   const followValue = useMemo(() => {
     const values = (followShown?.polylines ?? []).map((points) => valueOf(points)).filter((value): value is PlanTraceValue => value !== null);
     if (!values.length) return null;
@@ -1466,7 +1467,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // The same provider with or without a target: a target arriving (the plan resolved) or leaving must not change the
   // element around the screen, which would mount everything under it again (an open fold closes, the plan redraws, the
   // focus drops): the children keep the same place among the provider's, whatever follows them.
-  if (!target) return <HandMeasuresContext.Provider value={null}>{children}{null}{null}</HandMeasuresContext.Provider>;
+  const content = <HandTipScope owner={target && tool ? `${identity}|${page}|${tool}` : null} read={readTip}>{children}</HandTipScope>;
+  if (!target) return <HandMeasuresContext.Provider value={null}>{content}{null}{null}</HandMeasuresContext.Provider>;
   const value: HandMeasuresContextValue = {
     status, pickOnly, itemId, unit: target.unit, measure, gestures,
     pick: { unavailable: pickUnavailable, measure: pickMeasure, setMeasure: (next) => {
@@ -1484,12 +1486,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return true;
     }, picked, attach: attachPicked, erase: erasePicked, erased: Boolean(erased), restore: restorePicked,
       reread: () => read() }, page, view, pageView, traces, frame: shownFrame, setFrame, canEdit, readOnly, frozen, pointingBlocked,
-    tool, setTool, draft: tip, laid: draftPoints.length, draftValue, preview, caught: tipCaught, pointer, movePointer: setPointer, act,
-    // A hover that arrives once the tool is off (a frame requested before) is dropped.
-    hover: (point, by = "mouse") => {
-      setHovered(toolRef.current ? point : null);
-      setHoveredBy(by);
-    },
+    tool, setTool, draft: draftPoints, laid: draftPoints.length, pointer, movePointer: setPointer, act,
     finish, undoVertex, escape,
     cancelStroke, snap, setSnap, strokes: pageStrokes, retryStrokes, scaleOffer,
     scaleDraft: scaleDraft.page === page ? scaleDraft : { page, from: null, to: null }, scaleFrozen, setScale, clearScale,
@@ -1530,11 +1527,29 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const removed = removing ? traces.find((trace) => trace.id === removing) ?? null : null;
   return (
     <HandMeasuresContext.Provider value={value}>
-      {children}
+      {content}
       {/* One live region, always there: what a gesture did is said with or without a tool on. */}
       <p role="status" aria-live="polite" className="sr-only" data-testid="mesures-main-annonce">{uiText(announcement)}</p>
       {removed ? <HandMeasuresRemoveDialog trace={removed} number={traces.indexOf(removed) + 1} onClose={() => setRemoving(null)}
         onConfirm={() => { setRemoving(null); remove(removed.id); }} /> : null}
     </HandMeasuresContext.Provider>
   );
+}
+
+/** Keep the changing pointer below the main context. A page or tool change discards the old tip without
+ * remounting the workspace (including its PDF). The next point is still resolved from the actual tap or lift. */
+function HandTipScope({ owner, read, children }: {
+  owner: string | null;
+  read: (point: PlanTracePoint | null, by: HandMeasurePointer) => HandTip;
+  children: ReactNode;
+}) {
+  const [tip, setTip] = useState<{ owner: string; point: PlanTracePoint; by: HandMeasurePointer } | null>(null);
+  if (tip && tip.owner !== owner) setTip(null);
+  const hover = useCallback((point: PlanTracePoint | null, by: HandMeasurePointer = "mouse") => {
+    setTip(owner && point ? { owner, point, by } : null);
+  }, [owner]);
+  const shown = tip?.owner === owner ? tip : null;
+  return <HandTipContext.Provider value={{ ...read(shown?.point ?? null, shown?.by ?? "mouse"), hover }}>
+    {children}
+  </HandTipContext.Provider>;
 }

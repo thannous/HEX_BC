@@ -670,15 +670,22 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     tapAt({ x: event.clientX, y: event.clientY }, started.pointer);
     return true;
   }
-  function touchPoint(event: ReactPointerEvent<HTMLDivElement>): PdfPoint {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  }
-  function currentPinch(): Pinch | null {
+  // Touches stay in client coordinates. Only a pinch needs the frame origin, fixed while its sheet moves.
+  // A resize or page change already ends the gesture above. An ancestor scroll can move the frame itself.
+  const pinchOrigin = useRef<DOMRect | null>(null);
+  useEffect(() => {
+    const invalidate = () => { pinchOrigin.current = null; };
+    window.addEventListener("scroll", invalidate, true);
+    return () => window.removeEventListener("scroll", invalidate, true);
+  }, []);
+  function currentPinch(element: HTMLElement): Pinch | null {
     const [first, second] = touches.current.values();
     if (!first || !second) return null;
     const distance = Math.hypot(first.x - second.x, first.y - second.y);
-    return distance > 0 ? { distance, midpoint: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 } } : null;
+    const origin = pinchOrigin.current ??= element.getBoundingClientRect();
+    return distance > 0 ? { distance, midpoint: {
+      x: (first.x + second.x) / 2 - origin.left, y: (first.y + second.y) / 2 - origin.top,
+    } } : null;
   }
   function endPointer(event: ReactPointerEvent<HTMLDivElement>) {
     pan.release(event.pointerId);
@@ -688,9 +695,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       // One finger of a pinch lifts: the one left on the plan goes on panning from where it is, as the shared arbitration
       // does (plan-pointer-arbitration.ts); the gesture is theirs and ends when it lifts.
       pinch.current = null;
-      const [[rest, point]] = touches.current.entries();
-      const bounds = event.currentTarget.getBoundingClientRect();
-      const at = { x: point.x + bounds.left, y: point.y + bounds.top };
+      const [[rest, at]] = touches.current.entries();
       drag.current = { pointerId: rest, origin: at, last: at, offset: givenOffset(), moved: true };
       live.handOver(BY_PINCH, byPointer(rest));
       live.handOver(byPointer(event.pointerId), byPointer(rest));
@@ -725,13 +730,14 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       if (insets !== undefined && event.pointerType === "touch") {
         if (touches.current.size === 2) { event.stopPropagation(); return; }
         // The first touch still reaches any drawing tool. A second touch transfers both pointers to the plan.
-        touches.current.set(event.pointerId, touchPoint(event));
+        touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (touches.current.size === 2) {
           event.stopPropagation();
           pinchAt.current = event.timeStamp;
           drag.current = null;
           suppressClick.current = true;
-          pinch.current = currentPinch();
+          pinchOrigin.current = null;
+          pinch.current = currentPinch(event.currentTarget);
           // The pinch takes over the first finger's drag at once: whichever finger lifts first, the gesture goes on with
           // the other, and ends when it lifts.
           for (const id of touches.current.keys()) {
@@ -748,11 +754,11 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     },
     onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (touches.current.has(event.pointerId)) {
-        touches.current.set(event.pointerId, touchPoint(event));
+        touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (touches.current.size === 2) {
           pinchAt.current = event.timeStamp;
           const previous = pinch.current;
-          const next = currentPinch();
+          const next = currentPinch(event.currentTarget);
           pinch.current = next;
           movedAtRef.current = performance.now();
           if (previous && next) zoomAt(BY_PINCH, next.distance / previous.distance, previous.midpoint, next.midpoint);
@@ -768,7 +774,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         start.moved = true;
         suppressClick.current = true;
         captureOn(event.currentTarget, event.pointerId);
-        pan.grab(event.pointerId);
+        // A finger has no grabbing cursor. Capturing it suffices, without redrawing the workspace.
+        if (event.pointerType !== "touch") pan.grab(event.pointerId);
       }
       change((value) => ({ ...value, offset: { x: start.offset.x + x, y: start.offset.y + y } }), undefined, byPointer(start.pointerId));
     },

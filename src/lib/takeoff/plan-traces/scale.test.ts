@@ -4,7 +4,7 @@ import type { PlanTraceHandScale, PlanTraceMeasureShape } from "@/lib/takeoff/pl
 import { planTraceCommandSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import { PLAN_TRACE_SCALE_REFUSALS as SAYS, HAND_SCALE_MIN_SPAN_PT, HAND_SCALE_RATIO_AXIS, cartoucheHandScale, handScaleDenominator, handScaleForDenominator,
   planTraceChipScaleNote, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
-import { planTraceValue } from "@/lib/takeoff/plan-traces/values";
+import { planTraceValue, previewSurface } from "@/lib/takeoff/plan-traces/values";
 import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -45,6 +45,17 @@ const answer = (scale: Scale | null, shape: PlanTraceMeasureShape, handScale: Pl
   planTraceScale({ scale, hand: handScale, size, shape });
 
 describe("a page whose reading gives a usable scale", () => {
+  it("rechecks the scale at each position of a moving corner, even with a hand scale", () => {
+    const laid = [at(500, 140), at(700, 140), at(700, 200)];
+    for (const scale of [zoned, calibrated([check([460, 110, 750, 300], true)]), calibrated([check([550, 210, 900, 260], false)], false)]) {
+      const context = { scale, size, hand };
+      const preview = previewSurface(laid, context);
+      for (const tip of [at(500, 200), at(840, 320), at(500, 240), at(500, 200)]) {
+        expect(preview(tip)).toEqual(planTraceValue({ kind: "surface", points: [...laid, tip] }, context));
+      }
+    }
+  });
+
   it("measures with a verified page's scale, and says where it comes from", () => {
     const scale = answer(base, run([100, 100], [500, 100]));
     expect(scale).toEqual({ usable: true, denominator: 50, provenance: { kind: "page", status: "verified" } });

@@ -28,6 +28,28 @@ const traces: PlanTraceShown[] = [
 ];
 
 describe("the tracés of a page over its plan", () => {
+  it("keeps the saved paths while the tip moves and the sheet zooms, with constant screen widths", () => {
+    const points = [{ x: 0.1, y: 0.2 }, { x: 0.6, y: 0.4 }];
+    const saved: PlanTraceShown[] = [{ id: "run", shape: { kind: "length", points }, value: length(12.45) }];
+    const draw = (zoom: number, x: number) => (
+      <PlanTracesLayer sheet={{ width: sheet.width * zoom, height: sheet.height * zoom }} page={page} traces={saved}
+        draft={{ kind: "length", points: [{ x: 0.1, y: 0.1 }, { x, y: 0.1 }], value: length(x * 10) }} />
+    );
+    const { container, rerender } = render(draw(1, 0.2));
+    const line = container.querySelector("polyline")!;
+    const path = line.getAttribute("points");
+    rerender(draw(1, 0.3));
+    expect(screen.getByText("3,00 m")).toBeVisible();
+    rerender(draw(3, 0.4));
+    expect(container.querySelector("polyline")).toBe(line);
+    expect(line).toHaveAttribute("points", path);
+    // 7 CSS pixels of halo, at a sheet scale of 1.5 pixels per page point.
+    expect(Number(line.getAttribute("stroke-width")) * 1.5).toBeCloseTo(7);
+    expect(Number(container.querySelector("circle")!.getAttribute("r")) * 1.5).toBeCloseTo(4.5);
+    expect(line.closest("svg")).toHaveAttribute("width", String(sheet.width * 3));
+    expect(screen.getByText("4,00 m")).toBeVisible();
+  });
+
   it("lists every tracé for assistive tech: what it is, its value and scale, its author", () => {
     render(<PlanTracesLayer sheet={sheet} page={page} traces={traces} />);
     const list = screen.getByRole("list", { name: "Tracés sur le plan : 6" });

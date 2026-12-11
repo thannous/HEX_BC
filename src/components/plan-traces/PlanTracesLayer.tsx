@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import type { PlanTraceInk, PlanTracePoint, PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
 import { halfwayAlong, sheetScale, surfaceCentre, tracePointToSheet, type PlanPageSize, type PlanSheetSize } from "@/lib/takeoff/plan-traces/geometry";
@@ -83,48 +83,55 @@ function Chip({ at, value, selected }: { at: { x: number; y: number; side: "abov
   );
 }
 
-function Ends({ points, stroke }: { points: readonly Pixel[]; stroke: PlanTraceStroke }) {
+function Ends({ points, stroke, scale }: { points: readonly Pixel[]; stroke: PlanTraceStroke; scale: number }) {
   const ends = points.length > 1 ? [points[0], points[points.length - 1]] : points;
   // Wider than the line, so a thick one still shows where it ends.
   const radius = Math.max(END_RADIUS, stroke.width / 2 + 2);
   return ends.map((end, index) => (
-    <circle key={index} cx={end.x} cy={end.y} r={radius} fill={HALO} stroke={stroke.colour} strokeWidth={2} />
+    <circle key={index} cx={end.x} cy={end.y} r={radius / scale} fill={HALO} stroke={stroke.colour} strokeWidth={2 / scale} />
   ));
 }
 
-function Handles({ points }: { points: readonly Pixel[] }) {
+function Handles({ points, scale }: { points: readonly Pixel[]; scale: number }) {
+  const side = HANDLE / scale;
   return points.map((point, index) => (
-    <rect key={index} x={point.x - HANDLE / 2} y={point.y - HANDLE / 2} width={HANDLE} height={HANDLE} fill={HALO} stroke={SELECTION} strokeWidth={1.5} />
+    <rect key={index} x={point.x - side / 2} y={point.y - side / 2} width={side} height={side}
+      fill={HALO} stroke={SELECTION} strokeWidth={1.5 / scale} />
   ));
 }
 
-function measureLine(points: readonly Pixel[], closed: boolean, selected: boolean, key: string, stroke: PlanTraceStroke): ReactNode {
+function measureLine(points: readonly Pixel[], closed: boolean, selected: boolean, key: string, stroke: PlanTraceStroke,
+  scale = 1, path = pointsAttribute(points)): ReactNode {
   const Line = closed ? "polygon" : "polyline";
-  const common = { points: pointsAttribute(points), fill: "none", strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
+  const common = { points: path, fill: "none", strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
   // A surface's outline a pixel finer than a length's line: the room reads by its tint, the run by its line.
-  const width = closed ? Math.max(1.5, stroke.width - 1) : stroke.width;
+  // Convert screen widths to page units here. Non-scaling SVG strokes made WebKit repaint the dense layer on every move.
+  const width = (closed ? Math.max(1.5, stroke.width - 1) : stroke.width) / scale;
   return (
     <g key={key}>
-      {selected ? <Line {...common} stroke={SELECTION} strokeWidth={stroke.width + SELECTION_MARGIN} strokeDasharray="4 4" strokeOpacity={0.55} /> : null}
+      {selected ? <Line {...common} stroke={SELECTION} strokeWidth={(stroke.width + SELECTION_MARGIN) / scale}
+        strokeDasharray={`${4 / scale} ${4 / scale}`} strokeOpacity={0.55} /> : null}
       {closed ? <polygon points={common.points} fill={stroke.tint} stroke="none" /> : null}
-      <Line {...common} stroke={HALO} strokeWidth={stroke.width + LINE_HALO_MARGIN} strokeOpacity={0.85} />
+      <Line {...common} stroke={HALO} strokeWidth={(stroke.width + LINE_HALO_MARGIN) / scale} strokeOpacity={0.85} />
       <Line {...common} stroke={stroke.colour} strokeWidth={width} strokeDasharray={planTraceDash(stroke.pattern, width)} />
-      {closed ? null : <Ends points={points} stroke={stroke} />}
-      {selected ? <Handles points={points} /> : null}
+      {closed ? null : <Ends points={points} stroke={stroke} scale={scale} />}
+      {selected ? <Handles points={points} scale={scale} /> : null}
     </g>
   );
 }
 
-function inkStroke(points: readonly Pixel[], ink: PlanTraceInk, width: number, selected: boolean, key: string): ReactNode {
+function inkStroke(points: readonly Pixel[], ink: PlanTraceInk, width: number, selected: boolean, key: string, scale = 1,
+  path = pointsAttribute(points)): ReactNode {
   const colour = INK_COLOURS[ink];
   if (points.length === 1) return <circle key={key} cx={points[0].x} cy={points[0].y} r={width / 2} fill={colour} />;
   const xs = points.map(({ x }) => x), ys = points.map(({ y }) => y);
-  const pad = width / 2 + 4;
+  const pad = width / 2 + 4 / scale;
   return (
     <g key={key}>
       {selected ? <rect x={Math.min(...xs) - pad} y={Math.min(...ys) - pad} width={Math.max(...xs) - Math.min(...xs) + 2 * pad}
-        height={Math.max(...ys) - Math.min(...ys) + 2 * pad} fill="none" stroke={SELECTION} strokeWidth={1.5} strokeDasharray="4 3" /> : null}
-      <polyline points={pointsAttribute(points)} fill="none" stroke={colour} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />
+        height={Math.max(...ys) - Math.min(...ys) + 2 * pad} fill="none" stroke={SELECTION} strokeWidth={1.5 / scale}
+        strokeDasharray={`${4 / scale} ${3 / scale}`} /> : null}
+      <polyline points={path} fill="none" stroke={colour} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />
     </g>
   );
 }
@@ -142,7 +149,44 @@ function describe(trace: PlanTraceShown, selected: boolean) {
   return selected ? `${text}, sélectionnée` : text;
 }
 
-export function PlanTracesLayer({ sheet, page, traces, draft = null, selected = [], label = "Tracés sur le plan" }: {
+const NONE: readonly string[] = [];
+const order: Record<PlanTraceShape["kind"], number> = { surface: 0, length: 1, ink: 2, note: 3 };
+
+/** Saved paths stay in page coordinates. Only the viewBox mapping changes on zoom. */
+function pathsOf(traces: readonly PlanTraceShown[], page: PlanPageSize) {
+  return [...traces].sort((a, b) => order[a.shape.kind] - order[b.shape.kind]).map((trace) => {
+    const points = trace.shape.kind === "note" ? [] : trace.shape.points.map((point) => tracePointToSheet(point, page));
+    return { trace, points, path: pointsAttribute(points) };
+  });
+}
+
+function savedTraces(paths: ReturnType<typeof pathsOf>, sheet: PlanSheetSize, scale: number, selected: readonly string[]) {
+  const chosen = new Set(selected);
+  const drawn: ReactNode[] = [];
+  const labels: ReactNode[] = [];
+  for (const { trace, points, path } of paths) {
+    const { shape, id } = trace;
+    const isSelected = chosen.has(id);
+    if (shape.kind === "note") {
+      const at = tracePointToSheet(shape.at, sheet);
+      drawn.push(<circle key={id} cx={at.x / scale} cy={at.y / scale} r={3.5 / scale} fill="var(--trace-ink-black)" stroke={HALO} strokeWidth={1.5 / scale} />);
+      labels.push(<span key={id} aria-hidden="true" className={styles.note} data-selected={isSelected || undefined}
+        style={{ left: at.x + CHIP_GAP, top: at.y }}>{shape.text}</span>);
+      continue;
+    }
+    if (shape.kind === "ink") {
+      drawn.push(inkStroke(points, shape.ink, Math.max(1 / scale, shape.weight_pt), isSelected, id, scale, path));
+      continue;
+    }
+    drawn.push(measureLine(points, shape.kind === "surface", isSelected, id, trace.stroke ?? MEASURE_STROKE, scale, path));
+    const at = shape.kind === "surface" ? { ...tracePointToSheet(surfaceCentre(shape.points), sheet), side: "centre" as const } : chipBeside(shape.points, sheet);
+    labels.push(<Chip key={id} at={at} value={trace.value} selected={isSelected} />);
+  }
+
+  return { drawn: <>{drawn}</>, labels: <>{labels}</> };
+}
+
+export function PlanTracesLayer({ sheet, page, traces, draft = null, selected = NONE, label = "Tracés sur le plan" }: {
   sheet: PlanSheetSize;
   /** The visible page at scale 1, in points: ink's width on paper is drawn at the sheet's scale. */
   page: PlanPageSize;
@@ -151,34 +195,26 @@ export function PlanTracesLayer({ sheet, page, traces, draft = null, selected = 
   selected?: readonly string[];
   label?: string;
 }) {
-  const scale = sheetScale(sheet, page);
-  const chosen = new Set(selected);
-  const toSheet = (points: readonly PlanTracePoint[]) => points.map((point) => tracePointToSheet(point, sheet));
+  const scale = sheetScale(sheet, page) || 1;
+  const { width, height } = page;
+  const paths = useMemo(() => pathsOf(traces, { width, height }), [traces, width, height]);
+  const saved = useMemo(() => savedTraces(paths, { width: sheet.width, height: sheet.height }, scale, selected),
+    [paths, sheet.width, sheet.height, scale, selected]);
+  const list = useMemo(() => {
+    const chosen = new Set(selected);
+    return (
+      <ul className="sr-only" aria-label={`${label} : ${traces.length}`}>
+        {traces.map((trace) => (
+          <li key={trace.id} aria-current={chosen.has(trace.id) || undefined}>{describe(trace, chosen.has(trace.id))}</li>
+        ))}
+      </ul>
+    );
+  }, [label, selected, traces]);
+
   const drawn: ReactNode[] = [];
   const labels: ReactNode[] = [];
-  // Surfaces under lines, lines under ink: a room never hides the run drawn in it.
-  const order: Record<PlanTraceShape["kind"], number> = { surface: 0, length: 1, ink: 2, note: 3 };
-  for (const trace of [...traces].sort((left, right) => order[left.shape.kind] - order[right.shape.kind])) {
-    const { shape, id } = trace;
-    const isSelected = chosen.has(id);
-    if (shape.kind === "note") {
-      const at = tracePointToSheet(shape.at, sheet);
-      drawn.push(<circle key={id} cx={at.x} cy={at.y} r={3.5} fill="var(--trace-ink-black)" stroke={HALO} strokeWidth={1.5} />);
-      labels.push(<span key={id} aria-hidden="true" className={styles.note} data-selected={isSelected || undefined}
-        style={{ left: at.x + CHIP_GAP, top: at.y }}>{shape.text}</span>);
-      continue;
-    }
-    if (shape.kind === "ink") {
-      drawn.push(inkStroke(toSheet(shape.points), shape.ink, Math.max(1, shape.weight_pt * scale), isSelected, id));
-      continue;
-    }
-    drawn.push(measureLine(toSheet(shape.points), shape.kind === "surface", isSelected, id, trace.stroke ?? MEASURE_STROKE));
-    const at = shape.kind === "surface" ? { ...tracePointToSheet(surfaceCentre(shape.points), sheet), side: "centre" as const } : chipBeside(shape.points, sheet);
-    labels.push(<Chip key={id} at={at} value={trace.value} selected={isSelected} />);
-  }
-
   if (draft && draft.points.length > 0) {
-    const points = toSheet(draft.points);
+    const points = draft.points.map((point) => tracePointToSheet(point, sheet));
     if (draft.kind === "ink") {
       drawn.push(inkStroke(points, draft.ink, Math.max(1, draft.weightPt * scale), false, "draft"));
     } else {
@@ -196,13 +232,13 @@ export function PlanTracesLayer({ sheet, page, traces, draft = null, selected = 
 
   return (
     <div className={styles.layer} style={{ width: sheet.width, height: sheet.height }} data-plan-traces="">
-      <svg className={styles.drawing} width={sheet.width} height={sheet.height} aria-hidden="true">{drawn}</svg>
+      <svg className={styles.drawing} width={sheet.width} height={sheet.height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+        {saved.drawn}
+      </svg>
+      {drawn.length > 0 ? <svg className={styles.drawing} width={sheet.width} height={sheet.height} aria-hidden="true">{drawn}</svg> : null}
+      {saved.labels}
       {labels}
-      <ul className="sr-only" aria-label={`${label} : ${traces.length}`}>
-        {traces.map((trace) => (
-          <li key={trace.id} aria-current={chosen.has(trace.id) || undefined}>{describe(trace, chosen.has(trace.id))}</li>
-        ))}
-      </ul>
+      {list}
     </div>
   );
 }

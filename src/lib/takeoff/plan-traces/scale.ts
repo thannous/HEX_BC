@@ -172,7 +172,8 @@ function calibrationRefusal(scale: PageScale, edges: readonly Segment[], denomin
 
 /** The page's own answer for a tracé: a usable scale with its provenance, or the refusal. */
 function pageScaleFor(scale: PageScale, shape: PlanTraceMeasureShape, size: PlanPageSize): PlanTraceScale {
-  const edges = edgesInPoints(shape, size);
+  // Only a detail frame or calibration check can make a scale depend on the position of the moving tip.
+  const edges = scale.status === "zoned" || scale.calibration ? edgesInPoints(shape, size) : [];
   if (scale.status === "zoned") {
     const frames = detailFrames(scale);
     const first = toPagePoint(shape.points[0], size);
@@ -201,10 +202,10 @@ function pageScaleFor(scale: PageScale, shape: PlanTraceMeasureShape, size: Plan
     if (pipeTraceScaleUsable(scale, inMetres(edges, denominator))) return { usable: true, denominator, provenance: { kind: "page", status } };
     return refuse(calibrationRefusal(scale, edges, denominator));
   }
-  const outline = shape.points.flatMap((point) => {
+  const outline = scale.calibration ? shape.points.flatMap((point) => {
     const at = toPagePoint(point, size);
     return [pointsToGeometryMetres(at.x, scale.calibration?.denominator ?? denominator), pointsToGeometryMetres(at.y, scale.calibration?.denominator ?? denominator)];
-  });
+  }) : null;
   const severalScales = scale.calibration !== null && scale.calibration.multiple_scales !== false;
   const usable = surfaceScaleUsable(scale, { polygon_m: outline, area_m2: null }) &&
     (!severalScales || pipeTraceScaleUsable(scale, inMetres(edges, denominator)));

@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
+import { useHandTip } from "./handMeasuresContext";
 import { HandMeasuresScope, useHandMeasures } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
@@ -987,9 +988,9 @@ describe("what the commands carry and what the screen says", () => {
     let hover: ((point: { x: number; y: number }) => void) | undefined;
     let draft = -1;
     const Probe = () => {
-      const hand = useHandMeasures();
-      hover = hand?.hover;
-      draft = hand?.draft.length ?? -1;
+      const tip = useHandTip();
+      hover = tip.hover;
+      draft = tip.draft.length;
       return null;
     };
     mount(client, { children: <Probe /> });

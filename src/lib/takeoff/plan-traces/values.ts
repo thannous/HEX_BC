@@ -1,5 +1,5 @@
-import type { PlanTraceHandScale, PlanTraceMeasureShape, PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
-import { areaInSquarePoints, lengthInPoints, planTraceShapeProblem, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import type { PlanTraceHandScale, PlanTraceMeasureShape, PlanTracePoint, PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
+import { areaInSquarePoints, lengthInPoints, planTraceShapeProblem, surfaceWithTip, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { planTraceScale, planTraceScaleLabel, type PlanTraceScale } from "@/lib/takeoff/plan-traces/scale";
 import { pointsToMetres, squarePointsToSquareMetres } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -25,6 +25,19 @@ export function planTraceValue(shape: PlanTraceShape, context: PlanTraceValueCon
   if (shape.kind !== "length" && shape.kind !== "surface") return null;
   const problem = planTraceShapeProblem(shape);
   if (problem) return { measure: shape.kind, refused: problem };
+  return measureValue(shape, context);
+}
+
+/** A moving tip can change the scale zone. Reuse only the open path check, never the scale or the value. */
+export function previewSurface(laid: readonly PlanTracePoint[], context: PlanTraceValueContext) {
+  const outline = surfaceWithTip(laid);
+  return (tip: PlanTracePoint | null) => {
+    const points = outline(tip);
+    return points ? measureValue({ kind: "surface", points }, context) : null;
+  };
+}
+
+function measureValue(shape: PlanTraceMeasureShape, context: PlanTraceValueContext): PlanTraceValue {
   const scale = planTraceScale({ ...context, shape });
   if (!scale.usable) return { measure: shape.kind, refused: scale.sentence };
   return valueAt(shape, context.size, scale);

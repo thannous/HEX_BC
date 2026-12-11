@@ -15,7 +15,7 @@ import { TRACE_PICK_MEASURE_WORDS, TRACE_PICK_SENTENCES } from "@/lib/takeoff/pl
 import { formatPlanTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
 
-import { HAND_MEASURES_PANEL_ID, useHandMeasures, useHandMeasuresScope, type HandMeasuresContextValue } from "./handMeasuresContext";
+import { HAND_MEASURES_PANEL_ID, useHandMeasures, useHandMeasuresScope, useHandTip, type HandTip, type HandMeasuresContextValue } from "./handMeasuresContext";
 import { useCaughtWords } from "./HandMeasuresLayer";
 import { HandOverlapChoice } from "./HandMeasuresOverlap";
 import { cardOffersScale, HandScaleChoice, HandScaleLengthForm, scaleEntryAsked } from "./HandScaleParts";
@@ -220,7 +220,7 @@ export function HandMeasuresWindowButton() {
  * What a tool on says now: how to go on, the strokes' reading, the stroke's value, what the tip is caught on. Each fact
  * is one message of its own (« 2 points », « Accroché à une extrémité »), joined by « · »: each translates whole.
  */
-function instruction(hand: HandMeasuresContextValue, uiText: Translate, caughtWords: (kind: DrawnSnapKind) => string) {
+function instruction(hand: HandMeasuresContextValue, tip: HandTip, uiText: Translate, caughtWords: (kind: DrawnSnapKind) => string) {
   const { tool, strokes, laid, follow } = hand;
   const facts = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(" · ");
   // The fixed sentences (the tool's, the strokes' refusal) are kept in French as values: translated here, where shown.
@@ -251,18 +251,30 @@ function instruction(hand: HandMeasuresContextValue, uiText: Translate, caughtWo
   }
   if (tool === "pick") {
     if (hand.pick.picked) return uiText("Tracé terminé : choisissez quoi en faire.");
-    const caught = hand.caught ? caughtWords(hand.caught.kind) : null;
-    return laid ? facts(uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid }), valueWords(hand.draftValue, uiText),
+    const caught = tip.caught ? caughtWords(tip.caught.kind) : null;
+    return laid ? facts(uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid }), valueWords(tip.draftValue, uiText),
       caught) : facts(uiText(TRACE_PICK_SENTENCES.help), caught);
   }
   if (tool === "trace") {
-    const caught = hand.caught ? caughtWords(hand.caught.kind) : null;
+    const caught = tip.caught ? caughtWords(tip.caught.kind) : null;
     const reading = hand.snap && (strokes.status === "reading" ? uiText(SAY.readingStrokes)
       : strokes.status === "refused" && strokes.retry ? uiText(strokes.sentence) : null);
-    return laid ? facts(uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid }), valueWords(hand.draftValue, uiText),
+    return laid ? facts(uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid }), valueWords(tip.draftValue, uiText),
       caught, reading) : facts(uiText(HAND_MEASURE_WORDS[hand.measure].traceHelp), caught, reading);
   }
   return null;
+}
+
+function StrokeInstruction({ hand }: { hand: HandMeasuresContextValue }) {
+  const { text: uiText } = useUiLanguage();
+  const says = instruction(hand, useHandTip(), uiText, useCaughtWords());
+  return says ? (
+    <p className="flex min-w-0 items-center gap-2 px-1 text-xs text-pretty text-foreground" data-testid="mesures-main-consigne">
+      {(hand.strokes.status === "reading" && (hand.tool === "follow" || hand.tool === "fill" || hand.snap)) || (hand.tool === "follow" && hand.follow.shown?.reading)
+        ? <Spinner aria-hidden="true" className="size-3" /> : null}
+      {says}
+    </p>
+  ) : null;
 }
 
 const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
@@ -279,14 +291,12 @@ const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
 export function HandMeasuresStrokeCard({ className }: { className?: string }) {
   const hand = useHandMeasuresScope();
   const { text: uiText } = useUiLanguage();
-  const caughtWords = useCaughtWords();
   // The real length of a dimension pointed is typed here, where the member works, rather than in the panel.
   const hostScaleEntry = hand?.hostScaleEntry;
   useEffect(() => hostScaleEntry?.(), [hostScaleEntry]);
   const entry = Boolean(hand && scaleEntryAsked(hand));
   if (!hand || hand.status !== "ready" || (!hand.tool && !hand.notice && !entry && !hand.overlap && !hand.pick.erased)) return null;
   const { tool, notice, laid, busy, follow } = hand;
-  const says = instruction(hand, uiText, caughtWords);
   const shown = tool === "follow" ? follow.shown : null;
   const zone = tool === "fill" ? hand.fill.shown : null;
   const traceWord = uiText(HAND_MEASURE_WORDS[hand.measure].trace);
@@ -295,11 +305,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
     : shown.kind === "path" ? uiText("Prendre ce chemin") : uiText("Prendre ce parcours");
   return (
     <div role="group" aria-label="Mesure à la main en cours" data-testid="mesures-main-trait" className={cn("flex-wrap", className)}>
-      {says ? <p className="flex min-w-0 items-center gap-2 px-1 text-xs text-pretty text-foreground" data-testid="mesures-main-consigne">
-        {(hand.strokes.status === "reading" && (tool === "follow" || tool === "fill" || hand.snap)) || shown?.reading
-          ? <Spinner aria-hidden="true" className="size-3" /> : null}
-        {says}
-      </p> : null}
+      <StrokeInstruction hand={hand} />
       {tool === "scale" && hand.scaleFirst ? (
         <>
           <HandScaleChoice hand={hand} point={false} size="sm" />
