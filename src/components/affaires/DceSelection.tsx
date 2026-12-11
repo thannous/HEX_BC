@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { endpoint, type Dossier, type Selection } from "@/lib/affaires/dce-client";
@@ -77,8 +78,7 @@ export function DceSelection({
                 : "Dernière sélection enregistrée."}
             </p>
           )}
-          <details>
-            <summary className="cursor-pointer text-primary">Consulter les originaux ({files.length})</summary>
+          <Disclosure label="Originaux" count={files.length}>
             <div className="mt-2 max-h-64 space-y-2 overflow-auto">
               {files.map((file, i) => (
                 <a
@@ -91,7 +91,7 @@ export function DceSelection({
                 </a>
               ))}
             </div>
-          </details>
+          </Disclosure>
           {lots.map((l) => (
             <label key={l.name} className="flex min-w-0 items-start gap-4 border-t border-border pt-4">
               <input

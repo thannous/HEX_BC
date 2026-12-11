@@ -33,7 +33,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await expect(page.getByText(/contenu.*traité.*déjà présentes/)).toBeVisible({timeout:30000});
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
   await page.getByRole("button",{name:/Ouvrir le dépôt/}).click();
-  await page.getByText("Consulter les originaux (3)").click();
+  await page.getByRole("button", { name: "Originaux 3" }).click();
   await expect(page.getByRole("link",{name:/maquette.nwd/})).toBeVisible();
   await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:3,working:1});
 });
