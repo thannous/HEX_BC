@@ -141,6 +141,11 @@ it("garde les raccourcis nommés et distingue zéro poste d’un décompte incon
   expect(screen.getByRole("button", { name: `Bâtiment et niveau de ${name}` })).toBeVisible();
   expect(screen.getByRole("button", { name: `Envoyer ce plan au devis : « ${name} »` })).toBeVisible();
   expect(screen.getByRole("button", { name: "Relancer ce plan" })).toBeVisible();
+  expect(screen.queryByText(/plan avec des postes/)).toBeNull();
+  view.rerender(display(7));
+  expect(screen.getByText("1 plan avec des postes à vérifier")).toBeVisible();
+  expect(screen.getByRole("cell", { name: "7" })).toBeVisible();
   view.rerender(display(null));
+  expect(screen.queryByText(/plan avec des postes/)).toBeNull();
   expect(screen.getByRole("cell", { name: "Indéterminé" })).toBeVisible();
 });

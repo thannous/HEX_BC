@@ -38,6 +38,8 @@ const TakeoffPlanLocationDialog = dynamic(() =>
 const TakeoffItemSendDialog = dynamic(() =>
   import("./item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
 );
+const shortcutClass = "pointer-coarse:h-11 pointer-coarse:w-auto pointer-coarse:px-2 pointer-coarse:text-xs";
+const touchLabel = "hidden pointer-coarse:inline";
 const when = (value: string) => PARIS_SHORT_DAY_FORMAT.format(new Date(value));
 const states = {
   succeeded: "Analysé",
@@ -168,6 +170,9 @@ export function TakeoffPlanSheet({
     busy,
     refresh: () => startTransition(() => router.refresh()),
   });
+  const plans = sheet.rows.map((row) => ({ row, ...planReadingState(row.attempts) }));
+  // A poste can appear on multiple plans. Count plans, never sum the per-plan totals.
+  const pendingPlans = plans.filter(({ row, effective }) => effective && (row.pending ?? 0) > 0).length;
   const canLaunchPrepared = canLaunch && sheet.rows.some((row) => row.confirmed);
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
   const returnedFile = search.get(PLAN_REVIEW_RETURN_FILE);
@@ -189,6 +194,11 @@ export function TakeoffPlanSheet({
           Plans du métré
         </h2>
         <Badge>{sheet.rows.length}</Badge>
+        {pendingPlans > 0 && (
+          <span className="text-sm text-foreground-secondary">
+            {pendingPlans === 1 ? "1 plan avec des postes à vérifier" : `${pendingPlans} plans avec des postes à vérifier`}
+          </span>
+        )}
         {canLaunchPrepared && (
           <Button
             className="ml-auto"
@@ -224,8 +234,7 @@ export function TakeoffPlanSheet({
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {sheet.rows.map((row) => {
-                const { effective, failures, running, attempted } = planReadingState(row.attempts);
+              {plans.map(({ row, effective, failures, running, attempted }) => {
                 const send = row.attempts.find((a) => a.sendAction);
                 const title = attempted ? "Relancer ce plan" : "Analyser ce plan";
                 const selectionKey = effective ? `job:${effective.id}` : "";
@@ -281,9 +290,11 @@ export function TakeoffPlanSheet({
                     </td>
                     <td className="text-center">
                       <span aria-hidden className="mr-2 text-xs text-muted-foreground @[56rem]:hidden">Postes à vérifier</span>
-                      <span className={effective && row.pending ? "font-semibold tabular-nums text-primary" : "text-muted-foreground"}>
-                        {effective ? (row.pending ?? "Indéterminé") : "—"}
-                      </span>
+                      {effective && row.pending !== null && row.pending > 0 ? (
+                        <Badge variant="info" className="min-w-8 font-semibold tabular-nums">{row.pending}</Badge>
+                      ) : (
+                        <span className="text-muted-foreground">{effective ? (row.pending ?? "Indéterminé") : "—"}</span>
+                      )}
                       {row.proposals.length > 0 && (
                         <details className="mt-1 text-xs open:text-left">
                           <summary>Propositions ({row.proposals.length})</summary>
@@ -343,11 +354,13 @@ export function TakeoffPlanSheet({
                         )}
                         {send && (
                           <IconButton
-                            icon={send.sendAction === "redistribute" ? <Split /> : <Send />}
+                            icon={send.sendAction === "redistribute"
+                              ? <><Split /><span className={touchLabel}>Redistribuer</span></>
+                              : <><Send /><span className={touchLabel}>Envoyer au devis</span></>}
                             label={send.sendAction === "redistribute"
                               ? `Redistribuer les apports de « ${row.name} »`
                               : `Envoyer ce plan au devis : « ${row.name} »`}
-                            className="pointer-coarse:size-11" tooltipClassName="wrap-anywhere"
+                            className={shortcutClass} tooltipClassName="wrap-anywhere"
                             onClick={() =>
                               setSending({
                                 jobId: send.id,
@@ -358,8 +371,8 @@ export function TakeoffPlanSheet({
                           />
                         )}
                         {canLaunchPrepared ? (
-                          review ? (
-                            <IconButton className="pointer-coarse:size-11" label={title} icon={<RotateCw />}
+                          review || running ? (
+                            <IconButton className={shortcutClass} label={title} icon={<><RotateCw /><span className={touchLabel}>Relancer</span></>}
                               onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })} />
                           ) : (
                             <Button variant="outline" size="sm"
@@ -374,10 +387,10 @@ export function TakeoffPlanSheet({
                           <Tooltip>
                             <TooltipTrigger render={<Link
                               aria-label="Mesurer ce plan à la main"
-                              className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "pointer-coarse:size-11" })}
+                              className={buttonVariants({ variant: "ghost", size: "icon-sm", className: shortcutClass })}
                               href={review ?? takeoffReviewHref({ projectId, jobId: row.hand.job_id })}
                             />}>
-                              <Ruler aria-hidden />
+                              <Ruler aria-hidden /><span className={touchLabel}>Mesurer</span>
                             </TooltipTrigger>
                             <TooltipContent>Mesurer ce plan à la main</TooltipContent>
                           </Tooltip>
