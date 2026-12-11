@@ -151,7 +151,7 @@ function assertDocumentRows(rows: string[][], lines: Line[], fixture: Fixture, s
     } else {
       expect(cells).toContain(quantity);
       expect(cells).toContain("m");
-      expect(cells).toContain(`${money(line.price)} par m`);
+      expect(cells).toContain(money(line.price));
       expect(cells).toContain(money(line.ht));
     }
   }

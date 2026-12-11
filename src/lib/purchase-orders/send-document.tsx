@@ -1,7 +1,11 @@
 import "server-only";
 
-import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { Document, Image as PdfImage, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 
+import { companyLines, priceUnitNote } from "@/lib/purchase-orders/template-display";
+import type { OrderTemplate } from "./templates";
 import { COMPANY_INFO } from "@/lib/company-info";
 import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
 import { formatEUR } from "@/lib/money";
@@ -14,6 +18,7 @@ import { formatOrderQuantity } from "@/lib/purchase-orders/quantities";
  * link, no imputation). The amounts are the stored ones: nothing is computed here.
  */
 export type PurchaseOrderPdfData = {
+  template?: OrderTemplate | null;
   reference: string;
   /** AAAA-MM-JJ. */
   orderDate: string;
@@ -34,7 +39,7 @@ export type PurchaseOrderPdfData = {
   deliveryMode: PurchaseOrderDeliveryMode | null;
   lines: Array<{
     designation: string; reference: string | null; quantity: number; unit: string | null;
-    unitPriceHtCents: number; pricePer: number; lineTotalHtCents: number; kind: PurchaseOrderLineKind;
+    priceUnit?: string | null; taxRateBp?: number; unitPriceHtCents: number; pricePer: number; lineTotalHtCents: number; kind: PurchaseOrderLineKind;
   }>;
   totalHtCents: number;
   totalTaxCents: number;
@@ -109,6 +114,10 @@ function lines(...values: Array<string | null | undefined | false>): string[] {
 }
 
 export function PurchaseOrderPdf({ order }: Readonly<{ order: PurchaseOrderPdfData }>) {
+  const company = order.template?.company;
+  const model = order.template?.model;
+  const author = company?.name ?? COMPANY_INFO.name;
+  const ink = model?.ink ?? colors.brandBlue;
   const supplier = order.supplier;
   const site = order.deliverySite;
   const delivery = site
@@ -116,19 +125,41 @@ export function PurchaseOrderPdf({ order }: Readonly<{ order: PurchaseOrderPdfDa
       [site.postalCode, site.city].filter(Boolean).join(" "), site.contactName && `Contact : ${site.contactName}`, site.contactPhone)
     : lines(order.deliveryMode && PURCHASE_ORDER_DELIVERY_MODE_LABELS[order.deliveryMode], order.affaire && `Affaire : ${order.affaire.name}`,
       order.deliveryMode === "site" && order.affaire?.address);
+  const totals = (
+    <View style={styles.totals} wrap={false}>
+      <View style={styles.totalRow}><Text>Total HT</Text><Text>{money(order.totalHtCents)}</Text></View>
+      <View style={styles.totalRow}><Text>TVA</Text><Text>{money(order.totalTaxCents)}</Text></View>
+      <View style={styles.grandTotal}><Text>Total TTC</Text><Text>{money(order.totalTtcCents)}</Text></View>
+    </View>
+  );
+  const notes = order.notes?.trim() ? (
+    <View style={styles.notes} wrap={false}>
+      <Text style={styles.blockTitle}>Instructions complémentaires</Text>
+      <Text hyphenationCallback={whole}>{order.notes.trim()}</Text>
+    </View>
+  ) : null;
   return (
-    <Document title={`Bon de commande ${order.reference}`} author={COMPANY_INFO.name} creator={COMPANY_INFO.name} producer={COMPANY_INFO.name}>
-      <Page size="A4" style={styles.page}>
+    <Document title={`Bon de commande ${order.reference}`} author={author} creator={author} producer={author}>
+      <Page size="A4" style={company ? [styles.page, { paddingBottom: 108 }] : styles.page}>
+        {model && <View fixed style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 7, backgroundColor: ink }}>
+          <View style={{ marginTop: "auto", height: "35%", backgroundColor: model.accent }} />
+        </View>}
         <View style={styles.header}>
-          <View>
+          {company ? <View style={{ width: "55%" }}>
+            {company.logo
+              ? <PdfImage src={company.logo === "hydro-v1" ? () => readFile(path.join(process.cwd(), "public", "order-hydro-v1.jpg")) : company.logo}
+                  style={{ width: 120, height: 54, objectFit: "contain" }} />
+              : <Text style={[styles.company, { color: ink }]}>{company.name}</Text>}
+            <Text>{company.address}</Text><Text>{company.phone}</Text>
+          </View> : <View>
             <Text style={styles.company}>{COMPANY_INFO.name}</Text>
             <Text style={styles.muted}>{COMPANY_INFO.tagline}</Text>
             <Text>{COMPANY_INFO.address.street}</Text>
             <Text>{COMPANY_INFO.address.postalCode} {COMPANY_INFO.address.city}</Text>
             <Text>Tél. {COMPANY_INFO.phone.landline}</Text>
-          </View>
+          </View>}
           <View>
-            <Text style={styles.title}>BON DE COMMANDE</Text>
+            <Text style={[styles.title, { color: ink }]}>BON DE COMMANDE</Text>
             <Text style={styles.reference}>{order.reference}</Text>
             <Text style={styles.right}>Date : {day(order.orderDate)}</Text>
             <Text style={styles.right}>Livraison le : {day(order.expectedDeliveryDate)}</Text>
@@ -160,48 +191,60 @@ export function PurchaseOrderPdf({ order }: Readonly<{ order: PurchaseOrderPdfDa
           </Text>
         </View>
 
-        <View style={styles.tableHead} fixed>
+        <View style={[styles.tableHead, { backgroundColor: ink }]} fixed>
           <Text style={styles.designation}>Désignation</Text>
           <Text style={styles.quantity}>Qté</Text>
           <Text style={styles.unit}>Unité</Text>
           <Text style={styles.price}>P.U. HT</Text>
+          {model && <Text style={{ width: 41, textAlign: "right" }}>TVA</Text>}
           <Text style={styles.total}>Total HT</Text>
         </View>
-        {order.lines.map((line, index) => (
-          <View key={index} style={styles.row} wrap={false}>
-            <View style={styles.designation}>
-              <Text hyphenationCallback={whole}>{line.designation}</Text>
-              {line.reference ? <Text style={styles.muted} hyphenationCallback={whole}>Réf. {line.reference}</Text> : null}
+        {order.lines.map((line, index) => {
+          const basis = model && line.kind === "article" && priceUnitNote(line);
+          return (
+            <View key={index} style={model?.layout === "compact" ? [styles.row, { paddingVertical: 3 }] : styles.row} wrap={false}>
+              <View style={styles.designation}>
+                <Text hyphenationCallback={whole}>{line.designation}</Text>
+                {line.reference ? <Text style={styles.muted} hyphenationCallback={whole}>Réf. {line.reference}</Text> : null}
+              </View>
+              <Text style={styles.quantity}>{line.kind === "article" ? plain(formatOrderQuantity(line.quantity)) : ""}</Text>
+              <Text style={styles.unit}>{line.kind === "article" ? line.unit ?? "" : ""}</Text>
+              <View style={styles.price}>
+                {line.kind === "article" ? <Text>{money(line.unitPriceHtCents)}</Text> : null}
+                {/* The lot on its own line: after « € » the standard font swallows the space of « € les 100 ». */}
+                {line.kind === "article" && line.pricePer > 1
+                  ? <Text style={styles.muted}>les {plain(formatOrderQuantity(line.pricePer))}</Text> : null}
+                {basis && <Text style={styles.muted}>{basis}</Text>}
+              </View>
+              {model && <Text style={{ width: 41, textAlign: "right" }}>{line.taxRateBp == null ? "" : `${String(line.taxRateBp / 100).replace(".", ",")} %`}</Text>}
+              <Text style={styles.total}>{money(line.kind === "discount" ? -Math.abs(line.lineTotalHtCents) : line.lineTotalHtCents)}</Text>
             </View>
-            <Text style={styles.quantity}>{line.kind === "article" ? plain(formatOrderQuantity(line.quantity)) : ""}</Text>
-            <Text style={styles.unit}>{line.kind === "article" ? line.unit ?? "" : ""}</Text>
-            <View style={styles.price}>
-              {line.kind === "article" ? <Text>{money(line.unitPriceHtCents)}</Text> : null}
-              {/* The lot on its own line: after « € » the standard font swallows the space of « € les 100 ». */}
-              {line.kind === "article" && line.pricePer > 1
-                ? <Text style={styles.muted}>les {plain(formatOrderQuantity(line.pricePer))}</Text> : null}
+          );
+        })}
+
+        {model ? <View style={{ marginTop: "auto" }} wrap={false}>
+          {notes}
+          {model.layout === "visa" && <Text style={{ height: 58, marginTop: 16 }}>Accord du fournisseur · Date, nom et signature</Text>}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+            <View style={{ flex: 1, borderLeftWidth: 3, borderLeftColor: model.accent, padding: 8 }}>
+              <Text style={[styles.blockTitle, { color: ink }]}>Confirmation de commande</Text>
+              <Text>{model.message}</Text>
             </View>
-            <Text style={styles.total}>{money(line.kind === "discount" ? -Math.abs(line.lineTotalHtCents) : line.lineTotalHtCents)}</Text>
+            {totals}
           </View>
-        ))}
+        </View> : <>{totals}{notes}</>}
 
-        <View style={styles.totals} wrap={false}>
-          <View style={styles.totalRow}><Text>Total HT</Text><Text>{money(order.totalHtCents)}</Text></View>
-          <View style={styles.totalRow}><Text>TVA</Text><Text>{money(order.totalTaxCents)}</Text></View>
-          <View style={styles.grandTotal}><Text>Total TTC</Text><Text>{money(order.totalTtcCents)}</Text></View>
-        </View>
-
-        {order.notes?.trim() ? (
-          <View style={styles.notes} wrap={false}>
-            <Text style={styles.blockTitle}>Instructions complémentaires</Text>
-            <Text hyphenationCallback={whole}>{order.notes.trim()}</Text>
+        {company ? (
+          <View fixed style={{ position: "absolute", top: 745, left: 36, width: 523, textAlign: "center", fontSize: 8, color: colors.muted }}>
+            <Text>{plain(companyLines(company).join("\n"))}</Text>
+            <Text render={({ pageNumber, totalPages }) => `${order.reference} · page ${pageNumber}/${totalPages}`} />
           </View>
-        ) : null}
-
-        <View style={styles.footer} fixed>
-          <Text>{COMPANY_INFO.name} · SIRET {COMPANY_INFO.legal.siret} · TVA {COMPANY_INFO.legal.vat}</Text>
-          <Text render={({ pageNumber, totalPages }) => `${order.reference} · page ${pageNumber}/${totalPages}`} />
-        </View>
+        ) : (
+          <View style={styles.footer} fixed>
+            <Text>{COMPANY_INFO.name} · SIRET {COMPANY_INFO.legal.siret} · TVA {COMPANY_INFO.legal.vat}</Text>
+            <Text render={({ pageNumber, totalPages }) => `${order.reference} · page ${pageNumber}/${totalPages}`} />
+          </View>
+        )}
       </Page>
     </Document>
   );

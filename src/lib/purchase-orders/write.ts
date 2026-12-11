@@ -46,6 +46,8 @@ export function toPurchaseOrderLinePayload(item: PurchaseOrderLineInput): Json {
 }
 
 const errors: Record<string, { status: 400 | 403 | 404 | 409 | 500; message: string }> = {
+  INVALID_TEMPLATE: { status: 400, message: "Modèle inconnu. Actualisez les modèles avant de réessayer." },
+  TEMPLATE_BANK_CHANGED: { status: 409, message: "Les modèles ont changé. Actualisez le modèle avant de créer le bon." },
   PURCHASE_ORDER_DRAFT_NOT_EDITABLE: { status: 403, message: "Seuls les bons de commande en brouillon peuvent être modifiés." },
   PURCHASE_ORDER_AUTH_REQUIRED: { status: 403, message: "Authentification requise." },
   PURCHASE_ORDER_ACCESS_DENIED: { status: 403, message: "Vous n'avez pas accès à cette commande." },

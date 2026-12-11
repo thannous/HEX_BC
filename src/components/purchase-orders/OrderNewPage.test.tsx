@@ -17,6 +17,7 @@ const { filters, context } = vi.hoisted(() => ({
   context: { tenantId: null as string | null },
 }));
 
+vi.mock("@/app/dashboard/orders/templates/actions", () => ({}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
 }));
@@ -59,12 +60,13 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
-import NewOrderPage from "@/app/dashboard/orders/new/page";
+import NewOrderForm from "@/app/dashboard/orders/new/NewOrderForm";
+import { readBank } from "@/lib/purchase-orders/templates";
 
 function openPage() {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <NewOrderPage />
+      <NewOrderForm library={readBank({ tenantId: ACTIVE_TENANT_ID, revision: 0, tenantName: "Entreprise test", hydro: false, bank: null })} />
     </SWRConfig>,
   );
 }
@@ -79,6 +81,7 @@ describe("new purchase order", () => {
     context.tenantId = ACTIVE_TENANT_ID;
     openPage();
 
+    expect(await screen.findByRole("combobox", { name: /Modèle d’impression/ })).toHaveValue("classic");
     const suppliers = await screen.findByRole("combobox", { name: "Fournisseur" });
     await waitFor(() => expect(within(suppliers).getByRole("option", { name: "Comptoir Bêta" })).toBeInTheDocument());
     expect(within(suppliers).queryByRole("option", { name: /Négoce d'ailleurs/ })).not.toBeInTheDocument();
