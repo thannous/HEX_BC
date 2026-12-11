@@ -6,8 +6,8 @@ import { PDFDocument, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
 
 import { apiRequest, armyTest, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
-import { takeLease } from "../local/engine-v3-creators-support";
-import { signUpWorkerOwner } from "./worker-support";
+import { signUpWorkerOwner } from "../takeoff/worker-support";
+import { takeLease } from "./engine-v3-creators-support";
 
 async function plumbingSheet(length: number, valveCount: number) {
   const document = await PDFDocument.create();
