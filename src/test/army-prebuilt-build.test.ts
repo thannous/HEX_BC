@@ -354,7 +354,7 @@ describe("prebuilt build workflow wiring", () => {
   it.each(workflows)("builds once in $build, beside the plan, and publishes it for one day", ({ file, build, selects }) => {
     const job = jobBlocks(read(file))[build];
     expect(job).toBeDefined();
-    if (build === "army-build") expect(job).toContain("    needs: army-pr-scope");
+    if (build === "army-build") expect(job).toContain("    needs: [army-pr-scope, proof]");
     else expect(job).not.toMatch(/^ {4}needs:/mu);
     expect(job).toContain("\n      built: ${{ steps.published.outputs.built }}\n");
     expect(steps(job)[0]).toMatch(/^\s+id: target_guard$/mu);
@@ -402,7 +402,7 @@ describe("prebuilt build workflow wiring", () => {
       expect(condition, name).not.toContain(build);
       const download = step(unit, "Download the production build of this run");
       expect(download).toMatch(/^\s+id: prebuilt$/mu);
-      if (name === "army-critical-shard") {
+      if (name === "army-critical-shard" || name === "army-takeoff-shard") {
         expect(unit).toContain(`ARMY_SHARED_BUILD_AVAILABLE: \${{ needs.${build}.outputs.built }}`);
         expect(download).toContain("if: env.ARMY_SHARED_BUILD_AVAILABLE == 'true'");
       } else {
@@ -445,12 +445,12 @@ describe("prebuilt build workflow wiring", () => {
     return fs.readFileSync(output, "utf8").trim();
   }
 
-  it("prepares one build on affected first-party drafts and keeps cold PR shards independent of it", () => {
+  it("prepares one fallback build on affected first-party drafts without early qualification and keeps cold PR shards independent of it", () => {
     const job = jobBlocks(read(".github/workflows/e2e-army-critical.yml"))["army-build"];
     const calc = jobBlocks(read(".github/workflows/e2e-army-calc-v3.yml"))["army-calc-v3-build"];
     expect(calc).toMatch(/^ {4}if: github\.event_name != 'pull_request'$/mu);
     // Waiting for a shared build would start the takeoff shards later than building beside their own reset.
-    expect(job).toContain("github.event.pull_request.draft == true");
+    expect(job).toContain("github.event.pull_request.draft == true && needs.proof.outputs.prepare != 'true'");
     expect(job).toContain("github.event.pull_request.head.repo.full_name == github.repository");
     expect(job).toContain("needs.army-pr-scope.outputs.critical");
     expect(job).toContain("needs.army-pr-scope.outputs.takeoff");

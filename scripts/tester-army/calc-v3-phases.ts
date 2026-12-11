@@ -26,7 +26,7 @@ export type CalcV3PhaseDefinition = {
    */
   serverMode: "production" | "development";
   /** Independent scenarios within a file can run on separate workers after the login setup. */
-  parallelWorkers?: 2;
+  parallelWorkers?: 2 | 3 | 4;
   /**
    * The phase sends real offers: the campaign starts the sentinel collector, the profile loads the
    * offer network guard and the collected PDFs are read back (emission and emission-v3 only).

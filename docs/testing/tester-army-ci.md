@@ -43,6 +43,30 @@ parcours tant que rien ne casse pour l’utilisateur.
 Avant un déploiement manuel, vérifier `quality-gate` sur son commit : `none`
 atteste une sélection vide.
 
+## Qualification en brouillon
+
+Sur une PR interne vers `main`, les six jobs « Brouillon · … » préparent la
+revue sans publier les noms obligatoires. Un nouveau push annule le travail
+précédent de cette PR et laisse passer 20 s avant les suites lourdes.
+`gh pr ready` déclenche les six contrôles, même si le brouillon est encore actif.
+
+Chaque workflow consulte sa dernière exécution GitHub sur cette branche.
+La [vérification](../../scripts/ci-pr-qualification.mjs) exige un succès en
+première tentative datant de moins de deux heures, les étapes attendues,
+la même PR, les mêmes commits de base et de tête, le même arbre fusionné,
+les mêmes labels et la même configuration de runner. Les trois verdicts Army
+proviennent ensemble du même run, sans quarantaine ni intermittent connu.
+La synthèse de chaque contrôle repris renvoie aux preuves originales.
+Une preuve absente ou refusée relance le workflow concerné sans reprendre le
+registre Army de ce brouillon. Une modification de `.github` ou des scripts
+`ci-pr-qualification` et `ci-main-proof`, un fork ou le label `army-full`
+réservent la qualification à la revue.
+
+Mesurer le dernier des six succès depuis l’ouverture puis depuis la mise en
+revue. À froid, passer immédiatement en revue. À chaud, attendre les six
+résultats du brouillon et vérifier les liens de reprise. Comparer les couples
+scénario/cible et consigner les autres PR actives et le temps cumulé des runners.
+
 ## Pull requests empilées
 
 Empiler les changements dépendants ; un changement indépendant a sa PR vers `main`.
@@ -202,21 +226,23 @@ paquet, le CLI épinglé, son bundle PostgreSQL et les types générés. Après 
 Les compilations à froid simultanées se disputent la mémoire du runner.
 Laisser de la marge pour découper un fichier qui approche du plafond.
 
-Critical et Takeoff préparent leur première base privée pendant la sélection.
+Critical et Takeoff préparent chacun jusqu’à trois bases privées pendant la sélection.
 Une pile native neuve sans seed garde les migrations du démarrage si inventaire
 et types concordent. Sinon, le runner réinitialise et vérifie la base. Les parcours
 attendent leur plan.
-Un brouillon peut compiler en avance. Le runner vérifie le producteur, l’arbre
-et les empreintes du build. En cas de refus, il compile localement. Mesurer les
-six verts depuis l’ouverture et la mise en revue. Les phases Calc
-`source-coverage-*` ont deux workers Chromium avec des fixtures distinctes.
+Quand la qualification anticipée est désactivée, un brouillon interne peut
+préparer le build seul. Le runner vérifie son producteur, son arbre et ses
+empreintes avant de le reprendre, sinon il compile localement. Les trois phases
+Calc `source-coverage-*` utilisent 4, 4 et 3 workers Chromium avec des données
+distinctes dès 4 cœurs et 12 Gio disponibles, sinon deux workers par phase.
 
 Le smoke lance deux groupes natifs et MCP sur un serveur anonyme Turbopack neuf. Les trois
 clients et la fusion des rapports doivent réussir.
 
 En sélection partielle, viser 90 s par shard (8 Critical, 6 Takeoff maximum).
-OPTIMA, éditeur et worker-lifecycle se répartissent par scénario si leur fichier
-chronométré est intact. Le premier runner prend le groupe le plus long.
+OPTIMA, éditeur, hub de métré et worker-lifecycle se répartissent par scénario
+si leur fichier chronométré est intact. Le plan final attribue en priorité les
+groupes les plus longs aux runners préparés. Les runners en surplus s’arrêtent.
 L’agrégateur vérifie chaque couple scénario/cible une fois sur la liste native
 complète. Critical attend Calc s’il lui a délégué des parcours.
 

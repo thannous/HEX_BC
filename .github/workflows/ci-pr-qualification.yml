@@ -1,0 +1,57 @@
+name: PR qualification
+
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        description: Calling workflow file
+        required: true
+        type: string
+    outputs:
+      prepare:
+        description: Start qualification on this draft
+        value: ${{ jobs.identity.outputs.prepare }}
+      source:
+        description: Successful run of the same draft, empty to run normally
+        value: ${{ jobs.identity.outputs.source }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  identity:
+    name: Identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      prepare: ${{ steps.proof.outputs.prepare }}
+      source: ${{ steps.proof.outputs.source }}
+    steps:
+      - name: Checkout the merge and its parents
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/ci-pr-qualification.mjs
+      - name: Check the trusted definition before running any PR code
+        id: trusted
+        run: |
+          if git diff --quiet --no-ext-diff HEAD^1 HEAD -- .github scripts/ci-pr-qualification.mjs scripts/ci-main-proof.mjs; then
+            echo "unchanged=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Let consecutive draft pushes settle
+        if: steps.trusted.outputs.unchanged == 'true' && github.event.pull_request.draft && github.event.action == 'synchronize'
+        run: sleep 20
+      - name: Verify the exact PR merge and workflow
+        if: steps.trusted.outputs.unchanged == 'true'
+        id: proof
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CALLER: ${{ inputs.workflow }}
+          ARMY_RUNTIME: runner=${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
+        run: node scripts/ci-pr-qualification.mjs
+      - name: Draft qualification v1 ${{ steps.proof.outputs.digest }}
+        if: steps.proof.outputs.prepare == 'true'
+        run: echo "Registered the draft inputs. Only the completed workflow can qualify."

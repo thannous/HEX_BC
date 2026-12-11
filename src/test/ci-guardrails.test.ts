@@ -301,10 +301,10 @@ describe("CI and local quality guardrails", () => {
     const standalone = jobs["army-critical-independent"], shared = jobs["army-critical-shared"];
     expect(standalone).toContain("steps: &critical-aggregate-steps");
     expect(shared).toContain("steps: *critical-aggregate-steps");
-    expect(standalone).toContain("needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first]");
-    expect(shared).toContain("needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first, calc-pr-result]");
+    expect(standalone).toContain("needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first, proof]");
+    expect(shared).toContain("needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first, calc-pr-result, proof]");
     for (const draft of [true, false]) for (const receipt of ["true", "false", ""]) {
-      const context = { github: { event: { pull_request: { draft } } }, needs: { "army-select": { outputs: { needs_calc_receipt: receipt } } },
+      const context = { github: { event: { pull_request: { draft } } }, needs: { proof: { outputs: { prepare: "true" } }, "army-select": { outputs: { needs_calc_receipt: receipt } } },
         cancelled: () => false };
       for (const [job, delegated] of [[standalone, false], [shared, true]] as const) {
         const evaluate = (key: string) => {
@@ -313,7 +313,8 @@ describe("CI and local quality guardrails", () => {
         };
         const qualifies = !draft && (receipt === "true") === delegated;
         expect(evaluate("name") === "army-critical").toBe(qualifies);
-        expect(evaluate("if")).toBe(qualifies);
+        expect(evaluate("if")).toBe((receipt === "true") === delegated);
+        expect(evaluate("name") === "Brouillon · army-critical").toBe(draft && (receipt === "true") === delegated);
       }
     }
   });
@@ -353,7 +354,7 @@ describe("CI and local quality guardrails", () => {
     // A sub-action (actions/cache/restore) is pinned by its repository commit.
     for (const line of actionLines) {
       // A repository-relative reusable workflow runs from the caller's exact commit.
-      if (line.trim() === "uses: ./.github/workflows/e2e-army-calc-v3.yml" || localActions.some((action) => line.trim() === `uses: ./${action}`)) continue;
+      if (["e2e-army-calc-v3", "ci-pr-qualification"].some(file => line.trim() === `uses: ./.github/workflows/${file}.yml`) || localActions.some((action) => line.trim() === `uses: ./${action}`)) continue;
       expect(line).toMatch(/uses:\s+[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[a-f0-9]{40}(?:\s+#\s+v\d[^\s]*)?$/u);
     }
   });
@@ -621,6 +622,11 @@ describe("CI and local quality guardrails", () => {
     for (const { file } of ARMY_WORKFLOWS) {
       const definitions = workflowJobs(read(file));
       for (const [id, job] of Object.entries(definitions)) {
+        if (file.endsWith("e2e-army-critical.yml") && id === "proof") {
+          expect(job).toContain("uses: ./.github/workflows/ci-pr-qualification.yml");
+          expect(job).not.toContain("steps:");
+          continue;
+        }
         if (file.endsWith("e2e-army-critical.yml") && id === "calc-pr") {
           expect(job).toContain("uses: ./.github/workflows/e2e-army-calc-v3.yml");
           expect(job).not.toContain("steps:");
@@ -707,7 +713,7 @@ describe("CI and local quality guardrails", () => {
         const jobsOf = AGGREGATE_JOBS[other.suite];
         return [jobsOf.plan, jobsOf.units, ...(jobsOf.development ? [jobsOf.development] : []), other.aggregate];
       });
-      const extraUnits = file === ".github/workflows/e2e-army-critical.yml" ? ["army-pr-scope", "army-critical-pr-shard", "army-critical-pr-first", "army-takeoff-pr-first", "army-critical-shared", "calc-pr", "calc-pr-result"] : [];
+      const extraUnits = file === ".github/workflows/e2e-army-critical.yml" ? ["proof", "army-pr-scope", "army-critical-pr-shard", "army-critical-pr-first", "army-takeoff-pr-first", "army-critical-shared", "calc-pr", "calc-pr-result"] : [];
       expect(Object.keys(jobs).sort(), file).toEqual([...new Set([...fileJobs, builds[file], ...extraUnits])].sort());
 
       // The matrix is the plan job's output, and a red shard never cancels the others. A unit also waits for the
@@ -729,9 +735,13 @@ describe("CI and local quality guardrails", () => {
 
       if (suite === "critical" || suite === "takeoff") {
         const first = jobs[`army-${suite}-pr-first`];
-        expect(first).toContain("needs: army-pr-scope");
+        expect(first).toContain("needs: [army-pr-scope, proof]");
         expect(first).toContain(`needs.army-pr-scope.outputs.${suite} != 'none'`);
-        expect(first).toContain("shard: [1]");
+        expect(first).toContain("fail-fast: false");
+        expect(first).toContain("include: ${{ fromJSON(needs.army-pr-scope.outputs." + suite + "_slots) }}");
+        expect(first).toContain("ARMY_PREPARED_SLOT: ${{ matrix.shard }}");
+        expect(jobs["army-pr-scope"]).toContain("scripts/tester-army/pr-first-shard.ts scope");
+        expect(jobs[plan]).toContain("scripts/tester-army/pr-first-shard.ts publish");
         expect(first).toContain(`steps: *${suite}-shard-steps`);
         expect(jobs[units]).toContain("SELECTOR_ATTEMPT: ${{ steps.selector.outputs.attempt }}");
         expect(jobs[units]).toContain("env.ARMY_PREPARE_FIRST == '' || steps.first.outputs.run == 'true'");
@@ -745,9 +755,9 @@ describe("CI and local quality guardrails", () => {
       const draftAware = suite === "critical" || suite === "takeoff";
       const expectedName = draftAware ? "${{ github.event.pull_request.draft && 'Brouillon · " + name + "' || '" + name + "' }}" : name;
       if (suite !== "critical") expect(job, file).toContain(`\n    name: ${expectedName}\n`);
-      expect(job, file).toContain(`\n    needs: [${[...needed, ...prUnits].join(", ")}]\n`);
-      const condition = suite === "critical" ? "!cancelled() && github.event.pull_request.draft != true && needs.army-select.outputs.needs_calc_receipt != 'true'"
-        : draftAware ? "!cancelled() && github.event.pull_request.draft != true"
+      expect(job, file).toContain(`\n    needs: [${[...needed, ...prUnits, ...(draftAware ? ["proof"] : [])].join(", ")}]\n`);
+      const condition = suite === "critical" ? "!cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.army-select.outputs.needs_calc_receipt != 'true'"
+        : draftAware ? "!cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true')"
         : suite === "calc-v3" ? "!cancelled() && !inputs.aggregate_in_caller" : "!cancelled()";
       expect(job, file).toContain(`\n    if: \${{ ${condition} }}\n`);
       // The Calc check executes the same composite in a PR and in a standalone campaign.
@@ -775,7 +785,14 @@ describe("CI and local quality guardrails", () => {
       expect(upload, file).toContain(artifact);
 
       // It downloads every unit's artifact and none of the aggregate's own.
-      expect(body, file).toContain(`pattern: ${pattern}\n`);
+      const download = draftAware ? `'{army-critical-selection,${pattern}}'` : pattern;
+      expect(body, file).toContain(`pattern: ${download}\n`);
+      if (draftAware) {
+        const mode = suite === "critical" ? "mode" : "full_only_mode";
+        expect(step).toContain("PLAN_DIR: ${{ needs.army-select.outputs." + mode + " == 'none' && '.' || 'army-critical-selection' }}");
+        expect(script).toContain('--plan "$RUNNER_TEMP/army-aggregate/$PLAN_DIR/selection.json"');
+        expect(script).toContain('--evidence "$RUNNER_TEMP/army-aggregate"');
+      }
       const glob = new RegExp(`^${pattern.replace(/\./gu, "\\.").replace("*", "[^/]+")}$`, "u");
       const units_ = ["1", "12"].map((value) => unit.replace(/\$\{\{ matrix\.[a-z]+ \}\}/u, value));
       if (development) {
@@ -840,7 +857,7 @@ describe("CI and local quality guardrails", () => {
     expect(jobs["calc-pr"]).toContain("aggregate_in_caller: true");
     expect(workflow).toMatch(/aggregate_in_caller:\s+description:[^\n]+\s+type: boolean\s+default: false/u);
     expect(standalone).toContain("!cancelled() && !inputs.aggregate_in_caller");
-    expect(pr).toContain("needs: calc-pr");
+    expect(pr).toContain("needs: [calc-pr, proof]");
     expect(pr).toContain("!cancelled() && needs.calc-pr.result != 'success'");
     expect(stepNamed(pr, "Fail a rejected phase workflow")).toContain("run: exit 1");
     for (const [input, output, source] of [
@@ -858,7 +875,8 @@ describe("CI and local quality guardrails", () => {
       expect(job).toContain("shared_receipt: ${{ steps.aggregate.outputs.shared_receipt }}");
     }
     expect(read(`${calcAction}/action.yml`)).toContain("value: ${{ steps.aggregate.outputs.shared_receipt }}");
-    expect(jobs["army-critical-independent"]).toContain("ARMY_SHARED_RECEIPT: ${{ needs.calc-pr-result.result == 'success' && needs.calc-pr-result.outputs.shared_receipt || '' }}");
+    expect(jobs["army-critical-independent"]).not.toContain("ARMY_SHARED_RECEIPT:");
+    expect(jobs["army-critical-shared"]).toContain("ARMY_SHARED_RECEIPT: ${{ needs.calc-pr-result.result == 'success' && needs.calc-pr-result.outputs.shared_receipt || '' }}");
   });
 
   it.skipIf(!canRunGuard && !process.env.CI)(

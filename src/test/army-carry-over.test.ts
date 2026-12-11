@@ -536,11 +536,13 @@ describe("the fetch of the ledger", () => {
 describe("the workflow around the ledger", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/e2e-army-critical.yml"), "utf8");
 
-  it("reads the Actions API only in army-select, bounds the read in time and never fails the job on it", () => {
-    expect(workflow.split("\n      actions: read\n").length - 1).toBe(1);
+  it("scopes Actions reads to the proof and selector and never carries an unverified draft into review", () => {
+    expect(workflow.split("\n      actions: read\n").length - 1).toBe(2);
+    expect(workflow.slice(workflow.indexOf("\n  proof:"), workflow.indexOf("\n  calc-pr:"))).toContain("actions: read");
     const select = workflow.slice(workflow.indexOf("\n  army-select:"), workflow.indexOf("\n  army-build:"));
     expect(select).toContain("permissions:\n      contents: read\n      actions: read\n");
     const step = select.slice(select.indexOf("- name: Read the carry-over ledger"), select.indexOf("- name: Select the critical journeys"));
+    expect(step).toContain("github.event.action != 'ready_for_review'");
     expect(step).toContain("!contains(github.event.pull_request.labels.*.name, 'army-full')");
     expect(step).toContain("timeout 120 \\\n");
     expect(step).toMatch(/\|\| \{ rm -f [^\n]*; echo "::notice/u);

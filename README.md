@@ -80,9 +80,10 @@ de test sur cette origine. Pour les autres variables, consultez
 ## Vérifier une modification
 
 Dès le premier push, ouvrez la PR vers `main` en brouillon avec `gh pr create --draft`.
-Pendant les corrections, `npm run verify:fast` donne un retour local et la CI du brouillon le rejoue.
-Une fois les corrections regroupées, lancez `gh pr ready`. Les six contrôles requis démarrent
-sur cette révision et à chaque push ultérieur sur la PR prête.
+La CI rejoue `npm run verify:fast` et peut anticiper les parcours du brouillon.
+Après les corrections, lancez `gh pr ready`. Les six contrôles requis vérifient les
+[preuves du brouillon](docs/testing/tester-army-ci.md#qualification-en-brouillon)
+ou exécutent les tests. Ils se relancent à chaque push en revue.
 
 Lorsqu’une PR ajoute uniquement des reçus au registre des migrations, la CI vérifie leur contenu,
 les fichiers SQL et leurs empreintes, puis rejoue les tests qui lisent le registre. Chaque groupe

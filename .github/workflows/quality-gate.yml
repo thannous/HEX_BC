@@ -27,8 +27,19 @@ env:
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "ci-anon-key"
 
 jobs:
+  proof:
+    name: PR qualification
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.draft || github.event.action == 'ready_for_review')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci-pr-qualification.yml
+    with:
+      workflow: quality-gate.yml
+
   static:
-    if: github.event.pull_request.draft != true
+    needs: proof
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.proof.outputs.source == '' }}
     name: Statique
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -48,7 +59,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: "npm"
+          package-manager-cache: false
 
       # Exact-key node_modules cache (no restore-keys): only pushes to main save it,
       # after audit:signatures and check:installed-dependencies succeed.
@@ -58,6 +69,13 @@ jobs:
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+
+      - name: Restore npm cache for installation
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
 
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -144,7 +162,8 @@ jobs:
           key: ${{ steps.node_modules_cache.outputs.cache-primary-key }}
 
   vitest-plan:
-    if: github.event.pull_request.draft != true
+    needs: proof
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.proof.outputs.source == '' }}
     name: Select Vitest suites
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -168,7 +187,8 @@ jobs:
         run: node scripts/ci-vitest-plan.mjs
 
   typecheck:
-    if: github.event.pull_request.draft != true
+    needs: proof
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.proof.outputs.source == '' }}
     name: Typecheck
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -182,7 +202,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: "npm"
+          package-manager-cache: false
 
       - name: Restore node_modules cache
         id: node_modules_cache
@@ -190,6 +210,13 @@ jobs:
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+
+      - name: Restore npm cache for installation
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
 
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -210,6 +237,7 @@ jobs:
 
   tests:
     needs: vitest-plan
+    if: ${{ !cancelled() && needs.vitest-plan.result == 'success' }}
     name: Tests jsdom
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
@@ -224,7 +252,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: "npm"
+          package-manager-cache: false
 
       - name: Check verified inputs from main
         id: jsdom_proof
@@ -240,6 +268,13 @@ jobs:
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+
+      - name: Restore npm cache for installation
+        if: steps.jsdom_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
 
       - name: Install dependencies
         if: steps.jsdom_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -297,6 +332,7 @@ jobs:
 
   node-tests:
     needs: vitest-plan
+    if: ${{ !cancelled() && needs.vitest-plan.result == 'success' }}
     name: Tests Node (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
@@ -315,7 +351,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
 
       - name: Check verified inputs from main
         id: node_proof
@@ -341,6 +377,13 @@ jobs:
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+
+      - name: Restore npm cache for installation
+        if: steps.node_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
 
       - name: Install dependencies
         if: steps.node_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -404,7 +447,8 @@ jobs:
         run: "true"
 
   build:
-    if: github.event.pull_request.draft != true
+    needs: proof
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.proof.outputs.source == '' }}
     name: Build
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
@@ -418,7 +462,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: "npm"
+          package-manager-cache: false
 
       - name: Check verified inputs from main
         id: build_proof
@@ -434,6 +478,13 @@ jobs:
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+
+      - name: Restore npm cache for installation
+        if: steps.build_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
 
       - name: Install dependencies
         if: steps.build_proof.outputs.reused != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
@@ -519,10 +570,19 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'Brouillon · quality-gate' || 'quality-gate' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [static, typecheck, tests, node-tests, build]
-    if: ${{ always() && github.event.pull_request.draft != true }}
+    needs: [static, typecheck, tests, node-tests, build, proof]
+    if: ${{ always() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') }}
     steps:
+      - name: Revalidate draft run ${{ needs.proof.outputs.source }}
+        if: needs.proof.outputs.source != ''
+        env:
+          SOURCE: ${{ needs.proof.outputs.source }}
+          RESULT: ${{ needs.proof.result }}
+        run: |
+          [[ "$RESULT" == success && "$SOURCE" =~ ^[1-9][0-9]*$ ]]
+          echo "Verified [draft run $SOURCE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE) for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Aggregate results
+        if: needs.proof.outputs.source == ''
         run: |
           set -euo pipefail
           echo "statique : ${{ needs.static.result }}"
