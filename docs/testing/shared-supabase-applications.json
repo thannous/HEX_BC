@@ -2117,6 +2117,18 @@
         "Les trois colonnes sont présentes et les sept déclencheurs sont actifs. Les cinq fonctions publiques vérifiées sont exécutables par authenticated et interdites à anon. Les quatre tables privées ont la RLS active et aucun droit direct de lecture ou d’écriture pour anon et authenticated. Aucun profil de nomenclature ni compteur créé.",
         "La cible est restée ACTIVE_HEALTHY. Les avis de sécurité passent de 210 à 218. Les quatre INFO supplémentaires concernent les tables privées sans politique. Les quatre WARN supplémentaires portent sur les fonctions SECURITY DEFINER à search_path vide. Le réglage et la lecture détaillée exigent un administrateur du tenant actif, l’indicateur vérifie l’appartenance et la validation du bon vérifie le droit d’écriture. Les tests de droits ont été exécutés sur base isolée."
       ]
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Bons de commande et modèles par entreprise",
+      "migrations": ["20261211221129_purchase_order_templates"],
+      "checks": [
+        "La PR #1319 a été revue et fusionnée dans main au commit 20394ff8c1fc0ebe7cd8115bea466d5f9ee31430 après réussite des six contrôles obligatoires. https://github.com/thannous/HEX_BC/pull/1319",
+        "Le rapprochement de 515 fichiers et 567 entrées distantes a retrouvé les deux migrations d’octobre sous leurs alias historiques. La décision d’abandon 20261201083015 et la migration hors périmètre 20261210055241 restent inchangées. Les fonctions de création, de contrôle d’accès et de validation interne étaient présentes. Aucun verrou en attente sur purchase_orders.",
+        "Seule la migration des modèles a été appliquée. Les 568 entrées incluent la version distante 20261211233558 en un bloc de SHA-256 385065c471e71599cab860997c4da2479a04864aeaf02f3ac13c5145ce594f7e, identique au fichier de main.",
+        "Le déclencheur z_pin_order_template est actif. Le nombre de bons sans modèle et verrouillés après migration correspond au nombre total de bons avant migration. Aucune banque personnalisée créée. Les trois fonctions publiques sont exécutables par authenticated et interdites à anon. Les deux fonctions privées ne sont exécutables par aucun de ces rôles.",
+        "La cible est restée ACTIVE_HEALTHY. Les avis de sécurité passent de 218 à 221. Le nouvel avis INFO concerne la table privée sous RLS sans politique, sans accès direct pour authenticated. Les deux nouveaux WARN concernent les fonctions de lecture et d’enregistrement à privilèges du propriétaire. Elles vérifient l’entreprise active et l’appartenance. L’enregistrement exige le rôle administrateur."
+      ]
     }
   ]
 }
