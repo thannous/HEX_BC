@@ -96,7 +96,6 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     plansSummary,
   });
 
-  const description = "Préparez vos métrés et vérifiez les quantités relevées.";
   const affairePath = `/dashboard/affaires/${projectId}`;
   const pathname = embedded ? affairePath : undefined;
   const takeoffOptionsHref = affaireTakeoffZoneHref(projectId, { openOptions: true });
@@ -109,7 +108,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   listAddress.set("postes", "liste");
   const listLink = (overviewOnly || (versionsResult.status === "fulfilled" && versions.length > 0)) && !listAsked ? (
     <Link href={`${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer`}
-      className={buttonVariants({ variant: "link", size: "sm" })}>
+      className={buttonVariants({ variant: "primary", size: "sm" })}>
       Liste des postes
     </Link>
   ) : null;
@@ -120,15 +119,14 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     </Link>
   ) : null;
 
-  // The header lays its actions out itself (a row that wraps, under the title on a narrow page): no row of our own.
   const actions = (
     <>
+      {listLink}
       {canAddManualPoste ? <AffaireAddManualPosteButton projectId={projectId} size="sm" /> : null}
       <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
       {/* After measuring: the BIM model's quantities, read in the browser only, beside what the list retains. */}
       <ModelCheckButton projectId={projectId} loadComparisonAreas={loadTakeoffComparisonAreasAction} />
-      <Link href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`} className={buttonVariants({ variant: "outline", size: "sm" })}>Liaisons verticales</Link>
-      {listLink}
+      <Link href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Liaisons verticales</Link>
       {parameters}
     </>
   );
@@ -146,7 +144,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
           {embedded ? (
             // In the hub, whose title is already « Métrés »: that title is read out here, not shown again.
             <JourneySectionHeader title="Métrés" titleHidden
-              context={description} actions={actions} />
+              context={<div className="flex flex-wrap items-center gap-2">{actions}</div>} />
           ) : (
             <AffairePageHead projectId={projectId} projectName={project.name} title="Métrés" stage="Étude"
               facts="Préparez vos métrés et vérifiez les quantités relevées." actions={actions} />
