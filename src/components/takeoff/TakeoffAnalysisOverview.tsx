@@ -89,7 +89,7 @@ function MethodDetails({ analysis, settings }: { analysis: TakeoffReading; setti
           <Setting label="Unités">{method.unit ?? "Non renseignées"}</Setting>
         </dl>
       ))}
-      <a className="journey-text-action [&>svg]:size-3.5" href="https://github.com/thannous/HEX_BC/blob/main/docs/metier/regles-metre.md"
+      <a className="journey-text-action [&>svg]:size-3.5" href="https://github.com/thannous/HEX_BC/blob/d9861b5a48b36a49aadf875f03c493ae233cce80/docs/metier/regles-metre.md"
         target="_blank" rel="noopener noreferrer">
         Consulter les règles du métré <ArrowUpRight aria-hidden="true" />
       </a>

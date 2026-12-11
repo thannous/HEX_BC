@@ -23,7 +23,7 @@
     "e2e/fixtures/word/README.md": 400,
     "public/assets/dpgf-ocr/NOTICE.md": 4300,
     "src/test/fixtures/cad/NOTICE.md": 1700,
-    "supabase/README.md": 5000,
+    "supabase/README.md": 5200,
     "supabase/maintenance/RUNBOOK-product-reference-normalization.md": 2600
   },
   "unbudgeted": [

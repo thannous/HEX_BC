@@ -52,7 +52,7 @@ it("refuses malformed, overprivileged and expired files without echoing any inpu
 it("loads the transport in plain Node and refuses credentials outside the probe schema", () => {
   const preload = () => spawnSync(process.execPath, [
     "--import", path.resolve("e2e/army/local/chatgpt-provider-fixture.mjs"), "--eval", "",
-  ], { cwd: directory, env: {}, encoding: "utf8", timeout: 10_000 });
+  ], { cwd: directory, env: { NODE_ENV: "test" }, encoding: "utf8", timeout: 10_000 });
   const absent = preload();
   expect(absent.status, absent.stderr).toBe(0);
   writeFileSync(file, JSON.stringify({ ...valid, expiresAt: Number.MAX_SAFE_INTEGER, refreshToken: "private-refresh" }));

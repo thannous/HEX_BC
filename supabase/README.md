@@ -17,7 +17,8 @@ Avant une publication autorisée, appliquer les migrations requises. Avec des do
 
 ## Données de test
 
-La base partagée sert aussi la production. Gérer les tenants de test et les affaires à conserver via une migration relue ou un SQL du propriétaire.
+La base partagée sert la production. Pour un test partagé autorisé, enregistrer le fichier du Drive privé MergeOne du propriétaire dans `.private/shared-qa-credentials.json` (mode `0600`, ignoré par Git). Utiliser le compte et le tenant **ARMY TesterArmy QA**.
+Gérer les tenants de test et les affaires à conserver via une migration relue ou un SQL du propriétaire.
 Activer `TEST_DATA_PURGE_ENABLED` après application de la migration, déploiement de la route et revue d'un déclenchement à blanc du [workflow de purge](../.github/workflows/purge-test-data.yml).
 Pour une affaire en échec, consulter l'avertissement Postgres `purge_test_tenant_drafts failed` et résoudre la cause ou classer l'affaire parmi celles à garder.
 Vérifier ensemble la rétention des affaires, la reprise après interruption du lot et le nettoyage différé des objets associés.

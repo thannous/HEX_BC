@@ -7,4 +7,5 @@
 
 - Revision, environment, checks and journey results
 - Independent review and fixes
+- Poids JS : +N kB, pourquoi
 - Remaining failures and limits

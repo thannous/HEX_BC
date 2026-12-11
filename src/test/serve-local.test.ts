@@ -18,6 +18,13 @@ const localStack = [
 const origin = "https://poste.exemple.ts.net:8443";
 const defaults = { port: 3000, origin: "", quickLogin: false };
 
+it("keeps local help and version queries independent of Supabase", () => {
+  for (const arg of ["-h", "--help", "-v", "--version"]) {
+    expect(localCommands("dev", ["--supabase=local", arg])).toEqual([["run", "dev:chatgpt", "--", arg]]);
+  }
+  expect(localCommands("production", ["--help"])).toEqual([]);
+});
+
 it("starts the owned stack first and respects explicit port and proxy options", () => {
   const stack = ["run", "supabase:local", "--", "start"];
   expect(localCommands("dev", [])).toEqual([stack, ["run", "dev:chatgpt", "--", "--supabase=local", "--port", "3001"]]);
