@@ -19,6 +19,7 @@ import type {
   CostingWorkbookSupplierReferenceReport,
   CostingWorkbookSupplierReferencesInput,
 } from "@/lib/catalogue/costing-workbook-contract";
+import { groupBy } from "@/lib/catalogue/group-by";
 import { PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
 import { supplierPickerLabels } from "@/lib/catalogue/supplier-labels";
 import { conflict, forbidden, mapSupabaseError } from "@/lib/http/api-response";
@@ -43,17 +44,6 @@ const importAnswerSchema = z.object({ batch_id: z.string(), imported: z.number()
 
 function pairKey(productId: string, supplierId: string) {
   return productId + "/" + supplierId;
-}
-
-function groupBy<T>(entries: readonly T[], keyOf: (entry: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const entry of entries) {
-    const key = keyOf(entry);
-    const group = groups.get(key);
-    if (group) group.push(entry);
-    else groups.set(key, [entry]);
-  }
-  return groups;
 }
 
 /** Records named to the office when several share an identifier or a name: enough to tell them apart. */

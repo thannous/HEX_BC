@@ -526,13 +526,14 @@ const round = (value: number) => {
   const rounded = Math.round(value * SCALE) / SCALE;
   return Object.is(rounded, -0) ? 0 : rounded;
 };
-const roundPoint = (point: PlanTracePoint): PlanTracePoint => ({ x: round(point.x), y: round(point.y) });
+/** A normalised point rounded to HAND_COORDINATE_DECIMALS, -0 written 0. */
+export const roundPlanTracePoint = (point: PlanTracePoint): PlanTracePoint => ({ x: round(point.x), y: round(point.y) });
 
 /** A command with every coordinate it carries (a tracé's points, a hand scale's two ends) rounded to 9 decimals. */
 export function roundPlanTraceCommand(command: PlanTraceCommand): PlanTraceCommand {
   return { ...command, gestures: command.gestures.map((gesture) => {
-    if (gesture.type === "add") return { ...gesture, points: gesture.points.map(roundPoint) };
-    if (gesture.type === "set_scale") return { ...gesture, from: roundPoint(gesture.from), to: roundPoint(gesture.to) };
+    if (gesture.type === "add") return { ...gesture, points: gesture.points.map(roundPlanTracePoint) };
+    if (gesture.type === "set_scale") return { ...gesture, from: roundPlanTracePoint(gesture.from), to: roundPlanTracePoint(gesture.to) };
     return gesture;
   }) };
 }

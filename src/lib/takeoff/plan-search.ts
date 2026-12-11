@@ -2,6 +2,7 @@ import { stripAccents } from "@/lib/text/fold";
 import type { PlanBox } from "@/lib/takeoff/plan-bring";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 import { boxesOverlap, type Box } from "@/lib/takeoff/vectors/geometry";
+import { glyphBox } from "@/lib/takeoff/vectors/labels";
 import { networkOfLegendCode } from "@/lib/takeoff/vectors/vocabulary";
 
 /**
@@ -61,15 +62,6 @@ export function compactSearchText(value: string) {
   return stripAccents(value.normalize("NFKC")).toLowerCase().replace(/[∅⌀]/g, "ø").replace(/[^\p{L}\p{N}]/gu, "");
 }
 
-/** The box of a piece of text: from its baseline start along its angle, its glyphs rising across it. */
-function textBox(text: VectorText): Box {
-  const cos = Math.cos(text.angle), sin = Math.sin(text.angle);
-  const along = { x: cos * text.width, y: sin * text.width }, up = { x: sin * text.height, y: -cos * text.height };
-  const xs = [text.x, text.x + along.x, text.x + up.x, text.x + along.x + up.x];
-  const ys = [text.y, text.y + along.y, text.y + up.y, text.y + along.y + up.y];
-  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
-}
-
 const GRID_PT = 24;
 const cells = (box: Box, margin: number) => {
   const keys: string[] = [];
@@ -83,7 +75,7 @@ const cells = (box: Box, margin: number) => {
 export function indexPlanSheet(sheetId: string, texts: readonly VectorText[], size: { width: number; height: number }): PlanSearchSheetIndex {
   const pieces = texts.flatMap((text, id): Piece[] => {
     const compact = compactSearchText(text.str);
-    return compact ? [{ id, text: text.str.trim(), compact, box: textBox(text), height: Math.max(text.height, 0.1), x: text.x, y: text.y,
+    return compact ? [{ id, text: text.str.trim(), compact, box: glyphBox(text), height: Math.max(text.height, 0.1), x: text.x, y: text.y,
       angle: text.angle }] : [];
   });
   const grid = new Map<string, Piece[]>();

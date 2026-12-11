@@ -7,9 +7,10 @@ import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { PlanTracesLayer, type PlanTraceDraft } from "@/components/plan-traces/PlanTracesLayer";
 import { usePlanPointers } from "@/components/plan-traces/usePlanPointers";
 import { onPlanPage, planSheetPoint, type ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import { Button } from "@/components/ui/button";
 import { nudgeCountPoint, visibleCountRegion } from "@/lib/takeoff/count-marks-view";
-import { PLAN_POINTER_SLOP, type PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
+import { isCoarsePointer, PLAN_HIT_WIDTH, PLAN_POINTER_SLOP, planPointer, type PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import { areaInSquarePoints, halfwayAlong, surfaceCentre } from "@/lib/takeoff/plan-traces/geometry";
@@ -38,8 +39,6 @@ import { useHandStrokes } from "./HandStrokeMenu";
  * gesture shows before it is taken are drawn in the look the member chose for that gesture (useHandStrokes).
  */
 
-const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
-
 /** How what the tip is caught on is said, beside its marker (its shape alone is never the only sign), in the interface's language. */
 export function useCaughtWords() {
   const { text: uiText } = useUiLanguage();
@@ -55,9 +54,6 @@ function CaughtMarker({ kind, x, y }: { kind: DrawnSnapKind; x: number; y: numbe
   if (kind === "turn") return <path d={`M ${x} ${y - 8} L ${x + 8} ${y} L ${x} ${y + 8} L ${x - 8} ${y} Z`} {...common} />;
   return <circle cx={x} cy={y} r={5} {...common} />;
 }
-
-const polylineOf = (points: readonly PlanTracePoint[], width: number, height: number) =>
-  points.map((point) => `${point.x * width},${point.y * height}`).join(" ");
 
 export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   // Whatever the poste's unit: « Tracer puis choisir » draws here too (its tracés are empty where the unit is not served).
@@ -255,7 +251,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   // Where the tracé's value sits: halfway along a length, at a surface's centre of area.
   const selectedAt = !selected ? null : selected.shape.kind === "surface" ? surfaceCentre(selected.shape.points)
     : selected.shape.kind === "length" ? halfwayAlong(selected.shape.points, frame.size).point : null;
-  const hitWidth = coarse() ? 28 : 14;
+  const hitWidth = isCoarsePointer() ? PLAN_HIT_WIDTH.coarse : PLAN_HIT_WIDTH.fine;
   const caught = hand.caught;
   // The targets of a tap, in the order drawn (PlanTracesLayer): surfaces under lines, a larger surface under a smaller
   // one, so a run drawn along a room's wall and a room traced inside another stay reachable.
@@ -265,7 +261,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   /** A tap on a tracé's target selects it and goes no further; a press that slid is the plan's (it was moved). */
   const press = (id: string) => ({
     onPointerDown: (event: ReactPointerEvent) => {
-      targetDown.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[event.pointerType === "touch" ? "touch" : "mouse"] };
+      targetDown.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[planPointer(event.pointerType)] };
     },
     onClick: (event: ReactMouseEvent) => {
       const down = targetDown.current;
@@ -288,14 +284,14 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         {/* What « Suivre un trait » has selected, not taken yet: the gesture's colour at about its weight, dashed so that it
             reads as not taken, and without a halo, so the printed line shows between the dashes. */}
         {(follow.shown?.polylines ?? []).map((points, index) => (
-          <polyline key={index} data-testid="mesures-main-selection" points={polylineOf(points, width, height)} fill="none"
+          <polyline key={index} data-testid="mesures-main-selection" points={svgPointsOf(points, width, height)} fill="none"
             stroke={strokes.follow.colour} strokeWidth={Math.max(1.5, strokes.follow.width - 0.5)} strokeDasharray="7 6" strokeLinecap="butt"
             strokeLinejoin="round" strokeOpacity={0.9} />
         ))}
         {/* The zone « Remplir une zone » found, not saved yet: the gesture's colour as a tint and a dashed outline, as a
             selection not taken, so that a zone leaking through an open door into the next room shows before it is kept. */}
         {zone ? (
-          <polygon data-testid="mesures-main-zone" points={polylineOf(zone.points, width, height)} fill={strokes.fill.tint}
+          <polygon data-testid="mesures-main-zone" points={svgPointsOf(zone.points, width, height)} fill={strokes.fill.tint}
             stroke={strokes.fill.colour} strokeWidth={Math.max(1.5, strokes.fill.width - 0.5)} strokeDasharray="7 6" strokeLinejoin="round"
             strokeOpacity={0.9} />
         ) : null}
@@ -305,26 +301,26 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         {hand.overlap ? (
           <g data-testid="mesures-main-chevauchement">
             {hand.overlap.others.map((other, index) => (other.kind === "surface" ? (
-              <polygon key={`o${index}`} points={polylineOf(other.points, width, height)} fill="none" stroke="var(--warning)"
+              <polygon key={`o${index}`} points={svgPointsOf(other.points, width, height)} fill="none" stroke="var(--warning)"
                 strokeWidth={1.5} strokeDasharray="4 3" strokeLinejoin="round" />
             ) : (
-              <polyline key={`o${index}`} points={polylineOf(other.points, width, height)} fill="none" stroke="var(--warning)"
+              <polyline key={`o${index}`} points={svgPointsOf(other.points, width, height)} fill="none" stroke="var(--warning)"
                 strokeWidth={1.5} strokeDasharray="4 3" strokeLinecap="round" strokeLinejoin="round" />
             )))}
             {hand.overlap.pieces.map((piece, index) => (piece.kind === "surface" ? (
-              <polygon key={`p${index}`} data-testid="mesures-main-chevauchement-part" points={polylineOf(piece.points, width, height)}
+              <polygon key={`p${index}`} data-testid="mesures-main-chevauchement-part" points={svgPointsOf(piece.points, width, height)}
                 fill="color-mix(in oklab, var(--warning) 35%, transparent)" stroke="var(--warning)" strokeWidth={2} strokeLinejoin="round" />
             ) : (
-              <polyline key={`p${index}`} data-testid="mesures-main-chevauchement-part" points={polylineOf(piece.points, width, height)}
+              <polyline key={`p${index}`} data-testid="mesures-main-chevauchement-part" points={svgPointsOf(piece.points, width, height)}
                 fill="none" stroke="var(--warning)" strokeWidth={6} strokeOpacity={0.7} strokeLinecap="round" strokeLinejoin="round" />
             )))}
           </g>
         ) : null}
         {/* The poste's tracés take a tap where no tool is on: a wide invisible line along a length, along a surface's edge. */}
         {targets.map(({ trace }) => (trace.shape.kind === "surface" ? (
-          <polygon key={trace.id} {...edge(trace.id)} points={polylineOf(trace.shape.points, width, height)} />
+          <polygon key={trace.id} {...edge(trace.id)} points={svgPointsOf(trace.shape.points, width, height)} />
         ) : trace.shape.kind === "length" ? (
-          <polyline key={trace.id} {...edge(trace.id)} points={polylineOf(trace.shape.points, width, height)} strokeLinecap="round" />
+          <polyline key={trace.id} {...edge(trace.id)} points={svgPointsOf(trace.shape.points, width, height)} strokeLinecap="round" />
         ) : null))}
         {caught ? (
           <g data-testid="mesures-main-accroche" data-kind={caught.kind}>

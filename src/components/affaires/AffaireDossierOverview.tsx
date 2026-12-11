@@ -21,6 +21,7 @@ import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumen
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { AFFAIRE_REGISTER_KIND_LABELS, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
 import { customerContactLabel, customerContactReach, type AffaireCustomerContact } from "@/lib/customers/contracts";
+import { plural } from "@/lib/text/plural";
 
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
@@ -36,8 +37,6 @@ export const PIECE_STATES: Record<ReturnType<typeof dossierDocumentState>, { sig
   processing: { sign: "manual", label: "En cours" },
   unavailable: { sign: "blocking", label: "Indisponible" },
 };
-
-const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
 /**
  * The dossier section of the hub: the pieces received as a register table, their classification and state, and

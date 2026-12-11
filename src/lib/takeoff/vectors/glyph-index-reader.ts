@@ -1,7 +1,7 @@
 import type { PDFPageProxy } from "pdfjs-dist";
 
 import {
-  decodeGlyphIndexTexts, GLYPH_INDEX_FONT_LIMITS, glyphIndexFont, holdsControl, type GlyphIndexText,
+  decodeGlyphIndexTexts, GLYPH_INDEX_FONT_LIMITS, GLYPH_INDEX_TEXT_MAX, glyphIndexFont, holdsControl, type GlyphIndexText,
 } from "@/lib/takeoff/vectors/glyph-index-text";
 
 // The texts of a font embedded without its character table, read in the browser (plan-pdf-client.ts): « Lire les
@@ -14,8 +14,8 @@ import {
 // the server's child script gives (extraction.ts), and decodeGlyphIndexTexts decides on them with the same guards
 // (glyph-index-text.ts).
 // - The annex texts must be the viewer's, one for one, or the page stays as read. As on the server, only the texts that
-//   print something are decided on, on their first MAX_TEXT characters, and a font is one whose texts hold a control
-//   character there.
+//   print something are decided on, on their first GLYPH_INDEX_TEXT_MAX characters, and a font is one whose texts hold
+//   a control character there.
 // - pdfjs sends a font to the page's thread with the operator list (the text content loads it in the worker only):
 //   the fonts are resolved after that list, through commonObjs' callback (its get without one throws while the browser
 //   loads the font), within FONT_MS.
@@ -28,8 +28,6 @@ import {
 const IDLE_MS = 5_000;
 const PAGE_MS = 20_000;
 const FONT_MS = 5_000;
-/** The characters of a text the server keeps (extraction.ts). */
-const MAX_TEXT = 500;
 
 /** A font of the page pdfjs did not give within FONT_MS: the document is left as read rather than waited for again. */
 class UnresolvedFont extends Error {}
@@ -135,10 +133,10 @@ export async function decodeGlyphIndexPage(pdfjs: GlyphIndexPdfJs, page: GlyphIn
   const content = await page.getTextContent();
   const items = content.items.flatMap((item) => ("str" in item ? [item] : []));
   if (items.length !== shown.length || items.some((item, index) => item.str !== shown[index])) return null;
-  // The server's texts: those that print something, cut to MAX_TEXT. Its fonts: those with a control character in one of
+  // The server's texts: those that print something, cut to GLYPH_INDEX_TEXT_MAX. Its fonts: those with a control character in one of
   // them, numbered in the order of that text.
   const kept = items.flatMap((item, index) => (item.str.trim()
-    ? [{ index, str: item.str.slice(0, MAX_TEXT), fontName: typeof item.fontName === "string" ? item.fontName : null }] : []));
+    ? [{ index, str: item.str.slice(0, GLYPH_INDEX_TEXT_MAX), fontName: typeof item.fontName === "string" ? item.fontName : null }] : []));
   const coded = new Map<string, number>();
   for (const { str, fontName } of kept) if (fontName && !coded.has(fontName) && holdsControl(str)) coded.set(fontName, coded.size);
   if (coded.size === 0) return null;

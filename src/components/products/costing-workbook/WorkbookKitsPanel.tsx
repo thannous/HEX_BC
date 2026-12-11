@@ -12,12 +12,10 @@ import {
   type CostingWorkbookKitsReport,
 } from "@/lib/catalogue/costing-workbook-kits-contract";
 import { readWorkbookCompanionSheets } from "@/lib/catalogue/costing-workbook-companion-file";
-import { COSTING_WORKBOOK_MAX_BODY_BYTES } from "@/lib/catalogue/costing-workbook-contract";
 import { CostingWorkbookFileError, type CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
-import { requestJsonUncoordinated } from "@/lib/estimates/client-http";
 
-import { formatCount, plural } from "./shared";
+import { filledRows, formatCount, plural, postWorkbookSheets, reasonGroups } from "./shared";
 
 /**
  * The kits of the costing workbook (« Kits », « Kits_Lignes ») as ouvrages of the library, beside its articles: read
@@ -43,30 +41,14 @@ export const KIT_REASON_LABELS: Record<CostingWorkbookKitReason, string> = {
 type Sheets = { kits: CostingWorkbookRows; kitLines: CostingWorkbookRows };
 type Choices = Record<string, string | null>;
 
-function filledRows(rows: CostingWorkbookRows) {
-  return Math.max(rows.filter((cells) => cells.some((cell) => cell !== null && String(cell).trim() !== "")).length - 1, 0);
-}
-
 async function requestKits(sheets: Sheets, choices: Choices, confirm: boolean, extra: { preview_token?: string; source_name?: string }) {
-  const body = JSON.stringify({
+  return postWorkbookSheets(ENDPOINT, {
     kits: sheets.kits, kit_lines: sheets.kitLines, confirm, ...extra,
     labor_roles: Object.entries(choices).map(([labor_type, labor_role_id]) => ({ labor_type, labor_role_id })),
+  }, costingWorkbookKitsReportSchema, {
+    tooHeavy: "Les onglets « Kits » et « Kits_Lignes » sont trop lourds pour être envoyés (4 Mo au plus).",
+    failed: "Les kits du classeur n’ont pas pu être comparés à la bibliothèque d’ouvrages.",
   });
-  if (new TextEncoder().encode(body).length > COSTING_WORKBOOK_MAX_BODY_BYTES) {
-    throw new Error("Les onglets « Kits » et « Kits_Lignes » sont trop lourds pour être envoyés (4 Mo au plus).");
-  }
-  const data = await requestJsonUncoordinated<unknown>(ENDPOINT, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body, cache: "no-store",
-  }, "Les kits du classeur n’ont pas pu être comparés à la bibliothèque d’ouvrages.");
-  const report = costingWorkbookKitsReportSchema.safeParse(data);
-  if (!report.success) throw new Error("Réponse inattendue du serveur. Réessayez dans un instant.");
-  return report.data;
-}
-
-function reasonGroups(entries: CostingWorkbookKitsReport["not_imported"]) {
-  const groups = new Map<CostingWorkbookKitReason, CostingWorkbookKitsReport["not_imported"]>();
-  for (const entry of entries) groups.set(entry.reason, [...(groups.get(entry.reason) ?? []), entry]);
-  return [...groups].sort((left, right) => right[1].length - left[1].length);
 }
 
 const decimal = (value: number) => String(value).replace(".", ",");

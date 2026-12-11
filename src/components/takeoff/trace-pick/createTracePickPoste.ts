@@ -1,6 +1,7 @@
 "use client";
 
 import { fetchItemListSnapshot, type ItemListSnapshotItem } from "@/components/takeoff/AddManualPosteDialog";
+import { errorMessageOr } from "@/components/takeoff/error-message";
 import { postItemListCommand } from "@/components/takeoff/TakeoffItemListActions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { createManualPoste, MANUAL_POSTE_UNANSWERED } from "@/lib/takeoff/manual-poste-client";
@@ -37,7 +38,7 @@ export async function createTracePickPoste(projectId: string, input: { intentKey
     } catch (caught) {
       const decided = isTakeoffApiError(caught) && caught.status >= 400 && caught.status < 500;
       return { ok: false, decided, written: decided ? null : "unanswered",
-        message: caught instanceof Error && caught.message ? caught.message : MANUAL_POSTE_UNANSWERED };
+        message: errorMessageOr(caught, MANUAL_POSTE_UNANSWERED) };
     }
   }
   let revision: number;

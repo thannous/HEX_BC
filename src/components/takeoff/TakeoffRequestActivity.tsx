@@ -39,6 +39,7 @@ import { TakeoffZoneShown } from "./takeoff-zone-shown";
 import { FOCUS_TARGET, TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
 import { describeTakeoffRequestState, takeoffHistoryReadings } from "./TakeoffAnalysisOverviewReadings";
 import type { TakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
+import { afterRouteFocus } from "./return-focus";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 import "./takeoff-request-activity.css";
@@ -105,17 +106,9 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
   const returnedLink = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     if (!returnedPlan || !returnedLink.current) return;
-    let frame: number | undefined;
-    const initial = window.requestAnimationFrame(() => {
-      frame = window.requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active === document.body || active?.matches("#dashboard-main-content, #metre")) returnedLink.current?.focus();
-      });
+    return afterRouteFocus("#dashboard-main-content, #metre", (focusOnLanding) => {
+      if (focusOnLanding) returnedLink.current?.focus();
     });
-    return () => {
-      window.cancelAnimationFrame(initial);
-      if (frame !== undefined) window.cancelAnimationFrame(frame);
-    };
   }, [returnedPlan, units?.units]);
   if (!units) return null;
   const jobs = new Map(request.jobs.map((job) => [job.jobId, job]));

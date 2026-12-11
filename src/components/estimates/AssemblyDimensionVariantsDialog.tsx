@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { EstimateAssemblyLaborRole } from "@/lib/estimates/assemblies-client";
-import { readArticleLayingValues } from "@/lib/estimates/assembly-article-link";
 import {
   articleDimension,
   buildVariantItems,
+  toVariantArticle,
   type DimensionVariantProposal,
   type VariantArticle,
   type VariantCellChoice,
@@ -24,6 +24,7 @@ import {
 import type { DimensionVariantsCreation } from "@/lib/estimates/assembly-dimension-variants-contract";
 import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
 import { formatEUR } from "@/lib/money";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -47,28 +48,6 @@ function readQuantity(value: string): { ok: true; quantity: number | null } | { 
   if (normalized === "") return { ok: true, quantity: null };
   const quantity = Number(normalized);
   return Number.isFinite(quantity) && quantity >= 0 ? { ok: true, quantity } : { ok: false };
-}
-
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count > 1 ? many : one}`;
-}
-
-/** A catalogue search result as the grid reads it (the search returns every column of the article). */
-function toVariantArticle(item: Record<string, unknown> & { id: string; designation: string }): VariantArticle {
-  const laying = readArticleLayingValues(item);
-  const text = (value: unknown) => (typeof value === "string" ? value : null);
-  return {
-    id: item.id,
-    reference: text(item.reference),
-    workbook_source_reference: text(item.workbook_source_reference),
-    designation: item.designation,
-    material: text(item.material),
-    dimensions: text(item.dimensions),
-    unit: text(item.unit),
-    unit_price_cents: typeof item.unit_price_cents === "number" ? item.unit_price_cents : 0,
-    reference_price_validation_id: text(item.reference_price_validation_id),
-    ...laying,
-  };
 }
 
 type ProposalLine = DimensionVariantProposal["lines"][number];

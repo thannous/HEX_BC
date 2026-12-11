@@ -90,10 +90,6 @@
 .journey-help dt { color: var(--foreground); font-weight: 600; }
 .journey-help dd + dt { margin-top: var(--space-2); }
 
-/* Rows of a list inside a panel, separated by hairlines. */
-.journey-list { border-top: 1px solid var(--border-subtle); }
-.journey-list > * + * { border-top: 1px solid var(--border-subtle); }
-
 /* A panel's folded filters. */
 .journey-filters[hidden] { display: none; }
 /* One row of compact labelled selects on the paper itself; it wraps rather than squeezing a select. */

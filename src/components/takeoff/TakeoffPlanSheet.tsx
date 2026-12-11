@@ -7,6 +7,7 @@ import useSWR, { useSWRConfig } from "swr";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cancelTakeoffJob, fetchTakeoffActivityCenter, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/takeoff/client";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
+import { PARIS_SHORT_DAY_FORMAT } from "@/lib/format/fr";
 import { planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_FILE, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import {
@@ -17,6 +18,7 @@ import {
 } from "@/lib/takeoff/plan-sheet";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { HandAnalysisOpenControl } from "./HandAnalysisOpenControl";
+import { afterRouteFocus } from "./return-focus";
 import { PlanReadingProposal } from "./PlanReadingProposal";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { TakeoffZoneShown } from "./takeoff-zone-shown";
@@ -31,8 +33,7 @@ const TakeoffPlanLocationDialog = dynamic(() =>
 const TakeoffItemSendDialog = dynamic(() =>
   import("./item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
 );
-const date = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
-const when = (value: string) => date.format(new Date(value));
+const when = (value: string) => PARIS_SHORT_DAY_FORMAT.format(new Date(value));
 const states = {
   succeeded: "Analysé",
   failed: "Échoué",
@@ -172,18 +173,9 @@ export function TakeoffPlanSheet({
     );
     if (!link) return;
     // The dashboard first moves focus to the main landmark, then to the affaire's fragment.
-    let restore: number | undefined;
-    const navigation = requestAnimationFrame(() => {
-      restore = requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (link.isConnected && (active === document.body || active?.matches("#dashboard-main-content, #metre")))
-          link.focus();
-      });
+    return afterRouteFocus("#dashboard-main-content, #metre", (focusOnLanding) => {
+      if (link.isConnected && focusOnLanding) link.focus();
     });
-    return () => {
-      cancelAnimationFrame(navigation);
-      if (restore !== undefined) cancelAnimationFrame(restore);
-    };
   }, [returned, returnedFile]);
   return (
     <section className="space-y-4" aria-labelledby="plans-metre-titre">

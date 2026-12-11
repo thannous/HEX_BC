@@ -1,4 +1,5 @@
 import { isValidDateOnly } from "@/lib/date-only";
+import { UUID_PATTERN } from "@/lib/value-guards";
 
 /**
  * The MergeOne workbook (« classeur MergeOne », template 4.0): the official Excel format of the catalogue, read and
@@ -296,8 +297,6 @@ export function parseWorkbookDate(value: WorkbookCellValue): ParsedDate {
 export function isoToWorkbookDate(iso: string): Date {
   return new Date(`${iso}T00:00:00.000Z`);
 }
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isWorkbookId(value: string): boolean {
   return UUID_PATTERN.test(value);

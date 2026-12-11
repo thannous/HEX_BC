@@ -8,7 +8,7 @@ import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemD
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { nudgeCountPoint, visibleCountRegion } from "@/lib/takeoff/count-marks-view";
-import { PLAN_POINTER_SLOP } from "@/lib/takeoff/plan-pointer-arbitration";
+import { isCoarsePointer, PLAN_HIT_WIDTH, PLAN_POINTER_SLOP, planPointer, sheetPointIn } from "@/lib/takeoff/plan-pointer-arbitration";
 import { PLAN_SHAPE_LIMITS, type PlanShapeBox, type PlanShapeKind, type PlanShapeView } from "@/lib/takeoff/plan-shapes/contracts";
 import { planShapeBoxAround, planShapeBoxFromDrag, planShapeOutline, type PlanShapePoint } from "@/lib/takeoff/plan-shapes/geometry";
 import { planTraceDash, type PlanTraceStroke } from "@/lib/takeoff/plan-traces/hand-stroke-style";
@@ -36,8 +36,6 @@ const SELECTION = "var(--trace-selection)";
 /** Under this move on screen, in pixels, a press is a tap. */
 const DRAG_SLOP = 4;
 const UNLINKED_DASH = "8 5";
-
-const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
 /** What a screen reader hears of a shape: its kind, its label, its poste or that it is still to link. */
 export function describePlanShape(shape: PlanShapeView, poste: string | null) {
@@ -202,11 +200,8 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const posteOf = (shape: PlanShapeView) => (shapes.unlinked(shape) || !shape.itemId ? null
     : view?.postes[shape.itemId] ?? "sans désignation");
 
-  const pointAt = (event: ReactPointerEvent<HTMLDivElement>): PlanShapePoint => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return { x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) };
-  };
+  const pointAt = (event: ReactPointerEvent<HTMLDivElement>): PlanShapePoint =>
+    sheetPointIn(event.currentTarget.getBoundingClientRect(), event);
   const poseAt = (point: PlanShapePoint) => shapes.pose(planShapeBoxAround(point, frame.size));
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -279,11 +274,11 @@ export function PlanShapesLayer({ frame }: { frame: ItemDetailPageFrame }) {
 
   // The shapes take a tap only where no tool has the plan: a wide invisible line along their outline, their label.
   const targetsOn = !tool && !shapes.planTaken;
-  const hitWidth = coarse() ? 28 : 14;
+  const hitWidth = isCoarsePointer() ? PLAN_HIT_WIDTH.coarse : PLAN_HIT_WIDTH.fine;
   /** A tap on a shape selects it and goes no further; a press that slid is the plan's (it was moved). */
   const press = (id: string) => ({
     onPointerDown: (event: ReactPointerEvent) => {
-      targetDown.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[event.pointerType === "touch" ? "touch" : "mouse"] };
+      targetDown.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[planPointer(event.pointerType)] };
     },
     onClick: (event: ReactMouseEvent) => {
       const down = targetDown.current;

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEve
 
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { nudgeCountPoint, type CountMarkPoint } from "@/lib/takeoff/count-marks-view";
+import { sheetPointIn } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { Box } from "@/lib/takeoff/vectors/geometry";
 
 /**
@@ -47,9 +48,7 @@ export function PlanRectangle({ frame, label, exclusion = false, testId = "plan-
     y: Math.max(0, Math.min(1, (frame.frame.height / 2 - frame.offset.y) / size.height)) };
 
   function pointAt(event: PointerEvent<HTMLDivElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return { x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) };
+    return sheetPointIn(event.currentTarget.getBoundingClientRect(), event);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {

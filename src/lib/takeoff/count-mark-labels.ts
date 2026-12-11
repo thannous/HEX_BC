@@ -1,8 +1,9 @@
 import { installationRegions } from "./bench/count-pins/propose";
 import { ORGANS } from "./bench/keys";
 import { readItemKey } from "./bench/item-keys";
-import { foldCharacter as fold, labelTokens, onlyFunctionWords, ownCitedTerms } from "./cited-terms";
+import { foldCharacter as fold, labelTokens, onlyFunctionWords, ownCitedTerms, type LabelToken } from "./cited-terms";
 import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
+import { boxArea } from "./vectors/geometry";
 import { readLegend } from "./vectors/legend";
 import { mergeTextLineRuns, stackedLineGroups, type MergedTextRun } from "./vectors/labels";
 import { buildPageModel } from "./vectors/page-model";
@@ -176,11 +177,10 @@ export function labelPageMissesTerms(input: { lines: readonly LabelLine[]; keep:
     && observationTerms(observation.evidence, answer.label).some((term) => !findLabelHits(input.lines, [term], input.keep).length)));
 }
 
-const area = (box: Box) => Math.max(0, box.x1 - box.x0) * Math.max(0, box.y1 - box.y0);
 function overlapping(left: Box, right: Box) {
-  const common = area({ x0: Math.max(left.x0, right.x0), y0: Math.max(left.y0, right.y0),
+  const common = boxArea({ x0: Math.max(left.x0, right.x0), y0: Math.max(left.y0, right.y0),
     x1: Math.min(left.x1, right.x1), y1: Math.min(left.y1, right.y1) });
-  return common > 0 && common >= 0.5 * Math.min(area(left), area(right));
+  return common > 0 && common >= 0.5 * Math.min(boxArea(left), boxArea(right));
 }
 
 // A network code joined by a hyphen or a slash, without a space, to a word (« EU-EV », « EU/EV ») names another network:
@@ -191,6 +191,16 @@ const letter = (character: string | undefined) => character !== undefined && /^[
 const networkCompound = (value: string, token: string, joiner: number, beyond: number) =>
   JOINER.test(value[joiner] ?? "") && letter(value[beyond]) && isNetworkToken(token);
 
+/** Each line's tokens, read once per text: findLabelHits runs over the same lines for every term of every answer. */
+const lineTokens = new WeakMap<VectorText, { str: string; tokens: readonly LabelToken[] }>();
+function tokensOf(line: VectorText) {
+  const known = lineTokens.get(line);
+  if (known && known.str === line.str) return known.tokens;
+  const tokens = labelTokens(line.str);
+  lineTokens.set(line, { str: line.str, tokens });
+  return tokens;
+}
+
 /**
  * The occurrences of the terms on merged text lines, whole tokens only, outside the excluded places, each place once. A
  * network code matches whole compounds only: « EU » is not the first half of « EU-EV », whose own term is « EU-EV ».
@@ -200,7 +210,7 @@ export function findLabelHits(lines: readonly LabelLine[], terms: readonly strin
   const wanted = terms.map((term) => labelTokens(term).map((token) => token.text)).filter((tokens) => tokens.length);
   for (const entry of lines) {
     const { line } = entry;
-    const tokens = labelTokens(line.str);
+    const tokens = tokensOf(line);
     for (const term of wanted) {
       for (let first = 0; first + term.length <= tokens.length; first += 1) {
         if (!term.every((word, offset) => sameToken(tokens[first + offset].text, word))) continue;

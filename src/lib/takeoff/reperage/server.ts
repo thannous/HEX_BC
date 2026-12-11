@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import {
@@ -18,6 +18,7 @@ import { buildPlanFileStoragePath, sanitizePlanPdfFilename } from "../plan-file-
 import { PLAN_FILE_MAX_SIZE_BYTES } from "../plans";
 import { handScaleDenominator } from "../plan-traces/scale";
 import { assertPreparationProjectAccess } from "../preparation-repository";
+import { sha256Hex } from "../sha256";
 import { extractVectorPage } from "../vectors/extraction";
 import { detectPassages } from "./detect-passages";
 import { isRasterExtraction } from "../vectors/pipeline";
@@ -221,7 +222,7 @@ async function readSheetVectors(
   if (error || !blob) throw inaccessible();
   if (blob.size !== file.file_size_bytes || blob.size > PLAN_FILE_MAX_SIZE_BYTES) throw replaced();
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  if (createHash("sha256").update(bytes).digest("hex") !== plan.content_hash) throw replaced();
+  if (sha256Hex(bytes) !== plan.content_hash) throw replaced();
   if (!Buffer.from(bytes.subarray(0, 1024)).includes("%PDF-"))
     throw unprocessableEntity("La feuille ne contient pas de PDF lisible.");
   return extractVectorPage(bytes, plan.page, {

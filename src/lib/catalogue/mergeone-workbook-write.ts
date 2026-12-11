@@ -1,5 +1,6 @@
 import { Workbook, type DataValidation, type Worksheet } from "exceljs";
 
+import { workbookColumnLetter } from "@/lib/catalogue/costing-workbook-edits";
 import {
   centsToWorkbookEuros,
   isoToWorkbookDate,
@@ -90,17 +91,6 @@ function listRange(key: MergeOneListKey, length: number) {
   return `'${MERGEONE_SHEETS.lists}'!$${columnLetter}$2:$${columnLetter}$${length + 1}`;
 }
 
-function columnLetter(index: number): string {
-  let letters = "";
-  let remaining = index + 1;
-  while (remaining > 0) {
-    const modulo = (remaining - 1) % 26;
-    letters = String.fromCharCode(65 + modulo) + letters;
-    remaining = Math.floor((remaining - modulo) / 26);
-  }
-  return letters;
-}
-
 function cellValue(definition: MergeOneColumn, value: MergeOneExportValue): string | number | Date | null {
   if (value === null || value === undefined || value === "") return null;
   switch (definition.kind) {
@@ -148,7 +138,7 @@ function writeDataSheet(
     if (!definition.list) return;
     const values = lists[definition.list];
     if (values.length === 0) return;
-    const letter = columnLetter(index);
+    const letter = workbookColumnLetter(index);
     // A range validation (one <dataValidation sqref="D2:D5001">), which ExcelJS writes but does not type.
     (sheet as unknown as { dataValidations: { add(address: string, validation: DataValidation): void } })
       .dataValidations.add(`${letter}2:${letter}${lastRow}`, {

@@ -1,5 +1,5 @@
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
-import { areaInSquarePoints, outlineCrossesItself, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { areaInSquarePoints, outlineCrossesItself, signedTwiceArea, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 
 /**
  * The plain geometry of a shared band (« bande commune »): the outline a metreur draws on a sheet, in the normalised
@@ -129,15 +129,6 @@ export function polylinePiecesInside(points: readonly PlanTracePoint[], outlines
     }
   }
   return pieces;
-}
-
-function signedTwiceArea(points: readonly PlanTracePoint[]) {
-  let twice = 0;
-  for (let index = 0; index < points.length; index += 1) {
-    const next = points[(index + 1) % points.length]!;
-    twice += points[index]!.x * next.y - next.x * points[index]!.y;
-  }
-  return twice;
 }
 
 /** Whether an outline is convex (every turn the same way): a rectangle always is. */

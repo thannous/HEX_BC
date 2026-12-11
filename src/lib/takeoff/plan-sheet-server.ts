@@ -254,19 +254,21 @@ export async function readPlanSheet(
     }
   }
   const customized = [...attempts.values()].flat().filter((a) => a.choices?.itemIds?.length && a.listRevisionId);
-  for (const [revision, group] of Map.groupBy(customized, (a) => a.listRevisionId!)) {
-    const historicItems = await readAllRowsInChunks(
-      group.flatMap((a) => a.choices!.itemIds!),
-      (chunk) =>
-        supabase
-          .from("takeoff_list_revision_entries")
-          .select("item_id,label", { count: "exact" })
-          .eq("tenant_id", tenantId)
-          .eq("project_id", projectId)
-          .eq("revision_id", revision)
-          .in("item_id", chunk),
-      { primaryKey: "item_id" },
-    );
+  const groups = [...Map.groupBy(customized, (a) => a.listRevisionId!)];
+  const historicReads = await Promise.all(groups.map(([revision, group]) => readAllRowsInChunks(
+    group.flatMap((a) => a.choices!.itemIds!),
+    (chunk) =>
+      supabase
+        .from("takeoff_list_revision_entries")
+        .select("item_id,label", { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .eq("project_id", projectId)
+        .eq("revision_id", revision)
+        .in("item_id", chunk),
+    { primaryKey: "item_id" },
+  )));
+  for (const [index, [, group]] of groups.entries()) {
+    const historicItems = historicReads[index];
     if (historicItems.error) throw mapSupabaseError(historicItems.error, READ_ERROR);
     const labels = new Map((historicItems.data ?? []).map((item) => [item.item_id, item.label]));
     for (const attempt of group) attempt.itemLabels = attempt.choices!.itemIds!.map((id) => labels.get(id) ?? id);

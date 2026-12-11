@@ -31,6 +31,7 @@ import { BatchSheetScales } from "./BatchSheetScales";
 import { withConfirmedSheetScale, type SheetScales } from "@/lib/takeoff/sheet-scale-retained";
 import { TakeoffBuildingLevels } from "./TakeoffBuildingLevels";
 import { formatPageSelection } from "@/lib/takeoff/page-selection";
+import { plural } from "@/lib/text/plural";
 import { getDeclaredPlanReference } from "@/lib/takeoff/plan-revision-identity";
 import {
   changeTakeoffObjective, getTakeoffObjectives, TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS,
@@ -109,10 +110,6 @@ function targetOf(issue: TakeoffPreparationIssue): TakeoffPageTarget {
   if (issue.path === "conventions.unit") return "unit";
   if (issue.path.startsWith("conventions.measurement_basis") || issue.path.startsWith("conventions.calibration")) return "scale";
   return "quantities";
-}
-
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count > 1 ? many : one}`;
 }
 
 /** « Longueurs, surfaces », « Tout mesurer »: what the launch measures, without its plans. */

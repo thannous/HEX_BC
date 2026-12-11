@@ -11,6 +11,7 @@ import type { MeasurementShape, XY } from "@/lib/takeoff/measurement-shapes";
 import type { PlanTraceHandScale, PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import {
   areaInSquarePoints,
+  distanceToPolyline,
   perimeterInPoints,
   planTraceShapeProblem,
   toPagePoint,
@@ -18,15 +19,16 @@ import {
   type PlanPageSize,
 } from "@/lib/takeoff/plan-traces/geometry";
 import {
-  HAND_COORDINATE_DECIMALS,
+  HAND_MEASURE_MIN_POINTS,
   HAND_MEASURE_SENTENCES,
+  roundPlanTracePoint,
   SAME_PATH_TOLERANCE_PT,
   samePlanPath,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { overlappedSurfaces, surfaceShares } from "@/lib/takeoff/plan-traces/trace-overlap";
 import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
 import { planTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
-import { distanceToSegment, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
 /**
@@ -76,27 +78,6 @@ export type ProjectedHandTrace = {
   projectedShape: MeasurementShape | null;
 };
 
-const COORD_SCALE = 10 ** HAND_COORDINATE_DECIMALS;
-
-export function roundTraceCoordinate(value: number): number {
-  const rounded = Math.round(value * COORD_SCALE) / COORD_SCALE;
-  return Object.is(rounded, -0) ? 0 : rounded;
-}
-
-export function roundTracePoint(point: PlanTracePoint): PlanTracePoint {
-  return { x: roundTraceCoordinate(point.x), y: roundTraceCoordinate(point.y) };
-}
-
-function distanceToClosedOutline(point: PlanPagePoint, page: readonly PlanPagePoint[]): number {
-  let best = Infinity;
-  for (let index = 0; index < page.length; index += 1) {
-    const a = page[index];
-    const b = page[(index + 1) % page.length];
-    best = Math.min(best, distanceToSegment(point, { x0: a.x, y0: a.y, x1: b.x, y1: b.y }));
-  }
-  return best;
-}
-
 /**
  * Whether two closed surface polygons on a page represent the same outline within `tolerance` points,
  * invariant to starting vertex and winding direction.
@@ -116,9 +97,9 @@ export function samePlanSurface(
   if (Math.abs(areaA - areaB) > tolerance * Math.max(perimeterA, perimeterB, 1)) return false;
   const pageA = a.map((entry) => toPagePoint(entry, size));
   const pageB = b.map((entry) => toPagePoint(entry, size));
-  const lies = (from: readonly PlanPagePoint[], on: readonly PlanPagePoint[]) =>
-    from.every((point) => distanceToClosedOutline(point, on) <= tolerance);
-  return lies(pageA, pageB) && lies(pageB, pageA);
+  const lies = (from: readonly PlanPagePoint[], on: readonly PlanTracePoint[]) =>
+    from.every((point) => distanceToPolyline(point, on, size, true) <= tolerance);
+  return lies(pageA, b) && lies(pageB, a);
 }
 
 function toSourceShape(trace: Pick<HandTraceTransferSource, "kind" | "points">): MeasurementShape {
@@ -141,14 +122,6 @@ function extractProjectedPoints(
       ? (shape.lines[0] ?? [])
       : (shape.polygons[0]?.[0] ?? []).slice(0, vertexCount);
   return raw.map(([x, y]) => ({ x, y }));
-}
-
-function shapeFromPoints(kind: "length" | "surface", points: readonly PlanTracePoint[]): MeasurementShape {
-  const coords = points.map((point): XY => [point.x, point.y]);
-  if (kind === "length") {
-    return { lines: [coords], polygons: [] };
-  }
-  return { lines: [], polygons: [[[...coords, coords[0]]]] };
 }
 
 function allPointsFinite(points: readonly PlanTracePoint[]): boolean {
@@ -257,8 +230,8 @@ export function projectHandTracesForRevision(params: ProjectHandTracesParams): P
     );
     const rawPoints = extractProjectedPoints(trace.kind, projected.shape, trace.points.length);
     const finite = allPointsFinite(rawPoints);
-    const inFrame = finite && allPointsInUnitFrame(rawPoints);
-    const roundedPoints = inFrame ? rawPoints.map(roundTracePoint) : null;
+    const inFrame = allPointsInUnitFrame(rawPoints);
+    const roundedPoints = inFrame ? rawPoints.map(roundPlanTracePoint) : null;
 
     let review: string | null = !inFrame
       ? HAND_TRACE_TRANSFER_SENTENCES.outOfFrame
@@ -266,9 +239,8 @@ export function projectHandTracesForRevision(params: ProjectHandTracesParams): P
 
     let validProjectedPoints: PlanTracePoint[] | null = null;
     if (roundedPoints && allPointsInUnitFrame(roundedPoints)) {
-      const minPoints = trace.kind === "length" ? 2 : 3;
       const problem =
-        roundedPoints.length < minPoints
+        roundedPoints.length < HAND_MEASURE_MIN_POINTS[trace.kind]
           ? HAND_TRACE_TRANSFER_SENTENCES.outOfFrame
           : planTraceShapeProblem({ kind: trace.kind, points: roundedPoints });
       if (problem) {
@@ -282,6 +254,11 @@ export function projectHandTracesForRevision(params: ProjectHandTracesParams): P
 
     if (review === null) {
       const siteSource = sourceSiteSize(trace);
+      const scalePreserved = (siteTarget: ImageSize | null) => Boolean(
+        siteSource &&
+          siteTarget &&
+          preservesPhysicalScale(params.source, params.target, siteSource, siteTarget, params.registration),
+      );
       if (params.enforceTargetTraceScale && validProjectedPoints) {
         const targetValue = planTraceValue(
           { kind: trace.kind, points: validProjectedPoints },
@@ -304,43 +281,21 @@ export function projectHandTracesForRevision(params: ProjectHandTracesParams): P
                   height: pointsToMetres(comparisonSize.height, targetValue.scale.denominator),
                 }
               : params.siteTarget;
-          const scalePreserved = Boolean(
-            siteSource &&
-              effectiveSiteTarget &&
-              preservesPhysicalScale(
-                params.source,
-                params.target,
-                siteSource,
-                effectiveSiteTarget,
-                params.registration,
-              ),
-          );
-          if (!scalePreserved) {
+          if (!scalePreserved(effectiveSiteTarget)) {
             review = HAND_TRACE_TRANSFER_SENTENCES.unverifiedScale;
           }
         }
       } else if (trace.kind === "length" && params.targetInspectStatus === "format") {
         review = PLAN_TRACE_SCALE_REFUSALS.format_only;
       } else {
-        const scalePreserved = Boolean(
-          siteSource &&
-            params.siteTarget &&
-            preservesPhysicalScale(
-              params.source,
-              params.target,
-              siteSource,
-              params.siteTarget,
-              params.registration,
-            ),
-        );
-        if (!scalePreserved) {
+        if (!scalePreserved(params.siteTarget)) {
           review = HAND_TRACE_TRANSFER_SENTENCES.unverifiedScale;
         }
       }
     }
 
     const projectedShape = validProjectedPoints
-      ? shapeFromPoints(trace.kind, validProjectedPoints)
+      ? toSourceShape({ kind: trace.kind, points: validProjectedPoints })
       : finite
         ? projected.shape
         : null;

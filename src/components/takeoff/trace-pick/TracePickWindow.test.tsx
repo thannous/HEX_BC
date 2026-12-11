@@ -27,7 +27,8 @@ vi.mock("@/lib/takeoff/plan-traces/trace-pick-retain", () => ({ readTracePickEnt
 const creation = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("./createTracePickPoste", () => ({ createTracePickPoste: creation.create }));
 const rights = vi.hoisted(() => ({ allowed: vi.fn<(...args: unknown[]) => Promise<{ allowed: boolean }>>(async () => ({ allowed: true })) }));
-vi.mock("@/lib/takeoff/manual-poste-client", () => ({ readManualPosteAllowed: rights.allowed }));
+vi.mock("@/lib/takeoff/manual-poste-client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/takeoff/manual-poste-client")>(), readManualPosteAllowed: rights.allowed }));
 
 // Fictional postes of a fictional list: three in metres (one « non trouvé » on its plan, shown in no table), one counted.
 const NEW_ITEM = "d0000000-0000-4000-8000-000000000009";

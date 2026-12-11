@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import { isSamePage, type TakeoffPageIdentity } from "@/lib/takeoff/page-contributions";
 import { buildingPerimeter } from "@/lib/takeoff/rules/coverage-perimeter";
 import { planRevisionWarning, type PlanRevisionIssue } from "@/lib/takeoff/rules/plan-revisions";
@@ -9,6 +7,7 @@ import { findNetworkDiameterEntries } from "@/lib/takeoff/rules/network-diameter
 import { sizeReadings } from "@/lib/takeoff/rules/inputs";
 import { joinThroughOverviews, registerLevel } from "@/lib/takeoff/rules/register-level";
 import { translation } from "@/lib/takeoff/rules/registration";
+import { sha256Hex } from "@/lib/takeoff/sha256";
 import type {
   TakeoffFrameTransform,
   TakeoffRuleInputs,
@@ -319,7 +318,7 @@ export function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<stri
     const shapeOf = (line: ZoneLine, stretches: Stretch[] | null): CoverageShape | null =>
       stretches?.length ? { stretches, key: stretchKey(stretches, line.geometry.segments_m) } : null;
     const coverageKey = (line: ZoneLine, detailId: string, shape: CoverageShape) =>
-      createHash("sha256").update(JSON.stringify([line.page_key, detailId, shape.key])).digest("hex");
+      sha256Hex(JSON.stringify([line.page_key, detailId, shape.key]));
     const proveCoverageDebits = (line: ZoneLine, saved: readonly Extract<QuantityReduction, { reason: "coverage" }>[],
       current: CoverageShape | null, enlarged: readonly DetailFootprint[], inactive: readonly DetailFootprint[]) => {
       const byDetail = new Map<string, CoverageShape | null>();
@@ -420,7 +419,7 @@ export function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<stri
           const partner = ordered[1 - index];
           return [entry.page_key, stretchKey(sharedStretches(entry, partner), entry.geometry.segments_m)];
         });
-        key = createHash("sha256").update(JSON.stringify(geometries)).digest("hex");
+        key = sha256Hex(JSON.stringify(geometries));
         duplicateKeys.set(pair, key);
       }
       return { reason: "duplicate", partner_item_id: other.id, geometry_key: key };
@@ -719,8 +718,8 @@ export function zoneOverlaps(lines: readonly RuleLine[], pages: ReadonlyMap<stri
       // What the line's duplicates still take of a reduction, to the millimetre: the review offers none before.
       const left = Math.max(0, Math.round((owed - removed) * 1000) / 1000);
       // What a V accepts: these plans and this length. Another plan, or another length, is a failure nobody saw.
-      const key = createHash("sha256").update(JSON.stringify({ plans: concerned.map((plan) => plan.key).sort(byText),
-        uncovered_mm: Math.round(length * 1000) })).digest("hex");
+      const key = sha256Hex(JSON.stringify({ plans: concerned.map((plan) => plan.key).sort(byText),
+        uncovered_mm: Math.round(length * 1000) }));
       const conflict = duplicateConflictWith(line, uncovered);
       const guidance = conflict === "unproven"
         ? "Le tracé d’un retrait pour doublon précédent ne peut plus être confirmé. Vérifiez les quantités des lignes concernées."

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { listOf } from "@/lib/text/list";
+
 /**
  * « Mesurer ce plan à la main »: a plan of the dossier opened for measuring without any automatic reading (the database's
  * public.open_takeoff_hand_analysis). The contracts of its route, its words and its refusals, shared by the server, the
@@ -8,23 +10,20 @@ import { z } from "zod";
 
 /** The reason every answer of a hand analysis carries (takeoff_item_answers.reason_code). */
 export const HAND_ANALYSIS_REASON = "HAND_MEASURE";
-/** The job provider of a hand analysis (takeoff_jobs.execution_provider) and its request's intent. */
-export const HAND_ANALYSIS_PROVIDER = "hand";
+/** The intent of a hand analysis's request. */
 export const HAND_ANALYSIS_INTENT = "hand_measure";
 
 export const HAND_ANALYSIS_ACTION = "Mesurer ce plan à la main";
 export const HAND_ANALYSIS_NAME = "Mesure à la main";
 /** What a poste of a hand analysis is until the member measures it: never a reading that found nothing. */
 export const HAND_ANALYSIS_ITEM_STATE = "À mesurer à la main";
-export const HAND_ANALYSIS_ITEM_NOTE = "Ce plan est ouvert à la mesure à la main, sans lecture automatique : "
-  + "les repères, les tracés et les surfaces que vous posez donnent la quantité du poste.";
 /** The sentence of the confirmation that says what opening a plan by hand is not. */
 export const HAND_ANALYSIS_NO_READING = "Aucune lecture automatique, aucun coût.";
 
 /** The pages named in the confirmation: those the confirmed preparation retains, else the whole plan. */
 export function describeHandAnalysisPages(pages: readonly number[] | null, pageCount: number | null) {
   if (pages?.length) {
-    return pages.length === 1 ? `sa page ${pages[0]}` : `ses pages ${pages.slice(0, -1).join(", ")} et ${pages.at(-1)}`;
+    return pages.length === 1 ? `sa page ${pages[0]}` : `ses pages ${listOf(pages.map(String))}`;
   }
   return pageCount === null ? "toutes ses pages" : pageCount === 1 ? "sa page unique" : `ses ${pageCount} pages`;
 }

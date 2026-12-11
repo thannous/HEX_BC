@@ -16,11 +16,11 @@ import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { fillPlaceholders } from "@/lib/takeoff/item-template-messages";
 import { ITEM_TEMPLATE_REFERENCE_MAX, type ItemTemplateDefinition, type ItemTemplateLine } from "@/lib/takeoff/item-template";
 import { freshItemTemplateId } from "@/lib/takeoff/item-template-ids";
+import { plural } from "@/lib/text/plural";
 
 // Width of the families' container from which two cards side by side still hold their designations whole.
 const TWO_COLUMNS_FROM = "@min-[90rem]/families:grid-cols-2";
 
-const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 type Qualifiers = ItemTemplateLine["qualifiers"];
 const QUALIFIER_KEYS: ReadonlyArray<keyof Qualifiers> = ["network", "material", "diameter", "convention", "scope"];
 

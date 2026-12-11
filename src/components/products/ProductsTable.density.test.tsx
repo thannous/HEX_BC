@@ -2,9 +2,9 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { TableDensity } from "@/components/data-table/table-density";
 import { ProductsTable } from "@/components/products/ProductsTable";
 import type { ProductColumnId } from "@/components/products/product-columns";
-import type { ProductsTableDensity } from "@/components/products/products-table-density";
 import type { ProductView } from "@/components/products/product-view";
 
 /**
@@ -67,7 +67,7 @@ const PRICED = buildProduct({
   _bestSupplierName: "Négoce fictif",
 });
 
-function renderTable(density: ProductsTableDensity, visibleColumns?: ReadonlySet<ProductColumnId>) {
+function renderTable(density: TableDensity, visibleColumns?: ReadonlySet<ProductColumnId>) {
   const onReviewPrice = vi.fn();
   render(
     <ProductsTable

@@ -11,9 +11,8 @@ import { StateSign } from "@/components/ui/state-sign";
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import { ITEM_LIST_PREPARE_LABELS } from "@/lib/takeoff/item-list-prepare-labels";
 import type { PreparationItemList } from "@/lib/takeoff/preparation-item-list-server";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
-
-const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
 /** « DPGF devis.xlsx · 42 postes », or « À choisir »: the list a launch would read, for the recap. */
 export function describePreparationItemList(state: PreparationItemList) {

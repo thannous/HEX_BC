@@ -9,6 +9,7 @@ import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import type { ImagePoint } from "@/lib/affaires/plan-revision-overlay";
 import { downloadBlob } from "@/lib/browser-download";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { openPlanPdf, inspectPlanPage } from "@/lib/takeoff/plan-pdf-client";
 import { assembleSheets, assemblyLength, type SheetJoin } from "@/lib/takeoff/sheet-assembly";
 import { formatSheetScaleDenominator, SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
@@ -199,7 +200,7 @@ function AssemblyCanvas({
         onClick={(e) => setPath([...path, pointOn(e, assembly.width, assembly.height)])}
       />
       <p role="status">
-        Longueur du réseau · {length.toLocaleString("fr-FR", { maximumFractionDigits: 3 })} m
+        Longueur du réseau · {QUANTITY_FORMAT.format(length)} m
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <label>

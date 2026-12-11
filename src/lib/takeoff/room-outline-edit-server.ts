@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod";
@@ -19,6 +18,7 @@ import { readRuleInputs, writableRuleInputs } from "@/lib/takeoff/rules/contract
 import { ruleInputsFromVector } from "@/lib/takeoff/rules/inputs";
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
+import { sha256Hex } from "@/lib/takeoff/sha256";
 import { StoredVectorItemGeometrySchema, type VectorItemGeometry } from "@/lib/takeoff/vectors/persistence";
 import { checkAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
 import {
@@ -98,7 +98,7 @@ const savedEditSchema = z.object({
 
 
 export function roomOutlineCommandDigest(command: RoomOutlineCommand) {
-  return createHash("sha256").update(JSON.stringify(command)).digest("hex");
+  return sha256Hex(JSON.stringify(command));
 }
 
 /** The evidence line a saved room carries; an edit rebuilds it exactly as the save wrote it. */

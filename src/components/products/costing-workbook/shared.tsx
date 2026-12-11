@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 
 import { CheckIcon, CopyIcon, PencilIcon, XIcon } from "lucide-react";
+import type { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,9 @@ import {
   workbookCellText,
   type WorkbookEdit,
 } from "@/lib/catalogue/costing-workbook-edits";
+import { COSTING_WORKBOOK_MAX_BODY_BYTES } from "@/lib/catalogue/costing-workbook-contract";
 import type { CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
+import { requestJsonUncoordinated } from "@/lib/estimates/client-http";
 
 /** Pieces the two previews of the costing workbook import share (TI-711). */
 
@@ -32,6 +35,35 @@ export const PAGE_ONLY_WORK = "Les corrections, lignes écartées et familles ch
 
 export function plural(count: number, one: string, many: string) {
   return count === 1 ? one : many;
+}
+
+/** The rows of a companion sheet that hold something, its header row aside. */
+export function filledRows(rows: CostingWorkbookRows | undefined) {
+  return rows ? Math.max(rows.filter((cells) => cells.some((cell) => cell !== null && String(cell).trim() !== "")).length - 1, 0) : 0;
+}
+
+/** Entries set aside, grouped by their reason, the largest group first. */
+export function reasonGroups<Entry extends { reason: string }>(entries: readonly Entry[]): Array<[Entry["reason"], Entry[]]> {
+  const groups = new Map<Entry["reason"], Entry[]>();
+  for (const entry of entries) groups.set(entry.reason, [...(groups.get(entry.reason) ?? []), entry]);
+  return [...groups].sort((left, right) => right[1].length - left[1].length);
+}
+
+/** Sends companion sheets to their import endpoint and reads its report. */
+export async function postWorkbookSheets<Report>(
+  endpoint: string,
+  payload: unknown,
+  schema: z.ZodType<Report>,
+  messages: { tooHeavy: string; failed: string },
+): Promise<Report> {
+  const body = JSON.stringify(payload);
+  if (new TextEncoder().encode(body).length > COSTING_WORKBOOK_MAX_BODY_BYTES) throw new Error(messages.tooHeavy);
+  const data = await requestJsonUncoordinated<unknown>(endpoint, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body, cache: "no-store",
+  }, messages.failed);
+  const report = schema.safeParse(data);
+  if (!report.success) throw new Error("Réponse inattendue du serveur. Réessayez dans un instant.");
+  return report.data;
 }
 
 export type WorkbookReview = { page: number; view: string; search: string; filter?: string };

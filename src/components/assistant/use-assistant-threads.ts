@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { loadAssistantConversations, removeAssistantThread } from "@/app/dashboard/_actions/assistant";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import type { AssistantThread } from "@/lib/assistant/threads-server";
+import { isRecord } from "@/lib/value-guards";
 
 const CONNECTION_FAILED = "La connexion à l’assistant a échoué. Vérifiez votre réseau, puis réessayez.";
 
@@ -59,7 +60,7 @@ function storageKey(userId: string, tenantId: string) {
 function readLastShown(userId: string, tenantId: string): Record<string, string> {
   try {
     const parsed: unknown = JSON.parse(sessionStorage.getItem(storageKey(userId, tenantId)) ?? "{}");
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    return isRecord(parsed)
       ? Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === "string")) : {};
   } catch {
     return {};

@@ -1,18 +1,13 @@
 "use client";
 
+import type { TableDensity } from "@/components/data-table/table-density";
 import type { ProductRecord } from "@/components/products/ProductFormModal";
-import type { ProductsTableDensity } from "@/components/products/products-table-density";
 import type { ProductView } from "@/components/products/product-view";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { frenchDateOnly } from "@/lib/date-only";
 import { formatEUR } from "@/lib/money";
 import { cn } from "@/lib/utils";
-
-function formatDateOnly(value: string | null) {
-  const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return value ?? "";
-  return `${match[3]}/${match[2]}/${match[1]}`;
-}
 
 function referencePriceSourceLabel(product: ProductView) {
   if (product.reference_price_validation_id) {
@@ -24,7 +19,7 @@ function referencePriceSourceLabel(product: ProductView) {
   const source = [
     product._referencePriceSourceSupplierName,
     product._referencePriceSourceOrderReference,
-    formatDateOnly(product._referencePriceSourceDate),
+    frenchDateOnly(product._referencePriceSourceDate) ?? product._referencePriceSourceDate ?? "",
   ].filter(Boolean);
 
   return `Dernier achat confirmé${source.length > 0 ? ` · ${source.join(" · ")}` : ""}`;
@@ -32,7 +27,7 @@ function referencePriceSourceLabel(product: ProductView) {
 
 type ProductPriceCellProps = {
   product: ProductView;
-  density: ProductsTableDensity;
+  density: TableDensity;
   onReviewPrice: (product: ProductRecord) => void;
   /** Extra classes of the comfortable source line (a minimum width when the table scrolls sideways). */
   sourceClassName?: string;

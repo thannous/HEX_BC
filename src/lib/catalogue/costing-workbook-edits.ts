@@ -22,13 +22,18 @@ export function workbookEditKey(row: number, column: number) {
   return `${row}:${column}`;
 }
 
-/** « B4 » for row 4, column 1. */
-export function workbookCellAddress(row: number, column: number) {
+/** « A » for column 0, « Z » for 25, « AA » for 26. */
+export function workbookColumnLetter(column: number) {
   let letters = "";
   for (let value = column + 1; value > 0; value = Math.floor((value - 1) / 26)) {
     letters = String.fromCharCode(65 + (value - 1) % 26) + letters;
   }
-  return letters + row;
+  return letters;
+}
+
+/** « B4 » for row 4, column 1. */
+export function workbookCellAddress(row: number, column: number) {
+  return workbookColumnLetter(column) + row;
 }
 
 /** Reads « B4 », « $B$4 » or « b4 »; null for anything else or a cell outside the sheet the import reads. */

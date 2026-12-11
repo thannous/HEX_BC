@@ -3,8 +3,9 @@
  * vivante, aucune date courante. Partagés par le rendu PDF et ses tests.
  */
 
+import { frenchDateOnly } from "@/lib/date-only";
+
 const DAY_MS = 86_400_000;
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const dateFormatter = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
 
 /**
@@ -12,9 +13,7 @@ const dateFormatter = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: 
  * ou d'un instant, lu en UTC.
  */
 export function formatOfferDate(value: string): string {
-  const date = ISO_DATE.exec(value);
-  if (date) return `${date[3]}/${date[2]}/${date[1]}`;
-  return dateFormatter.format(new Date(value));
+  return frenchDateOnly(value) ?? dateFormatter.format(new Date(value));
 }
 
 /**

@@ -1,5 +1,11 @@
-import { costingWorkbookHeaderName } from "@/lib/catalogue/costing-workbook";
 import { workbookPriceCents } from "@/lib/catalogue/costing-workbook-purchases";
+import {
+  orNull,
+  workbookCellReader,
+  workbookCellText as text,
+  workbookHeaderRowOf,
+  type WorkbookSheetCell as Cell,
+} from "@/lib/catalogue/costing-workbook-sheet";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 /**
@@ -21,7 +27,6 @@ export const WORKBOOK_KIT_LINES_SHEET = "Kits_Lignes";
 export const WORKBOOK_KIT_MAX_LINES = 50;
 export const WORKBOOK_KIT_NAME_MAX = 160;
 
-type Cell = string | number | boolean | null;
 export type WorkbookKitSheet = typeof WORKBOOK_KITS_SHEET | typeof WORKBOOK_KIT_LINES_SHEET;
 
 const KIT_COLUMNS = {
@@ -120,9 +125,6 @@ export type WorkbookKitReading = {
   missing_headers: Array<{ sheet: WorkbookKitSheet; headers: string[] }>;
 };
 
-const text = (value: Cell | undefined) => (value === null || value === undefined ? "" : String(value).trim());
-const orNull = (value: string) => value || null;
-
 function numberOf(value: Cell | undefined): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   const written = text(value).replace(/\s/g, "").replace(",", ".");
@@ -136,24 +138,6 @@ function unitOf(value: Cell | undefined): string | null {
   return (normalizeMeasurementUnit(written).unitCode ?? written).slice(0, 50);
 }
 
-function headerIndexOf(rows: readonly (readonly Cell[])[], required: readonly string[]): number | null {
-  const names = required.map(costingWorkbookHeaderName);
-  for (let index = 0; index < Math.min(rows.length, 10); index += 1) {
-    const header = new Set(rows[index].map(costingWorkbookHeaderName));
-    if (names.every((name) => header.has(name))) return index;
-  }
-  return null;
-}
-
-function reader<T extends Record<string, string>>(header: readonly Cell[], columns: T) {
-  const index = new Map(header.map((cell, position) => [costingWorkbookHeaderName(cell), position] as const).reverse());
-  const positions = Object.fromEntries(Object.entries(columns).map(([key, name]) => [key, index.get(costingWorkbookHeaderName(name))]));
-  return (cells: readonly Cell[], key: keyof T): Cell => {
-    const position = positions[key as string];
-    return position === undefined ? null : cells[position] ?? null;
-  };
-}
-
 const KIT_REQUIRED = [KIT_COLUMNS.id, KIT_COLUMNS.designation];
 const LINE_REQUIRED = [LINE_COLUMNS.kit, LINE_COLUMNS.component, LINE_COLUMNS.designation, LINE_COLUMNS.quantity];
 
@@ -164,8 +148,8 @@ export function readWorkbookKits(input: {
   const reading: WorkbookKitReading = { kits: [], issues: [], missing_headers: [] };
   const kitRows = input.kits ?? [];
   const lineRows = input.kitLines ?? [];
-  const kitHeader = headerIndexOf(kitRows, KIT_REQUIRED);
-  const lineHeader = headerIndexOf(lineRows, LINE_REQUIRED);
+  const kitHeader = workbookHeaderRowOf(kitRows, KIT_REQUIRED);
+  const lineHeader = workbookHeaderRowOf(lineRows, LINE_REQUIRED);
   if (kitHeader === null) reading.missing_headers.push({ sheet: WORKBOOK_KITS_SHEET, headers: KIT_REQUIRED });
   if (lineHeader === null) reading.missing_headers.push({ sheet: WORKBOOK_KIT_LINES_SHEET, headers: LINE_REQUIRED });
   if (kitHeader === null || lineHeader === null) return reading;
@@ -173,7 +157,7 @@ export function readWorkbookKits(input: {
   const issue = (sheet: WorkbookKitSheet, row: number, kit: string | null, reason: WorkbookKitIssueReason, value: string | null = null) =>
     reading.issues.push({ sheet, row, kit_code: kit, reason, value });
 
-  const kitCell = reader(kitRows[kitHeader], KIT_COLUMNS);
+  const kitCell = workbookCellReader(kitRows[kitHeader], KIT_COLUMNS);
   const byCode = new Map<string, WorkbookKit>();
   kitRows.forEach((cells, index) => {
     if (index <= kitHeader) return;
@@ -196,7 +180,7 @@ export function readWorkbookKits(input: {
     reading.kits.push(kit);
   });
 
-  const lineCell = reader(lineRows[lineHeader], LINE_COLUMNS);
+  const lineCell = workbookCellReader(lineRows[lineHeader], LINE_COLUMNS);
   // A kit with a line the reader refuses is not imported at all: cut of that line, it would be created incomplete and
   // underpriced, and a later import would count it as already there.
   const unreadable = new Set<WorkbookKit>();

@@ -15,8 +15,7 @@ import {
   type RoomOutlineSummaryGroup,
 } from "@/lib/takeoff/vectors/room-outline-summary";
 
-const AREA_NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
-const squareMetres = (value: number) => `${AREA_NUMBER.format(value)}\u00a0m²`;
+import { squareMetres } from "./SurfaceDeductionPanel";
 
 export type RoomOutlineReportPayload = {
   /** Finish tag group label (e.g. "LVT-1", "Sans repère"), or null when reporting the grand total. */

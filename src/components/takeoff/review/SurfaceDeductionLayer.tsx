@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, type PointerEvent } from "react";
+import type { PointerEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
 
 import type { useSurfaceDeductionEditor } from "./useSurfaceDeductionEditor";
+import { useVertexDrag } from "./useVertexDrag";
 
 export function outlinePath(points: readonly SurfacePoint[], toScreen: (value: number) => number, closed = true) {
   if (points.length === 0) return "";
@@ -37,7 +38,7 @@ export function SurfaceDeductionHandles({ editor, toScreen, pointAt, clampToPage
   pointAt: (event: PointerEvent) => SurfacePoint | null;
   clampToPage: (point: SurfacePoint) => SurfacePoint;
 }) {
-  const drag = useRef<{ index: number; pointer: number } | null>(null);
+  const { drag, move, flush } = useVertexDrag();
   const draft = editor.draft;
   if (draft?.mode !== "edit") return null;
   const delta: Record<string, SurfacePoint> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -56,14 +57,18 @@ export function SurfaceDeductionHandles({ editor, toScreen, pointAt, clampToPage
         if (drag.current?.index !== index || drag.current.pointer !== event.pointerId) return;
         event.stopPropagation();
         const point = pointAt(event);
-        if (point) editor.moveVertex(index, clampToPage(point));
+        if (!point) return;
+        const to = clampToPage(point);
+        move(() => editor.moveVertex(index, to));
       }}
-      onLostPointerCapture={() => { drag.current = null; }}
+      onPointerUp={flush}
+      onLostPointerCapture={() => { flush(); drag.current = null; }}
       onKeyDown={(event) => {
         const direction = delta[event.key];
         if (!direction) return;
         event.preventDefault();
         event.stopPropagation();
+        flush();
         const step = event.shiftKey ? 0.1 : 0.01;
         editor.moveVertex(index, clampToPage([x + direction[0] * step, y + direction[1] * step]));
       }}>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { browserStorage, createPrefixedStore } from "../browser-preference-store";
 import type { HandGesture } from "./hand-measures";
 
 /**
@@ -96,17 +97,9 @@ export function handStrokeStylesKey(viewer: { tenantId?: string | null; userId?:
 
 // When the browser keeps nothing (storage refused), a choice still lasts for the page.
 const inPage = new Map<string, HandStrokeStyles>();
-const listeners = new Set<() => void>();
+const handStrokeStyles = createPrefixedStore(PREFIX);
 // One object per stored text, so that a store read twice gives the same value (useSyncExternalStore).
 const parsed = new Map<string, HandStrokeStyles>();
-
-function storage(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /** One tool's look from what was stored, each part completed by the tool's default where it is missing or unknown. */
 function lookFrom(raw: unknown, fallback: HandStrokeStyle): HandStrokeStyle {
@@ -127,7 +120,7 @@ export function readHandStrokeStyles(key: string): HandStrokeStyles {
   if (kept) return kept;
   let text: string | null = null;
   try {
-    text = storage()?.getItem(key) ?? null;
+    text = browserStorage()?.getItem(key) ?? null;
   } catch {
     return HAND_STROKE_STYLES_DEFAULT;
   }
@@ -154,7 +147,7 @@ export function readHandStrokeStyles(key: string): HandStrokeStyles {
 function keep(key: string, value: HandStrokeStyles) {
   const untouched = TOOLS.every((tool) => sameLook(value[tool], HAND_STROKE_STYLES_DEFAULT[tool]));
   try {
-    const store = storage();
+    const store = browserStorage();
     if (!store) throw new Error("no storage");
     // All back to the default: the entry is forgotten, so a better default later reaches this member too.
     if (untouched) store.removeItem(key);
@@ -163,7 +156,7 @@ function keep(key: string, value: HandStrokeStyles) {
   } catch {
     inPage.set(key, value);
   }
-  listeners.forEach((listener) => listener());
+  handStrokeStyles.notify();
 }
 
 const sameLook = (left: HandStrokeStyle, right: HandStrokeStyle) =>
@@ -184,14 +177,4 @@ export function resetHandStrokeStyle(key: string, tool: HandStrokeTool) {
 }
 
 /** For useSyncExternalStore: this page's changes, and another tab's through the storage event. */
-export function subscribeHandStrokeStyles(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key.startsWith(PREFIX)) listener();
-  };
-  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
-  };
-}
+export const subscribeHandStrokeStyles = handStrokeStyles.subscribe;

@@ -14,6 +14,7 @@ import {
   type SharedBandsState,
 } from "@/lib/takeoff/shared-bands/bands";
 import { readSharedBands, subscribeSharedBands } from "@/lib/takeoff/shared-bands/store";
+import { PLAN_POINTER_SLOP, planPointer, sheetPointIn } from "@/lib/takeoff/plan-pointer-arbitration";
 import { isAirNetwork, NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { networkChoiceLabel, USER_CORRESPONDENCE_LIMITS, USER_CORRESPONDENCE_NETWORKS } from "@/lib/takeoff/vectors/user-correspondence";
 import {
@@ -273,6 +274,14 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
   }, [current, set]);
   // The plan answers the tool only while its panel is on screen (the panel leaves once the poste has hand tracés).
   const [panelShown, setPanelShown] = useState(false);
+  const planContentSha256 = target?.planContentSha256 ?? null;
+  const unit = target?.unit ?? null;
+  const band = useMemo(() => {
+    if (unit === null || current.kind !== "preview") return null;
+    const shownQuantity = quantityInUnit(current.preview.result.length_m, unit);
+    return shownQuantity === null ? null
+      : colorNetworkBand(bands, planContentSha256, current.preview.page, current.preview.result, shownQuantity, unit.trim());
+  }, [bands, current, planContentSha256, unit]);
 
   const pickNetwork = useCallback((value: NetworkCode | null) => {
     setNetwork({ key: latest.current.key, value });
@@ -281,9 +290,6 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
   }, [current, preview]);
 
   if (!target) return { panel: null, layer: () => null };
-  const shownQuantity = current.kind === "preview" ? quantityInUnit(current.preview.result.length_m, target.unit) : null;
-  const band = current.kind === "preview" && shownQuantity !== null
-    ? colorNetworkBand(bands, target.planContentSha256, current.preview.page, current.preview.result, shownQuantity, target.unit.trim()) : null;
   // A poste the reading measured shows the panel only to withdraw what the plan page keeps (or what it is showing).
   const visible = !target.keptOnly || Boolean(keptNow?.rows.length) || current.kind !== "idle";
   return {
@@ -317,13 +323,14 @@ export function ColorNetworkLayer({ frame, state, active, onTap, onPage, onDisar
     const start = down.current;
     down.current = null;
     // A drag moves the plan; only a tap picks (as the hand measures tell a tap from a drag: 4 px, 8 px for a finger).
-    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > (event.pointerType === "touch" ? 8 : 4)) return;
+    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > PLAN_POINTER_SLOP[planPointer(event.pointerType)]) return;
     const box = event.currentTarget.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) return;
-    onTap({ x: Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)), y: Math.min(1, Math.max(0, (event.clientY - box.top) / box.height)) },
+    onTap(sheetPointIn(box, event),
       (event.pointerType === "touch" ? 12 : 6) * frame.size.width / box.width);
   };
-  const path = shown ? shown.segments.map(([x0, y0, x1, y1]) => `M${x0 * width} ${y0 * height}L${x1 * width} ${y1 * height}`).join("") : "";
+  const path = useMemo(() => (shown
+    ? shown.segments.map(([x0, y0, x1, y1]) => `M${x0 * width} ${y0 * height}L${x1 * width} ${y1 * height}`).join("") : ""), [height, shown, width]);
   return (
     <>
       {shown ? (

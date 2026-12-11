@@ -8,6 +8,7 @@ import {
 } from "@/lib/takeoff/vertical-register";
 import { networkOfHead, networkOfLegendText } from "@/lib/takeoff/vectors/vocabulary";
 import { stripAccents } from "@/lib/text/fold";
+import { plural } from "@/lib/text/plural";
 
 /**
  * « Liaisons verticales » taken into a poste: the rubric's total lines a poste may take (lot 2b) as its vertical part
@@ -56,12 +57,6 @@ export type RubricView = {
   lines: RubricLine[] | null;
 };
 
-/** A line's identity: its nature and the spelling keys of its material and diameter, as the rubric's totals group them. */
-const lineKey = verticalLineKey;
-
-export const sameRubricScope = (left: RubricScope, right: RubricScope) => left.kind === right.kind
-  && (left.kind !== "shaft" || right.kind !== "shaft" || (left.id && right.id ? left.id === right.id : left.number === right.number));
-
 export function rubricScopeLabel(scope: RubricScope) {
   if (scope.kind === "affaire") return "Toute l’affaire";
   if (scope.kind === "unshafted") return "Hors gaine";
@@ -100,7 +95,7 @@ function rubricLines(register: EditableRegister, quantities: RegisterQuantities,
       const run_ = counted.runs[index];
       if (!run_) return;
       const materialKey = keyOf(run.material, "material"), diameterKey = keyOf(run.diameter, "diameter");
-      const key = lineKey(vertical.nature, materialKey, diameterKey);
+      const key = verticalLineKey(vertical.nature, materialKey, diameterKey);
       const line = lines.get(key) ?? { key, nature: vertical.nature, materialKey, diameterKey,
         material: materialKey ? shown.material.get(materialKey)! : NOT_GIVEN, diameter: diameterKey ? shown.diameter.get(diameterKey)! : NOT_GIVEN,
         verticals: 0, length_m: 0, slabs: 0, left_out_of_length: 0, left_out_of_slabs: 0, cm: 0, verticalKeys: new Set<string>() };
@@ -195,9 +190,6 @@ export function rubricDefaults(lines: readonly RubricLine[], qualifiers: PosteVe
   return named ? ticked(candidates.filter((line) => natureIsCode(line.nature, named)), `réseau ${codeWords(named)} d’après le libellé du poste`) : none;
 }
 
-export const defaultRubricKeys = (lines: readonly RubricLine[], qualifiers: PosteVerticalQualifiers, label: string) =>
-  rubricDefaults(lines, qualifiers, label).keys;
-
 /** What the qualifiers ticked the lines by, said in the dialog (« PVC, Ø100, réseau EU »); null without any. */
 export function qualifiersSentence(qualifiers: PosteVerticalQualifiers) {
   const words = [given(qualifiers.material), given(qualifiers.diameter), given(qualifiers.network) && `réseau ${given(qualifiers.network)}`]
@@ -243,12 +235,6 @@ export function rubricQuantity(total: number, measure: PosteVerticalMeasure, uni
 export function formatRubricQuantity(quantity: number, measure: PosteVerticalMeasure, unit: string) {
   return `${measure === "length" ? formatHandFigure(quantity) : String(quantity)} ${unit.trim()}`;
 }
-
-/** The figure as the entry's field starts with it: « 352,40 », « 104 ». */
-export const rubricQuantityText = (quantity: number, measure: PosteVerticalMeasure) =>
-  (measure === "length" ? formatHandFigure(quantity) : String(quantity));
-
-const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
 // ── The part ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -299,7 +285,7 @@ export function verticalPartRubricScope(part: Pick<ItemVerticalPart, "scope">): 
 
 /** The keys of a part's lines, as the rubric keys its lines. */
 export const verticalPartKeys = (part: Pick<ItemVerticalPart, "lines">) =>
-  part.lines.map((line) => lineKey(line.nature, line.materialKey, line.diameterKey));
+  part.lines.map((line) => verticalLineKey(line.nature, line.materialKey, line.diameterKey));
 
 /** How a part's line is named in a sentence: « EU PVC Ø100 ». */
 export const verticalPartLineName = (line: ItemVerticalPartLine) =>

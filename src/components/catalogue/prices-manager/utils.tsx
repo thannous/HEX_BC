@@ -1,13 +1,10 @@
-import { isValidDateOnly } from "@/lib/date-only";
+import { frenchDateOnly, isValidDateOnly } from "@/lib/date-only";
 import { PARIS_DAY_FORMAT } from "@/lib/format/fr";
 
 /** A calendar day `YYYY-MM-DD` as `JJ/MM/AAAA`, without a time zone shift; null when there is none. */
 export function formatDay(value: string | undefined | null) {
   if (!value) return null;
-  if (isValidDateOnly(value)) {
-    const [year, month, day] = value.split("-");
-    return `${day}/${month}/${year}`;
-  }
+  if (isValidDateOnly(value)) return frenchDateOnly(value);
   return formatTimestampDay(value);
 }
 
