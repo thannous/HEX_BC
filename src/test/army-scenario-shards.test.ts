@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { listArmySelection } from "../../scripts/tester-army/journey-preflight.mjs";
 import { LOGIN_SETUP } from "../../scripts/tester-army/journey-selections.mjs";
 import { discoverScenarios, planSelectedScenarios, scenarioDurations, scenarioPattern } from "../../scripts/tester-army/scenario-shards";
-import { loadShardDurations, selectFromRepository, shardMatrix } from "../../scripts/tester-army/select-journeys";
+import { loadShardDurations, selectFromRepository, shardMatrix, type ShardPlan } from "../../scripts/tester-army/select-journeys";
 
 const optima = "e2e/army/local/engine-v3-import-optima.e2e.ts";
 const worker = "e2e/army/takeoff/worker-lifecycle.e2e.ts";
@@ -34,6 +34,35 @@ describe("bounded scenario sharding of isolated PR journey files", () => {
     }
     expect(planSelectedScenarios(result, revision, durations, sha256)).toBe(result);
     expect(initial.shards.shards).toHaveLength(1);
+  });
+
+  it("gives the prepared runner the longest final shard and preserves the order of every other group", () => {
+    const initial = partialSelection();
+    const editor = "e2e/army/local/engine-v3-editor-actions.e2e.ts";
+    const dispatch = "e2e/army/takeoff/affaire-plan-dispatch.e2e.ts";
+    const exports = "e2e/army/takeoff/vertical-exports.e2e.ts";
+    function withJobs(plan: ShardPlan, jobs: { files: string[]; seconds: number; costSeconds?: number }[]): ShardPlan {
+      const shards = [...plan.shards, ...jobs.map((job) => ({ ...job, files: [LOGIN_SETUP, ...job.files] }))];
+      return { ...plan, files: [...new Set(shards.flatMap((s) => s.files))],
+        shards: shards.map((shard, i) => ({ ...shard, shard: i + 1, total: shards.length })) };
+    }
+    const input = { ...initial,
+      shards: withJobs(initial.shards, [{ files: [editor], seconds: 167, costSeconds: 167 },
+        { files: ["local-a", "local-b"], seconds: 180, costSeconds: 90 }]),
+      takeoffShards: withJobs(initial.takeoffShards, [{ files: [exports], seconds: 63 },
+        { files: [dispatch], seconds: 63 }]),
+    };
+    const plan = planSelectedScenarios(input, revision, durations, sha256);
+    for (const [result, firstFile, sliceFile, lastFiles] of [
+      [plan.shards, editor, optima, [LOGIN_SETUP, "local-a", "local-b"]],
+      [plan.takeoffShards, exports, worker, [LOGIN_SETUP, dispatch]],
+    ] as const) {
+      expect(result.shards.map((s) => s.files)).toEqual([
+        [LOGIN_SETUP, firstFile], ...Array(3).fill([LOGIN_SETUP, sliceFile]), lastFiles,
+      ]);
+      expect(result.shards.map((s) => [s.shard, s.total])).toEqual([[1, 5], [2, 5], [3, 5], [4, 5], [5, 5]]);
+      expect(result.shards.slice(1, 4).flatMap((s) => s.scenarios).sort()).toEqual(Object.keys(scenarioDurations(sliceFile)!).sort());
+    }
   });
 
   it("preserves full runs, shared Critical receipts, unrecognized sources, existing isolation and caps", () => {
