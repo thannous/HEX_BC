@@ -104,6 +104,20 @@ describe("first analysis of selected deposits", () => {
     await expect(retry()).resolves.toMatchObject({ analyzed: true });
   });
 
+  it("keeps the original selection across an unreadable source and a successful retry", async () => {
+    downloadFails = true;
+    await expect(retryAffaireDocumentAnalysis({ projectId, documentId, firstAnalysis: true }))
+      .resolves.toMatchObject({ analyzed: false, failure: { code: "DOCUMENT_UNREADABLE" } });
+    expect(document.classification_status).toBe("failed");
+    downloadFails = false;
+    await expect(retry()).resolves.toMatchObject({ analyzed: true });
+    expect(document.document_kind).toBe("plans");
+    expect(events).toMatchObject([
+      { document_id: documentId, event_type: "document.classification_failed", before_payload: { classification_status: "awaiting_launch" } },
+      { document_id: documentId, event_type: "document.classified", before_payload: { classification_status: "failed" } },
+    ]);
+  });
+
   it("classifies without a personal source when the dossier uses filename rules", async () => {
     await expect(retryAffaireDocumentAnalysis({
       projectId, documentId, firstAnalysis: true, ai: { source: "rules_only", run: vi.fn() },

@@ -717,6 +717,15 @@ export async function retryAffaireDocumentAnalysis(input: {
       issues: addIssue(document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE), (budgetStop ? cause.message : documentFailure?.message) ?? "Analyse interrompue. Vous pouvez relancer cette pièce.") })).select("id").maybeSingle();
     if (releaseError) throw internalError("Impossible d’enregistrer l’échec de l’analyse. Actualisez le dossier.", releaseError);
     if (!released) throw conflict("La pièce a changé pendant l’analyse. Actualisez le dossier.");
+    // A retry starts from "failed" and cannot reconstruct which deposit the user selected.
+    if (firstAnalysis && !budgetStop) {
+      await insertAffaireIntakeEvent({
+        supabase: context.supabase, uploadId: lot.id, documentId: document.id, actorUserId: context.userId,
+        eventType: "document.classification_failed", reason: documentFailure?.message ?? "Analyse interrompue.",
+        beforePayload: { classification_status: document.classification_status },
+        afterPayload: { classification_status: "failed" },
+      });
+    }
     if (documentFailure) return { uploadId: lot.id, analyzed: false, usedFallback: true, preservedManualClassification: preserveManualClassification,
       failure: documentFailure, warning: documentFailure.message };
     throw cause;

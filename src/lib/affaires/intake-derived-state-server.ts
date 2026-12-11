@@ -178,7 +178,7 @@ async function readPlanSyncScope(supabase: Awaited<ReturnType<typeof requireAffa
   if (data.length > 0) return undefined;
   const events = await readAllRows(() => supabase.from("affaire_intake_events")
     .select("id,document_id", { count: "exact" })
-    .eq("project_id", projectId).eq("event_type", "document.classified")
+    .eq("project_id", projectId).in("event_type", ["document.classified", "document.classification_failed"])
     .contains("before_payload", { classification_status: "awaiting_launch" }));
   if (events.error) throw mapSupabaseError(events.error, "Impossible de vérifier les pièces analysées.");
   return new Set((events.data ?? []).flatMap(event => event.document_id ? [event.document_id] : []));

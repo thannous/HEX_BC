@@ -134,11 +134,15 @@ describe("human classification confirmation", () => {
     expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
   });
 
-  it("copies a selected deposit corrected from an ambiguous category to Plans", async () => {
+  it.each(["document.classified", "document.classification_failed"])("copies only the selected plan after %s and a correction", async (eventType) => {
     const { tables } = harness({ brief: null, document: { document_kind: "annexes", classification_status: "ambiguous" } });
     tables.affaire_intake_uploads[0].status = "deposited";
-    tables.affaire_intake_events.push({ project_id: projectId, document_id: documentId,
-      event_type: "document.classified", before_payload: { classification_status: "awaiting_launch" } });
+    tables.affaire_intake_events.push(
+      { project_id: projectId, document_id: documentId, event_type: eventType,
+        before_payload: { classification_status: "awaiting_launch" } },
+      { project_id: projectId, document_id: "manual-only", event_type: "document.reclassified",
+        before_payload: { classification_status: "awaiting_launch" } },
+    );
     await reclassifyAffaireDocument({ projectId, documentId, category: "plans" });
     await runPlanReconciliation();
     expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenCalledWith(expect.objectContaining({
