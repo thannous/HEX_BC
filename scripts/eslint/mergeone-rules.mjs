@@ -107,6 +107,58 @@ const noSnapshotAssertion = {
   },
 };
 
+const layoutMetric = /^(?:width|height|left|right|top|bottom|(?:client|offset|scroll)(?:Width|Height|Left|Top)|fontSize)$/u;
+const comparison = /^to(?:Be|Equal|StrictEqual|BeCloseTo|Be(?:Less|Greater)Than(?:OrEqual)?)$/u;
+
+function literalLayout(property, expected, css = false) {
+  if (!property || !expected) return false;
+  if (expected.type === "UnaryExpression" && expected.operator === "-") expected = expected.argument;
+  if (expected.type !== "Literal") return false;
+  if (typeof expected.value === "number") return expected.value !== 0 && layoutMetric.test(property);
+  if (typeof expected.value !== "string") return false;
+  if (/color$/iu.test(property)) return /^(?:#|(?:rgb|hsl|lab|lch|oklab|oklch)a?\()/iu.test(expected.value) ||
+    (css && /^[a-z]+$/iu.test(expected.value) && !/^(?:inherit|transparent|currentColor)$/iu.test(expected.value));
+  return (css || layoutMetric.test(property)) && /(?:^|\s)-?[\d.]+(?:px|rem|em)\b/iu.test(expected.value);
+}
+
+function layoutAssertion(actual, expected) {
+  if (!actual) return false;
+  switch (actual.type) {
+    case "AwaitExpression": return layoutAssertion(actual.argument, expected);
+    case "ArrowFunctionExpression": return layoutAssertion(actual.body, expected);
+    case "ChainExpression": case "TSNonNullExpression": return layoutAssertion(actual.expression, expected);
+    case "CallExpression": return actual.callee.property?.name === "evaluate" && layoutAssertion(actual.arguments[0], expected);
+    case "BinaryExpression":
+      return /^(?:[<>]=?|[!=]==?)$/u.test(actual.operator) &&
+        (layoutAssertion(actual.left, actual.right) || layoutAssertion(actual.right, actual.left));
+    case "MemberExpression": return literalLayout(actual.computed ? actual.property.value : actual.property.name, expected);
+    default: return false;
+  }
+}
+
+const noLiteralLayoutAssertion = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: { layout: "Assert visibility, fit or relative position. Read a breakpoint from the page with readWidthThreshold." },
+  },
+  create(context) {
+    return {
+      CallExpression({ callee, arguments: [expected, cssValue] }) {
+        if (callee.type !== "MemberExpression" || callee.computed) return;
+        const matcher = callee.property.name;
+        if (matcher !== "toHaveCSS" && !comparison.test(matcher)) return;
+        const call = callee.object.property?.name === "not" ? callee.object.object : callee.object;
+        if (call.type !== "CallExpression" || !(call.callee.name === "expect" ||
+          (call.callee.object?.name === "expect" && call.callee.property?.name === "poll"))) return;
+        if (matcher === "toHaveCSS" ? literalLayout(expected?.value, cssValue, true) : layoutAssertion(call.arguments[0], expected)) {
+          context.report({ node: callee.property, messageId: "layout" });
+        }
+      },
+    };
+  },
+};
+
 const noFixedDelay = {
   meta: {
     type: "problem",
@@ -291,6 +343,7 @@ export const mergeoneRules = {
     },
   }),
   "no-plan-server-import": noPlanServerImport,
+  "no-literal-layout-assertion": noLiteralLayoutAssertion,
   "no-snapshot-assertion": withBaseline(noSnapshotAssertion),
   "no-fixed-delay": withBaseline(noFixedDelay),
   "no-legacy-class": withBaseline(noLegacyClass),

@@ -49,6 +49,39 @@ describe("convention lint rules", () => {
     expect(await reported(code, "src/lib/probe.test.ts", "no-snapshot-assertion")).toHaveLength(1);
   }, 60_000);
 
+  it("rejects copied layout and colour values in journey assertions", async () => {
+    const assertions = [
+      'expect(button).toHaveCSS("font-size", "14px");',
+      'expect(button).not.toHaveCSS("background-color", "rgb(0, 0, 0)");',
+      'expect(getComputedStyle(button).color).toBe("#112233");',
+      'expect(box!.width).toBeGreaterThan(280);',
+      'expect(box?.left).toBeCloseTo(-12, 1);',
+      'expect(box.height >= 44).toBe(true);',
+      'expect.poll(() => browser.evaluate(() => document.body.clientWidth)).toEqual(900);',
+    ];
+    const rule = "no-literal-layout-assertion";
+    const code = assertions.join("\n");
+    expect(await reported(code, "e2e/army/local/probe.e2e.ts", rule)).toHaveLength(assertions.length);
+    expect(await reported(code, "src/lib/probe.test.ts", rule)).toEqual([]);
+  }, 60_000);
+
+  it("allows relative geometry, actions, measured breakpoints, visibility and performance budgets", async () => {
+    const code = [
+      "expect(box.width).toBeGreaterThan(0);",
+      "expect(box.left >= 0 && box.right <= innerWidth).toBe(true);",
+      "expect(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth + 1);",
+      "expect(Math.abs(box.left - rail.right)).toBeLessThan(2);",
+      "browser.click({ x: box.left + 12, y: box.top + 16 });",
+      "browser.setViewport({ width: threshold - 1, height: 900 });",
+      "expect(point.x).toBeCloseTo(0.5, 2);",
+      'expect(button).toHaveCSS("display", "none");',
+      'expect(button).toHaveCSS("width", measuredWidth);',
+      'expect(row.label).toBe("16px");',
+      "expect(sample.duration).toBeLessThan(250);",
+    ].join("\n");
+    expect(await reported(code, "e2e/army/performance/probe.e2e.ts", "no-literal-layout-assertion")).toEqual([]);
+  }, 60_000);
+
   it.each([
     ["a promised timer", "export async function settle() { await new Promise((resolve) => setTimeout(resolve, 500)); }"],
     ["a promised timer with a block body", "export async function settle() { await new Promise<void>((done) => { window.setTimeout(done, 1_500); }); }"],
