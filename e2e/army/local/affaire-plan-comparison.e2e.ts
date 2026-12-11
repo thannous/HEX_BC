@@ -139,22 +139,25 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
   const previousPage = screen.getByLabel("Page de PLB-01_A.pdf");
   const revisedPage = screen.getByLabel("Page de PLB-01_B.pdf");
+  const confirmProposal = screen.getByRole("button", "Confirmer le calage proposé", { exact: true });
   await previousPage.fill("2");
   await revisedPage.fill("2");
   await screen.getByRole("button", "Proposer un calage", { exact: true }).click();
+  await expect(confirmProposal).toBeEnabled();
   await expect(screen.getByText(/Aucune différence visible à cette résolution/)).toBeVisible();
-  await screen.getByRole("button", "Confirmer le calage proposé", { exact: true }).click();
+  await confirmProposal.click();
   await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
 
   await previousPage.fill("1");
   await revisedPage.fill("1");
   await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toHaveCount(0);
   await screen.getByRole("button", "Proposer un calage", { exact: true }).click();
+  await expect(confirmProposal).toBeEnabled();
   await expect(screen.getByText(/Différences visibles à cette résolution/)).toBeVisible();
   const addedZone = screen.getByRole("group", "Localiser les écarts sur la superposition").getByRole("button", /ajout/).first();
   await addedZone.click();
   await expect(addedZone).toHaveAttribute("aria-pressed", "true");
-  await screen.getByRole("button", "Confirmer le calage proposé", { exact: true }).click();
+  await confirmProposal.click();
 
   for (const [id, quantity, denomination] of [[pipeId, "32", "Conduite EF DN 50"], [valveId, "4", "Vannes d’isolement"],
     [ouvrageId, "4", "Bloc sanitaire"]] as const) {
