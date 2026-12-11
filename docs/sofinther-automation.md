@@ -11,7 +11,4 @@ Fournir `SOFINTHER_EMAIL` et `SOFINTHER_PASSWORD` dans l'environnement. Garder l
 npm run prices:sofinther -- --refs "REF001,REF002" --output outputs/sofinther/prices.csv
 ```
 
-## Sortie
-
-Le CSV doit rester importable depuis une liste plate de références et distinguer prix trouvés, références absentes et erreurs.
 Avant import, relire les statuts, références, unités et prix et vérifier leur correspondance avec le dossier.

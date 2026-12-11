@@ -5,29 +5,9 @@
 Suivre le [démarrage local](../README.md#démarrer) pour utiliser les comptes de test.
 La pile persistante est partagée entre les checkouts du même utilisateur. `npm run supabase:local -- destroy --yes` efface la pile et ses données sous `~/.supabase/`. Vérifier l'identité de la pile avant toute intervention.
 
-## Ajouter une migration et régénérer les types
-
-Lire les migrations et les contrôles serveur et RLS du domaine avant d'écrire le SQL et sa régression. Préserver les données existantes et les empreintes des migrations appliquées.
-
-```bash
-npx supabase migration new nom_de_la_modification
-npm run supabase:manifest:add
-npm run supabase:types
-```
-
-Relire le diff du schéma et des types. Réutiliser la preuve SQL/RLS produite lors de la génération des types si ses entrées sont toujours les mêmes.
-Pour résoudre un conflit de manifeste, conserver les empreintes appliquées et compléter les entrées nouvelles avec `supabase:manifest:add`.
-
-Si une migration plus récente est entrée dans `main`, réconcilier la branche et réhorodater uniquement une migration non appliquée. Relire le diff réécrit avant le commit.
-
-```bash
-npm run supabase:migrations:restamp -- supabase/migrations/<fichier>.sql --dry-run
-npm run supabase:migrations:restamp -- supabase/migrations/<fichier>.sql
-```
-
 ## Appliquer sur une base partagée
 
-Après revue et fusion dans `main`, vérifier le projet cible sans afficher ses secrets. Pour une [opération soumise à accord](../AGENTS.md#actions-requiring-the-owners-go), vérifier que l'accord la couvre.
+Après revue et fusion dans `main`, vérifier le projet cible sans afficher ses secrets. Pour une [opération soumise à accord](../AGENTS.md), vérifier que l'accord la couvre.
 Comparer l'historique de la cible à `main`. Pour le projet partagé, consulter `sharedMigrationDecisions` dans [l'index des applications partagées](../docs/testing/shared-supabase-applications.json). Appliquer dans l'ordre le SQL exact des migrations manquantes retenues pour la cible.
 Vérifier ensuite l'historique, les objets ciblés et les advisors de sécurité. Dans ce même index, renseigner la date, le titre, les migrations appliquées par nom exact et les contrôles réellement exécutés dans `checks`.
 

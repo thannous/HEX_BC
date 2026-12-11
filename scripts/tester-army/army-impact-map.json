@@ -1521,7 +1521,7 @@
     },
     {
       "id": "price-reuse",
-      "note": "Reprise des prix d'un devis de référence : rapprochement, arbitrage Decisions/ChatGPT et écriture v3 (docs/metier/reprise-des-prix.md).",
+      "note": "Reprise des prix d'un devis de référence : rapprochement, arbitrage Decisions/ChatGPT et écriture v3.",
       "paths": [
         "src/lib/estimates/price-reuse-*.ts",
         "src/app/api/estimates/[versionId]/price-reuse/**",
