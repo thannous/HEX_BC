@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { formatEUR } from "@/lib/money";
 import { formatDecimalInput, parseRateBp } from "@/lib/numeric-input/parsers";
 import { formatOrderQuantity } from "@/lib/purchase-orders/quantities";
+import { useConfirm } from "@/components/feedback/confirm-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -227,16 +228,37 @@ export function PurchaseOrderDocument({
   totalTtcCents,
   totalsPending = false,
 }: PurchaseOrderDocumentProps) {
+  const confirm = useConfirm();
   const [bulkTaxInput, setBulkTaxInput] = useState("");
   const bulkTaxErrorId = useId();
   const lineErrorIdPrefix = useId();
   const bulkTaxRateBp = parseRateBp(bulkTaxInput);
   const bulkTaxInvalid = bulkTaxInput.trim() !== "" && bulkTaxRateBp === null;
   const hasEditableLines = items.some((item) => !item.checkoutCharge);
+  const hasProtectedLines = items.some((item) => item.checkoutCharge);
   const showTaxRates = editable || items.some((item) => item.taxRateBp !== undefined);
 
-  function applyTaxRate() {
-    if (hasEditableLines && bulkTaxRateBp !== null) onApplyTaxRate?.(bulkTaxRateBp);
+  async function applyTaxRate() {
+    if (!hasEditableLines || bulkTaxRateBp === null || !onApplyTaxRate) return;
+
+    const enteredRates = new Set(items.map((item) => item.taxRateBp));
+    enteredRates.delete(undefined);
+    const replacesRate = items.some(
+      (item) => !item.checkoutCharge && item.taxRateBp !== undefined && item.taxRateBp !== bulkTaxRateBp,
+    );
+
+    if (enteredRates.size > 1 && replacesRate) {
+      const affectedLines = hasProtectedLines ? "Les lignes modifiables" : "Toutes les lignes";
+      const rate = formatDecimalInput(bulkTaxRateBp / 100);
+      const confirmed = await confirm({
+        title: "Remplacer les taux de TVA saisis ?",
+        description: `Ce bon contient plusieurs taux de TVA. ${affectedLines} passeront à ${rate} %.`,
+        confirmLabel: "Remplacer les taux",
+      });
+      if (!confirmed) return;
+    }
+
+    onApplyTaxRate(bulkTaxRateBp);
   }
 
   const showDeliveryDetails =
@@ -525,7 +547,7 @@ export function PurchaseOrderDocument({
       {editable && onApplyTaxRate && hasEditableLines ? (
         <div className="no-print mb-3 flex flex-wrap items-end gap-3">
           <label className="flex items-center gap-2 text-sm font-medium">
-            TVA commune (%)
+            Taux de TVA à appliquer (%)
             <Input
               type="text"
               inputMode="decimal"
@@ -537,7 +559,7 @@ export function PurchaseOrderDocument({
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  applyTaxRate();
+                  void applyTaxRate();
                 }
               }}
               aria-invalid={bulkTaxInvalid || undefined}
@@ -548,9 +570,9 @@ export function PurchaseOrderDocument({
             type="button"
             variant="secondary"
             disabled={bulkTaxRateBp === null}
-            onClick={applyTaxRate}
+            onClick={() => void applyTaxRate()}
           >
-            Appliquer aux lignes modifiables
+            {hasProtectedLines ? "Appliquer aux lignes modifiables" : "Appliquer à toutes les lignes"}
           </Button>
           {bulkTaxInvalid ? (
             <p id={bulkTaxErrorId} className="w-full text-xs text-danger first-letter:uppercase">{PURCHASE_ORDER_TAX_RATE_ERROR}</p>

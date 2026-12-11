@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ConfirmProvider } from "@/components/feedback/confirm-provider";
 import { formatEUR } from "@/lib/money";
 
 /** The amount as the page writes it, spaces as the queries read them (no-break spaces normalised). */
@@ -184,7 +185,9 @@ async function openEditor(stored: Item) {
   const user = userEvent.setup();
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <EditOrderPage />
+      <ConfirmProvider>
+        <EditOrderPage />
+      </ConfirmProvider>
     </SWRConfig>,
   );
   await screen.findByRole("form", { name: "Modifier le bon de commande C-2026-0042" });
@@ -264,7 +267,7 @@ describe("purchase order editor", () => {
     expect(saved[0]).not.toHaveProperty("deliverySiteId");
   });
 
-  it("applies a common VAT rate without altering a shared checkout charge", async () => {
+  it("confirms a common VAT rate on a mixed order before changing only editable rates", async () => {
     const user = await openEditor({
       ...FROM_REQUEST,
       purchase_order_items: [
@@ -289,8 +292,22 @@ describe("purchase order editor", () => {
     expect(lineRate).toHaveAttribute("aria-invalid", "true");
     expect(save).toBeDisabled();
 
-    await user.type(screen.getByRole("textbox", { name: "TVA commune (%)" }), "5,5");
+    await user.clear(lineRate);
+    await user.type(lineRate, "10");
+    const commonRate = screen.getByRole("textbox", { name: "Taux de TVA à appliquer (%)" });
+    await user.type(commonRate, "5,5");
     await user.click(screen.getByRole("button", { name: "Appliquer aux lignes modifiables" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Remplacer les taux de TVA saisis ?" });
+    expect(dialog).toHaveAccessibleDescription(/Les lignes modifiables passeront à 5,5 %/);
+    expect(lineRate).toHaveValue("10");
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    expect(lineRate).toHaveValue("10");
+
+    await user.click(commonRate);
+    await user.keyboard("{Enter}");
+    const confirmation = await screen.findByRole("alertdialog", { name: "Remplacer les taux de TVA saisis ?" });
+    expect(lineRate).toHaveValue("10");
+    await user.click(within(confirmation).getByRole("button", { name: "Remplacer les taux" }));
     expect(lineRate).toHaveValue("5,5");
     expect(screen.queryByRole("textbox", { name: "Taux de TVA (%), ligne 2" })).not.toBeInTheDocument();
     expect(screen.getByText("20 %")).toBeVisible();
