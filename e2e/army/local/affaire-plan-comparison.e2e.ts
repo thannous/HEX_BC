@@ -5,7 +5,7 @@ import { expect } from "e2e";
 import { PDFDocument, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
 
-import { apiRequest, armyTest, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
+import { allowOwnedManualEstimateStatus, apiRequest, armyTest, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
 import { signUpWorkerOwner } from "../takeoff/worker-support";
 import { takeLease } from "./engine-v3-creators-support";
 
@@ -56,8 +56,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
       position: 1, quantity: 6, description: "u", unit_price_ht_cents: 12000, pu_ht_cents: 12000, tax_rate_bp: 2000,
       k_fo: 1, h_mo: 0, k_mo: 1, line_total_ht_cents: 72000, line_tax_cents: 14400, line_total_ttc_cents: 86400 },
   ])).error).toBeNull();
-  // The faux devis uses the real manual emission workflow. Open only these two
-  // status calls on its exact loopback URL. Email actions stay under the guard.
+  // The fictional estimate uses the real manual emission workflow on the owned stack.
   await takeLease(browser, versionId);
   const pdfPath = `/api/estimates/${versionId}/pdf`;
   const requestedPdf = await apiRequest<{ error?: { code: string } }>(browser, "POST", `${pdfPath}?force=1`, {});
@@ -70,20 +69,13 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
     return pdf.body.data?.status;
   }, { timeout: 45_000 }).toBe("ready");
   const statusPath = `/api/estimates/${versionId}/status`;
-  const statusUrl = new URL(statusPath, app.baseUrl!).href;
   for (const status of ["sent", "accepted"] as const) {
-    const matcher = { method: "PATCH", url: statusUrl };
-    await browser.route(matcher, async route => {
-      if (route.request.url === statusUrl && route.request.postData === JSON.stringify({ status })) await route.continue();
-      else await route.fallback();
-    });
-    try {
-      const { version } = await readEstimate(browser, versionId);
-      const response = await apiRequest<{ data?: { version?: { status: string } }; error?: { code: string } }>(
-        browser, "PATCH", statusPath, { status }, { "if-match": version.updated_at },
-      );
-      expect([response.status, response.body.error?.code ?? null, response.body.data?.version?.status]).toEqual([200, null, status]);
-    } finally { await browser.unroute(matcher); }
+    const { version } = await readEstimate(browser, versionId);
+    allowOwnedManualEstimateStatus(army, versionId, status);
+    const response = await apiRequest<{ data?: { version?: { status: string } }; error?: { code: string } }>(
+      browser, "PATCH", statusPath, { status }, { "if-match": version.updated_at },
+    );
+    expect([response.status, response.body.error?.code ?? null, response.body.data?.version?.status]).toEqual([200, null, status]);
   }
 
   expect((await setup.from("plan_sets").insert([
