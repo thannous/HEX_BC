@@ -18,7 +18,7 @@ import { ESTIMATE_VAT_REVERSE_CHARGE_NOTICE } from "@/lib/estimates/document-cop
 import { resolveEstimateAmountsSource } from "@/lib/estimates/engine/amounts-source";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { internalError } from "@/lib/http/api-response";
-import { getEstimateVersionDetails, listEstimateItems } from "@/lib/estimates/version-read-server";
+import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import {
   loadEstimateV3ExportDocument,
   writeEstimateV3Workbook,
@@ -400,10 +400,9 @@ async function buildEstimateExportPayload(
   versionId: string,
   isLaborSplitEnabled: boolean
 ): Promise<EstimateExportPayload | EstimateV3ExportPayload> {
-  const [versionDetails, listItemsResult] = await Promise.all([
-    getEstimateVersionDetails(versionId, { includeExportCalculationContext: true }),
-    listEstimateItems(versionId),
-  ]);
+  const versionDetails = await getEstimateVersionDetails(versionId, {
+    includeExportCalculationContext: true, includeItems: "legacy",
+  });
   if (usesSaleCoefficients(resolveEstimateEngineVersion(versionDetails.version))) {
     return {
       versionId: versionDetails.version.id,
@@ -422,7 +421,7 @@ async function buildEstimateExportPayload(
   );
   const preserveStoredSnapshot =
     resolveEstimateAmountsSource(calcEngineVersion, versionDetails.version) === "frozen";
-  const items = listItemsResult.items as EstimateItemRecord[];
+  const items = versionDetails.items as EstimateItemRecord[];
   const exportContext = {
     versionId: versionDetails.version.id,
     projectName: versionDetails.version.estimate_projects.name,
