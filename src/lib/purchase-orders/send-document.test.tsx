@@ -48,8 +48,8 @@ describe("purchase order PDF sent to the supplier", () => {
     const template = readOrderTemplate({ version: 1, preset: "visa", tenantName: "Atelier test", hydro: false })!;
     template.company.additional = "Mention enregistrée";
     template.model.message = "Répondre au bureau.";
-    const text = await textOf({ ...order, template, lines: [{ ...order.lines[0]!, taxRateBp: 550 }] });
-    for (const part of ["Atelier test", "Mention enregistrée", "Accord du fournisseur", "Répondre au bureau.", "5,5 %", "page 1/1"]) {
+    const text = await textOf({ ...order, template, lines: [{ ...order.lines[0]!, priceUnit: "boîte", taxRateBp: 550 }] });
+    for (const part of ["Atelier test", "Mention enregistrée", "Accord du fournisseur", "Répondre au bureau.", "5,5 %", "par boîte", "page 1/1"]) {
       expect(text).toContain(part);
     }
     expect(text).not.toContain("HYDRO EXPRESS");

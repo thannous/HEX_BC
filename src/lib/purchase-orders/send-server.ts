@@ -48,7 +48,7 @@ import { renderPurchaseOrderPdf, type PurchaseOrderPdfData } from "./send-docume
  */
 
 const ORDER_SELECT =
-  "id, tenant_id, supplier_id, delivery_site_id, document_template, edit_revision, document_filename, reference, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( tenant_id, name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( tenant_id, name, address, city, postal_code, email, phone, contact_name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( tenant_id, name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per)";
+  "id, tenant_id, supplier_id, delivery_site_id, document_template, edit_revision, document_filename, reference, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( tenant_id, name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( tenant_id, name, address, city, postal_code, email, phone, contact_name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( tenant_id, name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per)";
 
 type OrderForSend = OrderCompanyRead & {
   document_template: unknown;
@@ -77,7 +77,7 @@ type OrderForSend = OrderCompanyRead & {
   profiles: { full_name: string | null; job_title: string | null; phone: string | null; work_email: string | null } | null;
   purchase_order_items: Array<{
     id: string; designation: string; reference: string | null; quantity: number; unit: string | null;
-    unit_price_ht_cents: number; tax_rate_bp: number; line_total_ht_cents: number; position: number; line_kind: string | null; price_per: number | null;
+    price_unit: string | null; unit_price_ht_cents: number; tax_rate_bp: number; line_total_ht_cents: number; position: number; line_kind: string | null; price_per: number | null;
   }>;
 };
 
@@ -162,7 +162,7 @@ function pdfData(order: OrderForSend): PurchaseOrderPdfData {
     affaire: storedOrderAffaire(order.estimate_projects),
     deliveryMode: deliveryModeOf(order.delivery_mode),
     lines: [...order.purchase_order_items].sort((left, right) => left.position - right.position).map((item) => ({
-      designation: item.designation, reference: item.reference, quantity: Number(item.quantity), unit: item.unit,
+      designation: item.designation, reference: item.reference, quantity: Number(item.quantity), unit: item.unit, priceUnit: item.price_unit,
       taxRateBp: item.tax_rate_bp, unitPriceHtCents: item.unit_price_ht_cents, pricePer: item.price_per && item.price_per > 1 ? item.price_per : 1,
       lineTotalHtCents: item.line_total_ht_cents, kind: lineKindOf(item.line_kind),
     })),

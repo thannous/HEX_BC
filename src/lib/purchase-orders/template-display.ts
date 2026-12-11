@@ -12,3 +12,11 @@ export function companyLines(c: OrderTemplate["company"]) {
     c.siret && `SIRET établissement ${c.siret}`, c.vat && `TVA ${c.vat}`].filter(Boolean).join(" · ");
   return [identity, c.seat && `Siège social · ${c.seat}`, numbers, c.additional].filter(Boolean);
 }
+
+/** The supplier may quote a different unit from the estimate quantity. */
+export function priceUnitNote(line: { unit: string | null; priceUnit?: string | null; pricePer?: number }) {
+  const basis = line.priceUnit?.trim();
+  if (!basis) return "Unité du prix à confirmer";
+  if (basis === line.unit?.trim()) return null;
+  return line.pricePer && line.pricePer > 1 ? basis : `par ${basis}`;
+}

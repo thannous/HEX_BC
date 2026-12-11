@@ -11,7 +11,7 @@ import { formatOrderDay } from "@/lib/purchase-orders/lifecycle";
 import { PURCHASE_ORDER_AMOUNT_LINE_DESIGNATIONS, PURCHASE_ORDER_DELIVERY_MODE_LABELS } from "@/lib/purchase-orders/line-kinds";
 import { formatLotPrice, signedLineAmount } from "@/lib/purchase-orders/order-lines";
 import { formatOrderQuantity } from "@/lib/purchase-orders/quantities";
-import { companyLines } from "@/lib/purchase-orders/template-display";
+import { companyLines, priceUnitNote } from "@/lib/purchase-orders/template-display";
 import type { OrderTemplate } from "@/lib/purchase-orders/templates";
 import styles from "./OrderSheetV1.module.css";
 
@@ -97,6 +97,16 @@ export function pageEnds(rows: number[], first: number, rest: number, summary: n
   while (i < rows.length) {
     let room = ends.length ? rest : first;
     if (remaining + summary <= room) break;
+    // A tall heading can leave room for the line but not its totals. In that
+    // case move both, without printing an empty table on the first sheet.
+    if (!ends.length && (rows[i] > room || (i === rows.length - 1 && remaining + summary <= rest))) {
+      ends.push(0);
+      continue;
+    }
+    if (i === rows.length - 1) {
+      // Even on a continuation sheet this line cannot share the summary.
+      return [...ends, rows.length, rows.length];
+    }
     const start = i;
     const limit = rows.length - Math.min(3, rows.length - start - 1);
     while (i < limit && rows[i] <= room) {
@@ -104,7 +114,7 @@ export function pageEnds(rows: number[], first: number, rest: number, summary: n
       remaining -= rows[i++];
     }
     if (i === start) { remaining -= rows[i++]; }
-    if (i < rows.length) ends.push(i);
+    ends.push(i);
   }
   return [...ends, rows.length];
 }
@@ -117,15 +127,16 @@ export function OrderSheetV1(p: Props) {
   useLayoutEffect(() => {
     const node = root.current!;
     const measure = () => {
-      const first = node.querySelector("tbody")!;
+      const first = node.querySelector("[data-order-table-start]")!;
       const sheet = node.querySelector("section")!;
       const height = (el: Element) => el.getBoundingClientRect().height;
       const footer = height(node.querySelector("footer")!);
-      const heading = first.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
+      const tableHead = height(node.querySelector("thead")!);
+      const heading = first.getBoundingClientRect().top - sheet.getBoundingClientRect().top + tableHead;
       const rows = Array.from(node.querySelectorAll("tbody tr"), height);
       // A4 height less bottom inset, footer and a small rounding allowance.
       const usable = 296.8 * 96 / 25.4 - 28 - footer;
-      const rest = usable - 32 - 56 - height(node.querySelector("thead")!);
+      const rest = usable - 32 - 56 - tableHead;
       const next = pageEnds(rows, usable - heading, rest, height(node.querySelector(`.${styles.end}`)!));
       setEnds(old => old.join() === next.join() ? old : next);
     };
@@ -144,10 +155,12 @@ export function OrderSheetV1(p: Props) {
           {index === 0 ? <Heading {...p} /> : (
             <div className={styles.continued}><strong>Bon de commande</strong>{p.supplier?.name}<b>Réf. {p.reference}</b></div>
           )}
-          <table>
+          {index === 0 && <div data-order-table-start="" />}
+          {(items.length === 0 || end > (pages[index - 1] ?? 0)) && <table>
             <thead><tr><th>Désignation</th><th>Qté</th><th>Unité</th><th>P.U. HT</th><th>TVA (%)</th><th>Total HT</th></tr></thead>
             <tbody>{items.slice(pages[index - 1] ?? 0, end).map(item => {
               const amount = item.lineKind && item.lineKind !== "article" ? item.lineKind : null;
+              const basis = !amount && priceUnitNote(item);
               const kind = amount && PURCHASE_ORDER_AMOUNT_LINE_DESIGNATIONS[amount];
               return (
                 <tr key={item.key}>
@@ -160,13 +173,16 @@ export function OrderSheetV1(p: Props) {
                   </td>
                   <td>{!amount && formatOrderQuantity(item.quantity)}</td>
                   <td>{!amount && (item.unit || "À confirmer")}</td>
-                  <td>{!amount && formatLotPrice(item.unitPriceHtCents, item.pricePer)}</td>
+                  <td>
+                    {!amount && formatLotPrice(item.unitPriceHtCents, item.pricePer)}
+                    {basis && <div>{basis}</div>}
+                  </td>
                   <td>{item.taxRateBp != null && `${formatDecimalInput(item.taxRateBp / 100)} %`}</td>
                   <td>{formatEUR(signedLineAmount(item.lineTotalHtCents, item.lineKind))}</td>
                 </tr>
               );
             })}</tbody>
-          </table>
+          </table>}
           {index === pages.length - 1 && <Totals {...p} />}
           <footer>
             {companyLines(company).map((line, i) => <div key={i}>{line}</div>)}

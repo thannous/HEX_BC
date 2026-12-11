@@ -52,6 +52,14 @@ describe("order templates", () => {
     expect(initial.bank.models).toHaveLength(3);
   });
 
+  it("moves the sole row with its totals instead of overflowing the physical sheet", () => {
+    expect(pageEnds([100], 220, 900, 120)).toEqual([1]);
+    expect(pageEnds([100], 200, 900, 120)).toEqual([0, 1]);
+    expect(pageEnds([100, 100], 70, 900, 120)).toEqual([0, 2]);
+    expect(pageEnds([850], 200, 900, 120)).toEqual([0, 1, 1]);
+    expect(pageEnds([850], 870, 900, 120)).toEqual([1, 1]);
+  });
+
   it("keeps the summary with the last lines for short and long orders", () => {
     expect(pageEnds([100], 400, 900, 120)).toEqual([1]);
     expect(pageEnds(Array(10).fill(40), 450, 900, 120)).toEqual([7, 10]);

@@ -44,7 +44,7 @@ async function logoData(file: File) {
 function Example({ bank, model, count }: { bank: OrderBank; model: Model; count: number }) {
   const items = Array.from({ length: count }, (_, i) => ({
     key: String(i), designation: count === 1 ? "Remplacement du réseau en fonte, dépose et évacuation des canalisations existantes" : `Fourniture de chantier · article ${i + 1}`,
-    unit: count === 1 ? "ens" : "u", priceUnit: "u", quantity: 1, unitPriceHtCents: 15000, lineTotalHtCents: 15000, taxRateBp: 2000,
+    unit: count === 1 ? "ens" : "u", priceUnit: count === 1 ? "ens" : "u", quantity: 1, unitPriceHtCents: 15000, lineTotalHtCents: 15000, taxRateBp: 2000,
   }));
   return (
     <OrderDocumentViewport label="Aperçu du modèle de commande">

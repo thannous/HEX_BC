@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Document, Image as PdfImage, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 
-import { companyLines } from "@/lib/purchase-orders/template-display";
+import { companyLines, priceUnitNote } from "@/lib/purchase-orders/template-display";
 import type { OrderTemplate } from "./templates";
 import { COMPANY_INFO } from "@/lib/company-info";
 import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
@@ -39,7 +39,7 @@ export type PurchaseOrderPdfData = {
   deliveryMode: PurchaseOrderDeliveryMode | null;
   lines: Array<{
     designation: string; reference: string | null; quantity: number; unit: string | null;
-    taxRateBp?: number; unitPriceHtCents: number; pricePer: number; lineTotalHtCents: number; kind: PurchaseOrderLineKind;
+    priceUnit?: string | null; taxRateBp?: number; unitPriceHtCents: number; pricePer: number; lineTotalHtCents: number; kind: PurchaseOrderLineKind;
   }>;
   totalHtCents: number;
   totalTaxCents: number;
@@ -199,24 +199,28 @@ export function PurchaseOrderPdf({ order }: Readonly<{ order: PurchaseOrderPdfDa
           {model && <Text style={{ width: 41, textAlign: "right" }}>TVA</Text>}
           <Text style={styles.total}>Total HT</Text>
         </View>
-        {order.lines.map((line, index) => (
-          <View key={index} style={model?.layout === "compact" ? [styles.row, { paddingVertical: 3 }] : styles.row} wrap={false}>
-            <View style={styles.designation}>
-              <Text hyphenationCallback={whole}>{line.designation}</Text>
-              {line.reference ? <Text style={styles.muted} hyphenationCallback={whole}>Réf. {line.reference}</Text> : null}
+        {order.lines.map((line, index) => {
+          const basis = model && line.kind === "article" && priceUnitNote(line);
+          return (
+            <View key={index} style={model?.layout === "compact" ? [styles.row, { paddingVertical: 3 }] : styles.row} wrap={false}>
+              <View style={styles.designation}>
+                <Text hyphenationCallback={whole}>{line.designation}</Text>
+                {line.reference ? <Text style={styles.muted} hyphenationCallback={whole}>Réf. {line.reference}</Text> : null}
+              </View>
+              <Text style={styles.quantity}>{line.kind === "article" ? plain(formatOrderQuantity(line.quantity)) : ""}</Text>
+              <Text style={styles.unit}>{line.kind === "article" ? line.unit ?? "" : ""}</Text>
+              <View style={styles.price}>
+                {line.kind === "article" ? <Text>{money(line.unitPriceHtCents)}</Text> : null}
+                {/* The lot on its own line: after « € » the standard font swallows the space of « € les 100 ». */}
+                {line.kind === "article" && line.pricePer > 1
+                  ? <Text style={styles.muted}>les {plain(formatOrderQuantity(line.pricePer))}</Text> : null}
+                {basis && <Text style={styles.muted}>{basis}</Text>}
+              </View>
+              {model && <Text style={{ width: 41, textAlign: "right" }}>{line.taxRateBp == null ? "" : `${String(line.taxRateBp / 100).replace(".", ",")} %`}</Text>}
+              <Text style={styles.total}>{money(line.kind === "discount" ? -Math.abs(line.lineTotalHtCents) : line.lineTotalHtCents)}</Text>
             </View>
-            <Text style={styles.quantity}>{line.kind === "article" ? plain(formatOrderQuantity(line.quantity)) : ""}</Text>
-            <Text style={styles.unit}>{line.kind === "article" ? line.unit ?? "" : ""}</Text>
-            <View style={styles.price}>
-              {line.kind === "article" ? <Text>{money(line.unitPriceHtCents)}</Text> : null}
-              {/* The lot on its own line: after « € » the standard font swallows the space of « € les 100 ». */}
-              {line.kind === "article" && line.pricePer > 1
-                ? <Text style={styles.muted}>les {plain(formatOrderQuantity(line.pricePer))}</Text> : null}
-            </View>
-            {model && <Text style={{ width: 41, textAlign: "right" }}>{line.taxRateBp == null ? "" : `${String(line.taxRateBp / 100).replace(".", ",")} %`}</Text>}
-            <Text style={styles.total}>{money(line.kind === "discount" ? -Math.abs(line.lineTotalHtCents) : line.lineTotalHtCents)}</Text>
-          </View>
-        ))}
+          );
+        })}
 
         {model ? <View style={{ marginTop: "auto" }} wrap={false}>
           {notes}
