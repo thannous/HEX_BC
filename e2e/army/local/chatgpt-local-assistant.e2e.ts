@@ -2246,7 +2246,7 @@ if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état
 });
 
 test("TPC03 le dialogue présente le DN imprimé et ouvre le deuxième repère du tronçon actif", {
-  tags: ["critical","local"], timeout: 240_000, trace: "off",
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 240_000, trace: "off",
 }, async ({ app, screen, browser }) => {
   await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
   const ui = hydratedUi({ app, screen, browser }, localOrigin);
