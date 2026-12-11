@@ -122,3 +122,30 @@ it("reprend la demande du payeur avec sa clé et laisse la commande à la zone l
   view.rerender(<TakeoffZoneShown.Provider value>{page}</TakeoffZoneShown.Provider>);
   expect(screen.queryByRole("button", { name: "Reprendre avec ma clé API" })).toBeNull();
 });
+
+it("garde les raccourcis nommés et distingue zéro poste d’un décompte inconnu", () => {
+  const name = "Atelier — niveau supérieur.pdf";
+  const row: PlanSheet["rows"][number] = {
+    ...fresh.rows[0], name, confirmed: true, pending: 0,
+    attempts: [{
+      id: "lecture", createdAt: "2026-10-12", endedAt: null, state: "succeeded", versionId: null,
+      requestId: null, listRevisionId: null, reason: null, revision: 1, objective: "count",
+      sendAction: "send", itemLabels: [], choices: null, pages: [],
+    }],
+  };
+  const display = (pending: number | null) => (
+    <TakeoffPlanSheet sheet={{ ...fresh, rows: [{ ...row, pending }] }} projectId="affaire" viewerKey="membre" canLaunch />
+  );
+  const view = render(display(0));
+  expect(screen.getByRole("cell", { name: "0" })).toBeVisible();
+  expect(screen.getByRole("button", { name: `Bâtiment et niveau de ${name}` })).toBeVisible();
+  expect(screen.getByRole("button", { name: `Envoyer ce plan au devis : « ${name} »` })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Relancer ce plan" })).toBeVisible();
+  expect(screen.queryByText(/plan avec des postes/)).toBeNull();
+  view.rerender(display(7));
+  expect(screen.getByText("1 plan avec des postes à vérifier")).toBeVisible();
+  expect(screen.getByRole("cell", { name: "7" })).toBeVisible();
+  view.rerender(display(null));
+  expect(screen.queryByText(/plan avec des postes/)).toBeNull();
+  expect(screen.getByRole("cell", { name: "Indéterminé" })).toBeVisible();
+});

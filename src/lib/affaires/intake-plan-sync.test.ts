@@ -308,6 +308,18 @@ describe("syncTakeoffPlanSetFromAffaireIntake", () => {
       expect(harness.planFiles).toHaveLength(1);
     });
 
+    it("only creates or retires copies in the selected scope", async () => {
+      const harness = createHarness({ intakeFiles: { [storedPlan.storage_path]: new Blob(["pdf-a"]) } });
+      const readDriveDocument = vi.fn();
+      const input = { supabase: harness.supabase, project: { id: PROJECT_ID, tenant_id: TENANT_ID },
+        documents: [drivePlan(), storedPlan], readDriveDocument };
+      await syncTakeoffPlanSetFromAffaireIntake({ ...input, selectedDocumentIds: new Set([storedPlan.id]) });
+      expect(readDriveDocument).not.toHaveBeenCalled();
+      expect(harness.planFiles.map(file => file.metadata.intake_document_id)).toEqual([storedPlan.id]);
+      await syncTakeoffPlanSetFromAffaireIntake({ ...input, documents: [], selectedDocumentIds: new Set(["doc-drive"]) });
+      expect(harness.planFiles).toHaveLength(1);
+    });
+
     it("leaves a Drive plan without a copy while its account cannot read it, and still copies the other plans", async () => {
       const harness = createHarness({ intakeFiles: { [storedPlan.storage_path]: new Blob(["pdf-a"]) } });
       const readDriveDocument = vi.fn(async () => { throw new DriveError(409, "DRIVE_AUTH_EXPIRED", "L'accès Google du compte qui a lié ce fichier a expiré."); });

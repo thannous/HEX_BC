@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { extractPdfText } from "../../../scripts/tester-army/pdf-text";
 
+import { readOrderTemplate } from "./templates";
 import { purchaseOrderPdfFilename } from "./send";
 import { renderPurchaseOrderPdf, type PurchaseOrderPdfData } from "./send-document";
 
@@ -43,6 +44,31 @@ async function textOf(data: PurchaseOrderPdfData): Promise<string> {
 }
 
 describe("purchase order PDF sent to the supplier", () => {
+  it("uses the saved company, signature area, message and line taxes in the attachment", async () => {
+    const template = readOrderTemplate({ version: 1, preset: "visa", tenantName: "Atelier test", hydro: false })!;
+    template.company.additional = "Mention enregistrée";
+    template.model.message = "Répondre au bureau.";
+    const text = await textOf({ ...order, template, lines: [{ ...order.lines[0]!, priceUnit: "boîte", taxRateBp: 550 }] });
+    for (const part of ["Atelier test", "Mention enregistrée", "Accord du fournisseur", "Répondre au bureau.", "5,5 %", "par boîte", "page 1/1"]) {
+      expect(text).toContain(part);
+    }
+    expect(text).not.toContain("HYDRO EXPRESS");
+  });
+
+  it("keeps the reference, page number and saved identity on every sheet of a long attachment", async () => {
+    const template = readOrderTemplate({ version: 1, preset: "compact", tenantName: "Atelier test", hydro: false })!;
+    template.company.logo = "hydro-v1";
+    const pdf = await renderPurchaseOrderPdf({ ...order, template, lines: Array(100).fill(order.lines[0]) });
+    const { pages } = await extractPdfText(pdf);
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pdf.toString("latin1")).toContain("/Subtype /Image");
+    pages.forEach((text, index) => {
+      expect(text).toContain("Atelier test");
+      expect(text).toContain(`${order.reference} · page ${index + 1}/${pages.length}`);
+      expect(text.includes("Total TTC")).toBe(index === pages.length - 1);
+    });
+  });
+
   it("1-4 says the order, its parties, its delivery, its lines and its stored totals, and nothing of ours", async () => {
     const text = await textOf(order);
     for (const expected of [

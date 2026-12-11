@@ -1,0 +1,241 @@
+import { createHash, randomUUID } from "node:crypto";
+import { beforeEach, expect, it, vi } from "vitest";
+import { dceAction, downloadDce } from "./dce-server";
+import { beginDce } from "./dce-client";
+import { createEmptyAffaireIntakeExtractedMetadata, type AffaireIntakeExtractedMetadata } from "./intake";
+import { createAffaireIntakeUpload } from "./intake-upload-server";
+import { requireAffaireAccess } from "./access-server";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+
+const active = new Set<string>();
+const metadata = new Map<string, AffaireIntakeExtractedMetadata>();
+const write = vi.fn((id: string, value: AffaireIntakeExtractedMetadata) => {
+  metadata.set(id, value);
+  return { data: { id } };
+});
+const database = {
+  from: () => ({
+    update: ({ extracted_metadata }: { extracted_metadata: AffaireIntakeExtractedMetadata }) => {
+      let id = "";
+      const query = {
+        eq: (key: string, value: string) => {
+          if (key === "id") id = value;
+          return query;
+        },
+        select: () => query,
+        maybeSingle: async () => write(id, extracted_metadata),
+      };
+      return query;
+    },
+  }),
+};
+vi.mock("@/lib/supabase/read-all", () => ({
+  readAllRows: async () => ({
+    data: [...active].map((id) => ({
+      id,
+      extracted_metadata: metadata.get(id) ?? createEmptyAffaireIntakeExtractedMetadata(),
+    })),
+  }),
+}));
+const objects = new Map<string, Buffer>();
+let manifestReads = 0;
+let tenant = "a",
+  owner = "owner";
+vi.mock("./access-server", () => ({
+  requireAffaireAccess: vi.fn(async (id: string) => ({
+    context: { tenantId: tenant, userId: owner, supabase: database },
+    project: { id, user_id: owner },
+  })),
+  readAffaireRow: async () => ({ data: { created_at: "today", user_id: owner } }),
+}));
+vi.mock("./intake-upload-server", () => ({ createAffaireIntakeUpload: vi.fn() }));
+vi.mock("./intake-content-identity", () => ({
+  releaseInterruptedAndFindDuplicateIntakeDocument: async () => null,
+  INTAKE_DUPLICATE_MESSAGE: "duplicate",
+}));
+vi.mock("@/lib/supabase/service-role", () => ({
+  createServiceRoleClient: vi.fn(() => ({
+    storage: {
+      from: () => ({
+        list: async (prefix: string) => ({
+          data: Array.from(objects.keys())
+            .filter((k) => k.startsWith(prefix + "/"))
+            .map((k) => ({ name: k.slice(prefix.length + 1) })),
+        }),
+        download: async (path: string) => {
+          if (path.includes("/manifests/")) manifestReads++;
+          return { data: objects.has(path) ? new Blob([new Uint8Array(objects.get(path)!)]) : null };
+        },
+        upload: async (path: string, bytes: Buffer) => {
+          if (objects.has(path)) return { error: true };
+          objects.set(path, bytes);
+          return {};
+        },
+      }),
+    },
+  })),
+}));
+const file = new File(["Lot 23 plomberie"], "note.txt");
+const parts = [createHash("sha256").update("Lot 23 plomberie").digest("hex")];
+const files = [
+  { path: "dossier/note.txt", size: file.size, parts },
+  { path: "dossier/opaque.nwd", size: file.size, parts },
+];
+const begin = async () => (await dceAction("p", { action: "begin", files })) as { id: string };
+beforeEach(() => {
+  active.clear();
+  metadata.clear();
+  objects.clear();
+  manifestReads = 0;
+  tenant = "a";
+  owner = "owner";
+  vi.clearAllMocks();
+});
+
+it("transfers 4,000 long paths in bounded requests and checks the whole inventory on resume", async () => {
+  const all = Array.from({ length: 4000 }, (_, i) => ({
+    path: ("界".repeat(252) + "/").repeat(4) + String(i).padStart(8, "0") + ".nwd",
+    size: file.size,
+    parts,
+  }));
+  expect(Buffer.byteLength(JSON.stringify(all))).toBeGreaterThan(4 * 1024 ** 2);
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const body = init?.body as FormData;
+    expect((await new Response(body).arrayBuffer()).byteLength).toBeLessThan(4 * 1024 ** 2);
+    const cmd = JSON.parse(String(body.get("command")));
+    const data = await dceAction("p", cmd);
+    return Response.json({ ok: true, data });
+  });
+  try {
+    const { id } = await beginDce("p", all);
+    expect(id).toBe(createHash("sha256").update(JSON.stringify(all)).digest("hex"));
+    await dceAction("p", { action: "part", id, index: 0, part: 0 }, file);
+    expect(manifestReads).toBe(1);
+    expect(await beginDce("p", all)).toEqual({ id, sent: parts });
+    expect(manifestReads).toBe(2); // Resuming verifies the existing immutable manifest.
+    const result = await dceAction("p", { action: "open", id });
+    expect(result).toMatchObject({ count: 4000 });
+    expect(result).not.toHaveProperty("files");
+    const last = await dceAction("p", { action: "read", id, index: 3995, cached: false });
+    expect(last).toMatchObject({ files: all.slice(-5) });
+    expect(await dceAction("p", { action: "read", id, index: 3995, cached: true })).toEqual(last);
+    expect(manifestReads).toBe(2); // Opening and reading batches reused it.
+    tenant = "b";
+    await expect(dceAction("p", { action: "read", id, index: 3995, cached: false })).rejects.toThrow();
+    tenant = "a";
+    await expect(beginDce("p", [...all.slice(0, 500), all[0]])).rejects.toThrow();
+  } finally {
+    request.mockRestore();
+  }
+}, 15000);
+
+async function twoSelections() {
+  const { id } = await begin();
+  const root =
+    [...objects.keys()].find((key) => key.endsWith("/manifests/" + id))!.split("manifests/")[0] + id + "/";
+  const finish = (i: number) => {
+    const receipt = String(i).repeat(64);
+    objects.set(
+      root + "choices/" + receipt,
+      Buffer.from(
+        JSON.stringify({
+          date: "2026-01-02T00:00:00.000Z",
+          decisions: i ? ["reference", "keep"] : ["keep", "reference"],
+          lots: ["Lot " + i],
+        }),
+      ),
+    );
+    active.add("doc" + i);
+    objects.set(root + "copies/" + receipt + "/" + i + "_doc" + i, Buffer.from("doc" + i));
+    return () => dceAction("p", { action: "finish", id, receipt });
+  };
+  return [finish(0), finish(1)];
+}
+
+it("claims one shared revision before publishing concurrent disjoint selections", async () => {
+  const [first, second] = await twoSelections();
+  const results = await Promise.allSettled([first(), second()]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  expect([...objects.keys()].filter((k) => k.includes("/applied/"))).toHaveLength(1);
+  expect(write).toHaveBeenCalledTimes(1);
+  await second();
+  await expect(first()).rejects.toThrow(/plus récente/);
+  for (const value of metadata.values()) expect(value.dceScopes?.[0].lots).toEqual(["Lot 1"]);
+});
+
+it("includes a new working copy even if its tab lost the first revision slot", async () => {
+  const [, second] = await twoSelections();
+  const id = [...objects.keys()].find((key) => key.includes("/manifests/"))!.split("/").at(-1)!;
+  metadata.set("doc0", { ...createEmptyAffaireIntakeExtractedMetadata(), dce: { id, index: 0 } });
+  await second();
+  expect(metadata.get("doc0")?.dceScopes?.[0].lots).toEqual(["Lot 1"]);
+});
+
+it("covers disjoint documents from an interrupted revision before the new scope is published", async () => {
+  const [first, second] = await twoSelections();
+  write.mockImplementationOnce(() => {
+    throw Error("interrupted");
+  });
+  await expect(first()).rejects.toThrow("interrupted");
+  await second();
+  active.delete("doc1");
+  expect(metadata.get("doc0")?.dceScopes?.[0].lots).toEqual(["Lot 1"]);
+  await expect(first()).rejects.toThrow(/plus récente/);
+});
+
+it("checks project write access before any privileged read, including downloads", async () => {
+  vi.mocked(requireAffaireAccess)
+    .mockRejectedValueOnce(new Error("deny"))
+    .mockRejectedValueOnce(new Error("deny"));
+  await expect(dceAction("p", { action: "list" })).rejects.toThrow("deny");
+  await expect(downloadDce("p", parts[0], 0)).rejects.toThrow("deny");
+  expect(requireAffaireAccess).toHaveBeenCalledWith("p", "write");
+  expect(createServiceRoleClient).not.toHaveBeenCalled();
+});
+it("binds bytes to company, project, owner and position and requires explicit approval", async () => {
+  const { id } = await begin();
+  const part = { action: "part", id, index: 0, part: 0 };
+  await expect(dceAction("p", part, new File(["Lot 99 plomberie"], "x"))).rejects.toThrow();
+  await expect(dceAction("p", { action: "open", id })).rejects.toThrow(/incomplet/);
+  await dceAction("p", part, file);
+  expect(await (await downloadDce("p", id, 1)).text()).toBe(await file.text());
+  tenant = "b";
+  await expect(downloadDce("p", id, 1)).rejects.toThrow();
+  tenant = "a";
+  owner = "other";
+  await expect(downloadDce("p", id, 1)).rejects.toThrow();
+  owner = "owner";
+  await expect(downloadDce("q", id, 1)).rejects.toThrow();
+  const approve = {
+    action: "approve",
+    id,
+    operation: randomUUID(),
+    selection: { lots: ["Plomberie"], decisions: ["keep", "reference"] },
+  };
+  await expect(
+    dceAction("p", { ...approve, selection: { lots: [], decisions: ["keep", "keep"] } }),
+  ).rejects.toThrow();
+  const { receipt } = (await dceAction("p", approve)) as { receipt: string };
+  await expect(dceAction("p", { action: "copy", id, receipt, index: 1 })).rejects.toThrow(/hors sélection/);
+  expect(createAffaireIntakeUpload).not.toHaveBeenCalled();
+  vi.mocked(createAffaireIntakeUpload).mockResolvedValueOnce({
+    uploadId: "u",
+    files: [
+      {
+        documentId: "d",
+        status: "uploaded",
+        rejectionReason: null,
+        fileName: "note.txt",
+        sizeBytes: file.size,
+        mimeType: "text/plain",
+      },
+    ],
+  });
+  await dceAction("p", { action: "copy", id, receipt, index: 0 });
+  active.add("d");
+  expect(await dceAction("p", { action: "open", id })).toMatchObject({ choice: { done: ["0"] } });
+  active.clear();
+  expect(await dceAction("p", { action: "open", id })).toMatchObject({ choice: { done: [] } });
+  await expect(dceAction("p", { action: "finish", id, receipt })).rejects.toThrow(/incomplet/);
+  expect(await dceAction("p", { ...approve, operation: randomUUID() })).not.toEqual({ receipt });
+});

@@ -415,7 +415,7 @@ describe("prebuilt build workflow wiring", () => {
       const order = steps(unit).map((value) => value.trimStart().split("\n")[0]);
       expect(order.indexOf("Download the production build of this run")).toBeLessThan(order.indexOf("Restore the Army Next build cache"));
       const journeys = step(unit, "Run native database and TesterArmy");
-      // The critical workflow builds nothing shared on a pull request: its shards build during their database reset.
+      // Only a verified archive reaches the PR runner.
       expect(journeys).toContain(!file.endsWith("e2e-army-full.yml")
         ? "\n          ARMY_PREBUILT_BUILD_DIR: ${{ (github.event_name != 'pull_request' || steps.pr_build.outputs.verified == 'true') && format('{0}/army-prebuilt', runner.temp) || '' }}\n"
         : "\n          ARMY_PREBUILT_BUILD_DIR: ${{ runner.temp }}/army-prebuilt\n");
@@ -445,12 +445,19 @@ describe("prebuilt build workflow wiring", () => {
     return fs.readFileSync(output, "utf8").trim();
   }
 
-  it("prepares one fallback build on affected first-party drafts without early qualification and keeps cold PR shards independent of it", () => {
+  it("shares one PR producer across the three suites and overlaps the private stacks with it", () => {
     const job = jobBlocks(read(".github/workflows/e2e-army-critical.yml"))["army-build"];
     const calc = jobBlocks(read(".github/workflows/e2e-army-calc-v3.yml"))["army-calc-v3-build"];
     expect(calc).toMatch(/^ {4}if: github\.event_name != 'pull_request'$/mu);
-    // Waiting for a shared build would start the takeoff shards later than building beside their own reset.
-    expect(job).toContain("github.event.pull_request.draft == true && needs.proof.outputs.prepare != 'true'");
+    expect(job).toContain("needs.proof.outputs.source == ''");
+    expect(job).toContain("needs.army-pr-scope.outputs.calc_build == 'true'");
+    expect(job).not.toContain("github.event.pull_request.draft ==");
+    const jobs = jobBlocks(read(".github/workflows/e2e-army-critical.yml"));
+    expect(jobs["army-pr-scope"]).not.toContain("needs: proof");
+    for (const name of ["army-critical-pr-first", "army-takeoff-pr-first"]) {
+      expect(jobs[name]).toContain("needs.proof.outputs.source == ''");
+      expect(jobs[name]).not.toContain("needs.army-build");
+    }
     expect(job).toContain("github.event.pull_request.head.repo.full_name == github.repository");
     expect(job).toContain("needs.army-pr-scope.outputs.critical");
     expect(job).toContain("needs.army-pr-scope.outputs.takeoff");

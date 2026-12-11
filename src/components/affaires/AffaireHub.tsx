@@ -43,6 +43,7 @@ import type {
 import { AffaireRegisterCard } from "./AffaireRegisterCard";
 import { AffaireFlowHierarchyPanel } from "./AffaireFlowHierarchyPanel";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
+import { DceWorkspace } from "./DceWorkspace";
 import { affaireManualEstimateHref } from "./useAffairePieceSources";
 import { BriefDraftCard } from "./BriefDraftCard";
 import { useBriefSectionReview } from "./useBriefSectionReview";
@@ -1286,6 +1287,9 @@ export function AffaireHub({
 
       <IntakeUploadFeedback feedback={uploadFeedback} />
       <AffaireWorkbench>
+        {!isReadOnlyReview && intakeWorkspace?.canManageDocuments && !showImportFlow &&
+          (activeSection === "overview" || activeSection === "dossier") &&
+          <DceWorkspace key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload} />}
         {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {activeSection === "takeoff" && !takeoffOptionsRequested ? (
           // The zone, when this section shows it too, holds the gesture of a request that waits: said once on the page.

@@ -16,6 +16,7 @@ import {
   type AffaireIntakeWorkspaceMissingPiece,
 } from "@/lib/affaires/intake";
 import type { AffaireAccessProject } from "@/lib/affaires/access-server";
+import { confirmedScopes } from "./dce-scope-server";
 import type { AffaireIntakeDocumentRow } from "@/lib/affaires/intake-rows";
 import { getSafeProviderErrorCode } from "@/lib/affaires/intake-classification";
 
@@ -292,6 +293,7 @@ function buildBriefGenerationPrompt(input: {
     "Chaque entrée doit réutiliser uniquement les sourceDocumentIds présents dans l'inventaire.",
     "Un lien documentaire n'est pas une citation vérifiée. N'attribue un document que si ses métadonnées étayent directement l'entrée.",
     "N'invente ni document, ni lot, ni client, ni échéance.",
+    "Le dernier dceScopes par dépôt indique le périmètre choisi par le chiffreur, jamais une preuve du contenu de la pièce.",
     "Le ton doit être professionnel, concis et exploitable par un chiffreur ou une validatrice.",
     "Rédige chaque texte en français correct, avec ses accents et sa ponctuation.",
     "",
@@ -528,6 +530,10 @@ export async function generateAffaireBriefDraft(input: {
   ai?: IntakeAiRunner;
   onReceipt?: (receipt: IntakeAiReceipt) => void;
 }): Promise<AffaireIntakeBriefDraft> {
+  const selected = normalizeAffaireIntakeTextList(await confirmedScopes(input.project,
+    input.documents.flatMap(document=>document.extracted_metadata.dceScopes??[])), {
+    maxItems:20, maxLength:160,
+  });
   const fallback = buildFallbackAffaireBrief({
     project: input.project,
     uploadId: input.uploadId,
@@ -579,6 +585,9 @@ export async function generateAffaireBriefDraft(input: {
     fallback,
     documents: input.documents,
   });
+  // Scope is a human decision. Cite only pieces with independent evidence for that lot.
+  if(selected.length)generation.lots=selected.map(lot=>createBriefEntry(lot,
+    input.documents.filter(d=>d.extracted_metadata.detectedLots.includes(lot)).map(d=>d.id).slice(0,6)));
   const lastGeneratedAt = new Date().toISOString();
 
   return toAffaireBriefDraft({

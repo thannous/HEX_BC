@@ -83,10 +83,11 @@ export function IntakeAiControls({ projectId, retry = false, disabled, submitLab
   </div>;
 }
 
-export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, onClose, onSubmit }: {
+export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstAnalysis = false, onClose, onSubmit }: {
   projectId: string;
   count: number;
   isRelaunch: boolean;
+  firstAnalysis?: boolean;
   onClose: () => void;
   onSubmit: (choice: IntakeAiChoice) => void;
 }) {
@@ -98,7 +99,8 @@ export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, onClos
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{count === 1 ? `1 pièce à ${action}.` : `${count} pièces à ${action} avec les mêmes réglages.`}</DialogDescription>
       </DialogHeader>
-      <IntakeAiControls projectId={projectId} retry submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l’analyse"} onSubmit={onSubmit} />
+      {firstAnalysis && <p>Les catégories proposées resteront à vérifier avant validation.</p>}
+      <IntakeAiControls projectId={projectId} retry={!firstAnalysis} submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l’analyse"} onSubmit={onSubmit} />
     </DialogContent>
   </Dialog>;
 }

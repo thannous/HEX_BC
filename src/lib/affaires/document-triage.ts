@@ -48,6 +48,10 @@ export function canClassifyDossierDocument(document: DossierDocument) {
   const state = dossierDocumentState(document);
   return state === "awaiting_launch" || state === "review" || state === "valid";
 }
+export function canAnalyzeSelectedDocument(document: DossierDocument) {
+  return dossierDocumentState(document) === "awaiting_launch" || canRetryDossierDocument(document);
+}
+
 export function canRetryDossierDocument(document: DossierDocument) {
   if (document.historicalRetryAvailable && !document.isBeingDeleted && document.uploadStatus === "uploaded") return true;
   if (isAffaireIntakeReanalysisPending(document) && !isAffaireIntakeAnalysisStale(document)) return false;

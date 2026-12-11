@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { verifiedDraft } from "../../scripts/tester-army/pr-build.mjs";
+import { verifiedBuild, waitForBuild } from "../../scripts/tester-army/pr-build.mjs";
 
 const input = { repository: "owner/repo", head: "a".repeat(40), base: "b".repeat(40), tree: "c".repeat(40),
   sha256: "d".repeat(64), branch: "candidate", pr: 20, run: 42, attempt: 2 };
@@ -10,10 +10,54 @@ const run = { ...green, id: input.run, run_attempt: input.attempt, event: "pull_
   head_sha: input.head, head_branch: input.branch, repository, head_repository: repository };
 const step = { ...green, name: `Army PR build ${input.pr} ${input.base} ${input.tree} ${input.sha256}` };
 const job = { ...green, name: "army-build", run_id: input.run, run_attempt: input.attempt, head_sha: input.head, steps: [step] };
-const verify = (params = input, workflow = run, jobs = [job]) => verifiedDraft(params, (route: string) =>
-  Promise.resolve(route === "actions/runs/42/attempts/2" ? workflow : route === "actions/runs/42/attempts/2/jobs?per_page=100" ? { jobs } : {}));
+const caller = { run: 42, attempt: 2, workflowRef: "owner/repo/.github/workflows/e2e-army-critical.yml@refs/pull/20/merge", headRef: "candidate" };
+const verify = (params = input, workflow: unknown = run, jobs = [job], current = { ...caller, run: 44, attempt: 1 }, total = jobs.length) =>
+  verifiedBuild(params, (route: string) =>
+    Promise.resolve(route === "actions/runs/42/attempts/2" ? workflow : route === "actions/runs/42/attempts/2/jobs?per_page=100" ? { jobs, total_count: total } : {}), current);
 
-describe("draft build cache provenance", () => {
+describe("shared PR build cache provenance", () => {
+  it("only accepts an active run for its own attempt and finished producer", async () => {
+    const active = { ...run, status: "in_progress", conclusion: null };
+    const requests: string[] = [];
+    expect(await verifiedBuild(input, async (route: string) => {
+      requests.push(route);
+      return { jobs: [job], total_count: 1 };
+    }, caller)).toBe(true);
+    expect(requests).toEqual(["actions/runs/42/attempts/2/jobs?per_page=100"]);
+    expect(await verify(input, active, [job])).toBe(false);
+    for (const change of [{ attempt: 3 }, { workflowRef: "other" }, { headRef: "other" }]) {
+      expect(await verify(input, active, [job], { ...caller, ...change })).toBe(false);
+    }
+    for (const change of [{ status: "in_progress" }, { conclusion: "failure" }, { head_sha: input.base }, { run_id: 43 },
+      { run_attempt: 1 }, { steps: [step, step] }, { steps: [{ ...step, conclusion: "skipped" }] }]) {
+      expect(await verify(input, active, [{ ...job, ...change }], caller)).toBe(false);
+    }
+    for (const change of [{ pr: 21 }, { base: input.head }, { head: input.base }, { tree: input.head }, { sha256: "e".repeat(64) }]) {
+      expect(await verify({ ...input, ...change }, active, [job], caller)).toBe(false);
+    }
+    expect(await verify(input, active, [job], caller, 101)).toBe(false);
+  });
+  it("only accepts a complete job list after the active attempt publishes its proof", async () => {
+    const pending = { jobs: [{ ...job, steps: [] }], total_count: 2 };
+    const pages = [pending, { jobs: [job], total_count: 1 }];
+    expect(await verifiedBuild(input, async () => pages.shift(), caller)).toBe(true);
+    expect(pages).toHaveLength(0);
+  });
+  it("bounds the wait, stops on completion and never waits on a rerun", async () => {
+    let calls = 0;
+    const current = { run: 42, attempt: 1 };
+    const poll = async (until: number) => ({ jobs: [{ ...job, run_attempt: 1, status: ++calls >= until ? "completed" : "in_progress" }] });
+    const pause = async () => {};
+    await waitForBuild(current, () => poll(3), pause);
+    expect(calls).toBe(3);
+    await waitForBuild(current, () => poll(Infinity), pause);
+    expect(calls).toBe(16);
+    await waitForBuild(input, () => poll(Infinity), pause);
+    expect(calls).toBe(16);
+    for (const jobs of [[], [job], [job, job], [{ ...job, run_id: 43, run_attempt: 1 }]]) {
+      await waitForBuild(current, async () => ({ jobs }), () => { throw new Error("Unrelated producer"); });
+    }
+  });
   it("binds the archive to the same SHA even when another attempt republishes it", () => {
     const prefix = "army-pr-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.sha }}-";
     const key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}";
@@ -21,7 +65,12 @@ describe("draft build cache provenance", () => {
     const producer = readFileSync(".github/workflows/e2e-army-critical.yml", "utf8");
     expect(consumer.match(/^description:/gmu)).toHaveLength(1);
     expect(producer.split("\n").map(line => line.trim())).toContain("key: " + key);
-    expect(consumer.split("\n").map(line => line.trim())).toContain("restore-keys: " + prefix);
+    for (const directive of ["key: " + key, "restore-keys: " + prefix]) {
+      expect(consumer.split("\n").filter(line => line.trim() === directive)).toHaveLength(2);
+    }
+    expect(consumer).toContain("lookup-only: true");
+    expect(consumer).toContain("if: steps.existing.outputs.cache-matched-key == '' || steps.existing.outputs.cache-hit == 'true'");
+    expect(consumer.indexOf("lookup-only: true")).toBeLessThan(consumer.indexOf("pr-build.mjs wait"));
     expect(consumer).toContain("if: steps.cache.outputs.cache-matched-key != ''");
   });
   it("accepts a SHA-256 attested by the successful producer for this PR, merge tree and base", async () => {

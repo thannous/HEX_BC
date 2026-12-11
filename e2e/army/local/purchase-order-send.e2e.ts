@@ -40,7 +40,11 @@ armyTest(
     // The dialog proposes the supplier's address, a subject and a message; the user corrects them.
     const dialog = await openSendDialog(ui, order);
     await expect(dialog.getByLabel("Destinataire", { exact: true })).toHaveValue(supplierEmail);
-    await expect(dialog.getByLabel("Objet", { exact: true })).toHaveValue(`Bon de commande ${order.reference} - HYDRO EXPRESS SAS`);
+    const proposed = await dialog.getByLabel("Objet", { exact: true }).inputValue();
+    const prefix = `Bon de commande ${order.reference} - `;
+    expect(proposed.startsWith(prefix)).toBe(true);
+    const company = proposed.slice(prefix.length);
+    expect(company.trim()).not.toBe("");
     await expect(dialog.getByLabel("Message", { exact: true })).toHaveValue(new RegExp(`notre bon de commande ${order.reference} pour l’affaire ${army.projectName}`));
     await expect(dialog.getByText(/Mode test/)).toHaveCount(0);
     await dialog.getByLabel("Objet", { exact: true }).fill(subject);
@@ -57,6 +61,7 @@ armyTest(
     await expect(screen.getByRole("button", "Envoyer au fournisseur…", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("link", "Modifier", { exact: true })).toHaveCount(0);
     await expect(screen.getByRole("button", "Confirmer la commande…", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Modèle conservé · Classique", { exact: true })).toBeVisible();
     const summary = await apiRequest<Envelope<{ orders: Array<{ id: string; status: string }> }>>(browser, "GET", `${one}/orders`);
     expect(summary.body.data.orders.map((entry) => [entry.id, entry.status])).toEqual([[order.id, "sent"]]);
 
@@ -70,8 +75,8 @@ armyTest(
     expect(message.idempotencyKey).toBe(`purchase-order-send/${sent.body.data.send.id}`);
     expect(message.payload.attachments.map((attachment) => attachment.filename)).toEqual([`Bon_de_commande_${order.reference}.pdf`]);
     const pdf = await attachedOrderText(message);
-    for (const expected of ["BON DE COMMANDE", order.reference, `${army.runPrefix} Négoce envoi`, supplierEmail, "Livraison sur chantier",
-      `Affaire : ${army.projectName}`, "10 u 11,50 € 115,00 €", "125 u 3,42 € les 100 4,28 €", "Total HT 119,28 €", "Total TTC 143,14 €"]) {
+    for (const expected of ["BON DE COMMANDE", company, order.reference, `${army.runPrefix} Négoce envoi`, supplierEmail, "Livraison sur chantier",
+      `Affaire : ${army.projectName}`, "10 u 11,50 € 20 % 115,00 €", "125 u 3,42 € les 100 20 % 4,28 €", "Total HT 119,28 €", "Total TTC 143,14 €"]) {
       expect(pdf).toContain(expected);
     }
 

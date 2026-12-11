@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { PurchaseOrderDocument, type OrderItemData } from "@/components/PurchaseOrderDocument";
+import { readOrderTemplate } from "@/lib/purchase-orders/templates";
 import { formatEUR } from "@/lib/money";
 
 /** The amount as the document writes it, spaces as the queries read them (no-break spaces normalised). */
@@ -88,6 +89,16 @@ function deliveryBox(): HTMLElement {
 
 describe("purchase order document", () => {
   afterEach(cleanup);
+
+  it("only adds the supplier price basis when different or missing in the saved layout", () => {
+    const template = readOrderTemplate({ version: 1, preset: "classic", tenantName: "Atelier test", hydro: false });
+    render(<PurchaseOrderDocument {...HEADER} deliverySite={null} template={template}
+      items={[item({}), item({ key: "two", priceUnit: "boîte" }), item({ key: "three", priceUnit: null })]}
+      totalHtCents={69000} totalTaxCents={0} totalTtcCents={69000} />);
+    expect(screen.queryByText("par u")).toBeNull();
+    expect(screen.getByText("par boîte")).toBeVisible();
+    expect(screen.getByText("Unité du prix à confirmer")).toBeVisible();
+  });
 
   it("renders the same error references when a draft line gets a different key", () => {
     const renderDraft = (key: string) => renderToString(

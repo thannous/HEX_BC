@@ -1,0 +1,61 @@
+.frame :is(th, td) {
+  padding: calc(var(--inset-cell-y) + var(--space-1)) var(--inset-cell-x);
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.frame tr > :where(:first-child) {
+  padding-left: var(--inset-cell-edge);
+}
+
+.frame tr > :where(:last-child) {
+  padding-right: var(--inset-cell-edge);
+}
+
+.frame summary {
+  cursor: pointer;
+}
+
+.frame summary:hover {
+  color: var(--primary);
+}
+
+/* Use the space left by the two navigation rails, independent of viewport width. */
+@container (width < 56rem) {
+  .frame :is(table, tbody) {
+    display: block;
+  }
+
+  .frame thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .frame tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-4);
+    gap: var(--space-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .frame tbody tr > :is(th, td) {
+    padding: 0;
+    border: 0;
+    text-align: left;
+    min-width: 0;
+  }
+
+  .frame tbody :is(th, td:last-child, td:has(details)) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (width < 32rem) {
+  .frame tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

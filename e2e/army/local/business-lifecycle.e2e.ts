@@ -208,6 +208,9 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
 }, async ({ app, browser, screen, business }) => {
   const scenario = business.fixture.purchase;
   await app.open("/dashboard/orders/new");
+  const model = screen.getByLabel("Modèle d’impression", { exact: true });
+  await expect(model).toHaveValue("classic");
+  await model.selectOption({ value: "visa" });
   await screen.getByLabel("Fournisseur", { exact: true }).selectOption({ value: scenario.supplierId });
   await screen.getByLabel("Chantier de livraison", { exact: true }).selectOption({ value: scenario.deliverySiteId });
   await screen.getByLabel("Désignation, ligne 1", { exact: true }).fill(`${scenario.prefix} cuivre`);
@@ -239,6 +242,7 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
   const receipt = await created.json() as { id: string; reference: string };
   expect(uuid.test(receipt.id)).toBe(true); business.ownedOrders.add(receipt.id);
   await expect(browser).toHaveURL(new RegExp(`/dashboard/orders/${receipt.id}$`));
+  await expect(screen.getByText("Accord du fournisseur", { exact: true })).toBeVisible();
   const draft = await purchaseState(browser, receipt.id);
   const amounts = { total_ht_cents: 1738, total_tax_cents: 85, total_ttc_cents: 1823 };
   expect(draft.orders).toEqual([expect.objectContaining({ id: receipt.id, status: "draft", ...amounts })]);
@@ -255,6 +259,8 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
     await expect.poll(async () => (await purchaseState(browser, receipt.id)).orders[0]?.status).toBe(status);
     await browser.reload();
     await expect(screen.getByLabel("Statut de la commande", { exact: true })).toHaveValue(status);
+    await expect(screen.getByText("Modèle conservé · Chantier avec visa", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Accord du fournisseur", { exact: true })).toBeVisible();
     const state = await purchaseState(browser, receipt.id);
     expect(state.items).toEqual(draft.items);
     expect(state.orders[0]).toMatchObject(amounts);

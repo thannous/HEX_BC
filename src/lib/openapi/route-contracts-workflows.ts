@@ -224,7 +224,7 @@ const portalAndProcurementContracts: RouteContract[] = [
     description: "Crée atomiquement un brouillon et ses lignes. Quantités positives à trois décimales, unité explicite, arrondi HT puis TVA par ligne.",
     tags: ["Achats"],
     rawErrors: true,
-    body: { schema: purchaseOrderCreateSchema, description: "Fournisseur, chantier et lignes de commande." },
+    body: { schema: purchaseOrderCreateSchema, description: "Fournisseur, chantier, lignes et choix facultatif du modèle avec sa révision. Sans choix, le modèle par défaut de l’entreprise est conservé sur le bon." },
     success: [
       {
         status: "200",

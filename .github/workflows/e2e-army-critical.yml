@@ -41,8 +41,8 @@ name: TesterArmy Critical
 # nothing. Never with the label army-full; the full campaign of main still runs
 # every journey after the merge.
 #
-# Production builds run once on a candidate draft and outside PRs. Ready PR shards
-# use an attested build of their exact tree when available and compile locally on a miss.
+# Internal PRs share one attested production build of their exact merge tree.
+# Shards compile locally if verification fails or the producer is late.
 # Each PR journey runner preinitializes an independent, natively migrated database.
 on:
   workflow_dispatch:
@@ -192,13 +192,15 @@ jobs:
   # scope controls capacity only. The final selector owns every assignment.
   army-pr-scope:
     name: Army PR scope
-    needs: proof
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.proof.outputs.source == '' && (github.event.pull_request.draft != true || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # Size the wave while the identity job checks the draft. Neither the build
+    # nor a journey starts on this provisional scope alone.
+    if: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft != true || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       critical: ${{ steps.scope.outputs.mode }}
       takeoff: ${{ steps.scope.outputs.full_only_mode }}
+      calc_build: ${{ steps.scope.outputs.calc_build }}
       critical_slots: ${{ steps.scope.outputs.critical_slots }}
       takeoff_slots: ${{ steps.scope.outputs.takeoff_slots }}
     steps:
@@ -493,15 +495,16 @@ jobs:
 
   # The production build of this run, made once in parallel with army-select
   # (docs/testing/tester-army-ci.md, "Pile, confidentialité et diagnostic"):
-  # Drafts changing CI definitions prepare only the build. Eligible drafts run the actual suites.
-  # Ready PR shards never wait for it; they build locally on a miss or failed verification.
+  # One producer for all three suites. PR consumers start their private stacks
+  # while it builds. A revalidated draft requires no additional compilation.
+  # A bounded wait during stack startup keeps the local fallback available.
   army-build:
     name: army-build
     needs: [army-pr-scope, proof]
     if: >-
-      ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == true && needs.proof.outputs.prepare != 'true' &&
+      ${{ !cancelled() && (github.event_name != 'pull_request' || needs.proof.outputs.source == '' &&
           github.event.pull_request.head.repo.full_name == github.repository && needs.army-pr-scope.result == 'success' &&
-          (contains(fromJSON('["files","full"]'), needs.army-pr-scope.outputs.critical) ||
+          (needs.army-pr-scope.outputs.calc_build == 'true' || contains(fromJSON('["files","full"]'), needs.army-pr-scope.outputs.critical) ||
            contains(fromJSON('["files","all"]'), needs.army-pr-scope.outputs.takeoff))) }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
@@ -615,7 +618,7 @@ jobs:
         # Well under the job's limit: a hung build fails here and the warning below still runs.
         timeout-minutes: 15
         run: node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt"
-      - name: Package the draft build for its merge tree
+      - name: Package the PR build for its merge tree
         if: github.event_name == 'pull_request'
         id: bundle
         run: node scripts/tester-army/pr-build.mjs pack "$RUNNER_TEMP/army-prebuilt" "$RUNNER_TEMP/army-pr-build-cache"
@@ -784,8 +787,8 @@ jobs:
         with:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
-      - name: Restore the verified draft build for this PR merge
-        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+      - name: Restore the verified production build for this PR merge
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         id: pr_build
         continue-on-error: true
         uses: ./.github/actions/restore-army-pr-build
@@ -897,8 +900,7 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # GitHub Actions needs is static. This matrix runs the same plan and steps
-  # on PRs with no build prerequisite. The runner builds during database reset.
+  # Remaining PR shards also overlap database preparation with compilation.
   army-critical-pr-shard:
     name: *critical-shard-name
     needs: [army-select]
@@ -920,7 +922,7 @@ jobs:
   army-critical-pr-first:
     name: army-critical shard ${{ matrix.shard }} (préparé)
     needs: [army-pr-scope, proof]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.army-pr-scope.result == 'success' && needs.army-pr-scope.outputs.critical != 'none' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.proof.outputs.source == '' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.army-pr-scope.result == 'success' && needs.army-pr-scope.outputs.critical != 'none' }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 65
     strategy:
@@ -1060,7 +1062,7 @@ jobs:
           directory="$RUNNER_TEMP/army-browser-install"
           mkdir -p "$directory"
           nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
-      # The production build of this run, from army-build (none on a pull request): the
+      # The production build of this run, from army-build: the
       # runner serves it only when it is the build of this checkout for this job's stack
       # (origin, anon key, sources, runtime and output digests; scripts/tester-army/prebuilt-build.ts)
       # and builds as before otherwise, saying why. A missing artifact is no error.
@@ -1072,8 +1074,8 @@ jobs:
         with:
           name: army-prebuilt-build
           path: ${{ runner.temp }}/army-prebuilt
-      - name: Restore the verified draft build for this PR merge
-        if: github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository
+      - name: Restore the verified production build for this PR merge
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         id: pr_build
         continue-on-error: true
         uses: ./.github/actions/restore-army-pr-build
@@ -1137,7 +1139,7 @@ jobs:
   army-takeoff-pr-first:
     name: army-takeoff shard ${{ matrix.shard }} (préparé)
     needs: [army-pr-scope, proof]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.army-pr-scope.result == 'success' && needs.army-pr-scope.outputs.takeoff != 'none' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.proof.outputs.source == '' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.army-pr-scope.result == 'success' && needs.army-pr-scope.outputs.takeoff != 'none' }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 80
     strategy:
@@ -1247,6 +1249,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: No critical journey reached by this change
         if: needs.proof.outputs.source == '' && needs.army-select.outputs.mode == 'none'
         run: echo "::notice title=TesterArmy critical::Aucun parcours critical concerné (documentation ou chemins hors suite) ; parcours non exécutés, aucune preuve revendiquée."
@@ -1412,6 +1415,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: No takeoff journey reached by this change
         if: needs.proof.outputs.source == '' && needs.army-select.outputs.full_only_mode == 'none'
         run: echo "::notice title=TesterArmy takeoff::Aucun parcours du métré concerné ; parcours non exécutés, aucune preuve revendiquée."

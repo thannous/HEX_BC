@@ -3,11 +3,12 @@ import { expect } from "e2e";
 import type { CoverageDecisionMutation, CoverageMutationResult, CoveragePreview } from "@/lib/estimates/source-coverage-contracts";
 import { apiRequest, armyTest, recordEvidence, type ArmyState } from "../critical/fixtures";
 import {
-  base, clauses, decide, editorReady, establishS1, exportsAt, financial, loadFixture,
+  base, clauses, decide, editorReady, exportsAt, financial, loadFixture,
   openCoverage, retainReference, s1Counts, saveEditor,
   saveRequirement, selectRequirement, workspace,
   type Case, type Ui,
 } from "./source-coverage-support";
+import { establishS1 } from "./source-coverage-prerequisites";
 
 const options = { session: "army", tags: ["source-coverage"], trace: "off" as const, timeout: 600_000 };
 async function context(ui: Ui & { army: ArmyState }, name: string): Promise<Case> {
