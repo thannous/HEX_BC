@@ -40,12 +40,12 @@ export default async function AcceptedQuotePage({ params }: {
     {review && <AcceptedQuoteReview key={`${documentId}:${review.updatedAt}:${review.sha256}`} projectId={projectId}
       documentId={documentId} review={review} />}
     {frozen && currency && <>
-      <section className="grid gap-3 rounded-card border bg-surface p-5">
+      <section className="grid gap-4 rounded-card border bg-surface p-4">
         <h2 className="font-semibold text-success">Référence figée · {formatCurrency(frozen.total_ht_cents, currency)} HT</h2>
         {frozen.discountCents > 0 && <p>Remise globale HT de {formatCurrency(frozen.discountCents, currency)} déduite du total des postes. Les écarts seront valorisés aux prix unitaires avant remise.</p>}
         {result.plansEnabled ? <>
         <p>Choisissez les plans qui ont servi au devis et le jeu d’exécution. Confirmez les indices de référence avant de relever les écarts.</p>
-        <div className="flex flex-wrap items-center gap-5">
+        <div className="flex flex-wrap items-center gap-4">
           <Link className="rounded-control bg-action-primary px-4 py-2 text-sm font-semibold text-action-primary-foreground"
             href={`${plans}/comparer?devis=${frozen.id}`}>Comparer les jeux de plans</Link>
           <Link className="text-sm text-primary underline" href={plans}>Ajouter ou organiser les plans</Link>
