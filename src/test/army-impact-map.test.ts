@@ -1150,7 +1150,7 @@ describe("TesterArmy critical workflow wiring", () => {
     expect(narrowing).toContain('select-journeys.ts "${args[@]}" --decision .e2e/army/ci/decision.json');
     // The narrowed plan when the model answered, else the selection by impact: never an empty output.
     for (const output of ["mode", "full_only_mode", "critical_shards", "takeoff_shards"]) {
-      expect(jobs["army-select"]).toContain(`\n      ${output}: \${{ ${output === "critical_shards" ? "steps.share.outputs.critical_shards || " : ""}steps.narrow.outputs.${output} || steps.select.outputs.${output} }}\n`);
+      expect(jobs["army-select"]).toContain(`\n      ${output}: \${{ ${output.endsWith("_shards") ? `steps.share.outputs.${output} || ` : ""}steps.narrow.outputs.${output} || steps.select.outputs.${output} }}\n`);
     }
     // No job reads the file list as an output: each shard receives its files from the matrix.
     expect(jobs["army-select"]).not.toMatch(/^ {6}files: /mu);
@@ -1163,7 +1163,7 @@ describe("TesterArmy critical workflow wiring", () => {
     const journeys = steps(shard).find((step) => step.trimStart().startsWith("Run native database and TesterArmy critical journeys"));
     expect(journeys).toBeDefined();
     expect(journeys).toMatch(/^\s+E2E_ARMY_WORKERS: "2"$/mu);
-    expect(journeys).toMatch(/^\s+ARMY_FILES: \$\{\{ matrix\.files \}\}$/mu);
+    expect(journeys).toMatch(/^\s+ARMY_FILES: \$\{\{ steps\.first\.outputs\.files \|\| matrix\.files \}\}$/mu);
     expect(journeys).toContain('run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 2048 -- node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}');
 
     for (const file of fs.readdirSync(path.join(root, ".github/workflows"))) {
@@ -1190,19 +1190,19 @@ describe("TesterArmy critical workflow wiring", () => {
   it("runs the takeoff journeys a change reaches in parallel shard jobs, at one worker, skipping only an explicit none", () => {
     const workflow = read(".github/workflows/e2e-army-critical.yml");
     const jobs = jobBlocks(workflow);
-    expect(Object.keys(jobs)).toEqual(["calc-pr", "calc-pr-result", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-takeoff-shard", "army-critical-independent", "army-critical-shared", "army-takeoff"]);
+    expect(Object.keys(jobs)).toEqual(["calc-pr", "calc-pr-result", "army-pr-scope", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-critical-pr-first", "army-takeoff-shard", "army-takeoff-pr-first", "army-critical-independent", "army-critical-shared", "army-takeoff"]);
     const shard = jobs["army-takeoff-shard"];
     // Same decision as the critical shards: army-select's, read once, never recomputed; army-build's result never skips it.
     expect(shard).toMatch(/^ {4}needs: \[army-select, army-build\]$/mu);
     expect(shard).not.toMatch(/scripts\/tester-army\/select-journeys\.ts/u);
     // An empty or missing output runs the journeys (an empty matrix then fails, never passes).
-    expect(shard).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) && needs\.army-select\.result == 'success' && needs\.army-select\.outputs\.full_only_mode != 'none' \}\}$/mu);
+    expect(shard).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) && needs\.army-select\.result == 'success' && needs\.army-select\.outputs\.full_only_mode != 'none' && \(github\.event_name != 'pull_request' \|\| needs\.army-select\.outputs\.takeoff_remaining != '\[\]'\) \}\}$/mu);
     expect(shard).not.toMatch(/full_only_mode == /u);
-    expect(shard).toContain("\n        include: ${{ fromJSON(needs.army-select.outputs.takeoff_shards) }}\n");
+    expect(shard).toContain("\n        include: ${{ fromJSON(github.event_name == 'pull_request' && needs.army-select.outputs.takeoff_remaining || needs.army-select.outputs.takeoff_shards) }}\n");
     expect(shard).not.toMatch(/uses: actions\/cache\/save@/u);
     const run = steps(shard).find((step) => step.trimStart().startsWith("Run native database and TesterArmy takeoff journeys"));
     expect(run).toBeDefined();
-    expect(run).toMatch(/^\s+ARMY_FILES: \$\{\{ matrix\.files \}\}$/mu);
+    expect(run).toMatch(/^\s+ARMY_FILES: \$\{\{ steps\.first\.outputs\.files \|\| matrix\.files \}\}$/mu);
     expect(run).toContain('run: node --import tsx scripts/run-tester-army-ci.ts full --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}');
     // One worker, as in the nightly full suite where these journeys are qualified.
     expect(shard).not.toContain("E2E_ARMY_WORKERS");

@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CRITICAL_JOURNEY_FILE } from "./journey-files.mjs";
 import { planCalcV3 } from "./select-calc-v3.ts";
-import { loadImpactMap, loadShardDurations, planShards, shardMatrix, type Selection } from "./select-journeys.ts";
+import { loadImpactMap, loadShardDurations, planShards, shardMatrix, usableShardDurations, type Selection } from "./select-journeys.ts";
+import { planSelectedScenarios } from "./scenario-shards.ts";
 import { sharedJourneyFiles } from "./shared-journeys.ts";
 
 export function shareCriticalJourneys(selection: Selection, phases: readonly string[], revision: string, root: string): Selection {
@@ -30,8 +31,12 @@ export function shareCriticalJourneys(selection: Selection, phases: readonly str
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const file = ".e2e/army/ci/selection.json";
   const selection: Selection = JSON.parse(fs.readFileSync(file, "utf8"));
-  const plan = shareCriticalJourneys(selection, planCalcV3(process.cwd(), process.env).phases, process.env.GITHUB_SHA ?? "", process.cwd());
+  const root = process.cwd();
+  const revision = process.env.GITHUB_SHA ?? "";
+  const shared = shareCriticalJourneys(selection, planCalcV3(root, process.env).phases, revision, root);
+  const { durations, sha256 } = usableShardDurations(root);
+  const plan = planSelectedScenarios(shared, revision, durations, sha256);
   fs.writeFileSync(file, `${JSON.stringify(plan, null, 2)}\n`);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT,
-    `critical_shards=${JSON.stringify(shardMatrix(plan.shards))}\nneeds_calc_receipt=${Boolean(plan.shared?.length)}\n`);
+    `critical_shards=${JSON.stringify(shardMatrix(plan.shards))}\ntakeoff_shards=${JSON.stringify(shardMatrix(plan.takeoffShards))}\nneeds_calc_receipt=${Boolean(plan.shared?.length)}\n`);
 }

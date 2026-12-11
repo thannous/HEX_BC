@@ -67,7 +67,7 @@ async function generatedFixtures(context: CalcV3FixtureContext, campaign: string
 async function sourceCoverageFixtures(context: CalcV3FixtureContext, campaign: string): Promise<CalcV3PhaseFixtures> {
   // Reuse the tracked fictional PDF corpus and canonical prerequisite plan. No
   // result, coverage decision, generated application or library item is seeded.
-  const { newCctpPlan, cctpCorpus } = await import("./cctp-seed-plan.mjs");
+  const { newCctpPlan, cctpCorpus, validateCctpPlan } = await import("./cctp-seed-plan.mjs");
   const prefix = `ARMY-COVERAGE-${campaign}`;
   const sourceReferenceBucket = await ensureSourceReferenceBucket(context);
   const membership = await checked("CCTP owner membership", context.admin.from("tenant_memberships").select("id")
@@ -76,6 +76,7 @@ async function sourceCoverageFixtures(context: CalcV3FixtureContext, campaign: s
   type CctpPlan = Awaited<ReturnType<typeof newCctpPlan>> & { records: PlanRecord[];
     scenarios: Array<Awaited<ReturnType<typeof newCctpPlan>>["scenarios"][number] & { sources: { revision: string; documentId: string; storagePath: string }[] }> };
   const plan = await newCctpPlan({ campaign, owner, prefix, apiUrl: context.backend, approvalReference: "Owned ephemeral CI prerequisites" }) as CctpPlan;
+  await validateCctpPlan(plan);
   await executePlan(context, "source-coverage", plan.records);
   const { corpus } = await cctpCorpus();
   for (const scenario of plan.scenarios) {

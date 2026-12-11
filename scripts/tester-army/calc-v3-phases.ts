@@ -25,6 +25,8 @@ export type CalcV3PhaseDefinition = {
    * the owned calc-v3 production profile, src/lib/estimates/pdf-terms-server.ts); development: next dev.
    */
   serverMode: "production" | "development";
+  /** Independent scenarios within a file can run on separate workers after the login setup. */
+  parallelWorkers?: 2;
   /**
    * The phase sends real offers: the campaign starts the sentinel collector, the profile loads the
    * offer network guard and the collected PDFs are read back (emission and emission-v3 only).

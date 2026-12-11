@@ -75,7 +75,8 @@ describe("calc-v3 --phase list", () => {
   it("records the phases asked in the runner manifest and its scope", () => {
     const cases: Array<[args: string[], expected: Record<string, unknown>]> = [
       [["--phase", "access,generated-atomic"], { scope: "calc-v3-access,generated-atomic", calcV3Phases: ["access", "generated-atomic"] }],
-      [["--phase", "access"], { scope: "calc-v3-access", calcV3Phases: ["access"] }],
+      [["--phase", "access"], { scope: "calc-v3-access", calcV3Phases: ["access"], workers: 1 }],
+      [["--phase", "source-coverage-edits,access"], { scope: "calc-v3-source-coverage-edits,access", calcV3Phases: ["source-coverage-edits", "access"], workers: 2 }],
       [["--phase", "access", "--grep", "^GA01\\s"], { scope: "filtered-calc-v3", grep: "^GA01\\s", calcV3Phases: ["access"] }],
     ];
     for (const [args, expected] of cases) {

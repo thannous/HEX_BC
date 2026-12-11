@@ -12,7 +12,8 @@
 // Green only when every job it depends on succeeded, every planned unit left
 // its own passing, privacy-checked evidence whose bytes match the unit's
 // inventory, all units tested the same sources, each shard ran exactly its
-// planned files, and the shards together ran the plan's files, no file twice.
+// planned files, and the shards together cover the plan. A split pilot file must cover
+// every native scenario and target exactly once across all of its slices.
 // Likewise each calc-v3 group ran exactly its planned phases, and the groups
 // together ran the selected phases, each once.
 // A sharded whole suite must also list exactly the files the e2e CLI
@@ -40,6 +41,8 @@ import { fileURLToPath } from "node:url";
 import { calcV3Scope } from "./calc-v3-phases.ts";
 import { durationWarnings, measuredSeconds } from "./file-durations.ts";
 import { journeyOutcomes, quarantineProblems, summaryProvesPass, toleratesKnownIntermittent } from "./journey-outcomes.ts";
+import { scenarioDurations } from "./scenario-shards.ts";
+import { verifyScenarioReport } from "./scenario-evidence.ts";
 import { RUNTIME, ledgerFor, type Ledger, type LedgerEntry, type LedgerSuite } from "./carry-ledger.ts";
 
 import { makeSharedReceipt, sharedDiscovery, sharedFiles, verifySharedReceipt, type SharedReceipt, type SharedSource } from "./shared-journeys.ts";
@@ -92,7 +95,7 @@ export type AggregateResult = {
   ran: string[];
 };
 
-type PlannedShard = { shard: number; total: number; files: string[] };
+type PlannedShard = { shard: number; total: number; files: string[]; scenarios?: string[] };
 type Plan = { files: string[]; workers: number | null; shards: PlannedShard[]; development?: string; reason?: string };
 type Unit = {
   id: string;
@@ -108,6 +111,7 @@ type Unit = {
  * the files whose every selected result passed on its first attempt, outside quarantine.
  */
 type Report = { path: string; sha256: string; summary: unknown; files: string[]; discovered: string[]; passed: string[] };
+type ScenarioReport = { file: string; discoveryDigest: string; executedIds: string[] };
 type UnitRecord = {
   id: string;
   artifact: string;
@@ -118,6 +122,7 @@ type UnitRecord = {
   journeyFiles?: string[];
   phases?: string[];
   reports?: Report[];
+  scenarios?: ScenarioReport;
   sharedReceipt?: SharedReceipt;
   source?: SharedSource;
   /** False when its evidence failed an identity or integrity check, red journeys aside: it proves no journey. */
@@ -142,8 +147,8 @@ export const AGGREGATE_JOBS: Record<AggregateSuite, { plan: string; units: strin
 };
 /** The workflow jobs that run the shards proving critical and takeoff journeys (a pull request's critical shards apart). */
 export const SHARD_JOBS: Record<"critical" | "takeoff", readonly string[]> = {
-  critical: ["army-critical-shard", "army-critical-pr-shard"],
-  takeoff: ["army-takeoff-shard"],
+  critical: ["army-critical-shard", "army-critical-pr-shard", "army-critical-pr-first"],
+  takeoff: ["army-takeoff-shard", "army-takeoff-pr-first"],
 };
 
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
@@ -169,19 +174,21 @@ function readPlan(value: unknown, problems: string[]): Plan | undefined {
   const shards = Array.isArray(plan.shards) ? plan.shards.map(record) : undefined;
   const files = strings(plan.files);
   if (plan.schemaVersion !== "army-shard-plan-1" || !shards || !files ||
-    shards.some((shard) => !Number.isInteger(shard.shard) || !Number.isInteger(shard.total) || !strings(shard.files))) {
+    shards.some((shard) => !Number.isInteger(shard.shard) || !Number.isInteger(shard.total) || !strings(shard.files) ||
+      (shard.scenarios !== undefined && !strings(shard.scenarios)))) {
     problems.push("The shard plan is unreadable (army-shard-plan-1 expected).");
     return undefined;
   }
   return {
     files, workers: typeof plan.workers === "number" ? plan.workers : null, reason: String(plan.reason ?? ""),
     development: typeof plan.development === "string" ? plan.development : undefined,
-    shards: shards.map((shard) => ({ shard: shard.shard as number, total: shard.total as number, files: strings(shard.files)! })),
+    shards: shards.map((shard) => ({ shard: shard.shard as number, total: shard.total as number, files: strings(shard.files)!,
+      ...(shard.scenarios !== undefined ? { scenarios: strings(shard.scenarios)! } : {}) })),
   };
 }
 
-/** The plan's own consistency: numbered 1..n, a setup per listed shard, disjoint, together its files. */
-function checkPlan(plan: Plan, problems: string[]) {
+/** Numbered shards partition the files, or all registered scenarios for an explicitly sliced file. */
+function checkPlan(plan: Plan, allowScenarios: boolean, problems: string[]) {
   if (plan.shards.length === 0) {
     if (plan.files.length) problems.push("A plan without shards lists no file.");
     return;
@@ -192,15 +199,28 @@ function checkPlan(plan: Plan, problems: string[]) {
     }
   });
   if (plan.files.length === 0) {
+    if (plan.shards.some((shard) => shard.scenarios)) problems.push("Scenario slices require an explicit plan of journey files.");
     if (plan.shards.length !== 1 || plan.shards[0].files.length) problems.push("An unsharded plan must be one shard of the runner's own suite.");
     return;
   }
-  const owners = new Map<string, number>();
+  const owners = new Map<string, PlannedShard[]>();
   for (const shard of plan.shards) {
     if (!shard.files.includes(SETUP)) problems.push(`Planned shard ${shard.shard} lacks the login setup.`);
-    for (const file of shard.files) if (file !== SETUP) owners.set(file, (owners.get(file) ?? 0) + 1);
+    if (shard.scenarios && (!allowScenarios || shard.files.length !== 2 || !shard.scenarios.length)) {
+      problems.push(`Shard ${shard.shard} must slice one pilot file on a partial PR selection.`);
+    }
+    for (const file of shard.files) if (file !== SETUP) owners.set(file, [...(owners.get(file) ?? []), shard]);
   }
-  const doubled = [...owners].filter(([, count]) => count > 1).map(([file]) => file);
+  const doubled: string[] = [];
+  for (const [file, shards] of owners) {
+    if (shards.some((shard) => shard.scenarios)) {
+      const expected = Object.keys(scenarioDurations(file) ?? {});
+      const codes = shards.flatMap((shard) => shard.scenarios ?? []);
+      if (!expected.length || shards.some((shard) => !shard.scenarios) || codes.length !== expected.length || !same(codes, expected)) {
+        problems.push(`Scenario shards do not partition the registered scenarios for ${file}.`);
+      }
+    } else if (shards.length > 1) doubled.push(file);
+  }
   if (doubled.length) problems.push(`Files planned in 2 shards: ${doubled.join(", ")}.`);
   if (!same([...owners.keys(), SETUP], plan.files)) problems.push("The shards' files are not the plan's files.");
 }
@@ -255,7 +275,9 @@ function plannedUnits(input: AggregateInput, problems: string[]): { units: Unit[
   const selection = record(input.plan);
   const plan = readPlan(input.suite === "critical" ? selection.shards : input.suite === "takeoff" ? selection.takeoffShards : input.plan, problems);
   if (!plan) return { units: [], scope: input.suite };
-  checkPlan(plan, problems);
+  const partial = selection.event === "pull_request" && (input.suite === "critical" ? selection.mode === "files" && !selection.shared
+    : input.suite === "takeoff" && record(selection.fullOnly).mode === "files");
+  checkPlan(plan, partial, problems);
   let scope: string = input.suite;
   if (input.suite === "takeoff") {
     const fullOnly = record(selection.fullOnly);
@@ -295,6 +317,11 @@ function plannedUnits(input: AggregateInput, problems: string[]): { units: Unit[
   return { units, plan, scope, wholeSuite };
 }
 
+function firstJob(input: AggregateInput) {
+  const name = `army-${input.suite}-pr-first`;
+  return (input.suite === "critical" || input.suite === "takeoff") && Object.hasOwn(input.results, name) ? name : undefined;
+}
+
 function checkJobs(input: AggregateInput, units: Unit[], plan: Plan | undefined, problems: string[]) {
   const jobs = AGGREGATE_JOBS[input.suite];
   const expect = (job: string, wanted: string) => {
@@ -303,7 +330,10 @@ function checkJobs(input: AggregateInput, units: Unit[], plan: Plan | undefined,
     else if (actual !== wanted) problems.push(`Job ${job} ${actual}, expected ${wanted}.`);
   };
   expect(jobs.plan, "success");
-  expect(jobs.units, units.some((unit) => unit.kind !== "development") ? "success" : "skipped");
+  const first = firstJob(input);
+  if (first && (units.length > 0 || input.results[first] !== "skipped")) expect(first, "success");
+  const needsMatrix = units.some((unit) => unit.kind !== "development" && (!first || unit.shard?.shard !== 1));
+  expect(jobs.units, needsMatrix ? "success" : "skipped");
   if (jobs.development) expect(jobs.development, plan?.development === "separate" ? "success" : "skipped");
 }
 
@@ -522,7 +552,24 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
       }
     }
     if (plan?.workers != null && manifest.workers !== plan.workers) broken(`${where} ran ${String(manifest.workers)} workers, planned ${plan.workers}.`);
+    const first = firstJob(input);
+    if (first && unit.shard) {
+      const producer = unit.shard.shard === 1 ? first : (input.suite === "critical" ? "army-critical-pr-shard" : "army-takeoff-shard");
+      if (result.runner?.job !== producer || !input.run || result.runner.runId !== input.run.id ||
+          !Number.isSafeInteger(result.runner.runAttempt) || Number(result.runner.runAttempt) < 1 || Number(result.runner.runAttempt) > input.run.attempt) {
+        broken(`${where} does not identify its expected producer ${producer} in this workflow run.`);
+      }
+    }
     const planned = unit.shard?.files ?? [];
+    const slice = unit.shard?.scenarios;
+    if (slice) {
+      const marked = strings(manifest.scenarios);
+      if (!marked || marked.length !== slice.length || !same(marked, slice) || manifest.grep != null) {
+        broken(`${where} recorded a different scenario selection than its plan.`);
+      }
+    } else if (manifest.scenarios !== undefined || manifest.scenarioDiscovery !== undefined) {
+      broken(`${where} recorded scenario filters for a whole-file shard.`);
+    }
     const journeyFiles = strings(manifest.journeyFiles);
     result.journeyFiles = journeyFiles;
     if (planned.length ? !journeyFiles || !same(journeyFiles, planned) : journeyFiles !== undefined) {
@@ -548,6 +595,17 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
       } catch (error) { broken(`${where}: ${String(error)}`); }
     }
     result.reports = wanted.flatMap((phase) => checkReport(directory, phase, where, problems, journeys, broken) ?? []);
+    if (slice && result.reports[0]) {
+      const file = planned.find((f) => f !== SETUP)!;
+      try {
+        const run = record(record(readJson(path.join(directory, result.reports[0].path))).run);
+        const rows = (Array.isArray(run.results) ? run.results : []).map(record);
+        const discovery = verifyScenarioReport(file, slice, manifest.scenarioDiscovery, rows);
+        const executedIds = rows.filter((row) => row.selected === true && row.file === file)
+          .map((row) => JSON.stringify([row.testId, row.targetId]));
+        result.scenarios = { file, discoveryDigest: sha256(JSON.stringify(discovery)), executedIds };
+      } catch (error) { broken(`${where}: ${String(error)}`); }
+    }
     result.intact = wanted.every((phase) => {
       try {
         const army = record(readJson(path.join(directory, phase, "manifest.json")));
@@ -599,12 +657,20 @@ function checkAcrossUnits(input: AggregateInput, plan: Plan | undefined, records
   for (const unit of records.filter((entry) => entry.kind === "shard" && entry.reports)) {
     for (const file of unit.reports![0]?.files ?? []) if (file !== SETUP) owners.set(file, [...(owners.get(file) ?? []), unit.id]);
   }
+  const slicedFiles = new Set(plan.shards.filter((shard) => shard.scenarios).flatMap((shard) => shard.files.filter((file) => file !== SETUP)));
+  for (const file of slicedFiles) {
+    const proofs = records.flatMap((unit) => unit.scenarios?.file === file ? [unit.scenarios] : []);
+    const ids = proofs.flatMap((proof) => proof.executedIds);
+    if (new Set(proofs.map((proof) => proof.discoveryDigest)).size !== 1 || ids.length !== new Set(ids).size) {
+      problems.push(`Scenario shards for ${file} disagree on discovery or repeat a native test and target.`);
+    }
+  }
   const executed = sorted([...owners.keys(), ...(owners.size ? [SETUP] : [])]);
   const union = {
     expected: plan.files, executed,
     missing: plan.files.filter((file) => !executed.includes(file)),
     unexpected: executed.filter((file) => !plan.files.includes(file)),
-    duplicated: [...owners].filter(([, units]) => units.length > 1).map(([file]) => file),
+    duplicated: [...owners].filter(([file, units]) => units.length > 1 && !slicedFiles.has(file)).map(([file]) => file),
   };
   if (union.missing.length) problems.push(`Planned files missing from every shard: ${union.missing.join(", ")}.`);
   if (union.unexpected.length) problems.push(`Files run outside the plan: ${union.unexpected.join(", ")}.`);
@@ -651,7 +717,7 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
   const sharedReceipt = records.find((unit) => unit.sharedReceipt)?.sharedReceipt;
   const shared = input.suite === "critical" && record(input.plan).shared !== undefined ? { files: record(input.plan).shared, receipt: input.sharing?.receipt } : undefined;
   const status = problems.length ? "failed" : "passed";
-  const { proven, ran } = provenFiles(input, plan, records);
+  const { proven, ran } = provenFiles(input, plan, records, status === "passed");
   const manifest = {
     schemaVersion: "army-ci-aggregate-1", suite: input.suite, scope, status, revision: input.revision ?? null,
     startedAt, finishedAt: new Date().toISOString(), jobs: input.results,
@@ -674,7 +740,7 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
  * shard kept its source and production build unchanged: an earlier attempt's artifact, left in place by a rerun
  * that uploaded none, proves nothing.
  */
-function provenFiles(input: AggregateInput, plan: Plan | undefined, records: UnitRecord[]): { proven: string[]; ran: string[] } {
+function provenFiles(input: AggregateInput, plan: Plan | undefined, records: UnitRecord[], aggregatePassed: boolean): { proven: string[]; ran: string[] } {
   if (input.suite !== "critical" && input.suite !== "takeoff") return { proven: [], ran: [] };
   const shards = records.filter((unit) => unit.kind === "shard");
   const ran = sorted([...(plan?.files ?? []), ...shards.flatMap((unit) => unit.reports?.flatMap((report) => report.files) ?? [])]).filter((file) => file !== SETUP);
@@ -682,14 +748,24 @@ function provenFiles(input: AggregateInput, plan: Plan | undefined, records: Uni
   if (sources.size !== 1 || !input.revision || shards.some((unit) => !unit.source || unit.source.revision !== input.revision)) return { proven: [], ran };
   const run = input.run;
   const suite = input.suite;
-  if (!run || input.results[AGGREGATE_JOBS[suite].units] !== "success") return { proven: [], ran };
+  const first = firstJob(input);
+  if (!run || (first && input.results[first] !== "success") ||
+      input.results[AGGREGATE_JOBS[suite].units] !== (first && shards.length <= 1 ? "skipped" : "success")) return { proven: [], ran };
   const current = (unit: UnitRecord) => unit.runner?.status === "passed" && unit.runner.runId === run.id &&
     unit.runner.runAttempt === run.attempt && SHARD_JOBS[suite].includes(String(unit.runner.job));
-  const proven = shards.filter((unit) => unit.verified && unit.intact && current(unit)).flatMap((unit) => {
+  const eligible = shards.filter((unit) => unit.verified && unit.intact && current(unit));
+  const incompleteSlices = new Set<string>();
+  for (const shard of plan?.shards ?? []) {
+    if (!shard.scenarios) continue;
+    const file = shard.files.find((f) => f !== SETUP)!;
+    const owner = eligible.find((unit) => unit.artifact === `army-${suite}-shard-${shard.shard}-evidence`);
+    if (!aggregatePassed || !owner?.reports?.[0]?.passed.includes(file)) incompleteSlices.add(file);
+  }
+  const proven = eligible.flatMap((unit) => {
     const planned = unit.journeyFiles?.length ? unit.journeyFiles : undefined;
     // A file red in any phase of the unit (the development phase of an unsharded run) is not proven.
     const failing = new Set((unit.reports ?? []).flatMap((report) => report.files.filter((file) => !report.passed.includes(file))));
-    return (unit.reports?.[0]?.passed ?? []).filter((file) => file !== SETUP && !failing.has(file) && (!planned || planned.includes(file)));
+    return (unit.reports?.[0]?.passed ?? []).filter((file) => file !== SETUP && !incompleteSlices.has(file) && !failing.has(file) && (!planned || planned.includes(file)));
   });
   return { proven: sorted(proven), ran };
 }

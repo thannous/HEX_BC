@@ -227,7 +227,7 @@ async function runPhase(input: CalcV3CampaignInput, phase: CalcV3Phase, runStamp
   const phaseEvidence = path.join(input.evidence, phase);
   fs.mkdirSync(phaseEvidence, { recursive: true });
   const summary: PhaseSummary = { phase, status: "failed", serverMode: definition.serverMode, startedAt: new Date().toISOString(),
-    knownRedAtBase: definition.knownRedAtBase ?? null };
+    workers: definition.parallelWorkers ?? 1, knownRedAtBase: definition.knownRedAtBase ?? null };
   const filtered = Boolean(input.grep);
   const grep = input.grep ?? definition.defaultGrep;
   let output = "";
@@ -311,7 +311,7 @@ async function runPhase(input: CalcV3CampaignInput, phase: CalcV3Phase, runStamp
     environment.E2E_CALC_V3_OUTPUT = output;
     environment.E2E_ARMY_ARTIFACT_ROOT = path.join(output, "results");
     const args = [path.join(root, "node_modules", "e2e", "dist", "cli", "bin.js"), "run", "--config", "e2e.calc-v3.config.ts",
-      "--target", definition.target ?? "chromium-desktop", "--workers", "1", "--retries", String(input.retries ?? 0), "--trace", "off", "--no-cache", ...(grep ? ["--grep", grep] : [])];
+      "--target", definition.target ?? "chromium-desktop", "--retries", String(input.retries ?? 0), "--trace", "off", "--no-cache", ...(grep ? ["--grep", grep] : [])];
     const buildBefore = definition.serverMode === "production" ? buildIdentity(root) : null;
     const startedAt = new Date();
     summary.command = [process.execPath, ...args.map((arg) => path.isAbsolute(arg) ? path.relative(root, arg).replaceAll("\\", "/") : arg)];

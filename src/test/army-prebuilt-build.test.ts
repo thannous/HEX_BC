@@ -416,7 +416,7 @@ describe("prebuilt build workflow wiring", () => {
       expect(order.indexOf("Download the production build of this run")).toBeLessThan(order.indexOf("Restore the Army Next build cache"));
       const journeys = step(unit, "Run native database and TesterArmy");
       // The critical workflow builds nothing shared on a pull request: its shards build during their database reset.
-      expect(journeys).toContain(file.endsWith("e2e-army-critical.yml")
+      expect(journeys).toContain(!file.endsWith("e2e-army-full.yml")
         ? "\n          ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}\n"
         : "\n          ARMY_PREBUILT_BUILD_DIR: ${{ runner.temp }}/army-prebuilt\n");
       // The Next build cache is saved by the job that builds once, never by a shard.
@@ -447,12 +447,14 @@ describe("prebuilt build workflow wiring", () => {
 
   it("skips the shared build on a pull request, whose shards build during their database reset", () => {
     const job = jobBlocks(read(".github/workflows/e2e-army-critical.yml"))["army-build"];
+    const calc = jobBlocks(read(".github/workflows/e2e-army-calc-v3.yml"))["army-calc-v3-build"];
+    expect(calc).toMatch(/^ {4}if: github\.event_name != 'pull_request'$/mu);
     // Waiting for a shared build would start the takeoff shards later than building beside their own reset.
     expect(job).toMatch(/^ {4}if: github\.event_name != 'pull_request'$/mu);
     expect(job).not.toContain("steps.need");
     // The runner starts that build before yielding, for the critical and the takeoff (full) suites alike.
     const runner = read("scripts/run-tester-army-ci.ts");
-    expect(runner).toContain('const buildsForPrStack = (suite === "critical" || suite === "full") && process.env.GITHUB_EVENT_NAME === "pull_request" &&\n    !process.env.ARMY_PREBUILT_BUILD_DIR;');
+    expect(runner).toContain('const buildsForPrStack = (suite === "critical" || suite === "full" || suite === "calc-v3") && process.env.GITHUB_EVENT_NAME === "pull_request" &&\n    !process.env.ARMY_PREBUILT_BUILD_DIR;');
   });
 
   it.skipIf(process.platform === "win32")("builds for calc-v3 only when a selected phase runs under next start", () => {

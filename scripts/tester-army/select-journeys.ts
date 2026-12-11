@@ -111,7 +111,7 @@ export type ShardDurations = {
   suites: Record<ShardSuite, { maxShards: number; secondsPerShard: number; partialSecondsPerShard?: number; workers: number }>;
   seconds: Record<string, number>;
 };
-export type PlannedShard = { shard: number; total: number; files: string[]; seconds: number; costSeconds?: number };
+export type PlannedShard = { shard: number; total: number; files: string[]; seconds: number; costSeconds?: number; scenarios?: string[] };
 export type ShardPlan = {
   schemaVersion: "army-shard-plan-1";
   suite: ShardSuite;
@@ -795,7 +795,7 @@ export function loadShardDurations(root: string): { durations: ShardDurations; s
 }
 
 /** The durations file when it is readable and valid; null otherwise (every plan is then one shard). */
-function usableShardDurations(root: string): { durations: ShardDurations | null; sha256: string | null } {
+export function usableShardDurations(root: string): { durations: ShardDurations | null; sha256: string | null } {
   try {
     const loaded = loadShardDurations(root);
     return validateShardDurations(loaded.durations).length ? { durations: null, sha256: loaded.sha256 } : loaded;
@@ -905,8 +905,9 @@ export function planShards(input: {
 }
 
 /** One GitHub matrix entry per shard; the files comma-joined (the selector refuses a path with a comma). */
-export function shardMatrix(plan: ShardPlan): Array<{ shard: number; total: number; files: string }> {
-  return plan.shards.map(({ shard, total, files }) => ({ shard, total, files: files.join(",") }));
+export function shardMatrix(plan: ShardPlan): Array<{ shard: number; total: number; files: string; scenarios?: string }> {
+  return plan.shards.map(({ shard, total, files, scenarios }) => ({ shard, total, files: files.join(","),
+    ...(scenarios && { scenarios: scenarios.join(",") }) }));
 }
 
 type ShardInput = { suiteJourneys: readonly string[] | null; durations: ShardDurations | null; durationsSha256: string | null };
