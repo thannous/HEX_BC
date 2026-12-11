@@ -2,6 +2,8 @@
 
 import { inspectRevisionScale } from "@/app/dashboard/affaires/_actions/revision-scale";
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { Button } from "@/components/ui/button";
 import { readAffaireDossier } from "./useAffaireDossier";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
@@ -131,6 +133,7 @@ export function RevisionMeasureTransfer({
   source: ImageSize;
   target: ImageSize;
 }) {
+  const [sourceJobs, setSourceJobs] = useState<ReadonlyMap<string, string>>(new Map());
   const [record, setRecord] = useState<TransferRecord | null>(null),
     [busy, setBusy] = useState(false);
   const [applyBusy, setApplyBusy] = useState(false);
@@ -371,6 +374,7 @@ export function RevisionMeasureTransfer({
 
       setFile(null);
       setAdded(false);
+      setSourceJobs(new Map(impacts.map(impact => [impact.answerId, impact.jobId])));
       setRecord({
         schema: 1,
         source: { documentId: context.previousId, page: context.previousPage, sha256: oldHash },
@@ -569,7 +573,8 @@ export function RevisionMeasureTransfer({
               <ul>
                 {vectorRows.map((r, i) => (
                   <li key={i}>
-                    {r.label} · {r.quantity} {r.unit} · {r.review ? uiText(r.review) : uiText("Tracé reporté")}
+                    <Link prefetch={false} className="underline underline-offset-2" href={takeoffItemDetailHref({ projectId, itemId: r.itemId,
+                      answerId: r.answerId, jobId: sourceJobs.get(r.answerId), planKey: previousId, page: previousPage }) + "#poste-detail-preuve"}>{r.label} · {r.quantity} {r.unit} · {r.review ? uiText(r.review) : uiText("Tracé reporté")}</Link>
                   </li>
                 ))}
               </ul>
@@ -587,8 +592,9 @@ export function RevisionMeasureTransfer({
               <ul>
                 {projectedHand.map((entry) => (
                   <li key={entry.source.id}>
-                    {entry.source.itemLabel} · {entry.source.kind === "length" ? "Longueur" : "Surface"} ·{" "}
-                    {formatPlanTraceValue(entry.source.value)} · {entry.statusReason}
+                    <Link prefetch={false} className="underline underline-offset-2" aria-label={`Ouvrir le poste ${entry.source.itemLabel}`}
+                      href={takeoffItemDetailHref({ projectId, itemId: entry.source.itemId })}>{entry.source.itemLabel} · {entry.source.kind === "length" ? "Longueur" : "Surface"} ·{" "}
+                    {formatPlanTraceValue(entry.source.value)} · {entry.statusReason}</Link>
                     {entry.status === "already_present" && entry.review ? ` (${entry.review})` : ""}
                   </li>
                 ))}

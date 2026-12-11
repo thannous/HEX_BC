@@ -64,8 +64,10 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   await expect(comparison.getByText("0 contribution(s) reportée(s) · 1 à revoir à la résolution comparée.")).toBeVisible();
   await comparison.getByRole("button",{name:"Verser le report au dossier"}).click();
   await expect(comparison.getByText("Copie de travail ajoutée au dossier.")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await proof.click();
+  const sourceProof = comparison.getByRole("link", { name: new RegExp(label) });
+  await expect(sourceProof).toHaveAttribute("href", new RegExp(`lecture=${oldPlan.jobId}`));
+  await expect(sourceProof).toHaveAttribute("href", new RegExp(`reponse=${answer}.*#poste-detail-preuve$`));
+  await sourceProof.click();
   await expect(page.getByRole("img", { name: `${previous}, page 1`, exact: true })).toBeVisible();
   const [quantity] = await querySql(`select quantity::text from public.takeoff_item_answers where id='${answer}';`);
   expect(Number(quantity)).toBe(2);

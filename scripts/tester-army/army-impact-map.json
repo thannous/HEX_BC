@@ -320,6 +320,8 @@
         "e2e/army/local/affaire-plan-comparison.e2e.ts",
         "src/app/dashboard/affaires/[projectId]/plans/{_actions/comparison.ts,comparer/**}",
         "src/components/affaires/{PlanComparisonPosts,PlanRevisionComparison,ProjectPlanComparison,AffaireDossierOverview,AffaireHub,AffaireHubActionBar}.tsx",
+        "src/components/affaires/useRevisionRegistration.ts",
+        "src/lib/affaires/{plan-revision-overlay,revision-registration,revision-registration.worker}.ts",
         "src/components/takeoff/ProjectPlanCenter.tsx",
         "src/lib/affaires/{plan-comparison-estimate-lines,plan-set-comparison,plan-set-comparison-server,sections}.ts"
       ],
@@ -1109,7 +1111,8 @@
       "paths": [
         "src/lib/affaires/intake-plan-*.ts",
         "src/lib/affaires/intake-workspace-server.ts",
-        "src/components/affaires/IntakePlanRevision.tsx",
+        "src/components/affaires/{IntakePlanRevision,PlanRevisionComparison,RevisionMeasureTransfer}.tsx",
+        "src/lib/takeoff/plan-revision-identity.ts",
         "src/lib/takeoff/item-detail*.ts",
         "e2e/army/takeoff/poste-send-support.ts"
       ],

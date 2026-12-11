@@ -47,3 +47,38 @@ export function compareRevisionInk(older: Uint8ClampedArray, newer: Uint8Clamped
   }
   return { additions, removals, recolored };
 }
+
+export type RevisionCounts = ReturnType<typeof compareRevisionInk>;
+export type RevisionZone = RevisionCounts & { column: number; row: number; left: number; top: number; right: number; bottom: number };
+const emptyCounts = (): RevisionCounts => ({ additions: 0, removals: 0, recolored: 0 });
+
+/** Read bounded strips, yielding between them on a large rendering. The nine areas are a map
+ * for the reader, independent of how many tiny marks, additions or CAD lines the PDF contains. */
+export async function inspectRevisionInk(older: Uint8ClampedArray, newer: Uint8ClampedArray, output: Uint8ClampedArray,
+  changes: Uint8Array, width: number, height: number, signal: AbortSignal) {
+  const counts = emptyCounts();
+  const zones: RevisionZone[] = [];
+  let tick = performance.now();
+  for (let row = 0; row < 3; row++) {
+    const top = Math.floor(row * height / 3), bottom = Math.floor((row + 1) * height / 3);
+    for (let column = 0; column < 3; column++) {
+      const left = Math.floor(column * width / 3), right = Math.floor((column + 1) * width / 3);
+      const zone = { column, row, left, top, right, bottom, ...emptyCounts() };
+      for (let y = top; y < bottom; y++) {
+        const start = y * width + left, end = y * width + right;
+        const strip = compareRevisionInk(older.subarray(4*start, 4*end), newer.subarray(4*start, 4*end),
+          output.subarray(4*start, 4*end), changes.subarray(start, end));
+        zone.additions += strip.additions; zone.removals += strip.removals; zone.recolored += strip.recolored;
+        if (performance.now() - tick > 12) {
+          if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+          else await new Promise<void>(resolve => setTimeout(resolve, 0));
+          tick = performance.now();
+        }
+        if (signal.aborted) return null;
+      }
+      if (zone.additions || zone.removals || zone.recolored) zones.push(zone);
+      counts.additions += zone.additions; counts.removals += zone.removals; counts.recolored += zone.recolored;
+    }
+  }
+  return { counts, zones };
+}

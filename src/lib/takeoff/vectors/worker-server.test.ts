@@ -15,6 +15,7 @@ import { getLocalChatGptCredential } from "@/lib/ai/chatgpt-local-auth";
 import { assertLocalChatGptOverride, callLocalChatGptStructured } from "@/lib/ai/chatgpt-local-inference";
 import type { OpenAiDecisionsResult } from "@/lib/ai/decisions";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
+import * as vectorExtraction from "@/lib/takeoff/vectors/extraction";
 import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { GROUP_DECISIONS_CALL_ESTIMATE_TOKENS, type GroupDecisionsDecide, type GroupDecisionsRender } from "@/lib/takeoff/vectors/group-decisions-server";
 import type { EvidenceImagePlan } from "@/lib/takeoff/vectors/group-evidence-images";
@@ -192,6 +193,28 @@ const read = (files: Array<Array<VectorPageExtraction>>, decisions?: TakeoffVect
 };
 
 describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPages)", () => {
+  it("uses a finished one-page process before starting the server's drawing", async () => {
+    const { source } = job([[page(1, 5), page(2, 5)]]);
+    const { decide } = fakeDecide(() => ({ value: "autre", margin: 0.9 }));
+    const perPage = vi.spyOn(vectorExtraction, "extractVectorPage").mockImplementation(async (_bytes, number) => page(number, 5));
+    const rendered: number[] = [];
+    const images = fakeRender();
+    try {
+      const reading = await readTakeoffVectorPages(source, { decisions: hook(decide, {
+        render: (bytes, number, ...rest) => {
+          expect(perPage).toHaveLastReturnedWith(expect.anything());
+          rendered.push(number);
+          return images.render(bytes, number, ...rest);
+        },
+      }) });
+      expect(perPage.mock.calls.map(([, number]) => number)).toEqual([1, 2]);
+      expect(rendered).toEqual([1, 2]);
+      expect(reading.map(row => row.error)).toEqual([null, null]);
+    } finally {
+      perPage.mockRestore();
+    }
+  });
+
   it("sends no call without the hook: the groups stay « à revoir » and the page record has no Decisions summary", async () => {
     const outcomes = await read([[page(1, 3)]]);
     expect(outcomes).toHaveLength(1);
