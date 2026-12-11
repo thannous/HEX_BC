@@ -129,13 +129,13 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
         headingId="affaire-dossier-pieces-title"
         title="Pièces du dossier"
         actions={<>
-          {plansHref ? <Link href={plansHref} className={buttonVariants({ variant: "outline", size: "lg" })}>Plans</Link> : null}
           {workspace ? <>
             <span className="typo-meta">{plural(documents.length, "pièce", "pièces")}</span>
             <Button variant="outline" size="lg" onClick={readOnlyPieces ? onOpenDocuments : onAddDocuments}>
               {readOnlyPieces ? null : <Plus aria-hidden="true" />}{readOnlyPieces ? "Consulter les pièces" : "Ajouter des pièces"}
             </Button>
           </> : null}
+          {plansHref ? <Link href={plansHref} className={buttonVariants({ variant: "outline", size: "lg" })}>Plans</Link> : null}
         </>}
       >
         {canManage && workspace ? <SupplierDocumentsHint className="affaire-dossier-hint" /> : null}
