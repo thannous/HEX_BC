@@ -92,7 +92,8 @@
     "supabase/migrations/**",
     "supabase/migrations.manifest.json",
     "supabase/config.toml",
-    ".github/workflows/e2e-army-critical.yml"
+    ".github/workflows/e2e-army-critical.yml",
+    ".github/actions/aggregate-calc-v3/action.yml"
   ],
   "runnerEntries": [
     "scripts/run-tester-army-ci.ts",

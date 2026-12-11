@@ -38,7 +38,8 @@ const rules: { paths: string[]; phases: CalcV3Phase[] }[] = [
  * OpenAPI document the owned build validates first (local-recipe-common.mjs, buildCommands).
  */
 export const CALC_V3_OWN_INPUTS = [
-  ".github/workflows/e2e-army-calc-v3.yml", "e2e.calc-v3.config.ts", "openapi.json", "vitest.config.ts", "src/lib/estimates/rls.e2e.test.ts",
+  ".github/workflows/e2e-army-calc-v3.yml", ".github/actions/aggregate-calc-v3/action.yml",
+  "e2e.calc-v3.config.ts", "openapi.json", "vitest.config.ts", "src/lib/estimates/rls.e2e.test.ts",
 ];
 /** The profile, the campaign and this selector: what they import can alter every phase. */
 export const CALC_V3_RUNNER_ENTRIES = ["e2e/army/local/calc-v3.config.ts", "scripts/tester-army/calc-v3-campaign.ts", "scripts/tester-army/select-calc-v3.ts"];
