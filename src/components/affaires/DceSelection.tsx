@@ -72,7 +72,7 @@ export function DceSelection({
           <p>Les lots numérotés sont proposés en priorité. À défaut, les pièces écrites orientent la sélection.</p>
           {choice && (
             <p role="status">
-              {choice.done.length < choice.decisions.filter((v) => v === "keep").length
+              {!choice.finished
                 ? "Ajout interrompu. Validez la même sélection pour reprendre."
                 : "Dernière sélection enregistrée."}
             </p>

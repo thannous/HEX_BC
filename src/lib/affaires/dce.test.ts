@@ -76,11 +76,13 @@ describe("Dossier complet", () => {
         operation: "op",
         receipt: hash,
         done: ["0"],
+        finished: false,
       };
       await applyDce("project", { id: hash, choice, files: [file, file], signals: [] }, choice, vi.fn());
       expect(seen).toEqual([
         { action: "begin", files: [file] },
         { action: "copy", id: hash, receipt: hash, index: 1 },
+        { action: "finish", id: hash, receipt: hash },
       ]);
     } finally {
       request.mockRestore();

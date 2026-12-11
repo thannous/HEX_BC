@@ -6,15 +6,37 @@ import { normalizeAffaireBriefDraftFromRows, normalizeAffaireBriefRow } from "@/
 
 const DOC_ALPHA = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 const DOC_BETA = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+vi.mock("@/lib/supabase/service-role",()=>({createServiceRoleClient:()=>{
+  const query={select:()=>query,eq:()=>query,maybeSingle:async()=>({data:{created_at:"now"}})};
+  return {from:()=>query,storage:{from:()=>({download:async()=>({data:new Blob([JSON.stringify({
+    id:"c".repeat(64),receipt:"d".repeat(64),date:"2025-02-02T00:00:00.000Z",lots:["Plomberie","Ventilation"]
+  })])})})}};
+}}));
 
 describe("affaire intake server brief regressions", () => {
+  it("does not generate a brief from a partially applied choice", async () => {
+    const run=vi.fn();
+    await expect(generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Essai", reference: null, client_name: null, is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [],
+      documents: [{ id: DOC_BETA, file_name: "note.txt", document_kind: "cctp", confidence: 1, issues: [],
+        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(),
+          dceScopes: [{ id:"c".repeat(64), receipt:"f".repeat(64), date:"2025-03-02T00:00:00.000Z", lots:["Électricité"] }] } }],
+      ai: { source: "rules_only", run },
+    })).rejects.toThrow(/incomplète/);
+    expect(run).not.toHaveBeenCalled();
+  });
   it("keeps the approved scope without citing a file as evidence for unrelated lots", async () => {
     const lots = ["Plomberie", "Ventilation"];
     const draft = await generateAffaireBriefDraft({
       project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Essai", reference: null, client_name: null, is_archived: false },
       uploadId: DOC_ALPHA, missingPieces: [],
       documents: [{ id: DOC_BETA, file_name: "notice.txt", document_kind: "cctp", confidence: 1, issues: [],
-        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["Ventilation"], dce: { id: "c".repeat(64), index: 0, lots } } }],
+        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["Ventilation"],
+          dceScopes: [{ id: "c".repeat(64), receipt:"d".repeat(64), date:"2025-02-02T00:00:00.000Z", lots }] } },
+        { id: DOC_ALPHA, file_name: "plan.txt", document_kind: "plans", confidence: 1, issues: [],
+          extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(),
+            dceScopes: [{ id: "c".repeat(64), receipt:"a".repeat(64), date:"2025-01-02T00:00:00.000Z", lots:["Électricité"] }] } }],
       ai: { source: "rules_only", run: async () => { throw new Error("Appel IA inattendu"); } },
     });
     expect(draft.lots).toEqual(lots);

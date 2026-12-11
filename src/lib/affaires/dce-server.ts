@@ -1,10 +1,11 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { readAllRows } from "@/lib/supabase/read-all";
 import { z } from "zod";
 import { badRequest, conflict, internalError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { requireAffaireAccess, readAffaireRow } from "./access-server";
-import { AFFAIRE_INTAKE_BUCKET, inferAffaireIntakeMimeType } from "./intake";
+import { AFFAIRE_INTAKE_BUCKET, inferAffaireIntakeMimeType, affaireIntakeExtractedMetadataSchema } from "./intake";
 import { buildClassificationFilePayload } from "./intake-file-payload";
 import {
   INTAKE_DUPLICATE_MESSAGE,
@@ -13,6 +14,7 @@ import {
 import { createAffaireIntakeUpload } from "./intake-upload-server";
 import { DCE_FILES, dceHash, dceManifest, PART_BYTES, usable, type DceFile } from "./dce";
 import { identify, type Signal } from "./dce-triage";
+import { dceRoot } from "./dce-scope-server";
 
 const index = z
   .number()
@@ -36,6 +38,7 @@ const commands = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read"), id: dceHash, index, cached: z.boolean() }),
   z.object({ action: z.literal("approve"), id: dceHash, selection, operation: z.string().uuid() }),
   z.object({ action: z.literal("copy"), id: dceHash, receipt: dceHash, index }),
+  z.object({ action: z.literal("finish"), id: dceHash, receipt: dceHash }),
 ]);
 function sha(bytes: Uint8Array | string) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -53,8 +56,7 @@ async function archive(projectId: string) {
   const { data: identity } = await readAffaireRow(context.supabase, context.tenantId, projectId);
   if (!identity?.created_at || identity.user_id !== project.user_id) throw notFound("Affaire introuvable.");
   const storage = createServiceRoleClient().storage.from(AFFAIRE_INTAKE_BUCKET);
-  const root =
-    "dce-v1/" + context.tenantId + "/" + project.id + "/" + sha(project.user_id + "/" + identity.created_at) + "/";
+  const root = dceRoot(context.tenantId, project.id, project.user_id, identity.created_at);
   async function list(folder: string) {
     const names: string[] = [];
     for (;;) {
@@ -97,7 +99,7 @@ async function archive(projectId: string) {
       bytes.set(await chunk(id, hash, Math.min(PART_BYTES, file.size - i * PART_BYTES)), i * PART_BYTES);
     return bytes;
   }
-  return { list, read, save, original, chunk, user: context.userId, access: { context, project } };
+  return { list, load, read, save, original, chunk, user: context.userId, access: { context, project } };
 }
 
 type Archive = Awaited<ReturnType<typeof archive>>;
@@ -130,6 +132,28 @@ async function inspect(store: Archive, id: string, file: DceFile) {
   } catch {
     return identify(file.path, "");
   }
+}
+
+async function activeCopies(store: Archive, id: string, receipt: string) {
+  const { context, project } = store.access;
+  const { data, error } = await readAllRows(() =>
+    context.supabase
+      .from("affaire_intake_documents")
+      .select("id,extracted_metadata,updated_at,classification_status", { count: "exact" })
+      .eq("tenant_id", context.tenantId)
+      .eq("project_id", project.id)
+      .eq("upload_status", "uploaded")
+      .is("deleted_at", null)
+      .is("deletion_token", null),
+  );
+  if (error || !data) throw internalError("Impossible de vérifier les pièces du dossier.");
+  const active = new Set(data.map((row) => row.id));
+  const done = new Map<string, string>();
+  for (const name of await store.list(id + "/copies/" + receipt)) {
+    const [position, doc] = name.split("_");
+    if (active.has(doc)) done.set(position, doc);
+  }
+  return { data, done };
 }
 
 export async function dceAction(projectId: string, input: unknown, body?: File) {
@@ -166,7 +190,13 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
     const latest = choices.sort((a, b) => b.date.localeCompare(a.date))[0];
     return {
       files,
-      choice: latest ? { ...latest, done: await store.list(id + "/copies/" + latest.receipt) } : null,
+      choice: latest
+        ? {
+            ...latest,
+            done: [...(await activeCopies(store, id, latest.receipt)).done.keys()],
+            finished: (await store.list(id + "/applied")).includes(latest.receipt),
+          }
+        : null,
       cached: await store.list(id + "/signals"),
     };
   }
@@ -205,12 +235,48 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
       );
     return { receipt };
   }
-  const saved = await store.read<z.infer<typeof selection>>(id + "/choices/" + cmd.receipt);
+  const saved = await store.read<z.infer<typeof selection> & { date: string }>(id + "/choices/" + cmd.receipt);
+  if (cmd.action === "finish") {
+    const { data, done } = await activeCopies(store, id, cmd.receipt);
+    if (saved.decisions.some((v, i) => v === "keep" && !done.has(String(i))))
+      throw conflict("Ajout incomplet. Rouvrez le dépôt pour reprendre.");
+    const retained = new Set(done.values());
+    const decision = { id, receipt: cmd.receipt, date: saved.date, lots: saved.lots };
+    const { context } = store.access;
+    // Keep an independent copy of the scope on each retained piece. Removing any one
+    // of them cannot revive an earlier decision. This metadata also revisions the brief.
+    for (const doc of data) {
+      const parsed = affaireIntakeExtractedMetadataSchema.safeParse(doc.extracted_metadata);
+      const keep = retained.has(doc.id);
+      if (!keep && !parsed.data?.dceScopes?.some((scope) => scope.id === id)) continue;
+      if (!parsed.success || ["queued", "processing"].includes(doc.classification_status ?? ""))
+        throw conflict("Pièce indisponible ou en cours de classement. Réessayez.");
+      const metadata = parsed.data;
+      const scopes = metadata.dceScopes ?? [];
+      if (scopes.some((scope) => scope.id === id && scope.date > saved.date))
+        throw conflict("Une validation plus récente existe. Rouvrez le dépôt.");
+      if (scopes.some((scope) => scope.id === id && scope.receipt === cmd.receipt)) continue;
+      const dceScopes = scopes.filter((scope) => scope.id !== id);
+      dceScopes.push(decision);
+      const { data: updated } = await context.supabase
+        .from("affaire_intake_documents")
+        .update({ extracted_metadata: { ...metadata, dceScopes } })
+        .eq("tenant_id", context.tenantId)
+        .eq("project_id", projectId)
+        .eq("id", doc.id)
+        .eq("updated_at", doc.updated_at)
+        .select("id")
+        .maybeSingle();
+      if (!updated) throw conflict("La sélection a changé. Reprenez le dépôt.");
+    }
+    await store.save(id + "/applied/" + cmd.receipt, Buffer.from(JSON.stringify(decision)));
+    return { finished: true };
+  }
   const file = at(files, cmd.index);
   if (saved.decisions[cmd.index] !== "keep" || !usable(file)) throw badRequest("Pièce hors sélection.");
   const content = await store.original(id, file);
   const record = async (documentId: string) => {
-    await store.save(id + "/copies/" + cmd.receipt + "/" + cmd.index, Buffer.from(documentId));
+    await store.save(id + "/copies/" + cmd.receipt + "/" + cmd.index + "_" + documentId, Buffer.from(documentId));
     return { documentId };
   };
   const duplicate = await releaseInterruptedAndFindDuplicateIntakeDocument(
@@ -222,7 +288,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   if (duplicate) throw conflict(duplicate.message);
   const form = new FormData();
   form.set("file", new File([content], file.path.split("/").at(-1)!));
-  const result = await createAffaireIntakeUpload(projectId, form, { id, index: cmd.index, lots: saved.lots });
+  const result = await createAffaireIntakeUpload(projectId, form, { id, index: cmd.index });
   const doc = result.files[0];
   if (doc.status !== "uploaded" && doc.rejectionReason !== INTAKE_DUPLICATE_MESSAGE)
     throw conflict(doc.rejectionReason ?? "Ajout impossible.");

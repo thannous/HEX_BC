@@ -111,67 +111,69 @@ export function DceWorkspace({ projectId, onReload }: Props) {
           Glissez ici un dossier ou un ZIP pour identifier les lots.
         </span>
       </div>
-      {(expanded||current)&&<div hidden={!expanded} className="mt-4 space-y-4 rounded-card border border-border bg-surface p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            hidden
-            ref={folder}
-            type="file"
-            multiple
-            webkitdirectory
-            aria-label="Dossier de consultation complet"
-            onChange={(e) => {
-              const files = Array.from(e.currentTarget.files ?? []);
-              e.currentTarget.value = "";
-              if (files.length) receive(Promise.resolve(files.map((f) => fromFile(f))));
-            }}
-          />
-          <input
-            hidden
-            ref={zip}
-            type="file"
-            accept=".zip"
-            aria-label="Archive du dossier"
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              e.currentTarget.value = "";
-              if (file) receive(zipSources(file));
-            }}
-          />
-          <Button type="button" disabled={!!progress} onClick={() => folder.current?.click()}>
-            <FolderUp aria-hidden="true" />
-            Choisir un dossier
-          </Button>
-          <Button type="button" variant="outline" disabled={!!progress} onClick={() => zip.current?.click()}>
-            <FileArchive aria-hidden="true" />
-            Choisir un ZIP
-          </Button>
-          {ids.map((id) => (
-            <Button
-              type="button"
-              variant="outline"
-              key={id}
-              disabled={!!progress||current?.id===id}
-              onClick={() => void run(() => open(id))}
-            >
-              Ouvrir le dépôt {id.slice(0, 8)}
+      {(expanded || current) && (
+        <div hidden={!expanded} className="mt-4 space-y-4 rounded-card border border-border bg-surface p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              hidden
+              ref={folder}
+              type="file"
+              multiple
+              webkitdirectory
+              aria-label="Dossier de consultation complet"
+              onChange={(e) => {
+                const files = Array.from(e.currentTarget.files ?? []);
+                e.currentTarget.value = "";
+                if (files.length) receive(Promise.resolve(files.map((f) => fromFile(f))));
+              }}
+            />
+            <input
+              hidden
+              ref={zip}
+              type="file"
+              accept=".zip"
+              aria-label="Archive du dossier"
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (file) receive(zipSources(file));
+              }}
+            />
+            <Button type="button" disabled={!!progress} onClick={() => folder.current?.click()}>
+              <FolderUp aria-hidden="true" />
+              Choisir un dossier
             </Button>
-          ))}
+            <Button type="button" variant="outline" disabled={!!progress} onClick={() => zip.current?.click()}>
+              <FileArchive aria-hidden="true" />
+              Choisir un ZIP
+            </Button>
+            {ids.map((id) => (
+              <Button
+                type="button"
+                variant="outline"
+                key={id}
+                disabled={!!progress || current?.id === id}
+                onClick={() => void run(() => open(id))}
+              >
+                Ouvrir le dépôt {id.slice(0, 8)}
+              </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Jusqu’à 4 000 fichiers et 2 Gio décompressés. Les originaux restent accessibles dans l’affaire, même
+            écartés. En cas de coupure, sélectionnez à nouveau le même dossier.
+          </p>
+          {current && (
+            <DceSelection
+              key={current.id}
+              project={projectId}
+              dossier={current}
+              disabled={!!progress}
+              submit={submit}
+            />
+          )}
         </div>
-        <p className="text-xs text-muted-foreground">
-          Jusqu’à 4 000 fichiers et 2 Gio décompressés. Les originaux restent accessibles dans l’affaire, même
-          écartés. En cas de coupure, sélectionnez à nouveau le même dossier.
-        </p>
-        {current && (
-          <DceSelection
-            key={current.id}
-            project={projectId}
-            dossier={current}
-            disabled={!!progress}
-            submit={submit}
-          />
-        )}
-      </div>}
+      )}
       {progress && (
         <div className="mt-2 space-y-1">
           <p role="status">

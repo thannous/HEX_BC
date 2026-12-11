@@ -127,7 +127,7 @@ async function recordRepeatedPlanDelivery(access: AffaireAccess, uploadId: strin
 export async function createAffaireIntakeUpload(
   projectId: string,
   formData: FormData,
-  dce?: { id: string; index: number; lots: string[] }
+  dce?: { id: string; index: number }
 ): Promise<CreateAffaireIntakeUploadResult> {
   const { context, project } = await requireAffaireAccess(projectId, "write");
   const files = collectFilesFromFormData(formData);

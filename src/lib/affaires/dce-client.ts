@@ -4,7 +4,7 @@ import type { Decision, Signal } from "./dce-triage";
 
 export type Progress = (label: string, value: number, total: number) => void;
 export type Selection = { lots: string[]; decisions: Decision[] };
-export type SavedChoice = Selection & { operation: string; receipt: string; done: string[] };
+export type SavedChoice = Selection & { operation: string; receipt: string; done: string[]; finished: boolean };
 export type Dossier = { id: string; files: DceFile[]; signals: Signal[]; choice?: SavedChoice };
 
 export function endpoint(project: string) {
@@ -73,7 +73,7 @@ export async function applyDce(project: string, { id, choice }: Dossier, selecti
   const keep = selection.decisions.flatMap((v, i) => (v === "keep" ? [i] : []));
   const resume =
     choice &&
-    choice.done.length < keep.length &&
+    !choice.finished &&
     JSON.stringify(selection.lots) === JSON.stringify(choice.lots) &&
     selection.decisions.every((v, i) => v === choice.decisions[i]);
   const { receipt } = resume
@@ -98,5 +98,6 @@ export async function applyDce(project: string, { id, choice }: Dossier, selecti
       );
     }
   }
+  await callDce(project, { action: "finish", id, receipt });
   return documents.size;
 }

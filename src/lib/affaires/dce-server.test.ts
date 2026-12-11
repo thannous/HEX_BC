@@ -5,6 +5,10 @@ import { createAffaireIntakeUpload } from "./intake-upload-server";
 import { requireAffaireAccess } from "./access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
+const active = new Set<string>();
+vi.mock("@/lib/supabase/read-all", () => ({
+  readAllRows: async () => ({ data: [...active].map((id) => ({ id })) }),
+}));
 const objects = new Map<string, Buffer>();
 let tenant = "a",
   owner = "owner";
@@ -102,6 +106,10 @@ it("binds bytes to company, project, owner and position and requires explicit ap
     ],
   });
   await dceAction("p", { action: "copy", id, receipt, index: 0 });
+  active.add("d");
   expect(await dceAction("p", { action: "open", id })).toMatchObject({ choice: { done: ["0"] } });
+  active.clear();
+  expect(await dceAction("p", { action: "open", id })).toMatchObject({ choice: { done: [] } });
+  await expect(dceAction("p", { action: "finish", id, receipt })).rejects.toThrow(/incomplet/);
   expect(await dceAction("p", { ...approve, operation: randomUUID() })).not.toEqual({ receipt });
 });

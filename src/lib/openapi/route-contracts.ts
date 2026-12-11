@@ -732,7 +732,7 @@ const administrationContracts: RouteContract[] = [
     description: "En-tête X-MergeOne-DCE: 1 requis. Inventaire de 4 000 fichiers au plus. Fragments de 3 Mio vérifiés par SHA-256. Seules les pièces exploitables retenues lors de la validation peuvent rejoindre le dossier de travail.",
     tags: ["Affaires"], pathParameters: [projectIdParameter],
     body: { contentType: "multipart/form-data", schema: z.object({ command: z.string(), part: z.any().optional() }),
-      description: "Commande JSON (action list, begin, part, open, read, approve ou copy) et fragment binaire pour part." },
+      description: "Commande JSON (action list, begin, part, open, read, approve, copy ou finish) et fragment binaire pour part." },
   },
   {
     id: "create-affaire-intake-files",

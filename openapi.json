@@ -1004,7 +1004,7 @@
           }
         ],
         "requestBody": {
-          "description": "Commande JSON (action list, begin, part, open, read, approve ou copy) et fragment binaire pour part.",
+          "description": "Commande JSON (action list, begin, part, open, read, approve, copy ou finish) et fragment binaire pour part.",
           "required": true,
           "content": {
             "multipart/form-data": {
