@@ -1,16 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import { expect } from "e2e";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
+import * as XLSX from "xlsx";
 
-import { armyTest, recordEvidence } from "../critical/fixtures";
+import { armyTest, recordEvidence, resolveDownload } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpWorkerOwner } from "./worker-support";
 
 async function plumbingSheet(length: number, valveCount: number) {
   const document = await PDFDocument.create();
   const page = document.addPage([600, 400]);
-  page.drawRectangle({ x: 30, y: 30, width: 540, height: 340, borderWidth: 1 });
+  page.drawRectangle({ x: 30, y: 30, width: 540, height: 340, borderWidth: 1, borderColor: rgb(0, 0, 0) });
   page.drawLine({ start: { x: 100, y: 250 }, end: { x: 100 + 10 * length, y: 250 }, thickness: 2 });
   for (let index = 0; index < valveCount; index++) {
     page.drawCircle({ x: 100 + index * 45, y: 160, size: 5, borderWidth: 2 });
@@ -73,7 +75,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await screen.getByRole("link", "Comparer les jeux de plans", { exact: true }).click();
   await screen.getByLabel("Jeu à comparer").selectOption({ value: revisedId });
   await screen.getByRole("button", "Afficher la comparaison", { exact: true }).click();
-  await expect(screen.getByText("Non reçue ou à rapprocher", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", /PLB-02_A\.pdf.*Non reçue/)).toBeVisible();
   await screen.getByRole("button", /PLB-01_A.pdf/).click();
   await screen.getByLabel("Ces indices ont servi au devis accepté").check();
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
@@ -94,6 +96,12 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(screen.getByText(/\+120,00/)).toBeVisible();
   await screen.getByRole("button", /Voir la preuve.*Vannes/).click();
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", "Exporter les écarts (Excel)").first()).toBeVisible();
+  const download = await browser.waitForDownload(() => screen.getByRole("button", "Exporter les écarts (Excel)", { exact: true }).click());
+  const workbook = XLSX.read(await readFile(await resolveDownload(download)));
+  const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
+  expect(exported.find(row => row[0] === "Feuilles de référence sans correspondance")).toEqual(["Feuilles de référence sans correspondance", 1]);
+  expect(exported.find(row => row[0] === "Solde HT des lignes chiffrées, avant remises du devis")).toEqual([
+    "Solde HT des lignes chiffrées, avant remises du devis", "EUR", 120,
+  ]);
   await recordEvidence(army, "plan-comparison", { reference: 24, revised: 32, positiveCents: 36000, negativeCents: -24000, netCents: 12000 });
 });
