@@ -17,6 +17,7 @@ import { affine, type Frame } from "./frame";
 import { projectSheetPoint } from "../sheet-assembly";
 import type { Passage } from "./detection-model";
 
+// Les libellés de plan sont ramenés aux codes du registre des verticales.
 const vocabulary = new Map([
   ...VERTICAL_NATURES.map(({ code }) => [code, code] as const),
   ["BOUCLAGE", "BOUCLAGE"],
