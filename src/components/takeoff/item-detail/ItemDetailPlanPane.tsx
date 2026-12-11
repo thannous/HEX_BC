@@ -663,6 +663,15 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     listener.tap({ pointer, tolerance: TAP_REACH_PX / width,
       point: { x: (client.x - bounds.left - seen.x) / width, y: (client.y - bounds.top - seen.y) / height } });
   }
+  function takePlanClick(event: ReactMouseEvent<HTMLDivElement>) {
+    const started = tapPress.current;
+    tapPress.current = null;
+    if (!started?.idle || suppressClick.current || event.defaultPrevented) return false;
+    const control = event.target instanceof Element ? event.target.closest(NOT_THE_PLAN) : null;
+    if (control && event.currentTarget.contains(control)) return false;
+    tapAt({ x: event.clientX, y: event.clientY }, started.pointer);
+    return true;
+  }
   function touchPoint(event: ReactPointerEvent<HTMLDivElement>): PdfPoint {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -789,19 +798,17 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     onMouseDownCapture: pan.frame.onMouseDownCapture,
     onAuxClickCapture: pan.frame.onAuxClickCapture,
     onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
-      if (!suppressClick.current || event.detail === 0) return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (event.detail === 0) return;
+      if (suppressClick.current) {
+        event.preventDefault();
+        event.stopPropagation();
+      } else if (directedTap.current && takePlanClick(event)) {
+        // When designating A or B, the hit area of an already drawn trace is part of the plan.
+        event.stopPropagation();
+      }
     },
-    // A click no control laid over the plan took (a mark stops its own): a tap on the plan, if it began with no tool busy.
-    onClick: (event: ReactMouseEvent<HTMLDivElement>) => {
-      const started = tapPress.current;
-      tapPress.current = null;
-      if (!started?.idle || suppressClick.current || event.defaultPrevented) return;
-      const control = event.target instanceof Element ? event.target.closest(NOT_THE_PLAN) : null;
-      if (control && event.currentTarget.contains(control)) return;
-      tapAt({ x: event.clientX, y: event.clientY }, started.pointer);
-    },
+    // In ordinary selection mode each mark gets its click before the underlying plan.
+    onClick: takePlanClick,
   };
 
   // Where a workspace fits and centres the plan, in the frame's coordinates: what its floating parts leave free.

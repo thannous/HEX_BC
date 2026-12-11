@@ -263,6 +263,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
     );
     return createPortal(
       <form
+        data-plan-tap-ignore
         className="pointer-events-auto absolute z-20 grid gap-2 rounded-card border bg-background p-4 text-sm shadow-lg"
         style={{ left: frame.free.x + 8, top: frame.free.y + 8 }}
         onSubmit={(event) => {
@@ -348,6 +349,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
         <section
           role="region"
           aria-label="Tracé de conduite proposé"
+          data-plan-tap-ignore
           className="pointer-events-auto absolute z-20 overflow-auto rounded-card border bg-background p-4 text-sm text-foreground shadow-lg"
           style={{
             left: frame.free.x + 8,
