@@ -49,6 +49,7 @@ import {
   MAP_PATH,
   buildSourceGraph,
   classifyPath,
+  decisionSkipped,
   expandJourneys,
   globToRegExp,
   isEntryPoint,
@@ -782,6 +783,38 @@ describe("TesterArmy shard plans", () => {
     // Every critical, takeoff and full plan in-process: timed out at 5,06 s on a loaded runner (PR #71, run 39178555436).
   }, 30_000);
 
+  it("splits partial PR selections on their shorter budget without changing the model decision or files", () => {
+    const critical = ["e2e/army/critical/hub-launch-metre.e2e.ts", "e2e/army/local/intake-cad.e2e.ts"];
+    const takeoff = ["e2e/army/takeoff/contracts.e2e.ts", "e2e/army/takeoff/worker-lifecycle.e2e.ts"];
+    const paths = [...critical, ...takeoff];
+    // Two 120-second suites fit the model's existing combined 250-second bypass.
+    const timings = { ...durations, seconds: Object.fromEntries(paths.map((file) => [file, 60])) };
+    const plan = (weights: ShardDurations) => selectJourneys({
+      map, graph, event: "pull_request", base: "a".repeat(40), paths,
+      shards: { suiteJourneys: criticalSuite, durations: weights, durationsSha256: "b".repeat(64) },
+    });
+    const selection = plan(timings);
+    for (const [suite, shardPlan, business] of [
+      ["critical", selection.shards, critical], ["takeoff", selection.takeoffShards, takeoff],
+    ] as const) {
+      expect(shardPlan.shards, suite).toHaveLength(2);
+      expectPartition(shardPlan, [map.suite.setup, ...business], suite);
+    }
+    expect(decisionSkipped(selection)).toContain("selection already small");
+    // A mandatory separation already required two shards at the campaign budget.
+    expect(decisionSkipped(plan({ ...timings, neverTogether: [critical] }))).toBeNull();
+    // The configuration remains usable with only the campaign budget.
+    const suites = structuredClone(timings.suites);
+    delete suites.critical.partialSecondsPerShard;
+    delete suites.takeoff.partialSecondsPerShard;
+    const campaign = plan({ ...timings, suites });
+    expect(campaign.shards.shards).toHaveLength(1);
+    expect(campaign.takeoffShards.shards).toHaveLength(1);
+    expect(validateShardDurations({ ...timings, suites: {
+      ...suites, takeoff: { ...suites.takeoff, partialSecondsPerShard: 0 },
+    } })).toContainEqual(expect.stringContaining("partialSecondsPerShard"));
+  });
+
   it("runs one unsharded shard, never a partial list, when the list is refused by the runner or cannot be established", () => {
     const listing = criticalSuite;
     const base = { suite: "critical" as const, setup: map.suite.setup, anonymous: map.suite.anonymous, accepts: CRITICAL_JOURNEY_FILE };
@@ -1157,7 +1190,7 @@ describe("TesterArmy critical workflow wiring", () => {
   it("runs the takeoff journeys a change reaches in parallel shard jobs, at one worker, skipping only an explicit none", () => {
     const workflow = read(".github/workflows/e2e-army-critical.yml");
     const jobs = jobBlocks(workflow);
-    expect(Object.keys(jobs)).toEqual(["calc-pr", "calc-pr-result", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-takeoff-shard", "army-critical", "army-takeoff"]);
+    expect(Object.keys(jobs)).toEqual(["calc-pr", "calc-pr-result", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-takeoff-shard", "army-critical-independent", "army-critical-shared", "army-takeoff"]);
     const shard = jobs["army-takeoff-shard"];
     // Same decision as the critical shards: army-select's, read once, never recomputed; army-build's result never skips it.
     expect(shard).toMatch(/^ {4}needs: \[army-select, army-build\]$/mu);

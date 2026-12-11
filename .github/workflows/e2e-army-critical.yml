@@ -184,6 +184,7 @@ jobs:
     outputs:
       mode: ${{ steps.narrow.outputs.mode || steps.select.outputs.mode }}
       full_only_mode: ${{ steps.narrow.outputs.full_only_mode || steps.select.outputs.full_only_mode }}
+      needs_calc_receipt: ${{ steps.share.outputs.needs_calc_receipt }}
       critical_shards: ${{ steps.share.outputs.critical_shards || steps.narrow.outputs.critical_shards || steps.select.outputs.critical_shards }}
       takeoff_shards: ${{ steps.narrow.outputs.takeoff_shards || steps.select.outputs.takeoff_shards }}
     steps:
@@ -886,19 +887,19 @@ jobs:
   # shard's own inventory, ran exactly the selection (scripts/tester-army/
   # aggregate-shards.ts). It runs after a failed or skipped shard too, never
   # after a cancelled run.
-  army-critical:
-    name: ${{ github.event.pull_request.draft && 'Brouillon · army-critical' || 'army-critical' }}
-    needs: [army-select, army-critical-shard, army-critical-pr-shard, calc-pr-result]
-    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+  army-critical-independent:
+    name: ${{ github.event.pull_request.draft && 'Brouillon · army-critical' || needs['army-select'].outputs.needs_calc_receipt == 'true' && 'Critical sans partage' || 'army-critical' }}
+    needs: [army-select, army-critical-shard, army-critical-pr-shard]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.army-select.outputs.needs_calc_receipt != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
+    env: &critical-aggregate-env
       CI: "1"
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       E2E_TELEMETRY_DISABLED: "1"
       SUPABASE_TELEMETRY_DISABLED: "1"
-    steps:
+    steps: &critical-aggregate-steps
       - name: Refuse any Supabase target other than loopback or the distinct staging host
         id: target_guard
         env:
@@ -1015,6 +1016,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           overwrite: true
+
+  # Only the branch that verifies the plan owns the protected name. A missing
+  # receipt fails verification whenever the plan delegates a journey to Calc.
+  army-critical-shared:
+    name: ${{ github.event.pull_request.draft != true && needs['army-select'].outputs.needs_calc_receipt == 'true' && 'army-critical' || 'Critical avec partage' }}
+    needs: [army-select, army-critical-shard, army-critical-pr-shard, calc-pr-result]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.army-select.outputs.needs_calc_receipt == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: *critical-aggregate-env
+    steps: *critical-aggregate-steps
 
   # The check of the takeoff journeys, as army-critical is for the critical
   # ones: green only when the selection job and every planned takeoff shard

@@ -206,6 +206,13 @@ Sur une PR, les shards critical et takeoff construisent l’application pendant
 le `db reset` de leur pile : attendre `army-build` les ferait démarrer plus
 tard. `army-build` ne sert qu’aux autres événements.
 
+Pour une sélection partielle, le plan vise 90 s de parcours par shard, avec
+au plus huit shards Critical et six Takeoff. Un fichier reste entier et peut
+dépasser cette durée. Le démarrage du runner et la préparation de la pile
+s’ajoutent au temps de parcours. Le contrôle `army-critical` attend le reçu
+de Calc si le plan lui a confié des parcours. Sinon, il publie le résultat
+dès que les shards Critical ont fourni leurs preuves.
+
 Changer les durées change aussi les voisins qui se partagent la base. Vérifier
 les réglages globaux, le worker susceptible de prendre une demande de métré et
 les dépôts encore admissibles à la reprise. Avant de fusionner un nouveau

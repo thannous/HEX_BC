@@ -108,7 +108,7 @@ export type ShardDurations = {
    * them has a shard of its own: a journey of another file running beside it would read a setting it did not set.
    */
   aloneInShard?: string[];
-  suites: Record<ShardSuite, { maxShards: number; secondsPerShard: number; workers: number }>;
+  suites: Record<ShardSuite, { maxShards: number; secondsPerShard: number; partialSecondsPerShard?: number; workers: number }>;
   seconds: Record<string, number>;
 };
 export type PlannedShard = { shard: number; total: number; files: string[]; seconds: number; costSeconds?: number };
@@ -122,6 +122,8 @@ export type ShardPlan = {
   workers: number | null;
   durationsSha256: string | null;
   shards: PlannedShard[];
+  /** The partial PR budget split a selection that fits one shard at the full campaign budget. */
+  fitsSingleCampaignShard?: true;
   warnings?: string[];
   /** Full suite only: its development phase in its own job, on the single shard's stack, or not at all (--grep). */
   development?: "separate" | "in-shard" | "none";
@@ -720,6 +722,9 @@ export function validateShardDurations(durations: ShardDurations, journeys?: rea
   if (!positive(durations.defaultSeconds)) problems.push("army-shards.json defaultSeconds must be a positive number of seconds.");
   for (const suite of ["critical", "full", "takeoff"] as const) {
     const settings = durations.suites?.[suite];
+    if (settings?.partialSecondsPerShard !== undefined && !positive(settings.partialSecondsPerShard)) {
+      problems.push(`army-shards.json suite ${suite} needs partialSecondsPerShard above 0 when provided.`);
+    }
     if (!integer(settings?.maxShards, 1, 8) || !positive(settings?.secondsPerShard) || !integer(settings?.workers, 1, 4)) {
       problems.push(`army-shards.json suite ${suite} needs maxShards from 1 to 8, secondsPerShard above 0 and workers from 1 to 4.`);
     }
@@ -816,6 +821,8 @@ export function planShards(input: {
   files: readonly string[];
   /** The files are the suite's whole listing: a single shard then runs the runner's own selection instead. */
   wholeSuite: boolean;
+  /** Use the shorter budget for a partial pull request selection. */
+  partialSelection?: boolean;
   setup: string;
   anonymous: readonly string[];
   /** The runner's --files pattern. */
@@ -857,7 +864,8 @@ export function planShards(input: {
     if (group !== undefined) groupSizes.set(group, (groupSizes.get(group) ?? 0) + 1);
   }
   const apart = Math.max(1, ...groupSizes.values());
-  const measuredCount = Math.max(1, Math.ceil(shared.reduce((sum, file) => sum + weight(file), 0) / settings.secondsPerShard));
+  const secondsPerShard = input.partialSelection ? settings.partialSecondsPerShard ?? settings.secondsPerShard : settings.secondsPerShard;
+  const measuredCount = Math.max(1, Math.ceil(shared.reduce((sum, file) => sum + weight(file), 0) / secondsPerShard));
   const sharedCount = shared.length
     ? Math.min(settings.maxShards - alone.length, Math.max(1, authenticated.length), Math.max(measuredCount, apart)) : 0;
   if (shared.length && sharedCount < 1) throw new Error(`No shard is left beside the ${alone.length} file(s) alone in their shard.`);
@@ -878,11 +886,15 @@ export function planShards(input: {
 
   // Describe the finished layout. Worker count and private servers do not drive placement.
   const costs = bins.map((bin) => Math.max(bin.load / settings.workers, ...bin.files.filter((file) => file !== input.setup).map(weight)));
-  const reason = `${count} shard(s), ${total} worker-seconds, ${settings.secondsPerShard} s per shard, at most ${settings.maxShards}` +
+  const reason = `${count} shard(s), ${total} worker-seconds, ${secondsPerShard} s per shard, at most ${settings.maxShards}` +
     (sharedCount > measuredCount ? `, ${apart} journeys that never share a shard` : "") +
     (alone.length ? `, ${alone.length} journey file(s) alone in their shard` : "") +
     `, peak cost ${Math.max(...costs)} s = max(largest file, total / workers) per shard`;
   const result = plan(reason, count === 1 && input.wholeSuite ? [[]] : bins.map((bin) => bin.files), bins.map((bin) => bin.load), costs);
+  // Splitting purely for latency must not change which small PRs ask the decision model to narrow their journeys.
+  if (count > 1 && alone.length === 0 && apart === 1 && total <= Math.min(settings.secondsPerShard, DECISION_SKIP_MAX_SECONDS)) {
+    result.fitsSingleCampaignShard = true;
+  }
   const coldServers = new Set(input.durations.coldServers);
   const warnings = bins.flatMap((bin, index) => {
     const cold = bin.files.filter((file) => coldServers.has(file)).sort();
@@ -907,7 +919,7 @@ function criticalShards(map: ImpactMap, mode: Selection["mode"], files: string[]
       workers: base.durations?.suites?.critical?.workers ?? null, durationsSha256: base.durationsSha256, shards: [] };
   }
   return mode === "files"
-    ? planShards({ ...base, files, wholeSuite: false })
+    ? planShards({ ...base, files, wholeSuite: false, partialSelection: true })
     : planShards({ ...base, files: input?.suiteJourneys ?? [], wholeSuite: true });
 }
 
@@ -922,7 +934,7 @@ function takeoffShards(setup: string, fullOnly: FullOnlySelection, input: ShardI
     return { schemaVersion: "army-shard-plan-1", suite: "takeoff", reason: "no full-only journey to run", files: [],
       workers: durations?.suites?.takeoff?.workers ?? null, durationsSha256: input?.durationsSha256 ?? null, shards: [] };
   }
-  return planShards({ suite: "takeoff", files: fullOnly.files, wholeSuite: false, setup, anonymous: [], accepts: FULL_ONLY_JOURNEY_FILE,
+  return planShards({ suite: "takeoff", files: fullOnly.files, wholeSuite: false, partialSelection: fullOnly.mode === "files", setup, anonymous: [], accepts: FULL_ONLY_JOURNEY_FILE,
     durations, durationsSha256: input?.durationsSha256 ?? null });
 }
 
@@ -1052,7 +1064,7 @@ export function decisionSkipped(selection: Selection): string | null {
   const core = selection.changedPaths.find((decision) => (decision.class === "full" || decision.class === "unmapped")
     && !SELECTION_DATA.includes(decision.path));
   if (core) return `${core.path} runs every journey (${core.reason})`;
-  // Small impact selection: <= 1 critical shard and <= 1 takeoff shard with known measured duration <= 250 s.
+  // The model's small-selection gate uses the campaign budget regardless of how many jobs execute the selection.
   // Never skip a "full" selection or a plan without measured durations (whole-suite / unusable army-shards.json).
   if (selection.mode !== "full") {
     const criticalShardsCount = selection.shards.shards.length;
@@ -1061,7 +1073,8 @@ export function decisionSkipped(selection: Selection): string | null {
       || (selection.shards.durationsSha256 !== null && selection.shards.shards.every((shard) => shard.files.length > 0));
     const takeoffMeasured = takeoffShardsCount === 0
       || (selection.takeoffShards.durationsSha256 !== null && selection.takeoffShards.shards.every((shard) => shard.files.length > 0));
-    if (criticalShardsCount <= 1 && takeoffShardsCount <= 1 && criticalMeasured && takeoffMeasured) {
+    const fits = (plan: ShardPlan) => plan.shards.length <= 1 || plan.fitsSingleCampaignShard;
+    if (fits(selection.shards) && fits(selection.takeoffShards) && criticalMeasured && takeoffMeasured) {
       const totalSeconds = selection.shards.shards.reduce((sum, shard) => sum + shard.seconds, 0)
         + selection.takeoffShards.shards.reduce((sum, shard) => sum + shard.seconds, 0);
       if (totalSeconds <= DECISION_SKIP_MAX_SECONDS) {

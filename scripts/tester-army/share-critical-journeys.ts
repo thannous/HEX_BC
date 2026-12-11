@@ -18,7 +18,7 @@ export function shareCriticalJourneys(selection: Selection, phases: readonly str
     if (!local.some((file) => file !== map.suite.setup && !map.suite.anonymous.includes(file))) return selection;
     const { durations, sha256 } = loadShardDurations(root);
     const shards = planShards({ suite: "critical", setup: map.suite.setup, anonymous: map.suite.anonymous, files: local,
-      wholeSuite: false, accepts: CRITICAL_JOURNEY_FILE, durations, durationsSha256: sha256 });
+      wholeSuite: false, partialSelection: selection.mode === "files", accepts: CRITICAL_JOURNEY_FILE, durations, durationsSha256: sha256 });
     if (!shards.files.length) return selection;
     return { ...selection, shared, shards };
   } catch {
@@ -32,5 +32,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const selection: Selection = JSON.parse(fs.readFileSync(file, "utf8"));
   const plan = shareCriticalJourneys(selection, planCalcV3(process.cwd(), process.env).phases, process.env.GITHUB_SHA ?? "", process.cwd());
   fs.writeFileSync(file, `${JSON.stringify(plan, null, 2)}\n`);
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `critical_shards=${JSON.stringify(shardMatrix(plan.shards))}\n`);
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT,
+    `critical_shards=${JSON.stringify(shardMatrix(plan.shards))}\nneeds_calc_receipt=${Boolean(plan.shared?.length)}\n`);
 }
