@@ -1,0 +1,58 @@
+@page purchase-order {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  :global(.document-page).document {
+    page: purchase-order;
+    display: block !important;
+    min-height: 0 !important;
+    /* Each fragment keeps its own text inset while the accent reaches the paper edge. */
+    padding: 7mm 6mm 22mm !important;
+    box-decoration-break: clone;
+  }
+
+  /* The dashboard's bottom bar is hidden in print. Its space must not take up
+     room on the paper or constrain fragmentation inside the content column. */
+  :global([data-app-shell]):has(.document),
+  :global([data-app-shell]):has(.document) > div:has(> main) {
+    display: block;
+    min-height: 0;
+    margin-inline: 0;
+    padding-block: 0;
+  }
+
+  .heading img {
+    height: 56px;
+  }
+
+  .document :global(.sidebar-accent) {
+    position: fixed;
+    inset-block: 0;
+  }
+
+  .document :global(.purchase-order-party-card) {
+    min-height: 0;
+    break-inside: avoid;
+  }
+
+  .document :global(.delivery-badge-orange) {
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .document :global(.delivery-badge-orange) span {
+    font-size: var(--font-size-2xs);
+    line-height: var(--line-height-tight);
+  }
+
+  .document tbody td {
+    padding-block: var(--space-1);
+    font-size: var(--font-size-2xs);
+    line-height: var(--line-height-snug);
+  }
+
+  .document :global(.purchase-order-footer) {
+    position: fixed !important;
+  }
+}
