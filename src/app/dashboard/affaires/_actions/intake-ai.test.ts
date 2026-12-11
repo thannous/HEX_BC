@@ -80,6 +80,24 @@ it("starts the worker with an accepted lot id after recording the explicit authe
   });
 });
 
+it("keeps a mixed selection scoped to the requested pieces without preparing a brief", async () => {
+  rpc.mockResolvedValue({ data: [{ outcome: "retry", batch_id: batchId, piece_count: 0 }] });
+  vi.mocked(retryDocument).mockResolvedValue({
+    uploadId: batchId, analyzed: true, usedFallback: false, preservedManualClassification: false, failure: undefined, warning: null,
+  });
+  const result = await retryAffaireDocumentAnalysis({
+    projectId, choice, documentIds: [second, third, second], firstAnalysisIds: [second],
+  });
+  expect(result.analyzedDocumentIds).toEqual([second, third]);
+  expect(vi.mocked(retryDocument).mock.calls.map(([item]) => [item.documentId, item.firstAnalysis]))
+    .toEqual([[second, true], [third, false]]);
+  await after.mock.calls[0][0]();
+  expect(refreshAffaireIntakeFromActiveDocuments).toHaveBeenCalledWith(expect.objectContaining({
+    selectedDocumentIds: new Set([second, third]),
+  }));
+  expect(processAffaireIntakeAnalysisLaunch).not.toHaveBeenCalled();
+});
+
 it("gives all retry documents the same persisted batch and leaves later documents untouched at the cap", async () => {
   rpc.mockResolvedValue({ data: [{ outcome: "retry", batch_id: batchId, piece_count: 0 }] });
   const readPage = vi.fn();

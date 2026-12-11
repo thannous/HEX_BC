@@ -59,7 +59,23 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
   await expect(drawer.getByRole("button", "Classer les pièces", { exact: true })).toHaveCount(0);
-  await drawer.getByRole("button", /^À classer\s*4$/).click();
+  await drawer.getByRole("button", /^Tous\s*4$/).click();
+  for (const file of fixtures.slice(0, 2)) {
+    await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();
+  }
+  await drawer.getByRole("button", "Analyser la sélection (2)", { exact: true }).click();
+  await screen.getByRole("dialog", "Analyser les pièces", { exact: true })
+    .getByRole("button", "Lancer l’analyse", { exact: true }).click();
+  for (const [index, category] of ["dpgf", "plans"].entries()) {
+    await expect(drawer.getByLabel(`Catégorie de ${fixtures[index].name}`, { exact: true })).toHaveValue(category);
+  }
+  expect((await documents()).filter(doc => doc.classification_status === "awaiting_launch")
+    .map(doc => doc.file_name).sort()).toEqual(fixtures.slice(2).map(file => file.name).sort());
+  await expect.poll(async () => {
+    const [set] = await readPlanSets(browser, ids.projectId);
+    return set ? (await readPlanFiles(browser, set.id)).map(file => file.file_name) : [];
+  }, { timeout: 30_000 }).toEqual([fixtures[1].name]);
+  await drawer.getByRole("button", /^À classer\s*2$/).click();
   const waitingScreenshot = await app.screenshot("intake-awaiting-launch");
   await drawer.getByRole("button", "Classer les pièces", { exact: true }).click();
   await expect.poll(async () => {
