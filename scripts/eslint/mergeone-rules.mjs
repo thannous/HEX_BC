@@ -255,7 +255,42 @@ function withBaseline(rule) {
   };
 }
 
+const noPlanServerImport = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: { server: "Pass data into the estimate plan. Load server dependencies in the caller, or import only their types." },
+  },
+  create(context) {
+    function check(node) {
+      if (node.importKind === "type" || node.exportKind === "type") return;
+      if (node.specifiers?.length && node.specifiers.every((s) => s.importKind === "type" || s.exportKind === "type")) return;
+      const source = node.source ?? node.arguments?.[0];
+      if (typeof source?.value !== "string") return;
+      const name = source.value.replace(/\.[cm]?[jt]sx?$/u, "");
+      if (/(?:^|[/-])server(?:-context|-only)?$/u.test(name) || /(?:^|\/)supabase\/service-role$/u.test(name)) {
+        context.report({ node: source, messageId: "server" });
+      }
+    }
+    return {
+      ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check, ImportExpression: check,
+      "CallExpression[callee.name='require']": check,
+    };
+  },
+};
+
 export const mergeoneRules = {
+  "no-raw-disclosure": withBaseline({
+    meta: { type: "problem", schema: [], messages: { disclosure: "Use Disclosure from @/components/ui/disclosure for collapsible content." } },
+    create(context) {
+      return {
+        "JSXOpeningElement[name.name='details']"(node) {
+          context.report({ node: node.name, messageId: "disclosure" });
+        },
+      };
+    },
+  }),
+  "no-plan-server-import": noPlanServerImport,
   "no-snapshot-assertion": withBaseline(noSnapshotAssertion),
   "no-fixed-delay": withBaseline(noFixedDelay),
   "no-legacy-class": withBaseline(noLegacyClass),

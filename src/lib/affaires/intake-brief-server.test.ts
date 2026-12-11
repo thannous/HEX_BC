@@ -266,6 +266,18 @@ describe("affaire intake server brief regressions", () => {
       projectId: PROJECT_ID, expectedUpdatedAt: "2026-01-01T00:00:00.000Z", notice: null }));
   });
 
+  it("keeps both document associations when the brief scope is reordered", async () => {
+    const { context, rpc } = createSupabaseContext();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    await updateAffaireBrief({ projectId: PROJECT_ID, scope: ["Lot Beta", "Lot Alpha"] });
+    const sources = expect.arrayContaining([
+      expect.objectContaining({ blockKey: "scope", entryIndex: 0, sourceDocumentId: DOC_BETA }),
+      expect.objectContaining({ blockKey: "scope", entryIndex: 1, sourceDocumentId: DOC_ALPHA }),
+    ]);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("save_affaire_brief_edit", expect.objectContaining({ p_sources: sources }));
+    expect(syncAffaireRegisterFromBrief).toHaveBeenCalledWith(expect.objectContaining({ sources }));
+  });
+
   it("rebuilds brief source links and resyncs assumptions after manual edits", async () => {
     const { context, rpc, insertedEventPayloads } =
       createSupabaseContext();

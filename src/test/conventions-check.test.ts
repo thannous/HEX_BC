@@ -3,12 +3,22 @@ import { describe, expect, it } from "vitest";
 
 import vitestInclude from "../../config/vitest-include.json";
 import {
-  brokenMarkdownLinks, declaresCascadeLayer, headingAnchors, importsIntoLayer, lfBytes, ownValueDeclarations,
+  brokenMarkdownLinks, declaresCascadeLayer, headingAnchors, importsIntoLayer, isAgentText, lfBytes, ownValueDeclarations,
   staleBaselineEntries, structuralPgtapAssertions, structuralPgtapProblems, textBudgetProblems, unrunTestFiles,
 } from "../../scripts/check-conventions.mjs";
 
 // scripts/check-conventions.mjs replaces prose rules about SQL tests, stylesheets and documentation.
 describe("repository conventions check", () => {
+  it("counts alternate instruction formats without charging code or fixture data", () => {
+    const instructions = [
+      ".cursorrules", "web/.cursor/rules/controls.mdc", ".cursor/rules/layout", "docs/spec.mdx",
+      "server/.claude/rules/services.txt", "llms-full.txt", ".agents/skills/db/SKILL.md",
+      ".github/instructions/domain.instructions.md", ".codex/rules/default.rules", "AGENTS.override.md",
+    ];
+    expect([...instructions, "skills-lock.json", "src/lib/rules.ts", "public/dict.txt", "docs/fixture.json",
+      ".agents/skills/db/scripts/run.py"].filter(isAgentText)).toEqual(instructions);
+  });
+
   it("reports pgTAP assertions on the shape of the schema, not those on behaviour or in comments", () => {
     const sql = [
       "select has_table('public', 'estimates', 'exists');",

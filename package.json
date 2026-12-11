@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "node scripts/dev-local.mjs",
     "dev:chatgpt": "node scripts/dev-chatgpt-local.mjs",
+    "local:dev": "node scripts/start-local.mjs dev",
+    "local:production": "node scripts/start-local.mjs production",
     "dev:devices": "node scripts/dev-devices.mjs",
     "dev:army": "node --import tsx scripts/run-tester-army-ci.ts dev",
     "build:compile": "node scripts/next-build.mjs --turbopack",
@@ -83,6 +85,7 @@
     "engine:v3:performance": "node --import tsx scripts/engine-v3/performance.ts",
     "e2e:army:calc-v3": "node --import tsx scripts/run-tester-army-ci.ts calc-v3",
     "e2e:army:reach": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/reach.ts",
+    "e2e:army:affected": "node scripts/tester-army/affected.ts",
     "e2e:army:explore": "node --import tsx scripts/run-tester-army-ci.ts explore",
     "check:word-runtime": "node scripts/check-word-runtime.mjs"
   },

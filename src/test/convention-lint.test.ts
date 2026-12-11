@@ -15,6 +15,27 @@ async function reported(code: string, filePath: string, rule: string) {
 }
 
 describe("convention lint rules", () => {
+  it("keeps the estimate plan independent of the server at runtime", async () => {
+    const source = [
+      'import { save } from "@/lib/estimates/server";',
+      'export * from "./server-context";',
+      'export { read } from "./copy-items-server.js";',
+      'const dynamic = import("./server");',
+      'const privileged = require("@/lib/supabase/service-role");',
+      'import type { Row } from "./version-read-server";',
+      'export { type Data } from "./server";',
+      'import { plan } from "./price-reuse-plan";',
+    ].join("\n");
+    const rule = "no-plan-server-import";
+    expect(await reported(source, "src/lib/estimates/probe-plan.ts", rule)).toHaveLength(5);
+    expect(await reported(source, "src/lib/estimates/probe-server.ts", rule)).toEqual([]);
+  }, 60_000);
+
+  it("directs new disclosures to the shared component", async () => {
+    const code = "export const Probe = () => <details><summary>Voir</summary></details>;";
+    expect(await reported(code, "src/components/probe/Probe.tsx", "no-raw-disclosure"))
+      .toEqual([expect.stringContaining("Use Disclosure")]);
+  });
   // ESLint reuses a cached result while this identity is unchanged: it must follow the code of the rules.
   it("names the plugin by a digest of its rules in the configuration ESLint caches on", async () => {
     const digest = createHash("sha256").update(fs.readFileSync("scripts/eslint/mergeone-rules.mjs")).digest("hex").slice(0, 16);

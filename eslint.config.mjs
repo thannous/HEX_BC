@@ -77,6 +77,10 @@ const eslintConfig = defineConfig([
   ...nextTs,
   { plugins: { mergeone } },
   {
+    files: ["src/lib/estimates/**/*-plan.ts"],
+    rules: { "mergeone/no-plan-server-import": "error" },
+  },
+  {
     files: testSources,
     rules: {
       "mergeone/no-snapshot-assertion": conventionRule("mergeone/no-snapshot-assertion"),
@@ -92,7 +96,10 @@ const eslintConfig = defineConfig([
     // Screens are built from src/components/ui; that folder is where the raw elements live.
     files: ["src/app/**/*.tsx", "src/components/**/*.tsx"],
     ignores: ["src/components/ui/**", "src/**/*.test.tsx", ...uiLegacyHosts],
-    rules: { "mergeone/no-raw-primitive": conventionRule("mergeone/no-raw-primitive") },
+    rules: {
+      "mergeone/no-raw-primitive": conventionRule("mergeone/no-raw-primitive"),
+      "mergeone/no-raw-disclosure": conventionRule("mergeone/no-raw-disclosure"),
+    },
   },
   {
     // eslint-plugin-react-hooks 7.1 enables React Compiler diagnostics through

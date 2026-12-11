@@ -5,6 +5,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { appendFile } from "node:fs/promises";
 import { z } from "zod";
+import { readChatGptLiveProbe } from "./chatgpt-live-probe.mts";
 
 const processRole = () => ["next", "next-dev.js", "start-server.js", "processChild.js", "_tsc.js", "detached-flush.js", "dev-chatgpt-local.mjs"]
   .find(value => value === path.basename(process.argv[1] ?? "")) ?? "other";
@@ -106,9 +107,7 @@ export async function readPreparationObservation(response, model, reasoningEffor
     ...(reasoningEffort ? { reasoningEffort } : {}), ...result, usage };
 }
 
-let liveProbe = null;
-try { liveProbe = JSON.parse(readFileSync(path.resolve(".private/chatgpt-local-live-probe.json"), "utf8")); }
-catch (error) { if (error.code !== "ENOENT") throw new Error("Invalid live probe configuration."); }
+const liveProbe = await readChatGptLiveProbe();
 let businessProbe = null;
 try { businessProbe = JSON.parse(readFileSync(path.resolve(".private/chatgpt-local-business-probe.json"), "utf8")); }
 catch (error) { if (error.code !== "ENOENT") throw new Error("Invalid private business probe configuration."); }

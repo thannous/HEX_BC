@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { isLocalSupabaseOrigin } from "@/lib/local-runtime";
+import { localCommands } from "../../scripts/start-local.mjs";
 
 import {
   bakedDigest, buildDirectory, isLocalStackOrigin, parseServeArguments, readMatchingStamp, serveEnvironment, stampFile,
@@ -16,6 +17,16 @@ const localStack = [
 ].join("\n");
 const origin = "https://poste.exemple.ts.net:8443";
 const defaults = { port: 3000, origin: "", quickLogin: false };
+
+it("starts the owned stack first and respects explicit port and proxy options", () => {
+  const stack = ["run", "supabase:local", "--", "start"];
+  expect(localCommands("dev", [])).toEqual([stack, ["run", "dev:chatgpt", "--", "--supabase=local", "--port", "3001"]]);
+  expect(localCommands("production", [])).toEqual([stack, ["run", "serve:local", "--", "--port", "3001"]]);
+  const options = ["--port", "4201", "--origin", origin, "--quick-login"];
+  expect(localCommands("production", options)).toEqual([stack, ["run", "serve:local", "--", ...options]]);
+  expect(() => localCommands("production", ["--quick-login"])).toThrow("--origin");
+  expect(() => localCommands("dev", ["--supabase=production"])).toThrow("local");
+});
 
 describe("npm run serve:local options", () => {
   it("serves on 127.0.0.1:3000 by default and takes a port, an HTTPS origin with its port, the test accounts and an existing build", () => {

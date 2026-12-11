@@ -134,6 +134,13 @@ export function brokenMarkdownLinks(file, markdown, read) {
 /** Bytes of a text as committed with LF: a checkout that converts line endings must not change a verdict. */
 export const lfBytes = (text) => Buffer.byteLength(text.replace(/\r\n/gu, "\n"));
 
+export function isAgentText(file) {
+  return /\.(?:md|mdc|mdx|markdown|rst|adoc)$/iu.test(file) ||
+    /(?:^|\/)(?:\.cursorrules|\.windsurfrules|\.clinerules|AGENTS|CLAUDE|llms(?:-full)?\.txt)$/iu.test(file) ||
+    /(?:^|\/)(?:\.(?:cursor|claude|windsurf|codex)\/rules|\.clinerules|\.github\/instructions)\//iu.test(file) ||
+    /(?:^|\/)(?:docs|skills)\/.*\.txt$/iu.test(file);
+}
+
 /**
  * Size budget of the prose that agents and contributors read. A budget tells when a document grew; it does not set
  * its size: useful text is never shortened to fit. A budget is raised in the pull request that needs it, where the
@@ -263,14 +270,15 @@ export function runConventionChecks(root = process.cwd()) {
     problems.push(`${file}: no command runs this test. Vitest collects ${include.join(" and ")}: rename it, move it or delete it.`);
   }
 
-  const markdown = files.filter((file) => file.endsWith(".md"));
+  const prose = files.filter(isAgentText);
+  const markdown = prose.filter((file) => /\.(?:md|mdc|mdx|markdown)$/iu.test(file));
   for (const file of markdown.filter((name) => !MARKDOWN_WITHOUT_LINK_CHECK.test(name))) {
     problems.push(...brokenMarkdownLinks(file, read(file), read));
   }
   const budgets = JSON.parse(read("config/agent-text-budgets.json"));
   problems.push(...textBudgetProblems(
     budgets,
-    Object.fromEntries(markdown.map((file) => [file, lfBytes(read(file))])),
+    Object.fromEntries(prose.map((file) => [file, lfBytes(read(file))])),
   ));
 
   return { problems, markdownFiles: markdown.length };
