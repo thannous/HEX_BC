@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  comparisonAmounts, comparisonDraftError, comparisonTotals, planComparisonDraftSchema, suggestPlanPairs,
+  type ComparisonEstimateLine, type ComparisonFile, type ComparisonRow,
+} from "./plan-set-comparison";
+
+const id = (n: number) => `7cb10000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const sheet = (n: number, name: string, hash: string): ComparisonFile => ({
+  id: id(n), name, hash, setId: id(n < 10 ? 90 : 91), pages: 1,
+});
+const before = [sheet(1, "PLB-01_A.pdf", "aa"), sheet(2, "PLB-02_A.pdf", "bb")];
+const after = [sheet(11, "PLB-01_B.pdf", "cc")];
+const pipe: ComparisonEstimateLine = { id: id(50), title: "Tube", unit: "m", priceCents: 4500, quantity: 24 };
+const proof = { before: { fileId: id(1), page: 1 }, after: { fileId: id(11), page: 1 }, anchors: null };
+const row: ComparisonRow = { kind: "existing", id: pipe.id, quantity: 32, decision: "retained", proof };
+
+describe("comparison of plan sets", () => {
+  it("suggests the unique indexed plan and never equates an absent sheet to a removal", () => {
+    expect(suggestPlanPairs(before, after)).toEqual([{ beforeId: id(1), afterId: id(11) }]);
+    expect(suggestPlanPairs(before, [...after, sheet(12, "PLB-01_C.pdf", "dd")])).toEqual([]);
+    expect(suggestPlanPairs(before, [sheet(11, "Nouveau nom.pdf", "aa")])).toEqual([{ beforeId: id(1), afterId: id(11) }]);
+  });
+
+  it("prices each quantity with the sold unit price and totals only retained and priced rows", () => {
+    const valve = { ...pipe, id: id(51), quantity: 6, priceCents: 12000 };
+    const lines = new Map([[pipe.id, pipe], [valve.id, valve]]);
+    expect(comparisonTotals([
+      row, { ...row, id: valve.id, quantity: 4 },
+      { kind: "new", id: id(52), title: "Disconnecteur", unit: "u", proof, quantity: 1, decision: "retained" },
+    ], lines)).toEqual({ plus: 36000, minus: -24000, net: 12000, review: 0, unpriced: 1 });
+    expect(comparisonAmounts({ ...row, quantity: 0.1 }, { ...pipe, priceCents: 5, quantity: 0.2 })).toEqual({
+      before: 0.2, delta: -0.1, impact: 0,
+    });
+  });
+
+  it("requires a confirmed reference and two in-scope pages for a poste of the accepted estimate", () => {
+    const draft = { partial: true, referenceConfirmed: true, pairings: [], rows: [row] };
+    expect(comparisonDraftError(draft, before, after, [pipe])).toBeNull();
+    expect(comparisonDraftError({ ...draft, referenceConfirmed: false }, before, after, [pipe])).toMatch(/Confirmez/);
+    expect(comparisonDraftError({ ...draft, rows: [{ ...row, proof: { ...proof, before: null } }] }, before, after, [pipe])).toMatch(/chacun/);
+    expect(comparisonDraftError({ ...draft, rows: [{ ...row, proof: { ...proof, after: { fileId: id(88), page: 1 } } }] }, before, after, [pipe])).toMatch(/justificative/);
+    expect(planComparisonDraftSchema.safeParse({ ...draft, rows: [{ ...row, quantity: -1 }] }).success).toBe(false);
+  });
+});
