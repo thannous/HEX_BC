@@ -304,7 +304,7 @@ armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis é
   await screen.getByRole("button", "Enregistrer la comparaison").click();
   await expect(screen.getByText("Comparaison enregistrée", { exact: true })).toBeVisible();
   await browser.reload();
-  await expect(screen.getByText(/\+360,00/)).toBeVisible();
+  await expect(screen.getByRole("cell", /\+360,00/)).toBeVisible();
   expect((await setup.from("estimate_versions").select("id").eq("project_id", projectId)).data).toEqual([]);
   await recordEvidence(army, "external-quote", { soldCents: 227000, discountCents: 1000, impactCents: 36000 });
 });
