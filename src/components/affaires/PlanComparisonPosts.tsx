@@ -66,7 +66,7 @@ function PostForm({ lines, proof, currentProof, label, rows, newPost, onRow, onC
       if (!title || !unit) { setIssue("Renseignez le libellé et l’unité du nouveau poste."); return; }
       const decision = newPost && sameProof(newPost.proof, proof)
         && newPost.title === title && newPost.unit === unit && newPost.quantity === quantity
-        ? newPost.decision : "pending";
+        ? rows.find(row => row.id === newPost.id)?.decision ?? "pending" : "pending";
       onRow({ id: newPost?.id ?? crypto.randomUUID(), kind: "new", title, unit, quantity, proof,
         decision });
     } else if (line && proof.before) {

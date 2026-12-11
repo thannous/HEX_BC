@@ -23,7 +23,8 @@ function setup(proof: ComparisonProof | null, rows: ComparisonRow[] = []) {
     onRow: vi.fn(), onProof: vi.fn(), onFormDirty: vi.fn(),
   };
   const view = render(<PlanComparisonPosts {...props} proof={proof} />);
-  return { ...props, display: (next: ComparisonProof | null) => view.rerender(<PlanComparisonPosts {...props} proof={next} />) };
+  return { ...props, display: (next: ComparisonProof | null, currentRows = rows) =>
+    view.rerender(<PlanComparisonPosts {...props} proof={next} rows={currentRows} />) };
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -97,6 +98,17 @@ describe("preuve du poste en cours de saisie", () => {
     expect(screen.getByLabelText("Libellé")).toHaveValue("Vanne");
     fireEvent.click(button("Mettre à jour le poste"));
     expect(form.onRow).toHaveBeenCalledWith({ ...historical, proof: corrected, decision: "pending" });
+  });
+
+  it("préserve une décision modifiée dans le tableau pendant l’édition de la ligne", () => {
+    const form = setup(original, [historical]);
+    fireEvent.click(button("Modifier le poste · Vanne"));
+    fireEvent.change(screen.getByLabelText("Décision · Vanne"), { target: { value: "excluded" } });
+    const current = { ...historical, decision: "excluded" as const };
+    expect(form.onRow).toHaveBeenLastCalledWith(current);
+    form.display(original, [current]);
+    fireEvent.click(button("Mettre à jour le poste"));
+    expect(form.onRow).toHaveBeenLastCalledWith(current);
   });
 
   it("refuse une feuille révisée seule pour un poste du devis et permet d’annuler", () => {
