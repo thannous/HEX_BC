@@ -229,6 +229,7 @@ export function PurchaseOrderDocument({
 }: PurchaseOrderDocumentProps) {
   const [bulkTaxInput, setBulkTaxInput] = useState("");
   const bulkTaxErrorId = useId();
+  const lineErrorIdPrefix = useId();
   const bulkTaxRateBp = parseRateBp(bulkTaxInput);
   const bulkTaxInvalid = bulkTaxInput.trim() !== "" && bulkTaxRateBp === null;
   const hasEditableLines = items.some((item) => !item.checkoutCharge);
@@ -577,6 +578,7 @@ export function PurchaseOrderDocument({
               const priceEditable = lineEditable && !item.priceReadOnly;
               const taxRate = item.taxRateBp === undefined ? "" : formatDecimalInput(item.taxRateBp / 100);
               const taxRateInvalid = item.taxRateInput !== undefined && item.taxRateBp === undefined;
+              const lineErrorId = `${lineErrorIdPrefix}-line-error-${index + 1}`;
               return (
               <tr
                 key={item.key}
@@ -624,7 +626,7 @@ export function PurchaseOrderDocument({
                     </p>
                   ) : null}
                   {editable && item.validationError ? (
-                    <span id={`order-line-error-${item.key}`} className="sr-only">
+                    <span id={lineErrorId} className="sr-only">
                       {item.validationError}
                     </span>
                   ) : null}
@@ -635,7 +637,7 @@ export function PurchaseOrderDocument({
                       type="text"
                       inputMode="decimal"
                       aria-label={`Quantité, ligne ${index + 1}`}
-                      aria-describedby={item.validationError ? `order-line-error-${item.key}` : undefined}
+                      aria-describedby={item.validationError ? lineErrorId : undefined}
                       className="doc-input w-full min-w-16 text-center tabular-nums"
                       value={item.quantityInput ?? formatOrderQuantity(item.quantity)}
                       onChange={(e) => onItemChange?.(item.key, "quantity", e.target.value)}
@@ -652,7 +654,7 @@ export function PurchaseOrderDocument({
                     <input
                       type="text"
                       aria-label={`Unité, ligne ${index + 1}`}
-                      aria-describedby={item.validationError ? `order-line-error-${item.key}` : undefined}
+                      aria-describedby={item.validationError ? lineErrorId : undefined}
                       className="doc-input w-full min-w-16 text-center"
                       placeholder="Unité à confirmer"
                       value={item.unit ?? ""}
@@ -670,7 +672,7 @@ export function PurchaseOrderDocument({
                       type="text"
                       className="doc-input w-20 text-right"
                       aria-label={amountKind ? `Montant HT, ligne ${index + 1}` : `Prix unitaire HT, ligne ${index + 1}`}
-                      aria-describedby={amountKind && item.validationError ? `order-line-error-${item.key}` : undefined}
+                      aria-describedby={amountKind && item.validationError ? lineErrorId : undefined}
                       inputMode="decimal"
                       placeholder="0,00"
                       value={item.unitPriceInput ?? centsInput(item.unitPriceHtCents)}
@@ -701,7 +703,7 @@ export function PurchaseOrderDocument({
                         className="w-16 px-2 text-right tabular-nums"
                         aria-label={`Taux de TVA (%), ligne ${index + 1}`}
                         aria-invalid={taxRateInvalid || undefined}
-                        aria-describedby={taxRateInvalid ? `order-line-error-${item.key}` : undefined}
+                        aria-describedby={taxRateInvalid ? lineErrorId : undefined}
                         value={item.taxRateInput}
                         onChange={(event) => onItemChange?.(item.key, "taxRateInput", event.target.value)}
                       />

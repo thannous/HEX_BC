@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { PurchaseOrderDocument, type OrderItemData } from "@/components/PurchaseOrderDocument";
@@ -87,6 +88,22 @@ function deliveryBox(): HTMLElement {
 
 describe("purchase order document", () => {
   afterEach(cleanup);
+
+  it("renders the same error references when a draft line gets a different key", () => {
+    const renderDraft = (key: string) => renderToString(
+      <PurchaseOrderDocument
+        {...HEADER}
+        editable
+        deliverySite={null}
+        items={[item({ key, designation: "", validationError: "renseignez la désignation." })]}
+        totalHtCents={0}
+        totalTaxCents={0}
+        totalTtcCents={0}
+      />,
+    );
+
+    expect(renderDraft("line-server")).toBe(renderDraft("line-client"));
+  });
 
   it("says how an order without a site is delivered, and names its affaire (1, 5)", () => {
     const { rerender } = render(
