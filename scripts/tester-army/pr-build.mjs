@@ -38,7 +38,16 @@ export async function verifiedBuild({ repository, pr, head, branch, base, run, a
         producer.path !== workflow || producer.repository?.full_name !== repository || producer.head_repository?.full_name !== repository ||
         producer.head_sha !== head || producer.head_branch !== branch) return reject("unverified previous run");
   }
-  const { jobs, total_count } = await get(`${route}/jobs?per_page=100`);
+  const jobsRoute = `${route}/jobs?per_page=100`;
+  let page = await get(jobsRoute);
+  // The attempt can still be adding matrix jobs or publishing the proof.
+  // Re-read once inside the same timeout, never combine two partial lists.
+  if (current?.run === run && (page.jobs.length !== page.total_count ||
+      !page.jobs.some(j => j.name === "army-build" && successful(j) && j.steps?.some(s => s.name.startsWith("Army PR build ") && successful(s))))) {
+    await delay(800);
+    page = await get(jobsRoute);
+  }
+  const { jobs, total_count } = page;
   if (jobs.length !== total_count) return reject("incomplete job list");
   const builds = jobs.filter(j => j.name === "army-build");
   if (builds.length !== 1) return reject("missing or ambiguous producer");

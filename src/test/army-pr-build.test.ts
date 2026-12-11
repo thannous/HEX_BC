@@ -37,6 +37,12 @@ describe("shared PR build cache provenance", () => {
     }
     expect(await verify(input, active, [job], caller, 101)).toBe(false);
   });
+  it("only accepts a complete job list after the active attempt publishes its proof", async () => {
+    const pending = { jobs: [{ ...job, steps: [] }], total_count: 2 };
+    const pages = [pending, { jobs: [job], total_count: 1 }];
+    expect(await verifiedBuild(input, async () => pages.shift(), caller)).toBe(true);
+    expect(pages).toHaveLength(0);
+  });
   it("bounds the wait, stops on completion and never waits on a rerun", async () => {
     let calls = 0;
     const current = { run: 42, attempt: 1 };
