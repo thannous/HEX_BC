@@ -24,8 +24,8 @@ import { usePlanShapes } from "./planShapesContext";
  * drawn, so the plan neither pans nor hears a tap. Once a pen has been seen, a finger only moves the plan, as with the
  * hand measures. From the keyboard, the arrows move a pointer (ten points with Shift), Enter or Space poses a shape there,
  * Escape leaves the tool. With the tool off, a tap on a shape's outline or on its label selects it: its card names it,
- * says its poste or that it is « à rattacher », renames it and removes it. The inside of a shape takes nothing: what it
- * encloses (a symbol, a mark, the plan to drag) answers as if it were not there. A shape « à rattacher » is drawn dashed,
+ * says its poste or that it is « à rattacher », renames it and removes it. Its interior stays transparent to the plan.
+ * In selection mode the rail handles a tap there after marks and other targets. A shape « à rattacher » is drawn dashed,
  * a shape linked to the poste in the member's own pattern; both in the member's colour and weight for shapes.
  */
 
@@ -89,9 +89,7 @@ function ShapeCard({ shape, poste, at }: { shape: PlanShapeView; poste: string |
   const changed = (draft.trim() || null) !== shape.label;
   const save = () => {
     if (!changed || shapes.busy) return;
-    void shapes.rename(shape.id, draft).then((written) => {
-      if (written) shapes.select(shape.id);
-    });
+    void shapes.rename(shape.id, draft);
   };
   return (
     <div role="group" aria-label={`${describePlanShape(shape, poste)}, sélectionné`} data-testid="formes-forme-choisie"
