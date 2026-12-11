@@ -11,6 +11,7 @@ if (process.env.NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME === "1" &&
   (process.env.VERCEL || process.env.VERCEL_ENV || process.env.E2E_ARMY === "1" || (ci && ci !== "0" && ci !== "false"))) {
   throw new Error("NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME is reserved to the local production build, outside Vercel, CI and TesterArmy.");
 }
+const localProductionBuild = process.env.NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME === "1" && process.env.NODE_ENV !== "development";
 
 const armyDevServer = process.env.E2E_ARMY === "1" && process.env.NODE_ENV === "development"
   ? process.env.E2E_ARMY_DEV_SERVER_ID : undefined;
@@ -38,6 +39,9 @@ const ARMY_DEVELOPMENT_KEEPS_ROUTES_MS = 60 * 60 * 1000;
 const armyDevelopment = process.env.E2E_ARMY === "1" && process.env.NODE_ENV === "development";
 
 const nextConfig: NextConfig = {
+  // Always inlined, empty without the opt-in: a build never reads it from the server's environment, and the local
+  // workers' imports in src/instrumentation.ts fall out of every other build.
+  env: { NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME: process.env.NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME ?? "" },
   // Keep development resources available on this machine and explicitly configured domains.
   ...(process.env.NODE_ENV === "development" ? { allowedDevOrigins: resolveDevelopmentOrigins() } : {}),
   ...(armyDevelopment ? { onDemandEntries: { maxInactiveAge: ARMY_DEVELOPMENT_KEEPS_ROUTES_MS } } : {}),
@@ -70,10 +74,15 @@ const nextConfig: NextConfig = {
     ...(process.env.E2E_ARMY === "1"
       ? { tsconfigPath: `.build/tester-army/tsconfig${armyDevServer ? `-${armyDevServer}` : ""}.json` }
       : {}),
+    // Its launcher writes this file; the build's route types stay out of the repository's tsconfig.json.
+    ...(localProductionBuild ? { tsconfigPath: ".build/local/tsconfig.json" } : {}),
   },
   ...(process.env.E2E_ARMY === "1"
     ? { distDir: `.build/tester-army/next${armyDevServer ? `-${armyDevServer}` : ""}` }
     : {}),
+  // The local production build has its own directory: another `next build` of the checkout (npm run build,
+  // verify:pr) cleans .next, which would pull the files from under a running local server.
+  ...(localProductionBuild ? { distDir: ".build/local/next" } : {}),
   outputFileTracingIncludes: {
     // PDFKit's ESM entry loads standard fonts through createRequire. Next traces
     // the ESM font exports, but the deployed renderer needs these CJS modules.

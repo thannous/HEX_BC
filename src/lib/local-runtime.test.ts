@@ -24,13 +24,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("MergeOne local", () => {
-  it("is every development server, as before, TesterArmy's included", () => {
-    stub({ NODE_ENV: "development" });
-    expect(isLocalRuntime()).toBe(true);
-    stub({ E2E_ARMY: "1", CI: "true" });
-    expect(isLocalRuntime()).toBe(true);
-    expect(isLocalRuntimeBuild()).toBe(true);
-  });
+  it.each(["http://127.0.0.1:54321", "http://localhost:54321", "http://[::1]:54321"])(
+    "is every development server on a loopback Supabase (%s), TesterArmy's included", (url) => {
+      stub({ NODE_ENV: "development", NEXT_PUBLIC_SUPABASE_URL: url });
+      expect(isLocalRuntime()).toBe(true);
+      stub({ E2E_ARMY: "1", CI: "true" });
+      expect(isLocalRuntime()).toBe(true);
+      expect(isLocalRuntimeBuild()).toBe(true);
+    });
+
+  it.each(["https://project-fixture.supabase.co", "http://192.168.1.5:54321", ""])(
+    "is not a plain next dev on %s, such as .env.local's hosted project", (url) => {
+      stub({ NODE_ENV: "development", NEXT_PUBLIC_SUPABASE_URL: url });
+      expect(isLocalRuntimeBuild()).toBe(false);
+      expect(isLocalRuntime()).toBe(false);
+    });
 
   it("is a production build only when serve:local built and started it", () => {
     stub(localBuild);

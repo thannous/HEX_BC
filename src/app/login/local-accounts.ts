@@ -24,7 +24,7 @@ export function localAccountsEnabled() {
  * The origin on which this request may sign in to a test account, or null.
  * Loopback: the browser reached Next directly (Next fills X-Forwarded-Host with
  * Host). Proxied: an opted-in HTTPS proxy forwarded the request for its own
- * name (declaredProxyOrigin). A launch that opts a proxy origin in opens both.
+ * name (declaredProxyOrigin). Loopback stays open whether or not a proxy origin is opted in.
  */
 export function localLoginOrigin(request: Pick<Headers, "get">) {
   if (!localAccountsEnabled()) return null;

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isLocalSupabaseOrigin } from "@/lib/local-runtime";
 
 import {
-  bakedDigest, isLocalStackOrigin, parseServeArguments, readMatchingStamp, serveEnvironment, stampFile,
+  bakedDigest, buildDirectory, isLocalStackOrigin, parseServeArguments, readMatchingStamp, serveEnvironment, stampFile,
 } from "../../scripts/serve-local.mjs";
 
 const localStack = [
@@ -85,11 +85,11 @@ describe("the environment of the serve:local build and server", () => {
     expect(lines.join("\n")).toMatch(/on\s+Costing assistant/);
   });
 
-  it("declares the HTTPS origin, and opens the test accounts there only with --quick-login", () => {
+  it("declares the HTTPS origin, keeps the test accounts on loopback and adds them there only with --quick-login", () => {
     const closed = serveEnvironment({ ...defaults, origin }, {}, {}).env;
     expect(closed).toMatchObject({
       NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS: origin, MERGEONE_DEV_HOSTS: "poste.exemple.ts.net",
-      MERGEONE_DEV_QUICK_LOGIN: "0", MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "",
+      MERGEONE_DEV_QUICK_LOGIN: "1", MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "",
     });
     const open = serveEnvironment({ ...defaults, origin, quickLogin: true }, {}, {}).env;
     expect(open).toMatchObject({ MERGEONE_DEV_QUICK_LOGIN: "1", MERGEONE_DEV_QUICK_LOGIN_ORIGINS: origin });
@@ -120,11 +120,11 @@ describe("the environment of the serve:local build and server", () => {
     expect(bakedDigest({ ...env, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54400" }, {})).not.toBe(bakedDigest(env, {}));
 
     expect(readMatchingStamp(cwd, digest)).toBeNull();
-    await mkdir(join(cwd, ".next"));
+    await mkdir(join(cwd, buildDirectory), { recursive: true });
     await writeFile(join(cwd, stampFile), JSON.stringify({ version: 1, baked: digest, commit: "a".repeat(40), branch: "main" }));
     // A stamp without a complete build: another `next build` started over it.
     expect(readMatchingStamp(cwd, digest)).toBeNull();
-    await writeFile(join(cwd, ".next", "BUILD_ID"), "fixture");
+    await writeFile(join(cwd, buildDirectory, "BUILD_ID"), "fixture");
     expect(readMatchingStamp(cwd, digest)).toEqual({ commit: "a".repeat(40), branch: "main" });
     expect(readMatchingStamp(cwd, bakedDigest(env, {}))).toBeNull();
   });

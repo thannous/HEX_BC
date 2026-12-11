@@ -21,9 +21,9 @@ l’arrêt.
 
 Les clés locales sont publiques : qui joint le proxy détient toute la base
 locale. Garder le frontal sur ses propres appareils, jamais publié sur Internet
-(pas de Tailscale Funnel). `--quick-login` ajoute les boutons des comptes de
-test, sur l’appareil et en boucle locale : on y entre alors sans mot de passe,
-administrateur compris. Un membre connecté peut aussi y saisir ou remplacer sa
+(pas de Tailscale Funnel). Les boutons des comptes de test restent offerts en
+boucle locale ; `--quick-login` les ajoute sur l’appareil : on y entre alors
+sans mot de passe, administrateur compris. Un membre connecté peut aussi y saisir ou remplacer sa
 clé API.
 
 ## Build de production
@@ -46,7 +46,7 @@ MERGEONE_DEV_HTTPS_ORIGINS=https://poste.exemple.ts.net \
 npm run dev:chatgpt -- --supabase=local --port 3000
 ```
 
-`MERGEONE_DEV_QUICK_LOGIN_ORIGINS`, limitée à ces origines, ouvre les boutons,
-sur ces origines et en boucle locale. Un frontal qui réécrit `Host` en
-adresse de boucle locale ouvre aussi la boucle locale à qui le joint.
+`MERGEONE_DEV_QUICK_LOGIN_ORIGINS`, limitée à ces origines, y ouvre les
+boutons. Un frontal qui réécrit `Host` en adresse de boucle locale ouvre la
+boucle locale, et ses boutons, à qui le joint.
 Valider avec le compte Lecteur : tableau de bord, rechargement, pièce jointe.

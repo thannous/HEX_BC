@@ -51,12 +51,12 @@ function nextEnvironment(stdout: string) {
 }
 
 describe("test-account buttons behind an HTTPS proxy", () => {
-  it("keeps loopback sign-in and leaves the proxy closed without the variable", async () => {
+  it("keeps loopback sign-in, with or without a proxy origin, and leaves the proxy closed without the variable", async () => {
     expect(nextEnvironment((await start({})).stdout)).toEqual({
       MERGEONE_DEV_QUICK_LOGIN: "1", MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "", NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS: "",
     });
     expect(nextEnvironment((await start({ MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin })).stdout)).toEqual({
-      MERGEONE_DEV_QUICK_LOGIN: "0", MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "", NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin,
+      MERGEONE_DEV_QUICK_LOGIN: "1", MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "", NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin,
     });
   });
 

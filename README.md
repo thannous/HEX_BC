@@ -68,11 +68,13 @@ npm run serve:local -- --port 3001
 La commande construit l’application avec les réglages de la base locale, puis
 la sert sur `127.0.0.1` avec les mêmes fonctions que `npm run dev:chatgpt` :
 forfait ChatGPT, métré et lectures locales, comptes de test, version et
-nouveautés en pied de page (étiquette LOCAL). `--skip-build` sert le dernier
-build fait par cette commande avec les mêmes réglages. Derrière le proxy HTTPS
-de [l’accès HTTPS](docs/testing/development-https.md), ajoutez
-`--origin https://<nom>[:<port>]`, et `--quick-login` pour les comptes de test
-sur cette origine. Pour les autres variables, consultez
+nouveautés en pied de page (étiquette LOCAL). Les comptes de test restent
+offerts en boucle locale. `--skip-build` sert le dernier build fait par cette
+commande avec les mêmes réglages : l’interface est celle du build, mais les
+lectures et workers lancés à part exécutent les scripts actuels du checkout.
+Derrière le proxy HTTPS de [l’accès HTTPS](docs/testing/development-https.md),
+ajoutez `--origin https://<nom>[:<port>]`, et `--quick-login` pour les comptes
+de test sur cette origine. Pour les autres variables, consultez
 [`.env.example`](.env.example).
 
 ## Vérifier une modification

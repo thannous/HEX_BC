@@ -3,12 +3,13 @@
 // (local ChatGPT plan, takeoff and intake workers, test-account buttons, HTTPS proxy origin), served faster to a
 // tablet. Only the hosted application reaches production Supabase; this command never does.
 //
-// The build goes to .next, as any `next build`: a development server of the same checkout keeps .next/dev, which a
-// build leaves alone. Another `next build` in the checkout replaces this one and deletes its stamp, so --skip-build
-// then refuses instead of serving a build without the opt-in.
+// The build has its own directory, .build/local/next (next.config.ts chooses it when the opt-in is baked): another
+// `next build` of the checkout (npm run build, verify:pr) cleans .next, never this one, and a development server keeps
+// .next/dev. Only a new serve:local build replaces it, and the stamp written beside it lets --skip-build serve nothing
+// else.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import os from "node:os";
@@ -21,8 +22,11 @@ import { httpsOrigins, productionFiles, supabaseDevEnvironment } from "./dev-sup
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const usage = "Usage : npm run serve:local -- [--port 3000] [--origin https://<nom>[:<port>]] [--quick-login] [--skip-build]";
-/** Written into the build directory once a build succeeds; any later `next build` deletes it. */
-export const stampFile = path.join(".next", "mergeone-serve-local.json");
+/** The local build's directory and TypeScript configuration, as next.config.ts names them under the opt-in. */
+export const buildDirectory = path.join(".build", "local", "next");
+const typeScriptConfig = path.join(".build", "local", "tsconfig.json");
+/** Written into the build directory once a build succeeds; the next build deletes it. */
+export const stampFile = path.join(buildDirectory, "mergeone-serve-local.json");
 /** Markers of a hosted, CI or TesterArmy process: MergeOne local refuses to start under any of them. */
 const refusedMarkers = ["VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_TARGET_ENV", "NEXT_PUBLIC_VERCEL_ENV", "E2E_ARMY"];
 const relayedSignals = ["SIGINT", "SIGTERM", "SIGHUP"];
@@ -77,7 +81,7 @@ export function parseServeArguments(args) {
     [origin] = origins;
   }
   if (values["quick-login"] && !origin) {
-    throw new Error("--quick-login ouvre les comptes de test sur l’origine HTTPS : donner aussi --origin. En boucle locale, ils sont déjà ouverts.");
+    throw new Error("--quick-login ouvre aussi les comptes de test sur l’origine HTTPS : donner --origin. En boucle locale, ils sont toujours ouverts.");
   }
   return { port: Number(portText), origin, quickLogin: Boolean(values["quick-login"]), skipBuild: Boolean(values["skip-build"]) };
 }
@@ -134,11 +138,11 @@ export function bakedDigest(env, files = {}) {
   return createHash("sha256").update(JSON.stringify(baked)).digest("hex");
 }
 
-/** The stamp of the build in .next when it was made by this command with these settings, else null. */
+/** The stamp of the local build when it was made by this command with these settings, else null. */
 export function readMatchingStamp(root, digest) {
   try {
     const stamp = JSON.parse(readFileSync(path.join(root, stampFile), "utf8"));
-    if (stamp?.version !== 1 || stamp.baked !== digest || !existsSync(path.join(root, ".next", "BUILD_ID"))) return null;
+    if (stamp?.version !== 1 || stamp.baked !== digest || !existsSync(path.join(root, buildDirectory, "BUILD_ID"))) return null;
     return { commit: typeof stamp.commit === "string" ? stamp.commit : "", branch: typeof stamp.branch === "string" ? stamp.branch : "" };
   } catch {
     return null;
@@ -188,12 +192,20 @@ async function serveLocal() {
   if (options.skipBuild) {
     built = readMatchingStamp(repositoryRoot, digest);
     if (!built) {
-      throw new Error("Aucun build de serve:local ne correspond à ces réglages dans .next (un autre build l’a remplacé, ou la base locale, l’origine ou une fonction a changé) : relancer sans --skip-build.");
+      throw new Error(`Aucun build de serve:local ne correspond à ces réglages dans ${buildDirectory} (pas encore construit, ou la base locale, l’origine ou une fonction a changé) : relancer sans --skip-build.`);
     }
   } else {
     if (lines.length) console.log(lines.join("\n"));
     const buildEnv = { ...env, MERGEONE_SKIP_BUILD_TYPECHECK: env.MERGEONE_SKIP_BUILD_TYPECHECK ?? "1" };
     built = { commit: git(["rev-parse", "HEAD"]), branch: git(["rev-parse", "--abbrev-ref", "HEAD"]) };
+    // Like TesterArmy's: the build's route types stay out of the repository's tsconfig.json.
+    mkdirSync(path.join(repositoryRoot, path.dirname(typeScriptConfig)), { recursive: true });
+    writeFileSync(path.join(repositoryRoot, typeScriptConfig), `${JSON.stringify({
+      extends: "../../tsconfig.json",
+      compilerOptions: { paths: { "@/*": ["../../src/*"] } },
+      include: ["../../next-env.d.ts", "../../src/**/*.ts", "../../src/**/*.tsx", "next/types/**/*.ts"],
+      exclude: ["../../node_modules", "../../src/**/*.test.ts", "../../src/**/*.test.tsx"],
+    }, null, 2)}\n`);
     const code = await run([path.join(repositoryRoot, "scripts/next-build.mjs"), "--turbopack"], buildEnv);
     if (code !== 0) {
       process.exitCode = code;
@@ -207,6 +219,10 @@ async function serveLocal() {
       `Origine HTTPS déclarée : ${options.origin}${options.quickLogin ? ", avec les comptes de test" : ""}. Le frontal (Caddy et Tailscale Serve) se monte à part : docs/testing/development-https.md.`,
     ] : []),
   ].join("\n"));
+  // A build takes minutes: the port may have been taken meanwhile.
+  if (!(await portFree(options.port))) {
+    throw new Error(`Le port ${options.port} a été pris pendant le build : relancer avec --skip-build et un autre --port.`);
+  }
   const nextCli = createRequire(import.meta.url).resolve("next/dist/bin/next");
   process.exitCode = await run([nextCli, "start", "--hostname", "127.0.0.1", "--port", String(options.port)], {
     ...env, MERGEONE_LOCAL_BUILD_COMMIT: built.commit, MERGEONE_LOCAL_BUILD_BRANCH: built.branch,

@@ -16,6 +16,10 @@ const jsdomTestFiles = [
   "src/test/**/*.test.tsx",
 ];
 
+// A development server always runs on a loopback Supabase (src/lib/local-runtime.ts): a test that stubs
+// NODE_ENV=development gets one unless the shell or the test sets its own.
+const testEnvironment = { NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321" };
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -57,6 +61,7 @@ export default defineConfig({
         test: {
           name: "node",
           environment: "node",
+          env: testEnvironment,
           include: allTestFiles,
           exclude: process.env.MERGEONE_SEPARATE_CRITICAL_COVERAGE === "1"
             ? [...jsdomTestFiles, ...criticalCoverageTests]
@@ -74,6 +79,7 @@ export default defineConfig({
         test: {
           name: "jsdom",
           environment: "jsdom",
+          env: testEnvironment,
           // Each file still gets its own jsdom and its own module instances
           // (Node built-ins aside), in a VM context of a long-lived worker rather
           // than a new process: 162 files in 29-31 s instead of 73-79 s on 2 CPUs
