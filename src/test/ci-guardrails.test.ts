@@ -274,22 +274,46 @@ describe("CI and local quality guardrails", () => {
     expect(drafts).toContain("run: npm run verify:fast -- --base HEAD^1");
     for (const [file, names] of Object.entries({
       "quality-gate": ["quality-gate"], "e2e-rls-matrix": ["rls-matrix"], "e2e-army-smoke": ["smoke"],
-      "e2e-army-critical": ["army-critical", "army-takeoff", "calc-pr-result"],
+      "e2e-army-critical": ["army-critical-independent", "army-takeoff", "calc-pr-result"],
     })) {
       const flow = read(`.github/workflows/${file}.yml`);
       expect(flow).toContain("types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]");
       const jobs = workflowJobs(flow);
       for (const id of names) {
         const job = jobs[id];
-        const expected = id === "calc-pr-result" ? "army-calc-v3" : id;
+        const expected = ({ "calc-pr-result": "army-calc-v3", "army-critical-independent": "army-critical" } as Record<string, string>)[id] ?? id;
         const expression = /^ {4}name: \$\{\{ (.+) \}\}$/mu.exec(job)?.[1];
         expect(expression).toBeDefined();
         for (const draft of [true, false]) {
           const github = { event_name: "pull_request", event: { pull_request: { draft } } };
-          const name = vm.runInNewContext(expression!, { github });
+          const needs = { "army-select": { outputs: { needs_calc_receipt: "false" } } };
+          const name = vm.runInNewContext(expression!, { github, needs });
           expect(name === expected).toBe(!draft);
         }
         expect(job).toMatch(/^ {4}if: .*github\.event\.pull_request\.draft != true/mu);
+      }
+    }
+  });
+
+  it("waits for Calc exactly when the Critical plan delegates journeys, including on failed or skipped shards", () => {
+    const jobs = workflowJobs(read(".github/workflows/e2e-army-critical.yml"));
+    expect(jobs["army-select"]).toContain("needs_calc_receipt: ${{ steps.share.outputs.needs_calc_receipt }}");
+    const standalone = jobs["army-critical-independent"], shared = jobs["army-critical-shared"];
+    expect(standalone).toContain("steps: &critical-aggregate-steps");
+    expect(shared).toContain("steps: *critical-aggregate-steps");
+    expect(standalone).toContain("needs: [army-select, army-critical-shard, army-critical-pr-shard]");
+    expect(shared).toContain("needs: [army-select, army-critical-shard, army-critical-pr-shard, calc-pr-result]");
+    for (const draft of [true, false]) for (const receipt of ["true", "false", ""]) {
+      const context = { github: { event: { pull_request: { draft } } }, needs: { "army-select": { outputs: { needs_calc_receipt: receipt } } },
+        cancelled: () => false };
+      for (const [job, delegated] of [[standalone, false], [shared, true]] as const) {
+        const evaluate = (key: string) => {
+          const expression = new RegExp(`^    ${key}: \\$\\{\\{ (.+) \\}\\}$`, "mu").exec(job)![1];
+          return vm.runInNewContext(expression.replaceAll("needs.army-select", 'needs["army-select"]'), context);
+        };
+        const qualifies = !draft && (receipt === "true") === delegated;
+        expect(evaluate("name") === "army-critical").toBe(qualifies);
+        expect(evaluate("if")).toBe(qualifies);
       }
     }
   });
@@ -631,7 +655,7 @@ describe("CI and local quality guardrails", () => {
     const { AGGREGATE_JOBS } = await import("../../scripts/tester-army/aggregate-shards");
     const fullName = "${{ github.event_name == 'workflow_dispatch' && inputs.grep != '' && 'army-full (filtré --grep, non qualifiant)' || 'army-full' }}";
     const suites = [
-      { suite: "critical", file: ".github/workflows/e2e-army-critical.yml", output: "critical_shards", aggregate: "army-critical", name: "army-critical",
+      { suite: "critical", file: ".github/workflows/e2e-army-critical.yml", output: "critical_shards", aggregate: "army-critical-independent", name: "army-critical",
         unit: "army-critical-shard-${{ matrix.shard }}-evidence", pattern: "army-critical-shard-*-evidence", artifact: "army-critical-evidence" },
       { suite: "takeoff", file: ".github/workflows/e2e-army-critical.yml", output: "takeoff_shards", aggregate: "army-takeoff", name: "army-takeoff",
         unit: "army-takeoff-shard-${{ matrix.shard }}-evidence", pattern: "army-takeoff-shard-*-evidence", artifact: "army-takeoff-evidence" },
@@ -651,13 +675,13 @@ describe("CI and local quality guardrails", () => {
       const jobs = workflowJobs(workflow);
       const { plan, units, development } = AGGREGATE_JOBS[suite];
       const needed = [plan, units, ...(development ? [development] : [])];
-      const prUnits = suite === "critical" ? ["army-critical-pr-shard", "calc-pr-result"] : [];
+      const prUnits = suite === "critical" ? ["army-critical-pr-shard"] : [];
       // A workflow holds exactly the jobs of the suites it aggregates (critical and takeoff share one), and its build.
       const fileJobs = suites.filter((other) => other.file === file).flatMap((other) => {
         const jobsOf = AGGREGATE_JOBS[other.suite];
         return [jobsOf.plan, jobsOf.units, ...(jobsOf.development ? [jobsOf.development] : []), other.aggregate];
       });
-      const extraUnits = file === ".github/workflows/e2e-army-critical.yml" ? ["army-critical-pr-shard", "calc-pr", "calc-pr-result"] : [];
+      const extraUnits = file === ".github/workflows/e2e-army-critical.yml" ? ["army-critical-pr-shard", "army-critical-shared", "calc-pr", "calc-pr-result"] : [];
       expect(Object.keys(jobs).sort(), file).toEqual([...new Set([...fileJobs, builds[file], ...extraUnits])].sort());
 
       // The matrix is the plan job's output, and a red shard never cancels the others. A unit also waits for the
@@ -681,9 +705,10 @@ describe("CI and local quality guardrails", () => {
       const job = jobs[aggregate];
       const draftAware = suite === "critical" || suite === "takeoff";
       const expectedName = draftAware ? "${{ github.event.pull_request.draft && 'Brouillon · " + name + "' || '" + name + "' }}" : name;
-      expect(job, file).toContain(`\n    name: ${expectedName}\n`);
+      if (suite !== "critical") expect(job, file).toContain(`\n    name: ${expectedName}\n`);
       expect(job, file).toContain(`\n    needs: [${[...needed, ...prUnits].join(", ")}]\n`);
-      const condition = draftAware ? "!cancelled() && github.event.pull_request.draft != true"
+      const condition = suite === "critical" ? "!cancelled() && github.event.pull_request.draft != true && needs.army-select.outputs.needs_calc_receipt != 'true'"
+        : draftAware ? "!cancelled() && github.event.pull_request.draft != true"
         : suite === "calc-v3" ? "!cancelled() && !inputs.aggregate_in_caller" : "!cancelled()";
       expect(job, file).toContain(`\n    if: \${{ ${condition} }}\n`);
       // The Calc check executes the same composite in a PR and in a standalone campaign.
@@ -794,7 +819,7 @@ describe("CI and local quality guardrails", () => {
       expect(job).toContain("shared_receipt: ${{ steps.aggregate.outputs.shared_receipt }}");
     }
     expect(read(`${calcAction}/action.yml`)).toContain("value: ${{ steps.aggregate.outputs.shared_receipt }}");
-    expect(jobs["army-critical"]).toContain("ARMY_SHARED_RECEIPT: ${{ needs.calc-pr-result.result == 'success' && needs.calc-pr-result.outputs.shared_receipt || '' }}");
+    expect(jobs["army-critical-independent"]).toContain("ARMY_SHARED_RECEIPT: ${{ needs.calc-pr-result.result == 'success' && needs.calc-pr-result.outputs.shared_receipt || '' }}");
   });
 
   it.skipIf(!canRunGuard && !process.env.CI)(
