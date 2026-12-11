@@ -51,8 +51,9 @@ Empiler les changements dépendants ; un changement indépendant a sa PR vers `m
    `gh stack init --base main <première>`, puis ajouter chaque branche qui en
    dépend avec `gh stack add <suivante>`. Désigner la personne qui publie et
    lui transmettre les commits par branche.
-2. Exécuter `gh stack rebase` puis `gh stack submit`. Renseigner les
-   descriptions des PR et vérifier leurs bases avec `gh stack view`.
+2. Exécuter `gh stack rebase` puis `gh stack submit --auto` pour ouvrir les
+   nouveaux étages en brouillon. Renseigner les descriptions et vérifier les
+   bases avec `gh stack view`.
 3. Corriger sur la branche qui porte le diff. Coordonner la réécriture avec
    les auteurs avant `gh stack rebase` puis `gh stack push`. Sur conflit,
    résoudre, indexer, puis `gh stack rebase --continue` (ou `--abort`).
@@ -60,7 +61,8 @@ Empiler les changements dépendants ; un changement indépendant a sa PR vers `m
    `gh stack modify` puis `gh stack submit`, vérifier les bases au-dessus,
    fermer la PR retirée et revérifier les diffs modifiés. Si le bas a déjà
    fusionné : `gh stack sync --prune`.
-5. Relire chaque étage contre sa base immédiate et résoudre ses fils de revue.
+5. Après les corrections, passer chaque étage en revue avec `gh pr ready <numéro>`.
+   Relire chaque étage contre sa base immédiate et résoudre ses fils de revue.
    Une fois les checks requis verts sur chaque étage, lancer
    `gh stack merge --yes --squash`.
 

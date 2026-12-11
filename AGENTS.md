@@ -47,9 +47,10 @@ that launch: `MERGEONE_ASSISTANT=1 npm run dev:prod:full -- --port 4200`.
 
 Require independent read-only review for money, authorization, migrations,
 concurrency, public contracts and cross-module implementation changes.
-A push restarts the PR's whole CI on runners every open PR shares, so start
-required review alongside final local checks and batch all review fixes before
-the first push.
+Open work PRs as drafts on the first push (`gh pr create --draft`). Keep
+iterations in draft. Start required review alongside final local checks, batch
+the fixes, then run `gh pr ready` on the final revision. For PRs targeting
+`main`, this starts the six required checks.
 
 Size local checks to the change. For a small UI change (wording, layout, one
 screen's behaviour), run typecheck, lint and the touched modules' unit tests,
