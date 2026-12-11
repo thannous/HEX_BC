@@ -678,7 +678,8 @@ export default function EditOrderPage() {
             submitIcon={<SaveIcon aria-hidden="true" />}
             loading={saving}
             disabled={isLoading || revisionConflict || totalsError !== null}
-            error={totalsError ?? formError}
+            validationMessage={totalsError}
+            error={formError}
           />
         </form>
       ) : null}

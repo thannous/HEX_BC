@@ -303,13 +303,17 @@ describe("purchase order editor", () => {
     })]);
   });
 
-  it("refuses a port without its amount, and says so on its line (3)", async () => {
+  it("refuses a port without its amount and shows the reason once beside the save button (3)", async () => {
     const user = await openEditor(FROM_REQUEST);
 
     await user.click(screen.getByRole("button", { name: "+ Ajouter un port" }));
-    expect(screen.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
-    // On its line, and beside the disabled button.
-    expect(screen.getAllByText("Ligne 2 : renseignez le montant HT.")).toHaveLength(2);
+    const save = screen.getByRole("button", { name: "Enregistrer" });
+    const message = "Ligne 2 : renseignez le montant HT.";
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(message);
+    expect(screen.getByText(message)).toHaveAttribute("role", "status");
+    expect(screen.getByText("renseignez le montant HT.")).toHaveClass("sr-only");
+    expect(screen.getByRole("textbox", { name: "Montant HT, ligne 2" })).toHaveAccessibleDescription("renseignez le montant HT.");
     expect(saved).toEqual([]);
   });
 

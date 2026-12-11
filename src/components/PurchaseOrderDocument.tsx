@@ -624,9 +624,9 @@ export function PurchaseOrderDocument({
                     </p>
                   ) : null}
                   {editable && item.validationError ? (
-                    <p id={`order-line-error-${item.key}`} className="mt-1 text-xs font-normal text-danger">
-                      Ligne {index + 1} : {item.validationError}
-                    </p>
+                    <span id={`order-line-error-${item.key}`} className="sr-only">
+                      {item.validationError}
+                    </span>
                   ) : null}
                 </td>
                 <td className="w-24 px-3 py-4 text-center font-bold print:w-12 print:px-2">
