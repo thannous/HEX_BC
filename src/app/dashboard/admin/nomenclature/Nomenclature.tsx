@@ -136,7 +136,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
       </>} />
     {error && <p role="alert" className="mb-4 text-danger">{error}</p>}
     <p role="status" className="text-success">{message}</p>
-    {!saved.revision && <p className="mb-3 text-sm text-muted-foreground">
+    {!saved.revision && <p className="mb-4 text-sm text-muted-foreground">
       Le premier enregistrement active la série DEV pour les nouvelles affaires et la validation interne des bons avant envoi.
     </p>}
     <fieldset disabled={pending} className="min-w-0">
@@ -163,7 +163,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
               onChange={event => edit({ issuer: event.target.value.toUpperCase() })} />
             <p id="issuer-hint" className="text-xs text-muted-foreground">{company} · 1 à 5 lettres ou chiffres</p>
           </div>
-          <div className="p-5">
+          <div className="p-4">
             <h3>Codes courts</h3>
             <p className="my-1 text-sm text-muted-foreground">Affaires, clients et fournisseurs</p>
             <Button type="button" variant="link" onClick={() => setTab(1)}>Gérer les codes <ArrowRight aria-hidden="true" /></Button>
@@ -204,7 +204,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
           </fieldset>
           {kind === "amendment" && <section className={styles.block}>
             <h3>Identifier un avenant</h3>
-            <p className="my-3 text-sm text-muted-foreground">
+            <p className="my-4 text-sm text-muted-foreground">
               Choisissez le devis dédié à l’avenant avant son premier PDF. Effacez le rang pour le reclasser en devis.
             </p>
             <label htmlFor="amendment-project">Affaire de la série DEV</label>
@@ -226,7 +226,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
         </div>
       </div>}
       {tab === 1 && <section className={styles.panel}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <h2>Codes courts</h2>
           <div className="flex flex-wrap gap-1">
             {(Object.keys(groups) as Entity["kind"][]).map(key => <Button key={key} type="button"
