@@ -9,7 +9,7 @@ vi.mock("@/lib/purchase-orders/list", () => ({ listOrdersPage: vi.fn() }));
 vi.mock("./OrdersPageClient", () => ({ default: () => null }));
 
 describe("orders page bootstrap", () => {
-  const context = { userId: "member", tenantId: "company" } as Awaited<ReturnType<typeof getAuthenticatedTenantContext>>;
+  const context = { userId: "member", tenantId: "company", supabase: { rpc: vi.fn().mockResolvedValue({ data: false }) } } as unknown as Awaited<ReturnType<typeof getAuthenticatedTenantContext>>;
   beforeEach(() => {
     vi.mocked(listOrdersPage).mockReset();
     vi.mocked(getAuthenticatedTenantContext).mockReset().mockResolvedValue(context);

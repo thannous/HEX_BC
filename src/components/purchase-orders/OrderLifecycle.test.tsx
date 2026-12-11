@@ -310,6 +310,15 @@ describe("OrderLifecycle — status and reception", () => {
     expect(screen.queryByRole("button", { name: /brouillon/ })).not.toBeInTheDocument();
   });
 
+  it("requires internal validation before either supplier action", () => {
+    const { rerender } = render(<OrderLifecycle {...props({ validation: "required" })} />);
+    expect(screen.getByText("Étape 1 sur 4 · Validation interne")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Confirmer la commande…" })).not.toBeInTheDocument();
+    rerender(<OrderLifecycle {...props({ validation: "done" })} />);
+    expect(screen.getByText("Étape 2 sur 4 · Envoyer")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Confirmer la commande…" })).toBeEnabled();
+  });
+
   // Codex review of #311: an order of an affaire marked « Envoyée » before this delivery was offered nothing.
   it("offers a sent order of an affaire to return to draft or to be canceled", () => {
     render(<OrderLifecycle {...props({ status: "sent" })} />);

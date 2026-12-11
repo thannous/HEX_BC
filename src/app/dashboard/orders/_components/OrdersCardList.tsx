@@ -40,7 +40,7 @@ export function OrdersCardList({ orders, renderActions, empty }: OrdersCardListP
                 {order.reference}
               </Link>
             </div>
-            <span className={`${statusClass(order.status)} shrink-0`}>{statusLabel(order.status)}</span>
+            <span className={`${statusClass(order.status)} shrink-0`}>{statusLabel(order.status, order.internal_validation_revision)}</span>
           </div>
 
           <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">

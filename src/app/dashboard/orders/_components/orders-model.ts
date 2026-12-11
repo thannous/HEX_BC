@@ -11,6 +11,7 @@ export type PurchaseOrderListRow = {
   reference: string;
   created_at: string;
   status: OrderStatus;
+  internal_validation_revision?: number | null;
   expected_delivery_date: string | null;
   total_ht_cents: number;
   suppliers: RelatedLookup | RelatedLookup[] | null;
@@ -69,7 +70,8 @@ export const ORDER_STATUS_OPTIONS: { value: OrderStatus; label: string }[] = PUR
   label: PURCHASE_ORDER_STATUS_LABELS[value],
 }));
 
-export function statusLabel(status: OrderStatus) {
+export function statusLabel(status: OrderStatus, validationRevision?: number | null) {
+  if (status === "draft" && validationRevision) return "Validée en interne";
   return ORDER_STATUS_OPTIONS.find((option) => option.value === status)?.label ?? status;
 }
 

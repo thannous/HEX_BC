@@ -95,7 +95,7 @@ export function OrdersTable({
                     <td>{relatedName(order.delivery_sites)}</td>
                     <td>{formatOrderDate(order.expected_delivery_date)}</td>
                     <td>
-                      <span className={statusClass(order.status)}>{statusLabel(order.status)}</span>
+                      <span className={statusClass(order.status)}>{statusLabel(order.status, order.internal_validation_revision)}</span>
                     </td>
                     <td className="text-right font-mono font-medium tabular-nums text-foreground">
                       {formatEUR(order.total_ht_cents)}

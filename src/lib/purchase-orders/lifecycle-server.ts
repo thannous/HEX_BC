@@ -53,6 +53,8 @@ function lifecycleRefusal(error: SupabaseErrorLike, action: Action): ApiError {
         ? "Seul un bon de commande d’une affaire se confirme ainsi : changez le statut de ce bon."
         : "Seul un bon de commande d’une affaire se reçoit ainsi : changez le statut de ce bon.",
       undefined, error.message);
+    case "PURCHASE_ORDER_VALIDATION_REQUIRED":
+      return conflict("Validez ce bon en interne avant de confirmer la commande.", undefined, error.message);
     case "PURCHASE_ORDER_CONFIRMATION_NOT_DRAFT":
       return conflict("Ce bon n’est plus un brouillon : rechargez la page.", undefined, error.message);
     case "PURCHASE_ORDER_REVISION_REQUIRED":

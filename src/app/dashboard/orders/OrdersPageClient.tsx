@@ -46,7 +46,7 @@ type OrdersLookupsResponse = {
   totalOrders: number;
 };
 
-type OrderRef = Pick<PurchaseOrderListRow, "id" | "reference" | "status"> & { affaire?: boolean };
+type OrderRef = Pick<PurchaseOrderListRow, "id" | "reference" | "status"> & { affaire?: boolean; requiresValidation?: boolean };
 
 const EMPTY_ORDER_LOOKUPS: { id: string; name: string }[] = [];
 
@@ -66,7 +66,7 @@ const directoryCache = { provider: () => new Map() };
 // The App Router can restore the same server payload from its browser history cache.
 const visitedPages = new WeakSet<OrdersPageResponse>();
 
-type OrdersBootstrap = { initialPage: OrdersPageResponse | null; readId: string };
+type OrdersBootstrap = { namingEnabled?: boolean; initialPage: OrdersPageResponse | null; readId: string };
 
 export default function OrdersPageClient(props: OrdersBootstrap) {
   return (
@@ -76,7 +76,7 @@ export default function OrdersPageClient(props: OrdersBootstrap) {
   );
 }
 
-function OrdersDirectory({ initialPage, readId }: OrdersBootstrap) {
+function OrdersDirectory({ initialPage, readId, namingEnabled }: OrdersBootstrap) {
   const fresh = useMemo(() => initialPage !== null && !visitedPages.has(initialPage), [initialPage]);
   useEffect(() => {
     if (initialPage) visitedPages.add(initialPage);
@@ -328,7 +328,8 @@ function OrdersDirectory({ initialPage, readId }: OrdersBootstrap) {
       order={order}
       isDownloading={downloadingOrderId === order.id}
       onDownloadZip={() => void handleDownloadZip(order)}
-      onChangeStatus={() => setStatusOrder({ id: order.id, reference: order.reference, status: order.status, affaire: isAffaireOrder(order) })}
+      onChangeStatus={() => setStatusOrder({ id: order.id, reference: order.reference, status: order.status, affaire: isAffaireOrder(order),
+        requiresValidation: namingEnabled && (order.status === "canceled" || (order.status === "draft" && !order.internal_validation_revision)) })}
       onDelete={() => void handleDeleteOrder(order)}
       triggerClassName={triggerClassName}
     />

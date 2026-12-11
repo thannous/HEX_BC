@@ -115,5 +115,19 @@ update public.purchase_order_sends set status='sent',provider_message_id='test',
   where purchase_order_id=(select id from public.purchase_orders where notes='factory');
 select is(pg_temp.run($$update public.purchase_orders set document_template=null where notes='factory'$$),
   '42501 ORDER_TEMPLATE_LOCKED','accepted send protects even a draft');
+-- A new presentation is a real draft edit when internal approval is enabled.
+select is(pg_temp.run($$select public.save_document_naming('c6200000-0000-4000-8000-000000000101',0,'XYZ',
+  '{"quote":{"recipient":true,"subject":true,"version":true},"order":{"recipient":false,"subject":false,"version":false},
+    "amendment":{"recipient":false,"subject":false,"version":false}}','{}')$$),'ok 1','enable validation');
+select is(pg_temp.run($$select public.validate_purchase_order_internally(id,edit_revision)
+  from public.purchase_orders where notes='explicit'$$),'ok 1','approve a compact draft');
+select set_config('test.official',(select reference from public.purchase_orders where notes='explicit'),true);
+select is(pg_temp.run($$update public.purchase_orders set document_template=jsonb_build_object(
+  'id','visa','revision',2,'expectedRevision',edit_revision) where notes='explicit'$$),'ok 1','choose a new layout');
+select is(pg_temp.run($$update public.purchase_orders set status='sent' where notes='explicit'$$),
+  '55000 PURCHASE_ORDER_VALIDATION_REQUIRED','layout changes require approval again');
+select is(pg_temp.run($$select public.validate_purchase_order_internally(id,edit_revision)
+  from public.purchase_orders where notes='explicit'$$),'ok 1','approve the new layout');
+select is((select reference from public.purchase_orders where notes='explicit'),current_setting('test.official'),'approval keeps the number');
 select * from finish();
 rollback;

@@ -10,6 +10,7 @@ import { DevisManager } from "@/components/DevisManager";
 import { PageHeader } from "@/components/layout/page-header";
 import { PurchaseOrderStatusUpdater } from "@/components/PurchaseOrderStatusUpdater";
 import { OrderLifecycle, type OrderLifecycleLine } from "@/components/purchase-orders/OrderLifecycle";
+import { OrderValidation } from "@/components/purchase-orders/OrderValidation";
 import { OnlineBasket } from "@/components/purchase-orders/OnlineBasket";
 import { OrderSendButton, OrderSendHistory } from "@/components/purchase-orders/OrderSend";
 import {
@@ -87,6 +88,8 @@ type PurchaseOrder = {
   tenant_id: string;
   id: string;
   edit_revision: number;
+  internal_validation_revision: number | null;
+  document_filename: string | null;
   reference: string;
   order_number: number;
   status: OrderStatus;
@@ -174,7 +177,7 @@ export default async function OrderPage({
   const { data: orderData, error: orderError } = await supabase
     .from("purchase_orders")
     .select(
-      "id, tenant_id, document_template, template_locked, edit_revision, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, checkout_pending_discount_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey ( position, request_id, material_requests ( project_id, requested_on ) ))"
+      "id, tenant_id, document_template, template_locked, edit_revision, internal_validation_revision, document_filename, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, checkout_pending_discount_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey ( position, request_id, material_requests ( project_id, requested_on ) ))"
     )
     .eq("id", id)
     .single();
@@ -284,7 +287,13 @@ export default async function OrderPage({
   const library = editableTemplate ? await loadTemplates().catch(() => null) : null;
   const sends = ((sendRows ?? []) as PurchaseOrderSendRecord[]).filter((send) => send.status !== "sending");
   const sendHistory = <OrderSendHistory sends={sends} />;
-  const sendAction = isDraft ? (
+  const naming = await supabase.rpc("document_naming_enabled");
+  if (naming.error) return <Alert variant="danger">Impossible de vérifier le circuit de validation du bon. Rechargez la page.</Alert>;
+  const needsValidation = naming.data && isDraft && order.internal_validation_revision !== order.edit_revision;
+  const approved = naming.data && isDraft && !needsValidation;
+  const sendAction = needsValidation ? (
+    <OrderValidation orderId={order.id} revision={order.edit_revision} />
+  ) : isDraft ? (
     <OrderSendButton
       orderId={order.id}
       reference={order.reference}
@@ -301,7 +310,7 @@ export default async function OrderPage({
           issuerName: viewer?.full_name, issuerEmail: viewer?.work_email, fallbackName: "",
         }).displayName || null,
       })}
-      attachmentFilename={purchaseOrderPdfFilename(order.reference)}
+      attachmentFilename={order.document_filename ?? purchaseOrderPdfFilename(order.reference)}
       routing={sendRouting()}
       primary={fromRequest}
     />
@@ -349,7 +358,7 @@ export default async function OrderPage({
         title={<span className="font-mono">{order.reference}</span>}
         meta={
           <>
-            <span className={statusClass(order.status)}>{statusLabel(order.status)}</span>
+            <span className={statusClass(order.status)}>{approved ? "Validée en interne" : statusLabel(order.status)}</span>
             {supplier ? <span className="font-medium text-foreground-secondary">{supplier.name}</span> : null}
             {order.expected_delivery_date ? (
               <>
@@ -374,7 +383,8 @@ export default async function OrderPage({
         }
         actions={
           <>
-            {fromRequest ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status} />}
+            {fromRequest ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status}
+              statuses={needsValidation || (naming.data && order.status === "canceled") ? ["draft", "canceled"] : undefined} />}
             {fromRequest ? null : sendAction}
             {showOnlineBasket ? <OnlineBasket orderId={order.id} /> : null}
             {isDraft ? (
@@ -400,6 +410,9 @@ export default async function OrderPage({
         }
       />
 
+      {approved && <p className="no-print mx-auto mb-4 max-w-[210mm] text-sm text-muted-foreground">
+        Toute modification demandera une nouvelle validation interne. Le numéro restera identique.
+      </p>}
       {fromRequest ? (
         <div className="no-print mx-auto mb-4 w-full max-w-[210mm]">
           <OrderLifecycle
@@ -419,6 +432,7 @@ export default async function OrderPage({
             } : null}
             reception={receptionRow ? { receivedOn: receptionRow.received_on, note: receptionRow.note } : null}
             today={parisToday()}
+            validation={naming.data ? needsValidation ? "required" : "done" : undefined}
             sendAction={sendAction}
             sendHistory={sendHistory}
             sentAsTest={sends.find((send) => send.status === "sent")?.redirected === true}
@@ -445,7 +459,7 @@ export default async function OrderPage({
           issuerPhone={userProfile?.phone ?? undefined}
           issuerEmail={userProfile?.work_email ?? undefined}
           orderDate={order.order_date}
-          reference={order.reference}
+          reference={needsValidation ? `BROUILLON · ${order.reference}` : order.reference}
           supplier={supplier}
           deliverySite={deliverySite}
           affaire={affaire}
