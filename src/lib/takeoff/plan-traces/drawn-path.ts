@@ -232,6 +232,10 @@ class Leg {
   private readonly sourceSteps: Step[] = [];
   private readonly targetSteps = new Map<NodeId, Step[]>();
   private readonly excluded = new Set<string>();
+  // Yen revisits the same junctions from many spurs. Steps and straight-line bounds
+  // depend on this leg's endpoints, never on a spur's exclusions.
+  private readonly steps = new Map<NodeId, Step[]>();
+  private readonly bounds = new Map<NodeId, number>();
   readonly source: NodeId;
   readonly target: NodeId;
 
@@ -271,6 +275,8 @@ class Leg {
     const steps: Step[] = [];
     const known = this.network.nodes[node];
     if (!known.dead) {
+      const cached = this.steps.get(node);
+      if (cached) return cached;
       for (const edge of this.network.edgesAt(node, budget)) {
         if (this.excluded.has(edge.key)) continue;
         const forward = edge.from === node;
@@ -280,7 +286,9 @@ class Leg {
         });
       }
     }
-    return [...steps, ...(this.targetSteps.get(node) ?? [])];
+    steps.push(...(this.targetSteps.get(node) ?? []));
+    if (!known.dead) this.steps.set(node, steps);
+    return steps;
   }
 
   /** The shortest way from a node to the target, avoiding the steps and nodes given, no longer than `within` (A*). */
@@ -290,8 +298,12 @@ class Leg {
     // The straight distance, less the welds a junction's place may stand off its runs' ends: never above what is left.
     const slack = 2 * this.network.weld;
     const estimate = (node: NodeId) => {
+      const cached = this.bounds.get(node);
+      if (cached !== undefined) return cached;
       const at = this.position(node);
-      return Math.max(0, Math.hypot(at.x - goal.x, at.y - goal.y) - slack);
+      const bound = Math.max(0, Math.hypot(at.x - goal.x, at.y - goal.y) - slack);
+      this.bounds.set(node, bound);
+      return bound;
     };
     const best = new Map<NodeId, number>([[start, 0]]);
     const came = new Map<NodeId, Step>();

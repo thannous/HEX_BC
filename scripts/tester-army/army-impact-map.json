@@ -1303,8 +1303,9 @@
     },
     {
       "id": "takeoff-hand-measures",
-      "note": "MAIN01 pose l’échelle à la main, trace et suit un parcours sur un poste en longueur incertain, retient le total par la saisie et le relit après rechargement.",
+      "note": "MAIN01 pose l’échelle à la main, trace et suit un parcours puis retient le total. SUIVI01 suit un chemin sur un réseau dense et vérifie le total avec un tracé sur un scan après rechargement.",
       "paths": [
+        "src/workers/drawn-follow.worker.ts",
         "src/components/takeoff/hand-measures/**",
         "src/components/plan-traces/**",
         "src/components/takeoff/item-detail/**",
@@ -1323,7 +1324,8 @@
         "e2e/army/takeoff/poste-send-support.ts"
       ],
       "journeys": [
-        "e2e/army/takeoff/poste-hand-measure.e2e.ts"
+        "e2e/army/takeoff/poste-hand-measure.e2e.ts",
+        "e2e/army/takeoff/poste-suivi-dense.e2e.ts"
       ]
     },
     {

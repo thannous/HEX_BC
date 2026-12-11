@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
@@ -9,8 +9,10 @@ import type { DrawnPath } from "@/lib/takeoff/plan-traces/drawn-path";
 import { runToTrace, type DrawnRun } from "@/lib/takeoff/plan-traces/drawn-run";
 import { isDrawnAxis, type DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import { DRAWN_SELECTION_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-selection-rules";
-import { distanceToPlanTrace, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { distanceToPlanTrace, toPagePoint, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { HAND_MEASURE_SENTENCES as SAY } from "@/lib/takeoff/plan-traces/hand-measures";
+
+import { createFollowReader } from "./followReader";
 
 /**
  * What « Suivre un trait du plan » has selected before it is taken, and how the member changes it, each with a visible
@@ -67,10 +69,20 @@ export const sameTrace = (left: readonly PlanTracePoint[], right: readonly PlanT
 export function useHandFollow({ index, size, active, page }: {
   index: DrawnSelectionIndex | null; size: PlanPageSize | null; active: boolean; page: number;
 }) {
+  const reader = useMemo(() => active && index ? createFollowReader(index) : null, [active, index]);
+  useLayoutEffect(() => () => reader?.dispose(), [reader, page]);
+  const [search, setSearch] = useState<typeof reader>(null);
+  if (search && search !== reader) setSearch(null);
+  const searching = reader !== null && search === reader;
+  const cancelSearch = useCallback(() => {
+    reader?.cancel();
+    setSearch(null);
+  }, [reader]);
+
   // A selection belongs to its tool and to the strokes it was made on: kept with them, it is read through them, so a tap
   // made the instant the strokes arrive is never undone by a late clean-up (an effect would run after the tap).
   const [held, setHeld] = useState<{ index: DrawnSelectionIndex | null; selection: FollowSelection | null }>({ index: null, selection: null });
-  if (!active && held.selection) setHeld({ index: held.index, selection: null });
+  if (held.index && (!active || held.index !== index)) setHeld({ index: null, selection: null });
   const selection = active && held.index === index ? held.selection : null;
   // The last tap of the tool on its page, normalised, whatever it found (a printed label, where no stroke is), noted before
   // the page's strokes are read or refused (a scan with a text layer, a page too dense): « Postes compatibles » reads there.
@@ -90,17 +102,16 @@ export function useHandFollow({ index, size, active, page }: {
    * of a same style under way, whose answer is then dropped rather than laid over the newer choice.
    */
   const choose = useCallback((next: Update) => {
+    cancelSearch();
     reading.current?.abort();
     reading.current = null;
     setSelection(next);
-  }, [setSelection]);
+  }, [cancelSearch, setSelection]);
 
   const clear = useCallback(() => {
-    reading.current?.abort();
-    reading.current = null;
-    setSelection(null);
+    choose(null);
     setTapped(null);
-  }, [setSelection]);
+  }, [choose]);
   // A reading of the same style stops with its tool or its strokes (its answer, late, would belong to neither).
   useEffect(() => {
     if (!active) reading.current?.abort();
@@ -148,21 +159,26 @@ export function useHandFollow({ index, size, active, page }: {
   const noteTap = useCallback((point: PlanTracePoint) => setTapped({ page, point }), [page]);
 
   /** A tap of the tool on the plan, in page points: select, take, or the way between two taps. */
-  const tap = useCallback((point: PlanPagePoint, tolerance: number): Outcome => {
-    if (!index) return { kind: "said", sentence: SAY.readingStrokes };
-    if (!selection || selection.kind === "style") return selectAt(point, tolerance);
-    if (onSelection(point, tolerance)) return { kind: "take" };
-    const found = index.path(selection.anchor, point, tolerance);
-    if (found.status === "found") {
-      const base = selection.kind === "path" ? selection.base : selection;
-      choose({ kind: "path", anchor: selection.anchor, paths: [found.path, ...found.alternatives], index: 0, base });
-      return { kind: "selected" };
-    }
-    // No stroke under the second tap: said, the selection kept. Another network: its own run is selected.
-    if (found.reason === "no_end") return { kind: "said", sentence: found.refusal };
-    if (found.reason === "not_connected" || found.reason === "same_point") return selectAt(point, tolerance);
-    return { kind: "said", sentence: found.refusal };
-  }, [choose, index, onSelection, selectAt, selection]);
+  const tap = useCallback((point: PlanPagePoint, tolerance: number, done: (outcome: Outcome) => void) => {
+    if (!reader) return done({ kind: "said", sentence: SAY.readingStrokes });
+    if (!selection || selection.kind === "style") return done(selectAt(point, tolerance));
+    if (!searching && onSelection(point, tolerance)) return done({ kind: "take" });
+    setSearch(reader);
+    reader.request({ type: "path", from: selection.anchor, point, tolerance }, (answer) => {
+      if (answer.type !== "path") return;
+      setSearch(null);
+      const found = answer.result;
+      if (found.status === "found") {
+        const base = selection.kind === "path" ? selection.base : selection;
+        choose({ kind: "path", anchor: selection.anchor, paths: [found.path, ...found.alternatives], index: 0, base });
+        done({ kind: "selected" });
+      } else if (found.reason === "not_connected" || found.reason === "same_point") {
+        done(selectAt(point, tolerance));
+      } else {
+        done({ kind: "said", sentence: found.refusal });
+      }
+    });
+  }, [choose, onSelection, reader, searching, selectAt, selection]);
 
   const nextCandidate = useCallback(() => {
     choose((value) => {
@@ -255,7 +271,7 @@ export function useHandFollow({ index, size, active, page }: {
 
   const shown = useMemo<FollowShown | null>(() => {
     if (!selection) return null;
-    const polylines = polylinesOf(selection).map(toTrace);
+    const polylines = searching ? [] : polylinesOf(selection).map(toTrace);
     const base = selection.kind === "run" ? selection : selection.base;
     const axisTaken = selection.kind === "run" && selection.axis !== null && selection.useAxis;
     const pageSize = index?.strokes.pageSize;
@@ -267,18 +283,19 @@ export function useHandFollow({ index, size, active, page }: {
       axis: selection.kind === "run" && selection.axis ? { taken: selection.useAxis, widthPt: selection.axis.width } : null,
       paths: selection.kind === "path" ? selection.paths.length : 0,
       path: selection.kind === "path" ? selection.index : 0,
-      reading: selection.kind === "style" && selection.status === "reading",
+      reading: searching || (selection.kind === "style" && selection.status === "reading"),
       anchor: pageSize ? { x: base.anchor.x / pageSize.width, y: base.anchor.y / pageSize.height } : { x: 0, y: 0 },
     };
-  }, [index, polylinesOf, selection, toTrace]);
+  }, [index, polylinesOf, searching, selection, toTrace]);
   const tappedAt = active && tapped && tapped.page === page ? tapped.point : null;
 
   /** The run or the axis under a hovering pointer, before any tap: what a tap there would select. */
-  const previewAt = useCallback((point: PlanPagePoint, tolerance: number): PlanTracePoint[] | null => {
-    if (!index || !size) return null;
-    const picked = index.pickAxis(point, tolerance);
-    return picked && !picked.unfit ? toTrace(picked.points) : null;
-  }, [index, size, toTrace]);
+  const previewAt = useCallback((point: PlanTracePoint, tolerance: number, done: (points: PlanTracePoint[] | null) => void) => {
+    if (!index || !reader || !size) return;
+    return reader.request({ type: "preview", point: toPagePoint(point, index.strokes.pageSize), tolerance }, (answer) => {
+      if (answer.type === "preview") done(answer.points);
+    });
+  }, [index, reader, size]);
 
   // `select`: a selection made for the member (a poste chosen in « Postes compatibles »), never a take: a selection already
   // there is left as it is.

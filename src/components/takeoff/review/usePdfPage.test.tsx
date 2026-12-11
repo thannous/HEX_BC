@@ -162,6 +162,27 @@ async function wait(ms: number) {
 }
 
 describe("usePdfPage", () => {
+  it("keeps the document's layer reader across page turns and drops it on source change", async () => {
+    documents.set("plans.pdf", { pages: 2 });
+    documents.set("revision.pdf", { pages: 2 });
+    stubPdfjs();
+    const source = sourceOf("plans.pdf");
+    const { rerender } = render(<Reader source={source} page={1} scale={1} />);
+    await settle();
+    const layers = state?.optionalContent;
+    expect(layers).toBeTypeOf("function");
+    rerender(<Reader source={source} page={2} scale={1} />);
+    expect(state?.pdfPage).toBeNull();
+    expect(state?.optionalContent).toBe(layers);
+    await settle();
+    expect(state?.optionalContent).toBe(layers);
+    rerender(<Reader source={sourceOf("revision.pdf")} page={2} scale={1} />);
+    expect(state?.optionalContent).toBeUndefined();
+    await settle();
+    expect(state?.optionalContent).toBeTypeOf("function");
+    expect(state?.optionalContent).not.toBe(layers);
+  });
+
   it("draws the asked page of a scanned plan, with no vector reading, at the screen's scale", async () => {
     documents.set("https://files.test/scan.pdf", { pages: 3 });
     stubPdfjs();
