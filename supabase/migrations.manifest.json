@@ -513,6 +513,7 @@
     "20261210045340_products_article_labor_defaults.sql": "1e88f955d85756228e04f74ad5f3c07b05fd6f57711d40135c20f5204ee2c290",
     "20261210045341_mergeone_workbook_article_labor_defaults.sql": "3e4e5490f1409fa40fa4fc177be0ffe5aaebea0c6113d362b35a33ef19a05521",
     "20261210055241_custom_takeoff_plan_reading.sql": "c6f0293c70cbdd8672ed2d607f77c641b4c065187f43b066cdf3e31d41532683",
-    "20261211003135_affaire_plan_comparisons.sql": "0f1bdb76ebbf75152750a483cb141561c0ba1ad88eb1b723a9407d641d7af2cb"
+    "20261211003135_affaire_plan_comparisons.sql": "0f1bdb76ebbf75152750a483cb141561c0ba1ad88eb1b723a9407d641d7af2cb",
+    "20261211221451_affaire_accepted_quotes.sql": "b087f0bbe88731ebb8c6e4c1b2aff6db2c4143e528828313f7123690906ff9e2"
   }
 }

@@ -26,6 +26,7 @@ type IntakeCategoryCardProps = {
 };
 
 const CATEGORY_ICONS: Record<AffaireIntakeDocumentKind, React.ReactNode> = {
+  accepted_quote: <FileTextIcon aria-hidden="true" size={16} />,
   dpgf: (
     <FileTextIcon aria-hidden="true" size={16} />
   ),
@@ -51,6 +52,7 @@ const CATEGORY_ICONS: Record<AffaireIntakeDocumentKind, React.ReactNode> = {
 
 const CATEGORY_COLORS: Record<AffaireIntakeDocumentKind, string> = {
   dpgf: "text-info",
+  accepted_quote: "text-success",
   plans: "text-violet",
   cctp: "text-warning",
   bpu_dqe: "text-success",
@@ -62,6 +64,7 @@ const CATEGORY_COLORS: Record<AffaireIntakeDocumentKind, string> = {
 /** Display order for categories in the grid. */
 const CATEGORY_ORDER: AffaireIntakeDocumentKind[] = [
   "dpgf",
+  "accepted_quote",
   "plans",
   "cctp",
   "bpu_dqe",

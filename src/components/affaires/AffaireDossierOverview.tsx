@@ -216,6 +216,10 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                             onClick={() => classify([document])}
                           ><Check aria-hidden="true" />Valider</Button> : null}
                         </span>
+                        {validated && editable && category === "accepted_quote" && (
+                          <Link className="block text-xs font-medium text-primary underline" prefetch={false}
+                            href={`/dashboard/affaires/${workspace.projectId}/devis-accepte/${document.documentId}`}>Reprendre le devis</Link>
+                        )}
                         {workspace && document.planRevisionNotice ? <IntakePlanRevision canManage={canManage} projectId={workspace.projectId} documentId={document.documentId} name={document.fileName} notice={document.planRevisionNotice}
                           impacts={document.planRevisionImpacts} className="affaire-piece-revision" /> : null}
                       </td>

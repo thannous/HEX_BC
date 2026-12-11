@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { PDFDocument } from "pdf-lib";
+import * as XLSX from "xlsx";
+import { confirmationSchema, parseQuoteLine, quoteCents, quoteTotal } from "./accepted-quote";
+import { extractQuote } from "./accepted-quote-extraction";
+import { affaireIntakeClassificationAiResultSchema, affaireIntakeDocumentKindSchema } from "./intake";
+import { comparisonAmounts } from "./plan-set-comparison";
+
+const input = { title: "Tube", unit: "m", price: "10,01", quantity: "1,5", source: "Ligne 1" };
+const line = parseQuoteLine(input)!;
+const sale = { sha256: "a".repeat(64), updatedAt: "2026-12-11T12:00:00Z", confirmed: true, currency: "EUR", discountCents: 0, totalCents: 1502, lines: [line] };
+const table = [
+  ["N", "Désignation", "Unité", "Qté", "PU HT", "Total HT"],
+  ["A01", "Tube", "m", "1,5", "10,01", "15,02"],
+  ["A02", "Vanne", "u", "2", "30", "60"],
+  ["", "Sous-total", "", "", "", "75,02"],
+];
+
+describe("reprise de devis", () => {
+  it("réserve la déclaration de vente à la personne qui classe le document", () => {
+    expect(affaireIntakeDocumentKindSchema.parse("accepted_quote")).toBe("accepted_quote");
+    expect(affaireIntakeClassificationAiResultSchema.shape.documentKind.safeParse("accepted_quote").success).toBe(false);
+  });
+  it("respecte le centime lors de la reprise et de la suppression d’un poste vendu", () => {
+    expect(quoteCents("1 234,50")).toBe(123450);
+    expect(quoteTotal([line])).toBe(1502);
+    expect(confirmationSchema.safeParse(sale).success).toBe(true);
+    expect(confirmationSchema.safeParse({ ...sale, discountCents: 100, totalCents: 1402 }).success).toBe(true);
+    expect(confirmationSchema.safeParse({ ...sale, discountCents: -100, totalCents: 1602 }).success).toBe(false);
+    const id = crypto.randomUUID();
+    expect(comparisonAmounts({ kind: "existing", quantity: 0, id, decision: "retained",
+      proof: { before: null, after: { fileId: crypto.randomUUID(), page: 1 }, anchors: null } },
+    { ...line, id }).impact).toBe(-1502);
+  });
+  it("refuse les prix incertains, la saturation et les écarts même minimes", () => {
+    for (const price of ["", "3,455", "1 2", "5E1", "-1", "99 999 999"]) expect(parseQuoteLine({ ...input, price })).toBeNull();
+    expect(parseQuoteLine({ ...input, quantity: "0.0001" })).toBeNull();
+    expect(quoteTotal([{ ...line, quantity: 999999999 }])).toBeNull();
+    for (const patch of [{ confirmed: false }, { totalCents: 1501 }, { lines: [] }, { lines: [{ ...line, priceCents: 1001.1 }] },
+      { lines: [{ ...line, priceCents: 0 }], totalCents: 0 }, { lines: [{ ...line, quantity: -1 }] }]) {
+      expect(confirmationSchema.safeParse({ ...sale, ...patch }).success).toBe(false);
+    }
+  });
+  it("relit le classeur avec son numéro de ligne, sans prendre les totaux ou le coût pour un PU", async () => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["Offre"], ...table,
+      ["Poste", "Unité", "Quantité", "Coût unitaire", "Total HT"], ["Pompe", "u", 1, 150, 200],
+      ["Poste", "Unité", "Quantité", "PU T.T.C.", "Total"], ["Coude", "u", 2, 15, 30]]), "Lot 1");
+    const result = await extractQuote(new File([XLSX.write(workbook, { type: "buffer", bookType: "xlsx" })], "vente.xlsx"));
+    expect(result.rows).toHaveLength(4);
+    expect(result.rows[3].price).toBe("");
+    expect(result.rows[0]).toEqual({ ...input, source: "Lot 1 · ligne 3" });
+    expect(result.rows[2]).toMatchObject({ title: "Pompe", price: "" });
+  });
+  it("lit les colonnes d’un PDF et conserve la page d’origine", async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([595, 842]);
+    table.forEach((cells, row) => cells.forEach((value, i) => {
+      if (value) page.drawText(value, { x: [35, 95, 305, 355, 410, 496][i], y: 740 - row * 22, size: 9 });
+    }));
+    const result = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf", { type: "application/pdf" }));
+    expect(result.rows).toHaveLength(2);
+    expect(result.rows[0]).toEqual({ ...input, source: "P. 1 · tableau 1 · ligne 1" });
+    expect(quoteTotal(result.rows.map(row => parseQuoteLine(row)!))).toBe(7502);
+  });
+});

@@ -86,6 +86,7 @@ export function getAffaireIntakeAllowedMimeTypes(fileName: string): readonly str
 
 export const affaireIntakeDocumentKindSchema = z.enum([
   "dpgf",
+  "accepted_quote",
   "plans",
   "cctp",
   "bpu_dqe",
@@ -93,6 +94,9 @@ export const affaireIntakeDocumentKindSchema = z.enum([
   "emails",
   "a_classer",
 ]);
+
+// Only a human can identify a sale made outside MergeOne.
+export const intakeAiDocumentKindSchema = affaireIntakeDocumentKindSchema.exclude(["accepted_quote"]);
 
 export const affaireIntakeUploadStatusSchema = z.enum([
   "deposited",
@@ -218,6 +222,7 @@ export const affaireIntakeClassificationResultSchema = z
 
 // The provider returns extracted facts only; proposal identity/date are server-owned.
 export const affaireIntakeClassificationAiResultSchema = affaireIntakeClassificationResultSchema.extend({
+  documentKind: intakeAiDocumentKindSchema,
   extractedMetadata: affaireIntakeAiMetadataSchema.default({ projectName: null, clientName: null, deadlineAt: null, detectedLots: [], detectedVariants: [] }),
 });
 
@@ -307,6 +312,7 @@ export const AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS: Record<
   string
 > = {
   dpgf: "DPGF",
+  accepted_quote: "Devis accepté",
   plans: "Plans",
   cctp: "CCTP",
   bpu_dqe: "BPU / DQE",

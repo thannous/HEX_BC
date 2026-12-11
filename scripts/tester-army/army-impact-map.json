@@ -320,6 +320,10 @@
       "paths": [
         "e2e/army/local/affaire-plan-comparison.e2e.ts",
         "src/app/dashboard/affaires/[projectId]/plans/{_actions/comparison.ts,comparer/**}",
+        "src/app/dashboard/affaires/[projectId]/devis-accepte/**",
+        "src/app/dashboard/affaires/_actions/accepted-quote.ts",
+        "src/components/affaires/AcceptedQuoteReview.tsx",
+        "src/lib/affaires/accepted-quote*.ts",
         "src/components/affaires/{PlanComparisonPosts,PlanRevisionComparison,ProjectPlanComparison,AffaireDossierOverview,AffaireHub,AffaireHubActionBar}.tsx",
         "src/components/affaires/useRevisionRegistration.ts",
         "src/lib/affaires/{plan-revision-overlay,revision-registration,revision-registration.worker}.ts",

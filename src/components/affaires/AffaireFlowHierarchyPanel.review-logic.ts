@@ -78,6 +78,7 @@ export function getFileIllustrationTone(fileName: string) {
 }
 
 export function getCategoryIllustrationLabel(category: string) {
+  if (category === "accepted_quote") return "Devis accepté";
   if (category === "dpgf") return "DPGF";
   if (category === "plans") return "Plans";
   if (category === "cctp") return "CCTP";
@@ -246,6 +247,7 @@ export function getReviewChoiceConsequence(input: {
       ? "La pièce sera ajoutée comme DPGF complémentaire sans remplacer le principal."
       : "La pièce deviendra le DPGF principal pour la structure et le chiffrage.";
   }
+  if (category === "accepted_quote") return "Vérifiez les postes et le montant vendu avant de figer la référence pour les plans.";
   if (category === "bpu_dqe") {
     return "La pièce restera exploitable comme base de prix ou de quantités.";
   }

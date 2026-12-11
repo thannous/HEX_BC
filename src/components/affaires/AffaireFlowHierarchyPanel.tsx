@@ -658,7 +658,7 @@ function ResultCard({
         await reclassifyAffaireDocument({
           projectId,
           documentId: reviewDocument.documentId,
-          category: selectedReviewCategory as "dpgf" | "plans" | "cctp" | "bpu_dqe" | "annexes" | "emails" | "a_classer",
+          category: selectedReviewCategory as "dpgf" | "accepted_quote" | "plans" | "cctp" | "bpu_dqe" | "annexes" | "emails" | "a_classer",
         });
         // The classification re-renders the page in its own response (TI-722: no refresh after it).
       } catch {
