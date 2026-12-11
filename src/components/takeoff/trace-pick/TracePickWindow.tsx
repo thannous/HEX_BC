@@ -12,7 +12,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
-import { readManualPosteAllowed } from "@/lib/takeoff/manual-poste-client";
+import { readManualPosteAllowed, refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
 import { pipeSourceKey, pipeSourceRef, pipeSourceNote } from "@/lib/takeoff/plan-traces/pipe-source";
 import { MANUAL_POSTE_LABEL_MAX } from "@/lib/takeoff/manual-poste-contracts";
 import { HAND_MEASURE_SENTENCES, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
@@ -26,6 +26,7 @@ import { appliedPipeTrace, pipePosteMatches } from "@/lib/takeoff/plan-traces/tr
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import type { PreselectionPoste } from "@/lib/takeoff/poste-preselection";
 
+import { freshAttempt, type CreationAttempt } from "./creation-attempt";
 import { createTracePickPoste } from "./createTracePickPoste";
 import { useTracePickClue } from "./useTracePickClue";
 
@@ -55,8 +56,6 @@ type After = { itemId: string; label: string; unit: string; measure: HandMeasure
   facts: TracePickEntryFacts; message: string; action: "retry" | "confirm" };
 /** A poste created whose tracé is not laid yet (refused, unanswered, or the window closed): « Créer » lays it there. */
 type Created = { itemId: string; label: string; unit: string; measure: HandMeasure; answered: boolean };
-/** A creation sent whose poste may exist (`written`): sent again under the same intention, on the same analysis. */
-type Attempt = { intent: string; written: "unanswered" | "accepted" | null; jobId: string | null };
 type ListState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; postes: PreselectionPoste[] };
 
 const NO_ENTRY: TracePickEntryFacts = { refusal: null, entry: null, revision: 0 };
@@ -89,8 +88,8 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
   const [created, setCreated] = useState<Created | null>(null);
   const [name, setName] = useState("");
   const [unit, setUnit] = useState("");
-  const attempt = useRef<Attempt>({ intent: crypto.randomUUID(), written: null, jobId: null });
-  const [written, setWritten] = useState<Attempt["written"]>(null);
+  const attempt = useRef<CreationAttempt>(freshAttempt());
+  const [written, setWritten] = useState<CreationAttempt["written"]>(null);
   const firstChoice = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
 
@@ -106,7 +105,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
     setUnit(TRACE_PICK_MEASURE_WORDS[picked.kind].unit);
     setCreated(null);
     setWritten(null);
-    attempt.current = { intent: crypto.randomUUID(), written: null, jobId: null };
+    attempt.current = freshAttempt();
   }
 
   // The postes of the affaire's list, every one (« non trouvé » included), read when the window opens; ranked below.
@@ -179,15 +178,13 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
     entry: null,
   });
 
-  const refresh = () => mutate((key) => Array.isArray(key)
-    && ((key[2] === projectId && (key[0] === "item-table" || key[0] === "unlisted-finds"))
-      || (key[0] === "affaire-quantity-review" && key[1] === projectId))).catch(() => undefined);
+  const refresh = () => refreshPosteLists(mutate, projectId);
   const finish = (done: TracePickDone) => {
     setAfter(null);
     setCreated(null);
     setWritten(null);
     setPending(false);
-    attempt.current = { intent: crypto.randomUUID(), written: null, jobId: null };
+    attempt.current = freshAttempt();
     onDone(done);
   };
 
@@ -217,9 +214,11 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
       setAfter(next);
       setPending(false);
     };
+    const notRetained = (reason: string, extra: Partial<Pick<After, "facts">> = {}) =>
+      stop({ ...target, ...extra, message: `${laid}, mais rien n’est retenu : ${reason}`, action: "retry" });
     const zones = zonesNow(written);
     const now = totalOn(target, written, { ...target.facts, refusal: null }, zones);
-    if (now.kind !== "offer") return stop({ ...target, message: `${laid}, mais rien n’est retenu : ${now.reason}`, action: "retry" });
+    if (now.kind !== "offer") return notRetained(now.reason);
     // A total, or the bands it names, other than announced: nothing written, the new one offered for a new gesture.
     if (now.quantity !== target.announced.quantity || now.note !== target.announced.note) {
       return stop({ ...target, announced: now, message: `${laid}. ${TRACE_PICK_SENTENCES.totalChanged}`, action: "confirm" });
@@ -239,23 +238,19 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
       finish({ itemId: target.itemId, label: target.label, created: target.created, retained: target.announced.shown });
       return;
     }
-    if (outcome.kind === "refused") return stop({ ...target, message: `${laid}, mais rien n’est retenu : ${outcome.message}`, action: "retry" });
-    // Another answer than the one shown when the total was offered: nothing written, the gesture asked again on it.
-    if (outcome.kind === "answerChanged") {
+    if (outcome.kind === "refused") return notRetained(outcome.message);
+    // Another answer, or another entry, than the one shown when the total was offered: nothing written, the gesture asked
+    // again on it.
+    if (outcome.kind === "answerChanged" || outcome.kind === "entryChanged") {
       const offer = totalOn(target, written, outcome.facts, zones);
-      if (offer.kind !== "offer") return stop({ ...target, facts: outcome.facts, message: `${laid}, mais rien n’est retenu : ${offer.reason}`, action: "retry" });
-      return stop({ ...target, facts: outcome.facts, announced: offer, action: "confirm",
-        message: `${laid}. ${TRACE_PICK_SENTENCES.answerChanged}` });
-    }
-    if (outcome.kind === "entryChanged") {
-      const offer = totalOn(target, written, outcome.facts, zones);
-      if (offer.kind !== "offer") return stop({ ...target, facts: outcome.facts, message: `${laid}, mais rien n’est retenu : ${offer.reason}`, action: "retry" });
-      return stop({ ...target, facts: outcome.facts, announced: offer, action: "confirm",
-        message: `${laid}. ${outcome.facts.entry ? tracePickEntryChanged(outcome.facts.entry, offer.shown) : TRACE_PICK_SENTENCES.entryGone}` });
+      if (offer.kind !== "offer") return notRetained(offer.reason, { facts: outcome.facts });
+      const changed = outcome.kind === "answerChanged" ? TRACE_PICK_SENTENCES.answerChanged
+        : outcome.facts.entry ? tracePickEntryChanged(outcome.facts.entry, offer.shown) : TRACE_PICK_SENTENCES.entryGone;
+      return stop({ ...target, facts: outcome.facts, announced: offer, action: "confirm", message: `${laid}. ${changed}` });
     }
     const fresh = await scope!.pick.reread();
     const offer = totalOn(target, fresh, target.facts, zonesNow(fresh));
-    if (offer.kind !== "offer") return stop({ ...target, message: `${laid}, mais rien n’est retenu : ${offer.reason}`, action: "retry" });
+    if (offer.kind !== "offer") return notRetained(offer.reason);
     return stop({ ...target, announced: offer, message: `${laid}. ${TRACE_PICK_SENTENCES.tracesChanged}`, action: "confirm" });
   };
 
@@ -302,13 +297,13 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
       const jobId = held.written ? held.jobId : planTakes === true ? createJob : null;
       const made = await createTracePickPoste(projectId, { intentKey: held.intent, label, unit, jobId, written: held.written });
       if (!made.ok) {
-        attempt.current = made.decided ? { intent: crypto.randomUUID(), written: null, jobId: null } : { ...held, written: made.written, jobId };
+        attempt.current = made.decided ? freshAttempt() : { ...held, written: made.written, jobId };
         setWritten(attempt.current.written);
         setError(made.message);
         setPending(false);
         return;
       }
-      attempt.current = { intent: crypto.randomUUID(), written: null, jobId: null };
+      attempt.current = freshAttempt();
       setWritten(null);
       poste = { itemId: made.itemId, label, unit, measure: kindNow, answered: made.answered };
       setCreated(poste);

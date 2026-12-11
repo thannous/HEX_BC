@@ -322,6 +322,8 @@
   /* The assistant floating over the page: above what sticks, under the header and the drawers. */
   --z-assistant: 40;
   --z-topbar: 50;
+  /* A part of the shell that floats over the header: the open rail and its fold. */
+  --z-shell-float: calc(var(--z-topbar) + 1);
   --z-drawer: 60;
   --z-dialog: 100;
   --z-popover: 110;

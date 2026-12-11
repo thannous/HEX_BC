@@ -1,5 +1,6 @@
 import { formatEUR } from "@/lib/money";
 import { EstimateV3Error } from "@/lib/estimates/engine-v3/errors";
+import { asRecord } from "@/lib/value-guards";
 import {
   hasArticleReferencePrice,
   LINE_HOURS_PER_UNIT_KEY,
@@ -263,7 +264,7 @@ export function toCountedLine(item: AssemblyDraftItem) {
 }
 
 export function metadataRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return asRecord(value) ?? {};
 }
 
 export function withoutLineHoursPerUnit(value: unknown) {

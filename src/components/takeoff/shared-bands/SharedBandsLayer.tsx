@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type Keybo
 import { usePlanPointers } from "@/components/plan-traces/usePlanPointers";
 import { useHandMeasures, useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { onPlanPage, planSheetPoint, type ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import { Button } from "@/components/ui/button";
 import type { PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
@@ -19,9 +20,6 @@ import { useSharedBands } from "./sharedBandsContext";
  * parts of the poste's lengths inside it drawn dashed over the tracé, which stays as it is. While a band is drawn, the
  * layer takes the taps (two opposite corners, or a polygon's vertices) through the plan's shared pointer arbitration.
  */
-
-const points = (outline: readonly PlanTracePoint[], width: number, height: number) =>
-  outline.map((point) => `${point.x * width},${point.y * height}`).join(" ");
 
 export function SharedBandsLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const bands = useSharedBands();
@@ -117,19 +115,19 @@ export function SharedBandsLayer({ frame }: { frame: ItemDetailPageFrame }) {
         </defs>
         {bands.here.map((here) => (
           <polygon key={here.band.id} data-testid="bande-commune" data-comptee={here.countedHere ? "ici" : "ailleurs"}
-            points={points(here.outline, width, height)} fill={`url(#${patternId})`} fillOpacity={here.countedHere ? 0.45 : 1}
+            points={svgPointsOf(here.outline, width, height)} fill={`url(#${patternId})`} fillOpacity={here.countedHere ? 0.45 : 1}
             stroke="var(--warning)" strokeWidth={selected?.band.id === here.band.id ? 3 : 2} strokeDasharray={here.countedHere ? "8 5" : undefined} />
         ))}
         {excluded.map((piece, index) => (
-          <polyline key={index} data-testid="bande-commune-part-exclue" points={points(piece, width, height)} fill="none"
+          <polyline key={index} data-testid="bande-commune-part-exclue" points={svgPointsOf(piece, width, height)} fill="none"
             stroke="var(--trace-halo)" strokeWidth={2} strokeDasharray="4 4" strokeLinecap="butt" />
         ))}
-        {drawnOutline ? <polygon data-testid="bande-commune-tracee" points={points(drawnOutline, width, height)} fill={`url(#${patternId})`}
+        {drawnOutline ? <polygon data-testid="bande-commune-tracee" points={svgPointsOf(drawnOutline, width, height)} fill={`url(#${patternId})`}
           stroke="var(--warning)" strokeWidth={2.5} strokeDasharray="7 6" /> : null}
         {draft && draft.length >= 2 ? (drawing?.mode === "rectangle"
-          ? <polygon data-testid="bande-commune-brouillon" points={points(draft, width, height)} fill="var(--warning-subtle)" fillOpacity={0.4}
+          ? <polygon data-testid="bande-commune-brouillon" points={svgPointsOf(draft, width, height)} fill="var(--warning-subtle)" fillOpacity={0.4}
             stroke="var(--warning)" strokeWidth={2} strokeDasharray="7 6" />
-          : <polyline data-testid="bande-commune-brouillon" points={points(draft, width, height)} fill="none" stroke="var(--warning)"
+          : <polyline data-testid="bande-commune-brouillon" points={svgPointsOf(draft, width, height)} fill="none" stroke="var(--warning)"
             strokeWidth={2} strokeDasharray="7 6" />) : null}
         {(drawing?.points ?? []).map((point, index) => (
           <circle key={index} cx={point.x * width} cy={point.y * height} r={index === 0 && drawing?.mode === "polygon" ? 7 : 4}

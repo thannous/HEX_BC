@@ -14,6 +14,7 @@ import {
 } from "@/lib/catalogue/mergeone-workbook-contract";
 import { MERGEONE_SHEETS } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneReadIssue, MergeOneReadResult } from "@/lib/catalogue/mergeone-workbook-read";
+import { pluralCount } from "@/lib/text/plural";
 
 export type MergeOneReadFile = Extract<MergeOneReadResult, { format: "mergeone" }>;
 
@@ -52,17 +53,15 @@ export function applyMergeOneImport(file: MergeOneReadFile, sourceName: string |
     "Impossible d’importer le classeur.");
 }
 
-const count = (value: number, one: string, many: string) => `${value.toLocaleString("fr-FR")} ${value > 1 ? many : one}`;
-
 /** What an import did, in one line. */
 export function mergeOneImportSummary(result: MergeOneImportResult) {
   const parts = [
     result.created_products || result.updated_products
-      ? `${count(result.created_products, "article créé", "articles créés")}, ${count(result.updated_products, "modifié", "modifiés")}` : null,
+      ? `${pluralCount(result.created_products, "article créé", "articles créés")}, ${pluralCount(result.updated_products, "modifié", "modifiés")}` : null,
     result.created_prices || result.updated_prices
-      ? `${count(result.created_prices, "tarif créé", "tarifs créés")}, ${count(result.updated_prices, "modifié", "modifiés")}` : null,
+      ? `${pluralCount(result.created_prices, "tarif créé", "tarifs créés")}, ${pluralCount(result.updated_prices, "modifié", "modifiés")}` : null,
     result.created_kits || result.updated_kits
-      ? `${count(result.created_kits, "ouvrage créé", "ouvrages créés")}, ${count(result.updated_kits, "modifié", "modifiés")}` : null,
+      ? `${pluralCount(result.created_kits, "ouvrage créé", "ouvrages créés")}, ${pluralCount(result.updated_kits, "modifié", "modifiés")}` : null,
   ].filter(Boolean);
   return `${parts.join(" · ")}. L’import figure dans l’historique, d’où il peut être annulé.`;
 }
@@ -92,7 +91,7 @@ export function MergeOneImportPreview({ file, preview }: Readonly<{ file: MergeO
           {`Classeur MergeOne ${file.version}`}
         </h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          {`Feuilles lues : ${file.present.map((key) => `${MERGEONE_SHEETS[key]} (${count(file.sheets[key].length, "ligne", "lignes")})`).join(", ")}. `}
+          {`Feuilles lues : ${file.present.map((key) => `${MERGEONE_SHEETS[key]} (${pluralCount(file.sheets[key].length, "ligne", "lignes")})`).join(", ")}. `}
           Une ligne absente du fichier n’est jamais supprimée ; « Archiver » = oui archive la ligne.
         </p>
       </div>
@@ -100,7 +99,7 @@ export function MergeOneImportPreview({ file, preview }: Readonly<{ file: MergeO
         <>
           {preview.error_count > 0 ? (
             <Alert variant="danger">
-              {`${count(preview.error_count, "ligne est en erreur", "lignes sont en erreur")} : l’import se fait en une fois, corrigez le fichier puis sélectionnez-le à nouveau.`}
+              {`${pluralCount(preview.error_count, "ligne est en erreur", "lignes sont en erreur")} : l’import se fait en une fois, corrigez le fichier puis sélectionnez-le à nouveau.`}
             </Alert>
           ) : preview.change_count === 0 ? (
             <Alert variant="info">Le fichier ne change rien au catalogue.</Alert>
@@ -119,10 +118,10 @@ function SheetPreview({ sheet }: Readonly<{ sheet: MergeOneImportPreviewData["sh
     <section aria-label={`Aperçu de la feuille ${sheet.name}`} className="rounded-control border border-border p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="text-sm font-semibold">{sheet.name}</h4>
-        <Badge variant="success" size="sm">{count(sheet.counts.created, "créé", "créés")}</Badge>
-        <Badge variant="info" size="sm">{count(sheet.counts.updated, "modifié", "modifiés")}</Badge>
-        <Badge variant="neutral" size="sm">{count(sheet.counts.unchanged, "inchangé", "inchangés")}</Badge>
-        <Badge variant={sheet.counts.errors > 0 ? "danger" : "neutral"} size="sm">{count(sheet.counts.errors, "en erreur", "en erreur")}</Badge>
+        <Badge variant="success" size="sm">{pluralCount(sheet.counts.created, "créé", "créés")}</Badge>
+        <Badge variant="info" size="sm">{pluralCount(sheet.counts.updated, "modifié", "modifiés")}</Badge>
+        <Badge variant="neutral" size="sm">{pluralCount(sheet.counts.unchanged, "inchangé", "inchangés")}</Badge>
+        <Badge variant={sheet.counts.errors > 0 ? "danger" : "neutral"} size="sm">{pluralCount(sheet.counts.errors, "en erreur", "en erreur")}</Badge>
       </div>
       {rows.length > 0 ? (
         <ul className="mt-2 divide-y divide-border text-sm">

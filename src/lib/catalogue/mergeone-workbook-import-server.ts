@@ -101,6 +101,12 @@ const PRICE_COLUMNS = "id, product_id, supplier_id, supplier_sku, unit_price_cen
 
 const sheetRows = (input: MergeOneWorkbookImportInput, key: MergeOneDataSheetKey) => input.sheets[key]?.rows;
 
+// Row policies show a member their own labour roles (a director every member's): the export names those only, and
+// a line takes one of the member's own.
+const readLaborRoles = (supabase: RuntimeSupabase, tenantId: string) => readAllRows(() => supabase.from("labor_roles")
+  .select("id, name, is_active, user_id", { count: "exact" }).eq("tenant_id", tenantId));
+type LaborRolesRead = ReturnType<typeof readLaborRoles>;
+
 /** The rows of the active company the file names (by ID or natural key), each read filtered on that company. */
 async function loadSnapshot(input: MergeOneWorkbookImportInput) {
   const context = await readContext();
@@ -113,6 +119,13 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
   const lookups = catalogueSheetsLookups(catalogueInput);
   const kitLookups = kitSheetsLookups(kitInput);
   const references = [...new Set([...lookups.references, ...kitLookups.productReferences])];
+  const articleRoles = (catalogueInput.articles?.length ?? 0) > 0 && !hasLegacyArticleHeaders(input.sheets.articles?.headers ?? []);
+  const rolesRead = articleRoles || kitLookups.hasRows
+    ? readLaborRoles(supabase, tenantId)
+    : Promise.resolve<Awaited<LaborRolesRead>>({ data: [], error: null });
+  const kitsRead = loadKitSnapshot(supabase, tenantId, userId, tenantRole, kitLookups, rolesRead);
+  // The catalogue's refusals come first: a kit read that fails meanwhile is answered only once they pass.
+  kitsRead.catch(() => undefined);
 
   const [families, suppliers, byId, byReference, engineersCanEditShared, roles] = await Promise.all([
     readAllRows(() => supabase.from("supply_types").select("id, name", { count: "exact" }).eq("tenant_id", tenantId)),
@@ -122,9 +135,7 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
     readAllRowsInChunks(references, (keys) => supabase.from("products").select(PRODUCT_COLUMNS, { count: "exact" })
       .eq("tenant_id", tenantId).in("reference_normalized", keys)),
     tenantRole === "engineer" ? readEngineersCanEditShared(supabase as never, tenantId) : Promise.resolve(false),
-    (catalogueInput.articles?.length ?? 0) > 0 && !hasLegacyArticleHeaders(input.sheets.articles?.headers ?? [])
-      ? readAllRows(() => supabase.from("labor_roles").select("id, name, is_active, user_id", { count: "exact" }).eq("tenant_id", tenantId))
-      : { data: [], error: null },
+    articleRoles ? rolesRead : { data: [], error: null },
   ]);
   if (families.error) readFailed(families.error as PostgrestError, "Impossible de lire les familles.");
   if (suppliers.error) readFailed(suppliers.error as PostgrestError, "Impossible de lire les fournisseurs.");
@@ -189,7 +200,7 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
       .map(({ product_id, supplier_id, supplier_sku, reference_needs_review }) => ({ product_id, supplier_id, supplier_sku, reference_needs_review })),
     canAdd: true,
   };
-  const kits = await loadKitSnapshot(supabase, tenantId, userId, tenantRole, kitLookups);
+  const kits = await kitsRead;
   return { context, catalogue, kits };
 }
 
@@ -199,6 +210,7 @@ async function loadKitSnapshot(
   userId: string,
   tenantRole: string,
   lookups: ReturnType<typeof kitSheetsLookups>,
+  rolesRead: LaborRolesRead,
 ): Promise<KitPlanSnapshot> {
   // The ouvrage write gate (canWriteEstimateWorkflows): admin or engineer.
   const canWrite = tenantRole === "admin" || tenantRole === "engineer";
@@ -208,10 +220,7 @@ async function loadKitSnapshot(
     // name must be free): the library is small. Lines are read for the ouvrages the file names only.
     readAllRows(() => supabase.from("estimate_assemblies")
       .select("id, name, reference_code, unit, description, updated_at", { count: "exact" }).eq("tenant_id", tenantId)),
-    // Row policies show a member their own labour roles (a director every member's): the export names those only, and
-    // a line takes one of the member's own.
-    readAllRows(() => supabase.from("labor_roles").select("id, name, is_active, user_id", { count: "exact" })
-      .eq("tenant_id", tenantId)),
+    rolesRead,
   ]);
   if (library.error) readFailed(library.error as PostgrestError, "Impossible de lire les ouvrages du fichier.");
   if (roles.error) readFailed(roles.error as PostgrestError, "Impossible de lire vos rôles de main-d’œuvre.");

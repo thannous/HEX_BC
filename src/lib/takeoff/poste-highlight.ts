@@ -1,3 +1,4 @@
+import { browserStorage, createPrefixedStore } from "./browser-preference-store";
 import { labelTokens, ownCitedTerms } from "./cited-terms";
 import type { TakeoffCountMarkPageFacts } from "./count-marks";
 import { PLAN_BRING, unionBoxes, type PlanBox } from "./plan-bring";
@@ -21,15 +22,7 @@ export function posteHighlightKey(viewer: { tenantId?: string | null; userId?: s
 
 // When the browser keeps nothing (storage refused), a choice still lasts for the page.
 const inPage = new Map<string, string>();
-const listeners = new Set<() => void>();
-
-function storage(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
+const posteHighlight = createPrefixedStore(PREFIX);
 
 /** What the member chose: whether the highlight shows (on until they turn it off), and which elements it shows. */
 export const POSTE_HIGHLIGHT_GROUPS = ["all", "label", "room"] as const;
@@ -45,7 +38,7 @@ export function readPosteHighlight(key: string): PosteHighlightChoice {
   let text: string | null = inPage.get(key) ?? null;
   if (text === null) {
     try {
-      text = storage()?.getItem(key) ?? null;
+      text = browserStorage()?.getItem(key) ?? null;
     } catch {
       text = null;
     }
@@ -71,28 +64,18 @@ export function writePosteHighlight(key: string, part: Partial<PosteHighlightCho
   const next = { ...readPosteHighlight(key), ...part };
   const text = JSON.stringify({ on: next.on !== false, group: POSTE_HIGHLIGHT_GROUPS.includes(next.group) ? next.group : "all" });
   try {
-    const store = storage();
+    const store = browserStorage();
     if (!store) throw new Error("no storage");
     store.setItem(key, text);
     inPage.delete(key);
   } catch {
     inPage.set(key, text);
   }
-  listeners.forEach((listener) => listener());
+  posteHighlight.notify();
 }
 
 /** For useSyncExternalStore: this page's changes, and another tab's through the storage event. */
-export function subscribePosteHighlight(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key.startsWith(PREFIX)) listener();
-  };
-  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
-  };
-}
+export const subscribePosteHighlight = posteHighlight.subscribe;
 
 /**
  * Where an element was located, as the bar tells them apart:

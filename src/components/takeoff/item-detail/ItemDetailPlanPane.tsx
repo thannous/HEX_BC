@@ -8,7 +8,7 @@ import { shownPageStrokesReader, type ReadShownPageStrokes } from "@/components/
 import { shownPageLabelsReader, type ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
 import { captureOn, usePlanPan } from "@/components/takeoff/usePlanPan";
-import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP } from "@/lib/takeoff/plan-pointer-arbitration";
+import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP, planPointer } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { Button } from "@/components/ui/button";
@@ -68,8 +68,6 @@ const COMFORTABLE_PX = 24;
 const byPointer = (pointerId: number): PlanGestureOwner => `pointer:${pointerId}`;
 const BY_PINCH: PlanGestureOwner = "pinch";
 const BY_WHEEL: PlanGestureOwner = "wheel";
-/** The pointer of a press, as the shared arbitration names it: its slop (PLAN_POINTER_SLOP) tells a tap from a pan. */
-const planPointer = (type: string): PlanPointer => type === "pen" || type === "touch" ? type : "mouse";
 /** What a click on the frame reaches that is not the plan itself: a tap there is the control's, never the plan's. */
 const NOT_THE_PLAN = "button, a[href], input, select, textarea, [role='button'], [role='dialog'], [data-plan-tap-ignore]";
 /**

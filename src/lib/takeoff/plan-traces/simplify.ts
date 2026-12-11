@@ -1,5 +1,5 @@
-import { PLAN_TRACE_LIMITS, type PlanTraceInk, type PlanTracePoint, type PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
-import { planTraceShapeProblem, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 
 /**
  * From a raw stroke (the hundreds of samples a pen gives through getCoalescedEvents) to the polyline that is kept.
@@ -18,8 +18,6 @@ import { planTraceShapeProblem, type PlanPageSize } from "@/lib/takeoff/plan-tra
  * most tolerance × perimeter.
  */
 
-/** A pixel at the zoom of capture: the precision a hand aims at; ink keeps half of it, a written figure has small loops. */
-export const PLAN_STROKE_TOLERANCE_PX = { measure: 1, ink: 0.5 } as const;
 /** ρ: what simplification may take from a length, relative to the kept polyline. */
 export const PLAN_STROKE_LENGTH_BUDGET = 0.01;
 
@@ -69,35 +67,4 @@ export function simplifyStroke(samples: readonly PlanTracePoint[], options: Opti
   }
   const kept = points.filter((_, index) => keep[index] === 1);
   return closed && raw.length > 2 ? kept.slice(0, -1) : kept;
-}
-
-export const PLAN_STROKE_REFUSALS = {
-  tooDetailed: "Ce tracé est trop détaillé pour être gardé d’un seul geste : tracez-le en deux fois.",
-  tooShortSurface: "Une surface demande au moins trois points : tracez son contour.",
-} as const;
-
-export type PlanStrokeKind = { kind: "length" } | { kind: "surface" } | { kind: "ink"; ink: PlanTraceInk; widthPx: number };
-
-/**
- * The shape a finished stroke keeps: simplified at the zoom it was drawn at, then held to the model's limits; or the
- * sentence that says why it cannot be kept. An ink stroke keeps its on-screen width as a width on paper.
- */
-export function strokeToShape(samples: readonly PlanTracePoint[], stroke: PlanStrokeKind, capture: { size: PlanPageSize; scale: number }):
-  { shape: PlanTraceShape } | { refused: string } {
-  const measure = stroke.kind !== "ink";
-  const points = simplifyStroke(samples, { ...capture, closed: stroke.kind === "surface",
-    tolerancePx: measure ? PLAN_STROKE_TOLERANCE_PX.measure : PLAN_STROKE_TOLERANCE_PX.ink,
-    lengthBudget: measure ? PLAN_STROKE_LENGTH_BUDGET : Infinity });
-  const limit = measure ? PLAN_TRACE_LIMITS.points : PLAN_TRACE_LIMITS.inkPoints;
-  if (points.length > limit) return { refused: PLAN_STROKE_REFUSALS.tooDetailed };
-  if (stroke.kind === "ink") {
-    const weight = Math.min(20, Math.max(0.05, stroke.widthPx / capture.scale));
-    return { shape: { kind: "ink", ink: stroke.ink, weight_pt: weight, points } };
-  }
-  if (stroke.kind === "surface" && points.length < 3) return { refused: PLAN_STROKE_REFUSALS.tooShortSurface };
-  const shape: PlanTraceShape = stroke.kind === "length"
-    ? { kind: "length", points: points.length === 1 ? [points[0], points[0]] : points }
-    : { kind: "surface", points };
-  const problem = planTraceShapeProblem(shape);
-  return problem ? { refused: problem } : { shape };
 }

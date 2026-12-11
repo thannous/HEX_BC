@@ -112,11 +112,12 @@ async function readConditions(context: Context, suggestions: Iterable<CatalogueP
     for (const alternative of suggestion.alternatives) ids.add(alternative.supplier_price_id);
   }
   const all = [...ids];
+  const slices = Array.from({ length: Math.ceil(all.length / OFFER_CONDITIONS_CHUNK) }, (_, index) =>
+    all.slice(index * OFFER_CONDITIONS_CHUNK, (index + 1) * OFFER_CONDITIONS_CHUNK));
+  const chunks = await mapLimited(slices, CATALOGUE_CONCURRENCY, (slice) =>
+    readSupplierOfferConditions(context.supabase, context.tenantId, slice));
   const conditions = new Map<string, SupplierOfferConditions>();
-  for (let start = 0; start < all.length; start += OFFER_CONDITIONS_CHUNK) {
-    const chunk = await readSupplierOfferConditions(context.supabase, context.tenantId, all.slice(start, start + OFFER_CONDITIONS_CHUNK));
-    for (const [id, value] of chunk) conditions.set(id, value);
-  }
+  for (const chunk of chunks) for (const [id, value] of chunk) conditions.set(id, value);
   return conditions;
 }
 
@@ -283,8 +284,10 @@ async function buildProposals(input: { context: Context; target: Access; targetI
     input.previous ? readPreviousEstimates(context, target) : Promise.resolve({ sources: [], unreadable: 0 }),
   ]);
   const previousSources = previousRead.sources;
-  const conditions = await readConditions(context, [...search.byQuery.values()].flatMap((entry) => entry.suggestions));
-  const previous = await previousEstimateProposals(context, target, lines, previousSources);
+  const [conditions, previous] = await Promise.all([
+    readConditions(context, [...search.byQuery.values()].flatMap((entry) => entry.suggestions)),
+    previousEstimateProposals(context, target, lines, previousSources),
+  ]);
   const now = Date.now();
   const raw = new Map<string, SourcedCandidate[]>(lines.map((line) => {
     const found = search.byQuery.get(queryOf(line.title));

@@ -26,6 +26,7 @@ import {
   type VerticalLevel,
 } from "@/lib/takeoff/vertical-register";
 import { RUBRIC_POSTE_SENTENCES } from "@/lib/takeoff/vertical-register-poste";
+import { plural } from "@/lib/text/plural";
 import { VerticalExportMenu } from "./reperage/VerticalExportMenu";
 import { VerticalSendDialog } from "./VerticalSendDialog";
 import { cn } from "@/lib/utils";
@@ -49,10 +50,6 @@ function endValue(end: RunEnd) {
 function loadedFrom(stored: StoredVerticalRegister, canWrite: boolean, register: EditableRegister): Loaded {
   return { revision: stored.revision, stackRevision: stored.stack_revision, canWrite, saved: JSON.stringify(toRegisterPayload(register)),
     routes: storedRoutes(register) };
-}
-
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count > 1 ? many : one}`;
 }
 
 /**

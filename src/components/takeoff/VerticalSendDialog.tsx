@@ -10,6 +10,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
+import { COUNT_FORMAT } from "@/lib/format/fr";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { takeoffItemSendLandingHref } from "@/lib/takeoff/apply-landing";
 import { callTakeoffApi, isTakeoffApiError, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
@@ -18,7 +19,7 @@ import { verticalConfirmRequest, verticalPreviewResponse, verticalReceipt, verti
 
 const amount = (cents: number, currency: string) =>
   (cents / 100).toLocaleString("fr-FR", { style: "currency", currency });
-const number = (value: number | null) => value === null ? "—" : value.toLocaleString("fr-FR");
+const number = (value: number | null) => value === null ? "—" : COUNT_FORMAT.format(value);
 
 const receiptDecision = {
   set: "Part verticale envoyée",

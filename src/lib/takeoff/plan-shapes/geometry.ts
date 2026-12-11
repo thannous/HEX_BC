@@ -1,4 +1,5 @@
 import type { PlanShapeBox, PlanShapeKind } from "@/lib/takeoff/plan-shapes/contracts";
+import { clamp01 } from "@/lib/takeoff/plan-traces/geometry";
 
 /**
  * The geometry of a shape posed on a page: its box from a drag, or around a point, normalised to [0, 1] on the visible
@@ -14,7 +15,6 @@ export const PLAN_SHAPE_MIN_SIDE_PT = 6;
 /** The side of a shape posed at a point (the keyboard, a tap): about two centimetres of paper. */
 export const PLAN_SHAPE_DEFAULT_SIDE_PT = 56;
 
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 const round = (value: number) => Math.round(value * 1e6) / 1e6;
 
 /** A box with coordinates rounded to a millionth of the page: the command never carries a float's noise. */

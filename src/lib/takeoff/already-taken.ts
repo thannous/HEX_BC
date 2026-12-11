@@ -1,3 +1,4 @@
+import { browserStorage, createPrefixedStore } from "./browser-preference-store";
 import type { PlanLayerPoint, PlanLayersResponse } from "./plan-layers/contracts";
 
 /**
@@ -18,22 +19,14 @@ export function alreadyTakenKey(viewer: { tenantId?: string | null; userId?: str
 
 // When the browser keeps nothing (storage refused), a choice still lasts for the page.
 const inPage = new Map<string, boolean>();
-const listeners = new Set<() => void>();
-
-function storage(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
+const alreadyTaken = createPrefixedStore(PREFIX);
 
 /** Whether the member shows it on this device: on unless they turned it off; an unreadable entry is the default. */
 export function readAlreadyTaken(key: string): boolean {
   const kept = inPage.get(key);
   if (kept !== undefined) return kept;
   try {
-    return storage()?.getItem(key) !== "off";
+    return browserStorage()?.getItem(key) !== "off";
   } catch {
     return true;
   }
@@ -42,28 +35,18 @@ export function readAlreadyTaken(key: string): boolean {
 /** Keeps the member's choice on this device and tells every reader in this page. */
 export function writeAlreadyTaken(key: string, on: boolean) {
   try {
-    const store = storage();
+    const store = browserStorage();
     if (!store) throw new Error("no storage");
     store.setItem(key, on ? "on" : "off");
     inPage.delete(key);
   } catch {
     inPage.set(key, on);
   }
-  listeners.forEach((listener) => listener());
+  alreadyTaken.notify();
 }
 
 /** For useSyncExternalStore: this page's changes, and another tab's through the storage event. */
-export function subscribeAlreadyTaken(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key.startsWith(PREFIX)) listener();
-  };
-  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
-  };
-}
+export const subscribeAlreadyTaken = alreadyTaken.subscribe;
 
 /**
  * A poste that took something on the page: its designation (null when it is no longer in the current list: a removed

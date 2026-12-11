@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 
 import type { PlanShapeBox, PlanShapeKind, PlanShapesView, PlanShapeView } from "@/lib/takeoff/plan-shapes/contracts";
 import type { PlanShapePageSize } from "@/lib/takeoff/plan-shapes/geometry";
-import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
+import type { PdfPageGeometry } from "@/components/takeoff/review/usePdfPage";
 
 /**
  * What the shapes' scope (PlanShapesScope) shares with its layer on the plan, its tool and its card: the circles,
@@ -15,7 +15,7 @@ import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
 export type PlanShapesFrame = {
   page: number;
   size: PlanShapePageSize;
-  geometry: { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number } | null;
+  geometry: PdfPageGeometry | null;
   /** Screen pixels per page point, now. */
   scale: () => number;
 };

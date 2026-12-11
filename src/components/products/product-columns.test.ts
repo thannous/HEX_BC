@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { parseColumns, serializeColumns } from "@/components/data-table/table-columns";
 import {
   DEFAULT_PRODUCT_COLUMNS,
   PRODUCT_COLUMNS,
+  PRODUCT_COLUMNS_CONFIG,
   isDefaultProductColumns,
   legacyProductColumnsStorageKey,
   migrateLegacyProductColumns,
-  parseProductColumns,
   productColumnsStorageKey,
-  serializeProductColumns,
 } from "@/components/products/product-columns";
 
 /**
@@ -46,26 +46,26 @@ describe("product columns", () => {
     ["columns that are not a list", JSON.stringify({ columns: "material" })],
     ["a number", "42"],
   ])("falls back to the default columns for %s (2)", (_case, raw) => {
-    expect([...parseProductColumns(raw)]).toEqual([...DEFAULT_PRODUCT_COLUMNS]);
+    expect([...parseColumns(PRODUCT_COLUMNS_CONFIG, raw)]).toEqual([...DEFAULT_PRODUCT_COLUMNS]);
   });
 
   it("ignores unknown, fixed and repeated ids and keeps the table order (2, 3)", () => {
-    const parsed = parseProductColumns(JSON.stringify({
+    const parsed = parseColumns(PRODUCT_COLUMNS_CONFIG, JSON.stringify({
       columns: ["updatedAt", "ghost", "material", "reference", "designation", "material", 7, null],
     }));
     expect([...parsed]).toEqual(["material", "updatedAt"]);
   });
 
   it("keeps an empty choice: only the fixed columns", () => {
-    expect([...parseProductColumns(JSON.stringify({ columns: [] }))]).toEqual([]);
+    expect([...parseColumns(PRODUCT_COLUMNS_CONFIG, JSON.stringify({ columns: [] }))]).toEqual([]);
   });
 
   it("stores nothing for the default set and round-trips a custom one", () => {
-    expect(serializeProductColumns(new Set(DEFAULT_PRODUCT_COLUMNS))).toBeNull();
+    expect(serializeColumns(PRODUCT_COLUMNS_CONFIG, new Set(DEFAULT_PRODUCT_COLUMNS))).toBeNull();
     const custom = new Set(["material", "price", "grade"] as const);
-    const raw = serializeProductColumns(custom);
+    const raw = serializeColumns(PRODUCT_COLUMNS_CONFIG, custom);
     expect(JSON.parse(raw!)).toEqual({ columns: ["material", "grade", "price"] });
-    expect([...parseProductColumns(raw)]).toEqual(["material", "grade", "price"]);
+    expect([...parseColumns(PRODUCT_COLUMNS_CONFIG, raw)]).toEqual(["material", "grade", "price"]);
   });
 
   it("keys the choice by version, person and company (4)", () => {

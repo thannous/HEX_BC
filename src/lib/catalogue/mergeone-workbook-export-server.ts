@@ -24,6 +24,7 @@ import { SUPPLIER_OFFER_VALIDITY_LABELS, isSupplierOfferValidityState } from "@/
 import type { ArticleLayingValues } from "@/lib/estimates/assembly-article-link";
 import { ApiError, mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { pluralCount } from "@/lib/text/plural";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 
 /**
@@ -288,7 +289,11 @@ async function exportKits({ supabase, tenantId }: Context, search: string) {
   const roleName = new Map(((roles.data ?? []) as Array<{ id: string; name: string }>).map((row) => [row.id, row.name]));
 
   const linesByKit = new Map<string, KitItemRow[]>();
-  for (const item of itemRows) linesByKit.set(item.assembly_id, [...(linesByKit.get(item.assembly_id) ?? []), item]);
+  for (const item of itemRows) {
+    const kitLines = linesByKit.get(item.assembly_id);
+    if (kitLines) kitLines.push(item);
+    else linesByKit.set(item.assembly_id, [item]);
+  }
   const lines = kitRows.flatMap((kit) => (linesByKit.get(kit.id) ?? [])
     .toSorted((left, right) => left.position - right.position)
     .map((item) => kitLineExportRow(kit, item,
@@ -297,24 +302,29 @@ async function exportKits({ supabase, tenantId }: Context, search: string) {
   return { kits: kitRows.map(kitExportRow), lines };
 }
 
-const plural = (count: number, one: string, many: string) => `${count.toLocaleString("fr-FR")} ${count > 1 ? many : one}`;
+async function exportScope(ctx: Context, request: MergeOneExportRequest): Promise<Pick<MergeOneWorkbookContent, "rows" | "scope">> {
+  if (request.scope === "articles") {
+    const articles = await exportArticles(ctx, request.query);
+    return { rows: { articles }, scope: `Articles de la page Produits, liste filtrée : ${pluralCount(articles.length, "ligne", "lignes")}.` };
+  }
+  if (request.scope === "tariffs") {
+    const tariffs = await exportTariffs(ctx, request.query);
+    return { rows: { tariffs }, scope: `Tarifs de la page Prix fournisseurs, liste filtrée : ${pluralCount(tariffs.length, "ligne", "lignes")}.` };
+  }
+  if (request.scope === "kits") {
+    const { kits, lines } = await exportKits(ctx, request.search.trim());
+    return {
+      rows: { kits, kitLines: lines },
+      scope: `Kits de la page Ouvrages${request.search.trim() ? ", liste filtrée" : ""} : ${pluralCount(kits.length, "kit", "kits")}, ${pluralCount(lines.length, "ligne", "lignes")}.`,
+    };
+  }
+  return { rows: {}, scope: null };
+}
 
 export async function buildMergeOneWorkbookFile(request: MergeOneExportRequest, now = new Date()) {
   const ctx = await context();
-  const lists = await loadMergeOneLists(ctx);
-  const content: MergeOneWorkbookContent = { lists, rows: {}, scope: null, generatedAt: now };
-  if (request.scope === "articles") {
-    content.rows.articles = await exportArticles(ctx, request.query);
-    content.scope = `Articles de la page Produits, liste filtrée : ${plural(content.rows.articles.length, "ligne", "lignes")}.`;
-  } else if (request.scope === "tariffs") {
-    content.rows.tariffs = await exportTariffs(ctx, request.query);
-    content.scope = `Tarifs de la page Prix fournisseurs, liste filtrée : ${plural(content.rows.tariffs.length, "ligne", "lignes")}.`;
-  } else if (request.scope === "kits") {
-    const { kits, lines } = await exportKits(ctx, request.search.trim());
-    content.rows.kits = kits;
-    content.rows.kitLines = lines;
-    content.scope = `Kits de la page Ouvrages${request.search.trim() ? ", liste filtrée" : ""} : ${plural(kits.length, "kit", "kits")}, ${plural(lines.length, "ligne", "lignes")}.`;
-  }
+  const [lists, { rows, scope }] = await Promise.all([loadMergeOneLists(ctx), exportScope(ctx, request)]);
+  const content: MergeOneWorkbookContent = { lists, rows, scope, generatedAt: now };
   const fileScope = request.scope === "template" ? "modele" : request.scope === "tariffs" ? "tarifs" : request.scope;
   return { bytes: await writeMergeOneWorkbook(content), fileName: mergeOneWorkbookFileName(fileScope, now) };
 }

@@ -1,5 +1,5 @@
 import { isValidDateOnly } from "@/lib/date-only";
-import { maxPriceValidTo, PRICE_VALIDITY_MONTHS } from "@/lib/catalogue/price-validity";
+import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
 
 /**
  * « État du tarif »: the validity state of a supplier tariff. The rule lives in SQL
@@ -12,7 +12,6 @@ import { maxPriceValidTo, PRICE_VALIDITY_MONTHS } from "@/lib/catalogue/price-va
  * - watch (« À surveiller »): its last day is less than 30 days away (it expires within the next 30 days);
  * - current (« À jour »): otherwise.
  */
-export const SUPPLIER_OFFER_VALIDITY_MONTHS = PRICE_VALIDITY_MONTHS;
 export const SUPPLIER_OFFER_WATCH_DAYS = 30;
 
 export const SUPPLIER_OFFER_VALIDITY_STATES = ["current", "watch", "expired", "upcoming"] as const;

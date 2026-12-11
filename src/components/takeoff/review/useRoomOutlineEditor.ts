@@ -374,7 +374,7 @@ export function useRoomOutlineEditor(
         }));
         return;
       }
-      const baseCandidates = answer.candidates.map((candidate, index) => ({
+      const baseCandidates = answer.candidates.map((candidate) => ({
         id: crypto.randomUUID(),
         intent: crypto.randomUUID(),
         outline: candidate.outline,
@@ -383,27 +383,8 @@ export function useRoomOutlineEditor(
         finishTag: candidate.finish_tag?.trim() ?? lastFinishTag,
         serverOverlaps: candidate.overlaps,
         serverOverlapM2: candidate.overlap_m2,
-        fallbackLabel: candidate.designation?.trim() || `Pièce détectée ${index + 1}`,
       }));
-      const peerSurfaces: ExistingRoomSurface[] = baseCandidates.map((entry) => ({
-        itemId: entry.id,
-        designation: entry.fallbackLabel,
-        geometry: {
-          schema_version: 1,
-          kind: "surface",
-          network: null,
-          material: null,
-          dn: null,
-          zone: null,
-          level: null,
-          groups: [],
-          segments_m: [],
-          polygon_m: entry.outline.flat(),
-          length_m: null,
-          area_m2: entry.areaM2,
-          transform: null,
-        },
-      }));
+      const peerSurfaces = baseCandidates.map((entry, index) => batchCandidateAsSurface(entry, index));
       const candidates: RoomOutlineBatchDraft[] = baseCandidates.map((entry, index) => {
         let overlaps = entry.serverOverlaps;
         let overlapM2 = entry.serverOverlapM2;

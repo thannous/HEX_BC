@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 
+import { errorMessageOr } from "@/components/takeoff/error-message";
 import {
   previewTakeoffConversion,
   type TakeoffPreviewConversionResponse,
@@ -26,8 +27,6 @@ export type TakeoffApplyRead<T> = {
   loading: boolean;
   retry: () => void;
 };
-
-const errorMessage = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 
 /**
  * The two reads the screen confirms on, issued together for each generation and without a click: the impact preview and
@@ -62,7 +61,7 @@ export function useTakeoffApplyReads({ jobId, generation, onStrategyChange }: {
       (data) => { if (current) setPreview({ generation: generationId, data, error: null }); },
       (error: unknown) => {
         if (current) setPreview({ generation: generationId, data: null,
-          error: errorMessage(error, "Impossible de calculer l’aperçu d’impact.") });
+          error: errorMessageOr(error, "Impossible de calculer l’aperçu d’impact.") });
       });
     return () => { current = false; };
   }, [generationId, jobId, previewAttempt, strategy, targetSectionId]);
@@ -81,7 +80,7 @@ export function useTakeoffApplyReads({ jobId, generation, onStrategyChange }: {
       },
       (error: unknown) => {
         if (!controller.signal.aborted) setPages({ generation: generationId, data: null,
-          error: errorMessage(error, "Impossible de proposer le remplacement des pages déjà au devis.") });
+          error: errorMessageOr(error, "Impossible de proposer le remplacement des pages déjà au devis.") });
       });
     return () => controller.abort();
   }, [generationId, jobId, pagesAttempt, strategy, targetSectionId]);

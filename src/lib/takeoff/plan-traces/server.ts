@@ -1,7 +1,5 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
-
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -24,9 +22,11 @@ import {
 } from "@/lib/takeoff/plan-traces/api-contracts";
 import { planTraceHandScaleSchema, planTracePageSchema, planTracePointSchema } from "@/lib/takeoff/plan-traces/contracts";
 import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
+import { closeSize, sealsCopy } from "@/lib/takeoff/plan-traces/sealed-plans";
 import { checkTraceOverlaps, overlapCheckTooLarge, type OverlapAdd, type OverlapTrace, type TraceOverlapCheck }
   from "@/lib/takeoff/plan-traces/trace-overlap";
 import { planTraceValue, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
+import { sha256Hex } from "@/lib/takeoff/sha256";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import type { Database, Json } from "@/types/database";
@@ -83,25 +83,9 @@ const storedSchema = z.object({
 });
 type StoredPage = z.infer<typeof storedPageSchema>;
 
-/** Two sizes of one page, to a thousandth (the counted marks' rule, count-marks-view.ts sameCountPage). */
-const close = (a: number, b: number) => Math.abs(a - b) <= 0.001 * Math.max(a, b);
-
 type VectorPageRow = { id: string; job_id: string; plan_file_id: string | null; source_page: number;
   calibration_check_head: string | null; rotate: unknown; size: unknown; scale: unknown };
 type JobRow = { id: string; plan_set_id: string | null; status: string; created_at: string; sources: unknown };
-/** A source of a takeoff's confirmed preparation, the fields that tell which bytes it sealed (preparation.ts). */
-const sealedSourceSchema = z.object({ document_id: z.string(), kind: z.string(), active: z.boolean(), confirmed: z.boolean(),
-  plan_set_id: z.string().nullable().optional(), content_hash: z.string().nullable().optional() });
-
-/** The plans a takeoff sealed, as attested-plan-source.ts's sealedTakeoffPlanSources keeps them: active, confirmed, of its set. */
-function sealedPlans(job: JobRow) {
-  if (!Array.isArray(job.sources) || !job.plan_set_id) return [];
-  return job.sources.flatMap((entry) => {
-    const source = sealedSourceSchema.safeParse(entry);
-    return source.success && source.data.kind === "plan" && source.data.active && source.data.confirmed
-      && source.data.plan_set_id === job.plan_set_id ? [source.data] : [];
-  });
-}
 
 /**
  * Each page's own scale: the scale of a vector reading of this affaire for the same copy and original page, only when that
@@ -144,10 +128,9 @@ export async function readPageScales(access: AffaireAccess, digest: string, page
     // the database compares again under the affaire's lock (private.takeoff_item_review_traces_seen).
     readings.set(entry.page, [...(readings.get(entry.page) ?? []), { id: row.id.toLowerCase(), head: row.calibration_check_head ?? null }]);
     if (!job.plan_set_id) continue;
-    const sameBytes = sealedPlans(job).some((source) => source.document_id.toLowerCase() === entry.plan_file_id.toLowerCase()
-      && source.content_hash?.toLowerCase() === digest);
+    const sameBytes = sealsCopy(job, entry.plan_file_id.toLowerCase(), digest);
     const size = z.tuple([number, number]).safeParse(row.size);
-    const sameSheet = size.success && close(size.data[0], entry.geometry.width) && close(size.data[1], entry.geometry.height)
+    const sameSheet = size.success && closeSize(size.data[0], entry.geometry.width) && closeSize(size.data[1], entry.geometry.height)
       && row.rotate === entry.geometry.rotation;
     const scale = VectorPageRecordSchema.shape.scale.safeParse(row.scale);
     if (!sameBytes || !sameSheet || !scale.success) continue;
@@ -173,7 +156,7 @@ export type ScaleReading = { id: string; head: string | null };
  */
 export function scaleReadingsSha256(readings: readonly ScaleReading[]) {
   const keys = readings.map(({ id, head }) => `${id.toLowerCase()}:${head ?? ""}`).sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
-  return createHash("sha256").update(keys.join(","), "utf8").digest("hex");
+  return sha256Hex(keys.join(","));
 }
 
 /** A page no finished analysis of the affaire has read: the fingerprint of no reading. */
@@ -205,12 +188,13 @@ export async function posteLabels(access: AffaireAccess, itemIds: Iterable<strin
   return labels;
 }
 
-async function memberNames(access: AffaireAccess, people: Iterable<string>) {
+/** The display names of members (their profiles), read with the member's session; a profile without a name has none. */
+export async function memberNames(access: AffaireAccess, people: Iterable<string>, failureMessage: string) {
   const ids = [...new Set(people)];
   const names: Record<string, string> = {};
   if (!ids.length) return names;
   const { data, error } = await clientOf(access).from("profiles").select("id, full_name").in("id", ids);
-  if (error) throw mapSupabaseError(error, "Impossible de lire les auteurs des tracés.");
+  if (error) throw mapSupabaseError(error, failureMessage);
   for (const profile of data ?? []) if (profile.full_name?.trim()) names[profile.id] = profile.full_name.trim();
   return names;
 }
@@ -281,24 +265,24 @@ export async function readPlanTraces(projectId: string, query: { planLogicalId: 
   const parsed = storedSchema.safeParse(data);
   if (!parsed.success) throw new Error("Tracés du plan illisibles en base.");
   const stored = parsed.data;
-  const { scales, readings } = await readPageScales(access, digest, stored.pages);
-  const pages = stored.pages.map((entry) => pageView(entry, scales.get(entry.page) ?? null,
-    readings.get(entry.page) ?? EMPTY_SCALE_READINGS_SHA256));
   // A page with no tracé yet, asked as the screen registers it: its own scale read the same way, nothing written. Its
   // first command registers that geometry, or is refused if the screen's differs.
   const asked = query.probe && !stored.pages.some((entry) => entry.page === query.probe!.page) ? query.probe : null;
-  const probeScales = asked ? await readPageScales(access, digest, [{ page: asked.page, revision: 1, geometry: asked.geometry,
-    plan_file_id: asked.planFileId.toLowerCase(), plan_generation: null, hand_scale: null, traces: [] }]) : null;
+  const [{ scales, readings }, probeScales, names, postes] = await Promise.all([
+    readPageScales(access, digest, stored.pages),
+    asked ? readPageScales(access, digest, [{ page: asked.page, revision: 1, geometry: asked.geometry,
+      plan_file_id: asked.planFileId.toLowerCase(), plan_generation: null, hand_scale: null, traces: [] }]) : null,
+    memberNames(access, [
+      ...stored.pages.flatMap((entry) => [...entry.traces.map((trace) => trace.created_by), ...(entry.hand_scale ? [entry.hand_scale.set_by] : [])]),
+    ], "Impossible de lire les auteurs des tracés."),
+    posteLabels(access, stored.pages.flatMap((entry) => entry.traces.map((trace) => trace.item_id))),
+  ]);
+  const pages = stored.pages.map((entry) => pageView(entry, scales.get(entry.page) ?? null,
+    readings.get(entry.page) ?? EMPTY_SCALE_READINGS_SHA256));
   const probe = asked ? { page: asked.page, size: { width: asked.geometry.width, height: asked.geometry.height },
     scale: probeScales?.scales.get(asked.page) ?? null } : null;
   const sentItemIds = stored.sent_item_ids.map((id) => id.toLowerCase());
   const reason = readOnlyReason(access) ?? (itemId && sentItemIds.includes(itemId) ? "sent" : null);
-  const [names, postes] = await Promise.all([
-    memberNames(access, [
-      ...pages.flatMap((entry) => [...entry.traces.map((trace) => trace.createdBy), ...(entry.handScale ? [entry.handScale.setBy] : [])]),
-    ]),
-    posteLabels(access, pages.flatMap((entry) => entry.traces.map((trace) => trace.itemId))),
-  ]);
   return {
     planLogicalId,
     planContentSha256: digest,

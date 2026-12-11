@@ -1,6 +1,5 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
@@ -21,8 +20,8 @@ import {
   type PlanShapesView,
 } from "@/lib/takeoff/plan-shapes/contracts";
 import { planTracePageSchema } from "@/lib/takeoff/plan-traces/contracts";
-import { posteLabels } from "@/lib/takeoff/plan-traces/server";
-import type { Database, Json } from "@/types/database";
+import { memberNames, posteLabels } from "@/lib/takeoff/plan-traces/server";
+import type { Json } from "@/types/database";
 
 /**
  * The shapes posed on a plan. The database's reader and command are the server's (executable by the service role only,
@@ -35,13 +34,9 @@ import type { Database, Json } from "@/types/database";
  * This data is the estimator's own mark-up: it never reaches the plan reader nor any model prompt.
  */
 
-type Client = SupabaseClient<Database>;
-
 const READ_FAILURE = "Impossible de lire les formes du plan.";
 const EDIT_FAILURE = "Impossible d’enregistrer les formes du plan.";
 const NOT_READABLE = "Les formes de ce plan ne sont pas lisibles dans cette affaire.";
-
-const clientOf = (access: AffaireAccess) => access.context.supabase as unknown as Client;
 
 /**
  * The operator rule of the database's command (private.can_access_takeoff_scope with write: an administrator of the
@@ -82,16 +77,6 @@ const storedSchema = z.object({
     shapes: z.array(storedShapeSchema),
   })),
 });
-
-async function memberNames(access: AffaireAccess, people: Iterable<string>) {
-  const ids = [...new Set(people)];
-  const names: Record<string, string> = {};
-  if (!ids.length) return names;
-  const { data, error } = await clientOf(access).from("profiles").select("id, full_name").in("id", ids);
-  if (error) throw mapSupabaseError(error, "Impossible de lire les auteurs des formes.");
-  for (const profile of data ?? []) if (profile.full_name?.trim()) names[profile.id] = profile.full_name.trim();
-  return names;
-}
 
 /**
  * The shapes of one copy of a plan (its logical identity and the digest of its bytes), every page that has some: each
@@ -135,7 +120,8 @@ export async function readPlanShapes(projectId: string, query: { planLogicalId: 
   const shapes = pages.flatMap((entry) => entry.shapes);
   const reason = readOnlyReason(access);
   const [names, postes] = await Promise.all([
-    memberNames(access, shapes.flatMap((shape) => [shape.createdBy, ...(shape.changedBy ? [shape.changedBy] : [])])),
+    memberNames(access, shapes.flatMap((shape) => [shape.createdBy, ...(shape.changedBy ? [shape.changedBy] : [])]),
+      "Impossible de lire les auteurs des formes."),
     posteLabels(access, shapes.flatMap((shape) => (shape.itemId ? [shape.itemId] : []))),
   ]);
   return {

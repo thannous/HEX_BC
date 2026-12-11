@@ -7,7 +7,7 @@ import type { IdenticalSymbolOccurrence, IdenticalSymbolsStatus } from "./identi
 import { IDENTICAL_SYMBOLS_LIMITS } from "./identical-symbols-contracts";
 import { isNearWhite } from "./vectors/colors";
 import type { VectorPageExtraction } from "./vectors/extraction";
-import { boxArea, distanceToSegment, emptyBox, extendBox, pointInRing, type Box, type Point } from "./vectors/geometry";
+import { boxArea, boxWithin, distanceToSegment, emptyBox, extendBox, pointInRing, type Box, type Point } from "./vectors/geometry";
 
 /**
  * The symbol under a tap and its identical copies on the same page (« symboles identiques »): a viewing aid that writes
@@ -110,9 +110,7 @@ function vertexKeys(page: VectorPageExtraction, id: number) {
   return keys;
 }
 
-function within(inner: Box, outer: Box) {
-  return inner.x0 >= outer.x0 - JOIN_PT && inner.y0 >= outer.y0 - JOIN_PT && inner.x1 <= outer.x1 + JOIN_PT && inner.y1 <= outer.y1 + JOIN_PT;
-}
+const within = (inner: Box, outer: Box) => boxWithin(inner, outer, JOIN_PT);
 
 function touches(page: VectorPageExtraction, from: number, to: number) {
   const { start, count } = page.paths[from];

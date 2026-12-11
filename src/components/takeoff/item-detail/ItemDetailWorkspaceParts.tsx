@@ -232,15 +232,6 @@ export function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPe
   );
 }
 
-/**
- * What stands at the bottom of the plan. Under 64rem, the plan's toolbar: the zoom (« Ajuster » fits the page in what the
- * panels leave free), then the hand measures' set (worded where it fits), « Forme », the marks' and the symbol search's
- * commands, the screen's « Actions » (with the workshop's room tool and the surface deductions), and the page being
- * drawn. From 64rem the tools are in the start rail
- * (ItemDetailPlanRail) and the windows' buttons in the end one. At every width, the cards a tool lays there: the symbol
- * search's own commands and messages, the stroke in progress's controls, the shape tool's, « Symboles identiques »'s bar (kept in « Plan
- * seul »).
- */
 /** « Symboles identiques » in the start rail: its key names it (the tool's own way back to it, IdenticalSymbolsLayer). */
 const symbolToolButton: WorkspaceToolFlyoutAnchor = (rail) => rail.querySelector<HTMLElement>(`button[aria-keyshortcuts="${SYMBOL_TOOL_KEY}" i]`);
 /** The hand measure's tool pressed in the start rail (« Tracer puis choisir » too, which has no key, and a gesture whose
@@ -268,6 +259,15 @@ function PlanZoomReset({ plan, className }: { plan: Pick<ItemDetailPlan, "zoom" 
     onClick={plan.zoomReset}>{words.shown}</ToolbarButton>;
 }
 
+/**
+ * What stands at the bottom of the plan. Under 64rem, the plan's toolbar: the zoom (« Ajuster » fits the page in what the
+ * panels leave free), then the hand measures' set (worded where it fits), « Forme », the marks' and the symbol search's
+ * commands, the screen's « Actions » (with the workshop's room tool and the surface deductions), and the page being
+ * drawn. From 64rem the tools are in the start rail
+ * (ItemDetailPlanRail) and the windows' buttons in the end one. At every width, the cards a tool lays there: the symbol
+ * search's own commands and messages, the stroke in progress's controls, the shape tool's, « Symboles identiques »'s bar (kept in « Plan
+ * seul »).
+ */
 export function ItemDetailPlanToolbar({
   plan,
   posteHighlight = false,

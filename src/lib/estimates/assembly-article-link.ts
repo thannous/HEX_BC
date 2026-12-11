@@ -4,6 +4,8 @@
  * show of that article and which lines are « sans prix de référence ».
  */
 
+import { isRecord } from "@/lib/value-guards";
+
 export type ArticleReferencePriceFields = {
   unit_price_cents: number;
   reference_price_validation_id: string | null;
@@ -64,8 +66,8 @@ export function isArticleToChooseLine(item: CountedLine) {
   return (
     !item.product_id &&
     (item.unit_cost_ht_cents ?? 0) === 0 &&
-    Boolean(metadata) && typeof metadata === "object" && !Array.isArray(metadata) &&
-    (metadata as Record<string, unknown>).article_to_choose === true
+    isRecord(metadata) &&
+    metadata.article_to_choose === true
   );
 }
 

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { errorMessageOr } from "@/components/takeoff/error-message";
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
@@ -192,7 +193,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
       if (controller.signal.aborted) return;
       sent.current = null;
       if (asked.quiet) settle();
-      else setState({ kind: "failed", place: at, message: error instanceof Error && error.message ? error.message : identicalSymbolsLabels.failure() });
+      else setState({ kind: "failed", place: at, message: errorMessageOr(error, identicalSymbolsLabels.failure()) });
     }
   }, [path, settle]);
 

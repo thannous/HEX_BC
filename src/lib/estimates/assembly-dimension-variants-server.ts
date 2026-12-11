@@ -3,7 +3,6 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createEstimateAssembly } from "@/lib/estimates/assemblies-server";
-import { readArticleLayingValues } from "@/lib/estimates/assembly-article-link";
 import {
   VARIANT_ARTICLE_COLUMNS,
   buildVariantItems,
@@ -13,6 +12,7 @@ import {
   proposeDimensionVariants,
   readDimensionFamily,
   DIMENSION_FAMILY_KEY,
+  toVariantArticle,
   type VariantArticle,
   type VariantCellChoice,
   type VariantCostType,
@@ -34,6 +34,7 @@ import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { ApiError } from "@/lib/http/api-error";
 import { badRequest, mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { asRecord } from "@/lib/value-guards";
 import type { Database, Json } from "@/types/database";
 
 /**
@@ -55,29 +56,6 @@ type ArticleRow = Record<string, unknown> & { id: string; is_active?: boolean; c
 
 const ARTICLE_STATUS_COLUMNS = `${VARIANT_ARTICLE_COLUMNS}, is_active, catalogue_status`;
 
-function text(value: unknown) {
-  return typeof value === "string" ? value : null;
-}
-
-function toVariantArticle(row: ArticleRow): VariantArticle {
-  const laying = readArticleLayingValues(row);
-  return {
-    id: row.id,
-    reference: text(row.reference),
-    workbook_source_reference: text(row.workbook_source_reference),
-    designation: text(row.designation) ?? "",
-    material: text(row.material),
-    dimensions: text(row.dimensions),
-    unit: text(row.unit),
-    unit_price_cents: typeof row.unit_price_cents === "number" ? row.unit_price_cents : 0,
-    reference_price_validation_id: text(row.reference_price_validation_id),
-    labor_hours_per_unit: laying.labor_hours_per_unit,
-    labor_role_id: laying.labor_role_id,
-    default_k_fo: laying.default_k_fo,
-    default_k_mo: laying.default_k_mo,
-  };
-}
-
 function toModelLine(row: AssemblyItemRow): VariantModelLine {
   const metadata = row.source_metadata;
   return {
@@ -96,7 +74,7 @@ function toModelLine(row: AssemblyItemRow): VariantModelLine {
     loss_coeff_bp: row.loss_coeff_bp,
     yield_value: row.yield_value === null ? null : Number(row.yield_value),
     yield_unit: row.yield_unit,
-    source_metadata: metadata && typeof metadata === "object" && !Array.isArray(metadata) ? metadata as Record<string, unknown> : {},
+    source_metadata: asRecord(metadata) ?? {},
     product_id: row.product_id,
   };
 }
@@ -125,8 +103,11 @@ async function loadModel(assemblyId: string) {
   assertCanWriteEstimateWorkflows(context.tenantRole);
   const { supabase, tenantId } = context;
   const model = await loadEstimateAssemblyOrThrow({ supabase, tenantId, assemblyId });
+  const membersRead = loadEstimateAssemblyMembers({ supabase, tenantId, assemblyId });
+  // Read beside the lines, whose failure is answered first.
+  membersRead.catch(() => undefined);
   const lines = (await loadEstimateAssemblyItems({ supabase, tenantId, assemblyId })).map(toModelLine);
-  const members = await loadEstimateAssemblyMembers({ supabase, tenantId, assemblyId });
+  const members = await membersRead;
   return { context, model, lines, members };
 }
 
@@ -198,9 +179,7 @@ async function labelModelFamily(supabase: Supabase, tenantId: string, modelId: s
       .maybeSingle();
     if (error) throw error;
     if (!data || readDimensionFamily(data.source_metadata)) return;
-    const metadata = data.source_metadata && typeof data.source_metadata === "object" && !Array.isArray(data.source_metadata)
-      ? data.source_metadata as Record<string, unknown>
-      : {};
+    const metadata = asRecord(data.source_metadata) ?? {};
     const { error: updateError } = await supabase
       .from("estimate_assemblies")
       .update({ source_metadata: { ...metadata, [DIMENSION_FAMILY_KEY]: dimensionFamilyTag({ id: modelId, source_metadata: metadata }, dimension) } as NonNullable<Json> })
@@ -237,6 +216,14 @@ export async function createDimensionVariants(
   }
 
   const modelProductIds = lines.flatMap((line) => line.product_id ? [line.product_id] : []);
+  const rolesRead = Promise.resolve(supabase
+    .from("labor_roles")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("user_id", userId)
+    .eq("is_active", true));
+  // Read beside the articles and the proposal, whose refusals are answered first.
+  rolesRead.catch(() => undefined);
   const rows = await loadArticlesById(supabase, tenantId, [...new Set([...modelProductIds, ...sentIds])]);
   const modelArticles = new Map(modelProductIds.flatMap((id) => {
     const row = rows.get(id);
@@ -279,12 +266,7 @@ export async function createDimensionVariants(
   }
   const articlesById = new Map([...rows.values()].map((row) => [row.id, toVariantArticle(row)]));
 
-  const { data: roles, error: rolesError } = await supabase
-    .from("labor_roles")
-    .select("id")
-    .eq("tenant_id", tenantId)
-    .eq("user_id", userId)
-    .eq("is_active", true);
+  const { data: roles, error: rolesError } = await rolesRead;
   if (rolesError) throw mapSupabaseError(rolesError, "Impossible de lire les rôles de main-d’œuvre.");
   const laborRoleIds = new Set((roles ?? []).map((role) => role.id));
   const members = memberRows.map((member) => ({

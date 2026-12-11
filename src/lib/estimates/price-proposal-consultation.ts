@@ -3,6 +3,7 @@
  * matériau, unité) pour une consultation fournisseur, avec leur quantité cumulée. Pur : sert l'export CSV et la copie.
  */
 import { DIMENSION_PATTERNS, normalizeDimensionText } from "@/lib/estimates/price-reuse-matching";
+import { foldText } from "@/lib/text/fold";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 export type ConsultationSourceLine = {
@@ -41,8 +42,6 @@ const MATERIALS: ReadonlyArray<[RegExp, string]> = [
   [/\bbronze\b/u, "Bronze"],
 ];
 
-const folded = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
 /** DN lu comme la reprise des prix le lit (« DN 20 », « dn20 », « DN-20 »). */
 export function consultationDn(title: string): string | null {
   const text = normalizeDimensionText(title);
@@ -53,7 +52,7 @@ export function consultationDn(title: string): string | null {
 }
 
 export function consultationMaterial(title: string): string | null {
-  const text = folded(title);
+  const text = foldText(title);
   for (const [pattern, label] of MATERIALS) if (pattern.test(text)) return label;
   return null;
 }

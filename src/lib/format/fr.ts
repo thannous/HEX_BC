@@ -14,3 +14,6 @@ export const PARIS_DATE_TIME_FORMAT = new Intl.DateTimeFormat("fr-FR", { dateSty
 
 /** A day in Paris: « 25/10/2026 ». */
 export const PARIS_DAY_FORMAT = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric" });
+
+/** A day in Paris, short, without its year: « 25 oct. ». */
+export const PARIS_SHORT_DAY_FORMAT = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });

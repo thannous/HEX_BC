@@ -89,6 +89,21 @@ export const PALM_BEFORE_PEN_MS = 600;
 /** A contact wider than this (CSS pixels) is a palm or a wrist, not a fingertip (6 to 20 px). */
 export const PALM_CONTACT_PX = 40;
 export const PLAN_POINTER_SLOP = { pen: 4, mouse: 4, touch: 8 } as const;
+/** The pointer of a press, as the arbitration names it from its PointerEvent type: its slop tells a tap from a pan. */
+export function planPointer(type: string): PlanPointerKind {
+  return type === "pen" || type === "touch" ? type : "mouse";
+}
+/** Whether the device's main pointer is coarse (a finger): a tap's targets are then widened. */
+export function isCoarsePointer() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+}
+/** The width, in CSS pixels, of the invisible line along a tracé or a shape that takes a tap: a finger's on a coarse pointer. */
+export const PLAN_HIT_WIDTH = { fine: 14, coarse: 28 } as const;
+/** A pointer's position in a box, normalised and clamped to the box: (0, 0) its top-left corner, (1, 1) its bottom-right. */
+export function sheetPointIn(rect: { left: number; top: number; width: number; height: number }, event: { clientX: number; clientY: number }) {
+  return { x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+    y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) };
+}
 /** A mouse's middle button (the wheel pressed) pans the plan, as in CAD and plan software, whatever the tool: no tool
  *  ever receives it. A pen's barrel button and its eraser keep their own meaning. */
 export function isMiddleButtonPan(pointer: string, button: number) {

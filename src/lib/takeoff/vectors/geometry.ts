@@ -89,6 +89,11 @@ export function boxContains(box: Box, point: Point, margin = 0) {
   return point.x >= box.x0 - margin && point.x <= box.x1 + margin && point.y >= box.y0 - margin && point.y <= box.y1 + margin;
 }
 
+/** Whether `inner` lies inside `outer` grown by `margin` on every side. */
+export function boxWithin(inner: Box, outer: Box, margin = 0) {
+  return inner.x0 >= outer.x0 - margin && inner.y0 >= outer.y0 - margin && inner.x1 <= outer.x1 + margin && inner.y1 <= outer.y1 + margin;
+}
+
 export function boxesOverlap(left: Box, right: Box, margin = 0) {
   return left.x0 - margin <= right.x1 && right.x0 - margin <= left.x1 && left.y0 - margin <= right.y1 && right.y0 - margin <= left.y1;
 }

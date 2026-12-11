@@ -1,3 +1,4 @@
+import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
 import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
@@ -11,7 +12,7 @@ export function PlanAreasLayer({ frame, areas }: { frame: ItemDetailPageFrame; a
     aria-label={here.map((area) => `${area.mode === "include" ? "À mesurer" : "À exclure"} · ${area.label}`).join(", ")}>
     {here.map((area) => {
       const color = area.mode === "include" ? "var(--info)" : "var(--warning)";
-      const points = area.outline.map(({ x, y }) => `${x * width},${y * height}`).join(" ");
+      const points = svgPointsOf(area.outline, width, height);
       const top = area.outline.reduce((first, point) => point.y < first.y ? point : first);
       return <g key={area.id}>
         <polygon points={points} fill={color} fillOpacity={0.14} stroke={color} strokeWidth={2} strokeDasharray={area.mode === "exclude" ? "5 3" : undefined} />

@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { errorMessageOr } from "@/components/takeoff/error-message";
 import { Button } from "@/components/ui/button";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { openHandAnalysis, readHandAnalysisPlans } from "@/lib/takeoff/hand-analysis-client";
@@ -90,7 +91,7 @@ export function HandAnalysisOpenControl({ projectId, plan, onOpened, variant = "
         onOpened({ jobId, planKey: plan.plan_key });
         return;
       }
-      setError(caught instanceof Error && caught.message ? caught.message : "Impossible d’ouvrir ce plan à la mesure à la main.");
+      setError(errorMessageOr(caught, "Impossible d’ouvrir ce plan à la mesure à la main."));
     } finally {
       setBusy(false);
     }
