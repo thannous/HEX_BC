@@ -148,8 +148,15 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await confirmProposal.click();
   await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
 
+  // Start the entry on the scan, then switch to the page that supports the new quantity.
+  await screen.getByRole("button", "Relever un écart").click();
+  await screen.getByLabel("Poste à examiner").selectOption({ value: pipeId });
+  await screen.getByLabel(/Quantité révisée/).fill("32");
+  const addRow = screen.getByRole("button", "Ajouter au tableau", { exact: true });
   await previousPage.fill("1");
   await revisedPage.fill("1");
+  await expect(addRow).toBeDisabled();
+  await expect(screen.getByRole("button", "Enregistrer la comparaison", { exact: true })).toBeDisabled();
   await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toHaveCount(0);
   await screen.getByRole("button", "Proposer un calage", { exact: true }).click();
   await expect(confirmProposal).toBeEnabled();
@@ -159,7 +166,13 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(addedZone).toHaveAttribute("aria-pressed", "true");
   await confirmProposal.click();
 
-  for (const [id, quantity, denomination] of [[pipeId, "32", "Conduite EF DN 50"], [valveId, "4", "Vannes d’isolement"],
+  await expect(addRow).toBeDisabled();
+  await screen.getByRole("button", "Utiliser la preuve affichée", { exact: true }).click();
+  await expect(screen.getByLabel(/Quantité révisée/)).toHaveValue("32");
+  await addRow.click();
+  await screen.getByLabel(/Décision.*Conduite EF DN 50/).selectOption({ value: "retained" });
+
+  for (const [id, quantity, denomination] of [[valveId, "4", "Vannes d’isolement"],
     [ouvrageId, "4", "Bloc sanitaire"]] as const) {
     await screen.getByRole("button", "Relever un écart").click();
     await screen.getByLabel("Poste à examiner").selectOption({ value: id });
@@ -202,6 +215,9 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   const download = await browser.waitForDownload(() => screen.getByRole("button", "Exporter les écarts (Excel)", { exact: true }).click());
   const workbook = XLSX.read(await readFile(await resolveDownload(download)));
   const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
+  expect(exported.find(row => row[0] === "Conduite EF DN 50")?.slice(6, 8)).toEqual([
+    "PLB-01_A.pdf · p. 1", "PLB-01_B.pdf · p. 1",
+  ]);
   expect(exported.find(row => row[0] === "Feuilles de référence sans correspondance")).toEqual(["Feuilles de référence sans correspondance", 1]);
   expect(exported.find(row => row[0] === "Solde HT des lignes chiffrées, avant remises du devis")).toEqual([
     "Solde HT des lignes chiffrées, avant remises du devis", "EUR", 220,
