@@ -1,6 +1,6 @@
 @page purchase-order {
   size: A4;
-  margin: 7mm 0;
+  margin: 0;
 }
 
 @media print {
@@ -8,7 +8,9 @@
     page: purchase-order;
     display: block !important;
     min-height: 0 !important;
-    padding: 0 6mm !important;
+    /* Each fragment keeps its own text inset while the accent reaches the paper edge. */
+    padding: 7mm 6mm 22mm !important;
+    box-decoration-break: clone;
   }
 
   /* The dashboard's bottom bar is hidden in print. Its space must not take up
@@ -25,27 +27,32 @@
     height: 56px;
   }
 
+  .document :global(.sidebar-accent) {
+    position: fixed;
+    inset-block: 0;
+  }
+
   .document :global(.purchase-order-party-card) {
     min-height: 0;
     break-inside: avoid;
   }
 
   .document :global(.delivery-badge-orange) {
-    padding: 3px 8px;
+    padding: var(--space-1) var(--space-2);
   }
 
   .document :global(.delivery-badge-orange) span {
-    font-size: 12px;
-    line-height: 1.25;
+    font-size: var(--font-size-2xs);
+    line-height: var(--line-height-tight);
   }
 
   .document tbody td {
-    padding-block: 4px;
-    font-size: 12px;
-    line-height: 1.35;
+    padding-block: var(--space-1);
+    font-size: var(--font-size-2xs);
+    line-height: var(--line-height-snug);
   }
 
   .document :global(.purchase-order-footer) {
-    position: static !important;
+    position: fixed !important;
   }
 }
