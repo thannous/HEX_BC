@@ -35,7 +35,19 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:/Ouvrir le dépôt/}).click();
   await page.getByRole("button", { name: "Originaux 3" }).click();
   await expect(page.getByRole("link",{name:/maquette.nwd/})).toBeVisible();
-  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:3,working:1});
+  const directory = path.resolve(".e2e/army/critical/artifacts/dossier-complet", page.army.runPrefix);
+  for (const lot of ["Lot 01.01", "Lot 01.02"]) {
+    const subdirectory = path.join(directory, lot);
+    await mkdir(subdirectory, { recursive: true });
+    await writeFile(path.join(subdirectory, "notice.txt"), lot);
+  }
+  await page.getByLabel("Dossier de consultation complet").setInputFiles(directory);
+  await expect(page.getByRole("checkbox", { name: /Lot 01\.01/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Lot 01\.02/ })).toBeChecked();
+  await page.getByRole("button", { name: "Originaux 2" }).click();
+  await expect(page.getByRole("link", { name: /Lot 01\.02\/notice\.txt/ })).toBeVisible();
+  expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
+  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:3,folderOriginals:2,working:1});
 });
 
 test("Intake content identity prevents batch, repeated, legacy and concurrent duplicates", {

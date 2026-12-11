@@ -116,10 +116,13 @@ export function DceWorkspace({ projectId, onReload }: Props) {
           <div className="flex flex-wrap items-center gap-2">
             <input
               hidden
-              ref={folder}
+              ref={(input) => {
+                // React drops the boolean attribute. Set the directory picker on the DOM input.
+                if (input) input.webkitdirectory = true;
+                folder.current = input;
+              }}
               type="file"
               multiple
-              webkitdirectory
               aria-label="Dossier de consultation complet"
               onChange={(e) => {
                 const files = Array.from(e.currentTarget.files ?? []);
