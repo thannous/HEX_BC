@@ -231,8 +231,9 @@ Une pile native neuve sans seed garde les migrations du démarrage si inventaire
 et types concordent. Sinon, le runner réinitialise et vérifie la base. Les parcours
 attendent leur plan définitif.
 Sur une PR interne, les trois suites partagent une compilation du commit de
-fusion. Après le lancement de sa pile, le runner attend au plus 65 s le job
-producteur. Il vérifie son succès, la tentative, l’arbre et les empreintes.
+fusion. À la mise en revue, une archive déjà disponible évite l’attente.
+Sinon, après le lancement de sa pile, le runner attend au plus 65 s le job
+producteur. Il vérifie toujours son succès, la tentative, l’arbre et les empreintes.
 En cas de doute ou d’absence, il compile localement.
 
 Calc `source-coverage-*` utilise 4, 4 et 3 workers Chromium dès 4 cœurs et

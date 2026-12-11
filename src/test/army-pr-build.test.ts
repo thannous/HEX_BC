@@ -46,7 +46,12 @@ describe("shared PR build cache provenance", () => {
     const producer = readFileSync(".github/workflows/e2e-army-critical.yml", "utf8");
     expect(consumer.match(/^description:/gmu)).toHaveLength(1);
     expect(producer.split("\n").map(line => line.trim())).toContain("key: " + key);
-    expect(consumer.split("\n").map(line => line.trim())).toContain("restore-keys: " + prefix);
+    for (const directive of ["key: " + key, "restore-keys: " + prefix]) {
+      expect(consumer.split("\n").filter(line => line.trim() === directive)).toHaveLength(2);
+    }
+    expect(consumer).toContain("lookup-only: true");
+    expect(consumer).toContain("if: steps.existing.outputs.cache-matched-key == '' || steps.existing.outputs.cache-hit == 'true'");
+    expect(consumer.indexOf("lookup-only: true")).toBeLessThan(consumer.indexOf("pr-build.mjs wait"));
     expect(consumer).toContain("if: steps.cache.outputs.cache-matched-key != ''");
   });
   it("accepts a SHA-256 attested by the successful producer for this PR, merge tree and base", async () => {
