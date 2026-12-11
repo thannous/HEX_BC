@@ -20,6 +20,7 @@ import { InfoPopover } from "@/components/ui/info-popover";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { ChatGptAvailableModel, ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { chatGptSignInErrorMessage } from "@/lib/ai/chatgpt-sign-in-errors";
+import { isLocalRuntimeBuild } from "@/lib/local-runtime";
 
 type Connection = NonNullable<
   Awaited<ReturnType<typeof loadChatGptConnection>>
@@ -60,7 +61,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
   }, [onOptionsChange]);
 
   useEffect(() => {
-    if (process.env.NODE_ENV === "production") return;
+    if (process.env.NODE_ENV === "production" && !isLocalRuntimeBuild()) return;
     setIsLocal(true);
     const query = new URLSearchParams(window.location.search);
     const connected = query.get("chatgpt") === "connected";
@@ -114,7 +115,7 @@ export function ChatGptConnectionCard({ onOptionsChange, selectedModel }: Readon
 
   if (!connection) {
     // A hosted build: the subscription is connected from the Mac's own MergeOne.
-    if (!isLocal && process.env.NODE_ENV === "production") {
+    if (!isLocal && process.env.NODE_ENV === "production" && !isLocalRuntimeBuild()) {
       return (
         <PageSection {...section}>
           <p className="text-sm text-muted-foreground">L’abonnement ChatGPT se connecte depuis MergeOne lancé sur votre Mac.</p>

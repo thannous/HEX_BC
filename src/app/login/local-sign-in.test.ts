@@ -74,12 +74,42 @@ describe("local test account sign-in", () => {
 
   it.each([
     ["NODE_ENV", "production"],
-    ["MERGEONE_DEV_SUPABASE_TARGET", "production-full"],
-  ])("never reads credentials when %s is %s", async (name, value) => {
+    ["MERGEONE_DEV_SUPABASE_TARGET", ""],
+  ])("never reads credentials when %s is « %s »", async (name, value) => {
     vi.stubEnv(name, value);
     expect(await signInAsLocalAccount("admin")).toBe(false);
     expect(headers).not.toHaveBeenCalled();
     expectNoCredentialsRead();
+  });
+
+  describe("in a production build", () => {
+    beforeEach(() => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME", "1");
+      vi.stubEnv("MERGEONE_LOCAL_RUNTIME", "1");
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+      for (const name of ["E2E_ARMY", "CI", "VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_TARGET_ENV", "NEXT_PUBLIC_VERCEL_ENV"]) vi.stubEnv(name, "");
+    });
+
+    it("shows the buttons and signs in on loopback when serve:local built and started it", async () => {
+      const signIn = acceptSignIn();
+      expect(await showsLocalAccounts(loopback())).toBe(true);
+      expect(await signInAsLocalAccount("director")).toBe(true);
+      expect(signIn).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["E2E_ARMY", "1"],
+      ["VERCEL", "1"],
+      ["MERGEONE_LOCAL_RUNTIME", ""],
+      ["NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME", ""],
+      ["NEXT_PUBLIC_SUPABASE_URL", "https://project-fixture.supabase.co"],
+    ])("stays closed when %s is « %s »", async (name, value) => {
+      vi.stubEnv(name, value);
+      expect(await showsLocalAccounts(loopback())).toBe(false);
+      expect(await signInAsLocalAccount("admin")).toBe(false);
+      expectNoCredentialsRead();
+    });
   });
 
   it("refuses a different origin even when the requested host is loopback", async () => {
@@ -152,8 +182,7 @@ describe("local test account sign-in", () => {
 
     it.each([
       ["NODE_ENV", "production"],
-      ["MERGEONE_DEV_SUPABASE_TARGET", "production"],
-      ["MERGEONE_DEV_SUPABASE_TARGET", "production-full"],
+      ["MERGEONE_DEV_SUPABASE_TARGET", "hosted"],
       ["MERGEONE_DEV_SUPABASE_TARGET", ""],
     ])("stays closed when %s is « %s », whatever the opt-in says", async (name, value) => {
       vi.stubEnv(name, value);

@@ -47,18 +47,23 @@ async function authorize(target: ChatGptOwner = owner, profileId?: string, claim
 }
 
 describe("local ChatGPT authorization", () => {
-  it("disables local ChatGPT and its recovery workers when dev targets production", () => {
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "production");
-    expect(isLocalChatGptEnabled()).toBe(false);
-    vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "local");
-    expect(isLocalChatGptEnabled()).toBe(true);
-  });
-  it("allows the full hosted dev target and keeps local ChatGPT disabled in a production build", () => {
-    vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "production-full");
+  it("enables local ChatGPT and its workers in MergeOne local: a development server or the serve:local build", () => {
     vi.stubEnv("NODE_ENV", "development");
     expect(isLocalChatGptEnabled()).toBe(true);
     vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME", "1");
+    vi.stubEnv("MERGEONE_LOCAL_RUNTIME", "1");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "");
+    vi.stubEnv("E2E_ARMY", "");
+    expect(isLocalChatGptEnabled()).toBe(true);
+  });
+  it("keeps local ChatGPT off in any other production build, its explicit opt-in included", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(isLocalChatGptEnabled()).toBe(false);
+    vi.stubEnv("NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME", "1");
+    vi.stubEnv("MERGEONE_LOCAL_RUNTIME", "1");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
     vi.stubEnv("VERCEL", "1");
     expect(isLocalChatGptEnabled()).toBe(false);
   });
@@ -152,6 +157,17 @@ describe("local ChatGPT authorization", () => {
     expect(() => assertLocalChatGptHost("localhost:3000", "javascript")).toThrow();
     vi.stubEnv("NODE_ENV", "production");
     for (const host of ["localhost:3000", "127.0.0.1:3000", "mergeone.dev.test"]) expect(() => assertLocalChatGptHost(host)).toThrow();
+  });
+
+  it("accepts the port of a declared HTTPS proxy origin on a listed name, and nothing near it", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("MERGEONE_DEV_HOSTS", "poste.exemple.ts.net");
+    vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", "https://poste.exemple.ts.net:8443");
+    expect(assertLocalChatGptHost("poste.exemple.ts.net:8443", "https")).toBe("https://poste.exemple.ts.net:8443");
+    expect(() => assertLocalChatGptHost("poste.exemple.ts.net:8443", "http")).toThrow();
+    expect(() => assertLocalChatGptHost("poste.exemple.ts.net:9443", "https")).toThrow();
+    vi.stubEnv("MERGEONE_DEV_HOSTS", "");
+    expect(() => assertLocalChatGptHost("poste.exemple.ts.net:8443", "https")).toThrow();
   });
 
   it("uses the supported loopback redirect and returns to the initiating browser origin", async () => {

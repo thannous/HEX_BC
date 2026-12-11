@@ -16,6 +16,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import type { ApiKeyAccessState, ApiKeyOfferedModel } from "@/lib/ai/access/contracts";
 import { apiKeyErrorMessage } from "@/lib/ai/access/api-key-errors";
 import { boundModelTest, formatUsd, formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { isLocalRuntimeBuild } from "@/lib/local-runtime";
 
 // « Clé API » in « Mon profil › Accès IA ». The key is typed in a masked field,
 // sent once to the local server, and the field is emptied: the page then knows
@@ -56,8 +57,8 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
 }> = {}) {
   const id = useId();
   // A hosted build has no Keychain: no request, the entry says where the key works. Inlined at build time, so the
-  // server and the browser draw the same thing.
-  const hosted = process.env.NODE_ENV === "production";
+  // server and the browser draw the same thing; the local production build is MergeOne local, not hosted.
+  const hosted = process.env.NODE_ENV === "production" && !isLocalRuntimeBuild();
   /**
    * The page's own address, read once mounted: whether the field is offered there and, otherwise, the
    * loopback page when Next's port is known (an http page with an explicit port is served by Next itself).

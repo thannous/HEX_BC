@@ -11,7 +11,6 @@ import { parseDevArguments, supabaseDevEnvironment, warnIfDirectNextLoadsService
 const fastWindowMs = 15_000;
 const fastCompileThreshold = 12;
 const fastRenderThreshold = 8;
-const hostedRenderThreshold = 20;
 const slowWindowMs = 165_000;
 const slowRenderThreshold = 6;
 const compileToRenderMs = 45_000;
@@ -115,7 +114,7 @@ function renderedPage(text) {
   return pathname;
 }
 
-export function createReloadLoopMonitor({ hosted = false } = {}) {
+export function createReloadLoopMonitor() {
   const fastActivity = [];
   const fastCounts = new Map();
   const slowActivity = new Map();
@@ -135,9 +134,6 @@ export function createReloadLoopMonitor({ hosted = false } = {}) {
       const count = fastCounts.get(expired) - 1;
       if (count > 0) fastCounts.set(expired, count);
       else fastCounts.delete(expired);
-    }
-    if (hosted && pathname && fastCounts.get(pathname) >= hostedRenderThreshold) {
-      return { pathname, count: fastCounts.get(pathname), windowMs: fastWindowMs };
     }
     if ((fastCounts.get(undefined) ?? 0) >= fastCompileThreshold) {
       for (const [path, count] of fastCounts) {
@@ -177,15 +173,15 @@ export function createReloadLoopMonitor({ hosted = false } = {}) {
 }
 
 export async function startDevServer({ args = process.argv.slice(2), chatgpt = false } = {}) {
-  let forwarded, mode, hostnames, backend, informational, features;
+  let forwarded, hostnames, backend, informational, features;
   try {
-    ({ forwarded, mode, hostnames } = parseDevArguments(args));
+    ({ forwarded, hostnames } = parseDevArguments(args));
     informational = forwarded.length === 1 && ["--help", "-h", "--version", "-v"].includes(forwarded[0]);
     if (!informational) {
-      backend = supabaseDevEnvironment(mode, hostnames, process.env);
+      backend = supabaseDevEnvironment(hostnames, process.env);
       const files = readDevelopmentFiles();
-      const chatgptLocal = (backend.MERGEONE_CHATGPT_LOCAL ?? (chatgpt ? "1" : process.env.MERGEONE_CHATGPT_LOCAL ?? files.MERGEONE_CHATGPT_LOCAL)) === "1";
-      features = devFeatureEnvironment({ mode, chatgptLocal, environment: process.env, files });
+      const chatgptLocal = (chatgpt ? "1" : process.env.MERGEONE_CHATGPT_LOCAL ?? files.MERGEONE_CHATGPT_LOCAL) === "1";
+      features = devFeatureEnvironment({ chatgptLocal, environment: process.env, files });
     }
   } catch (error) {
     console.error(error.message);
@@ -198,7 +194,7 @@ export async function startDevServer({ args = process.argv.slice(2), chatgpt = f
       const lockfile = lstatSync("package-lock.json", { throwIfNoEntry: false });
       if (lockfile && !lockfile.isFile()) throw new Error("Could not read package-lock.json.");
       const target = createHash("sha256").update(JSON.stringify([
-        mode, backend.NEXT_PUBLIC_SUPABASE_URL, backend.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+        "local", backend.NEXT_PUBLIC_SUPABASE_URL, backend.NEXT_PUBLIC_SUPABASE_ANON_KEY,
         backend.NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS,
       ])).digest("hex");
       if (lockfile && !(await prepareTurbopackCache(target))) {
@@ -213,8 +209,7 @@ export async function startDevServer({ args = process.argv.slice(2), chatgpt = f
   }
   if (!informational) {
     warnIfDirectNextLoadsServiceKey();
-    console.log(`Supabase target: ${mode}`);
-    if (mode === "production-full") console.log("This server holds production's service rights.");
+    console.log("Supabase target: local");
     if (backend.MERGEONE_DEV_QUICK_LOGIN_ORIGINS) {
       console.log(`Test accounts sign in without a password on: loopback, ${backend.MERGEONE_DEV_QUICK_LOGIN_ORIGINS.replaceAll(",", ", ")}`);
     }
@@ -241,7 +236,7 @@ export async function startDevServer({ args = process.argv.slice(2), chatgpt = f
   }
 
   child.stdout.pipe(process.stdout, { end: false });
-  const observeLine = createReloadLoopMonitor({ hosted: mode !== "local" });
+  const observeLine = createReloadLoopMonitor();
   const lines = createInterface({ input: child.stdout });
   lines.on("line", (line) => {
     if (stopReason) return;

@@ -40,8 +40,11 @@ When the owner asks to start the development server, run
 when one is given. Report the localhost URL and the path of the private login
 file for the local test accounts.
 
-Use production Supabase only when the owner explicitly requests production for
-that launch: `MERGEONE_ASSISTANT=1 npm run dev:prod:full -- --port 4200`.
+Every local launch uses the local stack; only the hosted application reaches
+production Supabase. When the owner asks for the local production build, run
+`npm run supabase:local -- start` and then `npm run serve:local -- --port 3001`;
+behind the HTTPS proxy add `--origin https://<name>[:<port>]`, and `--quick-login`
+for the test accounts there.
 
 ## Review and delivery
 

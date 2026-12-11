@@ -2,8 +2,11 @@ import "server-only";
 
 import { execFileSync } from "node:child_process";
 
+import { isLocalRuntime } from "@/lib/local-runtime";
+
 export type DevChange = { commit: string; committedAt: string; subject: string };
-export type DevVersion = { branch: string; changes: DevChange[] };
+/** `build`: the development server (`dev`) follows the checkout; the local production build (`local`) shows what it was built from. */
+export type DevVersion = { branch: string; changes: DevChange[]; build: "dev" | "local" };
 
 /** How many of the last commits the badge lists as news. */
 const changesShown = 15;
@@ -23,14 +26,22 @@ export function parseDevChanges(log: string): DevChange[] {
   });
 }
 
-/** The checkout's branch and last commits, read at each render so a pull shows without a restart; null outside Git. */
+/**
+ * The running version: on a development server, the checkout's branch and last commits, read at each render so a pull
+ * shows without a restart; on the local production build, the commit and branch it was built from (its launcher passes
+ * them), since a later pull does not change what it serves. Null outside Git, or without the build's commit.
+ */
 export function readDevVersion(now = Date.now()): DevVersion | null {
   if (cached && now - cached.at < reuseMs) return cached.version;
   let version: DevVersion | null = null;
   try {
-    const changes = parseDevChanges(git(["log", `-${changesShown}`, "--first-parent", "--format=%h%x09%cI%x09%s"]));
-    const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]);
-    if (changes.length) version = { branch: branch === "HEAD" ? "détachée" : branch, changes };
+    const development = process.env.NODE_ENV === "development";
+    const revision = development ? "HEAD" : process.env.MERGEONE_LOCAL_BUILD_COMMIT ?? "";
+    if (/^(?:HEAD|[0-9a-f]{40})$/.test(revision)) {
+      const changes = parseDevChanges(git(["log", `-${changesShown}`, "--first-parent", "--format=%h%x09%cI%x09%s", revision, "--"]));
+      const branch = development ? git(["rev-parse", "--abbrev-ref", "HEAD"]) : process.env.MERGEONE_LOCAL_BUILD_BRANCH || "HEAD";
+      if (changes.length) version = { branch: branch === "HEAD" ? "détachée" : branch, changes, build: development ? "dev" : "local" };
+    }
   } catch {
     version = null;
   }
@@ -38,12 +49,12 @@ export function readDevVersion(now = Date.now()): DevVersion | null {
   return version;
 }
 
-/** Whether the footer shows it: a development server, never a TesterArmy campaign (journeys read the footer). */
-export function devVersionBadgeShown(environment: NodeJS.ProcessEnv = process.env) {
-  return environment.NODE_ENV === "development" && environment.E2E_ARMY !== "1";
+/** Whether the footer shows it: MergeOne local (development server or local production build), never a TesterArmy campaign (journeys read the footer). */
+export function devVersionBadgeShown() {
+  return isLocalRuntime() && process.env.E2E_ARMY !== "1";
 }
 
-/** The version a development server shows, or null: production, a TesterArmy campaign or no Git. */
+/** The version MergeOne local shows, or null: the hosted application, a TesterArmy campaign or no Git. */
 export function shownDevVersion() {
   return devVersionBadgeShown() ? readDevVersion() : null;
 }

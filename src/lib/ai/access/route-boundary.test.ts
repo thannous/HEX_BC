@@ -83,6 +83,18 @@ describe("requireApiKeyOwner", () => {
       await expect(save(origin)).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });
     });
 
+    it("accepts the key behind the proxy of the serve:local build, never in another production build", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME", "1");
+      vi.stubEnv("MERGEONE_LOCAL_RUNTIME", "1");
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+      for (const name of ["E2E_ARMY", "CI", "VERCEL", "VERCEL_ENV", "VERCEL_URL", "VERCEL_TARGET_ENV", "NEXT_PUBLIC_VERCEL_ENV"]) vi.stubEnv(name, "");
+      await expect(save()).resolves.toMatchObject({ userId: "user-1" });
+      // A TesterArmy production build on its own local stack keeps the hosted behaviour.
+      vi.stubEnv("E2E_ARMY", "1");
+      await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOCAL_ONLY" });
+    });
+
     it("refuses the key when no proxy origin is declared, as before", async () => {
       vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", "");
       await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });
@@ -99,7 +111,7 @@ describe("requireApiKeyOwner", () => {
       await expect(save("http://127.0.0.1:3000")).resolves.toMatchObject({ userId: "user-1" });
     });
 
-    it.each([["absent", ""], ["not local", "production-full"]])(
+    it.each([["absent", ""], ["not local", "hosted"]])(
       "refuses the key when the launch's Supabase target is %s", async (_case, target) => {
         vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", target);
         await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });

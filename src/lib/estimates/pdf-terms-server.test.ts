@@ -123,9 +123,12 @@ describe("development estimate terms production sandbox boundary", () => {
     expect(canUseDevelopmentEstimateTerms()).toBe(false);
   });
 
-  it("retains ordinary local development behavior", () => {
+  it("retains ordinary local development behavior, on the local stack only", () => {
     vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
     expect(canUseDevelopmentEstimateTerms()).toBe(true);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://foreign.invalid");
+    expect(canUseDevelopmentEstimateTerms()).toBe(false);
   });
 
   it("refuses Vercel even when NODE_ENV says development", () => {
