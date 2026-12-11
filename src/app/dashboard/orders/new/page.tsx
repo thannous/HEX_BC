@@ -395,7 +395,8 @@ export default function NewOrderPage() {
           submitIcon={<PlusIcon aria-hidden="true" />}
           loading={creating}
           disabled={isLoading || totalsError !== null}
-          error={totalsError ?? formError}
+          validationMessage={totalsError}
+          error={formError}
         />
       </form>
 
