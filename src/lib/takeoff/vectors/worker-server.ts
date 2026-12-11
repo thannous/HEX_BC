@@ -15,7 +15,7 @@ import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { sha256Hex } from "@/lib/takeoff/sha256";
 import { isClassified } from "@/lib/takeoff/vectors/classify";
-import { extractVectorPage, VectorExtractionError, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
+import { createVectorDocumentReader, extractVectorPage, VectorExtractionError, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { GROUP_DECISIONS_PROMPT_VERSION, GROUP_DECISIONS_VERSION } from "@/lib/takeoff/vectors/group-decisions";
 import {
   classifyVectorGroups,
@@ -432,7 +432,6 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
   correspondences?: PlanCorrespondences;
 } = {}): Promise<VectorPageOutcome[]> {
   const maxPages = Math.max(0, Math.min(options.maxPages ?? TAKEOFF_VECTOR_MAX_PAGES, TAKEOFF_VECTOR_MAX_PAGES));
-  const extract = options.extract ?? ((bytes: Uint8Array, page: number) => extractVectorPage(bytes, page));
   const run: DecisionsRun | null = options.decisions ? {
     hook: options.decisions, drawing: groupEvidenceRenderPlan(options.decisions.local ? "local" : "server"),
     stop: null, jobError: null, calls: 0, localTokens: 0, localCall: null,
@@ -450,68 +449,75 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     // This document's Decisions calls (or, in a local job, the plan's requests) left for the run, over its pages.
     const allowance = { batch: run?.hook.local ? TAKEOFF_VECTOR_LOCAL_LIMITS.requestsPerDocument : TAKEOFF_VECTOR_DECISIONS_LIMITS.batchCalls };
     let fingerprint: string | null = null;
-    for (const page of pages) {
-      if (outcomes.length >= maxPages) break read;
-      // The lease renewal is the job's own: its failure stops the job, as everywhere else.
-      await options.onPage?.();
-      // The page's drawing, until the classification takes it: ended here on any other way out.
-      let drawing: GroupEvidenceSession | null = null;
-      const take = () => {
-        const taken = drawing;
-        drawing = null;
-        return taken;
-      };
-      try {
-        if (run?.drawing.withExtraction) drawing = startPageDrawing(run, bytes, page, allowance);
-        const extraction = await extract(bytes, page);
-        // A raster page asks nothing. A drawing started now has the PDF before the reading holds this event loop (the PDF
-        // only leaves while it runs): the page is then analysed while it is read.
-        if (isRasterExtraction(extraction)) take()?.cancel();
-        else if (!run?.drawing.withExtraction) {
-          drawing = startPageDrawing(run, bytes, page, allowance);
-          await drawing?.ready;
+    const reader = createVectorDocumentReader(bytes);
+    // On the server the drawing child needs the extractor's memory back before it starts.
+    const extract = options.extract ?? (run && !run.drawing.withExtraction ? extractVectorPage : (_bytes: Uint8Array, page: number) => reader.read(page));
+    try {
+      for (const page of pages) {
+        if (outcomes.length >= maxPages) break read;
+        // The lease renewal is the job's own: its failure stops the job, as everywhere else.
+        await options.onPage?.();
+        // The page's drawing, until the classification takes it: ended here on any other way out.
+        let drawing: GroupEvidenceSession | null = null;
+        const take = () => {
+          const taken = drawing;
+          drawing = null;
+          return taken;
+        };
+        try {
+          if (run?.drawing.withExtraction) drawing = startPageDrawing(run, bytes, page, allowance);
+          const extraction = await extract(bytes, page);
+          // A raster page asks nothing. A drawing started now has the PDF before the reading holds this event loop (the PDF
+          // only leaves while it runs): the page is then analysed while it is read.
+          if (isRasterExtraction(extraction)) take()?.cancel();
+          else if (!run?.drawing.withExtraction) {
+            drawing = startPageDrawing(run, bytes, page, allowance);
+            await drawing?.ready;
+          }
+          const said = original.document.kind === "plan_file"
+            ? options.correspondences?.get(original.document.plan_file_id)?.get(page) : undefined;
+          const readOptions = { calibration: preparationCalibration(source.preparationSnapshot, documentId, page),
+            ...(said?.size ? { correspondences: said, correspondenceSource: "user" as const } : {}) };
+          let reading = readVectorPage(extraction, readOptions);
+          let decisions: VectorPageDecisions | undefined;
+          let render: GroupRenderOmissions | undefined;
+          if (run && reading.mode !== "raster") {
+            ({ reading, decisions, render } = await decidePage(run, {
+              bytes, extraction, reading, readOptions, allowance, take,
+              fingerprint: () => (fingerprint ??= sha256Hex(`${run.hook.local ? GROUP_LOCAL_MODEL_PROMPT_VERSION : GROUP_DECISIONS_PROMPT_VERSION}:${sha256Hex(bytes)}`)),
+              log: { jobId: options.context?.jobId ?? null, tenantId: options.context?.tenantId ?? null, document: original.document, page },
+            }));
+          }
+          // TI-664 (MERGEONE_TAKEOFF_RULES=1): the page's registration anchors, read with the classes of its final reading
+          // (a model's proposal under its accepted confidence is no class: never a building line, TI-704).
+          const { denominator, reason } = reading.scale;
+          let anchors: PageAnchors | null = null;
+          let paperAnchors: PageAnchors | undefined;
+          if (isTakeoffRulesEnabled() && reading.mode !== "raster"
+            && (denominator !== null || reason === "no_scale" || reason === "ambiguous_scale")) {
+            const extracted = pageAnchors(extraction, denominator,
+              new Map(reading.groups.map((group) => [group.id, isClassified(group) ? group.class : null])));
+            if (denominator === null) paperAnchors = extracted;
+            else anchors = extracted;
+          }
+          outcomes.push({ document: original.document, fileName: original.fileName, page, record: vectorPageRecord(reading, location, decisions),
+            ...(render && (render.dropped_images || render.annotations_omitted) ? { renderOmissions: {
+              dropped_images: render.dropped_images, ...(render.annotations_omitted && { annotations_omitted: true as const }),
+            } } : {}),
+            items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}) });
+        } catch (error) {
+          if (run?.jobError) throw run.jobError.error;
+          const reason = error instanceof VectorExtractionError ? error.reason : "reading_failed";
+          const message = error instanceof Error ? error.message : String(error);
+          console.error("takeoff.vector.page_failed", { job_id: options.context?.jobId ?? null, tenant_id: options.context?.tenantId ?? null,
+            document: original.document, page, reason, message: message.slice(0, 500) });
+          outcomes.push({ document: original.document, fileName: original.fileName, page, record: null, items: [], error: `${reason}: ${message}`.slice(0, 500) });
+        } finally {
+          take()?.cancel();
         }
-        const said = original.document.kind === "plan_file"
-          ? options.correspondences?.get(original.document.plan_file_id)?.get(page) : undefined;
-        const readOptions = { calibration: preparationCalibration(source.preparationSnapshot, documentId, page),
-          ...(said?.size ? { correspondences: said, correspondenceSource: "user" as const } : {}) };
-        let reading = readVectorPage(extraction, readOptions);
-        let decisions: VectorPageDecisions | undefined;
-        let render: GroupRenderOmissions | undefined;
-        if (run && reading.mode !== "raster") {
-          ({ reading, decisions, render } = await decidePage(run, {
-            bytes, extraction, reading, readOptions, allowance, take,
-            fingerprint: () => (fingerprint ??= sha256Hex(`${run.hook.local ? GROUP_LOCAL_MODEL_PROMPT_VERSION : GROUP_DECISIONS_PROMPT_VERSION}:${sha256Hex(bytes)}`)),
-            log: { jobId: options.context?.jobId ?? null, tenantId: options.context?.tenantId ?? null, document: original.document, page },
-          }));
-        }
-        // TI-664 (MERGEONE_TAKEOFF_RULES=1): the page's registration anchors, read with the classes of its final reading
-        // (a model's proposal under its accepted confidence is no class: never a building line, TI-704).
-        const { denominator, reason } = reading.scale;
-        let anchors: PageAnchors | null = null;
-        let paperAnchors: PageAnchors | undefined;
-        if (isTakeoffRulesEnabled() && reading.mode !== "raster"
-          && (denominator !== null || reason === "no_scale" || reason === "ambiguous_scale")) {
-          const extracted = pageAnchors(extraction, denominator,
-            new Map(reading.groups.map((group) => [group.id, isClassified(group) ? group.class : null])));
-          if (denominator === null) paperAnchors = extracted;
-          else anchors = extracted;
-        }
-        outcomes.push({ document: original.document, fileName: original.fileName, page, record: vectorPageRecord(reading, location, decisions),
-          ...(render && (render.dropped_images || render.annotations_omitted) ? { renderOmissions: {
-            dropped_images: render.dropped_images, ...(render.annotations_omitted && { annotations_omitted: true as const }),
-          } } : {}),
-          items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}) });
-      } catch (error) {
-        if (run?.jobError) throw run.jobError.error;
-        const reason = error instanceof VectorExtractionError ? error.reason : "reading_failed";
-        const message = error instanceof Error ? error.message : String(error);
-        console.error("takeoff.vector.page_failed", { job_id: options.context?.jobId ?? null, tenant_id: options.context?.tenantId ?? null,
-          document: original.document, page, reason, message: message.slice(0, 500) });
-        outcomes.push({ document: original.document, fileName: original.fileName, page, record: null, items: [], error: `${reason}: ${message}`.slice(0, 500) });
-      } finally {
-        take()?.cancel();
       }
+    } finally {
+      await reader.close();
     }
   }
   if (run) {

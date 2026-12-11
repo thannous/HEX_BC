@@ -1,6 +1,8 @@
 import "server-only";
 
+import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
@@ -95,20 +97,24 @@ const FILL_MATCH_PT = 0.05;
 const VECTOR_EXTRACTION_SCRIPT = String.raw`
 const input = JSON.parse(process.argv[1]);
 const write = (message) => process.stdout.write("${MARKER}" + JSON.stringify(message) + "\n");
-async function main() {
+async function openDocument() {
   const bytes = require("node:fs").readFileSync(0);
   const pdfjs = await import(input.pdfUrl);
-  const { OPS, Util, AnnotationMode } = pdfjs;
   const task = pdfjs.getDocument({ data: new Uint8Array(bytes), standardFontDataUrl: input.packageRoot + "/standard_fonts/",
     cMapUrl: input.packageRoot + "/cmaps/", cMapPacked: true, wasmUrl: input.packageRoot + "/wasm/", iccUrl: input.packageRoot + "/iccs/",
     useWorkerFetch: false, isEvalSupported: false, enableScripting: false, useSystemFonts: false, verbosity: 0, stopAtErrors: true,
     // For a font whose texts hold control characters (glyph-index-text.ts): the widths it declares, the code and the
     // character of each glyph shown, and the font file, which pdfjs would otherwise drop once the font is loaded.
     fontExtraProperties: true });
+  return { pdfjs, pdf: await task.promise };
+}
+let document;
+async function read({ page: pageNumber, includeFilledSymbols }) {
+  const { pdfjs, pdf } = await (document ??= openDocument());
+  const { OPS, Util, AnnotationMode } = pdfjs;
+  if (pageNumber < 1 || pageNumber > pdf.numPages) throw new Error("page " + pageNumber + " out of 1.." + pdf.numPages);
+  const page = await pdf.getPage(pageNumber);
   try {
-    const pdf = await task.promise;
-    if (input.page < 1 || input.page > pdf.numPages) throw new Error("page " + input.page + " out of 1.." + pdf.numPages);
-    const page = await pdf.getPage(input.page);
     const viewport = page.getViewport({ scale: 1 });
     const config = await pdf.getOptionalContentConfig();
     const layers = [];
@@ -384,9 +390,9 @@ async function main() {
           if (strokeOperation) counts.strokePaths++;
           else if (FILL.has(paint)) counts.fillPaths++;
           const visibleStroke = strokeOperation && state.strokeAlpha > 0;
-          const lightStroke = input.includeFilledSymbols && visibleStroke && !state.pattern && nearWhite(state.color);
+          const lightStroke = includeFilledSymbols && visibleStroke && !state.pattern && nearWhite(state.color);
           // Symbol matching uses filled interiors for both f and B. A light interior with a dark border is still an outline.
-          const filled = input.includeFilledSymbols && FILL.has(paint) && !state.fillPattern && state.fillAlpha > 0
+          const filled = includeFilledSymbols && FILL.has(paint) && !state.fillPattern && state.fillAlpha > 0
             && (!nearWhite(state.fillColor) || !visibleStroke || lightStroke);
           const stroked = visibleStroke && !filled;
           // A printed fill-only paint: its subpaths may lie under a closed stroke drawn after it (TI-751).
@@ -418,7 +424,7 @@ async function main() {
               const last = p3 || p2;
               const hull = Math.hypot(p1[0] - cx, p1[1] - cy) + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + (p3 ? Math.hypot(p3[0] - p2[0], p3[1] - p2[1]) : 0);
               // Keep the symbol geometry consistent across paint operators and scales.
-              const steps = input.includeFilledSymbols ? 8 : Math.max(2, Math.min(16, Math.ceil(hull / 2)));
+              const steps = includeFilledSymbols ? 8 : Math.max(2, Math.min(16, Math.ceil(hull / 2)));
               for (let k = 1; k <= steps; k++) {
                 const t = k / steps, u = 1 - t;
                 const x = p3 ? u * u * u * cx + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0] : u * u * cx + 2 * u * t * p1[0] + t * t * p2[0];
@@ -775,17 +781,19 @@ async function main() {
     }
     const t3 = performance.now();
     const view = Array.from(page.view);
-    write({ ok: true, version: input.version, page: input.page, pages: pdf.numPages,
+    return { ok: true, version: input.version, page: pageNumber, pages: pdf.numPages,
       width: viewport.width, height: viewport.height, userUnit: page.userUnit, rotate: page.rotate, view,
       layers, groups, texts, fonts, paths, points: Buffer.from(points.buffer, 0, used * 4).toString("base64"),
       counts: { ...counts, imageCoverage: covered.reduce((sum, cell) => sum + cell, 0) / (GRID * GRID) },
       timings: { operators_ms: Math.round(t1 - t0), walk_ms: Math.round(t2 - t1), text_ms: Math.round(t3 - t2) },
-      memory: { max_rss_kb: process.resourceUsage().maxRSS, heap_used_mb: Math.round(process.memoryUsage().heapUsed / 1048576) } });
+      memory: { max_rss_kb: process.resourceUsage().maxRSS, heap_used_mb: Math.round(process.memoryUsage().heapUsed / 1048576) } };
   } finally {
-    await task.destroy();
+    // Release operator lists, shared fonts and decoded images before the next page, while retaining the PDF parser.
+    await pdf.cleanup();
   }
 }
-main().catch((error) => write({ ok: false, error: String(error && error.message || error).slice(0, 300) }));
+process.on("disconnect", () => process.exit(0));
+process.on("message", request => read(request).then(write, error => write({ ok: false, error: String(error && error.message || error).slice(0, 300) })));
 `;
 
 const LayerSchema = z.object({ id: z.string(), name: z.string(), visible: z.boolean() }).strict();
@@ -895,89 +903,136 @@ function pdfjsLocation() {
   };
 }
 
-/**
- * Extracts one page (1-based) in a child process killed at the deadline, or when `signal` aborts (as a time out); throws
- * VectorExtractionError, never a partial page.
- */
-export async function extractVectorPage(bytes: Uint8Array, page: number,
-  options: { timeoutMs?: number; clock?: () => number; includeFilledSymbols?: boolean; signal?: AbortSignal } = {}) {
-  if (bytes.byteLength === 0 || bytes.byteLength > VECTOR_EXTRACTION_LIMITS.maxInputBytes) {
-    throw new VectorExtractionError("too_large", "Le PDF est vide ou dépasse la taille lue par l’extraction vectorielle.");
-  }
-  const interrupted = () => new VectorExtractionError("timeout", `Extraction vectorielle de la page ${page} interrompue.`);
-  if (options.signal?.aborted) throw interrupted();
-  const clock = options.clock ?? (() => performance.now());
-  const timeoutMs = options.timeoutMs ?? VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE;
-  const { spawn } = await import("node:child_process");
-  const startedAt = clock();
+type ExtractionOptions = { timeoutMs?: number; clock?: () => number; includeFilledSymbols?: boolean; signal?: AbortSignal };
+
+function startExtractionWorker(bytes: Uint8Array) {
   const child = spawn(process.execPath, [
     `--max-old-space-size=${VECTOR_EXTRACTION_HEAP_MB}`, "-e", VECTOR_EXTRACTION_SCRIPT,
-    JSON.stringify({ ...pdfjsLocation(), page, version: VECTOR_EXTRACTION_VERSION,
-      maxPoints: VECTOR_EXTRACTION_LIMITS.maxPoints, maxTexts: VECTOR_EXTRACTION_LIMITS.maxTexts, maxFontBytes: VECTOR_EXTRACTION_LIMITS.maxFontBytes, maxFontsBytes: VECTOR_EXTRACTION_LIMITS.maxFontsBytes,
-      includeFilledSymbols: options.includeFilledSymbols === true }),
+    JSON.stringify({ ...pdfjsLocation(), version: VECTOR_EXTRACTION_VERSION,
+      maxPoints: VECTOR_EXTRACTION_LIMITS.maxPoints, maxTexts: VECTOR_EXTRACTION_LIMITS.maxTexts,
+      maxFontBytes: VECTOR_EXTRACTION_LIMITS.maxFontBytes, maxFontsBytes: VECTOR_EXTRACTION_LIMITS.maxFontsBytes }),
   ], {
-    stdio: ["pipe", "pipe", "ignore"],
+    stdio: ["pipe", "pipe", "ignore", "ipc"],
     cwd: process.cwd(),
     // The reader needs no key, token or server secret.
     env: { PATH: process.env.PATH ?? "", NODE_ENV: process.env.NODE_ENV ?? "development" },
   });
-  return new Promise<VectorPageExtraction>((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    let settled = false;
-    const finish = (outcome: { value: VectorPageExtraction } | { error: VectorExtractionError }) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      options.signal?.removeEventListener("abort", abort);
-      child.kill("SIGKILL");
-      if ("value" in outcome) resolve(outcome.value);
-      else reject(outcome.error);
-    };
-    const deadline = timeoutMs % 1000 === 0 ? `${timeoutMs / 1000} s` : `${timeoutMs} ms`;
-    const timer = setTimeout(() => finish({
-      error: new VectorExtractionError("timeout", `Extraction vectorielle de la page ${page} interrompue après ${deadline}.`),
-    }), timeoutMs);
-    const abort = () => finish({ error: interrupted() });
-    options.signal?.addEventListener("abort", abort, { once: true });
-    child.stdout.on("data", (chunk: Buffer) => {
-      size += chunk.byteLength;
-      if (size > VECTOR_EXTRACTION_LIMITS.maxOutputBytes) {
-        finish({ error: new VectorExtractionError("too_large", `La page ${page} dépasse le volume de tracés lu par l’extraction.`) });
-        return;
-      }
-      chunks.push(chunk);
+  const exited = new Promise<void>((resolve) => child.once("close", () => resolve()));
+  // Both streams are piped explicitly above; the additional IPC channel is for page numbers only.
+  const stdin = child.stdin!;
+  stdin.on("error", () => undefined);
+  stdin.end(Buffer.from(bytes));
+  return { child, stdout: child.stdout!, exited };
+}
+
+function readExtractionReply(line: string, page: number, elapsedMs: number): VectorPageExtraction {
+  let parsed: z.infer<typeof OutputSchema>;
+  try {
+    parsed = OutputSchema.parse(JSON.parse(line.slice(MARKER.length)));
+  } catch {
+    throw new VectorExtractionError("invalid_output", `Réponse invalide de l’extraction vectorielle (page ${page}).`);
+  }
+  if (!parsed.ok) {
+    const budget = /budget/.test(parsed.error);
+    const what = /text budget/.test(parsed.error) ? "de textes" : "de tracés";
+    throw new VectorExtractionError(budget ? "too_large" : "failed",
+      budget ? `La page ${page} dépasse le volume ${what} lu par l’extraction.` : `Extraction vectorielle impossible (page ${page}) : ${parsed.error}`);
+  }
+  if (parsed.page !== page) throw new VectorExtractionError("invalid_output", `Page inattendue de l’extraction vectorielle (page ${page}).`);
+  return decode(parsed, elapsedMs);
+}
+
+/** Sequential page reads of one document. An interrupted or failed page drops its process; the next read reopens the bytes. */
+export function createVectorDocumentReader(bytes: Uint8Array) {
+  let worker: ReturnType<typeof startExtractionWorker> | null = null;
+  let interrupt: (() => void) | null = null;
+  let closed = false;
+  let stopping: Promise<void> | null = null;
+
+  function stop() {
+    if (!worker) return;
+    stopping = worker.exited;
+    worker.child.kill("SIGKILL");
+    worker = null;
+  }
+  async function close() {
+    closed = true;
+    interrupt?.();
+    stop();
+    await stopping;
+  }
+
+  async function read(page: number, options: ExtractionOptions = {}): Promise<VectorPageExtraction> {
+    if (bytes.byteLength === 0 || bytes.byteLength > VECTOR_EXTRACTION_LIMITS.maxInputBytes) {
+      throw new VectorExtractionError("too_large", "Le PDF est vide ou dépasse la taille lue par l’extraction vectorielle.");
+    }
+    const interrupted = () => new VectorExtractionError("timeout", `Extraction vectorielle de la page ${page} interrompue.`);
+    if (worker && !worker.child.connected) stop();
+    if (stopping) await stopping;
+    if (closed || options.signal?.aborted) throw interrupted();
+    if (interrupt) throw new VectorExtractionError("failed", "Une autre page est en cours de lecture.");
+    const clock = options.clock ?? (() => performance.now());
+    const startedAt = clock();
+    const timeoutMs = options.timeoutMs ?? VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE;
+    worker ??= startExtractionWorker(bytes);
+    const { child, stdout } = worker;
+    stopping = null;
+    return new Promise((resolve, reject) => {
+      let size = 0;
+      const done = () => {
+        interrupt = null;
+        clearTimeout(timer);
+        options.signal?.removeEventListener("abort", abort);
+        child.removeListener("error", failed);
+        child.removeListener("close", failed);
+        stdout.removeListener("data", countBytes);
+        lines.close();
+      };
+      const fail = (error: VectorExtractionError) => {
+        if (interrupt !== abort) return;
+        done();
+        stop();
+        reject(error);
+      };
+      const abort = () => fail(interrupted());
+      const failed = () => fail(new VectorExtractionError("failed", `L’extraction vectorielle de la page ${page} s’est arrêtée sans résultat.`));
+      const countBytes = (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > VECTOR_EXTRACTION_LIMITS.maxOutputBytes) {
+          fail(new VectorExtractionError("too_large", `La page ${page} dépasse le volume de tracés lu par l’extraction.`));
+        }
+      };
+      const deadline = timeoutMs % 1000 === 0 ? `${timeoutMs / 1000} s` : `${timeoutMs} ms`;
+      const timer = setTimeout(() => fail(new VectorExtractionError("timeout",
+        `Extraction vectorielle de la page ${page} interrompue après ${deadline}.`)), timeoutMs);
+      stdout.on("data", countBytes);
+      const lines = createInterface({ input: stdout });
+      lines.on("line", (line) => {
+        if (interrupt !== abort || !line.startsWith(MARKER)) return;
+        try {
+          const value = readExtractionReply(line, page, clock() - startedAt);
+          done();
+          resolve(value);
+        } catch (error) {
+          fail(error instanceof VectorExtractionError ? error : new VectorExtractionError("invalid_output", String(error)));
+        }
+      });
+      interrupt = abort;
+      child.once("error", failed);
+      child.once("close", failed);
+      options.signal?.addEventListener("abort", abort, { once: true });
+      child.send({ page, includeFilledSymbols: options.includeFilledSymbols === true }, (error) => { if (error) failed(); });
     });
-    child.once("close", () => {
-      if (settled) return;
-      const text = Buffer.concat(chunks).toString("utf8");
-      const line = text.split("\n").find((entry) => entry.startsWith(MARKER));
-      if (!line) {
-        finish({ error: new VectorExtractionError("failed", `L’extraction vectorielle de la page ${page} s’est arrêtée sans résultat.`) });
-        return;
-      }
-      let parsed: z.infer<typeof OutputSchema>;
-      try {
-        parsed = OutputSchema.parse(JSON.parse(line.slice(MARKER.length)));
-      } catch {
-        finish({ error: new VectorExtractionError("invalid_output", `Réponse invalide de l’extraction vectorielle (page ${page}).`) });
-        return;
-      }
-      if (!parsed.ok) {
-        const budget = /budget/.test(parsed.error);
-        const what = /text budget/.test(parsed.error) ? "de textes" : "de tracés";
-        finish({ error: new VectorExtractionError(budget ? "too_large" : "failed",
-          budget ? `La page ${page} dépasse le volume ${what} lu par l’extraction.` : `Extraction vectorielle impossible (page ${page}) : ${parsed.error}`) });
-        return;
-      }
-      try {
-        finish({ value: decode(parsed, clock() - startedAt) });
-      } catch (error) {
-        finish({ error: error instanceof VectorExtractionError ? error : new VectorExtractionError("invalid_output", String(error)) });
-      }
-    });
-    child.once("error", () => finish({ error: new VectorExtractionError("failed", "Le processus d’extraction vectorielle n’a pas démarré.") }));
-    child.stdin.on("error", () => undefined);
-    child.stdin.end(Buffer.from(bytes));
-  });
+  }
+  return { read, close };
+}
+
+/** Extracts an individual page with the same isolation, deadline and geometry as a document reader. */
+export async function extractVectorPage(bytes: Uint8Array, page: number, options: ExtractionOptions = {}) {
+  const reader = createVectorDocumentReader(bytes);
+  try {
+    return await reader.read(page, options);
+  } finally {
+    await reader.close();
+  }
 }

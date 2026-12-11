@@ -91,7 +91,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseHexColor } from "@/lib/takeoff/vectors/colors";
 import {
-  extractVectorPage, VECTOR_EXTRACTION_LIMITS, VectorExtractionError, type VectorPageExtraction,
+  createVectorDocumentReader, extractVectorPage, VECTOR_EXTRACTION_LIMITS, VectorExtractionError, type VectorPageExtraction,
 } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres, polylineLength } from "@/lib/takeoff/vectors/geometry";
 import {
@@ -263,6 +263,41 @@ describe("vector reading from a fictional PDF", () => {
     expect(mapped.networks?.totals).toEqual(expect.arrayContaining([ef, expect.objectContaining({
       network: "ECS", material: "cuivre", dn: 20, notation: "DN", runs: 1, length_pt: 120, length_m: 2.117,
     })]));
+  });
+});
+
+describe("one isolated vector document", () => {
+  it("reads selected sheets in order, releases shared font state, and reopens after a page error or cancellation", SPAWN, async () => {
+    const bytes = await buildPdf(async (pdf) => {
+      const font = await pdf.embedFont(StandardFonts.Helvetica);
+      for (const width of [250, 400]) {
+        const page = pdf.addPage([width, 200]);
+        page.drawLine({ start: { x: 10, y: 30 }, end: { x: width - 10, y: 30 } });
+        page.drawText(`Plan ${width}`, { font, size: 12, x: 10, y: 80 });
+      }
+    });
+    const geometry = (page: VectorPageExtraction) => ({ ...page, timings: undefined, memory: undefined });
+    const [first, second] = await Promise.all([1, 2].map(async (page) => geometry(await extractVectorPage(bytes, page))));
+    const reader = createVectorDocumentReader(bytes);
+    try {
+      expect(geometry(await reader.read(2))).toEqual(second);
+      expect(geometry(await reader.read(1))).toEqual(first);
+      expect(geometry(await reader.read(2))).toEqual(second);
+      await expect(reader.read(3)).rejects.toMatchObject({ reason: "failed" });
+      expect(geometry(await reader.read(1))).toEqual(first);
+      const controller = new AbortController();
+      const cancelled = reader.read(2, { signal: controller.signal });
+      controller.abort();
+      await expect(cancelled).rejects.toMatchObject({ reason: "timeout" });
+      expect(geometry(await reader.read(1))).toEqual(first);
+      const pending = reader.read(2);
+      const closed = reader.close();
+      await expect(pending).rejects.toMatchObject({ reason: "timeout" });
+      await expect(reader.read(1)).rejects.toMatchObject({ reason: "timeout" });
+      await closed;
+    } finally {
+      await reader.close();
+    }
   });
 });
 

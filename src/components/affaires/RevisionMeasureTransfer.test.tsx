@@ -155,6 +155,21 @@ beforeEach(() => {
 });
 
 describe("RevisionMeasureTransfer — manual hand traces", () => {
+  it("opens a vector contribution on the source job, even when the item and plan also have a later reading", async () => {
+    const sourceJob = "a0000000-0000-4000-8000-000000000022";
+    const sourceAnswer = "a0000000-0000-4000-8000-000000000023";
+    const impact = { itemId: ITEM_INTACT, label: "Eau froide", page: 1, revision: "A", documentId: DOC_OLD,
+      jobId: sourceJob, answerId: sourceAnswer, contributions: [] };
+    vi.mocked(readAffaireDossier).mockResolvedValue({ workspace: { documents: [{ documentId: DOC_NEW, planRevisionImpacts: [impact] }] } } as never);
+    previewMock.mockResolvedValueOnce(makePreview({ sourceTraces: [] }));
+    render(<RevisionMeasureTransfer context={makeContext({ impacts: [impact] })} raster={makeRaster([])} registration={IDENTITY} source={CANVAS} target={CANVAS} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmer le calage et préparer le report du métré" }));
+    const link = await screen.findByRole("link", { name: /Eau froide/ });
+    const url = new URL(link.getAttribute("href")!, "http://localhost");
+    expect([...url.searchParams.values()]).toEqual(expect.arrayContaining([ITEM_INTACT, DOC_OLD, sourceJob, sourceAnswer]));
+    expect(url.hash).toBe("#poste-detail-preuve");
+  });
+
   it("shows hand traces on a page without vector impacts, lets the user apply intact traces explicitly, and updates after apply", async () => {
     const initialPreview = makePreview();
     const afterApplyPreview = makePreview({

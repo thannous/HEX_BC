@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createCanvas } from "@napi-rs/canvas";
 import { createClient } from "@supabase/supabase-js";
 import { expect } from "e2e";
 import { PDFDocument, rgb } from "pdf-lib";
@@ -9,14 +10,37 @@ import { allowOwnedManualEstimateStatus, apiRequest, armyTest, readEstimate, rec
 import { signUpWorkerOwner } from "../takeoff/worker-support";
 import { takeLease } from "./engine-v3-creators-support";
 
-async function plumbingSheet(length: number, valveCount: number) {
+async function plumbingSheet(length: number, valveCount: number, shifted: boolean) {
   const document = await PDFDocument.create();
   const page = document.addPage([600, 400]);
-  page.drawRectangle({ x: 30, y: 30, width: 540, height: 340, borderWidth: 1, borderColor: rgb(0, 0, 0) });
+  const black = rgb(0, 0, 0);
+  page.drawRectangle({ x: 30, y: 30, width: 510, height: 330, borderWidth: 1, borderColor: black });
+  for (const [x, y, width, height] of [[58, 60, 91, 73], [225, 85, 145, 38], [390, 180, 95, 98], [80, 278, 127, 44]]) {
+    page.drawRectangle({ x, y, width, height, borderWidth: 2, borderColor: black });
+  }
+  page.drawText("Local technique", { x: 70, y: 81, size: 9 });
+  page.drawText("Escalier B", { x: 410, y: 213, size: 11 });
   page.drawLine({ start: { x: 100, y: 250 }, end: { x: 100 + 10 * length, y: 250 }, thickness: 2 });
   for (let index = 0; index < valveCount; index++) {
     page.drawCircle({ x: 100 + index * 45, y: 160, size: 5, borderWidth: 2 });
   }
+  if (shifted) page.translateContent(12, 8);
+
+  // The second sheet contains only a scanned image. Both indices carry the same ink.
+  const scan = createCanvas(600, 400);
+  const pen = scan.getContext("2d");
+  pen.fillStyle = "white";
+  pen.fillRect(0, 0, 600, 400);
+  pen.lineWidth = 2;
+  for (const [x, y, w, h] of [[30, 40, 510, 330], [58, 60, 91, 73], [225, 85, 145, 38], [390, 180, 95, 98], [80, 278, 127, 44]]) {
+    pen.strokeRect(x, y, w, h);
+  }
+  pen.font = "14px sans-serif";
+  pen.fillStyle = "black";
+  pen.fillText("Local technique B", 68, 87);
+  const image = await document.embedPng(await scan.encode("png"));
+  const scanPage = document.addPage([600, 400]);
+  scanPage.drawImage(image, { x: shifted ? 12 : 0, y: shifted ? 8 : 0, width: 600, height: 400 });
   return document.save({ useObjectStreams: false });
 }
 
@@ -96,11 +120,11 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   ] as const) {
     const id = randomUUID();
     const path = `${tenantId}/${planSetId}/${id}/${name}`;
-    const bytes = await plumbingSheet(length, valves);
+    const bytes = await plumbingSheet(length, valves, planSetId === revisedId);
     expect((await setup.storage.from("plan-files").upload(path, bytes, { contentType: "application/pdf" })).error).toBeNull();
     expect((await setup.from("plan_files").insert({
       id, tenant_id: tenantId, plan_set_id: planSetId, file_name: name, file_path: path, file_type: "application/pdf",
-      file_size_bytes: bytes.length, file_hash: createHash("sha256").update(bytes).digest("hex"), page_count: 1,
+      file_size_bytes: bytes.length, file_hash: createHash("sha256").update(bytes).digest("hex"), page_count: 2,
     })).error).toBeNull();
   }
 
@@ -113,7 +137,24 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await screen.getByRole("button", /PLB-01_A.pdf/).click();
   await screen.getByLabel("Ces indices ont servi au devis accepté").check();
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
-  await screen.getByRole("button", "Confirmer les pages et le calage").click();
+  const previousPage = screen.getByLabel("Page de PLB-01_A.pdf");
+  const revisedPage = screen.getByLabel("Page de PLB-01_B.pdf");
+  await previousPage.fill("2");
+  await revisedPage.fill("2");
+  await screen.getByRole("button", "Proposer un calage", { exact: true }).click();
+  await expect(screen.getByText(/Aucune différence visible à cette résolution/)).toBeVisible();
+  await screen.getByRole("button", "Confirmer le calage proposé", { exact: true }).click();
+  await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
+
+  await previousPage.fill("1");
+  await revisedPage.fill("1");
+  await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toHaveCount(0);
+  await screen.getByRole("button", "Proposer un calage", { exact: true }).click();
+  await expect(screen.getByText(/Différences visibles à cette résolution/)).toBeVisible();
+  const addedZone = screen.getByRole("group", "Localiser les écarts sur la superposition").getByRole("button", /ajout/).first();
+  await addedZone.click();
+  await expect(addedZone).toHaveAttribute("aria-pressed", "true");
+  await screen.getByRole("button", "Confirmer le calage proposé", { exact: true }).click();
 
   for (const [id, quantity, denomination] of [[pipeId, "32", "Conduite EF DN 50"], [valveId, "4", "Vannes d’isolement"],
     [ouvrageId, "4", "Bloc sanitaire"]] as const) {
@@ -152,6 +193,9 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(screen.getByText("Comparaison enregistrée", { exact: true })).toBeVisible();
   await screen.getByRole("button", /Voir la preuve.*Vannes/).click();
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", "Réinitialiser le calage", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/Différences visibles à cette résolution/)).toBeVisible();
   const download = await browser.waitForDownload(() => screen.getByRole("button", "Exporter les écarts (Excel)", { exact: true }).click());
   const workbook = XLSX.read(await readFile(await resolveDownload(download)));
   const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });

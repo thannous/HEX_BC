@@ -23,6 +23,31 @@ describe("comparison of plan sets", () => {
     expect(suggestPlanPairs(before, [sheet(11, "Nouveau nom.pdf", "aa")])).toEqual([{ beforeId: id(1), afterId: id(11) }]);
   });
 
+  it("compares free names across revisions and numbered sheets with unnumbered aliases in either direction", () => {
+    const originals = [sheet(1, "Élévation façade - révision A.pdf", ""), sheet(2, "P-8_A.pdf", ""), sheet(3, "P-9.pdf", "")];
+    const revisions = [sheet(13, "P_9_B.pdf", ""), sheet(12, "P_8.pdf", ""), sheet(11, "Elevation facade - indice B.pdf", "")];
+    expect(suggestPlanPairs(originals, revisions)).toEqual([
+      { beforeId: id(1), afterId: id(11) }, { beforeId: id(2), afterId: id(12) }, { beforeId: id(3), afterId: id(13) },
+    ]);
+    expect(suggestPlanPairs([sheet(4, "----.pdf", "")], [sheet(14, "___.pdf", "")])).toEqual([]);
+  });
+
+  it("matches the same numbered drawing when its revision changes the normalized filename", () => {
+    const originals = [sheet(1, "TIL-EXE-PLB-R1-NIV-0108-A01.pdf", "old")];
+    const revisions = [sheet(11, "TIL-EXE-PLB-R1-NIV-0108-B02.pdf", "new")];
+    expect(suggestPlanPairs(originals, revisions)).toEqual([{ beforeId: id(1), afterId: id(11) }]);
+  });
+
+  it("keeps every collision unresolved, including another sheet claiming one member by hash", () => {
+    const originals = [sheet(1, "P-8_A.pdf", "old"), sheet(2, "Renommé.pdf", "same")];
+    const revisions = [sheet(11, "P_8_B.pdf", "same"), sheet(12, "P_8.pdf", "other")];
+    expect(suggestPlanPairs(originals, revisions)).toEqual([]);
+    expect(suggestPlanPairs(originals, revisions.slice(0, 1))).toEqual([]);
+    expect(suggestPlanPairs([originals[0]], [sheet(11, "P_8_B.pdf", "old"), sheet(12, "Autre.pdf", "old")])).toEqual([]);
+    expect(suggestPlanPairs([originals[0]], [sheet(11, "P_8_B.pdf", "other"), sheet(12, "Autre.pdf", "old")]))
+      .toEqual([{ beforeId: id(1), afterId: id(12) }]);
+  });
+
   it("prices each quantity with the sold unit price and totals only retained and priced rows", () => {
     const valve = { ...pipe, id: id(51), quantity: 6, priceCents: 12000 };
     const lines = new Map([[pipe.id, pipe], [valve.id, valve]]);

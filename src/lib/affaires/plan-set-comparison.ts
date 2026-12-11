@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { parseDecimalFactor, roundCentsByParsedFactor } from "@/lib/estimate-decimal-cents";
 import { MAX_CENTS } from "@/lib/money";
-import { isSamePlanIdentity, readIndexedPlanFilename } from "@/lib/takeoff/plan-revision-identity";
+import { readPlanFilenameMatchKeys } from "@/lib/takeoff/plan-revision-identity";
 
 const uuid = z.uuid();
 const page = z.strictObject({ fileId: uuid, page: z.number().int().min(1) });
@@ -60,31 +60,60 @@ export type ComparisonEstimateLine = {
   referenceGrossCents?: number;
 };
 
-function asIdentity(file: ComparisonFile) {
-  return {
-    document_id: file.id,
-    document_name: file.name,
-    logical_document_id: null,
-    content_hash: file.hash,
-    plan_identity: readIndexedPlanFilename(file.name),
-  };
+type CandidateGroup = { revisedIds: string[]; references: number };
+type CandidateIndex = Map<string, CandidateGroup>;
+
+function addCandidate(index: CandidateIndex, key: string | null, id: string) {
+  if (!key) return;
+  const group = index.get(key);
+  if (group) group.revisedIds.push(id);
+  else index.set(key, { revisedIds: [id], references: 0 });
 }
 
 /** Match only unambiguous candidates on both sides. A collision remains for the chiffreur to resolve. */
 export function suggestPlanPairs(before: ComparisonFile[], after: ComparisonFile[]) {
-  const candidates = before.map(file => {
-    const sameBytes = file.hash ? after.filter(other => other.hash === file.hash) : [];
-    return {
-      file,
-      choices: sameBytes.length ? sameBytes : after.filter(other => isSamePlanIdentity(asIdentity(file), asIdentity(other))),
-    };
-  });
-  const occurrences = new Map<string, number>();
-  for (const { choices } of candidates) {
-    for (const { id } of choices) occurrences.set(id, (occurrences.get(id) ?? 0) + 1);
+  const byHash: CandidateIndex = new Map();
+  const byNumber: CandidateIndex = new Map();
+  const byName: CandidateIndex = new Map();
+  const unnumberedByName: CandidateIndex = new Map();
+  for (const file of after) {
+    const { name, number } = readPlanFilenameMatchKeys(file.name);
+    addCandidate(byHash, file.hash, file.id);
+    addCandidate(byName, name, file.id);
+    if (number) addCandidate(byNumber, number, file.id);
+    else addCandidate(unnumberedByName, name, file.id);
   }
-  return candidates.flatMap(({ file, choices }) => choices.length === 1 && occurrences.get(choices[0].id) === 1
-    ? [{ beforeId: file.id, afterId: choices[0].id }] : []);
+
+  const proposals: { beforeId: string; afterId: string }[] = [];
+  for (const file of before) {
+    const sameBytes = file.hash && byHash.get(file.hash);
+    let primary: CandidateGroup | undefined;
+    let fallback: CandidateGroup | undefined;
+    if (sameBytes) {
+      primary = sameBytes;
+    } else {
+      const { name, number } = readPlanFilenameMatchKeys(file.name);
+      // Two numbered sheets match by number. If either is unnumbered, compare their normalized names.
+      primary = number ? byNumber.get(number) : byName.get(name);
+      if (number) fallback = unnumberedByName.get(name);
+    }
+    if (primary) primary.references++;
+    if (fallback) fallback.references++;
+    const only = primary ?? fallback;
+    if (only?.revisedIds.length === 1 && !(primary && fallback)) {
+      proposals.push({ beforeId: file.id, afterId: only.revisedIds[0] });
+    }
+  }
+
+  // Count every claimant, including ambiguous references, without traversing a large collision group for each.
+  const claims = new Map<string, number>();
+  for (const index of [byHash, byNumber, byName, unnumberedByName]) {
+    for (const { revisedIds, references } of index.values()) {
+      if (!references) continue;
+      for (const id of revisedIds) claims.set(id, (claims.get(id) ?? 0) + references);
+    }
+  }
+  return proposals.filter(pair => claims.get(pair.afterId) === 1);
 }
 
 export function comparisonDraftError(

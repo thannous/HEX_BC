@@ -50,6 +50,8 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
 
   const before = data.before;
   const after = data.after;
+  const beforeById = useMemo(() => new Map(before.map(file => [file.id, file])), [before]);
+  const afterById = useMemo(() => new Map(after.map(file => [file.id, file])), [after]);
   const pairs = useMemo(() => {
     const fixed = new Map(draft.pairings.map(pair => [pair.beforeId, pair.afterId]));
     const reserved = new Set(fixed.values());
@@ -58,8 +60,8 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
   }, [before, after, draft.pairings]);
   const paired = new Set(pairs.values());
   const [view, setView] = useState(() => sheetView(before[0]?.id ?? null, pairs.get(before[0]?.id) ?? null));
-  const old = before.find(file => file.id === view.beforeId);
-  const revised = after.find(file => file.id === view.afterId);
+  const old = view.beforeId ? beforeById.get(view.beforeId) : undefined;
+  const revised = view.afterId ? afterById.get(view.afterId) : undefined;
   const editable = canEdit && !saving;
   const dirty = saved !== draft;
   const absence = draft.partial ? "Non reçue ou à rapprocher" : "Sans correspondance";
@@ -131,7 +133,7 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
         <ul className="mt-2 grid gap-1">
           {before.map(file => {
             const afterId = pairs.get(file.id) ?? null;
-            const match = after.find(candidate => candidate.id === afterId);
+            const match = afterId ? afterById.get(afterId) : undefined;
             return <li key={file.id}>
               <Button variant={file.id === view.beforeId ? "outline" : "ghost"} aria-pressed={file.id === view.beforeId}
                 className="h-auto min-h-11 w-full justify-start py-2 text-left whitespace-normal"

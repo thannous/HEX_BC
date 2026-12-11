@@ -51,15 +51,24 @@ export function readPlanFilenameRevision(name: string) {
   return filenameIdentity(name).revision;
 }
 
-/** Use a compact drawing number or an indexed drawing filename as an intake hint. */
-export function readIndexedPlanFilename(name: string): PlanIdentity | null {
-  const parsed = filenameIdentity(name);
+function indexedFilenameIdentity(name: string, parsed: ReturnType<typeof filenameIdentity>): PlanIdentity | null {
   if (!/\.pdf$/i.test(name.trim()) || /^(?:dpgf|cctp|dqe|bpu|devis|bordereau|annexe|facture|courrier)\b/.test(parsed.name)) return null;
   const coded = parsed.name.match(/^([a-z][a-z0-9]*(?: [a-z0-9]{1,12}){4,9} \d{4,6}) ([a-z]\d{2})$/);
   const compact = /^[a-z]{1,14} ?[0-9]+(?: [a-z0-9]+){0,2}$/.test(parsed.name);
   const revision = parsed.revision ?? parsed.drawingIndex ?? coded?.[2].toUpperCase() ?? null;
   if (!coded && (!compact || (!revision && !/\d{2}/.test(parsed.name)))) return null;
   return { number: (coded?.[1] ?? parsed.name).replaceAll(" ", "-"), building: null, level: null, discipline: null, revision };
+}
+
+/** Use a compact drawing number or an indexed drawing filename as an intake hint. */
+export function readIndexedPlanFilename(name: string): PlanIdentity | null {
+  return indexedFilenameIdentity(name, filenameIdentity(name));
+}
+
+/** The two keys isSamePlanIdentity uses for files without a declared reference or a title block. */
+export function readPlanFilenameMatchKeys(name: string) {
+  const parsed = filenameIdentity(name);
+  return { name: parsed.name, number: indexedFilenameIdentity(name, parsed)?.number ?? null };
 }
 
 export function inferPlanLogicalReference(source: PlanIdentitySource, confirmedSamePlan = false) {

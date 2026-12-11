@@ -8,8 +8,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { usePdfPage, type PdfPageGeometry } from "@/components/takeoff/review/usePdfPage";
 import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
-import { alignRevision, compareRevisionInk, revisionFrame, type ImagePoint } from "@/lib/affaires/plan-revision-overlay";
+import { alignRevision, inspectRevisionInk, revisionFrame, type ImagePoint, type RevisionZone } from "@/lib/affaires/plan-revision-overlay";
 import { IDENTITY, type Affine } from "@/lib/cad/geometry";
+import { useRevisionRegistration } from "./useRevisionRegistration";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { RevisionMeasureTransfer, type TransferContext } from "./RevisionMeasureTransfer";
 import type { RevisionRaster } from "@/lib/affaires/revision-transfer";
@@ -101,7 +102,12 @@ function registration(anchors: Anchors, older: HTMLCanvasElement, newer: HTMLCan
     const side = index % 2 === 0 ? older : newer;
     return { x: point.x * side.width, y: point.y * side.height };
   });
-  return alignRevision(oldA, newA, oldB, newB);
+  const fit = alignRevision(oldA, newA, oldB, newB);
+  if (!fit) return null;
+  // Reopening the stored fractional landmarks must recover an integer shift exactly: a tiny
+  // floating-point error would otherwise add a whole row/column to the union of both pages.
+  const snap = (value: number) => Math.abs(value - Math.round(value)) < 1e-9 ? Math.round(value) : value;
+  return [snap(fit[0]), snap(fit[1]), snap(fit[2]), snap(fit[3]), snap(fit[4]), snap(fit[5])] satisfies Affine;
 }
 
 function RevisionOverlay({ older, newer, matched, transfer, review }: {
@@ -110,16 +116,24 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
   const [placed, setPlaced] = useState<Anchors | null>(review?.initialAnchors ?? null);
   const [mode, setMode] = useState<Mode>(matched || placed ? "diff" : "previous");
   const [anchors, setAnchors] = useState<ImagePoint[] | null>(null);
-  const matrix = useMemo(() => placed ? registration(placed, older, newer) : null, [placed, older, newer]);
+  const { search, reset, propose, confirm } = useRevisionRegistration(older, newer);
+  const visibleAnchors = search.status === "proposed" ? search.result.anchors : placed;
+  const matrix = useMemo(() => visibleAnchors ? registration(visibleAnchors, older, newer) : null, [visibleAnchors, older, newer]);
   const [coordinates, setCoordinates] = useState({ x: "", y: "" });
-  const [error, setError] = useState(""), [result, setResult] = useState(""), [zoom, setZoom] = useState(false);
+  const [error, setError] = useState(""), [zoom, setZoom] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [raster,setRaster] = useState<RevisionRaster | null>(null);
+  const [comparison, setComparison] = useState<{ raster: RevisionRaster & { newer: Affine }; zones: RevisionZone[]; fit: Affine | null } | null>(null);
+  const [showLandmarks, setShowLandmarks] = useState(false);
+  const [selectedZone, setSelectedZone] = useState<RevisionZone | null>(null);
   const shown = anchors ? (anchors.length % 2 === 0 ? "previous" : "current") : mode;
+  const result = comparison && comparison.fit === matrix && shown === "diff" ? comparison : null;
+  const awaitingDecision = search.status === "proposed" || search.status === "working" || search.status === "unavailable";
   useEffect(() => {
     const target = canvas.current, ctx = target?.getContext("2d");
     if (!target || !ctx) return;
-    try {
+    const controller = new AbortController();
+    async function paint(target: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
+      setComparison(null); setSelectedZone(null); setError("");
       if (shown !== "diff") {
         const source = shown === "previous" ? older : newer;
         target.width = source.width; target.height = source.height;
@@ -133,12 +147,16 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       target.width = frame.width; target.height = frame.height;
       const image = ctx.createImageData(frame.width, frame.height);
       const changes = new Uint8Array(frame.width*frame.height);
-      const diff = compareRevisionInk(readInk(older, frame.older, frame.width, frame.height),
-        readInk(newer, frame.newer, frame.width, frame.height), image.data, changes);
-      setRaster({...frame,changes});
+      const diff = await inspectRevisionInk(readInk(older, frame.older, frame.width, frame.height),
+        readInk(newer, frame.newer, frame.width, frame.height), image.data, changes, frame.width, frame.height, controller.signal);
+      if (!diff || controller.signal.aborted) return;
       ctx.putImageData(image, 0, 0);
-      setResult(diff.additions || diff.removals || diff.recolored ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution.");
-    } catch { setError("Impossible de produire la superposition de ces deux pages."); }
+      setComparison({raster: {...frame, changes}, zones: diff.zones, fit: matrix});
+    }
+    void paint(target, ctx).catch(() => {
+      if (!controller.signal.aborted) setError("Impossible de produire la superposition de ces deux pages.");
+    });
+    return () => controller.abort();
   }, [older, newer, shown, matched, anchors, matrix]);
   function place(point: ImagePoint) {
     if (!anchors) return;
@@ -156,11 +174,30 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       <label>Afficher <NativeSelect size="sm" aria-label="Afficher le plan" value={shown} disabled={!!anchors} onChange={event => setMode(event.target.value as Mode)}>
         {Object.entries(MODES).map(([value,label]) => <option key={value} value={value} disabled={value === "diff" && !matched && !matrix}>{label}</option>)}
       </NativeSelect></label>
+      {!anchors && <Button variant="outline" size="sm" disabled={search.status === "working"} onClick={() => {
+        review?.onInvalidate(); setMode(matched ? "diff" : "previous"); propose(matched);
+      }}>Proposer un calage</Button>}
       {anchors ? <Button variant="outline" size="sm" onClick={() => { setAnchors(null); setError(""); }}>Annuler le calage</Button>
-        : <Button variant="outline" size="sm" onClick={() => { review?.onInvalidate(); setAnchors([]); setCoordinates({ x: "", y: "" }); setError(""); }}>Recaler sur deux repères</Button>}
-      {matrix && !anchors && <Button variant="outline" size="sm" onClick={() => { review?.onInvalidate(); setPlaced(null); setMode(matched ? "diff" : "previous"); }}>Réinitialiser le calage</Button>}
+        : <Button variant="outline" size="sm" onClick={() => { reset(); review?.onInvalidate(); setAnchors([]); setCoordinates({ x: "", y: "" }); setError(""); }}>Recaler sur deux repères</Button>}
+      {visibleAnchors && !anchors && shown === "diff" && <Button size="sm" variant="outline" aria-pressed={showLandmarks}
+        onClick={() => setShowLandmarks(value => !value)}>Voir les deux repères</Button>}
+      {matrix && !anchors && <Button variant="outline" size="sm" onClick={() => { reset(); review?.onInvalidate(); setPlaced(null); setMode(matched ? "diff" : "previous"); }}>Réinitialiser le calage</Button>}
       <Button size="sm" variant="outline" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>Agrandir</Button>
     </div>
+    {search.status === "working" && <p role="status">Recherche de repères communs…</p>}
+    {search.status === "unavailable" && <div className="flex flex-wrap items-center gap-2">
+      <p role="status">Calage automatique incertain. Vérifiez les cadres ou placez deux repères communs.</p>
+      {matched && <Button size="sm" variant="outline" onClick={() => {
+        setPlaced(null); reset(); setMode("diff");
+      }}>Revenir aux cadres d’origine</Button>}
+    </div>}
+    {search.status === "proposed" && !anchors && <div className="flex flex-wrap items-center gap-2">
+      <p role="status">Calage proposé sur deux repères communs. Vérifiez la superposition.</p>
+      <Button size="sm" disabled={!result} onClick={() => {
+        setPlaced(search.result.anchors); confirm(); review?.onConfirm?.(search.result.anchors);
+      }}>Confirmer le calage proposé</Button>
+      <Button size="sm" variant="outline" onClick={reset}>Écarter la proposition</Button>
+    </div>}
     {!matched && !matrix && !anchors && <p>Les cadres des pages diffèrent. Placez deux repères communs pour les superposer.</p>}
     {anchors && <fieldset className="flex flex-wrap items-end gap-2">
       <legend>Repère {Math.floor(anchors.length / 2) + 1} sur le {MODES[shown].toLowerCase()}. Cliquez sur le plan ou saisissez sa position.</legend>
@@ -169,17 +206,37 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       <Button variant="outline" size="sm" disabled={Object.values(coordinates).some(v => !v.trim() || !Number.isFinite(+v) || +v < 0 || +v > 100)}
         onClick={() => place({ x: +coordinates.x / 100, y: +coordinates.y / 100 })}>Placer le repère</Button>
     </fieldset>}
-    {shown === "diff" && <p role="status">Orange · retiré. Vert · ajouté. Violet · couleur modifiée. Gris · commun. {result}</p>}
-    {shown === "diff" && !anchors && raster && transfer && <RevisionMeasureTransfer key={(matrix ?? IDENTITY).join(",")} context={transfer}
-      raster={raster} registration={matrix ?? IDENTITY} source={older} target={newer} />}
+    {shown === "diff" && <p role="status">Orange · retiré. Vert · ajouté. Violet · couleur modifiée. Gris · commun.{" "}
+      {result ? result.zones.length ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution." : "Comparaison en cours…"}</p>}
+    {result && result.zones.length > 0 && <fieldset className="flex flex-wrap items-center gap-2">
+      <legend>Localiser les écarts sur la superposition</legend>
+      {result.zones.map(zone => <Button key={`${zone.row}-${zone.column}`} size="sm" variant="outline" aria-pressed={selectedZone === zone}
+        onClick={() => setSelectedZone(selectedZone === zone ? null : zone)}>
+        {[["Haut gauche", "Haut centre", "Haut droit"], ["Milieu gauche", "Centre", "Milieu droit"], ["Bas gauche", "Bas centre", "Bas droit"]][zone.row][zone.column]}
+        {" · "}{[zone.additions && "ajout", zone.removals && "retrait", zone.recolored && "couleur"].filter(Boolean).join(", ")}
+      </Button>)}
+    </fieldset>}
+    {shown === "diff" && !anchors && !awaitingDecision && result && transfer && <RevisionMeasureTransfer key={(matrix ?? IDENTITY).join(",")} context={transfer}
+      raster={result.raster} registration={matrix ?? IDENTITY} source={older} target={newer} />}
     {error && <p role="alert">{error}</p>}
-    <div className="overflow-auto"><canvas ref={canvas} role="img" aria-label={MODES[shown]}
+    <div className="overflow-auto"><div className={zoom ? "relative w-max" : "relative w-fit max-w-full"}>
+      {showLandmarks && visibleAnchors && result && [visibleAnchors[1], visibleAnchors[3]].map((point, index) => {
+        const [a,b,c,d,e,f] = result.raster.newer;
+        const x = point.x * newer.width, y = point.y * newer.height;
+        return <span key={index} aria-label={`Repère ${index+1}`} className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border bg-background px-1 text-xs font-bold"
+          style={{ left: `${100 * (a*x + c*y + e) / result.raster.width}%`, top: `${100 * (b*x + d*y + f) / result.raster.height}%` }}>{index+1}</span>;
+      })}
+      {result && selectedZone && result.zones.includes(selectedZone) && <span aria-hidden="true" className="pointer-events-none absolute border-2 border-dashed border-current"
+        style={{ left: `${100 * selectedZone.left / result.raster.width}%`, top: `${100 * selectedZone.top / result.raster.height}%`,
+          width: `${100 * (selectedZone.right-selectedZone.left) / result.raster.width}%`, height: `${100 * (selectedZone.bottom-selectedZone.top) / result.raster.height}%` }} />}
+      <canvas ref={canvas} role="img" aria-label={MODES[shown]}
       className={zoom ? "block max-w-none" : "block h-auto max-w-full"} onClick={event => {
         if (!anchors) return;
         const rect = event.currentTarget.getBoundingClientRect();
         if (rect.width && rect.height) place({ x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height });
-      }} /></div>
-    {review && !anchors && shown === "diff" && raster && !error ? (
+      }} /></div></div>
+    {!review && search.status === "confirmed" && <p role="status">Calage confirmé pour ces deux pages.</p>}
+    {review && !awaitingDecision && !anchors && shown === "diff" && result && !error ? (
       review.confirmed ? <p role="status">Pages et calage confirmés.</p>
         : review.onConfirm ? <Button variant="outline" className="justify-self-start" onClick={() => review.onConfirm?.(placed)}>Confirmer les pages et le calage</Button> : null
     ) : null}
