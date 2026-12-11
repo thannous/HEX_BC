@@ -258,7 +258,17 @@ describe("Proposition de conduite", () => {
       await tapSheet(ui, 320, 420);
       await expect(proposal).toContainText(/(?:2,9\d|3,0\d) m en plan/);
       expect(await traces(seeded.projectId)).toEqual([seeded.items[actual]]);
+      const native = process.env.E2E_ARMY_NATIVE_WEBMCP === "1";
+      const scoped = native
+        ? await ui.browser.webmcp.callTool("lire_trace_conduite") as { selection: string }
+        : null;
+      if (native) expect(scoped).toMatchObject({ selection: expect.any(String) });
       await proposal.getByRole("button", "Fermer", exact).click();
+      if (scoped) {
+        expect(await ui.browser.webmcp.callTool("lire_trace_conduite")).toEqual({ message: "Aucun tronçon sélectionné." });
+        expect(await ui.browser.webmcp.callTool("examiner_trace_conduite", { selection: scoped.selection, action: "retention" })).toHaveProperty("erreur");
+        await expect(screen.getByRole("dialog", /^Longueur tracée/)).toHaveCount(0);
+      }
       await ask();
       await screen.getByLabel("Diamètre nominal recherché (DN)").fill("32");
       await screen.getByRole("button","Chercher le tracé",exact).click();

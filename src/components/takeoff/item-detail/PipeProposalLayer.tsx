@@ -98,6 +98,9 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
     setPricing(null);
     setSearch(null);
     setResult(null);
+    setScoped(null);
+    setA(null);
+    setSelection(crypto.randomUUID());
     setNotice("");
   }, []);
   const start = useCallback((request: PipeLookup, external?: AbortSignal) => {
@@ -149,7 +152,7 @@ export function PipeProposalLayer({ frame, openRef, projectId, planKey, reserveK
     };
   }, []);
   const routes = scoped ?? result?.routes;
-  const route = routes?.[index];
+  const route = search ? routes?.[index] : undefined;
   const value = route && hand ? hand.pick.pipeValue(route.points) : null;
   const measured = value?.measure === "length" && !("refused" in value) ? value : null;
   const matches = route ? hand?.pageView?.traces.filter(t => t.kind === "length" && t.origin === "drawing" && samePipePoints(t.points, route.points)) : [];
