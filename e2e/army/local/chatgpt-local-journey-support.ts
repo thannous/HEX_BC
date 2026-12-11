@@ -1,13 +1,14 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import { expect, type Screen } from "e2e";
 
 import { LAB_DATASET_LAYOUT } from "@/lib/takeoff/lab/contracts";
+import { liveProbePath, readChatGptLiveProbe, type ChatGptLiveProbe } from "./chatgpt-live-probe.mts";
 import {
   compileChatGptRoutes, createLocalChatGptOwner, prepareChatGptServerWorkspace, type TAKEOFF_JOURNEY_WAVES,
 } from "./chatgpt-server-support";
@@ -20,10 +21,7 @@ import { showLeftColumns } from "../shell-columns-support";
 // The neverTogether group in scripts/tester-army/army-shards.json keeps them on separate runners, so their
 // development servers do not compile together.
 
-// Explicit opt-in for an owner-authorized live probe on the disposable backend.
-// The private file contains only a short-lived access token, never refresh/ID tokens.
-export const liveProbePath = path.resolve(".private/chatgpt-local-live-probe.json");
-export type ChatGptLiveProbe = { accessToken: string; model: string; expiresAt: number; reasoningEffort?: string | null };
+export { liveProbePath, type ChatGptLiveProbe };
 
 /** The fictional layered plan of the takeoff lab dataset each server reads (VEC01). */
 export const LAB_VECTOR_DOCUMENT = "fictif-plan-calques";
@@ -121,13 +119,7 @@ export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: 
     // Use the campaign's disposable local backend, never ambient .env credentials.
     const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
     if (!["localhost", "127.0.0.1"].includes(backend.hostname)) throw new Error("Local backend required.");
-    const liveProbe: ChatGptLiveProbe | null = await readFile(liveProbePath, "utf8").then((text) => JSON.parse(text)).catch((error) => {
-      if (error.code === "ENOENT") return null;
-      throw new Error("Invalid live probe configuration.");
-    });
-    if (liveProbe && (!liveProbe.accessToken || !liveProbe.model || liveProbe.expiresAt < Date.now() + 300_000)) {
-      throw new Error("Live probe requires a selected model and a valid short-lived token.");
-    }
+    const liveProbe = await readChatGptLiveProbe(liveProbePath, 300_000);
     if (apiKeyFixture && liveProbe) throw new Error("The paid-request screens journey requires fictional transports only.");
     const reservation = createServer();
     await new Promise<void>((resolve, reject) => { reservation.once("error", reject); reservation.listen(0, "127.0.0.1", resolve); });

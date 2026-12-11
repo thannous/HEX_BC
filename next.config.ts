@@ -39,6 +39,7 @@ const ARMY_DEVELOPMENT_KEEPS_ROUTES_MS = 60 * 60 * 1000;
 const armyDevelopment = process.env.E2E_ARMY === "1" && process.env.NODE_ENV === "development";
 
 const nextConfig: NextConfig = {
+  agentRules: false,
   // Always inlined, empty without the opt-in: a build never reads it from the server's environment, and the local
   // workers' imports in src/instrumentation.ts fall out of every other build.
   env: { NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME: process.env.NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME ?? "" },
@@ -50,6 +51,7 @@ const nextConfig: NextConfig = {
   // still open Next's overlay; only the idle badge goes.
   devIndicators: false,
   experimental: {
+    agentUpgrade: false,
     // The journey owns this dist directory. Turbopack can evict compiled modules here under memory pressure.
     ...(armyDevServer ? { turbopackFileSystemCacheForDev: true, turbopackMemoryEviction: "auto" as const } : {}),
     proxyClientMaxBodySize: AFFAIRE_INTAKE_MAX_MULTIPART_BODY_BYTES,

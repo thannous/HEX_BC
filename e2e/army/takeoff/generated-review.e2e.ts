@@ -2,10 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { expect } from "e2e";
 
-import type { GeneratedOuvrageSubdetailSummary } from "@/lib/estimates/generated-ouvrages";
-
 import { armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence } from "../critical/fixtures";
-import { resumeDialog, type Scenario } from "../local/generated-ouvrage-recovery-support";
+import { resumeDialog, totals, type Scenario } from "../local/generated-ouvrage-recovery-support";
 import { localTakeoffFixture } from "./fixtures";
 import { seedGeneratedReviewPrerequisites } from "./generated-prerequisites";
 import { localClient } from "./native-ui";
@@ -56,7 +54,9 @@ for (const mode of ["reject", "fallback", "provenance"] as const) {
       const draft = await fixture.client.from("estimate_generated_ouvrage_drafts").select("status").eq("id", draftId).single();
       expect(draft.error).toBe(null);
       expect(draft.data?.status).toBe("discarded");
-      expect((await readEstimate(browser, ids.versionId)).items).toEqual(before.items);
+      const rejected = await readEstimate(browser, ids.versionId);
+      expect(rejected.items).toEqual(before.items);
+      expect(totals(rejected.version)).toEqual(totals(before.version));
       await recordEvidence(army, "generated-discard", { ids, draftId, candidateId, draftStatus: draft.data?.status, unchangedItems: true });
       return;
     }
@@ -74,33 +74,46 @@ for (const mode of ["reject", "fallback", "provenance"] as const) {
     await screen.getByRole("button", "Insérer les ouvrages sélectionnés", { exact: true }).tap();
     await expect(screen.getByRole("dialog", "Générer des ouvrages", { exact: true })).toBeHidden();
     const after = await readEstimate(browser, ids.versionId);
-    const inserted = after.items.find(item => item.title === designation);
-    await recordEvidence(army, `generated-${mode}-insertion-observed`, { ids, draftId, candidateId, inserted,
-      totals: [after.version.total_ht_cents, after.version.total_tax_cents, after.version.total_ttc_cents] });
-    expect(inserted?.source_provider).toBe("generated_ouvrage");
-    expect(inserted?.quantity).toBe(1);
+    const lines = after.items.filter(item => item.item_type === "line");
+    const inserted = lines.find(item => item.title === designation);
+    await recordEvidence(army, `generated-${mode}-insertion-observed`, { ids, draftId, candidateId, lines, totals: totals(after.version) });
+    expect(lines).toHaveLength(2);
+    if (!inserted) throw new Error("Missing generated line after insertion.");
+    // The wizard sets both sale coefficients to 1 and VAT to 20%. The manual line is €10,
+    // the generated line is €40 of materials plus one hour at €40.
+    expect(lines.find(item => item.id === line.id)).toMatchObject({
+      pu_ht_cents: 1000, line_total_ht_cents: 1000, line_tax_cents: 200, line_total_ttc_cents: 1200,
+    });
+    expect(totals(after.version)).toEqual([9000, 1800, 10800]);
+    // The API can fall back to the application payload if the snapshot loses its mapping.
+    const snapshot = await fixture.client.from("estimate_generated_ouvrage_work_snapshots")
+      .select("id, estimate_item_id, summary, metadata, components")
+      .eq("tenant_id", fixture.tenantId).eq("target_version_id", ids.versionId)
+      .eq("draft_id", draftId).eq("parent_work_id", candidateId).single();
+    if (snapshot.error) throw new Error("Cannot read the generated-work snapshot with the ordinary account.");
+    const mapping = {
+      mode: "legacy_labor_allocated", hMo: 1, laborRoleId: preferredRole.data.id, laborRoleHourlyRateCents: 4000,
+      unitPriceHtCents: 8000, nonLaborDsCents: 4000, laborDsCents: 4000, totalDsCents: 8000,
+    };
+    const summary = { componentCount: 2, dsCents: 8000, indicativeTargetPriceCents: 8000 };
+    expect(snapshot.data).toMatchObject({
+      estimate_item_id: inserted.id, summary, metadata: { estimate_item_mapping: mapping },
+      components: components.map(({ componentId, costType }) => ({ componentId, costType, unitCostHtCents: 4000, dsCents: 4000 })),
+    });
+    expect(inserted).toMatchObject({
+      source_provider: "generated_ouvrage", quantity: 1, h_mo: 1, labor_role_id: preferredRole.data.id,
+      unit_price_ht_cents: 8000, pu_ht_cents: 8000, line_total_ht_cents: 8000, line_tax_cents: 1600, line_total_ttc_cents: 9600,
+      source_metadata: { kind: "generated_ouvrage", snapshot_id: snapshot.data.id, draft_id: draftId, candidate_id: candidateId,
+        subdetail_summary: summary, estimate_item_mapping: mapping },
+    });
     if (mode === "fallback") {
-      const fallback = after.items.find(item => item.id === inserted?.parent_id);
+      const fallback = after.items.find(item => item.id === inserted.parent_id);
       expect([fallback?.item_type, fallback?.title]).toEqual(["section", "À classer"]);
       expect(fallback?.source_provider).toBe("generated_ouvrage");
-      expect((inserted?.source_metadata as { kind?: string } | undefined)?.kind).toBe("generated_ouvrage");
     } else {
-      expect(Number(inserted?.h_mo)).toBeGreaterThan(0);
-      expect(inserted?.labor_role_id).toBeTruthy();
-      const metadata = inserted?.source_metadata as {
-        kind?: string;
-        subdetail_summary?: GeneratedOuvrageSubdetailSummary;
-        estimate_item_mapping?: { mode?: string; hMo?: number; laborRoleId?: string };
-      };
-      expect(metadata.kind).toBe("generated_ouvrage");
-      expect(metadata.subdetail_summary?.dsCents).toBe(8000);
-      expect(metadata.subdetail_summary?.indicativeTargetPriceCents).toBeGreaterThanOrEqual(8000);
-      expect(metadata.estimate_item_mapping?.mode).toBeTruthy();
-      expect(metadata.estimate_item_mapping?.hMo ?? 0).toBeGreaterThan(0);
-      expect(metadata.estimate_item_mapping?.laborRoleId).toBeTruthy();
       const expectInsertedProvenance = async (viewport: "desktop" | "mobile") => {
         await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
-        const row = browser.locator(`[data-estimate-item-id="${inserted!.id}"]`);
+        const row = browser.locator(`[data-estimate-item-id="${inserted.id}"]`);
         await expect(row).toHaveCount(1);
         await row.getByTestId("estimate-line-more-trigger").tap();
         const menu = browser.locator(".estimate-line-more__menu");
@@ -108,7 +121,7 @@ for (const mode of ["reject", "fallback", "provenance"] as const) {
         await expect(menu).toBeVisible();
         const provenance = menu.getByRole("button", "Afficher la provenance IA", { exact: true });
         await expect(provenance).toBeVisible();
-        await recordEvidence(army, `generated-provenance-${viewport}`, { ...ids, itemId: inserted!.id,
+        await recordEvidence(army, `generated-provenance-${viewport}`, { ...ids, itemId: inserted.id,
           button: "Afficher la provenance IA", visibleAfterReload: true });
       };
       await browser.reload();
@@ -122,6 +135,6 @@ for (const mode of ["reject", "fallback", "provenance"] as const) {
       await expect(displayOptions).toBeHidden();
       await expectInsertedProvenance("mobile");
     }
-    await recordEvidence(army, `generated-${mode}`, { ids, draftId, candidateId, inserted, totals: [after.version.total_ht_cents, after.version.total_tax_cents, after.version.total_ttc_cents] });
+    await recordEvidence(army, `generated-${mode}`, { ids, draftId, candidateId, inserted, snapshot: snapshot.data, totals: totals(after.version) });
   });
 }

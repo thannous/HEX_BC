@@ -1,9 +1,5 @@
 # Redirection des e-mails sortants
 
-Pendant un essai, empêcher les e-mails d’atteindre les destinataires saisis.
-Faire passer les envois applicatifs par la résolution du mode et de l’enveloppe.
-Garder l’adresse de test dans `.env.local` ou les variables de l’hébergeur.
-
 Un lien de portail reçu dans la boîte de test reste actif. Une acceptation par
 ce lien vaut acceptation du devis. Vérifier séparément les e-mails de Supabase
 Auth dans la console du projet hébergé. Un lien `mailto:` ouvre la messagerie.
@@ -19,5 +15,5 @@ et l’enveloppe de la tentative précédente avant tout nouvel envoi.
 
 Après accord du propriétaire, définir `EMAIL_DELIVERY_MODE=live`. Pour
 adresser à son destinataire un message déjà redirigé, lancer un nouvel envoi
-du devis, ou remettre [le bon de commande](purchase-order-send.md) en brouillon
+du devis, ou remettre le bon de commande en brouillon
 puis le renvoyer.

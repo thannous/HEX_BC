@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 
 const root = process.cwd();
@@ -358,15 +358,14 @@ it("waits for child checks and reports both failures when ESLint throws during c
 
 it("refuses a value outside the design tokens before publishing the branch", { timeout: 25_000 }, () => {
   withRepository((repo, remote) => {
-    mkdirSync(join(repo, "config"));
-    mkdirSync(join(repo, "src/styles"), { recursive: true });
-    mkdirSync(join(repo, "src/app"), { recursive: true });
-    // The script and the few files it always reads (stylesheets, test and text settings), as in the repository.
     for (const file of ["scripts/check-conventions.mjs", "scripts/design-token-check.mjs", "src/styles/estimate-frozen.css",
+      "supabase/migrations/20261113195311_drop_broad_devis_storage_policies.sql",
+      "supabase/tests/database/devis-storage-isolation.test.sql",
       "src/app/globals.css", "src/styles/shadcn-bridge.css", "config/vitest-include.json", "config/agent-text-budgets.json"]) {
+      mkdirSync(dirname(join(repo, file)), { recursive: true });
       copyFileSync(join(root, file), join(repo, file));
     }
-    writeFileSync(join(repo, "config/lint-baselines.json"), "{}\n");
+    writeFileSync(join(repo, "config/lint-baselines.json"), '{"conventions/structural-pgtap":{}}\n');
     git(repo, "add", ".");
     git(repo, "commit", "-m", "Add the conventions check");
     git(repo, "push", "--no-verify", "origin", "main");

@@ -467,6 +467,10 @@ describe("TesterArmy critical impact map", () => {
     expect(select(["e2e/army/local/takeoff-lab-support.ts"]).files).toEqual(expect.arrayContaining([CHATGPT_DECISIONS, takeoffLab]));
     // The shared server lifecycle selects all ChatGPT journeys.
     expect(select(["e2e/army/local/chatgpt-local-journey-support.ts"]).files).toEqual(expect.arrayContaining(CHATGPT_JOURNEYS));
+    const probe = select(["e2e/army/local/chatgpt-live-probe.mts"]);
+    expect([...probe.files, ...probe.fullOnly.files]).toEqual(expect.arrayContaining([
+      ...CHATGPT_JOURNEYS, takeoffLab, "e2e/army/takeoff/takeoff-payment-settings.e2e.ts",
+    ]));
     for (const intake of ["src/app/api/affaires/[projectId]/intake/route.ts",
       "e2e/army/local/chatgpt-local-intake-support.ts", "e2e/fixtures/word/intake-word.docx"]) {
       expect(select([intake]).files, intake).toEqual(expect.arrayContaining(CHATGPT_INTAKE));
