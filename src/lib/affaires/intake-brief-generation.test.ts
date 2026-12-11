@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
+import { AFFAIRE_INTAKE_BRIEF_BLOCK_LABELS, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
 import { generateAffaireBriefDraft, mergeGeneratedAffaireBriefWithFallback } from "@/lib/affaires/intake-brief-generation";
 import { normalizeAffaireBriefDraftFromRows, normalizeAffaireBriefRow } from "@/lib/affaires/intake-brief-store";
 
@@ -200,5 +200,100 @@ describe("affaire intake server brief regressions", () => {
         sourceDocumentIds: [DOC_BETA],
       },
     ]);
+  });
+
+  describe("French wording of the rules-only brief", () => {
+    // Words the brief once showed without their accents or misspelled (dogfood N21/N55).
+    const UNACCENTED = /\b(perimetre|porte pour|concernes|etre|verifies|detaille|detecte|identifies|maitre|reste a|reclassifiees|reutiliser|presents|verifiee|metadonnees|etayent|entree|evidence|schema|piece|Synthese|Perimetre)\b|intake\./;
+    const project = {
+      id: DOC_BETA, tenant_id: DOC_ALPHA, user_id: DOC_BETA,
+      name: "Groupe scolaire fictif", reference: null, client_name: null, is_archived: false,
+    };
+    const rulesOnly = { source: "rules_only" as const, run: async () => { throw new Error("Un appel IA a été tenté."); } };
+    const metadata = (overrides: Partial<ReturnType<typeof createEmptyAffaireIntakeExtractedMetadata>>) => ({
+      ...createEmptyAffaireIntakeExtractedMetadata(), ...overrides,
+    });
+    const allTexts = (brief: Awaited<ReturnType<typeof generateAffaireBriefDraft>>) => [
+      brief.summary, brief.projectObject, ...brief.scope, ...brief.lots,
+      ...brief.assumptions, ...brief.vigilancePoints, ...brief.missingElements,
+    ];
+
+    it("writes the client, the open scope and the lots to check with their accents", async () => {
+      const brief = await generateAffaireBriefDraft({
+        project, uploadId: DOC_ALPHA, missingPieces: [], ai: rulesOnly as never,
+        documents: [
+          { id: DOC_ALPHA, file_name: "CCTP.pdf", document_kind: "cctp", confidence: 0.9, issues: [],
+            extracted_metadata: metadata({ clientName: "Commune fictive" }) },
+          { id: DOC_BETA, file_name: "annexe.pdf", document_kind: "a_classer", confidence: 0.4, issues: [],
+            extracted_metadata: metadata({}) },
+        ],
+      });
+
+      expect(brief.scope).toEqual([
+        "Le projet semble porté pour Commune fictive.",
+        "Le périmètre détaillé reste à confirmer à partir des pièces reçues.",
+      ]);
+      expect(brief.projectObject).toBe("Groupe scolaire fictif · périmètre à confirmer");
+      expect(brief.summary).toBe(
+        "Brief provisoire du dossier Groupe scolaire fictif. Client détecté : Commune fictive. "
+          + "2 pièce(s) ont été retenues dans le dossier. Le lotissement reste à préciser."
+      );
+      expect(brief.assumptions).toEqual([
+        "Les lots concernés doivent être vérifiés avant le lancement du chiffrage détaillé.",
+      ]);
+      expect(brief.vigilancePoints).toEqual([
+        "1 pièce(s) doivent encore être confirmées ou reclassées avant le cadrage final.",
+      ]);
+      expect(allTexts(brief).filter((text) => UNACCENTED.test(text))).toEqual([]);
+    });
+
+    it("writes the client to confirm and the identified lots with their accents", async () => {
+      const brief = await generateAffaireBriefDraft({
+        project, uploadId: DOC_ALPHA, missingPieces: [], ai: rulesOnly as never,
+        documents: [{
+          id: DOC_ALPHA, file_name: "CCTP.pdf", document_kind: "cctp", confidence: 0.9, issues: [],
+          extracted_metadata: metadata({ detectedLots: ["CVC", "Plomberie"] }),
+        }],
+      });
+
+      expect(brief.summary).toBe(
+        "Brief provisoire du dossier Groupe scolaire fictif. Client à confirmer. "
+          + "1 pièce(s) ont été retenues dans le dossier. 2 lot(s) ont été identifiés."
+      );
+      expect(brief.assumptions).toEqual(["Le client ou maître d'ouvrage reste à confirmer humainement."]);
+      expect(allTexts(brief).filter((text) => UNACCENTED.test(text))).toEqual([]);
+    });
+
+    it("asks the model for accented French in an accented prompt", async () => {
+      const prompts: string[] = [];
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        await generateAffaireBriefDraft({
+          project, uploadId: DOC_ALPHA, missingPieces: [],
+          // A stand-in runner: it records the prompt and answers nothing, so no AI is called.
+          ai: { source: "chatgpt_plan", run: async (_stage: string, options: { prompt: string }) => {
+            prompts.push(options.prompt);
+            throw new Error("Aucun appel IA dans ce test.");
+          } } as never,
+          documents: [{
+            id: DOC_ALPHA, file_name: "CCTP.pdf", document_kind: "cctp", confidence: 0.9, issues: [],
+            extracted_metadata: metadata({}),
+          }],
+        });
+      } finally {
+        consoleError.mockRestore();
+      }
+
+      expect(prompts).toHaveLength(1);
+      expect(prompts[0]).toContain("Rédige chaque texte en français correct, avec ses accents et sa ponctuation.");
+      const instructions = prompts[0]!.split("\n").filter((line) => !/^[A-Z_]+$/.test(line) && !line.startsWith(" ") && !/^[[{]/.test(line));
+      expect(instructions.filter((line) => UNACCENTED.test(line))).toEqual([]);
+    });
+
+    it("labels the brief blocks with their accents", () => {
+      expect(AFFAIRE_INTAKE_BRIEF_BLOCK_LABELS).toMatchObject({
+        summary: "Synthèse", scope: "Périmètre détecté", lots: "Lots concernés",
+      });
+    });
   });
 });

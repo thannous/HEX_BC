@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useState, type ReactNode } from "react";
 import useSWR from "swr";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, GitCompareArrows } from "lucide-react";
 
 import {
   createPlanSetAction,
@@ -173,6 +173,11 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
                 <span className="typo-meta">
                   {loaded.length} {loaded.length === 1 ? "jeu" : "jeux"}
                 </span>
+                {loaded.filter(set => set.file_count > 0).length >= 2 ? (
+                  <Link href={`/dashboard/affaires/${projectId}/plans/comparer`} className={buttonVariants({ variant: "outline", className: "h-10" })}>
+                    <GitCompareArrows aria-hidden="true" />Comparer les jeux de plans
+                  </Link>
+                ) : null}
                 <Button variant="outline" className="h-10" onClick={openCreateModal}>
                   Créer un jeu de plans
                 </Button>

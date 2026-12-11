@@ -378,8 +378,9 @@ export function createFakeSupabase(options: FakeSupabaseOptions) {
         orders.push({ column, ascending: orderOptions?.ascending ?? true });
         return builder;
       },
-      limit(count: number) {
-        limitTo = count;
+      limit(count: number, limitOptions?: { referencedTable?: string }) {
+        // A limit on an embedded table (select "items:…(id)") bounds that relation, not the rows read.
+        if (!limitOptions?.referencedTable) limitTo = count;
         return builder;
       },
       range(start: number, end: number) {

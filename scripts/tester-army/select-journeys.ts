@@ -108,10 +108,10 @@ export type ShardDurations = {
    * them has a shard of its own: a journey of another file running beside it would read a setting it did not set.
    */
   aloneInShard?: string[];
-  suites: Record<ShardSuite, { maxShards: number; secondsPerShard: number; workers: number }>;
+  suites: Record<ShardSuite, { maxShards: number; secondsPerShard: number; partialSecondsPerShard?: number; workers: number }>;
   seconds: Record<string, number>;
 };
-export type PlannedShard = { shard: number; total: number; files: string[]; seconds: number; costSeconds?: number };
+export type PlannedShard = { shard: number; total: number; files: string[]; seconds: number; costSeconds?: number; scenarios?: string[] };
 export type ShardPlan = {
   schemaVersion: "army-shard-plan-1";
   suite: ShardSuite;
@@ -122,6 +122,8 @@ export type ShardPlan = {
   workers: number | null;
   durationsSha256: string | null;
   shards: PlannedShard[];
+  /** The partial PR budget split a selection that fits one shard at the full campaign budget. */
+  fitsSingleCampaignShard?: true;
   warnings?: string[];
   /** Full suite only: its development phase in its own job, on the single shard's stack, or not at all (--grep). */
   development?: "separate" | "in-shard" | "none";
@@ -208,6 +210,8 @@ export type SourceGraph = {
   imports: Map<string, Set<string>>;
   importers: Map<string, Set<string>>;
   apiCallers: Map<string, Set<string>>;
+  /** Naming a handler can explain its impact. Merely watching an API family cannot. */
+  namedApiRoutes: Set<string>;
   runnerClosure: Set<string>;
 };
 
@@ -279,7 +283,39 @@ export function scanModuleSpecifiers(text: string): string[] {
   return [...specifiers];
 }
 
-export type ApiReference = { segments: string[]; prefix: boolean };
+/** Inferred references may be base URLs: when no handler matches, look for descendants. */
+export type ApiReference = { segments: string[]; scope: "endpoint" | "family" | "inferred" };
+
+/** Rooted literal network arguments identify a handler. Globs and computed suffixes only identify a family. */
+function browserApiReference(text: string, index: number): ApiReference | null {
+  const call = /\bbrowser\s*\.\s*(?:route|unroute|waitForRequest|waitForResponse)\s*\(\s*(["'`])(\*\*)?$/u
+    .exec(text.slice(Math.max(0, index - 100), index));
+  if (!call) return null;
+  const end = text.indexOf(call[1], index);
+  if (end < 0) return null;
+  const literal = text.slice(index + "/api/".length, end);
+  const tail = text.slice(end + 1).trimStart();
+  const closed = tail.startsWith(",") || tail.startsWith(")");
+  // A method such as replace() can change even the first segment.
+  if (!closed && !tail.startsWith("+")) return { segments: [], scope: "family" };
+  // Interpolations use the selector's existing URL-parameter rules.
+  if (call[1] === "`" && literal.includes("${")) return null;
+  const pathname = literal.split(/[?#]/u, 1)[0];
+  const parts = pathname.split("/");
+  if (literal.includes("\\") || parts.includes("..") || parts.includes(".")) return { segments: [], scope: "family" };
+  // A concatenation may complete the final segment.
+  if (!closed && pathname === literal) parts.pop();
+  const segments: string[] = [];
+  for (const part of parts) {
+    // The SDK applies the glob to the whole URL: even a single * can consume a query delimiter.
+    if (!/^[\w~-][\w.~-]*$/u.test(part)) return { segments, scope: "family" };
+    segments.push(part);
+  }
+  if (!closed) return { segments, scope: "family" };
+  // A leading origin glob does not make /api/estimates match its child routes.
+  return { segments, scope: call[2] ? "inferred" : "endpoint" };
+}
+
 type SourceSyntax = { specifiers: string[]; apiReferences?: ApiReference[] };
 const sourceSyntax = new Map<string, SourceSyntax>();
 
@@ -308,6 +344,13 @@ export function scanApiReferences(text: string, marker = "/api/"): ApiReference[
   for (let index = text.indexOf(marker); index !== -1; index = text.indexOf(marker, index + marker.length)) {
     // src/app/api/... or http://host/api/... is a file or an absolute URL, not a call path.
     if (index > 0 && /[A-Za-z0-9_$./-]/.test(text[index - 1])) continue;
+    if (marker === "/api/") {
+      const network = browserApiReference(text, index);
+      if (network) {
+        references.push(network);
+        continue;
+      }
+    }
     const quote = index > 0 && ["`", "\"", "'"].includes(text[index - 1]) ? text[index - 1] : "";
     let before = index - 2;
     while (before >= 0 && /\s/.test(text[before])) before -= 1;
@@ -352,7 +395,11 @@ export function scanApiReferences(text: string, marker = "/api/"): ApiReference[
     if (segments.length === 0 || segments[0] === "*") continue;
     const closed = callArgument && (text[cursor] === quote || text[cursor] === "?");
     const oneSegment = wildcard && (trailing === "param" || (trailing === "interpolation" && closed));
-    references.push({ segments, prefix: trailingSlash || (segments.at(-1) === "*" && !oneSegment) });
+    // [collection, ...children] may be joined into a URL even when the collection itself has a handler.
+    const arrayBase = marker === "/api/" && quote !== "" && text[before] === "[" && text[cursor] === quote
+      && /^\s*,\s*\.\.\./u.test(text.slice(cursor + 1));
+    const family = trailingSlash || arrayBase || (segments.at(-1) === "*" && !oneSegment);
+    references.push({ segments, scope: family ? "family" : "inferred" });
   }
   return references;
 }
@@ -370,7 +417,7 @@ export function referenceMatchesRoute(reference: ApiReference, route: string[], 
     const wanted = reference.segments[index];
     if (wanted !== "*" && !segment.startsWith("[") && segment !== wanted) return false;
   }
-  if (asPrefix || reference.prefix) return true;
+  if (asPrefix || reference.scope === "family") return true;
   const rest = route.slice(reference.segments.length);
   return rest.length === 0 || (rest.length === 1 && rest[0].startsWith("[[..."));
 }
@@ -412,6 +459,7 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
   const imports = new Map<string, Set<string>>();
   const importers = new Map<string, Set<string>>();
   const apiCallers = new Map<string, Set<string>>();
+  const namedApiRoutes = new Set<string>();
   const link = (edges: Map<string, Set<string>>, key: string, value: string) => {
     let set = edges.get(key);
     if (!set) edges.set(key, set = new Set());
@@ -430,9 +478,18 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
       matchesAny(file, map.graph.apiCallersExcluded)) continue;
     for (const reference of (syntax.apiReferences ??= scanApiReferences(text))) {
       let matched = routes.filter((route) => referenceMatchesRoute(reference, route.segments, false));
+      const named = reference.scope !== "family" && matched.length > 0;
       // A base constant ("/api/takeoff") followed by a computed suffix.
-      if (matched.length === 0) matched = routes.filter((route) => referenceMatchesRoute(reference, route.segments, true));
-      for (const route of matched) if (route.file !== file) link(apiCallers, route.file, file);
+      if (matched.length === 0 && reference.scope === "inferred") {
+        matched = routes.filter((route) => referenceMatchesRoute(reference, route.segments, true));
+      }
+      for (const route of matched) {
+        if (route.file === file) continue;
+        link(apiCallers, route.file, file);
+        if (named && reference.segments.every((part, i) => part !== "*" || route.segments[i]?.startsWith("["))) {
+          namedApiRoutes.add(route.file);
+        }
+      }
     }
   }
   const runnerClosure = new Set<string>();
@@ -443,7 +500,7 @@ export function buildSourceGraph(root: string, map: ImpactMap, repositoryFiles =
     runnerClosure.add(file);
     for (const target of imports.get(file) ?? []) pending.push(target);
   }
-  return { files, imports, importers, apiCallers, runnerClosure };
+  return { files, imports, importers, apiCallers, namedApiRoutes, runnerClosure };
 }
 
 /** The file and every file that loads it or names its API route, transitively. */
@@ -571,7 +628,7 @@ function fileImpact(map: ImpactMap, file: string, cache: Map<string, FileImpact>
 
 /** An entry point of the graph: nothing (but tests) loads it and no code names its API route. */
 export function isEntryPoint(graph: SourceGraph, file: string): boolean {
-  return !graph.importers.get(file)?.size && !graph.apiCallers.get(file)?.size;
+  return !graph.importers.get(file)?.size && !graph.namedApiRoutes.has(file);
 }
 
 /** Why a path named by a `full` glob of the map, or loaded by the runner itself, runs every journey. */
@@ -665,6 +722,9 @@ export function validateShardDurations(durations: ShardDurations, journeys?: rea
   if (!positive(durations.defaultSeconds)) problems.push("army-shards.json defaultSeconds must be a positive number of seconds.");
   for (const suite of ["critical", "full", "takeoff"] as const) {
     const settings = durations.suites?.[suite];
+    if (settings?.partialSecondsPerShard !== undefined && !positive(settings.partialSecondsPerShard)) {
+      problems.push(`army-shards.json suite ${suite} needs partialSecondsPerShard above 0 when provided.`);
+    }
     if (!integer(settings?.maxShards, 1, 8) || !positive(settings?.secondsPerShard) || !integer(settings?.workers, 1, 4)) {
       problems.push(`army-shards.json suite ${suite} needs maxShards from 1 to 8, secondsPerShard above 0 and workers from 1 to 4.`);
     }
@@ -735,7 +795,7 @@ export function loadShardDurations(root: string): { durations: ShardDurations; s
 }
 
 /** The durations file when it is readable and valid; null otherwise (every plan is then one shard). */
-function usableShardDurations(root: string): { durations: ShardDurations | null; sha256: string | null } {
+export function usableShardDurations(root: string): { durations: ShardDurations | null; sha256: string | null } {
   try {
     const loaded = loadShardDurations(root);
     return validateShardDurations(loaded.durations).length ? { durations: null, sha256: loaded.sha256 } : loaded;
@@ -761,6 +821,8 @@ export function planShards(input: {
   files: readonly string[];
   /** The files are the suite's whole listing: a single shard then runs the runner's own selection instead. */
   wholeSuite: boolean;
+  /** Use the shorter budget for a partial pull request selection. */
+  partialSelection?: boolean;
   setup: string;
   anonymous: readonly string[];
   /** The runner's --files pattern. */
@@ -802,7 +864,8 @@ export function planShards(input: {
     if (group !== undefined) groupSizes.set(group, (groupSizes.get(group) ?? 0) + 1);
   }
   const apart = Math.max(1, ...groupSizes.values());
-  const measuredCount = Math.max(1, Math.ceil(shared.reduce((sum, file) => sum + weight(file), 0) / settings.secondsPerShard));
+  const secondsPerShard = input.partialSelection ? settings.partialSecondsPerShard ?? settings.secondsPerShard : settings.secondsPerShard;
+  const measuredCount = Math.max(1, Math.ceil(shared.reduce((sum, file) => sum + weight(file), 0) / secondsPerShard));
   const sharedCount = shared.length
     ? Math.min(settings.maxShards - alone.length, Math.max(1, authenticated.length), Math.max(measuredCount, apart)) : 0;
   if (shared.length && sharedCount < 1) throw new Error(`No shard is left beside the ${alone.length} file(s) alone in their shard.`);
@@ -823,11 +886,15 @@ export function planShards(input: {
 
   // Describe the finished layout. Worker count and private servers do not drive placement.
   const costs = bins.map((bin) => Math.max(bin.load / settings.workers, ...bin.files.filter((file) => file !== input.setup).map(weight)));
-  const reason = `${count} shard(s), ${total} worker-seconds, ${settings.secondsPerShard} s per shard, at most ${settings.maxShards}` +
+  const reason = `${count} shard(s), ${total} worker-seconds, ${secondsPerShard} s per shard, at most ${settings.maxShards}` +
     (sharedCount > measuredCount ? `, ${apart} journeys that never share a shard` : "") +
     (alone.length ? `, ${alone.length} journey file(s) alone in their shard` : "") +
     `, peak cost ${Math.max(...costs)} s = max(largest file, total / workers) per shard`;
   const result = plan(reason, count === 1 && input.wholeSuite ? [[]] : bins.map((bin) => bin.files), bins.map((bin) => bin.load), costs);
+  // Splitting purely for latency must not change which small PRs ask the decision model to narrow their journeys.
+  if (count > 1 && alone.length === 0 && apart === 1 && total <= Math.min(settings.secondsPerShard, DECISION_SKIP_MAX_SECONDS)) {
+    result.fitsSingleCampaignShard = true;
+  }
   const coldServers = new Set(input.durations.coldServers);
   const warnings = bins.flatMap((bin, index) => {
     const cold = bin.files.filter((file) => coldServers.has(file)).sort();
@@ -838,8 +905,9 @@ export function planShards(input: {
 }
 
 /** One GitHub matrix entry per shard; the files comma-joined (the selector refuses a path with a comma). */
-export function shardMatrix(plan: ShardPlan): Array<{ shard: number; total: number; files: string }> {
-  return plan.shards.map(({ shard, total, files }) => ({ shard, total, files: files.join(",") }));
+export function shardMatrix(plan: ShardPlan): Array<{ shard: number; total: number; files: string; scenarios?: string }> {
+  return plan.shards.map(({ shard, total, files, scenarios }) => ({ shard, total, files: files.join(","),
+    ...(scenarios && { scenarios: scenarios.join(",") }) }));
 }
 
 type ShardInput = { suiteJourneys: readonly string[] | null; durations: ShardDurations | null; durationsSha256: string | null };
@@ -852,7 +920,7 @@ function criticalShards(map: ImpactMap, mode: Selection["mode"], files: string[]
       workers: base.durations?.suites?.critical?.workers ?? null, durationsSha256: base.durationsSha256, shards: [] };
   }
   return mode === "files"
-    ? planShards({ ...base, files, wholeSuite: false })
+    ? planShards({ ...base, files, wholeSuite: false, partialSelection: true })
     : planShards({ ...base, files: input?.suiteJourneys ?? [], wholeSuite: true });
 }
 
@@ -867,7 +935,7 @@ function takeoffShards(setup: string, fullOnly: FullOnlySelection, input: ShardI
     return { schemaVersion: "army-shard-plan-1", suite: "takeoff", reason: "no full-only journey to run", files: [],
       workers: durations?.suites?.takeoff?.workers ?? null, durationsSha256: input?.durationsSha256 ?? null, shards: [] };
   }
-  return planShards({ suite: "takeoff", files: fullOnly.files, wholeSuite: false, setup, anonymous: [], accepts: FULL_ONLY_JOURNEY_FILE,
+  return planShards({ suite: "takeoff", files: fullOnly.files, wholeSuite: false, partialSelection: fullOnly.mode === "files", setup, anonymous: [], accepts: FULL_ONLY_JOURNEY_FILE,
     durations, durationsSha256: input?.durationsSha256 ?? null });
 }
 
@@ -997,7 +1065,7 @@ export function decisionSkipped(selection: Selection): string | null {
   const core = selection.changedPaths.find((decision) => (decision.class === "full" || decision.class === "unmapped")
     && !SELECTION_DATA.includes(decision.path));
   if (core) return `${core.path} runs every journey (${core.reason})`;
-  // Small impact selection: <= 1 critical shard and <= 1 takeoff shard with known measured duration <= 250 s.
+  // The model's small-selection gate uses the campaign budget regardless of how many jobs execute the selection.
   // Never skip a "full" selection or a plan without measured durations (whole-suite / unusable army-shards.json).
   if (selection.mode !== "full") {
     const criticalShardsCount = selection.shards.shards.length;
@@ -1006,7 +1074,8 @@ export function decisionSkipped(selection: Selection): string | null {
       || (selection.shards.durationsSha256 !== null && selection.shards.shards.every((shard) => shard.files.length > 0));
     const takeoffMeasured = takeoffShardsCount === 0
       || (selection.takeoffShards.durationsSha256 !== null && selection.takeoffShards.shards.every((shard) => shard.files.length > 0));
-    if (criticalShardsCount <= 1 && takeoffShardsCount <= 1 && criticalMeasured && takeoffMeasured) {
+    const fits = (plan: ShardPlan) => plan.shards.length <= 1 || plan.fitsSingleCampaignShard;
+    if (fits(selection.shards) && fits(selection.takeoffShards) && criticalMeasured && takeoffMeasured) {
       const totalSeconds = selection.shards.shards.reduce((sum, shard) => sum + shard.seconds, 0)
         + selection.takeoffShards.shards.reduce((sum, shard) => sum + shard.seconds, 0);
       if (totalSeconds <= DECISION_SKIP_MAX_SECONDS) {

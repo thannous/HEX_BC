@@ -13,6 +13,11 @@ export type ProductView = ProductRecord & {
   _status: "active" | "archived";
   _priceStatus: "none" | PriceFreshnessLevel;
   _supplierPriceCount: number;
+  /**
+   * Suppliers the article is linked to: its active supplier references (supplier_catalog_items), the « Fournisseurs »
+   * of its form, under which its tariffs hang. Optional for rows built before it was read.
+   */
+  _supplierCount?: number;
   _bestSupplierPriceCents: number | null;
   _bestSupplierName: string | null;
   _bestSupplierPriceUpdatedAt: string | null;
@@ -27,4 +32,12 @@ export type ProductCatalogueCounters = {
   covered: number;
   withoutSupplierPrice: number;
   stale: number;
+  /** Drafts, archived or not: the list of the « Brouillons » validation filter. */
+  draft: number;
+  /** Archived articles: the list of the « Archivés » status filter. */
+  archived: number;
+  /** Articles with a reference price (a validated 0 € among them). */
+  withReferencePrice: number;
+  /** Articles without one (0 €, never validated): the list of the « Sans prix de référence » filter. */
+  withoutReferencePrice: number;
 };

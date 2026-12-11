@@ -51,8 +51,9 @@ Empiler les changements dépendants ; un changement indépendant a sa PR vers `m
    `gh stack init --base main <première>`, puis ajouter chaque branche qui en
    dépend avec `gh stack add <suivante>`. Désigner la personne qui publie et
    lui transmettre les commits par branche.
-2. Exécuter `gh stack rebase` puis `gh stack submit`. Renseigner les
-   descriptions des PR et vérifier leurs bases avec `gh stack view`.
+2. Exécuter `gh stack rebase` puis `gh stack submit --auto` pour ouvrir les
+   nouveaux étages en brouillon. Renseigner les descriptions et vérifier les
+   bases avec `gh stack view`.
 3. Corriger sur la branche qui porte le diff. Coordonner la réécriture avec
    les auteurs avant `gh stack rebase` puis `gh stack push`. Sur conflit,
    résoudre, indexer, puis `gh stack rebase --continue` (ou `--abort`).
@@ -60,7 +61,8 @@ Empiler les changements dépendants ; un changement indépendant a sa PR vers `m
    `gh stack modify` puis `gh stack submit`, vérifier les bases au-dessus,
    fermer la PR retirée et revérifier les diffs modifiés. Si le bas a déjà
    fusionné : `gh stack sync --prune`.
-5. Relire chaque étage contre sa base immédiate et résoudre ses fils de revue.
+5. Après les corrections, passer chaque étage en revue avec `gh pr ready <numéro>`.
+   Relire chaque étage contre sa base immédiate et résoudre ses fils de revue.
    Une fois les checks requis verts sur chaque étage, lancer
    `gh stack merge --yes --squash`.
 
@@ -99,6 +101,24 @@ Aperçu local d’un étage : `--base` et `--changed-since` sur
 
 Lire la base SHA et les chemins dans `army-critical-selection`, phases et
 `notes` dans `army-calc-v3-selection`. Commiter avant de comparer deux commits.
+
+Pour observer une requête précise, passer à `browser.route` ou à
+`browser.waitForResponse` le chemin de l’API depuis la racine, avec l’identifiant
+de la fixture. Le parcours de l’éditeur au repos observe ainsi `dpgf-source` pour
+l’affaire qu’il vient de créer. Un joker dans le chemin ou une concaténation garde
+les routes de la famille identifiée. Une collection complétée par des segments
+dans un tableau couvre aussi ses routes enfants. Une écoute de famille seule
+laisse une route inconnue soumise à la suite complète.
+Pour le repérage des verticales, Calc retient les phases dont un parcours ou un
+helper atteint les pages ou les routes du repérage, y compris via une URL
+d’affaire calculée ou une commande de l’écran. Un point d’entrée applicatif
+inconnu déclenche les 22 phases.
+
+Sur une PR prête, le job `army-calc-v3` vérifie le plan et les preuves des
+groupes sur le commit testé. Ce même job publie le contrôle et transmet à
+Critical le reçu des parcours partagés après réussite.
+
+Comparer le plan initial et le plan après filtrage dans le job `army-critical selection`.
 
 Sur une PR, un script ajouté à `package.json` ou `nonRuntime` qu’aucun job CI
 ne lance ne déclenche rien. Calc-v3 écarte pages et scripts hors phases ; clic,
@@ -182,9 +202,19 @@ paquet, le CLI épinglé, son bundle PostgreSQL et les types générés. Après 
 Les compilations à froid simultanées se disputent la mémoire du runner.
 Laisser de la marge pour découper un fichier qui approche du plafond.
 
-Sur une PR, les shards critical et takeoff construisent l’application pendant
-le `db reset` de leur pile : attendre `army-build` les ferait démarrer plus
-tard. `army-build` ne sert qu’aux autres événements.
+Sur PR, un premier runner Critical et un premier runner Takeoff démarrent
+pendant la sélection. Ils attendent le plan du run avant de lancer les parcours.
+Les autres shards démarrent dès que le plan est prêt. Les shards et les groupes
+Calc compilent pendant le reset de leur propre base. Les trois phases Calc
+`source-coverage-*` utilisent deux workers Chromium avec des fixtures distinctes.
+
+Une sélection partielle vise 90 s de parcours par shard, avec au plus huit
+shards Critical et six Takeoff. Les fichiers OPTIMA et worker-lifecycle dans
+leur version chronométrée peuvent être répartis par scénario, sur des piles
+isolées. Après ce découpage, le runner déjà préparé prend le shard dont la
+durée estimée est la plus longue. L’agrégation vérifie chaque scénario sur
+sa cible, une seule fois, à partir de la liste native complète. Un fichier modifié repasse entier. Critical attend
+le reçu de Calc uniquement quand il lui a confié des parcours.
 
 Changer les durées change aussi les voisins qui se partagent la base. Vérifier
 les réglages globaux, le worker susceptible de prendre une demande de métré et

@@ -11,7 +11,8 @@ import { ruleInputsFromVectorRecord } from "@/lib/takeoff/rules/inputs";
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { boundPageAnchors, RULE_ANCHORS_MAX_BYTES } from "@/lib/takeoff/rules/registration";
-import { VECTOR_ITEM_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
+import { isAirNetwork } from "@/lib/takeoff/trade-keys";
+import { AIR_DUCT_EXCLUSION_REASON, VECTOR_ITEM_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
 import { VECTOR_PERSISTENCE_SCHEMA_VERSION } from "@/lib/takeoff/vectors/persistence";
 import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 import { cutToCodeUnits } from "@/lib/text-cut";
@@ -33,10 +34,11 @@ function hasArrivalEvidence(record: VectorPageOutcome["items"][number]) {
     ? unit === "m2" && (geometry.polygon_m?.length ?? 0) >= 6
     : unit === "ml" && geometry.segments_m.length > 0
       && geometry.network !== null && geometry.material !== null && geometry.dn !== null;
-  // A class a model or a geometric rule gave is measured and shown, never selected without the estimator (TI-704).
+  // A class a model or a geometric rule gave is measured and shown, never selected without the estimator (TI-704); a
+  // class a member said reaches the estimate only through that member's own entry (TI-662).
   return Boolean(record.item.evidence?.trim()) && localizable && !hasRetainedDoubt(doubts)
     && !doubts.some(doubt => doubt === "DN_FROM_NEIGHBOUR_ONLY" || doubt === "LABEL_CONFLICT" || doubt === "CLASS_FROM_MODEL"
-      || doubt === "CLASS_FROM_RULE");
+      || doubt === "CLASS_FROM_RULE" || doubt === "CLASS_FROM_MEMBER");
 }
 
 /** Result warnings use the existing exchange channel so older clients can still open the vector page. */
@@ -87,13 +89,15 @@ export function buildTakeoffVectorPersistence(
     for (const record of outcome.items) {
       // The transaction inserts the measurements and their geometry under the same IDs.
       const id = randomUUID();
-      const ruleInputs = withRules ? writableRuleInputs(ruleInputsFromVectorRecord(record)) : null;
+      // An air duct's length is evidence only (lot 1): no rule reads it, no selection takes it (alternatives.ts).
+      const airDuct = isAirNetwork(record.geometry.network);
+      const ruleInputs = withRules && !airDuct ? writableRuleInputs(ruleInputsFromVectorRecord(record)) : null;
       const checkedScale = record.geometry.scale_zone === undefined
         ? reading.scale.status === "verified" || reading.scale.status === "calibrated"
         : reading.scale.zones?.[record.geometry.scale_zone]?.status === "verified";
       const network = record.geometry.network;
       const partial = network !== null && incompleteNetworks.some(other => relatedNetworks(network, other));
-      const exploitable = !partial && !record.reviewExtent && checkedScale
+      const exploitable = !airDuct && !partial && !record.reviewExtent && checkedScale
         && reading.mode !== "raster" && reading.to_review === 0
         && (record.geometry.kind === "surface" || reading.labels?.incomplete === 0);
       items.push({
@@ -106,7 +110,7 @@ export function buildTakeoffVectorPersistence(
         source_file_name: outcome.fileName,
         source_page: outcome.page,
         is_excluded: true,
-        exclusion_reason: VECTOR_ITEM_EXCLUSION_REASON,
+        exclusion_reason: airDuct ? AIR_DUCT_EXCLUSION_REASON : VECTOR_ITEM_EXCLUSION_REASON,
         metadata: {
           category: record.item.category,
           source_document: outcome.document,

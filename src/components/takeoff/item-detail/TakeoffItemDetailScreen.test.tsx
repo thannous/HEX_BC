@@ -52,6 +52,8 @@ const address = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return { listeners, subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); } };
 });
+// A plain press on a link runs its own `onNavigate` (the trail's way back), as the App Router's link does in the page.
+vi.mock("next/link", async () => ({ default: (await import("@/components/navigation/ClientLink.test-utils")).ClientLink }));
 vi.mock("next/navigation", async () => {
   const { useMemo, useSyncExternalStore } = await import("react");
   return {
@@ -79,7 +81,7 @@ window.history.pushState = (data: unknown, unused: string, url?: string | URL | 
 window.addEventListener("popstate", () => { for (const listener of address.listeners) listener(); });
 
 import { APP_SWR_CONFIG } from "@/app/providers";
-import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
+import { DECISION_SUCCESS_SHOWN_MS, TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import { AssistantDockContext } from "@/components/assistant/dock-context";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { itemTableDetailSource, type ItemDetailQueueRequest } from "@/lib/takeoff/item-detail-client";
@@ -145,13 +147,19 @@ function FreshCache({ children }: { children: ReactNode }) {
   return <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, focusThrottleInterval: 0 }}>{children}</SWRConfig>;
 }
 
+/** The trail the page gives the screen: its parent step is the screen's way back. */
+const TRAIL = [{ label: "Métrés", href: `/dashboard/affaires/${DETAIL_PROJECT}/takeoff` }, { label: "Détail du poste" }];
+
 function open(item: string, plan: string | null, job: string | null, table = TABLE) {
   const href = takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: item, planKey: plan, jobId: job, from: table });
   const url = new URL(href, "https://app.test");
   window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   // A cache of the journal's reads of its own, kept while the screen is rendered again.
-  return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" />, { wrapper: FreshCache });
+  return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" trail={TRAIL} />, { wrapper: FreshCache });
 }
+
+/** The trail's way back (its parent step), as the plan's top row shows it under 64rem: the last of its links. */
+const backStep = () => within(screen.getByRole("navigation", { name: "Fil d'Ariane" })).getAllByRole("link").at(-1)!;
 
 // From 64rem (the width of these tests) the list is a window, closed at first: its rail button opens it.
 const list = () => {
@@ -165,6 +173,24 @@ async function settle() {
 }
 
 const evidence = () => within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }));
+/** « Détails du poste » (ⓘ in the « Poste sélectionné » window's heading), opened on `tab`. */
+function details(tab: "Résumé" | "Preuve" | "Historique" = "Résumé") {
+  if (!screen.queryByRole("dialog", { name: "Détails du poste" })) fireEvent.click(screen.getByRole("button", { name: "Détails du poste" }));
+  const bubble = screen.getByRole("dialog", { name: "Détails du poste" });
+  fireEvent.click(within(bubble).getByRole("tab", { name: tab }));
+  return within(bubble);
+}
+/** Closes « Détails du poste » by its ✕, so that a dialog the window opens is the only one. */
+async function closeDetails() {
+  fireEvent.click(screen.getByRole("button", { name: "Fermer : Détails du poste" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Détails du poste" })).toBeNull());
+}
+/** Whether « Détails du poste » on « Preuve » says the poste set aside as a duplicate, the bubble closed again. */
+async function setAsideInProof() {
+  const said = details("Preuve").queryAllByText(/^Écarté \(Doublon\)/).length > 0;
+  await closeDetails();
+  return said;
+}
 const dialog = () => within(screen.getByRole("dialog"));
 
 describe("TakeoffItemDetailScreen, the decisions", () => {
@@ -204,6 +230,44 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       scope: { kind: "plan", planKey: PLAN_R1 }, filter: {}, focusItemId: ITEMS.homonym }), true);
     expect(client.fetchItemLine).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  // Dogfood N63: « Poste accepté. » stayed over the plan for minutes. A success says what just happened, then goes; the
+  // poste's own tag keeps saying it is accepted.
+  it("withdraws a success's notice after a few seconds", async () => {
+    client.sendItemReviewCommand.mockResolvedValue(
+      { outcome: "applied", applied: [{ itemId: ITEMS.homonym, label: "Lavabo céramique", answers: 1 }], skipped: [] });
+    open(ITEMS.homonym, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
+    await settle();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      fireEvent.click(evidence().getByRole("button", { name: /^Valider/ }));
+      fireEvent.click(dialog().getByRole("button", { name: "Accepter 1 poste" }));
+      await settle();
+      expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent("Poste accepté.");
+      await act(async () => { await vi.advanceTimersByTimeAsync(DECISION_SUCCESS_SHOWN_MS - 1_000); });
+      expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent("Poste accepté.");
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(screen.queryByTestId("poste-detail-decision")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps saying why nothing was applied until the member's next gesture", async () => {
+    client.sendItemReviewCommand.mockResolvedValue({ outcome: "applied", applied: [], skipped: [] });
+    open(ITEMS.homonym, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
+    await settle();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      fireEvent.click(evidence().getByRole("button", { name: /^Valider/ }));
+      fireEvent.click(dialog().getByRole("button", { name: "Accepter 1 poste" }));
+      await settle();
+      await act(async () => { await vi.advanceTimersByTimeAsync(10 * DECISION_SUCCESS_SHOWN_MS); });
+      expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent(/^Rien n’a été appliqué/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sets aside with the reason chosen in the table's dialog, and enters a quantity through its confirmation", async () => {
@@ -304,8 +368,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     expect(await screen.findByText("Poste saisi.")).toBeVisible();
     // The figure is the quantity retained; what the reading found on this plan stays beside it, on its own line.
     expect(await evidence().findByText("u retenues")).toBeVisible();
-    const lecture = evidence().getAllByRole("term").find((term) => term.textContent === "Lecture")!;
-    expect(lecture.nextElementSibling).toHaveTextContent("Aucun siphon de sol dessiné sur les pages lues.");
+    expect(evidence().getByTestId("poste-detail-lecture")).toHaveTextContent("Lecture : Aucun siphon de sol dessiné sur les pages lues.");
   });
 
   it("preserves the typed decimal and asks for the unit if the poste has none", async () => {
@@ -412,16 +475,16 @@ describe("TakeoffItemDetailScreen, the item read again after a decision", () => 
     const options = () => within(list()).getAllByRole("option");
     const order = options().map((option) => option.textContent);
     await setAside();
-    expect(evidence().getByText(/^Écarté \(Doublon\)/)).toBeTruthy();
+    expect(await setAsideInProof()).toBe(true);
     fireEvent.click(options().find((option) => option.textContent?.startsWith("Siphon de sol"))!);
     await settle();
     await setAside();
-    expect(evidence().getByText(/^Écarté \(Doublon\)/)).toBeTruthy();
+    expect(await setAsideInProof()).toBe(true);
     fireEvent.click(options()[0]!);
     await settle();
     expect(evidence().getByRole("heading", { name: "Lavabo céramique" })).toBeTruthy();
-    expect(evidence().getByText(/^Écarté \(Doublon\)/)).toBeTruthy();
-    expect(evidence().queryByText(/^Accepté/)).toBeNull();
+    expect(details("Preuve").getByText(/^Écarté \(Doublon\)/)).toBeTruthy();
+    expect(details("Preuve").queryByText(/^Accepté/)).toBeNull();
     expect(options().map((option) => option.textContent)).toEqual(order);
   });
 });
@@ -502,7 +565,7 @@ describe("TakeoffItemDetailScreen, a refusal of the member's right", () => {
 
 describe("TakeoffItemDetailScreen, the way back", () => {
   // Follow-ups of lot 5: the line whose « Détail » opened the detail, for the browser's back (ItemDetailOpenerFocus).
-  it("remembers the line it was opened from for the table's address, and « Revenir aux postes » forgets it", async () => {
+  it("remembers the line it was opened from for the table's address, and the trail's way back forgets it", async () => {
     const { takeItemDetailOpener } = await import("@/components/takeoff/item-detail/ItemDetailOpenerFocus");
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
     await settle();
@@ -513,22 +576,26 @@ describe("TakeoffItemDetailScreen, the way back", () => {
     cleanup();
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Revenir aux postes" }));
+    fireEvent.click(backStep());
     expect(takeItemDetailOpener(DETAIL_PROJECT, "tenant:member", TABLE)).toBeNull();
   });
 
-  it("comes back to the table by the router, the table's filter kept and the item in focus", async () => {
+  it("comes back to the table by the router from the trail, the table's filter kept and the item in focus", async () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Revenir aux postes" }));
-    expect(replace).toHaveBeenCalledWith(
-      `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?posteState=measured&posteState=not_found&tab=jobs&posteFocus=${ITEMS.notFound}`,
-      { scroll: false });
-    // Navigation reads only the plan, its marks, what other postes took on its page (« Déjà pris ») and this member’s
-    // latest measure on that plan.
+    const table = `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?posteState=measured&posteState=not_found&tab=jobs&posteFocus=${ITEMS.notFound}`;
+    // « Métrés » links where the way back leads; a press replaces the page by the router, as the return always did.
+    expect(backStep()).toHaveAccessibleName("Métrés");
+    expect(backStep()).toHaveAttribute("href", table);
+    fireEvent.click(backStep());
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledWith(table, { scroll: false });
+    // Navigation reads only the plan, its marks, what other postes took on its page (« Déjà pris »), the shapes laid on
+    // its copy and this member’s latest measure on that plan.
     expect(plansAsked.every((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/count-marks?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/plan-layers?`)
+      || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/plan-shapes?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/items/remeasure?`))).toBe(true);
     expect(plansAsked.some((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`))).toBe(true);
   });
@@ -539,7 +606,11 @@ describe("TakeoffItemDetailScreen, the way back", () => {
 // router: the same plan frame stays, only the list is read again, and the browser's way back returns to the one left. The
 // analysis an address names is loaded before the address is written; one that cannot be opened is said, the address kept.
 describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
-  const trigger = () => screen.getByRole("button", { name: /^Périmètre :/ });
+  // In the heading of « Liste des postes », a window closed at first from 64rem: opened to reach it.
+  const trigger = () => {
+    list();
+    return screen.getByRole("button", { name: /^Périmètre :/ });
+  };
   const choose = (name: string) => {
     fireEvent.click(trigger());
     fireEvent.click(screen.getByRole("menuitemradio", { name }));
@@ -648,7 +719,7 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     const params = new URLSearchParams({ poste: ITEMS.basin, plan: PLAN_RDC, lecture, postePlan: PLAN_RDC, posteAnalyse: JOB_RDC });
     window.history.replaceState(null, "", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?${params}`);
     return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={analysis}
-      reviewNavigation={reviewNavigation} />, { wrapper: FreshCache });
+      reviewNavigation={reviewNavigation} trail={TRAIL} />, { wrapper: FreshCache });
   };
 
   // TKFIND01 in CI (runs 48131993522 to 48156207565): an add from « Autres ouvrages repérés » refreshes the route, the server
@@ -660,11 +731,11 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     await settle();
     const shown = frame();
     fireEvent.click(within(screen.getByRole("toolbar", { name: "Fenêtres" })).getByRole("button", { name: "Cadre de cette analyse" }));
-    expect(screen.getByRole("region", { name: "Cadre de cette analyse" })).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "Cadre de cette analyse" })).toBeInTheDocument();
     const refreshed: AnalysisReview = { ...first, listRevision: 2, initial: { ...first.initial, listRevisionId: "revision-after-add" } };
     opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={refreshed} />);
     await settle();
-    expect(screen.getByRole("region", { name: "Cadre de cette analyse" })).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "Cadre de cette analyse" })).toBeInTheDocument();
     expect(frame()).toBe(shown);
   });
 
@@ -902,14 +973,19 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     const navigation = { selectionKey: `job:${JOB_RDC}`, returnHref: `/dashboard/affaires/${DETAIL_PROJECT}?view=takeoff`, resumeItemId: null };
     const opened = openAnalysis(first, JOB_RDC, navigation);
     await settle();
-    expect(screen.getByRole("button", { name: "Retour au suivi" })).toBeInTheDocument();
+    // The trail's way back names the suivi and leads there; a press replaces the page by the router.
+    expect(backStep()).toHaveAccessibleName("Suivi des analyses");
+    expect(backStep()).toHaveAttribute("href", navigation.returnHref);
+    fireEvent.click(backStep());
+    expect(replace).toHaveBeenLastCalledWith(navigation.returnHref);
     const other = { ...await rdcAnalysis(), jobId: JOB_EARLIER };
     const params = new URLSearchParams({ poste: ITEMS.basin, plan: PLAN_RDC, lecture: JOB_EARLIER, postePlan: PLAN_RDC, posteAnalyse: JOB_EARLIER });
     act(() => window.history.replaceState(null, "", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?${params}`));
-    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={other} reviewNavigation={null} />);
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={other} reviewNavigation={null}
+      trail={TRAIL} />);
     await settle();
-    expect(screen.queryByRole("button", { name: "Retour au suivi" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Revenir aux postes" })).toBeInTheDocument();
+    expect(backStep()).toHaveAccessibleName("Métrés");
+    expect(backStep().getAttribute("href")).toMatch(new RegExp(`^/dashboard/affaires/${DETAIL_PROJECT}/takeoff\\?`));
   });
 
   it("opens another plan of the item's tabs on the same route, the way back returning to the plan left", async () => {
@@ -975,7 +1051,8 @@ describe("TakeoffItemDetailScreen, review of #483", () => {
   it("offers no keyboard decision under a historical reading", async () => {
     open(ITEMS.basin, PLAN_RDC, JOB_EARLIER, `postePlan=${PLAN_RDC}`);
     await settle();
-    expect(evidence().getByText(/Lecture antérieure du poste/)).toBeTruthy();
+    expect(details("Preuve").getByText(/Lecture antérieure du poste/)).toBeTruthy();
+    await closeDetails();
     expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
     fireEvent.keyDown(list(), { key: "F2" });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -997,13 +1074,13 @@ describe("TakeoffItemDetailScreen, review of #483", () => {
     }));
     open(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: "Événements plus anciens" }));
+    fireEvent.click(await details("Historique").findByRole("button", { name: "Événements plus anciens" }));
     await settle();
-    expect(evidence().getByText(/Basin journal only/)).toBeTruthy();
+    expect(details("Historique").getByText(/Basin journal only/)).toBeTruthy();
     go(takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC, from: TABLE }));
     await settle();
     expect(evidence().getByRole("heading", { name: "Siphon de sol" })).toBeTruthy();
-    expect(evidence().queryByText(/Basin journal only/) === null).toBe(true);
+    expect(details("Historique").queryByText(/Basin journal only/) === null).toBe(true);
   });
 
   it("closes an operator's pending dialog when the screen receives a reader identity", async () => {
@@ -1236,7 +1313,7 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
       return {projectId,itemId,offset,limit:20,hasMore:!offset && itemId===ITEMS.basin,names:{},events:offset?[{id:99,event:"set_aside",at:"2026-11-22T09:00:00Z",actorId:JOB_RDC,planKey:null,after:{reason:"duplicate",note:"Only A late"}}]:[]};
     });
     open(ITEMS.basin,PLAN_RDC,JOB_RDC); await settle();
-    fireEvent.click(evidence().getByRole("button",{name:"Événements plus anciens"}));
+    fireEvent.click(await details("Historique").findByRole("button",{name:"Événements plus anciens"}));
     changeAddress(ITEMS.notFound); await settle();
     await act(async()=>release.resolve()); await settle();
     expect(evidence().getByRole("heading",{name:"Siphon de sol"})).toBeTruthy();
@@ -1245,7 +1322,10 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
   it("does not attribute a different job to this item when the server says that plan was never read by it", async ()=>{
     open(ITEMS.basin,PLAN_R1,JOB_RDC); await settle();
     expect(screen.getByText(/Ce plan est introuvable pour ce poste/)).toBeTruthy();
-    expect(screen.queryByText(/Lecture antérieure du poste sur ce plan/)).toBeNull();
+    // The label would be said in « Détails du poste », its « Preuve »: read there, open, which says the reading unproven.
+    const proof = details("Preuve");
+    expect(proof.getByText("Cette lecture n’a pas pu être vérifiée pour ce poste.")).toBeTruthy();
+    expect(proof.queryByText(/Lecture antérieure du poste sur ce plan/)).toBeNull();
   });
   it("does not send even an otherwise eligible hypothesis on an earlier reading", async()=>{
     client.fetchItemTable.mockImplementation(async (_project, req) => fixtureItemTable({items:DETAIL_ITEMS, readings:DETAIL_READINGS, plans:DETAIL_PLANS,
@@ -1303,7 +1383,7 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
       return {projectId,itemId,events:[],offset,limit:20,hasMore:itemId===ITEMS.basin,names:{}};
     });
     const w=open(ITEMS.basin,PLAN_RDC,JOB_RDC); await settle();
-    fireEvent.click(evidence().getByRole("button",{name:"Événements plus anciens"}));
+    fireEvent.click(await details("Historique").findByRole("button",{name:"Événements plus anciens"}));
     changeAddress(ITEMS.notFound); w.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:new-member" />);
     await settle();
     expect(evidence().getByRole("heading",{name:"Siphon de sol"})).toBeTruthy();
@@ -1317,10 +1397,12 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
       return new Response(JSON.stringify({ok:false,error:{code:"TAKEOFF_ITEM_DETAIL_READING_NOT_FOUND"}}),{status:404});
     }));
     open(ITEMS.basin,PLAN_RDC,JOB_EARLIER); await settle();
-    const labelledEarlier=!!screen.queryByText(/Lecture antérieure du poste sur ce plan/);
+    // While the proof is read, « Détails du poste », its « Preuve », says so and never calls the job this item's earlier reading.
+    const proof=details("Preuve");
+    expect(proof.getByText("Vérification de cette lecture pour ce poste…")).toBeTruthy();
+    expect(proof.queryByText(/Lecture antérieure du poste sur ce plan/)).toBeNull();
     await act(async()=>late.resolve());await settle();
     expect(screen.getByText("Ce lien ne désigne pas une lecture de ce poste.")).toBeTruthy();
-    expect(labelledEarlier).toBe(false);
   });
   it("ignores Enter while IME composition is active in the quantity dialog", async () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
@@ -1357,7 +1439,8 @@ describe("the retention panel checks the current measure", () => {
   function expectNoAcceptance() {
     expect(evidence().queryByText(/^Retenu sur ce plan/)).toBeNull();
     expect(evidence().queryByText(/^Quantité retenue : [0-9]/)).toBeNull();
-    expect(evidence().queryByText(/^Accepté par /)).toBeNull();
+    expect(details("Preuve").queryByText(/^Accepté par /)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Détails du poste" }));
   }
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
@@ -1926,6 +2009,47 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     expect(dialog().getByLabelText("Quantité")).toHaveValue("3,53");
     expect(dialog().getByText("Total des tracés à la main de ce poste sur ce plan.")).toBeInTheDocument();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  // Once retained, an estimator who comes back still sees where the quantity comes from, and a gap when the tracés changed.
+  const planEntry = (quantity: number): ItemEntryView => ({ itemId: ITEMS.notFound, scope: "plan", planKey: PLAN_RDC, quantity, unit: "ml",
+    category: "documented_calculation", actorId: JOB_RDC, revision: 1, at: "2026-12-08T10:00:00Z", previous: null, note: null, included: true });
+
+  it("keeps the tracés listed under the retained figure, without the tools, and says the entry still matches them", async () => {
+    scenario.entries = [planEntry(3.53)];
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    expect(await evidence().findByText("ml retenus")).toBeVisible();
+    const list = within(await evidence().findByRole("region", { name: "Tracés · 1" }));
+    expect(list.getByRole("button", { name: "Tracé 1, page 1 : 3,53 m" })).toBeVisible();
+    expect(list.getByText("La saisie correspond aux tracés.")).toBeVisible();
+    expect(list.queryByRole("button", { name: /Retenir|Remplacer/ })).toBeNull();
+    expect(evidence().queryByRole("region", { name: "Obtenir la quantité" })).toBeNull();
+  });
+
+  it("says when the tracés no longer match the retained entry, and replaces it by their total, opened prefilled", async () => {
+    scenario.entries = [planEntry(4)];
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    // The figure stays the quantity retained.
+    expect(await evidence().findByText("ml retenus")).toBeVisible();
+    const list = within(await evidence().findByRole("region", { name: "Tracés · 1" }));
+    expect(list.getByRole("status")).toHaveTextContent("La saisie (4,00 ml) ne correspond plus aux tracés (3,53 ml).");
+    expect(evidence().queryByRole("region", { name: "Obtenir la quantité" })).toBeNull();
+    fireEvent.click(list.getByRole("button", { name: "Remplacer la saisie par 3,53 ml" }));
+    expect(dialog().getByLabelText("Quantité")).toHaveValue("3,53");
+    expect(dialog().getByText("Total des tracés à la main de ce poste sur ce plan.")).toBeInTheDocument();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  it("does not list them on a plan sent to the estimate", async () => {
+    scenario.entries = [planEntry(4)];
+    scenario.readings = detailReadings().map((reading) => (reading.itemId === ITEMS.notFound ? { ...reading, sent: true } : reading));
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    expect(evidence().getByTestId("poste-detail-sent")).toBeVisible();
+    expect(evidence().queryByRole("region", { name: /^Tracés/ })).toBeNull();
+    expect(evidence().queryByRole("button", { name: /Remplacer la saisie/ })).toBeNull();
   });
 
     it("opens the entry as on main when no measure starts it", async () => {

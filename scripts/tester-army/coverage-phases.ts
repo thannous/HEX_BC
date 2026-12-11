@@ -13,6 +13,11 @@ const phase = (file: string, count: number): CalcV3PhaseDefinition => ({
   maxDuration: 3_600_000,
 });
 
+// Each source-coverage scenario owns a different estimate, documents and register.
+const sourcePhase = (count: number, defaultGrep: string): CalcV3PhaseDefinition => ({
+  ...phase(sourceCoverage, count), defaultGrep, parallelWorkers: 2,
+});
+
 // Standing selections for the former manual coverage recipes. Each phase owns
 // fresh prerequisites on the campaign's ephemeral stack and verifies real writes.
 export const COVERAGE_PHASE_DEFINITIONS: Readonly<Record<CoveragePhase, CalcV3PhaseDefinition>> = {
@@ -20,9 +25,9 @@ export const COVERAGE_PHASE_DEFINITIONS: Readonly<Record<CoveragePhase, CalcV3Ph
   // SC01 to SC09 each take about a minute on their own fresh scenario: three
   // phases, which the plan spreads over its group jobs, keep the CCTP journeys
   // off the campaign's critical path.
-  "source-coverage-decisions": { ...phase(sourceCoverage, 4), defaultGrep: "^SC0(1-03|2|4|5)\\s" },
-  "source-coverage-edits": { ...phase(sourceCoverage, 4), defaultGrep: "^SC06\\s" },
-  "source-coverage-recovery": { ...phase(sourceCoverage, 3), defaultGrep: "^SC0[789]\\s" },
+  "source-coverage-decisions": sourcePhase(4, "^SC0(1-03|2|4|5)\\s"),
+  "source-coverage-edits": sourcePhase(4, "^SC06\\s"),
+  "source-coverage-recovery": sourcePhase(3, "^SC0[789]\\s"),
   "generated-atomic": phase(COVERAGE_JOURNEYS["generated-atomic"], 2),
   "generated-recovery": phase(COVERAGE_JOURNEYS["generated-recovery"], 6),
   "navigation-lease": phase(COVERAGE_JOURNEYS["navigation-lease"], 5),

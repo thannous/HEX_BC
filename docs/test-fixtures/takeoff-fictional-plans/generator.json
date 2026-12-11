@@ -690,6 +690,146 @@
         }
       ],
       "decoys": []
+    },
+    {
+      "document": "d-plan-83",
+      "case": "gaines-rectangulaires",
+      "title": "Gaines d’air rectangulaires",
+      "isolates": "Sous le couloir, des gaines d’air rectangulaires au 1/100 : deux bords, leurs extrémités et leurs joints, un coude sur chacune, un piquage tracé depuis le bord de la gaine principale ; codes AS et AR en légende. Leurs longueurs sont des preuves, hors vérité notée.",
+      "level": "R+12",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/100",
+          "frame_mm": [
+            22,
+            52,
+            304,
+            256
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 43.1,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        },
+        {
+          "network": "ECS",
+          "material": "cuivre",
+          "dn": "DN 16",
+          "length_m": 34.9,
+          "style": "solid",
+          "view": "plan",
+          "color": "#d93a2b"
+        },
+        {
+          "network": "EU",
+          "material": "pvc",
+          "dn": "DN 100",
+          "length_m": 35.514,
+          "style": "solid",
+          "view": "plan",
+          "color": "#8c5a2e"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": [],
+      "ducts": [
+        {
+          "label": "AS - galva 400x200",
+          "network": "AS",
+          "section": "400x200",
+          "length_m": 18.4,
+          "style": "edges_and_joints",
+          "view": "plan",
+          "color": "#1f8f6f"
+        },
+        {
+          "label": "AS - galva 250x200",
+          "network": "AS",
+          "section": "250x200",
+          "length_m": 2.6,
+          "style": "edges_and_joints",
+          "view": "plan",
+          "color": "#1f8f6f"
+        },
+        {
+          "label": "AR - galva 400x200",
+          "network": "AR",
+          "section": "400x200",
+          "length_m": 8.6,
+          "style": "edges_and_joints",
+          "view": "plan",
+          "color": "#c2185b"
+        }
+      ]
+    },
+    {
+      "document": "d-plan-84",
+      "case": "gaines-circulaires",
+      "title": "Gaines d’air circulaires et contour rempli",
+      "isolates": "Au 1/50, à côté d’une eau froide : une gaine circulaire de deux bords et de son axe en trait mixte avec un coude, une gaine rectangulaire en contour fermé sur son remplissage, une gaine de VMC d’un seul trait avec un coude. Leurs longueurs sont des preuves, hors vérité notée.",
+      "level": "R+13",
+      "views": [
+        {
+          "name": "plan",
+          "scale": "1/50",
+          "frame_mm": [
+            24,
+            55,
+            304,
+            255
+          ]
+        }
+      ],
+      "lengths": [
+        {
+          "network": "EF",
+          "material": "cuivre",
+          "dn": "DN 22",
+          "length_m": 12,
+          "style": "solid",
+          "view": "plan",
+          "color": "#2176d2"
+        }
+      ],
+      "outside_truth": [],
+      "decoys": [],
+      "ducts": [
+        {
+          "label": "AEX - galva Ø 250",
+          "network": "AEX",
+          "section": "Ø 250",
+          "length_m": 12.8,
+          "style": "edges_and_axis",
+          "view": "plan",
+          "color": "#7b4fbf"
+        },
+        {
+          "label": "AN - galva 600x300",
+          "network": "AN",
+          "section": "600x300",
+          "length_m": 5.2,
+          "style": "outline_and_fill",
+          "view": "plan",
+          "color": "#2f8fbf"
+        },
+        {
+          "label": "VMC Ø 125",
+          "network": "VMC",
+          "section": "Ø 125",
+          "length_m": 6.3,
+          "style": "solid",
+          "view": "plan",
+          "color": "#9a7b1f"
+        }
+      ]
     }
   ],
   "overview_detail": {
@@ -713,6 +853,8 @@
     "raw/d-plan-80.pdf",
     "raw/d-plan-81.pdf",
     "raw/d-plan-82.pdf",
+    "raw/d-plan-83.pdf",
+    "raw/d-plan-84.pdf",
     "ti-699-ensemble-detail/plan-detail-R+1-Z2.pdf",
     "ti-699-ensemble-detail/plan-ensemble-R+1-Z1.pdf",
     "ti-699-ensemble-detail/truth.json",
@@ -728,6 +870,8 @@
     "truth/d-plan-80.json",
     "truth/d-plan-81.json",
     "truth/d-plan-82.json",
+    "truth/d-plan-83.json",
+    "truth/d-plan-84.json",
     "truth/measured/d-plan-71.json",
     "truth/measured/d-plan-72.json",
     "truth/measured/d-plan-73.json",
@@ -740,6 +884,8 @@
     "truth/measured/d-plan-80.json",
     "truth/measured/d-plan-81.json",
     "truth/measured/d-plan-82.json",
+    "truth/measured/d-plan-83.json",
+    "truth/measured/d-plan-84.json",
     "truth/noise.json",
     "truth/pages/d-plan-71.json",
     "truth/pages/d-plan-72.json",
@@ -752,6 +898,8 @@
     "truth/pages/d-plan-79.json",
     "truth/pages/d-plan-80.json",
     "truth/pages/d-plan-81.json",
-    "truth/pages/d-plan-82.json"
+    "truth/pages/d-plan-82.json",
+    "truth/pages/d-plan-83.json",
+    "truth/pages/d-plan-84.json"
   ]
 }

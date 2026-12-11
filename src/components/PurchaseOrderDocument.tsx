@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useId, useState } from "react";
 
 import { formatEUR } from "@/lib/money";
+import { formatDecimalInput, parseRateBp } from "@/lib/numeric-input/parsers";
 import { formatOrderQuantity } from "@/lib/purchase-orders/quantities";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   BusinessDocumentBrandHeader,
   BusinessDocumentFooter,
@@ -18,6 +22,8 @@ import {
   type PurchaseOrderLineKind,
 } from "@/lib/purchase-orders/line-kinds";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
+
+export const PURCHASE_ORDER_TAX_RATE_ERROR = "saisissez un taux de TVA de 0 à 100 %, avec au maximum deux décimales.";
 
 export type SupplierData = {
   id?: string;
@@ -53,6 +59,8 @@ export type OrderItemData = {
   validationError?: string | null;
   unitPriceInput?: string;
   unitPriceHtCents: number;
+  taxRateBp?: number;
+  taxRateInput?: string;
   lineTotalHtCents: number;
   /** TI-691: the price is for this many units (« 3,40 € les 100 »); one unit when absent. */
   pricePer?: number;
@@ -116,6 +124,7 @@ type PurchaseOrderDocumentProps = {
   onItemChange?: (key: string, field: string, value: string | number) => void;
   onItemRemove?: (key: string) => void;
   onItemAdd?: () => void;
+  onApplyTaxRate?: (taxRateBp: number) => void;
 
   totalHtCents: number;
   totalTaxCents: number;
@@ -210,11 +219,23 @@ export function PurchaseOrderDocument({
   onItemChange,
   onItemRemove,
   onItemAdd,
+  onApplyTaxRate,
   totalHtCents,
   totalTaxCents,
   totalTtcCents,
   totalsPending = false,
 }: PurchaseOrderDocumentProps) {
+  const [bulkTaxInput, setBulkTaxInput] = useState("");
+  const bulkTaxErrorId = useId();
+  const bulkTaxRateBp = parseRateBp(bulkTaxInput);
+  const bulkTaxInvalid = bulkTaxInput.trim() !== "" && bulkTaxRateBp === null;
+  const hasEditableLines = items.some((item) => !item.checkoutCharge);
+  const showTaxRates = editable || items.some((item) => item.taxRateBp !== undefined);
+
+  function applyTaxRate() {
+    if (hasEditableLines && bulkTaxRateBp !== null) onApplyTaxRate?.(bulkTaxRateBp);
+  }
+
   const showDeliveryDetails =
     deliverySite &&
     !shouldHideDeliveryDetails(deliverySite) &&
@@ -498,6 +519,41 @@ export function PurchaseOrderDocument({
           )}
       </div>
 
+      {editable && onApplyTaxRate && hasEditableLines ? (
+        <div className="no-print mb-3 flex flex-wrap items-end gap-3">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            TVA commune (%)
+            <Input
+              type="text"
+              inputMode="decimal"
+              size="sm"
+              className="w-24 text-right tabular-nums"
+              placeholder="Ex. 5,5"
+              value={bulkTaxInput}
+              onChange={(event) => setBulkTaxInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  applyTaxRate();
+                }
+              }}
+              aria-invalid={bulkTaxInvalid || undefined}
+              aria-describedby={bulkTaxInvalid ? bulkTaxErrorId : undefined}
+            />
+          </label>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={bulkTaxRateBp === null}
+            onClick={applyTaxRate}
+          >
+            Appliquer aux lignes modifiables
+          </Button>
+          {bulkTaxInvalid ? (
+            <p id={bulkTaxErrorId} className="w-full text-xs text-danger first-letter:uppercase">{PURCHASE_ORDER_TAX_RATE_ERROR}</p>
+          ) : null}
+        </div>
+      ) : null}
       <div className="mb-6 overflow-x-auto rounded-card border border-border shadow-sm print:mb-4">
         <table className="w-full">
           <thead>
@@ -506,6 +562,7 @@ export function PurchaseOrderDocument({
               <th className="w-24 px-3 py-4 text-center align-middle whitespace-nowrap print:px-2 print:py-2">Qté</th>
               <th className="w-24 px-3 py-4 text-center align-middle whitespace-nowrap print:px-2 print:py-2">Unité</th>
               <th className="w-28 px-3 py-4 text-right align-middle whitespace-nowrap print:px-2 print:py-2">P.U. HT</th>
+              {showTaxRates ? <th scope="col" className="w-20 px-3 py-4 text-right align-middle whitespace-nowrap print:px-2 print:py-2">TVA (%)</th> : null}
               <th className="w-32 px-4 py-4 text-right align-middle whitespace-nowrap print:px-2 print:py-2">Total HT</th>
               {editable && <th className="w-12 px-4 py-4 align-middle"></th>}
             </tr>
@@ -516,6 +573,8 @@ export function PurchaseOrderDocument({
               const pricePer = item.pricePer && item.pricePer > 1 ? item.pricePer : 1;
               const lineEditable = editable && !item.checkoutCharge;
               const priceEditable = lineEditable && !item.priceReadOnly;
+              const taxRate = item.taxRateBp === undefined ? "" : formatDecimalInput(item.taxRateBp / 100);
+              const taxRateInvalid = item.taxRateInput !== undefined && item.taxRateBp === undefined;
               return (
               <tr
                 key={item.key}
@@ -630,6 +689,23 @@ export function PurchaseOrderDocument({
                     </p>
                   )}
                 </td>
+                {showTaxRates ? (
+                  <td className="w-20 px-3 py-4 text-right tabular-nums whitespace-nowrap print:px-2 print:py-2">
+                    {lineEditable && item.taxRateInput !== undefined ? (
+                      <Input
+                        type="text"
+                        inputMode="decimal"
+                        size="sm"
+                        className="w-16 px-2 text-right tabular-nums"
+                        aria-label={`Taux de TVA (%), ligne ${index + 1}`}
+                        aria-invalid={taxRateInvalid || undefined}
+                        aria-describedby={taxRateInvalid ? `order-line-error-${item.key}` : undefined}
+                        value={item.taxRateInput}
+                        onChange={(event) => onItemChange?.(item.key, "taxRateInput", event.target.value)}
+                      />
+                    ) : taxRate ? `${taxRate} %` : "—"}
+                  </td>
+                ) : null}
                 <td className="w-32 px-4 py-4 text-right font-bold print:px-2 print:py-2">
                   {item.validationError ? "À vérifier" : formatEUR(signedLineAmount(item.lineTotalHtCents, item.lineKind))}
                 </td>

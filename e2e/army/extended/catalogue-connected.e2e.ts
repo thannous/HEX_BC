@@ -107,10 +107,11 @@ armyTest("CAT-C02 targeted offer edit persists without changing another offer or
   let phase = "page";
   await ui.browser.route("**/api/prices/lookups**", async route => { lookups.push(phase); await route.fallback(); });
   await ui.app.open(`/dashboard/prices?product_id=${product.id}`);
-  const row = ui.browser.locator('[aria-label="Offres fournisseurs"] li').filter({ hasText: suppliers[0].name });
+  const row = ui.browser.locator('[role="region"][aria-label="Prix fournisseurs"] tbody tr').filter({ hasText: suppliers[0].name });
   await expect(row).toBeVisible();
   phase = "editing";
-  await row.getByRole("button", "Voir / modifier l’offre", { exact: true }).click();
+  await row.getByRole("button", /^Actions pour le tarif /).click();
+  await ui.screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", "Modifier l’offre fournisseur", { exact: true });
   await expect(dialog.getByLabel("Référence fournisseur", { exact: true })).toHaveValue("Alpha-ARMY");
   await expect(dialog.getByLabel("Transport", { exact: true })).toBeEnabled();
@@ -133,14 +134,15 @@ armyTest("CAT-C02 targeted offer edit persists without changing another offer or
   await ui.browser.reload();
   await expect(row).toBeVisible();
   phase = "reopened-editing";
-  await row.getByRole("button", "Voir / modifier l’offre", { exact: true }).click();
+  await row.getByRole("button", /^Actions pour le tarif /).click();
+  await ui.screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
   for (const [label, value] of [["Prix unitaire HT *", "11,50"], ["Référence fournisseur", "Alpha-ARMY-MODIF"], ["URL fournisseur", "https://example.invalid/alpha-modifie"], ["Transport", "included"]]) {
     await expect(dialog.getByLabel(label, { exact: true })).toHaveValue(value);
   }
   expect(lookups.filter(value => value.endsWith("editing"))).toEqual([]);
   phase = "closed";
   await dialog.getByRole("button", "Annuler", { exact: true }).click();
-  await ui.screen.getByRole("link", "Retour à la fiche produit", { exact: true }).click();
+  await ui.screen.getByRole("link", "Ouvrir la fiche article", { exact: true }).click();
   const productDialog = ui.screen.getByRole("dialog", "Modifier le produit");
   await expect(productDialog.getByLabel("Référence", { exact: true })).toHaveValue(product.reference);
   await productDialog.getByRole("button", "Fermer le formulaire produit").click();

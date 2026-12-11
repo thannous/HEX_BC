@@ -128,6 +128,26 @@ armyTest("TKPD01 a request of three plans gives three analyses read one at a tim
     const relaunched = await runOwnedPlanDispatch(ui, owner, dossier.projectId);
     expect(relaunched.calls).toHaveLength(1);
 
+    // A succeeded plan: change its objective, choose an originally unretained page and check the controlled reader's prompt.
+    const instruction = "Distinguer les colonnes sur la feuille fictive.";
+    const settings = () => querySql(`select md5(confirmed_snapshot::text) from public.takeoff_preparations where project_id='${dossier.projectId}'`);
+    const original = await settings();
+    const own = await runOwnedTakeoffCommand(owner,["launch",dossier.projectId,dossier.planSetId,randomUUID(),"2",first.id,relaunch.result!.jobId!],
+      { choices: {objective:"measure_length",itemIds:null,listRevisionId:null,pages:{[first.id]:[3]},instruction},
+        expectedPlanRequests: { [first.id]: relaunch.result!.requestId! } });
+    expect(own).toMatchObject({result:{outcome:"admitted"}});
+    const custom = await runOwnedPlanDispatch(ui,owner,dossier.projectId,{promptMarkers:[instruction]});
+    expect(custom.calls).toHaveLength(1);
+    expect(custom.calls[0].promptMarkers).toContain(instruction);
+    expect(await settings()).toEqual(original);
+    await ui.app.open(`/dashboard/affaires/${dossier.projectId}?view=takeoff`);
+    const row = ui.screen.getByRole("table","Plans du métré",{exact:true}).getByRole("row").filter({hasText:first.name});
+    await row.getByRole("button","Relancer ce plan",{exact:true}).click();
+    const dialog = ui.screen.getByRole("dialog","Relancer ce plan",{exact:true});
+    await expect(dialog.getByLabel(/Consigne du chiffreur/)).toHaveValue(instruction);
+    await expect(dialog.getByLabel(/Que mesurer/)).toHaveValue("measure_length");
+    await dialog.getByRole("button","Annuler",{exact:true}).click();
+
     await recordEvidence(ui.army, "TKPD01-plan-analyses", { projectId: dossier.projectId, requestId, jobs: ended, calls, closed,
       laterRequest: reread.result, boundary: "Fictional plans, a controlled local provider and an e-mail collector on an owned local backend." });
   } finally {

@@ -1,10 +1,13 @@
+import { planReadingChoicesSchema } from "./plan-reading-choices";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
-import { createTakeoffPreparationSnapshot, takeoffPreparationSchema, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
+import { readTakeoffLaunchUnit } from "@/lib/takeoff/launch-request";
+import { takeoffPlanAreasSchema } from "@/lib/takeoff/plan-areas";
+import { createTakeoffPreparationSnapshot, scopeForSelectedPlans, takeoffPreparationSchema, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { getPreparationPlanSourceVersion, type PreparationPlanFile } from "@/lib/takeoff/preparation-sources";
 import { inspectPlanSetResourceBudget } from "@/lib/takeoff/plans";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -16,11 +19,18 @@ export function parsePreparationSnapshot(value: unknown): TakeoffPreparationSnap
   const stored = z.object({
     schema_version: z.literal(1), preparation_revision: z.number().int().positive(),
     confirmed_by: z.string().uuid(), confirmed_at: z.string(), preparation: takeoffPreparationSchema,
+    review_plan_areas: takeoffPlanAreasSchema.optional(),
+    plan_reading_choices: planReadingChoicesSchema.optional(),
   }).parse(value);
-  return createTakeoffPreparationSnapshot({
-    preparation: stored.preparation, revision: stored.preparation_revision,
-    confirmedBy: stored.confirmed_by, confirmedAt: stored.confirmed_at,
-  });
+  // The dispatcher records an attested unit by projecting the sources; its scope comes from the whole request.
+  const preparation = stored.preparation;
+  const unit = readTakeoffLaunchUnit(value);
+  const reviewPlanAreas = unit ? [...(stored.review_plan_areas ?? []), ...(preparation.scope.plan_areas ?? [])] : stored.review_plan_areas;
+  if (unit) preparation.scope = scopeForSelectedPlans(preparation.scope, preparation.sources);
+  return { ...createTakeoffPreparationSnapshot({
+    preparation, revision: stored.preparation_revision,
+    confirmedBy: stored.confirmed_by, confirmedAt: stored.confirmed_at, reviewPlanAreas,
+  }), ...(stored.plan_reading_choices && { plan_reading_choices: stored.plan_reading_choices }) };
 }
 
 function changedSource(job: TakeoffJobProcessingRow, message: string): never {

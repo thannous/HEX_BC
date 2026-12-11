@@ -84,7 +84,7 @@ armyTest("V1PT01 a supplier preselection on a legacy V1 draft stores the version
     await app.open(`/dashboard/estimates/${draft.versionId}/edit`);
     await expect(screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible();
     const price = screen.getByLabel(`Prix d’achat unitaire HT pour ${designation}`, { exact: true });
-    await expect(price).toHaveValue("10.00");
+    await expect(price).toHaveValue("10");
     await screen.getByTestId("estimate-editor-controls-button", { visible: true }).click();
     const preselect = screen.getByTestId("estimate-editor-supplier-preselection-button");
     await expect(preselect).toBeEnabled({ timeout: 30_000 });
@@ -100,7 +100,7 @@ armyTest("V1PT01 a supplier preselection on a legacy V1 draft stores the version
       const item = lineOf((await readEstimate(browser, draft.versionId)).items);
       return { price: item?.unit_price_ht_cents, selected: item?.selected_supplier_price_id ?? null };
     }, { timeout: 30_000, intervals: [500] }).toEqual({ price: 1234, selected: offer.id });
-    await expect(price).toHaveValue("12.34");
+    await expect(price).toHaveValue("12,34");
     await expectStoredTotalsMatchLines({ app, screen, browser }, army, {
       estimate, projectName: army.projectName, step: "v1-preselection", expected: EXPECTED,
     });

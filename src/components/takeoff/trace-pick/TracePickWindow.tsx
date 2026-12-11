@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import { readManualPosteAllowed } from "@/lib/takeoff/manual-poste-client";
+import { pipeSourceKey, pipeSourceRef, pipeSourceNote } from "@/lib/takeoff/plan-traces/pipe-source";
 import { MANUAL_POSTE_LABEL_MAX } from "@/lib/takeoff/manual-poste-contracts";
 import { HAND_MEASURE_SENTENCES, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import {
@@ -21,6 +22,7 @@ import {
 } from "@/lib/takeoff/plan-traces/trace-pick";
 import { readTracePickEntry, retainTracePick, type TracePickEntryFacts } from "@/lib/takeoff/plan-traces/trace-pick-retain";
 import { readSharedBands } from "@/lib/takeoff/shared-bands/store";
+import { appliedPipeTrace, pipePosteMatches } from "@/lib/takeoff/plan-traces/trace-pick";
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import type { PreselectionPoste } from "@/lib/takeoff/poste-preselection";
 
@@ -77,11 +79,12 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
   const picked = scope?.pick.picked ?? null;
   const view = scope?.view ?? null;
   const [after, setAfter] = useState<After | null>(null);
-  const open = Boolean(picked || after);
+
 
   const [step, setStep] = useState<"choose" | "create">("choose");
   const [selected, setSelected] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const open = Boolean(picked || after || pending);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   const [name, setName] = useState("");
@@ -125,11 +128,13 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
 
   const clue = useTracePickClue(picked, scope?.frame?.printedLabels, scope?.frame?.size ?? null, planName);
   const postes = list.status === "ready" ? list.postes : null;
-  const choices = useMemo(() => (picked && postes ? tracePickPostes(postes, picked.kind, clue, view?.sentItemIds ?? []) : []),
+  const choices = useMemo(() => (picked && postes ? tracePickPostes(postes.filter(poste => !picked.pipe || pipePosteMatches(poste, picked.pipe)), picked.kind, clue, view?.sentItemIds ?? []) : []),
     [clue, picked, postes, view?.sentItemIds]);
-  const chosen = choices.find((poste) => poste.itemId === selected) ?? choices[0] ?? null;
+  const previous = picked?.pipe ? choices.find((p) => appliedPipeTrace(view, p.itemId, picked.page, picked.points)) : null;
+  const chosen = choices.find((poste) => poste.itemId === selected) ?? previous ?? choices[0] ?? null;
+  const reused = Boolean(picked?.pipe && chosen && appliedPipeTrace(view, chosen.itemId, picked.page, picked.points));
 
-  const proposedName = tracePickName(clue);
+  const proposedName = picked?.pipe?.labels[0]?.slice(0, MANUAL_POSTE_LABEL_MAX) ?? tracePickName(clue);
   useEffect(() => {
     if (proposedName) setName((current) => current || proposedName);
   }, [proposedName]);
@@ -162,7 +167,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
     if (!picked) return null;
     const { sum, pages } = tracePickSum(view, itemId === TRACE_PICK_DRAFT_ID ? null : itemId, picked);
     const band = handBandExclusion(tracePickView(view, itemId, picked), itemId, picked.kind, sum, zonesOf).excluded;
-    return tracePickRetain({ unit: posteUnit, measure: picked.kind, sum, pages, band, ...input });
+    return tracePickRetain({ unit: posteUnit, measure: picked.kind, sum, pages, band, documentPipe: Boolean(picked.pipe), ...input });
   };
   const readingEntry = "Lecture de la saisie de ce poste sur ce plan…";
   const chosenFacts = chosen && planKey && facts?.itemId === chosen.itemId ? facts.value : null;
@@ -192,7 +197,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
     const saved = tracePickSaved(written, target.itemId, target.measure);
     const band = handBandExclusion(written, target.itemId, target.measure, saved.sum, zones).excluded;
     return tracePickRetain({ unit: target.unit, measure: target.measure, sum: saved.sum, pages: saved.pages, band, refusal: entry.refusal,
-      entry: entry.entry });
+      entry: entry.entry, documentPipe: Boolean(heldFor?.pipe) });
   };
 
   /**
@@ -220,8 +225,14 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
       return stop({ ...target, announced: now, message: `${laid}. ${TRACE_PICK_SENTENCES.totalChanged}`, action: "confirm" });
     }
     const traces = tracePickTracesSeen(written, target.itemId, target.measure, zones);
+    const pipe = heldFor?.pipe;
+    const key = pipe && pipeSourceKey(written, target.itemId);
+    if (pipe && (!key || !appliedPipeTrace(written, target.itemId, heldFor.page, heldFor.points))) {
+      return stop({ ...target, message: "Le tracé à retenir a changé. Vérifiez la proposition sur le plan.", action: "retry" });
+    }
+    const note = pipe && key ? pipeSourceNote(now.note, heldFor.page, pipe.labels, await pipeSourceRef(key)) : now.note;
     const outcome = traces ? await retainTracePick(projectId, { itemId: target.itemId, planKey: planKey!, quantity: now.quantity,
-      unit: target.unit, note: now.note, seenRevision: target.facts.revision, seenAnswerId: target.facts.answerId ?? null, traces })
+      unit: target.unit, note, seenRevision: target.facts.revision, seenAnswerId: target.facts.answerId ?? null, traces })
       : { kind: "tracesChanged" as const };
     await refresh();
     if (outcome.kind === "applied") {
@@ -269,8 +280,12 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
   };
 
   const create = async (retain: boolean) => {
-    if (!scope || pending || !createReady) return;
+    if (!scope || pending || !createReady || (retain && createRetain?.kind !== "offer")) return;
     const label = name.trim();
+    if (picked?.pipe && !pipePosteMatches({ itemId: "", label, sectionPath: [], expectedUnit: unit }, picked.pipe)) {
+      setError(`Le poste doit correspondre à la conduite ${picked.pipe.network} DN${picked.pipe.dn} imprimée.`);
+      return;
+    }
     if (!label) {
       setError("La désignation du poste est obligatoire.");
       nameField.current?.focus();
@@ -342,13 +357,13 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
 
   return (
     <Dialog open onOpenChange={(next) => { if (!next) close(); }} dismissible={!pending}>
-      <DialogContent size="md" data-testid="tracer-choisir"
+      <DialogContent size="md" data-agent-confirm={heldFor?.pipe ? "Confirme le poste et la mesure de la conduite" : undefined} data-testid="tracer-choisir"
         initialFocus={after ? undefined : step === "create" ? nameField : firstChoice}>
         <DialogHeader>
           <DialogTitle>{`${words.name} tracée : ${value}`}</DialogTitle>
-          {after ? null : <DialogDescription>{TRACE_PICK_SENTENCES.nothingSaved}</DialogDescription>}
+          {after ? null : <DialogDescription>{picked?.pipe ? `Choisissez le poste de la conduite ${picked.pipe.network} DN${picked.pipe.dn} pour ${picked.pipe.action === "apply" ? "appliquer le tracé au plan" : "confirmer la quantité à retenir"}.` : TRACE_PICK_SENTENCES.nothingSaved}</DialogDescription>}
         </DialogHeader>
-        {after ? (
+        {!picked && pending && !after ? <DialogBody><p role="status">Enregistrement en cours…</p></DialogBody> : after ? (
           <>
             <DialogBody><Alert variant="warning" data-testid="tracer-choisir-partiel">{after.message}</Alert></DialogBody>
             <DialogFooter>
@@ -393,8 +408,8 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
                     })}
                   </div>
                 </fieldset>
-              ) : <p className="text-sm text-muted-foreground" data-testid="tracer-choisir-aucun">{TRACE_PICK_SENTENCES.noPoste}</p>}
-              {chosen ? retainLine(addRetain, `${ids}-retenir`) : null}
+              ) : <p className="text-sm text-muted-foreground" data-testid="tracer-choisir-aucun">{picked?.pipe ? `Aucun poste disponible pour ${picked.pipe.network} DN${picked.pipe.dn}. Vous pouvez créer un poste correspondant au repère.` : TRACE_PICK_SENTENCES.noPoste}</p>}
+              {chosen && picked?.pipe?.action !== "apply" ? retainLine(addRetain, `${ids}-retenir`) : null}
               {error ? <Alert variant="danger" data-testid="tracer-choisir-erreur">{error}</Alert> : null}
             </DialogBody>
             <DialogFooter className="flex-wrap">
@@ -404,11 +419,11 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
               ) : null}
               {chosen ? (
                 <>
-                  <Button type="button" variant={addRetain?.kind === "offer" ? "outline" : "primary"} disabled={pending}
-                    onClick={() => void add(false)}>Ajouter</Button>
-                  {addRetain?.kind === "offer" ? (
+                  {picked?.pipe?.action !== "retain" && <Button type="button" variant={addRetain?.kind === "offer" ? "outline" : "primary"} disabled={pending}
+                    onClick={() => void add(false)}>{reused ? "Voir le tracé appliqué" : picked?.pipe ? "Appliquer au plan" : "Ajouter"}</Button>}
+                  {picked?.pipe?.action !== "apply" && addRetain?.kind === "offer" ? (
                     <Button type="button" disabled={pending} aria-describedby={`${ids}-retenir`} onClick={() => void add(true)}>
-                      {addRetain.replaces ? "Ajouter et remplacer la saisie" : "Ajouter et retenir"}
+                      {reused ? (addRetain.replaces ? `Remplacer la saisie par ${addRetain.shown}` : `Retenir le tracé existant · ${addRetain.shown}`) : addRetain.replaces ? "Ajouter et remplacer la saisie" : "Ajouter et retenir"}
                     </Button>
                   ) : null}
                 </>
@@ -416,7 +431,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
             </DialogFooter>
           </>
         ) : (
-          <form className="contents" onSubmit={(event) => { event.preventDefault(); void create(false); }}>
+          <form className="contents" onSubmit={(event) => { event.preventDefault(); void create(picked?.pipe?.action === "retain"); }}>
             <DialogBody className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor={`${ids}-nom`}>Désignation du poste</Label>
@@ -451,10 +466,10 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
             <DialogFooter className="flex-wrap">
               <Button type="button" variant="ghost" disabled={pending} onClick={close}>Effacer</Button>
               {!created ? <Button type="button" variant="outline" disabled={pending} onClick={() => { setError(null); setStep("choose"); }}>Retour</Button> : null}
-              <Button type="submit" variant={createRetain?.kind === "offer" ? "outline" : "primary"} disabled={pending || !createReady}>
+              {picked?.pipe?.action !== "retain" && <Button type="submit" variant={createRetain?.kind === "offer" ? "outline" : "primary"} disabled={pending || !createReady}>
                 {created || written ? "Réessayer" : "Créer"}
-              </Button>
-              {createRetain?.kind === "offer" && (!created || created.answered) ? (
+              </Button>}
+              {picked?.pipe?.action !== "apply" && createRetain?.kind === "offer" && (!created || created.answered) ? (
                 <Button type="button" disabled={pending || !createReady} aria-describedby={`${ids}-creer-retenir`} onClick={() => void create(true)}>
                   {created || written ? "Réessayer et retenir" : "Créer et retenir"}
                 </Button>

@@ -33,7 +33,7 @@ import { itemListReadingRefusalDetails, sealItemListReading } from "@/lib/takeof
 import type { Poste } from "@/lib/takeoff/poste-list";
 import type { PosteReadingBoundsFacts } from "@/lib/takeoff/poste-reading-bounds-text";
 import {
-  createTakeoffPreparationSnapshot, evaluateTakeoffPreparation, TakeoffPreparationNotReadyError,
+  createTakeoffPreparationSnapshot, evaluateTakeoffPreparation, scopeForSelectedPlans, TakeoffPreparationNotReadyError,
   takeoffExecutionSelectionSchema, type TakeoffExecutionSelection, type TakeoffPreparationSnapshot,
 } from "@/lib/takeoff/preparation";
 import { reopenDeducedPlanCandidates, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
@@ -89,6 +89,7 @@ async function sealAutomaticSnapshot(service: Service, input: {
   if (briefFraming && selectedPlans) {
     // The confirmation may drop a plan another reader already started.
     draft.sources = draft.sources.filter((source) => source.kind !== "plan" || Object.hasOwn(selectedPlans, source.document_id));
+    draft.scope = scopeForSelectedPlans(draft.scope, draft.sources);
   }
   if (!selectedPlans) reopenDeducedPlanCandidates(draft.sources);
   if (selectedPlans && draft.sources.filter((source) => source.kind === "plan").length !== Object.keys(selectedPlans).length) {

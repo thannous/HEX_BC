@@ -10,7 +10,8 @@ import { MEASUREMENT_UNITS, normalizeMeasurementUnit } from "@/lib/units/normali
  * - a unit after a slash, unless what stands before the slash is a measure: a unit, or a number with a symbol of
  *   measure even one the referential does not know (« 25 m³/h », « 25 dm³/h », « 12 gal/h », « 25 m³/(h) »,
  *   « (25 m³)/h », « kg/m »), is a ratio, a flow or a size, never the unit of the price. A bare number is no measure:
- *   « Té réduit 28/u » is priced by the unit, as « Coude PVC 100 /u »;
+ *   « Té réduit 28/u » is priced by the unit, as « Coude PVC 100 /u ». A slash glued to a word on both sides is
+ *   one token: only a unit's symbol closes it (« Plinthe/ml »), never a word (« date/heure », « laiton/pièce »);
  * - a unit after « le » or « par »: « le ml », « par u ».
  *
  * What is read must be a unit of the referential (src/lib/units/units.json). Never a number or a size (« 14/16 »,
@@ -37,10 +38,17 @@ export function unitFromDesignationEnd(designation: string | null | undefined): 
   const perUnit = per ? unitOf(text.slice(per.index + per[0].length), { loneMetre: true }) : null;
   if (perUnit) return perUnit;
 
-  const slashed = /^(.*?)\s*\/\s*([^/()]{1,24}?)$/.exec(text);
-  if (slashed) return measureBefore(slashed[1]) ? null : unitOf(slashed[2], { loneMetre: false });
-  return null;
+  const slashed = /^(.*?)(\s*)\/(\s*)([^/()]{1,24}?)$/.exec(text);
+  if (!slashed || measureBefore(slashed[1])) return null;
+  // A slash glued to the words on both sides makes one token (« date/heure »): only a unit's symbol closes it
+  // (« Plinthe/ml »), never a unit written out in full, which is a word of the designation.
+  const glued = /\p{L}$/u.test(slashed[1]) && slashed[2] === "" && slashed[3] === "";
+  if (glued && !UNIT_SYMBOL.test(slashed[4].trim())) return null;
+  return unitOf(slashed[4], { loneMetre: false });
 }
+
+/** How a unit is abbreviated: three letters at most, with its power (« ml », « u », « m² », « fft »). */
+const UNIT_SYMBOL = /^[\p{L}°]{1,3}[²³23]?$/u;
 
 /** Physical measures the referential does not price but that make a slash a ratio on their own (« kW/h », « bar/m »). */
 const OTHER_MEASURES = new Set(["mm", "cm", "dm", "km", "w", "kw", "mw", "wh", "kwh", "bar", "mbar", "pa", "kpa", "s", "min", "mn"]);

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/estimates/version-read-server", () => ({
   getEstimateVersionDetails: vi.fn(),
-  listEstimateItems: vi.fn(),
 }));
 
 import {
@@ -15,7 +14,7 @@ import {
   streamEstimateVersionXlsx,
   type WorkbookWriterFactory,
 } from "@/lib/estimates/export-stream";
-import { getEstimateVersionDetails, listEstimateItems } from "@/lib/estimates/version-read-server";
+import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import {
   SENT_ENGINE_1_LINE,
   SENT_ESTIMATE_LIVE_HT_CENTS,
@@ -208,10 +207,7 @@ describe("streamEstimateVersionXlsx", () => {
       },
     ] as EstimateItemRecord[];
 
-    vi.mocked(getEstimateVersionDetails).mockResolvedValue(details as never);
-    vi.mocked(listEstimateItems).mockResolvedValue({
-      items,
-    } as never);
+    vi.mocked(getEstimateVersionDetails).mockResolvedValue({ ...details, items } as never);
 
     const { workbookWriterFactory, worksheets } = createWorkbookHarness();
 
@@ -224,8 +220,8 @@ describe("streamEstimateVersionXlsx", () => {
     expect(exported.progress).toBe(ESTIMATE_EXPORT_PROGRESS_COMPLETE);
     expect(vi.mocked(getEstimateVersionDetails)).toHaveBeenCalledWith(VERSION_ID, {
       includeExportCalculationContext: true,
+      includeItems: "legacy",
     });
-    expect(vi.mocked(listEstimateItems)).toHaveBeenCalledWith(VERSION_ID);
 
     const bytes = Buffer.from(await new Response(exported.stream).arrayBuffer());
     expect(bytes.byteLength).toBeGreaterThan(0);
@@ -308,8 +304,6 @@ describe("streamEstimateVersionXlsx", () => {
         { id: "role-atelier", hourly_rate_cents: 2000 },
         { id: "role-chantier", hourly_rate_cents: 3000 },
       ],
-    } as never);
-    vi.mocked(listEstimateItems).mockResolvedValue({
       items: [
         {
           id: "line-flag",
@@ -392,8 +386,6 @@ describe("streamEstimateVersionXlsx", () => {
         },
       },
       labor_roles: [],
-    } as never);
-    vi.mocked(listEstimateItems).mockResolvedValue({
       items: [
         {
           id: "line-v1",
@@ -477,8 +469,6 @@ describe("streamEstimateVersionXlsx", () => {
         },
       },
       labor_roles: [],
-    } as never);
-    vi.mocked(listEstimateItems).mockResolvedValue({
       items: [
         {
           id: "line-round-a",
@@ -604,8 +594,6 @@ describe("streamEstimateVersionXlsx", () => {
         },
       },
       labor_roles: [],
-    } as never);
-    vi.mocked(listEstimateItems).mockResolvedValue({
       items: [
         {
           id: "line-round-down",
@@ -685,8 +673,8 @@ describe("streamEstimateVersionXlsx", () => {
         labor_roles: [TODAY_LABOR_ROLE],
         margin_tiers: [],
         is_labor_split_enabled: false,
+        items: [SENT_ENGINE_1_LINE],
       } as never);
-      vi.mocked(listEstimateItems).mockResolvedValue({ items: [SENT_ENGINE_1_LINE] } as never);
       const { workbookWriterFactory, worksheets } = createWorkbookHarness();
       const exported = await streamEstimateVersionXlsx(SENT_ENGINE_1_VERSION.id, { workbookWriterFactory });
       await new Response(exported.stream).arrayBuffer();

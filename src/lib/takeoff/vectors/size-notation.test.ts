@@ -161,3 +161,21 @@ describe("printed size of a vector label (TI-683, D7)", () => {
     expect(results.get("before")?.find((entry) => entry.rule === "dn_network")).toMatchObject({ code: "DN_NETWORK_COMPATIBLE" });
   });
 });
+
+// Air ducts, lot 1: a size printed for a fixture, an opening or a grille (« Receveur 90x90 ») is no duct's section, and
+// a duct's section alone (« 400x200 ») leaves no pipe label incomplete: a plumbing page reads as before.
+describe("a plumbing page beside rectangular sizes (air ducts, lot 1)", () => {
+  it("reads the same labels, lengths and completeness with a fixture's size or a duct's section printed on it", () => {
+    const strokes = [pipe(100, 100 + FIVE_M)];
+    const base = read(page(strokes, [text("EU - Fonte DN 100", 150, 297)]));
+    expect(base.networks?.labels).toMatchObject({ blocks: 1, unattached: 0, incomplete: 0 });
+    for (const extra of ["Receveur 90x90", "Trémie 60x60", "Grille 600x600", "400x200"]) {
+      const reading = read(page(strokes, [text("EU - Fonte DN 100", 150, 297), text(extra, 150, 500)]));
+      expect(reading.networks?.labels.incomplete, extra).toBe(0);
+      expect(reading.networks?.totals, extra).toEqual(base.networks?.totals);
+    }
+    for (const fixture of ["Receveur 90x90", "Trémie 60x60", "Grille 600x600", "Lavabo 60x45"]) {
+      expect(parsePipeLabel(fixture, { air: true }), fixture).toMatchObject({ network: null, dn: null, notation: null });
+    }
+  });
+});

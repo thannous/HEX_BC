@@ -5,9 +5,42 @@ import { expect } from "e2e";
 import { localTakeoffFixture } from "../takeoff/fixtures";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence } from "./fixtures";
 import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openAdvancedSettings, openPreparationStep, openTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
+import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-plans"], timeout: 180_000 };
+
+armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage before measuring", options, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  requireLocalPlansBackend();
+  const estimate = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-perimetre`, title: "Périmètre fictif" }, army);
+  const set = await createPlanSet(ui, army, estimate, "Plan fictif");
+  const file = await uploadSamplePlan(ui, army, set);
+  await app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  await openTakeoffPreparation(ui);
+  let preparation = await fillTakeoffPreparation(ui, { sources: [file.file_name], objective: "measure_length", confirm: false });
+  await openScopeFilters(preparation);
+  await preparation.getByRole("button", "Délimiter une zone", { exact: true }).click();
+  const dialog = screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true });
+  await dialog.getByLabel("Nom de la zone", { exact: true }).fill("Local AEP fictif");
+  const plan = dialog.getByRole("button", "Pointer sur le plan, page 1", { exact: true });
+  await expect(plan).toBeEnabled({ timeout: 45_000 });
+  await plan.focus();
+  for (const key of ["Enter", "Shift+ArrowRight", "Enter", "Shift+ArrowDown", "Enter", "Shift+ArrowLeft", "Enter"]) {
+    await browser.keyboard.press(key);
+  }
+  await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("table")).toHaveCount(0);
+  await dialog.getByRole("button", "Retenir le périmètre", { exact: true }).click();
+  await expect(preparation.getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
+  await saveTakeoffPreparation(ui);
+  await browser.reload();
+  await openTakeoffPreparation(ui);
+  preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
+  await openScopeFilters(preparation);
+  await expect(preparation.getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
+  await preparation.getByRole("button", "Modifier la zone Local AEP fictif", { exact: true }).click();
+  await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
+});
 
 armyTest("HUB03 a fresh affaire without plans hides the plans section, the takeoff's zone and any launch", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
@@ -90,8 +123,8 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await expect(browser).toHaveURL(takeoffPath);
 
   // Métrés without analysis: one way to start, nothing to follow yet.
-  await expect(screen.getByRole("heading", "Préparer le premier métré", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", "Préparer le métré", { exact: true })).toHaveCount(1);
+  const plans = screen.getByRole("table", "Plans du métré", { exact: true });
+  await expect(plans).toContainText("Jamais analysé");
   await expect(screen.getByRole("heading", "Suivi des analyses", { exact: true })).toHaveCount(0);
 
   // A completed analysis never reported to the estimate becomes the next step.
@@ -100,6 +133,8 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   // Historical completed extraction fixture; no worker is invoked.
   const job = await fixture.seed("A", [{ designation: "Radiateur acier 600 W", quantity: 4, unit: "u", confidence: 0.94 }], "ARMY-next-step.csv");
   await browser.reload();
+  await expect(plans).toContainText("Jamais analysé");
+  await app.open(`${takeoffPath}?tab=jobs`);
   // The reading card shows that analysis and offers its review: the next-step card is not repeated, its step is announced.
   const reviewHref = `${takeoffPath}/${job.jobId}/review?versionId=${estimate.versionId}`;
   await expect(screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toHaveCount(0);
@@ -118,12 +153,12 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
     .toHaveAttribute("href", `${takeoffPath}/${job.jobId}/review?versionId=${estimate.versionId}`);
 
   // Filters narrow the list, never the next step; their reset keeps the keyboard focus.
-  await app.open(`${takeoffPath}?status=action_required`);
+  await app.open(`${takeoffPath}?tab=jobs&status=action_required`);
   await expect(screen.getByRole("status").filter({ hasText: "Vérifier le métré proposé" })).toBeAttached();
   await expect(screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true })).toHaveAttribute("href", reviewHref);
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Réinitialiser les filtres", { exact: true }).click();
-  await expect(browser).toHaveURL(takeoffPath);
+  await expect(browser).toHaveURL(`${takeoffPath}?tab=jobs`);
   await expect(screen.getByRole("button", /^Filtres\b.*, suivi des analyses$/)).toBeFocused();
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toHaveCount(0);
 
@@ -134,8 +169,10 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await screen.getByRole("link", "Ouvrir les métrés", { exact: true }).click();
   await expect(browser).toHaveURL(takeoffPath);
 
-  // The review is the next step: the reading card's « Ouvrir la revue » is the page's one way to it.
-  const review = screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
+  await expect(plans).toContainText("Jamais analysé");
+  // This historical CSV extraction has no dossier plan. Its notification still leads to the review.
+  await app.open(`${takeoffPath}?job=${job.jobId}`);
+  const review = screen.getByRole("row").filter({ hasText: "ARMY-next-step.csv" }).getByRole("link", "Vérifier le métré", { exact: true });
   const reviewPath = reviewHref;
   await expect(review).toHaveAttribute("href", reviewPath);
   await review.click();

@@ -2,7 +2,7 @@ import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { expect, nativeTest as test, type NativeUi } from "./native-ui";
-import { countOwnedReceipts, fictionalSendPlanPdf, readOwnedLines, readOwnedParts, seedItemSendAffaire } from "./poste-send-support";
+import { countOwnedReceipts, fictionalSendPlanPdf, openPosteDetails, readOwnedLines, readOwnedParts, seedItemSendAffaire } from "./poste-send-support";
 import { readOwnedEntries } from "./item-table-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
@@ -45,8 +45,8 @@ async function prepare(ui: NativeUi, names: string[]) {
    * A scope gesture proven twice, apart: its outcome is said to the member at once, without opening anything (where the
    * screen says its last gesture's outcome), and the item's history lists the recorded event (read inside the history).
    */
-  const told = async (outcome: string, where = ui.screen.getByTestId("poste-notice")) => {
-    await expect(where).toContainText(`${outcome}.`);
+  const told = async (outcome: string, where: ReturnType<typeof ui.screen.getByTestId> | null = ui.screen.getByTestId("poste-notice")) => {
+    if (where) await expect(where).toContainText(`${outcome}.`);
     const history = ui.screen.getByTestId(`poste-historique-${seeded.items[label]}`);
     await expect(history.getByText(new RegExp(`^${outcome}`))).toBeVisible();
   };
@@ -130,11 +130,11 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await f.button(withdraw).click();
   await expect(f.dialog).toContainText("5 u");
   await f.dialog.getByRole("button", "Retirer", { exact: true }).click();
-  // Said where the last gesture's outcome is said, over the plan, at once; then the history, folded in the item's panel
-  // under « Historique », opened to read the recorded withdrawal.
+  // Said where the last gesture's outcome is said, over the plan, at once (a success goes after a few seconds); then the
+  // history, in « Détails du poste » (ⓘ in the window's heading) under « Historique », opened to read the recorded withdrawal.
   await expect(ui.screen.getByTestId("poste-detail-decision")).toContainText("Saisie de l’affaire retirée.");
-  await ui.screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true }).getByText("Historique", { exact: true }).click();
-  await f.told("Saisie de l’affaire retirée", ui.screen.getByTestId("poste-detail-decision"));
+  await openPosteDetails(ui.browser, "Historique");
+  await f.told("Saisie de l’affaire retirée", null);
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([]);
 });
 
@@ -242,6 +242,7 @@ test("POSTE-PORTEE08 chaque valeur sur son plan, même avec une lecture mesurée
       name, pdf: await fictionalSendPlanPdf(name), measures: { [labels[index]]: { quantity: 1, page: 2 } },
     }))) });
   await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+  await expect(ui.screen.getByRole("table","Plans du métré",{exact:true})).toBeVisible();
   for (const [index, item] of labels.entries()) {
     await ui.screen.getByRole("textbox", `Quantité saisie pour « ${item} »`).fill(String(index + 2));
   }

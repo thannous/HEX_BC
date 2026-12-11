@@ -91,8 +91,20 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
         { keys: ["M"], label: "Plan seul : masquer ou afficher l’interface" },
         { keys: ["F6"], label: "Volet suivant (Maj pour le précédent)" },
         { keys: ["S"], label: uiString("Symboles identiques : touchez un symbole pour voir ses semblables (S de nouveau pour quitter)") },
+        { keys: ["F"], label: uiString("Forme : poser un cercle, un losange ou un rectangle sur le plan (F de nouveau pour quitter)") },
         { keys: [uiString("Clic molette")], label: uiString("Maintenir et glisser : déplacer le plan, même avec un outil actif") },
         { keys: [mod, uiString("Molette")], label: uiString("Zoomer sur le plan") },
+      ],
+    }, {
+      // The list of postes of the poste's screen (ItemDetailPostesPanel, onListKey): its foot said these keys before the end
+      // rail took its place from 64rem.
+      id: "postes",
+      title: "Métré · liste des postes",
+      icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
+      shortcuts: [
+        { keys: ["↑", "↓"], label: "Poste précédent ou suivant" },
+        { keys: ["Entrée"], label: "Aller à la preuve du poste" },
+        { keys: ["Échap"], label: "Revenir au tableau des postes" },
       ],
     }, {
       // The hand measures of a poste in a metric length or in m² (src/components/takeoff/hand-measures): every one also

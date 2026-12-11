@@ -172,6 +172,7 @@ export default async function OrderPrintPage({
     unit: item.unit,
     priceUnit: item.price_unit,
     unitPriceHtCents: item.unit_price_ht_cents,
+    taxRateBp: item.tax_rate_bp,
     lineTotalHtCents: item.line_total_ht_cents,
     // The supplier's copy: the price for the lot and the kind of line, never our request links or imputations.
     ...storedLineDocumentFields(item, { fromRequest: order.project_id !== null, onScreen: false }),

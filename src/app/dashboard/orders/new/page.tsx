@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { PlusIcon } from "lucide-react";
 
 import {
+  PURCHASE_ORDER_TAX_RATE_ERROR,
   PurchaseOrderDocument,
   type OrderItemData,
   type SupplierData,
@@ -25,6 +26,7 @@ import {
   computeOrderTotals,
 } from "@/lib/order-calculations";
 import { parseEuroToCents } from "@/lib/money";
+import { formatDecimalInput, parseRateBp } from "@/lib/numeric-input/parsers";
 import { PURCHASE_ORDER_DEFAULT_TAX_RATE_BP } from "@/lib/purchase-orders/line-kinds";
 import { parseOrderQuantityInput } from "@/lib/purchase-orders/quantities";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -44,17 +46,17 @@ type DraftItem = {
   quantityInput: string;
   unitInput: string;
   unitPriceEuros: string;
-  taxRateBp: number;
+  taxRateInput: string;
 };
 
-function newDraftItem(): DraftItem {
+function newDraftItem(taxRateBp = PURCHASE_ORDER_DEFAULT_TAX_RATE_BP): DraftItem {
   return {
     key: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     designation: "",
     quantityInput: "1",
     unitInput: "",
     unitPriceEuros: "",
-    taxRateBp: PURCHASE_ORDER_DEFAULT_TAX_RATE_BP,
+    taxRateInput: formatDecimalInput(taxRateBp / 100),
   };
 }
 
@@ -68,7 +70,8 @@ export default function NewOrderPage() {
   const [deliverySiteId, setDeliverySiteId] = useState<string>("");
   const deliveryDate = useDeliveryDateState();
   const [notes, setNotes] = useState<string>("");
-  const [items, setItems] = useState<DraftItem[]>([newDraftItem()]);
+  const [items, setItems] = useState<DraftItem[]>(() => [newDraftItem()]);
+  const [newLineTaxRateBp, setNewLineTaxRateBp] = useState(PURCHASE_ORDER_DEFAULT_TAX_RATE_BP);
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
@@ -177,6 +180,7 @@ export default function NewOrderPage() {
         if (field === "quantity") return { ...item, quantityInput: String(value) };
         if (field === "unit") return { ...item, unitInput: String(value) };
         if (field === "unitPriceEuros") return { ...item, unitPriceEuros: String(value) };
+        if (field === "taxRateInput") return { ...item, taxRateInput: String(value) };
         return item;
       })
     );
@@ -185,19 +189,28 @@ export default function NewOrderPage() {
   function removeItem(itemKey: string) {
     setItems((prev) => {
       const next = prev.filter((i) => i.key !== itemKey);
-      return next.length === 0 ? [newDraftItem()] : next;
+      return next.length === 0 ? [newDraftItem(newLineTaxRateBp)] : next;
     });
   }
 
   function addItem() {
-    setItems((prev) => [...prev, newDraftItem()]);
+    setItems((prev) => [...prev, newDraftItem(newLineTaxRateBp)]);
+  }
+
+  function applyTaxRate(taxRateBp: number) {
+    const taxRateInput = formatDecimalInput(taxRateBp / 100);
+    setNewLineTaxRateBp(taxRateBp);
+    setItems((prev) => prev.map((item) => ({ ...item, taxRateInput })));
   }
 
   // Keep every row, including invalid input, until the user corrects or removes it.
   const computed = items.map((item) => {
     const quantity = parseOrderQuantityInput(item.quantityInput);
     const unitPriceCents = parseEuroToCents(item.unitPriceEuros);
-    let error: string | null = !item.designation.trim()
+    const taxRateBp = parseRateBp(item.taxRateInput);
+    let error: string | null = taxRateBp === null
+      ? PURCHASE_ORDER_TAX_RATE_ERROR
+      : !item.designation.trim()
       ? "renseignez la désignation."
       : quantity === null
         ? "saisissez une quantité de 0,001 à 2 147 483 647, avec au maximum trois décimales."
@@ -207,14 +220,14 @@ export default function NewOrderPage() {
             ? "renseignez un prix unitaire HT valide."
             : null;
     let totals = { lineTotalHtCents: 0, lineTaxCents: 0, lineTotalTtcCents: 0 };
-    if (!error && quantity !== null && unitPriceCents !== null) {
+    if (!error && quantity !== null && unitPriceCents !== null && taxRateBp !== null) {
       try {
-        totals = computeLineTotals({ quantity, unitPriceHtCents: unitPriceCents, taxRateBp: item.taxRateBp });
+        totals = computeLineTotals({ quantity, unitPriceHtCents: unitPriceCents, taxRateBp });
       } catch {
         error = "le montant dépasse la limite autorisée. Réduisez la quantité ou le prix.";
       }
     }
-    return { quantity, unitPriceCents, error, ...totals };
+    return { quantity, unitPriceCents, taxRateBp, error, ...totals };
   });
 
   const invalidLineIndex = computed.findIndex((line) => line.error);
@@ -239,6 +252,8 @@ export default function NewOrderPage() {
     priceUnit: item.unitInput.trim() || null,
     unitPriceInput: item.unitPriceEuros,
     unitPriceHtCents: computed[index].unitPriceCents ?? 0,
+    taxRateInput: item.taxRateInput,
+    taxRateBp: computed[index].taxRateBp ?? undefined,
     lineTotalHtCents: computed[index].lineTotalHtCents,
     validationError: computed[index].error,
   }));
@@ -264,7 +279,7 @@ export default function NewOrderPage() {
       designation: item.designation.trim(),
       quantity: computed[index].quantity!,
       unit: item.unitInput.trim() || null,
-      taxRateBp: item.taxRateBp,
+      taxRateBp: computed[index].taxRateBp!,
       unitPriceCents: computed[index].unitPriceCents!,
     }));
 
@@ -366,6 +381,7 @@ export default function NewOrderPage() {
             onItemChange={handleItemChange}
             onItemRemove={removeItem}
             onItemAdd={addItem}
+            onApplyTaxRate={applyTaxRate}
             totalHtCents={orderTotals.totalHtCents}
             totalTaxCents={orderTotals.totalTaxCents}
             totalTtcCents={orderTotals.totalTtcCents}

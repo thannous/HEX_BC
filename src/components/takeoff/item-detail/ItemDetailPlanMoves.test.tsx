@@ -18,13 +18,14 @@ import { CountMarksScope, useCountMarks } from "@/components/takeoff/count-marks
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { ANSWER, answer, double as marksDouble, id, mark, PROJECT, summary, view } from "@/components/takeoff/count-marks/CountMarks.test-utils";
 import { CountSymbolReviewReader } from "@/components/takeoff/count-marks/CountSymbolReview";
-import { CountSymbolReviewProvider } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
+import { CountSymbolReviewProvider, useGuidingSymbols } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { CountSymbolSearchScope } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresScope } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { double as tracesDouble, page as tracesPage, target, trace } from "@/components/takeoff/hand-measures/HandMeasures.test-utils";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPageFrame, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { ItemDetailPlanHost, WithItemPlan } from "./ItemDetailPlanHost";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
 import { PdfPagePreviews } from "@/components/takeoff/review/pdf-page-previews";
 import { PlanLayersScope } from "@/components/takeoff/plan-layers/PlanLayersScope";
@@ -219,6 +220,26 @@ describe("the plan moved by bursts of events", () => {
     expect(sheetTransform()).not.toContain("scale");
     await settle();
     expect(commits.length - from).toBeLessThanOrEqual(3);
+  });
+
+  it("settles spaced wheel notches and repaints the PDF without rendering the poste panels", async () => {
+    const renderWorkspace = vi.fn(() => <WithItemPlan>{(plan) => <ItemDetailPlanFrame plan={plan} />}</WithItemPlan>);
+    render(<ItemDetailPlanHost shown options={{ resolution: ready,
+      page: 7, pagesOfInterest: [7], emptyMessage: "Aucun plan." }}>{renderWorkspace}</ItemDetailPlanHost>);
+    await settle();
+    await nextFrame();
+    await settle();
+    const frame = screen.getByTestId("poste-detail-plan");
+    const originalWidth = sheetWidth();
+    renderWorkspace.mockClear();
+    for (const count of [1, 2]) {
+      fireEvent.wheel(frame, { ctrlKey: true, deltaY: -10, clientX: 500, clientY: 300 });
+      await nextFrame();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, WHEEL_REST_MS + 20)); });
+      await settle();
+      expect(sheetWidth() / originalWidth).toBeCloseTo(1.15 ** count, 2);
+      expect(renderWorkspace).not.toHaveBeenCalled();
+    }
   });
 
   it("follows Ctrl + wheel zooms at every frame, and draws the last one once the wheel rests", async () => {
@@ -613,7 +634,13 @@ describe("the plan fitted during the guided review", () => {
     }));
     marks = marksDouble(view([candidate(1, 0.3), candidate(2, 0.7)], { symbolSearch: search as never,
       summary: summary({ proposed: 2, scopePages: 1 }) }));
-    render(<CountSymbolReviewProvider itemId={ITEM}><GuidedPlan /></CountSymbolReviewProvider>);
+    const screenUpdates = vi.fn();
+    function ReviewStatus() {
+      const guiding = useGuidingSymbols();
+      useEffect(() => { screenUpdates(guiding); });
+      return null;
+    }
+    render(<CountSymbolReviewProvider itemId={ITEM}><ReviewStatus /><GuidedPlan /></CountSymbolReviewProvider>);
     await settle();
     await nextFrame();
     await settle();
@@ -627,6 +654,8 @@ describe("the plan fitted during the guided review", () => {
       expect(screen.getByTestId("symbol-review-current")).toHaveAttribute("data-mark", id(1));
     });
     await candidateShown();
+    expect(screenUpdates).toHaveBeenLastCalledWith(true);
+    screenUpdates.mockClear();
     // The candidate, left of the page's middle, is brought to the middle of what the panels leave; so it is at each zoom.
     const middle = () => {
       const [, x] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(sheetTransform())!.map(Number);
@@ -644,5 +673,6 @@ describe("the plan fitted during the guided review", () => {
     await candidateShown();
     expect(sheetWidth()).toBeCloseTo(fitted.width, 1);
     expect(sheetTransform()).toBe(fitted.transform);
+    expect(screenUpdates).not.toHaveBeenCalled();
   });
 });

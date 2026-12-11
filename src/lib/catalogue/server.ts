@@ -6,6 +6,7 @@ import {
   PRICE_VALIDITY_ERROR,
   resolvePriceValidity,
 } from "@/lib/catalogue/price-validity";
+import { isSupplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
 
 import { getAuthenticatedTenantContext, readAuthenticatedUser } from "@/lib/auth/tenant-context";
 import { SUPPLIER_OFFER_ZERO_PRICE_KIND_ERROR } from "@/lib/estimates/supplier-offer-price";
@@ -774,13 +775,22 @@ export async function listCatalogueItems(input: CatalogueListQueryInput) {
   };
 }
 
+type PageArticleExtras = {
+  created_from_material_request: boolean | null;
+  labor_hours_per_unit: number | null;
+  labor_role_id: string | null;
+  default_k_fo: number | null;
+  default_k_mo: number | null;
+};
+
 export async function listCataloguePage(input: CataloguePageQueryInput) {
-  const { supabase } = await asCatalogueError(getAuthenticatedTenantContext);
+  const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const rpcInput = {
     p_q: input.q || null,
     p_materials: input.material,
     p_units: input.unit,
     p_price_statuses: input.price_status,
+    p_reference_price_states: input.reference_price,
     p_statuses: input.status,
     p_sort: input.sort,
     p_dir: input.dir,
@@ -788,6 +798,8 @@ export async function listCataloguePage(input: CataloguePageQueryInput) {
     p_size: input.size,
     p_catalogue_statuses: input.catalogue_status,
     p_supply_type_ids: input.supply_type,
+    // Absent: the whole catalogue (the function's default).
+    p_import_batch_id: input.import_batch,
   };
 
   const [pageResult, summaryResult, supplyTypesResult] = await Promise.all([
@@ -828,35 +840,42 @@ export async function listCataloguePage(input: CataloguePageQueryInput) {
     totalItems = asSafeInteger(rpcRecords(countProbe.data)[0]?.total_count);
   }
 
-  // TI-690: the « Nouveau » mark of an article created from a material request. Read beside the page rather
-  // than added to catalogue_products_page, whose explicit columns would need the function dropped and copied
-  // again: one indexed read of at most 100 ids.
+  // TI-690: the « Nouveau » mark of an article created from a material request, and (kits, lot 0) the article's
+  // laying values, which its form edits and « Créer un kit » copies. Read beside the page rather than added to
+  // catalogue_products_page, whose explicit columns would need the function dropped and copied again: one indexed
+  // read of at most 100 ids, in the active company.
   const pageIds = pageRows.map((row) => row.id).filter((id): id is string => typeof id === "string");
-  const createdFromRequest = new Set<string>();
+  const besidePage = new Map<string, PageArticleExtras>();
   if (pageIds.length > 0) {
     const { data: origins, error: originsError } = await supabase
       .from(CATALOGUE_TABLE)
-      .select("id, created_from_material_request")
+      .select("id, created_from_material_request, labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo")
+      .eq("tenant_id", tenantId)
       .in("id", pageIds);
     if (originsError) {
       throw mapSupabaseError(originsError, "Impossible de charger la page du catalogue.");
     }
-    for (const origin of (origins ?? []) as Array<{ id: string; created_from_material_request: boolean | null }>) {
-      if (origin.created_from_material_request === true) createdFromRequest.add(origin.id);
-    }
+    for (const origin of (origins ?? []) as Array<PageArticleExtras & { id: string }>) besidePage.set(origin.id, origin);
   }
 
   const items = pageRows.map((row) => {
     const normalized = normalizeCatalogueRecord(row);
+    const extras = typeof row.id === "string" ? besidePage.get(row.id) : undefined;
     return {
       ...normalized,
-      created_from_material_request: typeof row.id === "string" && createdFromRequest.has(row.id),
+      created_from_material_request: extras?.created_from_material_request === true,
+      labor_hours_per_unit: extras?.labor_hours_per_unit ?? null,
+      labor_role_id: extras?.labor_role_id ?? null,
+      default_k_fo: extras?.default_k_fo ?? null,
+      default_k_mo: extras?.default_k_mo ?? null,
       _status: normalized.is_active === false ? "archived" : "active",
       _supplyTypeName:
         typeof row.supply_type_name === "string" ? row.supply_type_name : null,
       _priceStatus:
         typeof row.price_status === "string" ? row.price_status : "none",
       _supplierPriceCount: asSafeInteger(row.supplier_price_count),
+      // Suppliers the article is linked to (active supplier references), counted by the page function.
+      _supplierCount: asSafeInteger(row.supplier_count),
       _bestSupplierPriceCents:
         typeof row.best_supplier_price_cents === "number"
           ? row.best_supplier_price_cents
@@ -904,6 +923,10 @@ export async function listCataloguePage(input: CataloguePageQueryInput) {
       covered: asSafeInteger(summary.covered_count),
       withoutSupplierPrice: asSafeInteger(summary.without_supplier_price_count),
       stale: asSafeInteger(summary.stale_count),
+      draft: asSafeInteger(summary.draft_count),
+      archived: asSafeInteger(summary.archived_count),
+      withReferencePrice: asSafeInteger(summary.with_reference_price_count),
+      withoutReferencePrice: asSafeInteger(summary.without_reference_price_count),
     },
     facets: {
       materials: Array.isArray(summary.materials) ? summary.materials : [],
@@ -1378,11 +1401,24 @@ export async function listSupplierPrices(input: PricesListQueryInput) {
   };
 }
 
+/** The suppliers of the company's tariffs (`[{ id, name }]` of supplier_prices_summary), for the supplier filter. */
+function readSupplierFacet(value: unknown): Array<{ id: string; name: string }> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (entry === null || typeof entry !== "object") return [];
+    const { id, name } = entry as { id?: unknown; name?: unknown };
+    return typeof id === "string" && typeof name === "string" ? [{ id, name }] : [];
+  });
+}
+
 export async function listSupplierPricesPage(input: PricesPageQueryInput) {
   const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const rpcInput = {
     p_q: input.q || null,
     p_freshness: input.freshness,
+    p_states: input.state,
+    p_missing_supplier_reference: input.missing_supplier_reference,
+    p_units: input.unit,
     p_product_id: input.product_id,
     p_supplier_id: input.supplier_id,
     p_sort: input.sort,
@@ -1474,6 +1510,9 @@ export async function listSupplierPricesPage(input: PricesPageQueryInput) {
         ? row.freshness
         : "fresh",
     _ageDays: asSafeInteger(row.age_days),
+    _validityState: isSupplierOfferValidityState(row.validity_state) ? row.validity_state : "current",
+    _validityEnd: typeof row.validity_end === "string" ? row.validity_end : null,
+    _supplierReference: typeof row.supplier_reference === "string" ? row.supplier_reference : null,
   }));
 
   const summary = rpcRecords(summaryResult.data)[0] ?? {};
@@ -1493,6 +1532,17 @@ export async function listSupplierPricesPage(input: PricesPageQueryInput) {
       aging: asSafeInteger(summary.aging_count),
       stale: asSafeInteger(summary.stale_count),
       uniqueSuppliers: asSafeInteger(summary.unique_suppliers_count),
+      current: asSafeInteger(summary.current_count),
+      watch: asSafeInteger(summary.watch_count),
+      expired: asSafeInteger(summary.expired_count),
+      upcoming: asSafeInteger(summary.upcoming_count),
+      missingSupplierReference: asSafeInteger(summary.missing_supplier_reference_count),
+    },
+    facets: {
+      suppliers: readSupplierFacet(summary.suppliers),
+      units: Array.isArray(summary.units)
+        ? summary.units.filter((unit): unit is string => typeof unit === "string")
+        : [],
     },
   };
 }

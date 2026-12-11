@@ -10,11 +10,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { COMPANY_INFO } from "@/lib/company-info";
 import type { ClientContract1, OfferTermsSnapshot } from "@/lib/estimates/offer-contract";
+import { parseClientContract2Snapshot, type ClientContract2 } from "@/lib/estimates/offer-contract-v2";
 import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
+import { formatEstimateV3FooterAmount, formatEstimateV3Rate } from "@/lib/estimates/v3-document-presentation";
 
 // PRECODE ONLY: renderer absent, not executed. No auth/DB/server.ts imports,
 // mock/getter substitution, fake EstimateItems, prices recalculation or real CGV.
-type Props = { contract: ClientContract1; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean };
+type Props = { contract: ClientContract1 | ClientContract2; layout: EstimatePdfLayoutOptions; terms: OfferTermsSnapshot | null; allowDevelopmentTerms?: boolean };
 type RenderAPI = {
   CommercialEstimateDocument: ComponentType<Props>;
   buildCommercialEstimatePdfDocument: (input: Props & { logoDataUri: string | null }) => Parameters<typeof renderToBuffer>[0];
@@ -154,6 +156,398 @@ describe("captured commercial company — real HTML/PDF integration before rende
       expect(pages.join(" ")).toContain("CAPTURED LIMITS A");
       expect(pages.join(" ")).toContain("CAPTURED TERMS A");
     } finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
+  }, 20_000);
+
+  // Devis PDF 2026-12-09: a cover, the quote table from page 2 under a header line, the « Conditions, précisions et
+  // accord » page on its own page, then the CGV; « Page x / n » on every page. Only the frozen copy is read.
+  it("lays out cover, table, conditions and accord, then the CGV, with a header line and page numbers", async () => {
+    const contract = captured();
+    contract.rows = [
+      { kind: "section", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", parentId: null, position: 0, depth: 0, number: "1",
+        title: "CAPTURED LOT A", saleHtCents: 15000 },
+      { ...captured().rows[0]!, parentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", depth: 1 } as ClientContract1["rows"][number],
+    ];
+    contract.exclusions = "CAPTURED PARAGRAPH A\n- CAPTURED BULLET A\n• CAPTURED BULLET B";
+    for (const placement of ["auto", "new_page"] as const) {
+      const input: Props = { contract, layout: { ...layout(), conditionsPlacement: placement }, terms: terms() };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      expect(pages).toHaveLength(4);
+      pages.forEach((page, index) => expect(page).toContain(`Page ${index + 1} / 4`));
+      const [cover, table, conditions, cgv] = pages as [string, string, string, string];
+      expect(cover).toContain("Proposition commerciale CAPTURED PROJECT A");
+      expect(cover).toContain("Référence devis CAPTURED_OFFER_A_V2");
+      // 2026-10-13 + 45 days, in UTC; the version's VAT rate right below (review of 2283fff9f).
+      expect(cover).toContain("Valable jusqu’au 27/11/2026 TVA 20 %");
+      // Section titles, never page positions (review of 2283fff9f).
+      expect(cover).toContain("Conditions Voir « Conditions, précisions et accord »");
+      expect(cover).toContain("Montant Voir « Récapitulatif financier »");
+      expect(cover).not.toMatch(/dernière page|Voir page/u);
+      expect(cover).not.toContain("CAPTURED LINE A");
+      const header = "Offre CAPTURED_OFFER_A_V2 – Version 2 – 13/10/2026 – CAPTURED PROJECT A";
+      expect(cover).not.toContain(header);
+      for (const page of [table, conditions, cgv]) expect(page).toContain(header);
+      expect(table).toContain("Désignation");
+      expect(table).toContain("CAPTURED LOT A");
+      expect(table).toContain("CAPTURED LINE A");
+      expect(table).not.toContain("Récapitulatif financier");
+      expect(conditions).toContain("Conditions, précisions et accord");
+      expect(conditions).toContain("CAPTURED PARAGRAPH A • CAPTURED BULLET A • CAPTURED BULLET B");
+      expect(conditions).not.toContain("- CAPTURED BULLET A");
+      expect(conditions).toContain("Récapitulatif financier");
+      expect(conditions).toMatch(/TVA 20 % 30,00\s*€/);
+      expect(conditions).toMatch(/180,00\s*€/);
+      expect(conditions).toContain("Bon pour accord du client");
+      expect(conditions).toContain("Nom / Société");
+      expect(conditions).toContain("Cachet et signature");
+      expect(cgv).toContain("CAPTURED SYNTHETIC TERMS A");
+    }
+  }, 20_000);
+
+  // Exclusions et mise en page (2026-12-10) : sous-total en fin de rubrique, récapitulatif par rubrique, sous-titres.
+  it("closes each first-level rubric with its subtotal, recaps the rubrics and prints the limits rubrics as subtitles", async () => {
+    const contract = captured();
+    const line = captured().rows[0]!;
+    const lotA = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const lotB = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    contract.rows = [
+      { kind: "section", id: lotA, parentId: null, position: 0, depth: 0, number: "1", title: "CAPTURED LOT A", saleHtCents: 15000 },
+      { ...line, parentId: lotA, depth: 1 },
+      { kind: "section", id: lotB, parentId: null, position: 1, depth: 0, number: "2", title: "CAPTURED LOT B", saleHtCents: 4000 },
+      { ...line, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: lotB, depth: 1, title: "CAPTURED LINE B", quantity: 1,
+        unitSaleHtCents: 4000, saleHtCents: 4000 },
+    ] as ClientContract1["rows"];
+    contract.totals = { saleHtCents: 19000, taxCents: 3800, calculatedTtcCents: 22800, payableTtcCents: 22800, roundingAdjustmentCents: 0 };
+    contract.exclusions = "Conditions\n- CAPTURED CONDITION\nNON COMPRIS :\n- CAPTURED EXCLUSION (Hors lot)";
+    const render = async (options: Partial<EstimatePdfLayoutOptions>) => pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({
+      contract, layout: { ...layout(), includeTerms: false, ...options }, terms: null, logoDataUri: null })));
+
+    const [, table, conditions] = await render({}) as [string, string, string];
+    // The rubric's title row carries no amount: its subtotal follows its last row.
+    expect(table).toMatch(/1 CAPTURED LOT A CAPTURED LINE A 2 u 75,00\s*€ 150,00\s*€ Sous-total 1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B/u);
+    expect(table).toMatch(/CAPTURED LINE B 1 u 40,00\s*€ 40,00\s*€ Sous-total 2 CAPTURED LOT B 40,00\s*€/u);
+    expect(conditions).toContain("Conditions • CAPTURED CONDITION Non compris • CAPTURED EXCLUSION (Hors lot)");
+    expect(conditions).not.toContain("NON COMPRIS");
+    expect(conditions).toMatch(/Récapitulatif par rubrique 1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B 40,00\s*€ Récapitulatif financier/u);
+
+    // Without rubric amounts, or detailed at the first level only, neither subtotal rows nor the recap.
+    for (const options of [{ showSectionSubtotals: false }, { detailLevel: 1 as const }]) {
+      const text = (await render(options)).join(" ");
+      expect(text, JSON.stringify(options)).not.toContain("Sous-total");
+      expect(text, JSON.stringify(options)).not.toContain("Récapitulatif par rubrique");
+    }
+    // The first level only: each rubric title keeps its own amount.
+    expect((await render({ detailLevel: 1 }))[1]).toMatch(/1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B 40,00\s*€/u);
+  }, 30_000);
+
+  it("prints the reverse-charge notice under the summary and « Autoliquidation » as the cover's VAT", async () => {
+    const contract = captured();
+    contract.version.contractorRole = "subcontractor";
+    contract.totals = { saleHtCents: 15000, taxCents: 0, calculatedTtcCents: 15000, payableTtcCents: 15000, roundingAdjustmentCents: 0 };
+    contract.exclusions = null;
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expect(pages).toHaveLength(3);
+    expect(pages[0]).toContain("TVA Autoliquidation");
+    expect(pages[0]).toContain("Conditions Voir « Conditions, précisions et accord »");
+    expect(pages[2]).toContain("Autoliquidation");
+    expect(pages[2]).not.toContain("Précisions et limites de prestation");
+  }, 20_000);
+
+  // Review of 2283fff9f, finding 1 (V3M02): a contract 2 whose only line is included has an empty VAT summary; the
+  // cover still prints the version's rate under the validity, as the critical journey reads it.
+  it("prints the version's VAT rate on the cover of a contract 2 without a priced line", async () => {
+    const base = captured();
+    const contract = parseClientContract2Snapshot({
+      schemaVersion: 2, version: { ...base.version, calcEngineVersion: 3 }, project: base.project, issuer: base.issuer,
+      company: base.company, exclusions: null,
+      rows: [{ kind: "line", id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", parentId: null, position: 0, depth: 0,
+        title: "CAPTURED INCLUDED LINE", saleHtCents: 0, quantity: 1, unitCode: "u", unitLabel: "u", pricingStatus: "included",
+        taxRateBp: 2000, unitSaleHtCents: null }],
+      totals: { grossHtCents: 0, commercialDiscountCents: 0, discountIntent: { kind: "none" }, commercialRoundingCents: 0,
+        netHtCents: 0, taxByRate: [], taxCents: 0, payableTtcCents: 0, reverseCharge: false },
+    });
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const text = normalized((await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null }))))
+      .join("\n"));
+    expect(text).toMatch(/Valable jusqu’au \d{2}\/\d{2}\/\d{4} TVA 20 %/u);
+  }, 20_000);
+
+  // Review of 2283fff9f, finding 3: a 4 961-character bullet (under the 5 000 limit) overflowed A4 with `wrap={false}`.
+  it("continues a long precision bullet on the next page with the footer and page number on every page", async () => {
+    const contract = captured();
+    // Capitals: wide enough for the bullet alone to exceed an A4 page.
+    const words = Array.from({ length: 700 }, (_, index) => `MESURE${index}`).join(" ");
+    const bullet = `${words} CAPTUREDLASTWORD`.slice(-4_955);
+    expect(bullet.length).toBeLessThan(5_000);
+    contract.exclusions = `CAPTURED PARAGRAPH A\n- ${bullet}\n- CAPTURED SHORT BULLET`;
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expect(pages.length).toBeGreaterThanOrEqual(4);
+    pages.forEach((page, index) => {
+      expect(page).toContain(`Page ${index + 1} / ${pages.length}`);
+      expect(page).toContain(frozenCompanyB.legal.siret);
+      expect(page).toContain(frozenCompanyB.registeredOffice.street);
+    });
+    const text = pages.join(" ");
+    expect(text).toContain("CAPTUREDLASTWORD");
+    expect(text).toContain("CAPTURED SHORT BULLET");
+    expect(text).toContain("Bon pour accord du client");
+  }, 20_000);
+
+  // Round 2 of the review: a bullet mark in absolute position stayed alone at a page bottom when its text moved on.
+  it("never leaves a bullet mark alone at the bottom of a page", async () => {
+    const bullets = Array.from({ length: 40 }, (_, index) =>
+      `- CAPTURED BULLET ${index + 1} : prestation exclue de la présente offre, à la charge du maître d'ouvrage ou d'un autre corps d'état.`);
+    // Leading paragraphs move the page break to a different point of a bullet each time.
+    for (let paragraphs = 0; paragraphs <= 3; paragraphs += 1) {
+      const contract = captured();
+      contract.exclusions = [...Array.from({ length: paragraphs }, (_, index) => `CAPTURED PARAGRAPH ${index + 1}`), ...bullets].join("\n");
+      const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      expect(pages.filter((page) => page.includes("CAPTURED BULLET")).length).toBeGreaterThan(1);
+      for (const page of pages) {
+        expect(page.split("•").length - 1, `${paragraphs} paragraphs`).toBe(page.match(/• CAPTURED BULLET \d+ /gu)?.length ?? 0);
+      }
+    }
+  }, 60_000);
+
+  it("never ends a page on a CGV clause title", async () => {
+    const clauses = Array.from({ length: 60 }, (_, index) => `Clause ${index + 1} - CAPTURED TERMS A. Synthetic text only.`);
+    for (let lines = 1; lines <= 4; lines += 1) {
+      const input: Props = { contract: captured(), layout: layout(), terms: terms() };
+      input.terms!.body = [Array.from({ length: lines }, (_, index) => `CAPTURED PREAMBLE ${index + 1}`).join("\n"), ...clauses].join("\n\n");
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      expect(pages.filter((page) => page.includes("Clause ")).length).toBeGreaterThan(1);
+      for (const page of pages) {
+        expect(page.match(/Clause \d+/gu)?.length ?? 0, `${lines} preamble lines`).toBe(page.match(/Clause \d+ CAPTURED TERMS A/gu)?.length ?? 0);
+      }
+    }
+  }, 60_000);
+
+  // Review of 2283fff9f, finding 4: the recap and the accord stay on one page, even after many short precisions.
+  it("keeps the financial summary and the accord box on the same page", async () => {
+    const contract = captured();
+    contract.exclusions = Array.from({ length: 22 }, (_, index) => `- CAPTURED PRECISION ${index + 1} : prestation exclue de l'offre.`).join("\n");
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    // The cover names the summary too: look for the summary's own table.
+    const recap = pages.findIndex((page) => page.includes("Récapitulatif financier Total HT"));
+    expect(recap).toBeGreaterThan(1);
+    expect(pages[recap]).toContain("Bon pour accord du client");
+    expect(pages[recap]).toContain("Cachet et signature");
+  }, 20_000);
+
+  // Review of 2283fff9f, finding 6: a section title never ends a page without its first child row.
+  it("keeps a section row on the page of its first child", async () => {
+    let pushed = 0;
+    for (let fillers = 18; fillers <= 30; fillers += 1) {
+      const contract = captured();
+      const filler = captured().rows[0]!;
+      contract.rows = [
+        ...Array.from({ length: fillers }, (_, index) => ({ ...filler, id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`,
+          position: index, title: `CAPTURED FILLER ${index + 1}` })),
+        { kind: "section", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", parentId: null, position: fillers, depth: 0, number: "9",
+          title: "CAPTURED LATE SECTION", saleHtCents: 15000 },
+        { ...filler, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", depth: 1,
+          title: "CAPTURED LATE CHILD" },
+      ] as ClientContract1["rows"];
+      const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      const section = pages.findIndex((page) => page.includes("CAPTURED LATE SECTION"));
+      expect(pages[section], `${fillers} filler rows`).toContain("CAPTURED LATE CHILD");
+      if (!pages[section]!.includes(`CAPTURED FILLER ${fillers} `)) pushed += 1;
+    }
+    // At least one filler count put the section on the last row of a page: it moved with its child.
+    expect(pushed).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("never opens a page with a rubric subtotal alone", async () => {
+    let pushed = 0;
+    for (let fillers = 22; fillers <= 32; fillers += 1) {
+      const contract = captured();
+      const filler = captured().rows[0]!;
+      const lot = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+      contract.rows = [
+        { kind: "section", id: lot, parentId: null, position: 0, depth: 0, number: "1", title: "CAPTURED LOT", saleHtCents: 15000 },
+        ...Array.from({ length: fillers }, (_, index) => ({ ...filler, id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`,
+          parentId: lot, depth: 1, position: index, title: `CAPTURED FILLER ${index + 1}` })),
+      ] as ClientContract1["rows"];
+      const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      const subtotal = pages.findIndex((page) => page.includes("Sous-total 1 CAPTURED LOT"));
+      expect(pages[subtotal], `${fillers} filler rows`).toContain(`CAPTURED FILLER ${fillers} `);
+      if (subtotal > 1) pushed += 1;
+    }
+    // At least one filler count put the subtotal at the top of a new page: the last row moved with it.
+    expect(pushed).toBeGreaterThan(0);
+  }, 60_000);
+
+  // Review of 366bef7e0: a block taller than a page was placed alone and clipped (last line, footer and page number lost).
+  function expectChromeOnEveryPage(pages: string[]) {
+    expect(pages.length).toBeGreaterThan(1);
+    pages.forEach((page, index) => {
+      expect(page, `page ${index + 1}`).toContain(`Page ${index + 1} / ${pages.length}`);
+      expect(page, `page ${index + 1}`).toContain(frozenCompanyB.legal.siret);
+    });
+  }
+  const lines = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index + 1}`);
+
+  // Review of the rubric subtotals, finding 2: regressions of the bottom padding moved into the cells. 41 lines after 6
+  // rows fit with the row's bottom padding hanging over the page edge (the engine cut that padding alone); 53 lines is
+  // the first round's case. Best effort only for a row taller than half a page: one that ends flush with a page bottom
+  // still lets its subtotal open the next page (see `tableBlocks`).
+  it("keeps the last lines of a long breaking designation with the rubric subtotal in the reviewed cases", async () => {
+    for (const [count, fillerCount] of [[36, 0], [41, 6], [46, 20], [53, 0], [53, 6], [56, 0], [60, 20]] as const) {
+      const contract = captured();
+      const filler = captured().rows[0]!;
+      const lot = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+      contract.rows = [
+        { kind: "section", id: lot, parentId: null, position: 0, depth: 0, number: "1", title: "CAPTURED LOT", saleHtCents: 15000 },
+        ...Array.from({ length: fillerCount }, (_, index) => ({ ...filler, id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`,
+          parentId: lot, depth: 1, position: index, title: `CAPTURED FILLER ${index + 1}` })),
+        { ...filler, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: lot, depth: 1, position: fillerCount,
+          title: lines("LAST", count).join("\n") },
+      ] as ClientContract1["rows"];
+      const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      expectChromeOnEveryPage(pages);
+      const subtotal = pages.findIndex((page) => page.includes("Sous-total 1 CAPTURED LOT"));
+      expect(pages[subtotal], `${count} lines after ${fillerCount} rows`).toContain(`LAST-${count} `);
+    }
+  }, 60_000);
+
+  // Review of the limits subtitles, finding 3: a run of empty rubrics (subtitles only) paginates like plain text.
+  it("paginates a run of consecutive limits subtitles without blowing up", async () => {
+    const contract = captured();
+    contract.exclusions = [...Array.from({ length: 80 }, (_, index) => ["Conditions", "Compris", "Non compris"][index % 3]), "- CAPTURED LAST BULLET"].join("\n");
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expectChromeOnEveryPage(pages);
+    expect(pages.length).toBeLessThanOrEqual(6);
+    const text = pages.join(" ");
+    expect(text).toMatch(/(?<!Non )Compris • CAPTURED LAST BULLET/u);
+    expect(text).toContain("Bon pour accord du client");
+  }, 20_000);
+
+  // Review of the rubric recap, findings 1 and 4: a 79-line rubric title continues on the next page; an empty rubric is left out.
+  it("breaks a long recap row without losing a line and leaves empty rubrics out of the recap", async () => {
+    const contract = captured();
+    const line = captured().rows[0]!;
+    const ids = ["cccccccc-cccc-4ccc-8ccc-cccccccccccc", "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "ffffffff-ffff-4fff-8fff-ffffffffffff"];
+    contract.rows = [
+      { kind: "section", id: ids[0], parentId: null, position: 0, depth: 0, number: "1", title: lines("RECAP", 79).join("\n"), saleHtCents: 15000 },
+      { ...line, parentId: ids[0], depth: 1 },
+      { kind: "section", id: ids[1], parentId: null, position: 1, depth: 0, number: "2", title: "CAPTURED EMPTY LOT", saleHtCents: 0 },
+      { kind: "section", id: ids[2], parentId: null, position: 2, depth: 0, number: "3", title: "CAPTURED LOT C", saleHtCents: 4000 },
+      { ...line, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: ids[2], depth: 1, title: "CAPTURED LINE C", quantity: 1,
+        unitSaleHtCents: 4000, saleHtCents: 4000 },
+    ] as ClientContract1["rows"];
+    contract.totals = { saleHtCents: 19000, taxCents: 3800, calculatedTtcCents: 22800, payableTtcCents: 22800, roundingAdjustmentCents: 0 };
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expectChromeOnEveryPage(pages);
+    const start = pages.findIndex((page) => page.includes("Récapitulatif par rubrique"));
+    const recap = pages.slice(start).join(" ");
+    const recapText = recap.slice(recap.indexOf("Récapitulatif par rubrique"), recap.indexOf("Récapitulatif financier"));
+    for (const entry of lines("RECAP", 79)) expect(recapText.split(" ")).toContain(entry);
+    expect(recapText).toMatch(/3 CAPTURED LOT C 40,00\s*€/u);
+    expect(recapText).not.toContain("CAPTURED EMPTY LOT");
+  }, 20_000);
+
+  it("splits 35-line section and child titles, and a row taller than a page, without losing a line", async () => {
+    const contract = captured();
+    const filler = captured().rows[0]!;
+    contract.rows = [
+      { kind: "section", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", parentId: null, position: 0, depth: 0, number: "1",
+        title: lines("SECTION", 35).join("\n"), saleHtCents: 30000 },
+      { ...filler, parentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", depth: 1, title: lines("CHILD", 35).join("\n") },
+      { ...filler, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", position: 1,
+        depth: 1, title: lines("LONG", 90).join("\n") },
+    ] as ClientContract1["rows"];
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expectChromeOnEveryPage(pages);
+    const words = new Set(pages.join(" ").split(" "));
+    for (const line of [...lines("SECTION", 35), ...lines("CHILD", 35), ...lines("LONG", 90)]) expect(words).toContain(line);
+  }, 20_000);
+
+  function manyRates(count: number): ClientContract2 {
+    const base = captured();
+    const rates = Array.from({ length: count }, (_, index) => 100 + index * 7);
+    const taxCents = rates.reduce((sum, rateBp) => sum + rateBp, 0);
+    return parseClientContract2Snapshot({
+      schemaVersion: 2, version: { ...base.version, calcEngineVersion: 3 }, project: base.project, issuer: base.issuer,
+      company: base.company, exclusions: null,
+      rows: rates.map((taxRateBp, index) => ({ kind: "line", id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`,
+        parentId: null, position: index, depth: 0, title: `CAPTURED RATE LINE ${index + 1}`, saleHtCents: 10000, quantity: 1,
+        unitCode: "u", unitLabel: "u", pricingStatus: "priced", taxRateBp, unitSaleHtCents: 10000 })),
+      // A 100,00 € base per rate: its VAT in cents equals the rate in basis points.
+      totals: { grossHtCents: count * 10000, commercialDiscountCents: 0, discountIntent: { kind: "none" }, commercialRoundingCents: 0,
+        netHtCents: count * 10000, taxByRate: rates.map((rateBp) => ({ rateBp, baseHtCents: 10000, taxCents: rateBp })), taxCents,
+        payableTtcCents: count * 10000 + taxCents, reverseCharge: false },
+    });
+  }
+
+  for (const count of [15, 64]) {
+    it(`prints every row of a ${count}-rate financial summary, the totals and the accord`, async () => {
+      const contract = manyRates(count);
+      const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      expectChromeOnEveryPage(pages);
+      const text = pages.join(" ");
+      for (const { rateBp } of contract.totals.taxByRate) {
+        expect(text).toMatch(new RegExp(`TVA ${formatEstimateV3Rate(rateBp)} % sur 100,00\\s*€`, "u"));
+      }
+      const total = (cents: number) => formatEstimateV3FooterAmount({ cents, deduction: false }, "EUR", "-").replace(/\s/gu, "\\s*");
+      expect(text).toMatch(new RegExp(`Total TVA ${total(contract.totals.taxCents)}`, "u"));
+      expect(text).toMatch(new RegExp(`Total TTC ${total(contract.totals.payableTtcCents)}`, "u"));
+      // The end of the card (Total TVA, Total TTC) stays with the accord.
+      expect(pages.find((page) => page.includes("Cachet et signature"))).toMatch(/Total TVA .* Total TTC .* Bon pour accord du client/u);
+    }, 20_000);
+  }
+
+  it("continues a 58-line site address on a second cover page, last line and footers included", async () => {
+    const contract = captured();
+    contract.project.siteAddress = lines("ADR", 58).join("\n");
+    expect(contract.project.siteAddress.length).toBeLessThan(1_000);
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expectChromeOnEveryPage(pages);
+    expect(new Set(pages.join(" ").split(" "))).toContain("ADR-58");
+  }, 20_000);
+
+  // Review of 366bef7e0: the portal and print HTML keep their historical date formatter (byte-identical to main).
+  it("keeps the HTML document date of the historical formatter", () => {
+    const contract = captured();
+    contract.version.dateDevis = "0099-01-20";
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
+      { contract, layout: layout(), terms: terms() })));
+    const historical = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+    expect(html).toContain(`Le ${historical.format(new Date("0099-01-20"))}`);
+    expect(html).not.toContain("20/01/0099");
+  });
+
+  // Review of 2283fff9f, finding 7: a multi-line affaire name stays on one header line; the cover keeps it whole.
+  it("puts a multi-line affaire name on one clamped header line and keeps it whole on the cover", async () => {
+    const contract = captured();
+    contract.project.name = `CAPTURED PROJECT A\nBâtiment B — ${"réhabilitation lourde des logements ".repeat(6)}CAPTUREDNAMETAIL`;
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expect(pages[0]).toContain("CAPTUREDNAMETAIL");
+    for (const page of pages.slice(1)) {
+      expect(page).toContain("Offre CAPTURED_OFFER_A_V2 – Version 2 – 13/10/2026 – CAPTURED PROJECT A Bâtiment B");
+      expect(page).not.toContain("CAPTUREDNAMETAIL");
+    }
+  }, 20_000);
+
+  // Review of 2283fff9f, finding 9: a validity the contract accepts but no calendar date can hold prints in days.
+  it("prints the validity in days when its end date is out of range", async () => {
+    const contract = captured();
+    contract.version.validiteJours = 2_147_483_647;
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expect(pages[0]).toContain("Validité 2147483647 jours TVA 20 %");
+    expect(pages[0]).not.toContain("Valable jusqu’au");
   }, 20_000);
 
   it("refuses missing captured company or incomplete included terms before rendering", () => {

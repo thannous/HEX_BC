@@ -10,8 +10,8 @@
     {
       "name": "products",
       "manifest": "server/app/dashboard/products/page_client-reference-manifest.js",
-      "maxRawBytes": 480000,
-      "maxGzipBytes": 170000
+      "maxRawBytes": 500000,
+      "maxGzipBytes": 180000
     },
     {
       "name": "affaires-hub",

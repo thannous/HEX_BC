@@ -237,6 +237,7 @@ export default async function OrderPage({
     unit: item.unit,
     priceUnit: item.price_unit,
     unitPriceHtCents: item.unit_price_ht_cents,
+    taxRateBp: item.tax_rate_bp,
     lineTotalHtCents: item.line_total_ht_cents,
     ...storedLineDocumentFields(item, { fromRequest, onScreen: true }),
   }));

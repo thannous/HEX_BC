@@ -1,3 +1,4 @@
+import type { KitPriceChoice } from "@/lib/estimates/kit-price-sources";
 import type { AppendSections } from "@/lib/estimates/structure-proposal";
 import type { EstimateTotals } from "@/lib/estimate-calculations";
 import type { EstimateQualityFlagCounts, EstimateQualityFlagsByItemId } from "@/lib/estimate-quality";
@@ -11,6 +12,7 @@ import type {
   VersionZeroDraftSummary,
 } from "@/lib/estimates/editor-read-contracts";
 import type { EstimateSettingsState, SettingsSection } from "@/lib/estimates/editor-settings-state";
+import type { ExclusionRecallLine } from "@/lib/estimates/offer-limits-recall";
 import type {
   EstimateEditorItemPatch,
   EstimateSectionCalculation,
@@ -241,10 +243,12 @@ export type EstimateEditorTableProps = {
   onBulkSetCategory: (itemIds: string[], categoryId: string | null) => Promise<void>;
   onBulkSetLaborRole: (itemIds: string[], laborRoleId: string | null) => Promise<void>;
   onResizeOuvrage?: (itemId: string, quantity: number) => Promise<void>;
+  /** Resolves false when the kit was not inserted and confirmed (the editor reports why). */
   onInsertAssembly: (
     assemblyId: string,
-    afterItemId: string | null
-  ) => Promise<void>;
+    afterItemId: string | null,
+    priceChoices?: KitPriceChoice[]
+  ) => Promise<boolean | void>;
   onInsertTemplate: (
     templateId: string,
     afterItemId: string | null
@@ -354,6 +358,8 @@ export type EstimateEditorDrawerProps = {
   reservedLineTitles?: readonly string[];
   /** TI-682, lot C, PR 5 : phrases des quantités provisionnelles, d'après les lignes actuelles. */
   provisionalQuantityMentions?: readonly string[];
+  /** Lignes « Pour mémoire », « Non chiffrée » réservées et « Hors lot », à rappeler sous « Non compris ». */
+  exclusionRecallLines?: readonly ExclusionRecallLine[];
   onChangeSettings: (patch: Partial<EstimateSettingsState>) => void;
   onSaveSettings: () => void;
   /** Lot 2, sous-lot 2.6 : réglages d'une v3 (`useEstimateV3Settings`), nuls en v1. */

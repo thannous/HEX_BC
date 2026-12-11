@@ -13,7 +13,7 @@ import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/component
 import { StateSign } from "@/components/ui/state-sign";
 import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 import type { ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
-import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { formatItemQuantity, itemGapToVerify } from "@/lib/takeoff/item-table-labels";
 
 import { ItemDecisionLabel } from "../item-table/item-signs";
 import { atelierProofs, firstAtelierCountProof, type AtelierProof, type AtelierReviewNavigation } from "../atelier-review-navigation";
@@ -32,7 +32,7 @@ export function reviewRowActions(row: ItemTableResponseLine, sheetName: (answerI
 
 /** The decision of a row, signed: the gap to settle first, then what is retained, then the decision itself. */
 function ReviewDecision({ row }: { row: ItemTableResponseLine }) {
-  if (row.decision === "pending" && row.gap?.requiresReview) {
+  if (itemGapToVerify(row)) {
     return <span className="inline-flex items-center gap-1 text-warning"><StateSign kind="proposed" />Écart à arbitrer</span>;
   }
   if (row.retained) {

@@ -1,9 +1,8 @@
 # Tracer puis choisir
 
-Outil de l'ensemble « Mesure à la main » de la barre du plan, sur le détail de
-n'importe quel poste, quelle que soit son unité : on trace d'abord une longueur
-ou une surface, on choisit ensuite le poste qui la reçoit. Les règles des tracés
-sont celles de [Mesure à la main](mesure-a-la-main.md).
+Depuis le détail d'un poste, tracez une longueur ou une surface puis choisissez
+le poste qui la reçoit, quelle que soit l'unité du poste ouvert. Voir aussi
+[Mesure à la main](mesure-a-la-main.md) et [Tracé de conduite](trace-conduite.md).
 
 ## Le geste
 

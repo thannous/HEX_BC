@@ -25,9 +25,13 @@ import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
-import { withoutTakeoffLinkNotice } from "@/lib/takeoff/review-link";
+import { readPlanSheet } from "@/lib/takeoff/plan-sheet-server";
+import { TakeoffPlanSheet } from "@/components/takeoff/TakeoffPlanSheet";
+import { TakeoffItemTable } from "@/components/takeoff/item-table/TakeoffItemTable";
+import { ItemDetailOpenerFocus } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
 import { PLAN_REVIEW_RETURN_JOB, TAKEOFF_ACTIVITY_FILTER_KEYS } from "@/lib/takeoff/plan-review-navigation";
 import { notFoundOrRethrow } from "../_lib/not-found";
+import { loadTakeoffComparisonAreasAction } from "../../_actions/takeoff-preparation";
 
 type Props = {
   projectId: string;
@@ -43,8 +47,8 @@ type Props = {
 
 export async function AffaireTakeoffContent({ projectId, tenantId, profileId, viewerRole, query,
   launchRequestsActive: knownLaunchActivation, embedded = false, canPrepareTakeoff = false, canAddPoste }: Props) {
-  const details = embedded && query.metreDetails === "1";
-  const overviewOnly = embedded && !details;
+  const linkedReading = Boolean(query.request || query.job || (query.lectureAnalyse && !query[PLAN_REVIEW_RETURN_JOB]));
+  const overviewOnly = embedded && query.postes !== "liste" && query.metreDetails !== "1";
   const launchRequestsActive = knownLaunchActivation ?? await isTakeoffLaunchActive().catch(() => true);
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
@@ -64,7 +68,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     // Lot 3.2 : le métré n'affiche pas la marge, il ne recalcule pas un brouillon v3 pour elle.
     launchRequestsActive || overviewOnly ? null : fetchAffaireHubSummary(projectId, { liveV3Margin: false }),
     fetchAffaireHubPlansSummary(projectId),
-    !overviewOnly && launchRequestsActive && isTakeoffPlanDispatchActive(),
+    launchRequestsActive && isTakeoffPlanDispatchActive(),
   ]);
 
   if (projectResult.status === "rejected") notFoundOrRethrow(projectResult.reason);
@@ -96,12 +100,6 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const affairePath = `/dashboard/affaires/${projectId}`;
   const pathname = embedded ? affairePath : undefined;
   const takeoffOptionsHref = affaireTakeoffZoneHref(projectId, { openOptions: true });
-  const overviewAddress = withoutTakeoffLinkNotice(search);
-  for (const key of ["metreDetails", "request", "job", "offset", "ends", "tab", PLAN_REVIEW_RETURN_JOB, ...TAKEOFF_ACTIVITY_FILTER_KEYS]) {
-    overviewAddress.delete(key);
-  }
-  const detailsAddress = new URLSearchParams(search);
-  detailsAddress.set("metreDetails", "1");
   const canOpenOptions = embedded ? canPrepareTakeoff : viewerRole !== "director";
   const canAddManualPoste = canAddPoste ?? (embedded ? canPrepareTakeoff : viewerRole === "admin");
   // Once the affaire has an estimate, the whole list shows only when asked for: the way to it stays on the section
@@ -109,7 +107,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const listAsked = query.postes === "liste";
   const listAddress = new URLSearchParams(search);
   listAddress.set("postes", "liste");
-  const listLink = !overviewOnly && versionsResult.status === "fulfilled" && versions.length > 0 && !listAsked ? (
+  const listLink = (overviewOnly || (versionsResult.status === "fulfilled" && versions.length > 0)) && !listAsked ? (
     <Link href={`${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer`}
       className={buttonVariants({ variant: "link", size: "sm" })}>
       Liste des postes
@@ -128,12 +126,8 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       {canAddManualPoste ? <AffaireAddManualPosteButton projectId={projectId} size="sm" /> : null}
       <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
       {/* After measuring: the BIM model's quantities, read in the browser only, beside what the list retains. */}
-      <ModelCheckButton projectId={projectId} />
+      <ModelCheckButton projectId={projectId} loadComparisonAreas={loadTakeoffComparisonAreasAction} />
       <Link href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`} className={buttonVariants({ variant: "outline", size: "sm" })}>Liaisons verticales</Link>
-      {embedded && <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
-        className={buttonVariants({ variant: "link", size: "sm" })}>
-        {details ? "Retour aux métrés" : "Suivi par plan"}
-      </Link>}
       {listLink}
       {parameters}
     </>
@@ -147,17 +141,12 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     </Link>
   ) : null;
 
-  return (
-    <TakeoffActivityCenter
-      projectId={projectId}
-      planDispatch={planDispatch}
-      viewerKey={`${tenantId}:${profileId ?? ""}`}
-      header={
-        <>
+  const viewerKey = `${tenantId}:${profileId ?? ""}`;
+  const header = (<>
           {embedded ? (
             // In the hub, whose title is already « Métrés »: that title is read out here, not shown again.
-            <JourneySectionHeader title={details ? "Suivi par plan" : "Métrés"} titleHidden={!details}
-              context={details ? null : description} actions={actions} />
+            <JourneySectionHeader title="Métrés" titleHidden
+              context={description} actions={actions} />
           ) : (
             <AffairePageHead projectId={projectId} projectName={project.name} title="Métrés" stage="Étude"
               facts="Préparez vos métrés et vérifiez les quantités relevées." actions={actions} />
@@ -167,19 +156,27 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
               <TakeoffLinkNotice projectId={projectId} query={search} pathname={pathname} />
             </Suspense>
           )}
-        </>
-      }
-      analysisOverview={details ? undefined : { canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction }}
-      // Once the affaire has an estimate, the whole list shows only when asked for: « Liste des postes » on the section,
-      // « Voir la liste des postes » in the table of items once it has read the list.
-      itemList={!overviewOnly && versionsResult.status === "fulfilled" && (versions.length === 0 || listAsked) ? (
+        </>);
+  const itemList = !overviewOnly && versionsResult.status === "fulfilled" && (versions.length === 0 || listAsked) ? (
         <Suspense>
           <TakeoffItemListPanel projectId={projectId} query={query} pathname={pathname}
             dossierOrder={dossierOrder} planSets={planSets.filter(({ file_count }) => file_count > 0).sort((a, b) =>
               Number(b.id === plansSummary?.defaultPlanSetId) - Number(a.id === plansSummary?.defaultPlanSetId))
               .map(({ id, name }) => ({ id, name }))} />
         </Suspense>
-      ) : null}
+      ) : null;
+  const trackingRequested = TAKEOFF_ACTIVITY_FILTER_KEYS.some(key => query[key]);
+  if (!linkedReading && !query.tab && !query.launch && !trackingRequested) {
+    return <AffairePlanOverview projectId={projectId} viewerKey={viewerKey} header={header} itemList={itemList}
+      query={search.toString()} embedded={embedded} listAsked={listAsked} defaultSet={plansSummary?.defaultPlanSetId ?? null}
+      dossierOrder={dossierOrder} canLaunch={Boolean(planDispatch)}
+      emptyAction={emptyAction} />;
+  }
+
+  return (
+    <TakeoffActivityCenter projectId={projectId} planDispatch={planDispatch} viewerKey={viewerKey}
+      header={header} analysisOverview={{ canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction }}
+      itemList={itemList}
       help={overviewOnly ? null : <TakeoffFlowHierarchyPanel />}
       earlier={overviewOnly ? null : (
         <Suspense>
@@ -207,4 +204,21 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       }))}
     />
   );
+}
+
+async function AffairePlanOverview({projectId,viewerKey,header,itemList,embedded,listAsked,defaultSet,dossierOrder,canLaunch,emptyAction,query}: {
+  projectId:string;viewerKey:string;header:React.ReactNode;itemList:React.ReactNode;embedded:boolean;listAsked:boolean;
+  query:string;defaultSet:string|null;dossierOrder:boolean;canLaunch:boolean;emptyAction:React.ReactNode;
+}) {
+  const sheet = await readPlanSheet(projectId,defaultSet,dossierOrder);
+  if (!sheet) return <div className="journey-page">{header}<p>Le métré est désactivé pour votre entreprise.</p></div>;
+  return <div className="journey-page">{header}
+    <TakeoffPlanSheet key={viewerKey} projectId={projectId} viewerKey={viewerKey} sheet={sheet} canLaunch={canLaunch && sheet.canPrepare} emptyAction={emptyAction}/>
+    {(!embedded || listAsked) && <>
+      <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={sheet.predecessor ?? ""}/>
+      <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey}/>
+    </>}
+    {itemList}
+    {(!embedded || listAsked) && <Suspense><TakeoffEarlierAnalysesPanel projectId={projectId} query={new URLSearchParams(query)}/></Suspense>}
+  </div>;
 }

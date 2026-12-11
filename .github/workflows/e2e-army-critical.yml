@@ -49,6 +49,7 @@ name: TesterArmy Critical
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
   merge_group:
   # No push trigger: the full campaign that follows every push to main
@@ -70,22 +71,186 @@ concurrency:
 jobs:
   calc-pr:
     name: Calc phases
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     uses: ./.github/workflows/e2e-army-calc-v3.yml
+    with:
+      aggregate_in_caller: true
 
-  # Preserve the protected check name for PRs. Other events have the standalone Calc workflow.
+  # GitHub publishes the stable PR check directly from the job verifying the group evidence.
   calc-pr-result:
-    name: ${{ github.event_name == 'pull_request' && 'army-calc-v3' || 'Calc PR only' }}
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true && 'army-calc-v3' || 'Calc PR only' }}
     needs: calc-pr
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
+    outputs:
+      shared_receipt: ${{ steps.aggregate.outputs.shared_receipt }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CI: "1"
+      DO_NOT_TRACK: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_TELEMETRY_DISABLED: "1"
+      SUPABASE_TELEMETRY_DISABLED: "1"
     steps:
-      - name: Require the Calc workflow to pass
+      - name: Refuse any Supabase target other than loopback or the distinct staging host
+        id: target_guard
         env:
-          RESULT: ${{ needs.calc-pr.result }}
-        run: test "$RESULT" = success
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+        run: |
+          set -euo pipefail
+          normalize() {
+            local value="$1"
+            value="${value#"${value%%[![:space:]]*}"}"
+            value="${value%"${value##*[![:space:]]}"}"
+            printf '%s' "${value,,}"
+          }
+          refuse() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          url="$(normalize "${NEXT_PUBLIC_SUPABASE_URL:-}")"
+          url="${url%/}"
+          staging="$(normalize "${E2E_STAGING_SUPABASE_HOST:-}")"
+          production="$(normalize "${PRODUCTION_SUPABASE_HOST:-}")"
+
+          loopback_pattern='^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?$'
+          if [[ "$url" =~ $loopback_pattern ]]; then
+            echo "Cible Supabase : boucle locale du runner."
+            exit 0
+          fi
+
+          label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
+          host_pattern="^${label}(\.${label})+$"
+          remote_pattern="^https://(${label}(\.${label})+)$"
+          [[ "$url" =~ $remote_pattern ]] \
+            || refuse "NEXT_PUBLIC_SUPABASE_URL doit être une origine https nue (sans identifiants, port, chemin ni paramètre) ou une adresse de boucle locale."
+          host="${BASH_REMATCH[1]}"
+
+          [[ -n "$staging" ]] \
+            || refuse "Variable E2E_STAGING_SUPABASE_HOST absente : aucun projet de recette distinct de la production n'est déclaré."
+          [[ -n "$production" ]] \
+            || refuse "Variable PRODUCTION_SUPABASE_HOST absente : impossible de prouver que la cible n'est pas la production."
+          # Hotes nus seulement : sous forme d'URL, avec port, point final ou
+          # joker, la comparaison avec la production serait toujours vraie et
+          # la garde laisserait passer la production.
+          [[ "$staging" =~ $host_pattern ]] \
+            || refuse "E2E_STAGING_SUPABASE_HOST doit être un nom d'hôte nu (sans schéma, port, chemin ni point final), par exemple <ref>.supabase.co."
+          [[ "$production" =~ $host_pattern ]] \
+            || refuse "PRODUCTION_SUPABASE_HOST doit être un nom d'hôte nu (sans schéma, port, chemin ni point final), par exemple <ref>.supabase.co."
+          [[ "$staging" != "$production" ]] \
+            || refuse "E2E_STAGING_SUPABASE_HOST désigne le projet de production."
+          [[ "$host" != "$production" ]] \
+            || refuse "NEXT_PUBLIC_SUPABASE_URL désigne le projet de production."
+          [[ "$host" == "$staging" ]] \
+            || refuse "NEXT_PUBLIC_SUPABASE_URL ne désigne pas l'hôte de recette E2E_STAGING_SUPABASE_HOST."
+          echo "Cible Supabase : hôte de recette distinct de la production."
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the Calc groups and retain their evidence
+        id: aggregate
+        uses: ./.github/actions/aggregate-calc-v3
+        with:
+          phases: ${{ needs.calc-pr.outputs.phases }}
+          groups: ${{ needs.calc-pr.outputs.groups }}
+          plan-result: ${{ needs.calc-pr.outputs.plan_result }}
+          group-result: ${{ needs.calc-pr.outputs.group_result }}
+      - name: Fail a rejected phase workflow
+        if: ${{ !cancelled() && needs.calc-pr.result != 'success' }}
+        run: exit 1
+
+  # The unfiltered plan is an upper bound. Start the most expensive shard of each
+  # affected suite during the final selection; an empty scope allocates no such runner.
+  army-pr-scope:
+    name: Army PR scope
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      critical: ${{ steps.scope.outputs.mode }}
+      takeoff: ${{ steps.scope.outputs.full_only_mode }}
+    steps:
+      - name: Refuse any Supabase target other than loopback or the distinct staging host
+        id: target_guard
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+        run: |
+          set -euo pipefail
+          normalize() {
+            local value="$1"
+            value="${value#"${value%%[![:space:]]*}"}"
+            value="${value%"${value##*[![:space:]]}"}"
+            printf '%s' "${value,,}"
+          }
+          refuse() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          url="$(normalize "${NEXT_PUBLIC_SUPABASE_URL:-}")"
+          url="${url%/}"
+          staging="$(normalize "${E2E_STAGING_SUPABASE_HOST:-}")"
+          production="$(normalize "${PRODUCTION_SUPABASE_HOST:-}")"
+
+          loopback_pattern='^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?$'
+          if [[ "$url" =~ $loopback_pattern ]]; then
+            echo "Cible Supabase : boucle locale du runner."
+            exit 0
+          fi
+
+          label='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
+          host_pattern="^${label}(\.${label})+$"
+          remote_pattern="^https://(${label}(\.${label})+)$"
+          [[ "$url" =~ $remote_pattern ]] \
+            || refuse "NEXT_PUBLIC_SUPABASE_URL doit être une origine https nue (sans identifiants, port, chemin ni paramètre) ou une adresse de boucle locale."
+          host="${BASH_REMATCH[1]}"
+
+          [[ -n "$staging" ]] \
+            || refuse "Variable E2E_STAGING_SUPABASE_HOST absente : aucun projet de recette distinct de la production n'est déclaré."
+          [[ -n "$production" ]] \
+            || refuse "Variable PRODUCTION_SUPABASE_HOST absente : impossible de prouver que la cible n'est pas la production."
+          # Hotes nus seulement : sous forme d'URL, avec port, point final ou
+          # joker, la comparaison avec la production serait toujours vraie et
+          # la garde laisserait passer la production.
+          [[ "$staging" =~ $host_pattern ]] \
+            || refuse "E2E_STAGING_SUPABASE_HOST doit être un nom d'hôte nu (sans schéma, port, chemin ni point final), par exemple <ref>.supabase.co."
+          [[ "$production" =~ $host_pattern ]] \
+            || refuse "PRODUCTION_SUPABASE_HOST doit être un nom d'hôte nu (sans schéma, port, chemin ni point final), par exemple <ref>.supabase.co."
+          [[ "$staging" != "$production" ]] \
+            || refuse "E2E_STAGING_SUPABASE_HOST désigne le projet de production."
+          [[ "$host" != "$production" ]] \
+            || refuse "NEXT_PUBLIC_SUPABASE_URL désigne le projet de production."
+          [[ "$host" == "$staging" ]] \
+            || refuse "NEXT_PUBLIC_SUPABASE_URL ne désigne pas l'hôte de recette E2E_STAGING_SUPABASE_HOST."
+          echo "Cible Supabase : hôte de recette distinct de la production."
+      - name: Checkout the pull request merge
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Find suites that may need a prepared runner
+        id: scope
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FORCE_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
+        run: |
+          set -euo pipefail
+          if [[ "$FORCE_FULL" == true || "$(git rev-parse --verify --quiet 'HEAD^2' || true)" != "$HEAD_SHA" ]]; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "full_only_mode=all" >> "$GITHUB_OUTPUT"
+          else
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/select-journeys.ts --event pull_request --base HEAD^1 --head HEAD
+          fi
 
   army-select:
+    if: github.event.pull_request.draft != true
     name: army-critical selection
     runs-on: ubuntu-24.04
     # The checkout, the selection, an install and the decision model (6 minutes at most) with room to narrow.
@@ -107,8 +272,11 @@ jobs:
     outputs:
       mode: ${{ steps.narrow.outputs.mode || steps.select.outputs.mode }}
       full_only_mode: ${{ steps.narrow.outputs.full_only_mode || steps.select.outputs.full_only_mode }}
+      needs_calc_receipt: ${{ steps.share.outputs.needs_calc_receipt }}
       critical_shards: ${{ steps.share.outputs.critical_shards || steps.narrow.outputs.critical_shards || steps.select.outputs.critical_shards }}
-      takeoff_shards: ${{ steps.narrow.outputs.takeoff_shards || steps.select.outputs.takeoff_shards }}
+      takeoff_shards: ${{ steps.share.outputs.takeoff_shards || steps.narrow.outputs.takeoff_shards || steps.select.outputs.takeoff_shards }}
+      critical_remaining: ${{ steps.starters.outputs.critical_remaining }}
+      takeoff_remaining: ${{ steps.starters.outputs.takeoff_remaining }}
     steps:
       - name: Refuse any Supabase target other than loopback or the distinct staging host
         id: target_guard
@@ -279,6 +447,10 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/share-critical-journeys.ts
+      - name: Route the final selection to the prepared and remaining runners
+        id: starters
+        if: github.event_name == 'pull_request'
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts publish .e2e/army/ci/selection.json
       # Paths, revisions, map digest and shard plan: why these journeys, or
       # none, ran, and where. The army-critical job reads its plan from here.
       - name: Retain the journey selection
@@ -436,7 +608,7 @@ jobs:
     if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.mode != 'none' && github.event_name != 'pull_request' }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
-    strategy: &critical-shard-strategy
+    strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.army-select.outputs.critical_shards) }}
@@ -558,6 +730,25 @@ jobs:
           key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
             army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
+      - name: Wait for the successful PR selector
+        if: env.ARMY_PREPARE_FIRST != ''
+        id: selector
+        timeout-minutes: 19
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts wait
+      - name: Download the authoritative selection for the prepared runner
+        if: env.ARMY_PREPARE_FIRST != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: army-critical-selection
+          path: ${{ runner.temp }}/army-final-selection
+      - name: Read the first shard of this run and selector attempt
+        if: env.ARMY_PREPARE_FIRST != ''
+        id: first
+        env:
+          SELECTOR_ATTEMPT: ${{ steps.selector.outputs.attempt }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts read "$RUNNER_TEMP/army-final-selection/selection.json"
       # Its own limit, under the job's 45 minutes (issue #715): a step stopped at
       # its limit fails (the job stays red and army-critical reports it), and the
       # steps below still run, which a job stopped at its limit does not
@@ -565,6 +756,7 @@ jobs:
       # main, and the journeys' own 30-minute cap (maxDuration, e2e.config.ts),
       # reached after the stack and the build, stops them first.
       - name: Run native database and TesterArmy critical journeys
+        if: env.ARMY_PREPARE_FIRST == '' || steps.first.outputs.run == 'true'
         id: journeys
         timeout-minutes: 38
         env:
@@ -575,8 +767,9 @@ jobs:
           # (e2e.config.ts, docs/testing/tester-army-local-development.md).
           E2E_ARMY_WORKERS: "2"
           # Empty for an unsharded whole-suite plan: the runner's own selection.
-          ARMY_FILES: ${{ matrix.files }}
-          ARMY_SHARD: ${{ matrix.shard }}/${{ matrix.total }}
+          ARMY_FILES: ${{ steps.first.outputs.files || matrix.files }}
+          ARMY_SCENARIOS: ${{ steps.first.outputs.scenarios || matrix.scenarios }}
+          ARMY_SHARD: ${{ matrix.shard }}/${{ steps.first.outputs.total || matrix.total }}
           ARMY_BROWSER_INSTALL_DIR: ${{ runner.temp }}/army-browser-install
           ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
           # Outside every uploaded folder: the run's secrets (mode 0600), for the
@@ -592,7 +785,7 @@ jobs:
         # issue #742). Past both, the kernel kills a process of the journeys, the step fails (output
         # oom_kills) and the steps below run. The step's log and the job summary report the peak and the
         # processes that held it.
-        run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 2048 -- node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}
+        run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 2048 -- node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"} ${ARMY_SCENARIOS:+--scenarios "$ARMY_SCENARIOS"}
       # A journeys step that failed without publishing evidence (stopped at its
       # limit, or evidence withheld by the privacy check) leaves no artifact
       # above. This step, in a fresh process, records what the machine shows
@@ -638,16 +831,37 @@ jobs:
   army-critical-pr-shard:
     name: *critical-shard-name
     needs: [army-select]
-    if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.mode != 'none' && github.event_name == 'pull_request' }}
+    if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.mode != 'none' && needs.army-select.outputs.critical_remaining != '[]' && github.event_name == 'pull_request' }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
-    strategy: *critical-shard-strategy
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.army-select.outputs.critical_remaining) }}
     env:
       CI: "1"
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       E2E_TELEMETRY_DISABLED: "1"
       SUPABASE_TELEMETRY_DISABLED: "1"
+    steps: *critical-shard-steps
+
+  army-critical-pr-first:
+    name: army-critical shard ${{ matrix.shard }} (préparé)
+    needs: army-pr-scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.army-pr-scope.outputs.critical != 'none' }}
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 65
+    strategy:
+      matrix:
+        shard: [1]
+    env:
+      CI: "1"
+      DO_NOT_TRACK: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_TELEMETRY_DISABLED: "1"
+      SUPABASE_TELEMETRY_DISABLED: "1"
+      ARMY_PREPARE_FIRST: critical
     steps: *critical-shard-steps
 
   # Takeoff journeys (the "fullOnly" journeys of select-journeys.ts): only the
@@ -661,20 +875,20 @@ jobs:
   army-takeoff-shard:
     name: army-takeoff shard ${{ matrix.shard }}/${{ matrix.total }}
     needs: [army-select, army-build]
-    if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.full_only_mode != 'none' }}
+    if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.full_only_mode != 'none' && (github.event_name != 'pull_request' || needs.army-select.outputs.takeoff_remaining != '[]') }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.army-select.outputs.takeoff_shards) }}
+        include: ${{ fromJSON(github.event_name == 'pull_request' && needs.army-select.outputs.takeoff_remaining || needs.army-select.outputs.takeoff_shards) }}
     env:
       CI: "1"
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       E2E_TELEMETRY_DISABLED: "1"
       SUPABASE_TELEMETRY_DISABLED: "1"
-    steps:
+    steps: &takeoff-shard-steps
       - name: Refuse any Supabase target other than loopback or the distinct staging host
         id: target_guard
         env:
@@ -779,19 +993,40 @@ jobs:
           key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
           restore-keys: |
             army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
+      - name: Wait for the successful PR selector
+        if: env.ARMY_PREPARE_FIRST != ''
+        id: selector
+        timeout-minutes: 19
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts wait
+      - name: Download the authoritative selection for the prepared runner
+        if: env.ARMY_PREPARE_FIRST != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: army-critical-selection
+          path: ${{ runner.temp }}/army-final-selection
+      - name: Read the first shard of this run and selector attempt
+        if: env.ARMY_PREPARE_FIRST != ''
+        id: first
+        env:
+          SELECTOR_ATTEMPT: ${{ steps.selector.outputs.attempt }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts read "$RUNNER_TEMP/army-final-selection/selection.json"
       - name: Run native database and TesterArmy takeoff journeys
+        if: env.ARMY_PREPARE_FIRST == '' || steps.first.outputs.run == 'true'
         id: journeys
         env:
           # pgTAP and the RLS matrix of a pull request or of a push to main run once, in rls-matrix
           # (scripts/tester-army/database-checks.ts); a scheduled or dispatched campaign keeps its own.
           ARMY_DATABASE_CHECKS_DELEGATED_TO: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main') && 'rls-matrix' || '' }}
           # Empty for the fail-safe unsharded plan: the runner's whole full selection.
-          ARMY_FILES: ${{ matrix.files }}
-          ARMY_SHARD: ${{ matrix.shard }}/${{ matrix.total }}
+          ARMY_FILES: ${{ steps.first.outputs.files || matrix.files }}
+          ARMY_SCENARIOS: ${{ steps.first.outputs.scenarios || matrix.scenarios }}
+          ARMY_SHARD: ${{ matrix.shard }}/${{ steps.first.outputs.total || matrix.total }}
           ARMY_BROWSER_INSTALL_DIR: ${{ runner.temp }}/army-browser-install
           # Empty on a pull request: army-build does not run, the shard builds during its database reset.
           ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
-        run: node --import tsx scripts/run-tester-army-ci.ts full --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}
+        run: node --import tsx scripts/run-tester-army-ci.ts full --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"} ${ARMY_SCENARIOS:+--scenarios "$ARMY_SCENARIOS"}
       - name: Retain sanitized business evidence
         if: always() && steps.journeys.outputs.evidence != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -804,24 +1039,42 @@ jobs:
           # A rerun replaces the artifact of the attempt before it: the name stays unique.
           overwrite: true
 
-  # The check of the critical journeys: green only when the selection job and
-  # every planned shard succeeded and their evidence, verified against each
-  # shard's own inventory, ran exactly the selection (scripts/tester-army/
-  # aggregate-shards.ts). It runs after a failed or skipped shard too, never
-  # after a cancelled run.
-  army-critical:
-    name: army-critical
-    needs: [army-select, army-critical-shard, army-critical-pr-shard, calc-pr]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+  army-takeoff-pr-first:
+    name: army-takeoff shard ${{ matrix.shard }} (préparé)
+    needs: army-pr-scope
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.army-pr-scope.outputs.takeoff != 'none' }}
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 80
+    strategy:
+      matrix:
+        shard: [1]
     env:
       CI: "1"
       DO_NOT_TRACK: "1"
       NEXT_TELEMETRY_DISABLED: "1"
       E2E_TELEMETRY_DISABLED: "1"
       SUPABASE_TELEMETRY_DISABLED: "1"
-    steps:
+      ARMY_PREPARE_FIRST: takeoff
+    steps: *takeoff-shard-steps
+
+  # The check of the critical journeys: green only when the selection job and
+  # every planned shard succeeded and their evidence, verified against each
+  # shard's own inventory, ran exactly the selection (scripts/tester-army/
+  # aggregate-shards.ts). It runs after a failed or skipped shard too, never
+  # after a cancelled run.
+  army-critical-independent:
+    name: ${{ github.event.pull_request.draft && 'Brouillon · army-critical' || needs['army-select'].outputs.needs_calc_receipt == 'true' && 'Critical sans partage' || 'army-critical' }}
+    needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.army-select.outputs.needs_calc_receipt != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: &critical-aggregate-env
+      CI: "1"
+      DO_NOT_TRACK: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_TELEMETRY_DISABLED: "1"
+      SUPABASE_TELEMETRY_DISABLED: "1"
+    steps: &critical-aggregate-steps
       - name: Refuse any Supabase target other than loopback or the distinct staging host
         id: target_guard
         env:
@@ -901,14 +1154,15 @@ jobs:
         id: aggregate
         env:
           ARMY_SHARE_JOURNEYS: ${{ github.event_name == 'pull_request' }}
-          ARMY_SHARED_RECEIPT: ${{ needs.calc-pr.outputs.shared_receipt }}
+          ARMY_SHARED_RECEIPT: ${{ needs.calc-pr-result.result == 'success' && needs.calc-pr-result.outputs.shared_receipt || '' }}
           SELECT_RESULT: ${{ needs.army-select.result }}
+          FIRST_RESULT: ${{ github.event_name == 'pull_request' && format(',army-critical-pr-first={0}', needs.army-critical-pr-first.result) || '' }}
           SHARDS_RESULT: ${{ github.event_name == 'pull_request' && needs.army-critical-pr-shard.result || needs.army-critical-shard.result }}
         run: >-
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/aggregate-shards.ts critical
           --plan .e2e/army/ci/aggregate-input/selection/selection.json
           --evidence .e2e/army/ci/aggregate-input/shards --out .e2e/army/ci/aggregate
-          --results "army-select=$SELECT_RESULT,army-critical-shard=$SHARDS_RESULT" --revision "$GITHUB_SHA"
+          --results "army-select=$SELECT_RESULT,army-critical-shard=$SHARDS_RESULT$FIRST_RESULT" --revision "$GITHUB_SHA"
           --ledger .e2e/army/ci/ledger/ledger.json
       - name: Retain sanitized business evidence
         if: always() && steps.aggregate.outputs.evidence != ''
@@ -939,13 +1193,24 @@ jobs:
           retention-days: 30
           overwrite: true
 
+  # Only the branch that verifies the plan owns the protected name. A missing
+  # receipt fails verification whenever the plan delegates a journey to Calc.
+  army-critical-shared:
+    name: ${{ github.event.pull_request.draft != true && needs['army-select'].outputs.needs_calc_receipt == 'true' && 'army-critical' || 'Critical avec partage' }}
+    needs: [army-select, army-critical-shard, army-critical-pr-shard, army-critical-pr-first, calc-pr-result]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.army-select.outputs.needs_calc_receipt == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: *critical-aggregate-env
+    steps: *critical-aggregate-steps
+
   # The check of the takeoff journeys, as army-critical is for the critical
   # ones: green only when the selection job and every planned takeoff shard
   # succeeded and their evidence ran exactly the selected full-only journeys.
   army-takeoff:
-    name: army-takeoff
-    needs: [army-select, army-takeoff-shard]
-    if: ${{ !cancelled() }}
+    name: ${{ github.event.pull_request.draft && 'Brouillon · army-takeoff' || 'army-takeoff' }}
+    needs: [army-select, army-takeoff-shard, army-takeoff-pr-first]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -1034,12 +1299,13 @@ jobs:
         id: aggregate
         env:
           SELECT_RESULT: ${{ needs.army-select.result }}
+          FIRST_RESULT: ${{ github.event_name == 'pull_request' && format(',army-takeoff-pr-first={0}', needs.army-takeoff-pr-first.result) || '' }}
           SHARDS_RESULT: ${{ needs.army-takeoff-shard.result }}
         run: >-
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/aggregate-shards.ts takeoff
           --plan .e2e/army/ci/aggregate-input/selection/selection.json
           --evidence .e2e/army/ci/aggregate-input/shards --out .e2e/army/ci/aggregate
-          --results "army-select=$SELECT_RESULT,army-takeoff-shard=$SHARDS_RESULT" --revision "$GITHUB_SHA"
+          --results "army-select=$SELECT_RESULT,army-takeoff-shard=$SHARDS_RESULT$FIRST_RESULT" --revision "$GITHUB_SHA"
           --ledger .e2e/army/ci/ledger/ledger.json
       - name: Retain sanitized business evidence
         if: always() && steps.aggregate.outputs.evidence != ''

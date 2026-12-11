@@ -92,7 +92,8 @@
     "supabase/migrations/**",
     "supabase/migrations.manifest.json",
     "supabase/config.toml",
-    ".github/workflows/e2e-army-critical.yml"
+    ".github/workflows/e2e-army-critical.yml",
+    ".github/actions/aggregate-calc-v3/action.yml"
   ],
   "runnerEntries": [
     "scripts/run-tester-army-ci.ts",
@@ -311,6 +312,19 @@
       "journeys": [
         "e2e/army/local/affaire-hub-fresh-start.e2e.ts",
         "@anchor"
+      ]
+    },
+    {
+      "id": "affaire-plan-comparison",
+      "paths": [
+        "e2e/army/local/affaire-plan-comparison.e2e.ts",
+        "src/app/dashboard/affaires/[projectId]/plans/{_actions/comparison.ts,comparer/**}",
+        "src/components/affaires/{PlanComparisonPosts,PlanRevisionComparison,ProjectPlanComparison,AffaireDossierOverview,AffaireHub,AffaireHubActionBar}.tsx",
+        "src/components/takeoff/ProjectPlanCenter.tsx",
+        "src/lib/affaires/{plan-comparison-estimate-lines,plan-set-comparison,plan-set-comparison-server,sections}.ts"
+      ],
+      "journeys": [
+        "e2e/army/local/affaire-plan-comparison.e2e.ts"
       ]
     },
     {
@@ -692,6 +706,7 @@
         "e2e/army/takeoff/poste-reading.e2e.ts",
         "e2e/army/takeoff/quantity-rules.e2e.ts",
         "e2e/army/takeoff/targeted-policy.e2e.ts",
+        "e2e/army/takeoff/vertical-exports.e2e.ts",
         "e2e/army/takeoff/worker-lifecycle.e2e.ts"
       ]
     },
@@ -875,6 +890,24 @@
       "journeys": [
         "e2e/army/critical/metre-vertical-links.e2e.ts",
         "e2e/army/takeoff/poste-vertical-links.e2e.ts"
+      ]
+    },
+    {
+      "id": "takeoff-reperage",
+      "note": "Repérage des verticales : calage présumé, superposition et confirmation par niveau.",
+      "paths": [
+        "src/lib/takeoff/reperage/**",
+        "src/components/takeoff/reperage/**",
+        "src/app/api/affaires/[projectId]/takeoff/reperage/**",
+        "src/app/dashboard/affaires/_actions/takeoff-reperage.ts",
+        "src/app/dashboard/affaires/[projectId]/takeoff/liaisons-verticales/**",
+        "src/components/takeoff/TakeoffVerticalRegister.tsx",
+        "supabase/migrations/*_takeoff_reperage.sql",
+        "e2e/army/takeoff/reperage-plan-fixture.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/reperage-vertical-links.e2e.ts",
+        "e2e/army/takeoff/vertical-exports.e2e.ts"
       ]
     },
     {
@@ -1265,6 +1298,10 @@
         "src/lib/takeoff/units.ts",
         "src/app/api/affaires/[projectId]/takeoff/plan-traces/**",
         "supabase/migrations/*_takeoff_plan_traces.sql",
+        "src/components/takeoff/plan-shapes/**",
+        "src/lib/takeoff/plan-shapes/**",
+        "src/app/api/affaires/[projectId]/takeoff/plan-shapes/**",
+        "supabase/migrations/*_takeoff_plan_shapes.sql",
         "e2e/army/takeoff/item-table-support.ts",
         "e2e/army/takeoff/poste-send-support.ts"
       ],
@@ -1274,8 +1311,11 @@
     },
     {
       "id": "takeoff-trace-pick",
-      "note": "TPC01 trace sans poste puis ajoute le tracé à un autre poste, efface et rétablit un tracé sans rien écrire, crée un poste en mètres depuis le tracé et retient son total sur le plan.",
+      "note": "TPC01 trace sans poste puis ajoute le tracé à un autre poste, efface et rétablit un tracé sans rien écrire, crée un poste en mètres depuis le tracé et retient son total sur le plan. TPC02 vérifie puis applique un tracé de conduite et retrouve ses preuves après rechargement.",
       "paths": [
+        "src/components/takeoff/item-detail/PipeProposalLayer.tsx",
+        "src/lib/assistant/pipe-proposal-contract.ts",
+        "src/workers/pipe-proposal.worker.ts",
         "src/components/takeoff/trace-pick/**",
         "src/components/takeoff/hand-measures/**",
         "src/components/takeoff/item-detail/TakeoffItemDetail.tsx",

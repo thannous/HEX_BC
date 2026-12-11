@@ -7,7 +7,7 @@ import { canonicalJsonHash } from "@/lib/email/estimate-email-hash";
 import { conflict, internalError } from "@/lib/http/api-response";
 import { generateEstimatePdfNow } from "@/lib/estimates/pdf-generator";
 import { loadVerifiedOfferDocument, type VerifiedOfferDocument } from "@/lib/estimates/offer-document";
-import { sanitizeDownloadFilename } from "@/lib/download-filename";
+import { offerPdfFilename } from "@/lib/estimates/offer-pdf-filename";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { ESTIMATE_DOCUMENTS_BUCKET } from "@/lib/storage/buckets";
 
@@ -92,8 +92,8 @@ export async function renderEstimateDispatchDocument(dispatch: EstimateEmailDisp
     companyName: captured?.company.name ?? "Votre interlocuteur",
     historicalCopy: captured === null,
   });
-  // Client1 stores the complete reference, including Vn exactly once.
-  const attachmentFilename = `${sanitizeDownloadFilename(captured?.project.estimateReference ?? projectName) || "devis"}.pdf`;
+  // The copy stores the complete reference, including Vn exactly once; the editor download uses the same name.
+  const attachmentFilename = offerPdfFilename(captured?.project);
   const providerPayloadHash = canonicalJsonHash({
     contract: "resend-estimate-email-v1",
     from: dispatch.from_address,

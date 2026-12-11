@@ -49,7 +49,25 @@ on:
           - mobile
   merge_group:
   workflow_call:
+    inputs:
+      aggregate_in_caller:
+        description: The caller runs the protected aggregate job itself
+        type: boolean
+        default: false
     outputs:
+      phases:
+        description: Selected phases
+        value: ${{ jobs.army-calc-v3-plan.outputs.phases }}
+      groups:
+        description: Planned group matrix
+        value: ${{ jobs.army-calc-v3-plan.outputs.groups }}
+      # Serialize the job first so GitHub includes its conclusion, even for a skipped matrix (actions/runner#3087).
+      plan_result:
+        description: Result of the phase selection job
+        value: ${{ fromJSON(toJSON(jobs.army-calc-v3-plan)).result }}
+      group_result:
+        description: Result of the group matrix
+        value: ${{ fromJSON(toJSON(jobs.army-calc-v3-group)).result }}
       shared_receipt:
         description: First-attempt Chromium results from the journeys group
         value: ${{ jobs.army-calc-v3.outputs.shared_receipt }}
@@ -177,6 +195,8 @@ jobs:
   # the Next build cache on a push to main.
   army-calc-v3-build:
     name: army-calc-v3-build
+    # PR groups compile on their own stack while its database resets.
+    if: github.event_name != 'pull_request'
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
     timeout-minutes: 25
@@ -465,7 +485,7 @@ jobs:
           ARMY_DATABASE_CHECKS_DELEGATED_TO: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main') && 'rls-matrix' || '' }}
           # The group's phases, comma-separated; "all": the explicit complete campaign.
           CALC_V3_PHASES: ${{ matrix.phases }}
-          ARMY_PREBUILT_BUILD_DIR: ${{ runner.temp }}/army-prebuilt
+          ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
         run: |
           set -uo pipefail
           if [[ "$CALC_V3_PHASES" == "all" ]]; then
@@ -495,7 +515,7 @@ jobs:
       shared_receipt: ${{ steps.aggregate.outputs.shared_receipt }}
     name: army-calc-v3
     needs: [army-calc-v3-plan, army-calc-v3-group]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.aggregate_in_caller }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -562,39 +582,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - name: Download the group evidence
-        if: needs.army-calc-v3-plan.outputs.groups != '[]'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: army-calc-v3-group-*-evidence
-          path: .e2e/army/ci/aggregate-input/groups
-      - name: Aggregate the calc-v3 groups
+      - name: Verify the Calc groups and retain their evidence
         id: aggregate
-        env:
-          ARMY_SHARE_JOURNEYS: ${{ github.event_name == 'pull_request' }}
-          PLAN_RESULT: ${{ needs.army-calc-v3-plan.result }}
-          GROUPS_RESULT: ${{ needs.army-calc-v3-group.result }}
-          PHASES_JSON: ${{ needs.army-calc-v3-plan.outputs.phases }}
-          # The matrix the group jobs were started from.
-          GROUPS_JSON: ${{ needs.army-calc-v3-plan.outputs.groups }}
-        run: |
-          set -euo pipefail
-          phases="$(node -e 'const p = JSON.parse(process.env.PHASES_JSON); if (!Array.isArray(p)) process.exit(1); process.stdout.write(p.length ? p.join(",") : "none")')"
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/aggregate-shards.ts calc-v3 \
-            --phases "$phases" --groups "$GROUPS_JSON" --evidence .e2e/army/ci/aggregate-input/groups --out .e2e/army/ci/aggregate \
-            --results "army-calc-v3-plan=$PLAN_RESULT,army-calc-v3-group=$GROUPS_RESULT" --revision "$GITHUB_SHA"
-      - name: Retain sanitized business evidence
-        if: always() && steps.aggregate.outputs.evidence != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/aggregate-calc-v3
         with:
-          name: army-calc-v3-evidence
-          include-hidden-files: true
-          path: ${{ steps.aggregate.outputs.evidence }}
-          if-no-files-found: error
-          retention-days: 7
-          # A rerun replaces the artifact of the attempt before it: the name stays unique.
-          overwrite: true
+          phases: ${{ needs.army-calc-v3-plan.outputs.phases }}
+          groups: ${{ needs.army-calc-v3-plan.outputs.groups }}
+          plan-result: ${{ needs.army-calc-v3-plan.result }}
+          group-result: ${{ needs.army-calc-v3-group.result }}

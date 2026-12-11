@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
@@ -34,6 +35,7 @@ function createAssemblyItem(
     yield_value: overrides.yield_value ?? null,
     yield_unit: overrides.yield_unit ?? null,
     source_metadata: overrides.source_metadata ?? {},
+    product_id: overrides.product_id ?? null,
   };
 }
 
@@ -132,5 +134,122 @@ describe("AssemblyLibraryTable", () => {
       screen.queryByText("Main-d’œuvre – Ossature métallique"),
     ).not.toBeInTheDocument();
     expect(loadAssembly).toHaveBeenCalledOnce();
+  });
+
+  it("signale les lignes liées à un article sans prix de référence", async () => {
+    const assembly = { ...createAssemblySummary(), itemCount: 2, itemsWithoutReferencePrice: 1 };
+    const article = {
+      id: "product-1",
+      reference: "COL-020",
+      designation: "Collier fictif",
+      unit: "u",
+      unit_price_cents: 0,
+      has_reference_price: false,
+      is_active: true,
+    };
+    const detail: EstimateAssemblyDetail = {
+      ...assembly,
+      items: [
+        createAssemblyItem({ id: "item-1", title: "Collier fictif", product_id: "product-1", linked_article: article }),
+        createAssemblyItem({ id: "item-2", title: "Tube fictif", position: 2, unit_cost_ht_cents: 1234,
+          product_id: "product-2", linked_article: { ...article, id: "product-2", reference: "TUB-020", unit_price_cents: 1234, has_reference_price: true } }),
+      ],
+    };
+
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [assembly],
+      busyAssemblyId: null,
+      onEdit: vi.fn(),
+      onRename: vi.fn(),
+      laborRoles: [],
+      onDuplicate: vi.fn(),
+      onDelete: vi.fn(),
+      loadAssembly: vi.fn().mockResolvedValue(detail),
+    }));
+
+    expect(screen.getByText("1 sans prix de référence")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Afficher le contenu de Faux plafond/i }));
+    expect(await screen.findByText("Sans prix de référence")).toBeVisible();
+    expect(screen.getByText("Sans prix")).toBeVisible();
+    expect(screen.getByText("TUB-020").parentElement).toHaveTextContent("Prix de référence");
+  });
+
+  it("marque dans le détail la ligne libre qu'une déclinaison a laissée « à choisir »", async () => {
+    const assembly = { ...createAssemblySummary(), itemCount: 2, itemsWithoutReferencePrice: 1 };
+    const detail: EstimateAssemblyDetail = {
+      ...assembly,
+      items: [
+        createAssemblyItem({
+          id: "item-free",
+          title: "Collier fictif DN20 – DN25",
+          source_metadata: { kind: "assembly_dimension_variant_line", dimension: "DN25", article_to_choose: true },
+        }),
+        createAssemblyItem({ id: "item-typed", title: "Joint fictif", position: 2, unit_cost_ht_cents: 0 }),
+      ],
+    };
+
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [assembly],
+      busyAssemblyId: null,
+      onEdit: vi.fn(),
+      onRename: vi.fn(),
+      laborRoles: [],
+      onDuplicate: vi.fn(),
+      onDelete: vi.fn(),
+      loadAssembly: vi.fn().mockResolvedValue(detail),
+    }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Afficher le contenu de Faux plafond/i }));
+    const marker = await screen.findByText("Article à choisir");
+    expect(marker).toBeVisible();
+    expect(marker.closest("td")).toHaveTextContent("Collier fictif DN20 – DN25");
+    expect(marker.closest("td")).toHaveTextContent("Sans prix de référence");
+    expect(screen.getAllByText("Article à choisir")).toHaveLength(1);
+    expect(screen.getByText("Sans prix")).toBeVisible();
+  });
+
+  it("propose de décliner un kit sur d'autres dimensions depuis le menu de la ligne", async () => {
+    const user = userEvent.setup();
+    const assembly = createAssemblySummary();
+    const onDecline = vi.fn();
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [assembly],
+      busyAssemblyId: null,
+      onEdit: vi.fn(),
+      onRename: vi.fn(),
+      laborRoles: [],
+      onDuplicate: vi.fn(),
+      onDecline,
+      onDelete: vi.fn(),
+      loadAssembly: vi.fn(),
+    }));
+
+    await user.click(screen.getByRole("button", { name: "Actions pour Faux plafond" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Décliner sur d’autres dimensions" }));
+
+    expect(onDecline).toHaveBeenCalledWith(assembly);
+  });
+
+  it("montre le code, l'unité et le coût direct de chaque ouvrage", () => {
+    const kit = { ...createAssemblySummary(), referenceCode: "K_Fictif_15", unit: "ml", directCostCents: 4714 };
+    const bare = { ...createAssemblySummary(), id: "assembly-bare", name: "Ouvrage sans code", unit: null, directCostCents: 0 };
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [kit, bare],
+      busyAssemblyId: null,
+      onEdit: vi.fn(),
+      onRename: vi.fn(),
+      laborRoles: [],
+      onDuplicate: vi.fn(),
+      onDelete: vi.fn(),
+      loadAssembly: vi.fn(),
+    }));
+
+    const [kitRow, bareRow] = screen.getAllByRole("row").slice(1);
+    const text = (row: HTMLElement, label: string) => row.querySelector(`td[data-label="${label}"]`)?.textContent?.replace(/\s/g, " ");
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(
+      ["Nom", "Code", "Unité", "Coût direct", "Description", "Contenu", "Créé le", "Actions"]
+    );
+    expect([text(kitRow, "Code"), text(kitRow, "Unité"), text(kitRow, "Coût direct")]).toEqual(["K_Fictif_15", "ml", "47,14 € / ml"]);
+    expect([text(bareRow, "Code"), text(bareRow, "Unité"), text(bareRow, "Coût direct")]).toEqual(["-", "-", "0,00 €"]);
   });
 });

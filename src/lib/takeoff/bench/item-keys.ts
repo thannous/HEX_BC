@@ -4,7 +4,7 @@ import { entryId, findDiameterEntries, type DiameterEntry } from "@/lib/takeoff/
 import { ORGANS, type LineKind, type OrganCode } from "@/lib/takeoff/bench/keys";
 import {
   MATERIALS,
-  NETWORKS,
+  PIPE_NETWORKS,
   type KeyInfo,
   type MaterialCode,
   type NetworkCode,
@@ -15,7 +15,7 @@ import { toUnitToken } from "@/lib/takeoff/units";
 // with the vocabulary of keys.ts and the diameter table of diameters.ts; no
 // client data. Each attribute is read in the item's designation, then its
 // category, then its evidence: the first field where it is found decides.
-// - Network: the aliases of NETWORKS, longest first, so that EU/EV is EUV and
+// - Network: the aliases of PIPE_NETWORKS, longest first, so that EU/EV is EUV and
 //   ECS is never EC. Two networks on one item make the key unreadable.
 // - Material: the aliases of MATERIALS; a printed grade refines a generic one
 //   (inox 316L over inox), otherwise the leftmost material, the head noun of a
@@ -151,7 +151,8 @@ function compileAliases<T extends string>(vocabulary: Record<T, KeyInfo>): Alias
   return aliases.sort((left, right) => right.length - left.length || (left.code < right.code ? -1 : left.code > right.code ? 1 : 0));
 }
 
-const NETWORK_ALIASES = compileAliases(NETWORKS);
+// The air ducts are read on plans only (lot 1): no designation names them yet.
+const NETWORK_ALIASES = compileAliases(PIPE_NETWORKS);
 const MATERIAL_ALIASES = compileAliases(MATERIALS);
 const ORGAN_ALIASES = compileAliases(ORGANS);
 

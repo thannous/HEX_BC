@@ -242,7 +242,7 @@ export function selectionPreflightProblems({ pairs, grep, files = [], workers = 
  * filters printed (one line each).
  * @param {{ root: string, suite: "critical" | "full", grep?: string, files?: readonly string[], env: NodeJS.ProcessEnv,
  *   changedSince?: string, onNotes?: (lines: string[]) => void }} options
- * @returns {Promise<Array<{ file: string, titlePath: string[], kind: string, tags: string[], disposition: string, filter?: string, reason?: string }>>}
+ * @returns {Promise<Array<{ file: string, titlePath: string[], kind: string, tags: string[], target: string, disposition: string, filter?: string, reason?: string }>>}
  */
 export async function listArmySelection({ root, suite, grep, files = [], env, changedSince, onNotes }) {
   const args = [path.join(root, "node_modules/e2e/dist/cli/bin.js"), "list", "--config", "e2e.config.ts",

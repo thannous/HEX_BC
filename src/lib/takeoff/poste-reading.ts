@@ -28,11 +28,13 @@ import {
   type PosteVectorReading,
 } from "@/lib/takeoff/poste-exchange-merge";
 import { planReadingReferenceFiles, type PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
 import { getTakeoffItemReadingPrompt } from "@/lib/takeoff/prompts";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
+import { isAirNetwork } from "@/lib/takeoff/trade-keys";
 import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 
 /**
@@ -94,6 +96,7 @@ export async function readPlanAgainstItemList(input: {
   /** The references the reading rule admitted for the job (`plan-reading-inputs.ts`): the written technical pieces. */
   references?: readonly PlanReadingReference[];
   preparation?: TakeoffPreparationSnapshot | null;
+  scopedAreas?: readonly TakeoffPlanArea[];
   /** The ratio the confirmed preparation retained for an original page of the plan (`preparationPageScale`), if any. */
   pageScale?: (originalPage: number) => number | null;
   /** Before each call: the processor's own checks (the lease renewed, the tenant still active). */
@@ -125,8 +128,14 @@ export async function readPlanAgainstItemList(input: {
           data: Buffer.from(await createPdfChunkBytes({ bytes: input.pdf.bytes, chunk: call.fragment })).toString("base64") };
       }
       await input.beforeCall?.();
+      const regions = (input.scopedAreas ?? []).flatMap(({ page, mode, outline }) => {
+        const pdfPage = planPages.indexOf(page) + 1;
+        return pdfPage >= call.fragment.startPage && pdfPage <= call.fragment.endPage
+          ? [{ page: pdfPage - call.fragment.startPage + 1, mode, outline }] : [];
+      });
       const result = await input.call({
         prompt: getTakeoffItemReadingPrompt({ manifest: call.manifest, preparation: input.preparation, references: input.references,
+          regions,
           sourceHint: createChunkPromptSourceHint({ fileName: input.pdf.fileName, chunk: call.fragment, totalChunks: chunks.length }) }),
         schema: PosteExchangeOutputSchema,
         files: [...referenceFiles, { data: fragmentBytes.data, mimeType: "application/pdf" }],
@@ -165,7 +174,19 @@ export async function readPlanAgainstItemList(input: {
           }
         }
       }
-      fragments.push(remapPosteFragmentReading(call, output, (pdfPage) => planPages[pdfPage - 1]));
+      const fragment = remapPosteFragmentReading(call, output, (pdfPage) => planPages[pdfPage - 1]);
+      const scoped = new Set(regions.map(({ page }) => planPages[call.fragment.startPage + page - 2]));
+      if (fragment.ownedPages.some((page) => scoped.has(page))) {
+        // The provider has no per-object geometry to attest its use of the contour. A scoped figure stays a candidate.
+        for (const answer of fragment.answers) {
+          if (answer.outcome !== "measured" || !answer.observations.some(({ page }) => scoped.has(page))) continue;
+          answer.outcome = "uncertain";
+          answer.reasonCode = "AMBIGUOUS_INDICATION";
+          answer.reasonText = "Vérifiez les observations sur le périmètre dessiné avant de retenir une quantité.";
+        }
+        fragment.unlistedFindings = fragment.unlistedFindings.filter(({ page }) => !scoped.has(page));
+      }
+      fragments.push(fragment);
     } catch (error) {
       const raised = error instanceof PosteExchangeRefusal ? refusalError(error, input.job.id) : error;
       const normalized = mapToLevelCNormalizedError({ error: raised, jobId: input.job.id, chunkMetrics: metrics });
@@ -197,17 +218,17 @@ export function posteVectorKey(planFileId: string, page: number, index: number) 
 /**
  * The vector reading of one plan's file as the merge reads it: its network and insulation lengths and its surfaces, each
  * with its key (`posteVectorKey`). Another file's pages are left out, and a page without a reading (whose quantities the
- * vector persistence does not keep either).
+ * vector persistence does not keep either), and an air duct's lengths, evidence only (lot 1): they measure no poste.
  */
 export function posteVectorReadings(outcomes: readonly VectorPageOutcome[], planFileId: string): PosteVectorReading[] {
   return outcomes.filter((outcome) => outcome.record && outcome.document.kind === "plan_file"
     && outcome.document.plan_file_id === planFileId)
-    .flatMap((outcome) => outcome.items.map((record, index) => ({
+    .flatMap((outcome) => outcome.items.flatMap((record, index) => (isAirNetwork(record.geometry.network) ? [] : [{
       key: posteVectorKey(planFileId, outcome.page, index), page: outcome.page, kind: record.geometry.kind,
       room: record.room?.label ?? null, subNetwork: record.geometry.sub_network ?? null,
       designation: record.item.designation, quantity: record.item.quantity, unit: record.item.unit, confidence: record.item.confidence,
       evidence: record.item.evidence,
-    })));
+    }])));
 }
 
 /** The plan's answers, one per item, from its reading and its vector reading; a refusal of the merged plan is the plan's error. */

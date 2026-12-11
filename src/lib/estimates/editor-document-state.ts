@@ -124,6 +124,13 @@ function cloneEntries(entries: Iterable<ItemEntry>): ItemEntry[] {
   return Array.from(entries, ({ id, updates }) => ({ id, updates: { ...updates } }));
 }
 
+function retainKitTariff(target: Record<string, unknown>, selection: EstimateItemUpdatePayload | undefined) {
+  if (selection?.selected_supplier_price_id && selection.unit_price_ht_cents != null) {
+    target.selected_supplier_price_id = selection.selected_supplier_price_id;
+    target.unit_price_ht_cents = selection.unit_price_ht_cents;
+  }
+}
+
 /**
  * One document owns confirmed rows, displayed previews and persistable intentions.
  * Transport and React may observe it, but neither maintains another line baseline.
@@ -762,7 +769,7 @@ export class EstimateEditorDocument {
     return entries;
   };
 
-  enqueueItem = (id: string, payload: EstimateItemUpdatePayload) => {
+  enqueueItem = (id: string, payload: EstimateItemUpdatePayload, keepKitTariff?: boolean) => {
     if (this.confirmedDeletedIds.has(id)) return false;
     const before = this.pending.get(id);
     const next = { ...before } as Record<string, unknown>;
@@ -774,6 +781,15 @@ export class EstimateEditorDocument {
       if (sameValue(preview[key], value)) delete preview[key];
     }
     if ("k_fo" in next && typeof payload.k_fo_manual === "boolean") next.k_fo_manual = payload.k_fo_manual;
+    // Keep an explicit kit tariff and the displayed price as one choice, including across later unrelated edits.
+    if (expected?.source_provider === "assembly_library") {
+      if (keepKitTariff) retainKitTariff(next, payload);
+      else if (keepKitTariff === undefined && before &&
+        (!("selected_supplier_price_id" in payload) || payload.selected_supplier_price_id === before.selected_supplier_price_id) &&
+        (!("unit_price_ht_cents" in payload) || payload.unit_price_ht_cents === before.unit_price_ht_cents)) {
+        retainKitTariff(next, before);
+      }
+    }
     if (Object.keys(next).length) this.pending.set(id, next as EstimateItemUpdatePayload);
     else this.pending.delete(id);
     if (Object.keys(preview).length) this.previews.set(id, preview as Partial<EditorEstimateItem>);
@@ -844,6 +860,7 @@ export class EstimateEditorDocument {
       // K FO and its mode form one intention: omitting an unchanged false would
       // turn an automatic recalculation into an explicit manual edit at the writer.
       if ("k_fo" in next && typeof payload.k_fo_manual === "boolean") next.k_fo_manual = payload.k_fo_manual;
+      if (expected.source_provider === "assembly_library") retainKitTariff(next, payload);
       if (Object.keys(next).length === Object.keys(payload).length) continue;
       changed = true;
       if (Object.keys(next).length) this.pending.set(id, next as EstimateItemUpdatePayload);

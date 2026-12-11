@@ -79,6 +79,9 @@ import {
  * 28. (review) The same family once more, a decimal written without its zero (« .5 mm » after « 5 mm »): whatever
  *     the words and their joints do, a part must never count as said when one of its numbers is not in the text
  *     as it is written, sign, decimal mark and fraction bar included. Proved on generated wordings, not case by case.
+ * 29. (kits, lot 0) The article's laying values are lost (« h MO », « Type MO », « K FO », « K MO »), an empty one is
+ *     invented (0 hours, a K of 1), the hours per unit are rounded to an ouvrage line's three decimals, or an
+ *     unreadable one is imported without a word.
  */
 
 const HEADERS = [
@@ -394,6 +397,27 @@ describe("readCostingWorkbookRows", () => {
     expect(result.issues).toEqual([
       { row: 3, reference: "A.2", message: "Prix « 21474836.48 » illisible : article importé sans prix." },
       { row: 4, reference: "A.3", message: "Prix « 30 000 000,00 » illisible : article importé sans prix." },
+    ]);
+  });
+
+  it("reads the article's laying values (h MO per unit, Type MO, K FO, K MO), never inventing an empty one (29)", () => {
+    const result = read(
+      article({ "ID": "A.1", "Caractéristique": "Coude", "h MO": 0.25, "Type MO": " MON ", "K FO": 1.13, "K MO": "1,2" }),
+      article({ "ID": "A.2", "Caractéristique": "Coude" }),
+      // Per unit at engine 3 precision (4 decimals), coefficients at an ouvrage line's (6 and 3): never three decimals for h MO.
+      article({ "ID": "A.3", "Caractéristique": "Coude", "h MO": 0.0125, "K FO": 1.1234567, "K MO": 1.2346 }),
+      article({ "ID": "A.4", "Caractéristique": "Coude", "h MO": "vingt", "K FO": -1, "K MO": "#N/A" }),
+    );
+    expect(result.articles.map((entry) => [entry.labor_hours_per_unit, entry.labor_type, entry.k_fo, entry.k_mo])).toEqual([
+      [0.25, "MON", 1.13, 1.2],
+      [null, null, null, null],
+      [0.0125, null, 1.123457, 1.235],
+      [null, null, null, null],
+    ]);
+    expect(result.issues).toEqual([
+      { row: 5, reference: "A.4", message: "h MO « vingt » illisible : article importé sans temps de pose." },
+      { row: 5, reference: "A.4", message: "K FO « -1 » illisible : article importé sans K FO." },
+      { row: 5, reference: "A.4", message: "K MO « #N/A » illisible : article importé sans K MO." },
     ]);
   });
 

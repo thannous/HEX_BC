@@ -119,8 +119,10 @@ describe("GET /api/catalogue/import-batches", () => {
       expect(params.get("limit")).toBe("11");
       expect(params.get("select")).toContain("products!products_import_batch_fkey()");
       expect(params.getAll("or")[0]).toBe("(kind.neq.workbook_articles,undo_started_at.not.is.null,undone_at.not.is.null,products.not.is.null)");
+      expect(params.getAll("or")[1]).toBe("(kind.neq.product_price_template,template_counts.not.is.null)");
+      expect(params.getAll("or")[2]).toBe("(kind.neq.mergeone_workbook,template_counts.not.is.null)");
     }
-    expect(listRequests[1].getAll("or")[1]).toBe(
+    expect(listRequests[1].getAll("or")[3]).toBe(
       `(created_at.lt.${CREATED_AT},and(created_at.eq.${CREATED_AT},id.lt.${batchId(2)}))`,
     );
   });

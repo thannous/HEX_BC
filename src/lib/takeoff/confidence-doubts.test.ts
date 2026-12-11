@@ -20,7 +20,8 @@ describe("the doubts a line records", () => {
   it("gives the set of retained doubts a new rule version when it changes", () => {
     const first = ["DN_NOT_READ", "MATERIAL_NOT_READ", "NETWORK_PARTLY_UNSIZED", "LENGTH_IN_FRAGMENTS", "PARALLEL_TWIN_RUNS", "SHARED_COLOUR_UNRESOLVED"];
     const shipped: Record<number, string[]> = { 1: first, 2: [...first, "LABEL_CROSSING_AMBIGUOUS"],
-      3: [...first, "LABEL_CROSSING_AMBIGUOUS", "DN_INHERITED_AT_BRANCH"] };
+      3: [...first, "LABEL_CROSSING_AMBIGUOUS", "DN_INHERITED_AT_BRANCH"],
+      4: [...first, "LABEL_CROSSING_AMBIGUOUS", "DN_INHERITED_AT_BRANCH", "AIR_DUCT_EVIDENCE", "AIR_DUCT_WIDTH_MISMATCH"] };
     expect(CONFIDENCE_RULE_VERSION).toBe(Math.max(...Object.keys(shipped).map(Number)));
     expect(RETAINED_DOUBTS).toEqual(shipped[CONFIDENCE_RULE_VERSION]);
   });

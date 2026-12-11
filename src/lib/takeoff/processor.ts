@@ -22,6 +22,7 @@ import {
 } from "@/lib/takeoff/level-c-chunk-metrics";
 import { processLevelCChunks, type ProcessLevelCMetricsSummary } from "@/lib/takeoff/level-c-reading";
 import { POSTE_EXCHANGE_PROMPT_VERSION } from "@/lib/takeoff/poste-exchange";
+import { scopeForSelectedPlans } from "@/lib/takeoff/preparation";
 import {
   processItemListLevelC, readTakeoffItemListOrder, type TakeoffItemListOrder,
 } from "@/lib/takeoff/poste-reading-job-server";
@@ -51,6 +52,7 @@ import { resolveTakeoffExecutionProvider } from "@/lib/takeoff/execution-scope-s
 import {
   isTakeoffVectorReadingEnabled, readTakeoffVectorPages, takeoffVectorLocalGroupsHook,
 } from "@/lib/takeoff/vectors/worker-server";
+import { keptPensOfJob } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 // The claim needs a model; when the creator's plan cannot be read, only the provider is known.
@@ -306,6 +308,12 @@ async function processTakeoffLevel(
       job,
       level,
     });
+    const preparation = sourceFile.preparationSnapshot?.preparation;
+    if (preparation && scopeForSelectedPlans(preparation.scope, preparation.sources).plan_areas?.length
+        && (level !== TAKEOFF_LEVEL_C || !itemList.order)) {
+      throw new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, retryable: false, jobId: job.id,
+        message: "Les contours confirmés s’appliquent à la lecture détaillée poste par poste et au métré à la main." });
+    }
     if (level === TAKEOFF_LEVEL_C) {
       levelCSourceFileName = sourceFile.fileName;
     }
@@ -322,6 +330,8 @@ async function processTakeoffLevel(
         ? await readTakeoffVectorPages(sourceFile, {
           onPage: renewProcessingLease, context: { jobId: claimed.id, tenantId: claimed.tenant_id },
           ...(unit ? { maxPages: unit.vectorPages } : {}),
+          // The pens members said of these plan files' pages (« cette couleur est l’EF ») read again in this reading.
+          ...await keptPensOfJob(context.supabase, claimed, sourceFile),
           decisions: takeoffVectorLocalGroupsHook({ paidClassifier, jobId: claimed.id, tenantId: claimed.tenant_id, userId: claimed.created_by ?? null,
             provider: apiVectorCall ? { ...localProvider,
               callApiVectorGroup: async (options) => runWithTakeoffLeaseRenewal(renewProcessingLease,

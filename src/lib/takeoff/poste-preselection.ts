@@ -1,7 +1,7 @@
 import { readInchSizes, readItemKey } from "@/lib/takeoff/bench/item-keys";
 import { normalizeTakeoffZone, takeoffLevelTokens } from "@/lib/takeoff/page-triage";
 import { findNetworkDiameterEntries } from "@/lib/takeoff/rules/network-diameters";
-import { MATERIALS, NETWORKS, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { MATERIALS, NETWORKS, PIPE_NETWORKS, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { toUnitToken } from "@/lib/takeoff/units";
 import { parsePipeLabel, printedSize } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -184,6 +184,12 @@ function printedSizes(text: string) {
   return [...new Set([...inches.sizes, ...others])];
 }
 
+/** A reducer may print two explicit DNs even when neither is in the material's catalogue. */
+export function hasConflictingNominalSizes(text: string) {
+  const values = printedSizes(text).filter(size => size.startsWith("DN ")).map(size => Number(size.slice(3).replace(",", ".")));
+  return new Set(values).size > 1;
+}
+
 /**
  * A network and the confounded one that holds it: EU or EV and EU/EV printed together, a supply or a return and its
  * network both ways (CHW-S and CHW). EU and EV, or a supply and its return, are two networks.
@@ -340,7 +346,7 @@ export function clueFromLabel(text: string, context: { measure: PreselectionMeas
 }
 
 /** The words of a pipe annotation, longest first: networks and materials as a plan prints them. */
-const PIPE_WORDS = [...new Set([...Object.values(NETWORKS), ...Object.values(MATERIALS)].flatMap(({ aliases }) => aliases).map(fold))]
+const PIPE_WORDS = [...new Set([...Object.values(PIPE_NETWORKS), ...Object.values(MATERIALS)].flatMap(({ aliases }) => aliases).map(fold))]
   .sort((left, right) => right.length - left.length)
   .map((word) => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"));
 

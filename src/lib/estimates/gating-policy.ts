@@ -27,6 +27,8 @@ export const ESTIMATE_GATING_FLAG_KEYS = [
   "takeoff_hypothesis_without_mention",
   "provisional_quantity_mention_stale",
   "offer_choice_unreadable",
+  "exclusion_recall_missing",
+  "designation_repeats_unit",
 ] as const;
 
 /**
@@ -160,6 +162,16 @@ export const ESTIMATE_GATING_FLAG_META: Record<
     description:
       "Une réserve ou une quantité provisionnelle est déclarée sur ces lignes, mais l'outil ne sait pas la relire : l'offre ne partirait pas comme déclarée. Un administrateur la déclare de nouveau depuis la ligne (bouton « Hypothèse »). Si la ligne ne propose pas ce bouton, c'est un défaut de l'outil à signaler : l'envoi reste bloqué.",
   },
+  exclusion_recall_missing: {
+    label: "Lignes PM ou HL à rappeler dans les précisions",
+    description:
+      "Ces lignes « Pour mémoire » ou « Hors lot » restent dans leur rubrique, mais le texte « Précisions et limites de prestation » ne les cite pas. Rappelez-les sous « Non compris » (bouton « Rappeler les lignes PM, NC et HL » des précisions), ou envoyez sans si la mention sur la ligne suffit.",
+  },
+  designation_repeats_unit: {
+    label: "Unité dans la désignation",
+    description:
+      "La désignation de ces lignes se termine par une unité (« (ml) », « le ml », « (forfait) »…). Comparez-la à la colonne Unité de la ligne : si elle y figure déjà, retirez-la de la désignation pour que le client ne la lise qu'une fois ; si elle diffère, corrigez l'une ou l'autre.",
+  },
   takeoff_hypothesis_without_mention: {
     label: "Quantités sur hypothèse sans mention",
     description:
@@ -203,6 +215,8 @@ const DEFAULT_GATING_SEVERITY_BY_FLAG: Record<
   takeoff_hypothesis_without_mention: "warning",
   provisional_quantity_mention_stale: "warning",
   offer_choice_unreadable: "blocking",
+  exclusion_recall_missing: "warning",
+  designation_repeats_unit: "warning",
 };
 
 function parseFlagOverride(value: string | null): Set<string> {

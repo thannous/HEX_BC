@@ -98,6 +98,19 @@ export function formatCentsInput(cents: number | null) {
   return ((cents ?? 0) / 100).toFixed(2);
 }
 
+/**
+ * Cents as the text of a spreadsheet cell's editor: the stored amount without the display's padding (« 0 »,
+ * « 12,5 », « 1234,56 »), so digits typed after a double-click extend the amount instead of its decimals. The decimal
+ * mark is the one parseCurrencyToCents reads for the currency: a comma in euros, a dot in dollars and pounds.
+ */
+export function centsEditorValue(cents: number | null, currency: SupportedEstimateCurrency) {
+  if (cents === null || !Number.isFinite(cents)) return "";
+  const amount = Math.round(Math.abs(cents));
+  const fraction = String(amount % 100).padStart(2, "0").replace(/0+$/, "");
+  const sign = cents < 0 && amount > 0 ? "-" : "";
+  return `${sign}${Math.floor(amount / 100)}${fraction ? `${currency === "EUR" ? "," : "."}${fraction}` : ""}`;
+}
+
 /** Cents as a French form value: « 1234,50 » (comma, two decimals, no grouping). */
 export function euroInputFromCents(cents: number) {
   return (cents / 100).toFixed(2).replace(".", ",");

@@ -197,7 +197,7 @@ journey("BIZ01 approval UI separates engineer and direction, corrects and resubm
   await evidence(scenario, "approval-multirole", { initial, pending, rejected, accepted, final, forbiddenStatus: forbidden.status, notificationBoundary: "in-app only; no email address configured" });
 });
 
-type OrderItems = { ok: boolean; data: { items: Array<{ id: string; quantity: number; unit_price_ht_cents: number; line_total_ht_cents: number }>;
+type OrderItems = { ok: boolean; data: { items: Array<{ id: string; quantity: number; unit_price_ht_cents: number; line_total_ht_cents: number; tax_rate_bp: number }>;
   orders: Array<{ id: string; status: string; total_ht_cents: number; total_tax_cents: number; total_ttc_cents: number }> } };
 async function purchaseState(browser: Browser, id: string) {
   const result = await apiRequest<OrderItems>(browser, "GET", `/api/orders?view=items&order_id=${id}`);
@@ -214,6 +214,16 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
   await screen.getByLabel("Quantité, ligne 1", { exact: true }).fill("12,5");
   await screen.getByLabel("Unité, ligne 1", { exact: true }).fill("m");
   await screen.getByLabel("Prix unitaire HT, ligne 1", { exact: true }).fill("1,23");
+  await expect(screen.getByLabel("Taux de TVA (%), ligne 1", { exact: true })).toHaveValue("20");
+  await screen.getByLabel("TVA commune (%)", { exact: true }).fill("5,5");
+  await screen.getByRole("button", "Appliquer aux lignes modifiables", { exact: true }).tap();
+  await expect(screen.getByLabel("Taux de TVA (%), ligne 1", { exact: true })).toHaveValue("5,5");
+  await screen.getByRole("button", "+ Ajouter une ligne", { exact: true }).tap();
+  await expect(screen.getByLabel("Taux de TVA (%), ligne 2", { exact: true })).toHaveValue("5,5");
+  await screen.getByLabel("Désignation, ligne 2", { exact: true }).fill(`${scenario.prefix} raccord`);
+  await screen.getByLabel("Unité, ligne 2", { exact: true }).fill("u");
+  await screen.getByLabel("Prix unitaire HT, ligne 2", { exact: true }).fill("2");
+  await screen.getByLabel("Taux de TVA (%), ligne 2", { exact: true }).fill("0");
   await screen.getByLabel("Instructions complémentaires", { exact: true }).fill(`${scenario.prefix} livraison`);
   const [created] = await Promise.all([browser.waitForResponse("**/api/purchase-orders"),
     screen.getByRole("button", "Créer le bon de commande", { exact: true }).tap()]);
@@ -222,8 +232,14 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
   expect(uuid.test(receipt.id)).toBe(true); business.ownedOrders.add(receipt.id);
   await expect(browser).toHaveURL(new RegExp(`/dashboard/orders/${receipt.id}$`));
   const draft = await purchaseState(browser, receipt.id);
-  expect(draft.orders).toEqual([expect.objectContaining({ id: receipt.id, status: "draft", total_ht_cents: 1538, total_tax_cents: 308, total_ttc_cents: 1846 })]);
-  expect(draft.items).toEqual([expect.objectContaining({ quantity: 12.5, unit_price_ht_cents: 123, line_total_ht_cents: 1538 })]);
+  const amounts = { total_ht_cents: 1738, total_tax_cents: 85, total_ttc_cents: 1823 };
+  expect(draft.orders).toEqual([expect.objectContaining({ id: receipt.id, status: "draft", ...amounts })]);
+  expect(draft.items).toEqual([
+    expect.objectContaining({ quantity: 12.5, unit_price_ht_cents: 123, line_total_ht_cents: 1538, tax_rate_bp: 550 }),
+    expect.objectContaining({ quantity: 1, unit_price_ht_cents: 200, line_total_ht_cents: 200, tax_rate_bp: 0 }),
+  ]);
+  await expect(screen.getByText(/^5,5\s%$/)).toBeVisible();
+  await expect(screen.getByText(/^0\s%$/)).toBeVisible();
   const states = [];
   for (const status of ["sent", "confirmed", "received"]) {
     await screen.getByLabel("Statut de la commande", { exact: true }).selectOption({ value: status });
@@ -233,7 +249,7 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
     await expect(screen.getByLabel("Statut de la commande", { exact: true })).toHaveValue(status);
     const state = await purchaseState(browser, receipt.id);
     expect(state.items).toEqual(draft.items);
-    expect(state.orders[0]).toMatchObject({ total_ht_cents: 1538, total_tax_cents: 308, total_ttc_cents: 1846 });
+    expect(state.orders[0]).toMatchObject(amounts);
     await expect(screen.getByRole("link", "Modifier", { exact: true })).toHaveCount(0);
     states.push(state);
   }

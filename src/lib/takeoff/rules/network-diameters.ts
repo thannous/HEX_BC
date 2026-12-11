@@ -68,6 +68,11 @@ const GLYCOL: readonly MaterialCode[] = [...STEEL, ...STAINLESS, "cuivre", "pp",
 const FIRE: readonly MaterialCode[] = ["acier-galvanise", ...STEEL];
 /** Gas: copper, steel and PE (buried). */
 const GAS: readonly MaterialCode[] = ["cuivre", ...STEEL, "pehd"];
+/**
+ * Air ducts: galvanised or stainless sheet. Never read by the DN rule yet: a duct's line carries no rule inputs (lot 1 of
+ * the air ducts, its length is evidence only) and no designation reads an air network.
+ */
+const AIR_DUCT: readonly MaterialCode[] = ["acier-galvanise", ...STAINLESS];
 
 export const NETWORK_MATERIALS: Record<NetworkCode, readonly MaterialCode[]> = {
   EF: COLD_WATER,
@@ -100,6 +105,14 @@ export const NETWORK_MATERIALS: Record<NetworkCode, readonly MaterialCode[]> = {
   CW: [...HYDRONIC, "pehd"],
   "CW-S": [...HYDRONIC, "pehd"],
   "CW-R": [...HYDRONIC, "pehd"],
+  AN: AIR_DUCT,
+  AS: AIR_DUCT,
+  AR: AIR_DUCT,
+  AEX: AIR_DUCT,
+  AREJ: AIR_DUCT,
+  VMC: AIR_DUCT,
+  EXD: AIR_DUCT,
+  AND: AIR_DUCT,
 };
 
 const DRAINAGE_NETWORKS: readonly NetworkCode[] = ["EU", "EV", "EUV", "EUG", "EP", "VP"];

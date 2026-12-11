@@ -47,15 +47,19 @@ export type Run = {
  * band takes them (within BAND_GAP_PT of a side, the whole within BAND_MAX_PT);
  * an outline within another and meeting it along is the same band, two outlines
  * whose widths only partly overlap are two. An outline holding two pipes (a
- * sleeve) is no band: its edges are clustered as any strokes.
+ * sleeve) is no band: its edges are clustered as any strokes. An air duct's band
+ * (BandTolerance) is as wide as the widest duct its page prints, in both; two of
+ * its strokes further apart across than a pipe's BAND_GAP_PT pair only when they
+ * overlap along (beyond RUN_GAP_PT), so that a joint of a main ending where a
+ * branch's edge starts never becomes that edge's pair.
  */
-function localClusters(projected: readonly Projected[]): Projected[][] {
-  const { bands, rest } = outlineBandClusters(projected, { gap: BAND_GAP_PT, width: BAND_MAX_PT });
+function localClusters(projected: readonly Projected[], band: BandTolerance): Projected[][] {
+  const { bands, rest } = outlineBandClusters(projected, band);
   const parent = rest.map((_, index) => index);
   const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
   const bins = new Map<number, number[]>();
   rest.forEach((entry, index) => {
-    const key = Math.floor(entry.offset / BAND_GAP_PT);
+    const key = Math.floor(entry.offset / band.gap);
     const list = bins.get(key);
     if (list) list.push(index);
     else bins.set(key, [index]);
@@ -67,7 +71,10 @@ function localClusters(projected: readonly Projected[]): Projected[][] {
       const entry = rest[index];
       active = active.filter((other) => rest[other].hi + RUN_GAP_PT >= entry.lo);
       for (const other of active) {
-        if (Math.abs(rest[other].offset - entry.offset) <= BAND_GAP_PT) parent[find(index)] = find(other);
+        const across = Math.abs(rest[other].offset - entry.offset);
+        if (across > band.gap) continue;
+        if (band !== PIPE_BAND && across > BAND_GAP_PT && Math.min(rest[other].hi, entry.hi) - entry.lo <= RUN_GAP_PT) continue;
+        parent[find(index)] = find(other);
       }
       active.push(index);
     }
@@ -85,8 +92,8 @@ function localClusters(projected: readonly Projected[]): Projected[][] {
     let start = 0;
     while (start < byOffset.length) {
       let end = start + 1;
-      while (end < byOffset.length && byOffset[end].offset - byOffset[end - 1].offset <= BAND_GAP_PT
-        && byOffset[end].offset - byOffset[start].offset <= BAND_MAX_PT) end += 1;
+      while (end < byOffset.length && byOffset[end].offset - byOffset[end - 1].offset <= band.gap
+        && byOffset[end].offset - byOffset[start].offset <= band.width) end += 1;
       clusters.push(byOffset.slice(start, end));
       start = end;
     }
@@ -94,8 +101,15 @@ function localClusters(projected: readonly Projected[]): Projected[][] {
   return clusters;
 }
 
+/**
+ * How far apart across two strokes of one band may lie (gap) and how wide a band may be (width): a pipe's
+ * (PIPE_BAND), or an air duct's (measure.ts ductBand), whose two edges stand a whole section apart.
+ */
+export type BandTolerance = { gap: number; width: number };
+export const PIPE_BAND: BandTolerance = { gap: BAND_GAP_PT, width: BAND_MAX_PT };
+
 export function bundle(raw: readonly RawSegment[], independentlyMarked?: IndependentRails,
-  scopeReview?: Set<NetworkCode>): Run[] {
+  scopeReview?: Set<NetworkCode>, band: BandTolerance = PIPE_BAND): Run[] {
   const items = circularOrder(raw.map((entry) => ({ ...entry, theta: orientation(entry.segment) })));
   const runs: Run[] = [];
   const monochrome: MonochromeBand[] = [];
@@ -126,7 +140,7 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: Indepen
   resolveMonochromeBands(monochrome);
   for (const { u, n, strokes } of directions) {
     const located = strokes();
-    for (const local of localClusters(scopeReview ? located.filter(stroke => !stroke.member.retained) : located)) {
+    for (const local of localClusters(scopeReview ? located.filter(stroke => !stroke.member.retained) : located, band)) {
       const cluster = [...local].sort((left, right) => left.lo - right.lo);
       type Bundle = Omit<Run, "printed"> & { weight: number; lowOffset: number; highOffset: number; strokes: Projected[] };
       let current: Bundle | null = null;
@@ -171,21 +185,31 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: Indepen
   return runs;
 }
 
-export function dropCapsAndFittings(runs: Run[]): Run[] {
+/**
+ * Short runs lying across a longer run of their bundle (caps, fittings). In a duct's bundle (`duct`, its band), a joint
+ * spans the duct within its width, a flange overhanging its edges by a quarter of it at most: a duct crossing it from
+ * beyond both its edges stays.
+ */
+export function dropCapsAndFittings(runs: Run[], duct?: Pick<BandTolerance, "width">): Run[] {
+  const bandWidth = duct?.width ?? BAND_MAX_PT;
   const segments = runs.map(runSegment);
   const width = segments.reduce((max, segment) => Math.max(max, segment.x0, segment.x1), 1);
   const index = new SegmentIndex(segments, width);
   return runs.filter((run, id) => {
     const length = run.b - run.a;
-    if (length > 2 * BAND_MAX_PT) return true;
+    if (length > 2 * bandWidth) return true;
     const segment = segments[id];
     const mid = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
-    return !index.near(mid, BAND_MAX_PT).some((other) => {
+    return !index.near(mid, bandWidth).some((other) => {
       if (other === id) return false;
       const host = runs[other];
       if (host.b - host.a <= length) return false;
       if (orientationGap(orientation(segments[other]), orientation(segment)) < Math.PI / 6) return false;
-      return distanceToSegment(mid, segments[other]) <= host.width / 2 + 1;
+      if (distanceToSegment(mid, segments[other]) > host.width / 2 + 1) return false;
+      if (!duct) return true;
+      const reach = host.width / 2 + RUN_GAP_PT + 0.25 * host.width;
+      const fromAxis = (x: number, y: number) => Math.abs(x * host.n.x + y * host.n.y - host.offset);
+      return fromAxis(segment.x0, segment.y0) <= reach && fromAxis(segment.x1, segment.y1) <= reach;
     });
   });
 }

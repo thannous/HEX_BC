@@ -122,6 +122,18 @@
   margin-inline-start: auto;
 }
 
+/* The document's own controls stand right after the tabs, which then ask for their width alone (and still shrink and
+   scroll before the row wraps). In « Plan seul » they open the row. */
+.top:has(~ .topTools) {
+  flex: 0 1 auto;
+}
+
+.topTools {
+  flex: 0 1 auto;
+  align-items: start;
+  max-inline-size: 100%;
+}
+
 /* Centred over the canvas, under the top row: only the notes take the pointer, stacked when there are several. */
 .notice {
   grid-area: notice;
@@ -346,29 +358,14 @@
 }
 
 /* ---------- the assistant's places (only when the dashboard has an assistant) ----------
-   Its entry beside the toolbar, from 64rem: under it the header's button opens the assistant, and the toolbar keeps
-   the room. In « Plan seul » the header leaves, so the entry shows. */
+   Its entry beside the toolbar, only in « Plan seul » (Workspace renders it then), at every width: the shell's status
+   bar, which holds it otherwise, and the header's button leave with the shell. */
 .bottom > .assistantEntry {
-  display: none;
   grid-column: 3;
 }
 
-.root[data-plan-only] .bottom > .assistantEntry {
-  display: flex;
-}
-
-.root[data-plan-only] .bottom:has(> .assistantEntry) {
+.bottom:has(> .assistantEntry) {
   --workspace-entry-room: var(--workspace-corner-min-size);
-}
-
-@media (width >= 64rem) {
-  .bottom > .assistantEntry {
-    display: flex;
-  }
-
-  .bottom:has(> .assistantEntry) {
-    --workspace-entry-room: var(--workspace-corner-min-size);
-  }
 }
 
 /* The assistant's place over the canvas: under the notes, above the toolbar (or the sheets), between the panels. It
@@ -1233,7 +1230,7 @@ a.tab {
 }
 
 /* In a rail the pressed tool is the accent's wash, not ink: one tool is pressed at all times (the plan's neutral mode,
-   « Déplacer le plan »), and a block of ink beside the strip's one ink action would shout. Selection is the accent's. */
+   « Déplacer le plan »), and a block of ink beside the screen's one ink action would shout. Selection is the accent's. */
 .rail .tool:is([data-pressed], [aria-pressed="true"]):not([data-window]) {
   background: color-mix(in oklab, var(--primary) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 32%, transparent);
@@ -1259,6 +1256,32 @@ a.tab {
   inline-size: 2px;
   border-radius: var(--radius-pill);
   background: var(--foreground);
+}
+
+/* A window and its rail button linked (WorkspaceWindowLink): the pointer rests on one of them, or the keyboard on the
+   button. The window is drawn round in ink with a faint ring; the button's mark thickens and runs longer. Only an open
+   window is linked, and only from 64rem (no rail under it). */
+.end > [data-workspace-window][data-workspace-linked],
+.end > :where([data-workspace-kept]) > [data-workspace-window][data-workspace-linked] {
+  outline: 2px solid var(--foreground);
+  outline-offset: 0;
+  box-shadow: var(--shadow-md), 0 0 0 6px color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.rail .tool[data-window][aria-expanded="true"][data-workspace-linked]::before {
+  inset-block: var(--space-1);
+  inline-size: 4px;
+}
+
+/* The screen's one ink action (« Aperçu de l’envoi »): ink at rest, whichever bar holds it. */
+.tool[data-primary] {
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+.tool[data-primary]:hover {
+  background: var(--action-primary-hover);
+  color: var(--action-primary-foreground);
 }
 
 .railBadge {
@@ -1338,6 +1361,29 @@ a.tab {
 
 .panel[data-workspace-window] {
   overflow: visible;
+}
+
+/* A window's icon before its title (WorkspaceWindowIcon): its rail button's icon on the same sand. */
+.windowIcon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin-inline-start: var(--space-1);
+  border-radius: var(--radius-tag);
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.windowIcon > svg {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+}
+
+.windowIcon + .panelHeading .windowTitle,
+.windowHeader > .windowIcon + :is(h2, h3) {
+  padding-inline-start: var(--space-1);
 }
 
 .windowTitle {
@@ -1436,4 +1482,334 @@ a.tab {
       background-color 120ms ease,
       color 120ms ease;
   }
+
+  .end > [data-workspace-window],
+  .end > :where([data-workspace-kept]) > [data-workspace-window] {
+    transition: box-shadow 120ms ease;
+  }
+
+  .rail .tool[data-window]::before {
+    transition:
+      inline-size 120ms ease,
+      inset-block 120ms ease;
+  }
+}
+
+/* ---------- a column of windows laid in zones (Workspace `endZones`), from 64rem ----------
+   The column takes the workspace's height and its parts share it, each by its --workspace-zone-share above its
+   --workspace-zone-min-block-size; when the minimums do not fit, the column scrolls rather than squeezing them. A part
+   a grip sized keeps its height. The column bleeds into the gap around it, so the windows' shadows, the linked ring and
+   the grips under the windows are not cut by its scroll; its separator stands beside it, in a room of its own. */
+.endGripRoom {
+  display: none;
+}
+
+@container (width >= 64rem) {
+  .end[data-workspace-zones] {
+    box-sizing: content-box;
+    align-self: stretch;
+    max-block-size: none;
+    margin: calc(-1 * var(--workspace-inset));
+    padding: var(--workspace-inset);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    pointer-events: auto;
+  }
+
+  .end[data-workspace-zones] > *,
+  .end[data-workspace-zones] > :where([data-workspace-kept]) > * {
+    flex: var(--workspace-zone-share, 1) 1 0px;
+    min-block-size: var(--workspace-zone-min-block-size,
+      calc(var(--workspace-panel-heading-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin)));
+  }
+
+  .end[data-workspace-zones] > [data-workspace-sized],
+  .end[data-workspace-zones] > :where([data-workspace-kept]) > [data-workspace-sized] {
+    flex: 0 1 var(--workspace-window-block-size);
+  }
+
+  .endGripRoom {
+    position: relative;
+    display: block;
+    grid-area: end;
+    align-self: stretch;
+    inline-size: var(--workspace-end-size, var(--workspace-panel-width-end));
+    pointer-events: none;
+  }
+
+  .endGripRoom > * {
+    pointer-events: auto;
+  }
+
+  .endGripRoom[hidden],
+  .overlay[data-workspace-rails] > .end:not(:has(> :not([hidden], [data-workspace-grip], :where([data-workspace-kept])), > :where([data-workspace-kept]) > :not([hidden], [data-workspace-grip]))) + .endGripRoom {
+    display: none;
+  }
+}
+
+@container (64rem <= width < 80rem) {
+  .endGripRoom {
+    inline-size: var(--workspace-end-size, var(--workspace-panel-width-end-compact));
+  }
+}
+
+/* ---------- groups of windows (WorkspaceWindowDock, WorkspaceWindowTabs) ---------- */
+
+/* Where a group's windows stand, each in its kept box: a column of the group's height. */
+.windowGroupBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/* Windows docked one under the other in a single frame: the frame is the dock's, the windows share its height. */
+.windowDock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-md);
+  color: var(--foreground);
+}
+
+.windowDock[hidden] {
+  display: none;
+}
+
+.windowDock > .windowGroupBody {
+  overflow: hidden;
+  border-radius: calc(var(--radius-card) - var(--border-width-thin));
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window],
+.windowDock > .windowGroupBody > :where([data-workspace-kept]) > [data-workspace-window] {
+  position: relative;
+  flex: var(--workspace-zone-share, 1) 1 0px;
+  min-block-size: var(--workspace-zone-min-block-size,
+    calc(var(--workspace-panel-heading-block-size) + 2 * var(--space-1)));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window][data-workspace-sized],
+.windowDock > .windowGroupBody > :where([data-workspace-kept]) > [data-workspace-window][data-workspace-sized] {
+  flex: 0 1 var(--workspace-window-block-size);
+}
+
+/* A window's grip inside the dock straddles the hairline under it. */
+.windowDock > .windowGroupBody [data-workspace-window] > [data-workspace-grip] {
+  inset-block-start: calc(100% - var(--workspace-inset) / 2);
+}
+
+/* Linked to its rail button, a docked window is drawn round inside the frame. */
+.windowDock > .windowGroupBody > [data-workspace-window][data-workspace-linked],
+.windowDock > .windowGroupBody > :where([data-workspace-kept]) > [data-workspace-window][data-workspace-linked] {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+
+/* A window docked under a window shown: a hairline, and a slim heading row that keeps its actions and its cross, its
+   title read, not shown. */
+.windowDock > .windowGroupBody > [data-workspace-window]:not([hidden]) ~ [data-workspace-window],
+.windowDock > .windowGroupBody > :where([data-workspace-kept]):has(> [data-workspace-window]:not([hidden])) ~ :where([data-workspace-kept]) > [data-workspace-window] {
+  border-block-start: var(--border-width-thin) solid var(--border);
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window]:not([hidden]) ~ [data-workspace-window] .panelHeader,
+.windowDock > .windowGroupBody > :where([data-workspace-kept]):has(> [data-workspace-window]:not([hidden])) ~ :where([data-workspace-kept]) > [data-workspace-window] .panelHeader {
+  padding-block: 0;
+  background: none;
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window]:not([hidden]) ~ [data-workspace-window] .panelHeader > .windowIcon,
+.windowDock > .windowGroupBody > :where([data-workspace-kept]):has(> [data-workspace-window]:not([hidden])) ~ :where([data-workspace-kept]) > [data-workspace-window] .panelHeader > .windowIcon {
+  display: none;
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window]:not([hidden]) ~ [data-workspace-window] .windowTitle,
+.windowDock > .windowGroupBody > :where([data-workspace-kept]):has(> [data-workspace-window]:not([hidden])) ~ :where([data-workspace-kept]) > [data-workspace-window] .windowTitle,
+[data-workspace-tabbed] > .panelClip > .panelHeader :is(.panelTitle, .panelChevron),
+[data-workspace-tabbed] > .panelClip > .panelHeader > .panelCount,
+[data-workspace-tabbed] > .panelClip > .panelHeader:not([data-actions]) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  min-block-size: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* One zone for several windows, one shown under a row of tabs. */
+.windowTabs[hidden] {
+  display: none;
+}
+
+.windowTabsHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--workspace-heading-band);
+  border-block-end: var(--border-width-thin) solid var(--border);
+}
+
+.windowTabList {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.windowTab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--workspace-panel-heading-block-size);
+  padding-inline: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.windowTab:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+/* Refused while the window shown is held by a gesture: dimmed, no hover, its reason in its title. */
+.windowTab[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.windowTab[aria-disabled="true"]:hover {
+  background: none;
+  color: var(--muted-foreground);
+}
+
+.windowTab[aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 var(--border-width-thin) var(--border);
+  color: var(--foreground);
+}
+
+.windowTab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.windowTabBadge {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--workspace-rail-badge-size);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--secondary);
+  color: var(--foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-dense);
+}
+
+.windowTabBadge[data-attention] {
+  background: var(--warning-subtle);
+  box-shadow: inset 0 0 0 var(--border-width-thin) var(--warning-border);
+  color: var(--warning);
+}
+
+/* The window shown is the zone's whole body: no frame of its own (the zone's), its own scroll inside. Doubled: it
+   outweighs a window's own frame class. */
+.windowTabs .windowGroupBody > [role="tabpanel"],
+.windowTabs .windowGroupBody > :where([data-workspace-kept]) > [role="tabpanel"] {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.windowTabs .windowGroupBody > [role="tabpanel"][hidden],
+.windowTabs .windowGroupBody > :where([data-workspace-kept]) > [role="tabpanel"][hidden] {
+  display: none;
+}
+
+/* A tab's panel keeps its actions in a slim row, its title read in the tab. */
+[data-workspace-tabbed] > .panelClip > .panelHeader {
+  padding-block: 0;
+  background: none;
+}
+
+[data-workspace-tabbed] > .panelClip > .panelHeader:not([data-actions]) + * {
+  border-block-start: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .windowTab {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+}
+
+/* ---------- a tool's bar beside its button (WorkspaceToolFlyout) ----------
+   In place, the box lays out as nothing: its children are the slot's, as before. Placed from 64rem, it stands right of
+   the tool's button in the start rail, its pointer (a paper square turned a quarter, its two hairlines toward the
+   button) laid over the bar's edge, level with the button. */
+.toolFlyout {
+  display: contents;
+}
+
+.toolFlyout[data-placed] {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  inline-size: max-content;
+  pointer-events: auto;
+}
+
+/* Each part at most the room left beside the rail; a part's own cap (a card's) still holds. */
+:where(.toolFlyout[data-placed]) > * {
+  max-inline-size: 100%;
+}
+
+.toolFlyout[data-placed]::before {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--workspace-flyout-pointer, 50%);
+  inset-inline-start: 0;
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  background: var(--surface);
+  border-block-end: var(--border-width-thin) solid var(--border);
+  border-inline-start: var(--border-width-thin) solid var(--border);
+  content: "";
+  translate: -50% -50%;
+  rotate: 45deg;
+  pointer-events: none;
+}
+
+/* A bar the slot centred: placed, it starts at the pointer. */
+.toolFlyout[data-placed] .canvasBar[data-in-flow] {
+  margin-inline: 0;
 }

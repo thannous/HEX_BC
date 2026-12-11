@@ -29,10 +29,11 @@ import { TAKEOFF_ITEM_UNIT_MAX_LENGTH } from "@/lib/takeoff/types";
 import { SHARED_BAND_LIMITS, sharedBandExclusionZoneSchema } from "@/lib/takeoff/shared-bands/bands";
 
 /**
- * The contracts of the table of items of an affaire's takeoff (lot 4): its read (GET /api/affaires/{projectId}/takeoff/
- * items), the frozen selection of a filter or of the items a member ticked, the review commands and the remeasure of a
- * selection. Every command is versioned, names its targets explicitly (each answer with its revision and its
- * decision's revision) in one scope, and carries an intention key: the same key replays the same answer.
+ * The contracts of the table of items of an affaire's takeoff (lot 4) cover its read
+ * (GET /api/affaires/{projectId}/takeoff/items), the frozen selection of a filter or of the items a member ticked,
+ * the review commands and the remeasure of a selection. Every command is versioned, names its targets explicitly
+ * (each answer with its revision and its decision's revision) in one scope, and carries an intention key:
+ * the same key replays the same answer.
  */
 
 export const ITEM_TABLE_PAGE_SIZES = [25, 50, 100] as const;

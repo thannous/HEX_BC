@@ -26,6 +26,7 @@ const LOCAL_BUSINESS_JOURNEYS = [
   "e2e/army/local/article-association.e2e.ts",
   "e2e/army/local/brief-evidence.e2e.ts",
   "e2e/army/local/affaire-workbench.e2e.ts",
+  "e2e/army/local/affaire-plan-comparison.e2e.ts",
   "e2e/army/local/affaire-register.e2e.ts",
   "e2e/army/local/intake-cad.e2e.ts",
   "e2e/army/local/chatgpt-local-takeoff.e2e.ts",

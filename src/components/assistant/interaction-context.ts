@@ -43,6 +43,8 @@ export const AssistantInteractionContext = createContext<{
   /** The item templates' editor the page shows when the question leaves (TI-741): what a question carries. */
   itemTemplateEditor?(): ItemTemplateEditorRequest | undefined;
   /** The editable vector sheet shown by the takeoff viewer when the question leaves. */
+  pipeSheet?(): string | undefined;
+  pipeReading?: import("@/lib/assistant/pipe-proposal-contract").PipeFeedback | null;
   roomOutlineSheet?(): RoomOutlineSheetRequest | undefined;
   /** The measured surface selected in the takeoff viewer when the question leaves. */
   deductionSurface?(): SurfaceDeductionSurfaceRequest | undefined;

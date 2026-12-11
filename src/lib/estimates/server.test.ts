@@ -29,6 +29,7 @@ import { bulkUpdateEstimateItems } from "@/lib/estimates/item-bulk-server";
 import { createEstimateItem } from "@/lib/estimates/item-create-server";
 import {
   computeAssemblyMetrics,
+  getEstimateLinePriceSources,
   insertAssemblyIntoVersion,
   insertTemplateIntoVersion,
 } from "@/lib/estimates/assemblies-server";
@@ -1284,6 +1285,20 @@ function createAssemblyInsertSupabaseMock(input?: {
 }
 
 describe("estimate assembly metrics", () => {
+  it("rounds each line's exact half cent up before adding the costs", () => {
+    const component = {
+      cost_type: "material" as const,
+      default_quantity: 1.005,
+      h_mo: 0,
+      labor_role_id: null,
+      unit_cost_ht_cents: 100,
+      k_fo: 1,
+      k_mo: 1,
+    };
+
+    expect(computeAssemblyMetrics([component, component]).directCostCents).toBe(202);
+  });
+
   it("uses K FO for supplies and K MO for labor without a separate loss factor", () => {
     const metrics = computeAssemblyMetrics(
       [
@@ -1343,6 +1358,56 @@ describe("estimate assemblies insertion", () => {
     expect(supabase.rpc).not.toHaveBeenCalledWith(
       "insert_estimate_assembly_with_receipt",
       expect.anything()
+    );
+  });
+
+  it("kits, lot B : transmet les tarifs choisis et nomme un tarif que la base refuse", async () => {
+    const supabase = createAssemblyInsertSupabaseMock({
+      rpcError: { code: "22023", message: "KIT_PRICE_CHOICE_INVALID", details: ITEM_ID_1, hint: null },
+    });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    const priceChoices = [{ assembly_item_id: ITEM_ID_1, supplier_price_id: ITEM_ID_2 }];
+
+    await expect(
+      insertAssemblyIntoVersion({ assemblyId: ASSEMBLY_ID, versionId: VERSION_ID, priceChoices })
+    ).rejects.toMatchObject({ status: 400, code: "KIT_PRICE_CHOICE_INVALID" });
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      "insert_estimate_assembly_with_receipt",
+      expect.objectContaining({ p_price_choices: priceChoices })
+    );
+  });
+
+  it("kits, lot C : lit les sources de prix d'une ligne d'ouvrage et refuse une ligne sans article", async () => {
+    const supabase = createAssemblyInsertSupabaseMock();
+    const sources = {
+      item_id: INSERTED_LINE_ID, version_id: VERSION_ID, day: "2026-12-09", currency: "EUR", unit: "ml",
+      product_id: ITEM_ID_2, product_reference: "LP-1", product_designation: "Tube", reference_price_cents: 1000,
+      current: null, tariffs: [],
+    };
+    supabase.rpc.mockImplementationOnce(async () => ({ data: sources, error: null }) as never);
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+    await expect(getEstimateLinePriceSources({ versionId: VERSION_ID, itemId: INSERTED_LINE_ID })).resolves.toEqual(sources);
+    expect(supabase.rpc).toHaveBeenCalledWith("estimate_line_price_sources", { p_item_id: INSERTED_LINE_ID });
+
+    supabase.rpc.mockImplementationOnce(async () => ({ data: null,
+      error: { code: "22023", message: "ESTIMATE_LINE_PRICE_SOURCES_INVALID", details: null, hint: null } }) as never);
+    await expect(getEstimateLinePriceSources({ versionId: VERSION_ID, itemId: INSERTED_LINE_ID }))
+      .rejects.toMatchObject({ status: 400, code: "ESTIMATE_LINE_PRICE_SOURCES_INVALID" });
+
+    supabase.rpc.mockImplementationOnce(async () => ({ data: { ...sources, version_id: ITEM_ID_1 }, error: null }) as never);
+    await expect(getEstimateLinePriceSources({ versionId: VERSION_ID, itemId: INSERTED_LINE_ID }))
+      .rejects.toMatchObject({ status: 404 });
+  });
+
+  it("kits, lot B : sans choix, chaque ligne garde son prix de référence", async () => {
+    const supabase = createAssemblyInsertSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+    await insertAssemblyIntoVersion({ assemblyId: ASSEMBLY_ID, versionId: VERSION_ID });
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      "insert_estimate_assembly_with_receipt",
+      expect.objectContaining({ p_price_choices: [] })
     );
   });
 });

@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     }
     if (input.webMcp && (input.context.kind !== "home" || input.history.length || input.files?.length || input.workbookLoaded
       || input.conversation || input.selectedLineId || input.materialDraftOnPage || input.materialDraftBlocked || input.materialDraft
-      || input.takeoffItemId || input.roomOutlineSheet || input.deductionSurface || input.countSymbolSheet || input.itemTemplateEditor)) {
+      || input.takeoffItemId || input.pipeReading || input.pipeSheet || input.roomOutlineSheet || input.deductionSurface || input.countSymbolSheet || input.itemTemplateEditor)) {
       throw badRequest("L’outil Web MCP attend une question d’accueil seule.");
     }
     if (input.conversation && input.history.length) {

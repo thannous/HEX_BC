@@ -476,6 +476,10 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     await expect(
       page.getByRole("link", { name: "Métrés de l’affaire" })
     ).toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff`);
+    const reviewAddress = `/dashboard/affaires/${projectId}/takeoff/${seededJob.jobId}/review?versionId=${versionId}`;
+    await page.goto(`/dashboard/affaires/${projectId}?view=takeoff`);
+    await expect(page.getByRole("heading", { name: "Plans du métré", exact:true })).toBeVisible();
+    await page.goto(reviewAddress);
     await expect(
       page.getByRole("tab", { name: "Validation : Exceptions et couverture" })
     ).toHaveAttribute("aria-selected", "true");

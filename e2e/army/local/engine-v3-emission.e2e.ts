@@ -1360,16 +1360,22 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await generatePdf(browser, record, "s5", ids.versionId);
       await expectIssuedDocument(ui, record, "s5", ids.versionId, S5, await storedPdfBytes(browser, ids.versionId));
 
-      // Revue 2.7 (§12) : une v3 sans ligne chiffrée a un récapitulatif de TVA vide ; l'en-tête de validité du
-      // document client reprend le taux par défaut de la version (3a8e576a ; rouge sans lui : « TVA : » vide).
+      // Revue 2.7 (§12) : une v3 sans ligne chiffrée a un récapitulatif de TVA vide ; les informations de l'offre, en
+      // couverture, reprennent le taux par défaut de la version sous la validité (3a8e576a ; rouge sans lui : « TVA » vide).
       await app.open("/dashboard/affaires");
       const unpriced = await createV3(browser, army, record, "V3M02-unpriced");
       await settleOneLineV3(browser, army, record, "V3M02-unpriced", unpriced, { unitCode: "u", pricingStatus: "included" });
       await generatePdf(browser, record, "unpriced", unpriced.versionId);
       const unpricedText = await pdfText(await storedPdfBytes(browser, unpriced.versionId));
-      const header = { versionRate: /Validité : 30 jours [—–-] TVA : 20 %/u.test(unpricedText.text) };
-      await record("unpriced-header", { versionId: unpriced.versionId, sha256: unpricedText.sha256, expected: { versionRate: true },
-        actual: { ...header, excerpt: /Validité : .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
+      // Fin de validité exacte : date d'émission de la fixture + 30 jours, calculée ici en UTC.
+      const { version: emitted } = await readEstimate(browser, unpriced.versionId);
+      const emission = String(emitted.date_devis);
+      expect([/^\d{4}-\d{2}-\d{2}$/u.test(emission), emitted.validite_jours]).toEqual([true, 30]);
+      const [year, month, day] = new Date(Date.parse(`${emission}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10).split("-");
+      const expected = `Valable jusqu’au ${day}/${month}/${year} TVA 20 %`;
+      const header = { versionRate: unpricedText.text.includes(expected) };
+      await record("unpriced-header", { versionId: unpriced.versionId, sha256: unpricedText.sha256, expected: { versionRate: true, text: expected },
+        actual: { ...header, excerpt: /Valable jusqu’au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
       expect(header).toEqual({ versionRate: true });
     });
 }

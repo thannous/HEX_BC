@@ -11,6 +11,7 @@ import { useWorkspaceKeptHosts, WorkspaceKeptPanels, workspaceKeptParts } from "
 import { usePlanOnlyKey, WorkspacePlanOnlyToggle } from "./WorkspacePlanOnly";
 import { WorkspaceResizeGrip } from "./WorkspaceResizeGrip";
 import { useWorkspaceStoredSize } from "./useWorkspaceSizes";
+import { WorkspaceWindowLinkScope } from "./WorkspaceWindowLink";
 import styles from "./workspace.module.css";
 
 /** Marks an element F6 and Shift+F6 cycle through: the canvas, each panel, the tabs and the toolbar. Custom slot
@@ -49,7 +50,9 @@ const WorkspaceContext = React.createContext<{
   narrow: boolean; sheets: WorkspaceSheets | null; assistantSheet: boolean;
   /** From 64rem, with an end rail: the end column holds windows the rail opens and closes. */
   windowed: boolean;
-}>({ narrow: false, sheets: null, assistantSheet: false, windowed: false });
+  /** « Plan seul » is on: the plan has the whole screen. */
+  planOnly: boolean;
+}>({ narrow: false, sheets: null, assistantSheet: false, windowed: false, planOnly: false });
 
 /** « Plan seul » as a rail shows it: the frame keeps the state, the rail draws the toggle. */
 export type WorkspaceRailPlanOnly = { on: boolean; toggle: () => void; buttonRef: React.RefObject<HTMLButtonElement | null> };
@@ -89,6 +92,11 @@ export function useWorkspaceNarrow(): boolean {
  */
 export function useWorkspaceWindowed(): boolean {
   return React.useContext(WorkspaceContext).windowed;
+}
+
+/** Whether the surrounding Workspace is in « Plan seul »: a part of `topEnd` that stands only there reads it. */
+export function useWorkspacePlanOnly(): boolean {
+  return React.useContext(WorkspaceContext).planOnly;
 }
 
 /**
@@ -221,6 +229,9 @@ export type WorkspaceProps = {
   top?: React.ReactNode;
   /** Top end, opposite the tabs: a WorkspaceStrip with the screen's name and its main action. */
   topEnd?: React.ReactNode;
+  /** Top start, right after the tabs: a control of the document itself (a search field over the plan), which stays in
+   *  « Plan seul » where the tabs leave. Its pointer and keys are the document's, as the canvas's are. */
+  topTools?: React.ReactNode;
   /** Top centre of the canvas, under the top row: a WorkspaceNote about the document (loading, unavailable). Several
    *  notes stack. In « Plan seul » only what warns stays: a toned note, a strip given `warns`, an alert, or what holds
    *  one of them. */
@@ -230,6 +241,14 @@ export type WorkspaceProps = {
    *  that the canvas between the columns keeps less than a third of the workspace. A column of windows (`endRail`)
    *  has its separator without it, its width kept by the frame. */
   endResize?: WorkspaceEndResize;
+  /**
+   * From 64rem, a column of windows (`endRail`) laid in zones: the column takes the workspace's height and its parts
+   * share it, each by its `--workspace-zone-share` (1 by default), never below its `--workspace-zone-min-block-size`
+   * (its heading by default); when their minimums do not fit, the column scrolls rather than squeezing them, and a
+   * rail button brings the window it opens into view. A part a grip sized keeps its height. Groups of windows
+   * (WorkspaceWindowDock, WorkspaceWindowTabs) are parts of their own. Without it, the column is as tall as its windows.
+   */
+  endZones?: boolean;
   /** Names the screen for the sizes the member gives its windows (the column's width), kept in this browser:
    *  « detail-poste ». Without it they last as long as the frame. Each window's height is kept under its own id. */
   sizesKey?: string;
@@ -271,8 +290,8 @@ export type WorkspaceProps = {
  * left keeps its state, so coming back is exact. It starts off on every mount: only the member's gesture turns it on.
  */
 export function Workspace({
-  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, sizesKey, planOnly: offersPlanOnly = true, startRail,
-  endRail, onNarrowChange, keepPanels = false, className,
+  canvasLabel, canvas, start, end, bottom, top, topEnd, topTools, notice, endResize, endZones = false, sizesKey, planOnly: offersPlanOnly = true,
+  startRail, endRail, onNarrowChange, keepPanels = false, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const keptHosts = useWorkspaceKeptHosts(keepPanels);
@@ -306,8 +325,8 @@ export function Workspace({
   }, [sheets]);
   // Under 64rem, while the assistant is open as this frame's sheet in use (AssistantSheet).
   const [assistantSheet, setAssistantSheet] = React.useState(false);
-  const context = React.useMemo(() => ({ narrow, sheets, assistantSheet, windowed: showsEndRail }),
-    [narrow, sheets, assistantSheet, showsEndRail]);
+  const context = React.useMemo(() => ({ narrow, sheets, assistantSheet, windowed: showsEndRail, planOnly }),
+    [narrow, sheets, assistantSheet, showsEndRail, planOnly]);
   // « Plan seul » stands at the end of the start rail when there is one, else beside the toolbar.
   const railPlanOnly = showsStartRail && offersPlanOnly;
   const startRailContext = React.useMemo(() => ({ side: "start" as const,
@@ -325,18 +344,26 @@ export function Workspace({
       {keptHosts ? null : start}
     </div>
   ) : null;
+  // A column laid in zones scrolls: its separator stands beside it, in a room of its own over the same cell, or the
+  // scroll would clip it.
+  const zones = endZones && showsEndRail;
+  const columnGrip = resizable && endWidth !== null ? (
+    <WorkspaceResizeGrip axis="inline" grows={-1} label={resizable.label} value={endWidth} min={resizable.min} max={endMax}
+      onCommit={resizable.onChange} />
+  ) : windowsWidth ? (
+    <WorkspaceResizeGrip axis="inline" grows={-1} label="Largeur des fenêtres" value={windowsWidth.value} min={windowsWidth.min}
+      max={windowsWidth.max} automatic={windowsWidth.chosen === null} onPreview={windowsWidth.preview}
+      onRevert={windowsWidth.revert} onCommit={windowsWidth.commit} onReset={windowsWidth.reset} />
+  ) : null;
   const endSlot = end ? (
-    <div ref={endSlotRef} className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}>
-      {resizable && endWidth !== null ? (
-        <WorkspaceResizeGrip axis="inline" grows={-1} label={resizable.label} value={endWidth} min={resizable.min} max={endMax}
-          onCommit={resizable.onChange} />
-      ) : windowsWidth ? (
-        <WorkspaceResizeGrip axis="inline" grows={-1} label="Largeur des fenêtres" value={windowsWidth.value} min={windowsWidth.min}
-          max={windowsWidth.max} automatic={windowsWidth.chosen === null} onPreview={windowsWidth.preview}
-          onRevert={windowsWidth.revert} onCommit={windowsWidth.commit} onReset={windowsWidth.reset} />
-      ) : null}
+    <div ref={endSlotRef} className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}
+      data-workspace-zones={zones ? "" : undefined}>
+      {zones ? null : columnGrip}
       {keptHosts ? null : end}
     </div>
+  ) : null;
+  const endGripRoom = end && zones && columnGrip ? (
+    <div className={styles.endGripRoom} data-workspace-end-grip="" hidden={planOnly}>{columnGrip}</div>
   ) : null;
   // Kept panels stand where the slots stand in the frame, after them and before the bottom slot and the assistant: their
   // effects run when the slots' own would.
@@ -344,7 +371,9 @@ export function Workspace({
     <WorkspaceKeptPanels hosts={keptHosts} start={workspaceKeptParts(start, "start")} end={workspaceKeptParts(end, "end")}
       startShown={Boolean(start)} endShown={Boolean(end)} slots={{ start: startSlotRef, end: endSlotRef }} rootRef={rootRef} />
   ) : null;
-  const bottomSlot = bottom || assistant || (offersPlanOnly && !railPlanOnly) ? (
+  // The assistant's entry beside the toolbar only in « Plan seul »: elsewhere it is in the shell's status bar.
+  const assistantEntry = assistant && planOnly;
+  const bottomSlot = bottom || assistantEntry || (offersPlanOnly && !railPlanOnly) ? (
     <div key="bottom" className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">
       {offersPlanOnly && !railPlanOnly ? (
         <div className={cn(styles.corner, styles.planOnlyRoom)} data-workspace-corner="">
@@ -352,7 +381,7 @@ export function Workspace({
         </div>
       ) : null}
       {bottom}
-      {assistant ? (
+      {assistantEntry ? (
         <div ref={assistant.entry} className={cn(styles.corner, styles.assistantEntry)} data-workspace-corner=""
           data-workspace-assistant-entry="" />
       ) : null}
@@ -371,9 +400,10 @@ export function Workspace({
   const overlay = React.createElement("div", {
     className: styles.overlay, "data-workspace-overlay": "", "data-workspace-rails": showsStartRail || showsEndRail ? "" : undefined,
   },
-  top || topEnd ? (
-    <div className={styles.topRow} hidden={planOnly && !topEnd}>
+  top || topEnd || topTools ? (
+    <div className={styles.topRow} hidden={planOnly && !topEnd && !topTools}>
       {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top" hidden={planOnly}>{top}</div> : null}
+      {topTools ? <div className={cn(styles.slot, styles.topTools)} data-workspace-slot="top-tools">{topTools}</div> : null}
       {topEnd ? (
         <div className={cn(styles.slot, styles.topEnd)} data-workspace-slot="top-end">{topEnd}</div>
       ) : null}
@@ -384,9 +414,10 @@ export function Workspace({
       {notice}
     </div>
   ) : null,
-  startSlot, endSlot, ...(keptPanels ? [keptPanels] : []), bottomSlot, assistantSlot);
+  startSlot, endSlot, endGripRoom, ...(keptPanels ? [keptPanels] : []), bottomSlot, assistantSlot);
   return (
     <WorkspaceContext.Provider value={context}>
+      <WorkspaceWindowLinkScope>
       <div
         ref={rootRef}
         className={cn(styles.root, className)}
@@ -415,6 +446,7 @@ export function Workspace({
           </div>
         ) : overlay}
       </div>
+      </WorkspaceWindowLinkScope>
     </WorkspaceContext.Provider>
   );
 }
@@ -431,8 +463,8 @@ function useFocusLeavesHiddenParts(planOnly: boolean, toggleRef: React.RefObject
 }
 
 /**
- * Where the assistant goes on a tool screen, when the dashboard has one: its entry beside the toolbar (from 64rem), and
- * its panel's place over the canvas, above the toolbar and between the panels (a sheet under 64rem). The panel lays
+ * Where the assistant goes on a tool screen, when the dashboard has one: its entry beside the toolbar (in « Plan seul »,
+ * where the shell's status bar that holds it steps aside), and its panel's place over the canvas, above the toolbar and between the panels (a sheet under 64rem). The panel lays
  * itself over that place without entering it: the frame's zones never overlap and the canvas never moves. Without an assistant
  * (the hosted site) neither exists and nothing shifts.
  */

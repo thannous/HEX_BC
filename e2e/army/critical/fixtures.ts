@@ -11,6 +11,7 @@ import { hydratingTest } from "./hydrated-navigation";
 import { allowsOwnedPurchaseRead, type OwnedPurchaseOrder } from "./owned-purchase-reads";
 
 export type OwnedEstimate = { projectId: string; versionId: string };
+type ManualEstimateStatus = "sent" | "accepted";
 export type ArmyState = {
   runPrefix: string;
   projectName: string;
@@ -69,6 +70,17 @@ type Ui = { app: App; screen: Screen; browser: Browser };
 export type ArmyUi = Ui & { army: ArmyState };
 export type ApiEnvelope<T> = { ok: boolean; data: T; error?: { code: string; message: string } };
 
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const manualEstimateAdmissions = new WeakMap<ArmyState, { versionId: string; status: ManualEstimateStatus }>();
+
+/** Authorizes one manual status transition for the journey's own fictional estimate. */
+export function allowOwnedManualEstimateStatus(army: ArmyState, versionId: string, status: ManualEstimateStatus) {
+  if (!army.ownedEstimates.some(estimate => estimate.versionId === versionId) || manualEstimateAdmissions.has(army)) {
+    throw new Error("Manual status admission requires a campaign estimate and no pending admission.");
+  }
+  manualEstimateAdmissions.set(army, { versionId, status });
+}
+
 /**
  * The e-mail provider of this campaign is the local collector (a calc-v3 phase with its sentinel, on 127.0.0.1):
  * the only place where a journey of this guard may send anything.
@@ -86,7 +98,8 @@ function providerIsLocalCollector(): boolean {
 
 export async function restrictCriticalBrowser(browser: Browser, app: App, army?: ArmyState) {
   const origin = new URL(app.baseUrl!).origin;
-  const supabaseOrigin = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin;
+  const supabaseUrl = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
+  const supabaseOrigin = supabaseUrl.origin;
   await browser.route("**/*", async (route) => {
     const url = new URL(route.request.url);
     if (url.hostname === "api.fontshare.com" && url.pathname === "/v2/css" && route.request.method === "GET") {
@@ -99,7 +112,7 @@ export async function restrictCriticalBrowser(browser: Browser, app: App, army?:
     // lookup directly. Allow only that read in the explicit hub campaigns.
     const performanceLookup = ["performance", "coverage"].includes(process.env.E2E_ARMY_SUITE ?? "") && readOnly &&
       url.origin === supabaseOrigin && url.pathname === "/rest/v1/delivery_sites";
-    const localBackend = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+    const localBackend = loopbackHosts.has(url.hostname) &&
       url.hostname === process.env.E2E_ALLOWED_SUPABASE_HOST && url.origin === supabaseOrigin;
     const ownedPriceLookup = localBackend && route.request.method === "GET" &&
       (army?.ownedPriceLookupProjects ?? []).some((projectId) =>
@@ -143,7 +156,16 @@ export async function restrictCriticalBrowser(browser: Browser, app: App, army?:
     // The send of a purchase order this journey made, and only where the provider is the local collector.
     const collectedOrderSend = route.request.method === "POST" && url.origin === origin && providerIsLocalCollector() &&
       (army?.ownedPurchaseOrders ?? []).some((order) => url.pathname === `/api/purchase-orders/${order.orderId}/send`);
-    const forbiddenMutation = !readOnly && !collectedOrderSend &&
+    // Consumed by the same guard as the network and email restrictions. Match the exact loopback
+    // endpoint and JSON body, including the absence of force and other emission options.
+    const admission = army && manualEstimateAdmissions.get(army);
+    const ownedManualStatus = army && admission && process.env.E2E_ARMY_TAKEOFF_WORKER === "1" &&
+      loopbackHosts.has(supabaseUrl.hostname) && supabaseUrl.hostname === process.env.E2E_ALLOWED_SUPABASE_HOST &&
+      loopbackHosts.has(url.hostname) && route.request.method === "PATCH" &&
+      url.href === `${origin}/api/estimates/${admission.versionId}/status` &&
+      route.request.postData === JSON.stringify({ status: admission.status });
+    if (ownedManualStatus) manualEstimateAdmissions.delete(army);
+    const forbiddenMutation = !readOnly && !collectedOrderSend && !ownedManualStatus &&
       /\/(send|email-dispatch|approve|status|invite|invitations|portal-tokens)(\/|$)/.test(url.pathname);
     if ((url.origin !== origin && !auth && !performanceLookup && !ownedPriceLookup && !ownedPlanUpload && !ownedMaterialRequestUpload && !ownedPlanRead && !ownedTakeoffUploadRead && !ownedPurchaseRead && !ownedPdfRead && !ownedIntakeRead) || forbiddenMutation) {
       await route.abort();

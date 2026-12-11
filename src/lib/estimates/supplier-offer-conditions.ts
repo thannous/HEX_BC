@@ -7,6 +7,9 @@ export type SelectedSupplierDetails = {
   price_id: string;
   name: string | null;
   reference: string | null;
+  /** Kits lot C: the tariff's validity, so the editor can say it expired after it was chosen. */
+  valid_from?: string | null;
+  valid_to?: string | null;
 };
 
 /** Resolve identity for the selected offers only; never replace a line's cost. */
@@ -18,18 +21,22 @@ export async function readSelectedSupplierDetails(
   if (priceIds.length === 0) return new Map();
   const { data, error } = await selectInChunks(Array.from(new Set(priceIds)), (chunk) =>
     supabase.from("supplier_pricebook")
-      .select("id, supplier_catalog_items(supplier_sku, suppliers(name))")
+      .select("id, valid_from, valid_to, supplier_catalog_items(supplier_sku, suppliers(name))")
       .eq("tenant_id", tenantId)
       .in("id", chunk));
   if (error) throw mapSupabaseError(error, "Impossible de charger les offres retenues.");
   const rows = (data ?? []) as unknown as Array<{
     id: string;
+    valid_from: string | null;
+    valid_to: string | null;
     supplier_catalog_items: { supplier_sku: string | null; suppliers: { name: string } | null } | null;
   }>;
   return new Map(rows.map((row) => [row.id, {
     price_id: row.id,
     name: row.supplier_catalog_items?.suppliers?.name ?? null,
     reference: row.supplier_catalog_items?.supplier_sku ?? null,
+    valid_from: row.valid_from,
+    valid_to: row.valid_to,
   }]));
 }
 

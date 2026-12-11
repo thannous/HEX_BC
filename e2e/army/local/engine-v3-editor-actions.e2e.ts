@@ -1317,6 +1317,9 @@ armyTest("V3E23 a « Non chiffrée » v3 line classified « Hors lot » asks its
     const [lineN] = excludedLines;
     const excludedIds = excludedLines.map((line) => line.id).sort();
     const record = (label: string, data: unknown) => recordEvidence(army, label, data);
+    // The precisions already recall the four lines under « Non compris »: the send only lists the missing reasons.
+    await patchSettingsByApi(ui, army, draft, "v3e23-limits",
+      { exclusions: ["Non compris", ...exclusionRefs.map((ref) => `- ${title(ref)} (Hors lot)`)].join("\n") });
     // A document exists before the send is checked: the only blockers left are the line's.
     await generatePdf(browser, record, "v3e23", draft.versionId);
     const lineState = (state: ArmyEstimate) => {

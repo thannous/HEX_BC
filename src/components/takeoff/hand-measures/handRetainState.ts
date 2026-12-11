@@ -47,6 +47,7 @@ export function handRetainState(hand: HandMeasuresContextValue): HandRetainState
   const retain = hand.retain;
   const sum = hand.total && !("refused" in hand.total) ? hand.total : null;
   if (!retain || !sum || hand.frozen) return { kind: "none" };
+  if (hand.excluded?.planAreaSurface) return { kind: "blocked", sentence: "Vérifiez la surface dans le périmètre affiché et saisissez sa quantité dans la revue." };
   const quantity = quantityInUnit(sum.total, hand.unit);
   if (quantity === null) return { kind: "unit", sentence: SAY.unitNotServed };
   // A partial total, or one that rounds to nothing, is not retained.

@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { planReadingReceipt } from "./plan-reading-receipt-server";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
 import { readPlanBytes } from "./plan-location-server";
 import { countMarkSchedule, MARK_SCOPE_REFUSAL, type CountMarkSchedule } from "./count-mark-schedule";
@@ -23,7 +24,7 @@ import {
 } from "@/lib/takeoff/launch-request-server";
 import { POSTE_READING_BUDGET_MARGIN, posteReadingRefusal, postesAskedBy, sizePosteReadingManifest, type PosteReadingBounds } from "@/lib/takeoff/poste-reading-bounds";
 import {
-  createTakeoffPreparationSnapshot, TakeoffPreparationNotReadyError, takeoffExecutionSelectionSchema, type TakeoffExecutionSelection,
+  createTakeoffPreparationSnapshot, scopeForSelectedPlans, TakeoffPreparationNotReadyError, takeoffExecutionSelectionSchema, type TakeoffExecutionSelection,
   type TakeoffPreparationSnapshot,
 } from "@/lib/takeoff/preparation";
 import { assertConfirmedTakeoffPreparation } from "@/lib/takeoff/preparation-server";
@@ -77,7 +78,7 @@ async function readMeasurePreparation(context: Context, projectId: string, detai
   let confirmed: TakeoffPreparationSnapshot;
   try {
     confirmed = await assertConfirmedTakeoffPreparation({ context, estimateVersionId: null, projectId,
-      preparationRevision: record.revision, level: "C", provider: "chatgpt" });
+      preparationRevision: record.revision, level: "C", provider: "chatgpt", planReading: true });
   } catch (caught) {
     if (caught instanceof TakeoffError) return { refusal: caught.message };
     throw caught;
@@ -148,11 +149,13 @@ export async function planTakeoffItemRemeasure(context: Context, input: {
   }
   let snapshot: TakeoffPreparationSnapshot;
   try {
+    const sources = confirmed.preparation.sources.map((source) =>
+      source.kind !== "plan" || !source.active ? source : !scope.includes(source.document_id) ? { ...source, active: false }
+        : detail?.page ? { ...source, pages: [detail.page] } : source);
     snapshot = createTakeoffPreparationSnapshot({
-      preparation: { ...confirmed.preparation, sources: confirmed.preparation.sources.map((source) =>
-        source.kind !== "plan" || !source.active ? source : !scope.includes(source.document_id) ? { ...source, active: false }
-          : detail?.page ? { ...source, pages: [detail.page] } : source) },
+      preparation: { ...confirmed.preparation, sources, scope: scopeForSelectedPlans(confirmed.preparation.scope, sources) },
       confirmedBy: context.userId, confirmedAt: new Date().toISOString(), revision: confirmed.preparation_revision,
+      reviewPlanAreas: detail?.page ? confirmed.preparation.scope.plan_areas : undefined,
       ...(input.selection ? { executionSelection: input.selection } : {}), referenceCoverage: confirmed.reference_coverage,
     });
   } catch (caught) {
@@ -303,6 +306,9 @@ export async function launchTakeoffItemRemeasure(context: Context, input: {
 }): Promise<TakeoffItemRemeasureAdmission> {
   const service = createServiceRoleClient();
   const { plan } = input;
+  if (input.targets.some((target) => target.answers.length)) {
+    await planReadingReceipt(service, context, input.projectId, input.intentKey);
+  }
   const units = await planUnitJobs(service, { tenantId: context.tenantId, planSetId: plan.planSetId,
     jobKey: `takeoff-item-remeasure:${input.projectId}:${input.intentKey}`, hostId: input.selection.hostId, manifest: plan.manifest });
   if (plan.markFrames) {

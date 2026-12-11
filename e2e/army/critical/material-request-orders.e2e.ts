@@ -27,10 +27,11 @@ type Summary = {
 type Created = { orders: Array<{ id: string; reference: string; supplier_name: string; line_count: number; total_ht_cents: number }>; replayed: boolean };
 type Item = {
   id: string; designation: string; quantity: number; unit_price_ht_cents: number; line_total_ht_cents: number;
+  tax_rate_bp: number;
   price_per?: number; line_kind?: string; imputation?: string; overhead_category?: string | null;
   material_request_line_id?: string | null;
 };
-type OrderHeader = { id: string; total_ht_cents: number; project_id?: string | null; delivery_mode?: string | null };
+type OrderHeader = { id: string; total_ht_cents: number; total_tax_cents: number; total_ttc_cents: number; project_id?: string | null; delivery_mode?: string | null };
 
 // TI-691, lot 2 « l'achat », delivery 3a « bons de commande depuis les demandes ». Failure modes, written before the
 // journey was first run against the product:
@@ -264,16 +265,20 @@ armyTest(
     await screen.getByRole("button", "+ Ajouter un port", { exact: true }).tap({ timeout: 60_000 });
     await screen.getByLabel("Désignation, ligne 2", { exact: true }).fill("Frais de port");
     await screen.getByLabel("Montant HT, ligne 2", { exact: true }).fill("15");
+    await screen.getByLabel("Taux de TVA (%), ligne 2", { exact: true }).fill("5,5");
     await screen.getByRole("button", "Enregistrer", { exact: true }).tap();
     await expect(browser).toHaveURL(new RegExp(`/dashboard/orders/${betaOrder.id}$`), { timeout: 30_000 });
     await expect.poll(async () => (await items(betaOrder.id)).orders[0]?.total_ht_cents, { timeout: 30_000 }).toBe(428 + 1500);
-    const shipped = (await items(betaOrder.id)).items;
+    const updatedOrder = await items(betaOrder.id);
+    const shipped = updatedOrder.items;
+    expect(updatedOrder.orders[0]).toMatchObject({ total_tax_cents: 169, total_ttc_cents: 2097 });
     expect(shipped).toHaveLength(2);
     const kept = shipped.find((item) => item.id === screwItem.id)!;
     expect([kept.line_kind, kept.material_request_line_id, kept.unit_price_ht_cents, kept.price_per, kept.line_total_ht_cents]).toEqual([
       "article", screws, 342, 100, 428,
     ]);
     const port = shipped.find((item) => item.id !== screwItem.id)!;
+    expect([kept.tax_rate_bp, port.tax_rate_bp]).toEqual([2000, 550]);
     expect([port.line_kind, port.designation, port.quantity, port.unit_price_ht_cents, port.line_total_ht_cents, port.imputation]).toEqual([
       "shipping", "Frais de port", 1, 1500, 1500, "project",
     ]);
@@ -284,6 +289,7 @@ armyTest(
     await expect(screen.getByText("Livraison sur chantier", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(screen.getByText(/^3,42\s€ les 100$/)).toBeVisible();
     await expect(screen.getByText("Port", { exact: true })).toBeVisible();
+    await expect(screen.getByText(/^5,5\s%$/)).toBeVisible();
     await expect(screen.getByText(/Demande du/)).toHaveCount(0);
     // Its instructions are the affaire's site contacts, not the request's date and technician.
     await expect(screen.getByText(contactsLine, { exact: true })).toBeVisible();

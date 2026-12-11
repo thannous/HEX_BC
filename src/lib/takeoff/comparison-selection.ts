@@ -1,4 +1,5 @@
 import type { TakeoffItemPatchEntry, TakeoffJobItem } from "@/lib/takeoff/types";
+import { isAirDuctEvidence } from "@/lib/takeoff/vectors/alternatives";
 
 /** The reason « Appliquer la sélection » writes on a line not retained when two extractions are compared. */
 export const COMPARISON_EXCLUSION_REASON = "Non retenue à la comparaison des extractions";
@@ -20,10 +21,12 @@ export function exclusionReasonText(reason: string): string {
  * whichever of the two wordings it was stored with.
  */
 export function comparisonSelectionPatches(
-  items: ReadonlyArray<Pick<TakeoffJobItem, "id" | "updated_at" | "is_excluded" | "exclusion_reason">>,
+  items: ReadonlyArray<Pick<TakeoffJobItem, "id" | "updated_at" | "is_excluded" | "exclusion_reason"> & { metadata?: unknown }>,
   selectedIds: ReadonlySet<string>
 ): TakeoffItemPatchEntry[] {
   return items.flatMap((item) => {
+    // An air duct's length (lot 1) keeps its own exclusion: a selection neither includes it nor rewrites its reason.
+    if (isAirDuctEvidence(item)) return [];
     const excluded = !selectedIds.has(item.id);
     const unchanged = excluded
       ? item.is_excluded && isComparisonExclusion(item.exclusion_reason)

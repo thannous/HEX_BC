@@ -1430,6 +1430,7 @@ const estimateAssemblyItemSchema = z.preprocess(
       yield_value: record.yield_value ?? record.yieldValue,
       yield_unit: record.yield_unit ?? record.yieldUnit,
       source_metadata: record.source_metadata ?? record.sourceMetadata,
+      product_id: record.product_id ?? record.productId,
     };
   },
   z.object({
@@ -1449,6 +1450,8 @@ const estimateAssemblyItemSchema = z.preprocess(
     yield_value: nullableNonNegativeNumberSchema.optional(),
     yield_unit: optionalNullableTextSchema.optional(),
     source_metadata: z.record(z.string(), z.unknown()).optional(),
+    /** The line's article: the database prices the line at its reference price. */
+    product_id: nullableUuidSchema.optional(),
   })
 );
 
@@ -1615,6 +1618,21 @@ export const listEstimateAssembliesQuerySchema = z.object({
   order: z.enum(["recent", "oldest"]).optional().default("recent"),
 });
 
+/** Kits lot B: the article lines of an inserted kit taking a supplier tariff, one per line. */
+export const kitPriceChoicesSchema = z
+  .array(z.object({ assembly_item_id: uuidSchema, supplier_price_id: uuidSchema }).strict())
+  .max(200, "Au plus 200 lignes.")
+  .refine(
+    (choices) => new Set(choices.map((choice) => choice.assembly_item_id.toLowerCase())).size === choices.length,
+    "Un seul tarif par ligne."
+  );
+
+/** Kits lot B: the kits whose article lines and tariffs the insertion form shows. */
+export const assemblyPriceOptionsQuerySchema = z.object({
+  version_id: uuidSchema,
+  assembly_ids: z.array(uuidSchema).min(1, "Au moins un ouvrage.").max(20, "Au plus 20 ouvrages."),
+});
+
 export const insertAssemblyIntoVersionSchema = z.preprocess(
   (value) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -1625,11 +1643,15 @@ export const insertAssemblyIntoVersionSchema = z.preprocess(
     return {
       version_id: record.version_id ?? record.versionId,
       after_item_id: record.after_item_id ?? record.afterItemId ?? null,
+      price_choices: record.price_choices ?? record.priceChoices ?? [],
     };
   },
   z.object({
     version_id: uuidSchema,
     after_item_id: nullableUuidSchema.optional(),
+    // Kits lot B: the article lines taking a supplier tariff instead of their reference price; the database checks
+    // each one again (KIT_PRICE_CHOICE_INVALID).
+    price_choices: kitPriceChoicesSchema,
   })
 );
 

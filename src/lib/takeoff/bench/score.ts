@@ -1,6 +1,7 @@
 import { DEFAULT_TAKEOFF_BENCHMARK_THRESHOLDS, designationSimilarity } from "@/lib/takeoff/benchmark";
 import { entryId, findDiameterEntries, hasDiameterSeries, sameSizeWithoutSeries, type DiameterEntry } from "@/lib/takeoff/diameters";
 import { readItemKey, scoredUnit, type BenchItemKey, type ScoredUnit, type UnreadableReason } from "@/lib/takeoff/bench/item-keys";
+import { AIR_DUCT_CATEGORY } from "@/lib/takeoff/vectors/items";
 import type { LineKind, OrganCode, PlanCause, TruthLot } from "@/lib/takeoff/bench/keys";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { SymbolReadFailure } from "@/lib/takeoff/bench/run";
@@ -294,7 +295,8 @@ export type ScopeScore = {
   symbol_read_failures?: Array<SymbolReadFailure & { document: string }>;
   keys: KeyScore[];
   false_positives: FalsePositiveGroup[];
-  out_of_score_items: Array<{ document: string; page: number | null; unit: string; reason: "unit" | "key_out_of_score" }>;
+  /** « evidence_only »: an air duct's length (vectors/items.ts AIR_DUCT_CATEGORY), checked on the fictional plans' control file. */
+  out_of_score_items: Array<{ document: string; page: number | null; unit: string; reason: "unit" | "key_out_of_score" | "evidence_only" }>;
   counts: ScopeCounts;
   indicative: IndicativeCounts;
   /** Only when the run classed its lines (TI-664). */
@@ -639,6 +641,11 @@ function scoreScope(scope: ScoreScope, truthKeys: readonly TruthKey[], roleKeys:
     const tiers = readings.tiers?.get(document.id);
     for (const [index, item] of (items.get(document.id) ?? []).entries()) {
       const entry: ScopedItem = { document: document.id, index, item, chunks: chunks?.[index] ?? null };
+      // An air duct's length (lot 1) is evidence only: no line of the scored set, nor of the attachment rate.
+      if (item.category === AIR_DUCT_CATEGORY) {
+        result.out_of_score_items.push({ document: document.id, page: item.source_page ?? null, unit: item.unit, reason: "evidence_only" });
+        continue;
+      }
       if (confidence) {
         const tier = tiers?.[index] ?? "rejected";
         tierOf.set(item, tier);

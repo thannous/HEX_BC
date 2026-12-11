@@ -323,7 +323,7 @@ async function buildDpgfExportPayload(
   isLaborSplitEnabled: boolean
 ): Promise<DpgfExportPayload> {
   const details = await getEstimateVersionDetails(versionId, {
-    includeExportCalculationContext: true,
+    includeExportCalculationContext: true, includeItems: "legacy",
   });
   const items = details.items as EstimateItemRecord[];
   const engine = resolveEstimateEngineVersion(details.version);

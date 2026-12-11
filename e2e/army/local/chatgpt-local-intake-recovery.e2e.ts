@@ -296,7 +296,7 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
 
     // The affaire's zone opens the preparation page; a plan row of the takeoff page still opens the dialog.
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
-    const rowDialog = screen.getByRole("dialog", "Préparer le métré", { exact: true });
+    const rowDialog = screen.getByRole("dialog", "Relancer ce plan", { exact: true });
     const n01 = dialog.getByRole("checkbox", "N01.pdf Échec", { exact: true });
     const n02 = dialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true });
     const launchLabel = (count: number) => `Relancer ${count} plan${count > 1 ? "s" : ""} avec mon forfait`;
@@ -310,13 +310,12 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     };
     if (untickSecond) {
       await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
-      const row = screen.getByTestId(`takeoff-tracking-job-${failedJobs[1].id}`);
+      const row = screen.getByRole("table", "Plans du métré").getByRole("row").filter({hasText:"N02.pdf"});
       await expect(row).toContainText("N02.pdf", DEV_SERVER_WORK);
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
-      await expect(rowDialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true })).toBeChecked(DEV_SERVER_WORK);
-      await expect(rowDialog.getByRole("checkbox", "N01.pdf Échec", { exact: true })).not.toBeChecked();
-      await validateTakeoffPreparation(rowDialog);
-      await expect(rowDialog.getByRole("button", launchLabel(1), { exact: true })).toBeEnabled();
+      await expect(rowDialog.getByLabel(/N02.pdf/)).toBeVisible(DEV_SERVER_WORK);
+      await expect(rowDialog.getByLabel(/N01.pdf/)).toHaveCount(0);
+      await expect(rowDialog.getByRole("button", "Confirmer la lecture", { exact: true })).toBeEnabled();
       await browser.keyboard.press("Escape");
       await expect(rowDialog).toBeHidden(DEV_SERVER_WORK);
       expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);
@@ -360,30 +359,26 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     await launchButton(selected.length).click();
     await expect(screen.getByText("Analyse transmise au traitement", { exact: true }).first()).toBeVisible(DEV_SERVER_WORK);
     await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
-    const coverage = screen.getByTestId("takeoff-request-coverage");
-    await expect(coverage).toContainText(untickSecond ? "N01.pdf · En lecture" : "0 plan lu sur 2", DEV_SERVER_WORK);
-    if (untickSecond) {
-      // The plan left out is read on screen, with why, without unfolding anything.
-      const omitted = screen.getByRole("list", "Plans écartés de cette analyse", { exact: true });
-      await expect(omitted).toBeVisible();
-      await expect(omitted).toContainText("« N02.pdf » (non lu dans cette demande)");
-    }
+    const coverage = screen.getByRole("table", "Plans du métré");
+    const planRow = (name: string) => coverage.getByRole("row").filter({hasText:name});
+    await expect(planRow("N01.pdf")).toContainText("En cours", DEV_SERVER_WORK);
+    if (!untickSecond) await expect(planRow("N02.pdf")).toContainText("En cours", DEV_SERVER_WORK);
     await setDecisionsControl({});
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], { timeout: 180_000 }).toMatchObject({
       state: "closed", outcome: "success", payer_id: owner.userId, units_expected: selected.length, manifest_plans: selected,
     });
-    await expect(coverage).toContainText(untickSecond ? "N01.pdf · Lu" : "2 plans lus sur 2", DEV_SERVER_WORK);
+    await expect(planRow("N01.pdf")).toContainText("Analysé le", DEV_SERVER_WORK);
+    if (!untickSecond) await expect(planRow("N02.pdf")).toContainText("Analysé le", DEV_SERVER_WORK);
     const requests = await readOwnedLaunchRequests(projectId);
     const jobs = (await readOwnedPlanJobs(projectId)).filter((job) => job.launch_request_id === requests[1].id);
     expect(jobs.map((job) => [job.plans, job.status])).toEqual(selected.map((id) => [[id], "completed"]));
     expect(await planReads() - readsBefore).toBe(selected.length);
     expect(await forbiddenRequests()).toBe(0);
     if (untickSecond) {
-      await screen.getByTestId(`takeoff-tracking-job-${failedJobs[1].id}`)
+      await screen.getByRole("table", "Plans du métré").getByRole("row").filter({hasText:"N02.pdf"})
         .getByRole("button", "Relancer ce plan", { exact: true }).click();
-      await expect(rowDialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true })).toBeChecked(DEV_SERVER_WORK);
-      await validateTakeoffPreparation(rowDialog);
-      await rowDialog.getByRole("button", launchLabel(1), { exact: true }).click();
+      await expect(rowDialog.getByLabel(/N02.pdf/)).toBeVisible(DEV_SERVER_WORK);
+      await rowDialog.getByRole("button", "Confirmer la lecture", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[2], DEV_SERVER_WORK)
         .toMatchObject({ outcome: "success", manifest_plans: [second.id] });
       expect((await planCalls()).slice(readsBefore).map(call => call.planChoice)).toEqual(["N01", "N02"]);

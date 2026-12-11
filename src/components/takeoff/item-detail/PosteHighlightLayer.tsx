@@ -17,14 +17,16 @@ import { useOptionalUserContext } from "@/lib/auth/user-context";
 import type { TakeoffCountMarkSummary } from "@/lib/takeoff/count-marks";
 import { countMarkBringBox, isDrawnCountMark } from "@/lib/takeoff/count-marks-view";
 import {
-  POSTE_HIGHLIGHT_DEFAULT, POSTE_HIGHLIGHT_GROUPS, POSTE_HIGHLIGHT_WORDS, posteHighlightBringBox, posteHighlightChosen,
-  posteHighlightElsewhere, posteHighlightGroup, posteHighlightGroups, posteHighlightKey, posteHighlightOtherPages,
-  posteHighlightStatus, readPosteHighlight, subscribePosteHighlight, writePosteHighlight, type PosteHighlightChoice,
-  type PosteHighlightGroupChoice,
+  drawnOnPage, POSTE_HIGHLIGHT_DEFAULT, POSTE_HIGHLIGHT_GROUPS, POSTE_HIGHLIGHT_WORDS, posteHighlightBringBox, posteHighlightChosen,
+  posteHighlightCited, posteHighlightCitedEvidence, posteHighlightCitedStatus, posteHighlightElsewhere, posteHighlightGroup,
+  posteHighlightGroups, posteHighlightKey, posteHighlightOtherPages, posteHighlightStatus, readPosteHighlight, subscribePosteHighlight,
+  writePosteHighlight, type PosteHighlightChoice, type PosteHighlightCitedHit, type PosteHighlightGroupChoice,
+  type PosteHighlightObservation,
 } from "@/lib/takeoff/poste-highlight";
 
 import { ItemDetailLocateMarks } from "./ItemDetailLocateMarks";
 import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
+import { useItemDetailPlanPageText, type ItemDetailPlanText } from "./ItemDetailPlanSearch";
 
 /**
  * « Surbrillance du poste » (poste-highlight.ts): the poste shown stands out on its plan. Its located elements on the page
@@ -35,6 +37,11 @@ import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
  * turns to the page that holds them, or offers « Situer sur le plan » when none is located. Its toolbar toggle (pressed by
  * default) and the group chosen are kept on this device. One veil at a time: it hides while « Symboles identiques » is
  * engaged or another plan tool takes the plan, and comes back after.
+ *
+ * An answer with no mark anywhere and none ever on the page shown (a reading from before positions were recorded) is not
+ * left without a place: the text its observations on the page cite, found in the page's text layer (read in the browser
+ * only then, with the plan search's store), is set apart and brought the same way, and the bar says it is the cited
+ * text. It counts nothing and writes nothing; « Situer sur le plan » stays offered to make marks to verify.
  */
 
 /**
@@ -107,7 +114,10 @@ function toggleButton(overlay: HTMLElement | null) {
   return [...root.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find(named) ?? null;
 }
 
-export function PosteHighlightLayer({ frame, selection, summaries, posteKey, answerId, counted, symbolsEngaged, movedAt, aimAt, onPage, locate, findInRooms }: {
+const NO_OBSERVATIONS: readonly PosteHighlightObservation[] = [];
+
+export function PosteHighlightLayer({ frame, selection, summaries, posteKey, answerId, counted, symbolsEngaged, movedAt, aimAt, onPage, locate, findInRooms,
+  observations = NO_OBSERVATIONS, planText = null }: {
   frame: ItemDetailPageFrame;
   /** The screen's selection (usePosteHighlightSelection), for this poste. */
   selection: RefObject<PosteHighlightSelection>;
@@ -133,6 +143,10 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
    * the page shows the poste's elements in its schematic and none in its rooms, when the member may measure.
    */
   findInRooms?: () => void;
+  /** The answer's observations: with no element located, the text they cite on the page shown stands in for them. */
+  observations?: readonly PosteHighlightObservation[];
+  /** The plan shown, as its text is read (itemDetailPlanText): null when it has no copy to read. */
+  planText?: ItemDetailPlanText | null;
 }) {
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
@@ -158,9 +172,23 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
   [shown, size]);
   const groups = useMemo(() => posteHighlightGroups(located), [located]);
   const group = groups.both ? choice.group : "all";
-  const chosen = useMemo(() => posteHighlightChosen(located, group), [located, group]);
-  const boxesKey = useMemo(() => chosen.map(({ markId }) => markId).join(","), [chosen]);
-  const setKey = `${posteKey}:${answerId}:${page}:${group}`;
+  const marked = useMemo(() => posteHighlightChosen(located, group), [located, group]);
+
+  // No mark anywhere, none ever on this page (none removed either: a member's decision stands), an observation here citing
+  // terms of its own: the page's text is read, and the cited text found stands in for the elements.
+  const pageFacts = summary?.pages.find((facts) => facts.page === page);
+  const unmarked = ready && !located.length && (!pageFacts || drawnOnPage(pageFacts) + pageFacts.removed === 0)
+    && (summary?.pages ?? []).every((facts) => drawnOnPage(facts) === 0);
+  const evidences = useMemo(() => posteHighlightCitedEvidence(observations, page), [observations, page]);
+  const pageText = useItemDetailPlanPageText(planText, page, !hidden && unmarked && evidences.length > 0);
+  const cited = useMemo(() => (unmarked && pageText && evidences.length ? posteHighlightCited(pageText, evidences) : null),
+    [evidences, pageText, unmarked]);
+  const citedHits = cited?.hits ?? NO_HITS;
+  const citing = !marked.length && citedHits.length > 0;
+  const chosen = citing ? citedHits : marked;
+  const boxesKey = useMemo(() => (citing ? citedHits.map(({ id }) => id) : marked.map(({ markId }) => markId)).join(","),
+    [citedHits, citing, marked]);
+  const setKey = `${posteKey}:${answerId}:${page}:${group}${citing ? ":texte-cite" : ""}`;
   const [visited, setVisited] = useState<{ key: string; index: number } | null>(null);
   const current = visited?.key === setKey && visited.index < chosen.length ? visited.index : -1;
 
@@ -229,8 +257,10 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
   // Known once the page's marks are read, or, on a page outside the reading, once the answer's summary is.
   const known = ours && (ready || (marks?.status === "outside" && summary !== null));
   const overall = (summary?.scopePages ?? 0) > 1;
+  const citedText = citing && cited ? posteHighlightCitedStatus(cited.terms) : null;
   const status = !known ? null
-    : chosen.length ? posteHighlightStatus(groups, counted, overall)
+    : marked.length ? posteHighlightStatus(groups, counted, overall)
+      : citedText ? { text: citedText, announced: citedText }
       : elsewhere.length ? { text: posteHighlightElsewhere(elsewhere[0].count, elsewhere[0].page), announced: posteHighlightElsewhere(elsewhere[0].count, elsewhere[0].page) }
         : { text: POSTE_HIGHLIGHT_WORDS.none, announced: POSTE_HIGHLIGHT_WORDS.none };
   // Said when the poste, the page, the group, the count or the element visited changes; never blanked while hidden.
@@ -269,9 +299,9 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
         {chosen.length ? <IdenticalSymbolsDisplayPicker {...shownDisplay} /> : null}
         {findInRooms && groups.label > 0 && groups.room === 0 ? <WorkspaceCanvasBarButton onClick={findInRooms}>
           {POSTE_HIGHLIGHT_WORDS.findInRooms}</WorkspaceCanvasBarButton> : null}
-        {!chosen.length && elsewhere.length ? <WorkspaceCanvasBarButton onClick={() => turn(elsewhere[0].page)}>
+        {!marked.length && elsewhere.length ? <WorkspaceCanvasBarButton onClick={() => turn(elsewhere[0].page)}>
           {POSTE_HIGHLIGHT_WORDS.goTo(elsewhere[0].page)}</WorkspaceCanvasBarButton> : null}
-        {!chosen.length && !elsewhere.length && locate ? <ItemDetailLocateMarks projectId={locate.projectId} answerId={answerId}
+        {!marked.length && !elsewhere.length && locate ? <ItemDetailLocateMarks projectId={locate.projectId} answerId={answerId}
           locatable={locate.locatable} size="md" /> : null}
         <WorkspaceCanvasBarButton label={POSTE_HIGHLIGHT_WORDS.close} onClick={close}><X className="size-4" aria-hidden="true" /></WorkspaceCanvasBarButton>
       </WorkspaceCanvasBar>
@@ -288,3 +318,4 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
 }
 
 const NO_LEGEND: readonly [] = [];
+const NO_HITS: readonly PosteHighlightCitedHit[] = [];

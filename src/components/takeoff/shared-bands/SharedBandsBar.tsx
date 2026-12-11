@@ -16,9 +16,10 @@ import { useSharedBands, type SharedBandsContextValue } from "./sharedBandsConte
 
 /**
  * The shared bands' bar over the plan (in the notes the panels leave free): what the sheet's bands leave out, the
- * gestures to declare a band (draw it, then name the other sheet of the level and the one that counts it) and to place
- * here a band declared on another sheet, the instruction while it is drawn, and the poste's counted marks inside a band
- * this sheet does not count, removed only by the member's gesture and the marks' own save (reason « Doublon »).
+ * gesture to place here a band declared on another sheet, the instruction while a band is drawn and the form that
+ * names it (the other sheet of the level and the one that counts it), and the poste's counted marks inside a band this
+ * sheet does not count, removed only by the member's gesture and the marks' own save (reason « Doublon »). Declaring a
+ * band starts from the screen's « Actions » (useDeclareSharedBand): with nothing to say, the bar is not shown.
  */
 
 const touch = "pointer-coarse:h-11";
@@ -34,15 +35,31 @@ export function SharedBandsBar({ vectorSentence = null }: {
   return <Idle bands={bands} vectorSentence={vectorSentence} />;
 }
 
+/**
+ * Draws a band to declare on this sheet: what « Déclarer une bande commune » does from the screen's « Actions ». Null
+ * where it is not offered: no bands on the plan shown, a member who may not edit them, or a band already being drawn or
+ * named (the bar holds it then).
+ */
+export function useDeclareSharedBand(): (() => void) | null {
+  const bands = useSharedBands();
+  const start = useStartBand(bands);
+  if (!bands?.canEdit || bands.drawing || bands.drawn) return null;
+  return () => start(null);
+}
+
+/** One tool on the plan at a time: drawing a band turns the hand measures' tool off first, « Tracer puis choisir »
+ *  included (the scope's, whatever the poste's unit). */
+function useStartBand(bands: SharedBandsContextValue | null) {
+  const hand = useHandMeasuresScope();
+  return (placing: string | null) => {
+    hand?.setTool(null);
+    bands?.start("rectangle", placing);
+  };
+}
+
 function Idle({ bands, vectorSentence }: { bands: SharedBandsContextValue; vectorSentence: string | null }) {
   const marks = useCountMarks();
-  // One tool on the plan at a time: drawing a band turns the hand measures' tool off first, « Tracer puis choisir » included
-  // (the scope's, whatever the poste's unit).
-  const hand = useHandMeasuresScope();
-  const start = (placing: string | null) => {
-    hand?.setTool(null);
-    bands.start("rectangle", placing);
-  };
+  const start = useStartBand(bands);
   const notice = bands.notice;
   const inBand = marks && marks.status === "ready" && marks.canEdit
     ? marksInBands(marks.shown.filter((mark) => mark.mark && canRemoveRecordedCountMark(mark.state)), bands.zones) : [];
@@ -54,7 +71,9 @@ function Idle({ bands, vectorSentence }: { bands: SharedBandsContextValue; vecto
     marks.removeLegendMarks(inBand.map((mark) => mark.markId), { reason: "duplicate", note: `Bande commune : compté sur ${countedOn}.` });
     marks.panel?.set(true);
   };
-  if (!bands.here.length && !bands.toPlace.length && !notice && !bands.canEdit) return null;
+  // The bands declared elsewhere that wait to be placed here: a task of this sheet, said where it is drawn.
+  const toPlace = bands.canEdit ? bands.toPlace : [];
+  if (!bands.here.length && !toPlace.length && !notice && !vectorSentence) return null;
   return (
     <WorkspaceNote tone={notice?.tone === "warning" ? "warning" : "neutral"}>
       <div className="flex flex-col gap-2" data-testid="bandes-communes-barre">
@@ -79,11 +98,9 @@ function Idle({ bands, vectorSentence }: { bands: SharedBandsContextValue; vecto
           </p>
         ) : null}
         {vectorSentence ? <p className="text-sm" data-testid="bande-commune-lecture">{vectorSentence}</p> : null}
-        {bands.canEdit ? (
+        {toPlace.length ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="xs" variant="outline" className={touch} data-testid="bande-commune-declarer"
-              onClick={() => start(null)}>Déclarer une bande commune</Button>
-            {bands.toPlace.map((band) => (
+            {toPlace.map((band) => (
               <Button key={band.id} size="xs" variant="outline" className={touch} onClick={() => start(band.id)}>
                 Placer ici : {sharedBandToPlaceLabel(band)}
               </Button>

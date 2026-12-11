@@ -24,6 +24,7 @@ export const devFeatures = [
     variable: "MERGEONE_ATELIER_UI_SDK", name: "Atelier driven by the browser's agent", local: "1", value: "1",
     enabled: one, localOnly: true, unless: "MERGEONE_ATELIER_WEBMCP",
   },
+  { variable: "NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", name: "Proposed pipe traces with PDF evidence", local: "1", value: "1", enabled: one, localOnly: true },
   { variable: "MERGEONE_WEBMCP", name: "WebMCP tools of the takeoff and quote pages", local: "1", value: "1", enabled: one },
   {
     variable: "MERGEONE_UI_AGENT", name: "UI SDK tools of the quote editor", value: "0",

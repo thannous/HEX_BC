@@ -29,8 +29,9 @@ type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
  * « Calcul documenté », their note), every one still the member's to change; a plan that cannot receive the entry is not
  * chosen.
  */
-export function EntryDialog({ projectId, viewScope, values, resume, dpgf, surveyNote, surveyOnly = false, proposedBy, preferWholeEntry, inline, initial: start, onLockChange, onClose, onRefused, onFinished }: {
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, surveyNote, surveyOnly = false, proposedBy, preferWholeEntry, inline, initial: start, fixedPlan, onLockChange, onClose, onRefused, onFinished }: {
   projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; proposedBy?: string; onClose: () => void;
+  fixedPlan?: string;
   preferWholeEntry?: boolean;
   inline?: boolean;
   surveyNote?: string;
@@ -76,7 +77,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
   // The member's own tool names its plan (the hand measures' tracés): it wins over the whole affaire preferred otherwise.
   const startPlan = start?.planKey && plans.some(p => p.key === start.planKey) ? start.planKey : null;
   const suggested = startPlan ?? (preferWholeEntry ? (canEnterWhole ? "affaire" : "") : suggestedPlan);
-  const selected = choice ?? suggested ?? "";
+  const selected = fixedPlan ?? choice ?? suggested ?? "";
   const [perItem, setPerItem] = useState<Record<string, string>>({});
   const rows = items.map((item, index) => {
     const eligible = item.plans.filter(plan => plan.eligible);
@@ -164,7 +165,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
         onKeyDown={embedded ? undefined : confirmOnEnter(() => { if (!replacements) void confirm(); })}>
         <Field>
           <FieldLabel htmlFor={scopeId}>Portée de la saisie</FieldLabel>
-          <NativeSelect id={scopeId} size={embedded ? "sm" : undefined} value={selected} disabled={embedded && readingScopes}
+          <NativeSelect id={scopeId} size={embedded ? "sm" : undefined} value={selected} disabled={!!fixedPlan || (embedded && readingScopes)}
             onChange={event => setChoice(event.target.value)}>
             <option value="">Choisir une portée…</option>
             {plans.map(plan => <option key={plan.key} value={plan.key}>{plan.name}</option>)}
@@ -223,7 +224,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
         {surveyNote ? <p><BimSurveyEvidenceLink projectId={projectId} note={surveyNote} /></p> : <Field>
           <FieldLabel htmlFor={noteId}>{category === "hypothesis" ? "Ce qui est supposé (obligatoire)" : "Note (facultative)"}</FieldLabel>
           <Textarea id={noteId} rows={2} value={note} maxLength={2000} required={category === "hypothesis"}
-            readOnly={!!dpgf} onChange={e => setNote(e.target.value)} />
+            readOnly={!!dpgf || !!fixedPlan} onChange={e => setNote(e.target.value)} />
           {!dpgf && category === "hypothesis" && <FieldDescription>
             {`${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères. Une hypothèse saisie ne compte qu’une fois incluse${seen.length > 1 ? ", poste par poste" : ""}.`}
           </FieldDescription>}

@@ -31,6 +31,8 @@ import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { resolveEstimateLineNature, resolvePromotedEstimateLineNature } from "@/lib/estimates/line-nature";
 import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
 import { ESTIMATE_V3_ITEM_CONVERSION_REASON } from "@/lib/estimates/v3-editor";
+import { resolveKitLineTariffPrice, selectedKitLineTariff } from "@/lib/estimates/item-write-context";
+import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import {
   DEFAULT_ESTIMATE_ITEM_AID_REGEX_PATTERN, ESTIMATE_ITEM_AID_REGEX_FEATURE_FLAG_KEY,
   parseEstimateItemAidRegexPattern, type BatchOperationInput,
@@ -163,7 +165,8 @@ export async function prepareEstimateBatch(input: {
     version = versionData;
   }
   // Lot 2, sous-lot 2.5 : une v3 reçoit ses colonnes de saisie (D4, D9) ; une v1 aucune.
-  const perUnitLabor = usesPerUnitLabor(resolveEstimateEngineVersion(version));
+  const engine = resolveEstimateEngineVersion(version);
+  const perUnitLabor = usesPerUnitLabor(engine);
   const engineItemWrite = <T extends Record<string, unknown>>(data: T, itemType: "section" | "line"): T => {
     if (perUnitLabor) return normalizeV3ItemWrite(data, itemType);
     assertHistoricalItemHasNoV3Columns(data);
@@ -727,8 +730,22 @@ export async function prepareEstimateBatch(input: {
         if (perUnitLabor && "k_fo" in rawPatch && !("k_fo_manual" in rawPatch)) patch.k_fo_manual = true;
         validateAid(patch);
         await references(patch, current.source_job_id);
+        const proposed = { ...current, ...patch };
+        const tariffId = selectedKitLineTariff(current, operation.data);
+        if (targetType === "line" && tariffId) {
+          const currentPrice = await resolveKitLineTariffPrice({
+            supabase, tenantId, supplierPriceId: tariffId, productId: proposed.product_id,
+            lineUnit: estimateLineUnit(proposed, engine), currency: version.currency,
+          });
+          // The SQL writer uses the original operations for its receipt and to persist inputs.
+          // Until it resolves the tariff in its transaction, only an exact match can be committed.
+          if (currentPrice !== proposed.unit_price_ht_cents) {
+            throw conflict("Le prix de ce tarif a changé. Rouvrez la source du prix pour choisir le tarif à jour.",
+              undefined, "ESTIMATE_KIT_LINE_TARIFF_PRICE_CHANGED");
+          }
+        }
         const next = perUnitLabor && current.item_type === "line"
-          ? await resolveFoPrice({ ...current, ...patch }, current) : { ...current, ...patch };
+          ? await resolveFoPrice(proposed, current) : proposed;
         // Derived values in old client buffers are never a pricing authority.
         for (const field of DERIVED_FIELDS) next[field] = current[field];
         // The same conversion defaults as commit_estimate_batch, so the projection prices what the database stores.

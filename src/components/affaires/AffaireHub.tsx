@@ -1312,6 +1312,7 @@ export function AffaireHub({
             registerEntries={registerPage?.items ?? []}
             isReadOnly={isReadOnlyReview}
             briefPreparation={detailsOpen ? null : intakeAnalysis}
+            plansHref={takeoffEnabled ? `/dashboard/affaires/${summary.project.id}/plans` : undefined}
             onOpenDocuments={openDocuments}
             onAddDocuments={addDocuments}
             onOpenDocument={openDocument}

@@ -1,0 +1,61 @@
+/* The two row heights of a data table, side by side; the checked one carries the indicator. */
+.choices {
+  position: relative;
+  display: inline-grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  isolation: isolate;
+  padding: var(--space-1);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-tag);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.choice[data-checked] {
+  color: var(--foreground);
+}
+
+.choice:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.indicator {
+  position: absolute;
+  z-index: -1;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  inline-size: var(--segmented-control-indicator-width);
+  block-size: var(--segmented-control-indicator-height);
+  border-radius: var(--radius-tag);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 var(--border-width-thin) var(--border);
+  transition-property: top, left, width, height;
+  transition-duration: 150ms;
+}
+
+.indicator[data-activation-direction="none"] {
+  transition: none;
+}
+
+.indicator:not([data-visible]) {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator {
+    transition: none;
+  }
+}

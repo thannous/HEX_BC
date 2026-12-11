@@ -364,7 +364,7 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
 
 export async function getEstimateVersionDetails(
   versionId: string,
-  options?: { includeExportCalculationContext?: boolean; includeItems?: boolean; includeEditorTaxRates?: boolean }
+  options?: { includeExportCalculationContext?: boolean; includeItems?: boolean | "legacy"; includeEditorTaxRates?: boolean }
 ) {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId } = context;
@@ -430,7 +430,9 @@ export async function getEstimateVersionDetails(
 
   // The provenance applications are keyed by the version alone: read them with the items instead
   // of after them. Applied to the items as before, so the result is unchanged.
-  const versionApplications = options?.includeItems === false ? undefined : {
+  const includeItems = options?.includeItems !== false &&
+    (options?.includeItems !== "legacy" || !usesSaleCoefficients(resolveEstimateEngineVersion(version)));
+  const versionApplications = !includeItems ? undefined : {
     aiStructure: startConcurrentRead(readAiStructureApplicationsForVersion({ supabase, tenantId, versionId })),
     generatedOuvrage: startConcurrentRead(readGeneratedOuvrageApplicationsForVersion({ supabase, tenantId, versionId })),
   };
@@ -448,7 +450,7 @@ export async function getEstimateVersionDetails(
     exportLaborSplitEnabled,
   ] =
     await Promise.all([
-      options?.includeItems === false ? Promise.resolve([]) : readAllEstimateItems({ supabase, tenantId, versionId }).catch(async (error: unknown) => {
+      !includeItems ? Promise.resolve([]) : readAllEstimateItems({ supabase, tenantId, versionId }).catch(async (error: unknown) => {
         // A write that adds or removes items between two pages fails the read before its last check (an unequal count,
         // an item twice). Answer that the version changed, which a reader may meet by reading again, when it did.
         await assertEstimateVersionUnchanged({ supabase, version });
@@ -508,7 +510,7 @@ export async function getEstimateVersionDetails(
   // A CSV v3 already loads the version's complete document under the same
   // authorization boundary. Its metadata read needs no duplicate item pages
   // or provenance enrichment; ordinary editor/export callers keep both.
-  const [items, selectedSuppliers] = options?.includeItems === false
+  const [items, selectedSuppliers] = !includeItems
     ? [[] as EstimateItemWithTruthRow[], new Map<string, SelectedSupplierDetails>()]
     : await Promise.all([
         enrichEstimateItemsWithSourceMetadata({

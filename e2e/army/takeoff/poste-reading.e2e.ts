@@ -289,10 +289,10 @@ async function itemIdsByLabel(projectId: string) {
 async function ownedAnswers(projectId: string) {
   return JSON.parse((await querySql(`select coalesce(json_agg(json_build_object('id', a.id, 'item_id', a.item_id,
     'plan_file_id', a.plan_file_id, 'plan_logical_id', a.plan_logical_id, 'job_id', a.job_id, 'outcome', a.outcome,
-    'reading_revision', a.reading_revision, 'replaces', a.replaces_answer_id) order by a.item_id, a.plan_file_id, a.reading_revision), '[]'::json)
+    'reading_revision', a.reading_revision, 'comparison', a.comparison_only, 'replaces', a.replaces_answer_id) order by a.item_id, a.plan_file_id, a.reading_revision), '[]'::json)
     from public.takeoff_item_answers a where a.project_id = '${projectId}';`)).find((line) => line.trim().startsWith("[")) ?? "[]") as
     Array<{ id: string; item_id: string; plan_file_id: string; plan_logical_id: string; job_id: string; outcome: string;
-      reading_revision: number; replaces: string | null }>;
+      reading_revision: number; comparison: boolean; replaces: string | null }>;
 }
 
 // Lot 4, PR 4b: a new measure of a selection. After the first reading of both plans (the WC not found anywhere), the member
@@ -302,8 +302,8 @@ async function ownedAnswers(projectId: string) {
 // request with its payer's profile as it is). The member's confirmation, run by the server with the member's own subscription on this Mac, is admitted
 // for the WC alone on both plans; the WC reads « En lecture » at once, the other items keep their answers. The Mac reads
 // both plans against the WC only (the controlled provider answers the items its prompt asks: two on A, none on B); the
-// table then shows the WC measured, its new readings to decide, and the lavabo and the tap as they were.
-armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the table shows its new readings to decide", options,
+// table keeps the earlier WC answer alongside its new proposals, and the lavabo and the tap as they were.
+armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the table retains its previous answers", options,
   async ({ app, screen, browser, army }) => {
     const ui = { app, screen, browser, army };
     await ui.app.open("/dashboard/affaires");
@@ -326,7 +326,9 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         const plans = ui.screen.getByRole("tablist", "Plans du poste", { exact: true });
         await expect(plans.getByRole("tab", /plan-a.pdf.*À mesurer/)).toBeVisible();
         await plans.getByRole("tab", /plan-b.pdf.*À mesurer/).click();
-        await ui.screen.getByRole("button", "Mesurer ce poste", { exact: true }).click();
+        // « Mesurer ce poste » is in the window's « Actions du poste » menu (⋯).
+        await ui.screen.getByRole("button", "Actions du poste", { exact: true }).click();
+        await ui.screen.getByRole("menuitem", "Mesurer ce poste", { exact: true }).click();
         const summary = ui.screen.getByRole("dialog", "Mesurer ce poste", { exact: true });
         await expect(summary).toContainText("plan-b.pdf");
         await expect(summary).toContainText("Cette mesure donnera une première réponse au poste sur ce plan.");
@@ -397,38 +399,38 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       expect((await readOwnedPlanJobs(dossier.projectId)).filter((job) => job.launch_request_id === requestId)
         .map((job) => [job.status, job.analysis_outcome])).toEqual([["completed", "success"], ["completed", "success"]]);
       const after = await ownedAnswers(dossier.projectId);
-      // Each new reading answered the WC alone, replacing its reading on that plan; every other answer is the one before.
+      // Each new reading answered the WC alone, as a proposal beside its reading on that plan; every other answer is the one before.
       const added = after.filter((answer) => !before.some((earlier) => earlier.id === answer.id));
       expect(added.map(({ item_id, plan_file_id, plan_logical_id, outcome, reading_revision }) =>
         [item_id, plan_file_id, plan_logical_id, outcome, reading_revision]).sort()).toEqual([
         [ids[WC], planA, planA, "measured", 2], [ids[WC], planB, planB, "not_found", 2]].sort());
       for (const answer of added) {
-        expect(answer.replaces).toBe(before.find((earlier) => earlier.item_id === ids[WC] && earlier.plan_file_id === answer.plan_file_id)!.id);
+        expect(answer.comparison).toBe(true);
+        expect(answer.replaces).toBeNull();
       }
       expect(after.filter((answer) => answer.item_id !== ids[WC]).map(({ id }) => id).sort())
         .toEqual(before.filter((answer) => answer.item_id !== ids[WC]).map(({ id }) => id).sort());
 
-      // The table shows the WC measured, its new readings to decide; the lavabo and the tap as they were.
+      // Both earlier WC answers remain current; the measured value on A is a proposal.
       await ui.browser.reload();
-      await expect(row(WC)).toContainText("Mesuré");
-      await expect(row(WC)).toContainText("À décider");
+      await expect(row(WC)).toContainText("Non trouvé");
       expect(Number((await querySql(`select count(*) from public.takeoff_item_answer_decisions where answer_id in
         (${added.map(({ id }) => `'${id}'`).join(", ")});`)).find((line) => /^\s*\d+\s*$/.test(line)))).toBe(0);
       await expect(row(LAVABO)).toContainText("Mesuré");
       await expect(row(ROBINET)).toContainText("Non trouvé");
       await screen.getByRole("button", `Détail du poste « ${WC} »`, { exact: true }).click();
       const detail = screen.getByTestId(`poste-detail-${ids[WC]}`);
-      await expect(detail).toContainText("Mesuré");
       await expect(detail).toContainText("Non trouvé");
       const address = `/dashboard/affaires/${dossier.projectId}/takeoff?poste=${ids[WC]}&plan=${planA}&page=1`;
       await ui.app.open(address);
-      await screen.getByRole("button", "Mesurer ce poste", { exact: true }).click();
+      await screen.getByRole("button", "Actions du poste", { exact: true }).click();
+      await screen.getByRole("menuitem", "Mesurer ce poste", { exact: true }).click();
       const summary = screen.getByRole("dialog", "Mesurer ce poste", { exact: true });
       await expect(summary).toContainText("Couverture précédente · 1, 2");
       await expect(summary).toContainText("Détaillé");
       const screenshots = [await ui.app.screenshot("mesurer-poste-recapitulatif")];
       await screen.getByLabel("Portée").selectOption({ value: "page" });
-      await expect(summary).toContainText("La lecture précédente est indivisible");
+      await expect(summary).toContainText("La nouvelle mesure sera proposée");
       await expect(summary).toContainText("MergeOne local");
       await expect(screen.getByRole("button", "Mesurer avec mon forfait", { exact: true })).toBeDisabled();
       screenshots.push(await ui.app.screenshot("mesurer-poste-refus"));
@@ -443,7 +445,7 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       await ui.browser.reload();
       const comparison = screen.getByTestId("poste-mesure-resultat");
       const expectPageComparison = async () => {
-        await expect(comparison.getByText("Lecture précédente · actuelle · 2 u · pages 1, 2", { exact: true })).toBeVisible();
+        await expect(comparison.getByText("Lecture précédente · actuelle · Non trouvé · pages 1, 2", { exact: true })).toBeVisible();
         await expect(comparison.getByText("Nouvelle lecture · Non trouvé · pages 1", { exact: true })).toBeVisible();
         await expect(comparison.getByText("La nouvelle lecture est une comparaison en lecture seule. Vos corrections restent sur la lecture actuelle.",
           { exact: true })).toBeVisible();
@@ -455,9 +457,11 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       const postesWindow = screen.getByRole("button", "Liste des postes", { exact: true });
       if (await postesWindow.getAttribute("aria-expanded") !== "true") await postesWindow.click();
       const currentItem = screen.getByRole("option", new RegExp(`^${WC}`));
-      await expect(currentItem).toContainText("Mesuré");
-      await expect(currentItem).toContainText("2 u");
-      await expect(screen.getByRole("button", "Mesurer tout le plan", { exact: true })).toBeVisible();
+      await expect(currentItem).toContainText("Non trouvé");
+      const posteActions = screen.getByRole("button", "Actions du poste", { exact: true });
+      await posteActions.click();
+      await expect(screen.getByRole("menuitem", "Mesurer tout le plan", { exact: true })).toBeVisible();
+      await posteActions.click();
       screenshots.push(await ui.app.screenshot("mesurer-poste-comparaison"));
       const published = (await ownedAnswers(dossier.projectId)).filter((answer) => answer.job_id === detailJob);
       expect(published).toMatchObject([{ item_id: ids[WC], plan_file_id: planA, outcome: "not_found", replaces: null }]);
@@ -467,7 +471,7 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       expect(next).toMatchObject({ result: { outcome: "admitted" } });
       const predecessor = await dossier.setup.from("takeoff_launch_requests").select("predecessor_job_id")
         .eq("id", next.result!.requestId).single();
-      expect(predecessor.data?.predecessor_job_id).toBe(newA.id);
+      expect(predecessor.data?.predecessor_job_id).toBe(jobA.id);
       await ui.browser.reload();
       await expect(comparison).toContainText(detailRequest);
       await expect(comparison).toContainText("Lecture terminée");
@@ -481,6 +485,32 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         [ids[WC], planA, next.result!.requestId!]]) {
         expect(await readReceipt(item, plan, requested)).toMatchObject({ status: 200, body: { ok: true, data: null } });
       }
+      // A one-page proposal over the lavabo's measured answer is adopted as a confirmed whole-plan total.
+      await runOwnedPlanDispatch(ui, owner, dossier.projectId);
+      const lavaboRead = await runOwnedTakeoffCommand(owner, ["measure-item", dossier.projectId, ids[LAVABO],
+        randomUUID(), planA, dossier.plans[0].hash, "1"]);
+      expect(lavaboRead).toMatchObject({ result: { outcome: "admitted" } });
+      const lavaboJob = lavaboRead.result!.receipt!.jobId;
+      await runOwnedPlanDispatch(ui, owner, dossier.projectId, {
+        itemAnswers: { [lavaboJob]: { items: { [LAVABO]: { quantity: 4, unit: "u", page: 1 } } } },
+      });
+      await ui.app.open(`/dashboard/affaires/${dossier.projectId}/takeoff`);
+      const planRow = screen.getByRole("table", "Plans du métré").getByRole("row").filter({ hasText: "plan-a.pdf" });
+      await planRow.getByText(/^Propositions \(/).click();
+      const offered = planRow.getByRole("listitem").filter({ hasText: LAVABO });
+      await offered.getByRole("button", "Retenir cette proposition", { exact: true }).click();
+      const adoption = screen.getByRole("dialog", "Retenir cette proposition");
+      await expect(adoption).toContainText("Quantité actuelle · 3 u");
+      await expect(adoption).toContainText("Quantité proposée · 4 u · Pages 1");
+      await expect(adoption.getByRole("button", "Confirmer le total")).toBeDisabled();
+      await adoption.getByLabel(/Total de ce poste sur le plan/).fill("6");
+      await adoption.getByRole("button", "Confirmer le total").click();
+      await expect(adoption).not.toBeVisible();
+      await expect(offered).not.toBeVisible();
+      const priorLavabo = before.find((answer) => answer.job_id === jobA.id && answer.item_id === ids[LAVABO])!;
+      expect((await ownedAnswers(dossier.projectId)).find((answer) => answer.job_id === lavaboJob))
+        .toMatchObject({ item_id: ids[LAVABO], outcome: "measured", comparison: false, replaces: priorLavabo.id });
+      await expect(row(LAVABO)).toContainText("6");
       // Another member of the same affaire can open the item but cannot follow the payer's receipt.
       const colleague = await signUpWorkerOwner(ui, "TKPR3R");
       await querySql(`update public.tenant_memberships set is_default = false where user_id = '${colleague.userId}';

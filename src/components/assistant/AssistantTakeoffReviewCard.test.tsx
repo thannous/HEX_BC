@@ -69,7 +69,7 @@ describe("AssistantTakeoffReviewCard", () => {
     expect(within(card()).getByRole("heading")).toHaveTextContent("Tube acier DN 80");
     expect(card()).toHaveTextContent("Plomberie");
     expect(card()).toHaveTextContent("Poste à vérifier 4 / 17");
-    expect(facts().map(([term, value]) => [term, spaced(value)])).toEqual([["Prévu à la DPGF", "3 000 u"], ["Mesuré sur plan", "3 060 u"], ["Quantité à retenir : écart DPGF", "+60 u, +2 %"]]);
+    expect(facts().map(([term, value]) => [term, spaced(value)])).toEqual([["Prévu à la DPGF", "3 000 u"], ["Mesuré sur plan", "3 060 u"], ["Quantité à retenir : écart DPGF", "60 u de plus · +2 %"]]);
     expect(spaced(card().textContent)).toContain("Preuve : plan « Plan R+1 », page 3");
     expect(within(card()).getAllByRole("button").map((button) => button.textContent))
       .toEqual(["Ouvrir la preuve", "Accepter le mesuré", "Écarter…", "Saisir une quantité", "Poste suivant →"]);

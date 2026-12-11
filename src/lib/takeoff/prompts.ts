@@ -6,6 +6,7 @@ import {
 } from "@/lib/takeoff/plan-reading-inputs";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { PosteExchangeManifest } from "@/lib/takeoff/poste-exchange";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { promptLine } from "@/lib/takeoff/prompt-text";
 
 export type TakeoffPromptLevel = z.infer<typeof takeoffLevelSchema>;
@@ -13,7 +14,7 @@ export type TakeoffPromptLevel = z.infer<typeof takeoffLevelSchema>;
 export const TAKEOFF_PROMPT_VERSION_BY_LEVEL = {
   A: "takeoff-a-v2",
   B: "takeoff-b-v2",
-  C: "takeoff-c-v2",
+  C: "takeoff-c-v3",
 } as const satisfies Record<TakeoffPromptLevel, string>;
 
 export type TakeoffPromptVersion =
@@ -143,6 +144,13 @@ export function getTakeoffPromptDefinition(
  * The objectives as a reading is asked them (`planReadingObjective`): one instruction per objective, and for a combined
  * objective the way to apply them together. No objective asks a reading to compare with a written piece.
  */
+function estimatorInstruction(snapshot?: TakeoffPreparationSnapshot | null): string[] {
+  const text = promptLine(snapshot?.plan_reading_choices?.instruction, 2000);
+  return text ? ["", "Consigne du chiffreur",
+    "Cette consigne complète les règles de mesure de MergeOne. En cas de contradiction, applique les règles de MergeOne.",
+    JSON.stringify(text), "Fin de la consigne du chiffreur."] : [];
+}
+
 function objectiveInstructions(objective: TakeoffPreparationSnapshot["preparation"]["objective"]) {
   const { instructions } = planReadingObjective(objective);
   return [
@@ -214,6 +222,7 @@ export function getTakeoffPrompt(
       }),
     ] : []),
     "",
+    ...estimatorInstruction(input.preparation),
     "OBJECTIF MÉTIER",
     definition.businessObjective,
     "",
@@ -284,6 +293,7 @@ export function getTakeoffItemReadingPrompt(input: {
   manifest: PosteExchangeManifest;
   sourceHint: string;
   preparation?: TakeoffPreparationSnapshot | null;
+  regions?: ReadonlyArray<Pick<TakeoffPlanArea, "page" | "mode" | "outline">>;
   /** The references attached to the call, as the reading rule admitted them. */
   references?: readonly PlanReadingReference[];
 }): string {
@@ -313,6 +323,14 @@ export function getTakeoffItemReadingPrompt(input: {
       ] : []),
       JSON.stringify(itemReadingPreparation(input.preparation!)),
     ] : []),
+    ...(input.regions?.length ? [
+      "",
+      "PÉRIMÈTRES DESSINÉS",
+      "Les pages ci-dessous sont celles du fragment joint. Les coordonnées vont de 0 à 1 depuis le coin supérieur gauche de la page visible.",
+      "Sur chaque page, conserve l’union des contours include (toute la page en leur absence), puis écarte l’union des contours exclude. Pour un tracé traversant la limite, relève uniquement la partie conservée.",
+      "Si une observation ne peut pas être située de façon fiable dans ce périmètre, laisse sa quantité vide et indique le doute.",
+      JSON.stringify(input.regions),
+    ] : []),
     ...(input.references?.length ? [
       "",
       "PIÈCES DE RÉFÉRENCE JOINTES",
@@ -321,6 +339,7 @@ export function getTakeoffItemReadingPrompt(input: {
         `Pièce de référence jointe ${index + 1} : « ${referenceNames[index]} » (${reference.kind}${reference.revision ? `, indice ${reference.revision}` : ""})`, "pièce")}`),
     ] : []),
     "",
+    ...estimatorInstruction(input.preparation),
     "MANIFESTE",
     JSON.stringify(input.manifest),
     "",

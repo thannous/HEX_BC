@@ -16,7 +16,7 @@ import { resolveUniqueEstimateType, type EstimateTypeOption } from "@/lib/estima
 import { uiString } from "@/components/i18n/ui-copy";
 import { PU_COLUMN_WRITE_REFUSAL_LABEL } from "@/lib/estimates/imposed-pu-copy";
 import { resolveEstimateV3UnitInput } from "@/lib/estimates/v3-editor";
-import { parseCurrencyToCents, type SupportedEstimateCurrency } from "@/lib/money";
+import { centsEditorValue, parseCurrencyToCents, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput, parseHoursPerUnit } from "@/lib/numeric-input/parsers";
 
 // Cell-level clipboard, fill down and clear for the estimate grid. Everything
@@ -195,10 +195,7 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
     fields: (context) => [context.isV3 ? "unit_code" : "description"],
   },
   [K.unitPrice]: {
-    read: (item) =>
-      item.unit_price_ht_cents === null || item.unit_price_ht_cents === undefined
-        ? ""
-        : formatDecimalInput(item.unit_price_ht_cents / 100),
+    read: (item, context) => centsEditorValue(item.unit_price_ht_cents ?? null, context.currency),
     parse: (text, _item, context) => {
       if (text.trim() === "") return ok({ unit_price_ht_cents: 0 });
       const cents = parseCurrencyToCents(text, context.currency);
@@ -282,18 +279,14 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
     label: `${COEFFICIENT_LABEL} K MO chantier`,
   }),
   [K.pu]: {
-    read: (item) =>
-      item.pu_ht_cents === null || item.pu_ht_cents === undefined ? "" : formatDecimalInput(item.pu_ht_cents / 100),
+    read: (item, context) => centsEditorValue(item.pu_ht_cents ?? null, context.currency),
     // Engine 3: « Suppr » returns an imposed PU to the computed PU. A PU is imposed only by typing it in its cell: a
     // paste or a fill down would freeze computed prices without anyone choosing them (owner's decision, 08/12/2026).
     clear: (item, context) => (context.isV3 && item.imposed_pu_ht_cents != null ? ok({ imposed_pu_ht_cents: null }) : null),
     writeRefusal: (context) => (context.isV3 ? uiString(PU_COLUMN_WRITE_REFUSAL_LABEL) : null),
   },
   [K.total]: {
-    read: (item) =>
-      item.line_total_ht_cents === null || item.line_total_ht_cents === undefined
-        ? ""
-        : formatDecimalInput(item.line_total_ht_cents / 100),
+    read: (item, context) => centsEditorValue(item.line_total_ht_cents ?? null, context.currency),
   },
 };
 

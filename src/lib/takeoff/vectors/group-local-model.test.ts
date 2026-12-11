@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NETWORK_CODES } from "@/lib/takeoff/trade-keys";
+import { PIPE_NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import {
   applyDecisions, classifyByKeywords, isLocalModelPromptVersion, isMeasuredNetwork, LOCAL_MODEL_ACCEPTED_PROBABILITY,
 } from "@/lib/takeoff/vectors/classify";
@@ -86,7 +86,7 @@ describe("local-mode requests (group-local-model.ts, TI-704 option B)", () => {
     expect(prompt.startsWith(`${GROUP_DECISIONS_DEVELOPER}\n\nClasse chacun des groupes de tracés ci-dessous. Les 1 premières images sont les blocs de légende du plan ; `
       + "chaque image suivante est celle d'un groupe, dans l'ordre de la liste")).toBe(true);
     const choices = localModelChoices(evidence);
-    expect(choices.map((choice) => choice.value)).toEqual([...NETWORK_CODES, "gaine", "fond", "cadre_texte", "symbole", "hors_liste", "inconnu"]);
+    expect(choices.map((choice) => choice.value)).toEqual([...PIPE_NETWORK_CODES, "gaine", "fond", "cadre_texte", "symbole", "hors_liste", "inconnu"]);
     expect(choices.find((choice) => choice.value === "CHW-S")?.description).toBe("Réseau CHW-S : " + choices.find((choice) => choice.value === "CHW-S")!.description
       .slice("Réseau CHW-S : ".length));
     expect(choices.find((choice) => choice.value === "CHW-S")?.description).toMatch(/sur ce plan : EG-A \(2 libellés\) ; légende : « EG-A »$/);

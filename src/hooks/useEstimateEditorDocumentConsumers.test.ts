@@ -73,6 +73,26 @@ function setup(empty = false) {
 }
 
 describe("document-owned controller mutations", () => {
+  it.each([480, 500])("keeps the explicit tariff and its displayed price of %i cents together until the batch is sent", async (price) => {
+    const { result, document, data, callbacks } = setup();
+    const tariff = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const item = { ...data.items[0], source_provider: "assembly_library", selected_supplier_price_id: tariff, unit_price_ht_cents: 480 };
+    act(() => document.acceptItems([item]));
+    const patch = result.current.items.actions.patchItem;
+    await act(async () => patch(item.id, { quantity: 3 }, { persist: true }));
+    expect(document.getPendingUpdates().get(item.id)).not.toHaveProperty("selected_supplier_price_id");
+    await act(async () => patch(item.id, { selected_supplier_price_id: tariff, unit_price_ht_cents: price }, { persist: true }));
+    const selection = callbacks.pushHistoryCommand.mock.lastCall![0];
+    await act(async () => selection.undo());
+    expect(document.getPendingUpdates().get(item.id)).not.toHaveProperty("selected_supplier_price_id");
+    await act(async () => selection.redo());
+    await act(async () => patch(item.id, { title: "Tube fictif" }, { persist: true }));
+    act(() => { document.prunePending(); });
+    expect(document.getPendingUpdates().get(item.id)).toMatchObject({
+      quantity: 3, title: "Tube fictif", selected_supplier_price_id: tariff, unit_price_ht_cents: price,
+    });
+  });
+
   it("rolls back a refused reorder without erasing a title edited while the request was pending", async () => {
     const { result, document, data } = setup();
     const request = deferred<void>();

@@ -13,6 +13,7 @@ import { PLAN_POINTER_SLOP, type PlanPointerIntent } from "@/lib/takeoff/plan-po
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import { areaInSquarePoints, halfwayAlong, surfaceCentre } from "@/lib/takeoff/plan-traces/geometry";
+import { handTraceGesture } from "@/lib/takeoff/plan-traces/hand-stroke-style";
 import { HAND_MEASURE_SENTENCES as SAY, HAND_MEASURE_WORDS } from "@/lib/takeoff/plan-traces/hand-measures";
 import { planTraceChipScaleNote } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 import { useHandMeasuresScope } from "./handMeasuresContext";
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
+import { useHandStrokes } from "./HandStrokeMenu";
 
 /**
  * The poste's tracés over its plan's page, and the surface a hand tool takes the pointer on, through the shared
@@ -32,7 +34,8 @@ import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
  * is in it (a mark, a printed symbol, the plan to drag) answers as if no surface were traced. With the focus on the
  * surface, the arrows move a pointer, Space acts at it, Enter ends, takes or saves the zone found, Tab steps to the next
  * run, Ctrl/⌘ + Z or Backspace takes the last point back, Escape cancels, then leaves. A zone « Remplir une zone » found
- * is drawn filled and dashed, as not saved, until « Enregistrer la zone ».
+ * is drawn filled and dashed, as not saved, until « Enregistrer la zone ». Each tracé, the stroke being laid and what a
+ * gesture shows before it is taken are drawn in the look the member chose for that gesture (useHandStrokes).
  */
 
 const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
@@ -61,6 +64,10 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const hand = useHandMeasuresScope();
   const { text: uiText } = useUiLanguage();
   const origins = useTraceOrigins();
+  const strokes = useHandStrokes();
+  const handTraces = hand?.traces;
+  const traces = useMemo(() => (handTraces ?? []).map((trace) => ({ ...trace, stroke: strokes[handTraceGesture(trace)] })),
+    [handTraces, strokes]);
   const helpId = useId();
   // The element actually rendered: the pointers are bound to it, and again to a new one (a layer drawn anew after a failed
   // read), never left on a node that is gone.
@@ -234,9 +241,11 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const dimension = scaleDraft.from ? [scaleDraft.from, ...(scaleDraft.to ? [scaleDraft.to] : [])] : [];
   const words = HAND_MEASURE_WORDS[hand.measure];
   const drawn = tool === "pick" ? hand.pick.measure : hand.measure;
-  const draft: PlanTraceDraft | null = tool === "fill" ? null : tool === "follow" ? (hand.preview ? { kind: "length", ...hand.preview } : null)
+  // The scale's dimension is no tracé: it keeps the measure's blue.
+  const draft: PlanTraceDraft | null = tool === "fill" ? null
+    : tool === "follow" ? (hand.preview ? { kind: "length", ...hand.preview, stroke: strokes.follow } : null)
     : dimension.length ? { kind: "length", points: dimension, value: null }
-      : hand.draft.length ? { kind: drawn, points: hand.draft, value: hand.draftValue } : null;
+      : hand.draft.length ? { kind: drawn, points: hand.draft, value: hand.draftValue, stroke: strokes.trace } : null;
   const label = uiFill(tool === "pick" ? uiText("Tracer puis choisir, page {page}")
     : tool === "trace" ? uiText(hand.laid > 1 ? words.tracing.many : words.tracing.one)
     : tool === "follow" ? uiText("Suivre un trait du plan, page {page}") : tool === "fill" ? uiText("Remplir une zone, page {page}")
@@ -273,21 +282,22 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   return (
     <div ref={setRootElement} className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="mesures-main-calque"
       data-tool={tool ?? "aucun"}>
-      <PlanTracesLayer sheet={{ width, height }} page={frame.size} traces={hand.traces} draft={draft}
+      <PlanTracesLayer sheet={{ width, height }} page={frame.size} traces={traces} draft={draft}
         selected={hand.selectedId ? [hand.selectedId] : []} label="Tracés du poste sur le plan" />
       <svg className="absolute inset-0 overflow-visible" width={width} height={height} aria-hidden="true">
-        {/* What « Suivre un trait » has selected, not taken yet: the tracé's blue at about a tracé's weight, dashed so that it
+        {/* What « Suivre un trait » has selected, not taken yet: the gesture's colour at about its weight, dashed so that it
             reads as not taken, and without a halo, so the printed line shows between the dashes. */}
         {(follow.shown?.polylines ?? []).map((points, index) => (
           <polyline key={index} data-testid="mesures-main-selection" points={polylineOf(points, width, height)} fill="none"
-            stroke="var(--trace-measure)" strokeWidth={2.5} strokeDasharray="7 6" strokeLinecap="butt" strokeLinejoin="round"
-            strokeOpacity={0.9} />
+            stroke={strokes.follow.colour} strokeWidth={Math.max(1.5, strokes.follow.width - 0.5)} strokeDasharray="7 6" strokeLinecap="butt"
+            strokeLinejoin="round" strokeOpacity={0.9} />
         ))}
-        {/* The zone « Remplir une zone » found, not saved yet: the tracé's blue as a tint and a dashed outline, as a selection
-            not taken, so that a zone leaking through an open door into the next room shows before it is kept. */}
+        {/* The zone « Remplir une zone » found, not saved yet: the gesture's colour as a tint and a dashed outline, as a
+            selection not taken, so that a zone leaking through an open door into the next room shows before it is kept. */}
         {zone ? (
-          <polygon data-testid="mesures-main-zone" points={polylineOf(zone.points, width, height)} fill="var(--trace-measure-tint)"
-            stroke="var(--trace-measure)" strokeWidth={2.5} strokeDasharray="7 6" strokeLinejoin="round" strokeOpacity={0.9} />
+          <polygon data-testid="mesures-main-zone" points={polylineOf(zone.points, width, height)} fill={strokes.fill.tint}
+            stroke={strokes.fill.colour} strokeWidth={Math.max(1.5, strokes.fill.width - 0.5)} strokeDasharray="7 6" strokeLinejoin="round"
+            strokeOpacity={0.9} />
         ) : null}
         {/* What is about to be kept over a tracé already kept (useHandOverlap): the tracés overlapped, another poste's
             included, outlined in the warning's colour, and the common part drawn over them, thick, so the member sees
@@ -342,9 +352,9 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
       {selected && selectedAt ? (
         <div role="group" aria-label={uiFill(uiText("Tracé {number} sélectionné"), { number: hand.traces.indexOf(selected) + 1 })}
           data-testid="mesures-main-trace-choisi"
-          className="pointer-events-auto absolute flex -translate-x-1/2 translate-y-3 items-center gap-1 rounded-control border border-border bg-surface p-1 text-xs shadow-md"
+          className="pointer-events-auto absolute flex -translate-x-1/2 translate-y-3 items-center gap-1 rounded-control border-2 border-primary bg-surface p-1 text-xs shadow-lg"
           style={{ left: selectedAt.x * width, top: selectedAt.y * height }}>
-          <span className="whitespace-nowrap px-1 font-mono">
+          <span className="whitespace-nowrap px-1 font-mono text-sm font-semibold text-foreground">
             {selected.value && !("refused" in selected.value) ? formatPlanTraceValue(selected.value) : uiText("Sans échelle")} · {origins[selected.origin]}
           </span>
           {hand.canEdit ? <Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => hand.askRemove(selected.id)}>Retirer</Button> : null}

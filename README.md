@@ -24,6 +24,7 @@ La CLI Supabase fournie par le projet lance les services sans Docker. Au
 premier démarrage, elle télécharge les services, applique les migrations et
 crée quatre comptes de test dans la même entreprise locale. La commande génère
 aussi `.env.supabase.local` pour connecter l’application à cette base.
+À chaque démarrage, `npm run supabase:local -- start` active la mesure à la main pour les entreprises locales sans réglage existant, y compris celles créées depuis le dernier démarrage.
 
 Ouvrez [localhost:3001/login](http://localhost:3001/login). Dans **Comptes de
 test locaux**, cliquez sur **Administrateur**, **Ingénieur**, **Directeur** ou
@@ -70,6 +71,17 @@ variables, consultez [`.env.example`](.env.example). Pour servir un build Next
 existant, utilisez `npm run start:build`.
 
 ## Vérifier une modification
+
+Dès le premier push, ouvrez la PR vers `main` en brouillon avec `gh pr create --draft`.
+Pendant les corrections, `npm run verify:fast` donne un retour local et la CI du brouillon le rejoue.
+Une fois les corrections regroupées, lancez `gh pr ready`. Les six contrôles requis démarrent
+sur cette révision et à chaque push ultérieur sur la PR prête.
+
+Lorsqu’une PR ajoute uniquement des reçus au registre des migrations, la CI vérifie leur contenu,
+les fichiers SQL et leurs empreintes, puis rejoue les tests qui lisent le registre. Chaque groupe
+Node peut reprendre les autres résultats d’une exécution réussie de `main` sur les mêmes entrées
+et la même image de runner. Une preuve absente relance le groupe entier. Le label `army-full`
+permet de demander la campagne habituelle.
 
 Après `npm ci`, activer le hook une fois par clone avec
 `git config --local core.hooksPath .githooks`. Lors de `git push`, il vérifie

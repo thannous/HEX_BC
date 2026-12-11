@@ -1,0 +1,67 @@
+import { notFound } from "next/navigation";
+
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
+import { ProjectPlanComparison } from "@/components/affaires/ProjectPlanComparison";
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
+import { isAffaireId } from "@/lib/affaires/affaire-route";
+import { planComparisonSelectionSchema } from "@/lib/affaires/plan-set-comparison";
+import { listPlanComparisonChoices, loadPlanComparison } from "@/lib/affaires/plan-set-comparison-server";
+import { affaireSectionHref } from "@/lib/affaires/sections";
+import { ApiError } from "@/lib/http/api-error";
+
+export default async function AffairePlanComparisonPage({ params, searchParams }: {
+  params: Promise<{ projectId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ projectId }, search] = await Promise.all([params, searchParams]);
+  if (!isAffaireId(projectId)) notFound();
+  const choices = await listPlanComparisonChoices(projectId).catch(error => {
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) notFound();
+    throw error;
+  });
+  const plansHref = `/dashboard/affaires/${projectId}/plans`;
+  const { estimates, sets } = choices;
+  const selectedEstimate = estimates.find(estimate => estimate.id === search.devis) ?? estimates[0];
+  const selectedReference = sets.find(set => set.id === search.reference)
+    ?? sets.find(set => set.estimateId === selectedEstimate?.id && selectedEstimate);
+  const parsed = planComparisonSelectionSchema.safeParse({
+    estimateId: search.devis, referenceId: search.reference, revisedId: search.revision,
+  });
+  const comparison = parsed.success ? await loadPlanComparison(projectId, parsed.data).catch(error => {
+    if (error instanceof ApiError && error.status < 500) return { error: error.message };
+    throw error;
+  }) : null;
+  const ready = estimates.length > 0 && sets.length >= 2;
+  return (
+    <div className="journey-page">
+      <AffairePageHead projectId={projectId} projectName={choices.project.name} title="Comparer les jeux de plans"
+        parents={[{ label: "Dossier", href: affaireSectionHref(projectId, "dossier") }, { label: "Plans", href: plansHref }]} />
+      {ready ? <form action={`${plansHref}/comparer`} className="grid gap-4 rounded-card border p-4 md:grid-cols-3">
+        <label className="grid gap-1 text-sm font-medium">Devis accepté
+          <NativeSelect name="devis" required defaultValue={selectedEstimate?.id}>
+            {estimates.map(estimate => <option key={estimate.id} value={estimate.id}>V{estimate.version_number}{estimate.title ? ` · ${estimate.title}` : ""}</option>)}
+          </NativeSelect>
+        </label>
+        <label className="grid gap-1 text-sm font-medium">Jeu de référence
+          <NativeSelect name="reference" required defaultValue={selectedReference?.id ?? ""}>
+            <option value="">Choisir un jeu</option>
+            {sets.map(set => <option key={set.id} value={set.id}>{set.name} · {set.fileCount} PDF</option>)}
+          </NativeSelect>
+        </label>
+        <label className="grid gap-1 text-sm font-medium">Jeu à comparer
+          <NativeSelect name="revision" required defaultValue={typeof search.revision === "string" ? search.revision : ""}>
+            <option value="">Choisir un jeu</option>
+            {sets.map(set => <option key={set.id} value={set.id}>{set.name} · {set.fileCount} PDF</option>)}
+          </NativeSelect>
+        </label>
+        <Button type="submit" className="justify-self-start">Afficher la comparaison</Button>
+      </form> : <p>{!estimates.length ? "Un devis accepté est nécessaire pour chiffrer les écarts." : "Ajoutez des PDF à deux jeux de plans pour les comparer."}</p>}
+      {comparison && "error" in comparison ? <p role="alert">{comparison.error}</p> : null}
+      {parsed.success && comparison && !("error" in comparison) ? (
+        <ProjectPlanComparison key={comparison.sourceKey} projectId={projectId} selection={parsed.data}
+          data={comparison} canEdit={choices.canEdit} />
+      ) : null}
+    </div>
+  );
+}

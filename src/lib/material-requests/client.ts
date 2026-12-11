@@ -97,7 +97,7 @@ export function isLineChanged(error: unknown): boolean {
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 function requestsPath(projectId: string, ...segments: string[]): string {
-  return ["/api/affaires", ...[projectId, "material-requests", ...segments].map(encodeURIComponent)].join("/");
+  return [`/api/affaires/${encodeURIComponent(projectId)}/material-requests`, ...segments.map(encodeURIComponent)].join("/");
 }
 
 function techniciansPath(...segments: string[]): string {

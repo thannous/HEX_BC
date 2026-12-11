@@ -65,6 +65,9 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *     reference, thousands on a re-run of the workbook.
  * 22. (lot 9) A body that says the sheet has the costing workbook's layout is read as a list when its « Type_ligne »
  *     is missing; a body without that field, or that says « list », is read otherwise than before.
+ * 23. (kits, lot 0) A draft loses the laying values the workbook gives (h MO per unit, K FO, K MO), or gets one it does
+ *     not give; its « Type MO » is matched to a role that is not one of the member's active roles of the company, or
+ *     to one of several it could name; a code that names no single role is imported without a word.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -528,6 +531,53 @@ describe("POST /api/catalogue/workbook-import", () => {
     expect(fake.events).toEqual(["rpc start_workbook_article_import", "insert products"]);
     expect(fake.reads.filter((table) => table.startsWith("supplier"))).toEqual([]);
     expect([fake.tables.supplier_catalog_items, fake.tables.supplier_pricebook]).toEqual([[], []]);
+  });
+
+  it("gives the drafts their laying values and the member's own labour role their Type MO names, and says the others (23)", async () => {
+    const MONTEUR = "50000000-0000-4000-8000-000000000001";
+    const laborRoles: FakeRow[] = [
+      { id: MONTEUR, tenant_id: TENANT, user_id: ADMIN, name: "Monteur", is_active: true, position: 1, hourly_rate_cents: 5000 },
+      // « SOU » abbreviates both: no choice is made for the office.
+      { id: "50000000-0000-4000-8000-000000000002", tenant_id: TENANT, user_id: ADMIN, name: "Soudeur", is_active: true, position: 2, hourly_rate_cents: 5500 },
+      { id: "50000000-0000-4000-8000-000000000003", tenant_id: TENANT, user_id: ADMIN, name: "Sous-traitant", is_active: true, position: 3, hourly_rate_cents: 6000 },
+      // Not the member's roles: an archived one, a colleague's, another company's.
+      { id: "50000000-0000-4000-8000-000000000004", tenant_id: TENANT, user_id: ADMIN, name: "Plombier", is_active: false, position: 4, hourly_rate_cents: 4500 },
+      { id: "50000000-0000-4000-8000-000000000005", tenant_id: TENANT, user_id: ENGINEER, name: "Calorifugeur", is_active: true, position: 1, hourly_rate_cents: 4000 },
+      { id: "50000000-0000-4000-8000-000000000006", tenant_id: OTHER_TENANT, user_id: ADMIN, name: "Électricien", is_active: true, position: 1, hourly_rate_cents: 4000 },
+    ];
+    const fake = seed(ADMIN, "admin");
+    fake.tables.labor_roles = laborRoles;
+    const headers = ["ID", "Caractéristique", "Unité", "h MO", "Type MO", "K FO", "K MO", "Type_ligne"];
+    const line = (values: Record<string, Cell>) => headers.map((header) => (header in values ? values[header] : null));
+    const sheet = [
+      headers,
+      line({ "Type_ligne": "Art", "ID": "Lab.1", "Caractéristique": "Coude", "Unité": "u", "h MO": 0.0125, "Type MO": "MON", "K FO": 1.1, "K MO": 1.2 }),
+      line({ "Type_ligne": "Art", "ID": "Lab.2", "Caractéristique": "Té", "Unité": "u", "h MO": 0.3, "Type MO": "SOU" }),
+      line({ "Type_ligne": "Art", "ID": "Lab.3", "Caractéristique": "Manchon", "Unité": "u", "Type MO": "PLB" }),
+      line({ "Type_ligne": "Art", "ID": "Lab.4", "Caractéristique": "Coquille", "Unité": "ml", "Type MO": "CAL" }),
+      line({ "Type_ligne": "Art", "ID": "Lab.5", "Caractéristique": "Bouchon", "Unité": "u", "Type MO": "ELE" }),
+      line({ "Type_ligne": "Art", "ID": "Lab.6", "Caractéristique": "Purgeur", "Unité": "u" }),
+    ];
+
+    const preview = await importSheet(sheet, false);
+    const unmatched = (row: number, reference: string, code: string) => ({
+      row, reference, message: `Type MO « ${code} » ne désigne pas un seul de vos rôles de main-d’œuvre : article importé sans rôle.`,
+    });
+    const expected = [unmatched(3, "Lab.2", "SOU"), unmatched(4, "Lab.3", "PLB"), unmatched(5, "Lab.4", "CAL"), unmatched(6, "Lab.5", "ELE")];
+    expect(preview.data).toMatchObject({ issues: expected, issue_count: 4 });
+
+    const answer = await importSheet(sheet, true);
+    expect(answer.data).toMatchObject({ confirmed: true, new_articles: 6, issues: expected, issue_count: 4 });
+    const drafts = draftsOf(fake);
+    const laying = (reference: string) => {
+      const { labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo } = drafts.get(reference) ?? {};
+      return { labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo };
+    };
+    expect(laying("Lab.1")).toEqual({ labor_hours_per_unit: 0.0125, labor_role_id: MONTEUR, default_k_fo: 1.1, default_k_mo: 1.2 });
+    expect(laying("Lab.2")).toEqual({ labor_hours_per_unit: 0.3, labor_role_id: null, default_k_fo: null, default_k_mo: null });
+    for (const reference of ["Lab.3", "Lab.4", "Lab.5", "Lab.6"]) {
+      expect(laying(reference)).toEqual({ labor_hours_per_unit: null, labor_role_id: null, default_k_fo: null, default_k_mo: null });
+    }
   });
 
   it("skips an article already in the catalogue, whatever its status or prefix, and leaves it unchanged (4, 8)", async () => {

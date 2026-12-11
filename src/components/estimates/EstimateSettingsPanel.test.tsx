@@ -11,16 +11,19 @@ import {
   EstimateSettingsPanel,
 } from "@/components/estimates/EstimateSettingsPanel";
 import { type EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
+import type { ExclusionRecallLine } from "@/lib/estimates/offer-limits-recall";
 
 function ControlledEstimateSettingsPanel({
   initialSettings,
   reservedLineTitles,
   provisionalQuantityMentions,
+  exclusionRecallLines,
   isReadOnly = false,
 }: Readonly<{
   initialSettings: EstimateSettingsState;
   reservedLineTitles?: readonly string[];
   provisionalQuantityMentions?: readonly string[];
+  exclusionRecallLines?: readonly ExclusionRecallLine[];
   isReadOnly?: boolean;
 }>) {
   const [settings, setSettings] = useState(initialSettings);
@@ -40,6 +43,7 @@ function ControlledEstimateSettingsPanel({
       onSave={() => undefined}
       reservedLineTitles={reservedLineTitles}
       provisionalQuantityMentions={provisionalQuantityMentions}
+      exclusionRecallLines={exclusionRecallLines}
     />
   );
 }
@@ -147,6 +151,27 @@ describe("EstimateSettingsPanel", () => {
       + "\n- Réseau enterré\n- Calorifuge");
     await user.type(limits, " (à confirmer)");
     expect((limits as HTMLTextAreaElement).value.endsWith("Calorifuge (à confirmer)")).toBe(true);
+  });
+
+  // Exclusions (2026-12-10) : la mention reste sur la ligne, et les précisions la rappellent sous « Non compris ».
+  it("recalls the PM, NC and HL lines the limits do not cite under « Non compris », once", async () => {
+    const user = userEvent.setup();
+    render(<ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: "Non compris\n- Compte prorata\n\nCompris\n- Essais" }}
+      exclusionRecallLines={[{ id: "a", title: "Réseaux sous dallage", statusLabel: "Pour mémoire" },
+        { id: "b", title: "Compte prorata", statusLabel: "Hors lot" }]} />);
+    expect(screen.getByText(/1 ligne « Pour mémoire », « Non chiffrée » ou/u)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rappeler les lignes PM, NC et HL" }));
+    expect(screen.getByRole("textbox", { name: "Précisions et exclusions particulières" }))
+      .toHaveValue("Non compris\n- Compte prorata\n- Réseaux sous dallage (Pour mémoire)\n\nCompris\n- Essais");
+    expect(screen.queryByRole("button", { name: "Rappeler les lignes PM, NC et HL" })).not.toBeInTheDocument();
+  });
+
+  it("inserts no recall that would not fit in the limits", async () => {
+    const full = "x".repeat(4990);
+    render(<ControlledEstimateSettingsPanel initialSettings={{ ...baseSettings, exclusions: full }}
+      exclusionRecallLines={[{ id: "a", title: "Réseaux sous dallage", statusLabel: "Pour mémoire" }]} />);
+    expect(screen.getByRole("button", { name: "Rappeler les lignes PM, NC et HL" })).toBeDisabled();
+    expect(screen.getByTestId("estimate-exclusion-recall-overflow")).toHaveTextContent("Rien n'est inséré");
   });
 
   it("offers no insertion without a reserved line, nor read-only", () => {

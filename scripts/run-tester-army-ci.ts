@@ -34,6 +34,7 @@ import {
 import {
   grepAlternativeProblems, listArmySelection, localJourneyCoverageProblems, selectionPreflightProblems,
 } from "./tester-army/journey-preflight.mjs";
+import { discoverScenarios, scenarioPattern } from "./tester-army/scenario-shards";
 import { sharedExecutionInputs } from "./tester-army/shared-journeys";
 import { buildSourceEvidence, prepareArmyTypeScriptConfig, redactOutput, sqlInventory, untrackedJourneyInputs } from "./tester-army/local-recipe-common.mjs";
 import { ARMY_DEFAULT_APP_PORT, armyApplicationEnvironment } from "./tester-army/application-environment";
@@ -59,6 +60,7 @@ if (!["critical", "full", "dev", "dev-loop", "calc-v3", "explore"].includes(suit
 // the takeoff journeys and their login setup among them).
 const FILES_PATTERN = suite === "full" ? FULL_JOURNEY_FILE : CRITICAL_JOURNEY_FILE;
 let grep: string | undefined;
+let scenarios: string[] | undefined;
 let selectedFixtureFiles: string[] | undefined;
 let files: string[] = [];
 // The calc-v3 phases to run on this stack, in this order (a group job runs several); none: the complete campaign.
@@ -75,7 +77,7 @@ const suppliedOptions = new Set<string>();
 for (let index = 3; index < process.argv.length; index += 2) {
   const option = process.argv[index];
   const value = process.argv[index + 1];
-  if (!["--grep", "--files", "--app-port", "--phase", "--ttl-minutes", "--shard", "--tenant-calc-engine"].includes(option) || suppliedOptions.has(option) || !value?.trim()) {
+  if (!["--grep", "--files", "--scenarios", "--app-port", "--phase", "--ttl-minutes", "--shard", "--tenant-calc-engine"].includes(option) || suppliedOptions.has(option) || !value?.trim()) {
     throw new Error("Only one --app-port, one --grep or --files, one --shard, one --tenant-calc-engine and one --phase with explicit values are allowed.");
   }
   suppliedOptions.add(option);
@@ -92,6 +94,8 @@ for (let index = 3; index < process.argv.length; index += 2) {
         ? "full --files lists distinct existing e2e/army/{critical,extended,local,takeoff}/**/*.e2e.ts paths, comma-separated."
         : "--files lists distinct existing e2e/army/critical or e2e/army/local *.e2e.ts paths, comma-separated.");
     }
+  } else if (option === "--scenarios") {
+    scenarios = value.split(",");
   } else if (option === "--grep") {
     if (files.length) throw new Error("--grep excludes --files.");
     // A dev-loop session selects its journeys per `run`, never at start.
@@ -137,6 +141,12 @@ for (let index = 3; index < process.argv.length; index += 2) {
     }
     appPort = Number(value);
   }
+}
+if (scenarios) {
+  if (!shard || grep !== undefined || (suite !== "critical" && suite !== "full")) {
+    throw new Error("--scenarios requires a critical or full shard and excludes --grep.");
+  }
+  grep = scenarioPattern(files, scenarios);
 }
 // The journey environment below is an allowlist: forward the e2e.config.ts
 // worker knob explicitly, and refuse an invalid value before any SQL step.
@@ -202,7 +212,7 @@ const manifest: Record<string, unknown> = {
   scope: suite === "dev" ? "interactive-development" : suite === "dev-loop" ? DEV_LOOP_SESSION_SCOPE
     : grep || files.length ? `filtered-${suite}` : calcV3Phases ? calcV3Scope(calcV3Phases) : fullPhase ? `full-${fullPhase}` : suite,
   ...(suite === "dev-loop" ? { qualification: false, ttlMinutes } : {}),
-  ...(grep ? { grep } : {}),
+  ...(scenarios ? { scenarios } : grep ? { grep } : {}),
   // Not `files`: retainEvidence writes the evidence inventory under that key.
   ...(files.length ? { journeyFiles: files } : {}),
   ...(shard ? { shard } : {}),
@@ -214,7 +224,9 @@ const manifest: Record<string, unknown> = {
   ...(suite === "full" && !fullPhases.includes("full")
     ? { phasesNotRun: { full: "--phase development runs the development phase alone; the shards of the full suite run its full phase" } }
     : {}),
-  ...(suite === "dev" ? { e2e: "not-run" } : { workers: workers === "" ? 1 : Number(workers) }),
+  ...(suite === "dev" ? { e2e: "not-run" } : { workers: suite === "calc-v3"
+    ? Math.max(...(calcV3Phases ?? CALC_V3_PHASES).map((phase) => CALC_V3_PHASE_DEFINITIONS[phase].parallelWorkers ?? 1))
+    : Number(workers || 1) }),
   ...(suite === "critical" || suite === "full" || suite === "calc-v3" ? { retries } : {}),
   status: "preparing",
   steps: [],
@@ -325,9 +337,9 @@ async function reusePrebuiltBuild(backend: URL, anonKey: string): Promise<Prebui
  * scripts/tester-army/build-local.mjs here, as before. The manifest records which, and why.
  */
 async function productionBuild(environment: NodeJS.ProcessEnv, backend: URL, anonKey: string) {
-  // PR Critical and takeoff shards deliberately have no artifact. Reach runNode's spawn
+  // PR shards and Calc groups deliberately have no artifact. Reach runNode's spawn
   // before yielding so the child runs during the synchronous database reset.
-  const buildsForPrStack = (suite === "critical" || suite === "full") && process.env.GITHUB_EVENT_NAME === "pull_request" &&
+  const buildsForPrStack = (suite === "critical" || suite === "full" || suite === "calc-v3") && process.env.GITHUB_EVENT_NAME === "pull_request" &&
     !process.env.ARMY_PREBUILT_BUILD_DIR;
   const decision: PrebuiltDecision = buildsForPrStack
     ? { reuse: false, reason: "PR shards build for their own stack" }
@@ -936,8 +948,12 @@ async function main() {
       if (problems.length) throw new Error(problems.join(" "));
     }
     if ((suite === "critical" || suite === "full") && (grep || files.length)) {
-      const pairs = await listArmySelection({ root, suite, grep, files,
+      const pairs = await listArmySelection({ root, suite, grep: scenarios ? undefined : grep, files,
         env: { ...createLocalCiEnvironment(process.env), ...businessJourneyEnvironment } });
+      if (scenarios) {
+        const file = files.find((entry) => entry !== "e2e/army/critical/auth.setup.e2e.ts")!;
+        manifest.scenarioDiscovery = discoverScenarios(file, pairs);
+      }
       // Two journeys that each start a development server never run at once on this machine, nor does a journey
       // beside a file that switches a database-wide setting (army-shards.json).
       const problems = selectionPreflightProblems({ pairs, grep, files, workers: workers === "" ? 1 : Number(workers),

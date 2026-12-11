@@ -14,6 +14,7 @@ import type {
 import type { EditorEstimateItem } from "@/lib/estimates/editor-items";
 import type { SettingsSection } from "@/lib/estimates/editor-settings-state";
 import type { EstimateOfferChoiceInput } from "@/lib/estimates/offer-choice";
+import { listExclusionRecallLines } from "@/lib/estimates/offer-limits-recall";
 import {
   readEstimateLineOfferChoiceSuggestion,
   setEstimateLineOfferChoice,
@@ -90,6 +91,7 @@ export function useEstimateEditorOfferChoices({
 
   const reservedLineTitles = useMemo(() => listReservedLineTitles(isV3 ? items : []), [isV3, items]);
   const provisionalQuantityMentions = useMemo(() => listProvisionalQuantityMentions(isV3 ? items : []), [isV3, items]);
+  const exclusionRecallLines = useMemo(() => listExclusionRecallLines(isV3 ? items : []), [isV3, items]);
 
   const statusReasonItemIds = sendGating?.blockingFlags.find((flag) => flag.key === "excluded_without_reason")?.itemIds;
   const statusReasonLines = useMemo(() => describeStatusReasonLines(items, statusReasonItemIds ?? []), [items, statusReasonItemIds]);
@@ -127,6 +129,7 @@ export function useEstimateEditorOfferChoices({
     suggestEstablishedOn,
     reservedLineTitles,
     provisionalQuantityMentions,
+    exclusionRecallLines,
     statusReasonLines,
     saveStatusReasonFromSendDialog,
     reserveLines,

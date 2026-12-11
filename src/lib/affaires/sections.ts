@@ -72,6 +72,7 @@ export function affaireNavigationRoute(pathname: string, search: URLSearchParams
   const page = (current: AffaireNavigationCurrent | null, currentIsPage = false) => ({ projectId, onHub: false, current, currentIsPage });
   switch (segment) {
     case "plans":
+      return page(pathname.endsWith("/comparer") ? "dossier" : "takeoff");
     case "takeoff":
       return page("takeoff");
     case "prices":

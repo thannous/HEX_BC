@@ -1,3 +1,4 @@
+import { isAirDuct } from "@/lib/takeoff/vectors/air-ducts";
 import { axisNeighbours, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { Run } from "@/lib/takeoff/vectors/measure";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
@@ -75,7 +76,17 @@ export function elbowRailMatch(rails: readonly Rail[]) {
 export function printedLabelRails(runs: readonly Run[], width: number) {
   const rails: Rail[] = [], overhangs: Overhang[] = [];
   runs.forEach((run, id) => {
-    if (!run.labelRails?.length) return;
+    if (!run.labelRails?.length) {
+      // An air duct's two edges (air-ducts.ts): a label printed beside a duct a section wide stands beside its edge.
+      if (isAirDuct(run.network, run.candidates) && run.width >= 1) {
+        const axis = runSegment(run);
+        for (const side of [-1, 1]) {
+          const dx = side * run.n.x * run.width / 2, dy = side * run.n.y * run.width / 2;
+          rails.push({ id, style: run.styles[0], segment: { x0: axis.x0 + dx, y0: axis.y0 + dy, x1: axis.x1 + dx, y1: axis.y1 + dy } });
+        }
+      }
+      return;
+    }
     const axis = runSegment(run);
     for (const stroke of run.labelRails) {
       for (const ink of clipToRun(stroke, run)) {

@@ -59,9 +59,9 @@ describe("Preuve d’un écart DPGF", () => {
       const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
       await expect(evidence.getByRole("heading", label, { exact: true })).toBeVisible();
       for (const [term, value] of [["Mesuré sur plan", "3 u"], ["Prévu à la DPGF", "1 u (réf. 3.1.2)"],
-        ["Écart", "2 u de plus (+200 %)"], ["Quantité retenue", "À décider"]]) {
-        await expect(posteFigure(browser, term)).toBeVisible();
-        await expect(posteFigure(browser, term)).toHaveText(value);
+        ["Écart", "2 u de plus · +200 %"], ["Quantité retenue", "À décider"]]) {
+        await expect(await posteFigure(browser, term)).toBeVisible();
+        await expect(await posteFigure(browser, term)).toHaveText(value);
       }
       await expect(screen.getByRole("img", "sanitaires.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
       const query = async () => new URL(await browser.url()).searchParams;
@@ -76,7 +76,8 @@ describe("Preuve d’un écart DPGF", () => {
       expect(frozen.status).toBe(200);
       expect(frozen.body).toMatchObject({ ok: true, data: { count: 1, items: [{ itemId: seeded.items[label] }] } });
 
-      await screen.getByRole("button", "Revenir aux postes", { exact: true }).click();
+      // The way back is the trail's parent step, « Métrés » (in the status bar from 64rem).
+      await screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
       await expect(table.getByRole("row")).toHaveCount(2);
       await expect(detail).toBeVisible();
       expect((await query()).get("poste")).toBeNull();

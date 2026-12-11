@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, within } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -43,6 +43,11 @@ describe("the post's panel of the workshop", () => {
       gap: { requiresReview: true } as ItemTableResponseLine["gap"] })} listOrigin="dpgf" wholeAffaire sheet={null} />);
     expect(details()).toEqual({ "Mesuré sur plan": "12 u", "Prévu à la DPGF": "10 u", Écart: "2 u de plus · +20 %" });
     expect(screen.getByText("2 u de plus · +20 %")).toHaveAttribute("data-tone", "warning");
+    cleanup();
+    // N60: once the poste is decided, its gap is still said, no longer an alert.
+    render(<AtelierPostePanel line={measured({ decision: "accepted", reference: { quantity: 10, dpgfReference: "3.1.2" },
+      gap: { requiresReview: true } as ItemTableResponseLine["gap"] })} listOrigin="dpgf" wholeAffaire sheet={null} />);
+    expect(screen.getByText("2 u de plus · +20 %")).not.toHaveAttribute("data-tone", "warning");
   });
 
   it("says no gap for a post read on one plan, another perimeter than the DPGF's", () => {

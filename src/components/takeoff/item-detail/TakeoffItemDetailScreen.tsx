@@ -98,6 +98,12 @@ type Pending = {
 
 type Notice = { tone: "success" | "info" | "danger"; text: string };
 
+/**
+ * How long a success stays said over the plan (« Poste accepté. »): it tells what just happened, and the poste's own tag
+ * keeps saying it after. What was not applied, or failed, stays until the member's next gesture.
+ */
+export const DECISION_SUCCESS_SHOWN_MS = 5_000;
+
 const newIntent = () => crypto.randomUUID();
 
 /**
@@ -453,6 +459,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   /** The confirmations whose command is under way: each waits for its own answer. */
   const [inFlight, setInFlight] = useState<readonly Pending[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // A success goes after a few seconds; each one counts from its own start (another success replaces it, timer and all).
+  useEffect(() => {
+    if (notice?.tone !== "success") return;
+    const timer = setTimeout(() => setNotice((current) => (current === notice ? null : current)), DECISION_SUCCESS_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
   // A decision's notice belongs to the perimeter it was said in: another perimeter (or analysis) starts without it.
   const perimeterKey = `${scopeKey}|${analysis?.jobId ?? ""}`;
   const [noticePerimeter, setNoticePerimeter] = useState(perimeterKey);
@@ -660,7 +672,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
-        backLabel={backLabel} trail={trail} onReviewItemShown={ownReview ? rememberReviewItem : undefined}
+        returnTo={reviewNavigation ? { label: "Suivi des analyses", href: reviewNavigation.returnHref } : null} trail={trail} onReviewItemShown={ownReview ? rememberReviewItem : undefined}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
@@ -690,8 +702,8 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
           if (analysis && nextItemId) void reopenAnalysis(analysis, nextItemId);
           else if (!analysis) setListReload((count) => count + 1);
         }}
-        reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
-          projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
+        reviewAction={analysis ? (look) => <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
+          projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} look={look} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
           <DialogContent initialFocus={active.byTools ? choiceTitle : undefined}><DialogHeader>

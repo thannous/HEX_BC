@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { MATERIAL_CODES, NETWORK_CODES, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { MATERIAL_CODES, PIPE_NETWORK_CODES, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { BenchPass } from "@/lib/takeoff/bench/run";
 import type { BenchRuleData } from "@/lib/takeoff/bench/vector-rules";
 import { blockingRules } from "@/lib/takeoff/rules/blocking";
@@ -131,7 +131,7 @@ export const visionAnswerSchema = z.object({
   lines: z.array(z.object({
     alias: z.string().max(8),
     verdict: z.enum(["confirme", "corrige", "illisible"]),
-    network: z.enum(NETWORK_CODES).nullable(),
+    network: z.enum(PIPE_NETWORK_CODES).nullable(),
     material: z.enum(VISION_PIPE_MATERIALS).nullable(),
     dn: z.string().max(12).regex(VISION_SIZE).nullable(),
     /** The label as read on the image, for the report. */
@@ -154,7 +154,7 @@ export function visionPrompt(lines: readonly VisionLine[]) {
     "- « corrige » si le libellé donne le réseau, le matériau ou la taille que la lecture n'a pas, ou une autre valeur : renvoie les trois, en codes de la liste ci-dessous ;",
     "- « confirme » si la lecture est juste (la règle a raison : taille ou matériau vraiment non admis) ;",
     "- « illisible » si le libellé n'est pas lisible ou absent de l'image. N'invente jamais une valeur.",
-    `Codes de réseau : ${NETWORK_CODES.join(", ")}. Codes de matériau du tube : ${VISION_PIPE_MATERIALS.join(", ")} (un calorifuge n'est pas un matériau de tube). Taille : telle qu'imprimée, avec sa notation (« DN 22 », « Ø 110 »), ou le nombre seul si aucune n'est imprimée, sinon null.`,
+    `Codes de réseau : ${PIPE_NETWORK_CODES.join(", ")}. Codes de matériau du tube : ${VISION_PIPE_MATERIALS.join(", ")} (un calorifuge n'est pas un matériau de tube). Taille : telle qu'imprimée, avec sa notation (« DN 22 », « Ø 110 »), ou le nombre seul si aucune n'est imprimée, sinon null.`,
     "",
     "Lignes :",
     ...described,

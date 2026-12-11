@@ -37,6 +37,7 @@ import { extractTabularPdfLayoutFromFile, extractTabularPdfTablesFromFile } from
 import { MAX_PDF_ZONE_REVIEW_BYTES, reviewedPdfSelectionSchema, type ReviewedPdfSelection } from "./pdf-zone-contract";
 import { buildReviewedPdfRows } from "./reviewed-pdf-rows";
 import { normalizeHeaderRowNumber } from "./header-row";
+import { EMPTY_IMPORT_MESSAGE } from "./empty-import";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 
 const DPGF_IMPORTS_BUCKET = "dpgf-imports";
@@ -586,7 +587,7 @@ function validateImportFile(file: File) {
   }
 
   if (file.size > MAX_IMPORT_FILE_SIZE_BYTES) {
-    throw badRequest("Le fichier depasse 50 Mo.");
+    throw badRequest("Le fichier dépasse 50 Mo.");
   }
 }
 
@@ -642,7 +643,7 @@ async function getAuthenticatedContext(cookieMode?: "route"): Promise<Authentica
 function requireImportWriteRole(context: AuthenticatedContext) {
   if (context.tenantRole !== "admin" && context.tenantRole !== "engineer") {
     throw forbidden(
-      "Seuls les ingenieurs et administrateurs peuvent créer ou modifier un import DPGF."
+      "Seuls les ingénieurs et administrateurs peuvent créer ou modifier un import DPGF."
     );
   }
 }
@@ -679,7 +680,7 @@ async function ensureProjectCanBeLinked(params: {
     throw mapSupabaseError(error, "Impossible de vérifier le projet cible.");
   }
   if (!project) {
-    throw badRequest("Projet cible introuvable ou non autorise.");
+    throw badRequest("Projet cible introuvable ou non autorisé.");
   }
 }
 
@@ -762,6 +763,11 @@ async function insertRawRows(
       throw mapSupabaseError(error, "Impossible d'enregistrer les lignes importées.");
     }
   }
+}
+
+/** An import without lines would be completed with nothing to map: it is refused with its reason (N13). */
+function requireImportRows(rows: readonly unknown[]) {
+  if (rows.length === 0) throw badRequest(EMPTY_IMPORT_MESSAGE);
 }
 
 function formatUnexpectedImportError(error: unknown): ImportsApiError {
@@ -876,6 +882,7 @@ export async function createImportFromJsonBody(body: unknown, admittedContext?: 
             approvedTables: approvedPdfTables,
           })
         : normalizeJsonRowsFromInput(rawRows ?? [], input, sourceKind);
+    requireImportRows(normalizedRows);
 
     importRecord = await createImportRecord(supabase, {
       tenant_id: tenantId,
@@ -1021,6 +1028,19 @@ export async function createImportFromMultipartFormData(
       throw badRequest(error instanceof Error ? error.message : "Zones PDF invalides.");
     }
   }
+  // A spreadsheet is read before anything is stored: a file without lines, or one that cannot be read, leaves no
+  // failed import behind, which would become the affaire's latest DPGF and hide the good one (N13).
+  const parsedSpreadsheet = isPdf
+    ? null
+    : await parseImportFile(fileEntry, { headerRowNumber }).catch((error: unknown) => {
+        // The member reads a French reason; the reader's own text stays in the server logs.
+        if (error instanceof Error && error.cause !== undefined) {
+          console.warn("dpgf_import_parse_failed", { filename, cause: String(error.cause) });
+        }
+        throw formatUnexpectedImportError(error);
+      });
+  if (parsedSpreadsheet) requireImportRows(parsedSpreadsheet.rows);
+
   const { error: uploadError } = await supabase.storage
     .from(DPGF_IMPORTS_BUCKET)
     .upload(storagePath, fileEntry, {
@@ -1048,38 +1068,34 @@ export async function createImportFromMultipartFormData(
       project_id: projectId,
     });
 
-    const parsed = isPdf
-      ? await (async () => {
-          if (reviewedRows) return { sourceFormat: "pdf" as const, rows: reviewedRows };
-          const tables = await extractTabularPdfTablesFromFile(fileEntry);
-          const tabularPdfBody = toTabularPdfImportBody({
-            file: fileEntry,
-            sourceDocumentId,
-            tables,
-          });
-          const review = buildTabularPdfImportReview(tabularPdfBody);
-          const approvedTables = trustedIntakeDocumentId && approvedIntakePdfTables
-            ? parseApprovedPdfTables(approvedIntakePdfTables)
-            : buildSuggestedApprovedPdfTables(review);
-          if (approvedTables.size === 0) {
-            // Tables without a DPGF heading are read but never imported unasked (a table of contents, a list).
-            throw badRequest(review.tables.some((table) => table.decision !== "reject")
-              ? "Aucun tableau de ce PDF ne porte un en-tête de DPGF reconnu. Relisez le PDF pour choisir les tableaux à importer."
-              : "Aucun tableau exploitable n'a été détecté dans ce PDF DPGF."
-            );
-          }
+    const parsed = parsedSpreadsheet ?? await (async () => {
+      if (reviewedRows) return { sourceFormat: "pdf" as const, rows: reviewedRows };
+      const tables = await extractTabularPdfTablesFromFile(fileEntry);
+      const tabularPdfBody = toTabularPdfImportBody({
+        file: fileEntry,
+        sourceDocumentId,
+        tables,
+      });
+      const review = buildTabularPdfImportReview(tabularPdfBody);
+      const approvedTables = trustedIntakeDocumentId && approvedIntakePdfTables
+        ? parseApprovedPdfTables(approvedIntakePdfTables)
+        : buildSuggestedApprovedPdfTables(review);
+      if (approvedTables.size === 0) {
+        // Tables without a DPGF heading are read but never imported unasked (a table of contents, a list).
+        throw badRequest(review.tables.some((table) => table.decision !== "reject")
+          ? "Aucun tableau de ce PDF ne porte un en-tête de DPGF reconnu. Relisez le PDF pour choisir les tableaux à importer."
+          : "Aucun tableau exploitable n'a été détecté dans ce PDF DPGF."
+        );
+      }
 
-          return {
-            sourceFormat: "pdf" as const,
-            rows: buildApprovedTabularPdfRows({
-              body: tabularPdfBody,
-              approvedTables,
-            }),
-          };
-        })()
-      : await parseImportFile(fileEntry, {
-          headerRowNumber,
-        });
+      return {
+        sourceFormat: "pdf" as const,
+        rows: buildApprovedTabularPdfRows({
+          body: tabularPdfBody,
+          approvedTables,
+        }),
+      };
+    })();
 
     const rows = trustedIntakeDocumentId && !isPdf
       ? parsed.rows.map((row) => attachImportRowProvenance(row, {
@@ -1087,6 +1103,7 @@ export async function createImportFromMultipartFormData(
           source_document_id: trustedIntakeDocumentId,
         }))
       : parsed.rows;
+    requireImportRows(rows);
     await insertRawRows(supabase, importRecord.id, rows);
 
     return await updateImportRecord(

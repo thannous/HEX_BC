@@ -894,15 +894,21 @@ it("uses the saved takeoff draft for brief confirmation and requires its own con
     destination: { ...loaded.draft.destination, confirmed: true } };
   preparation.sources.push({ ...preparation.sources[0], document_id: "bbbbbbbb-0000-4000-8000-000000000051",
     document_name: "Copie du plan.pdf", pages: [2], confirmed: false });
+  const contour = { id: "bbbbbbbb-0000-4000-8000-000000000061", document_id: PLAN_FILE, page: 1,
+    source_sha256: "f".repeat(64), label: "Local fictif", mode: "exclude" as const,
+    outline: [{ x: 0.2, y: 0.2 }, { x: 0.5, y: 0.2 }, { x: 0.5, y: 0.5 }] };
+  preparation.scope.plan_areas = [contour, { ...contour, id: "bbbbbbbb-0000-4000-8000-000000000062",
+    document_id: preparation.sources[1].document_id, page: 2 }];
   const plans = [{ id: PLAN_FILE, version: NOTICE }];
   const choice = { objective: "measure_all", useSavedPreparation: true } as const;
   vi.mocked(loadPreparation).mockResolvedValue({ ...loaded, draft: preparation, revision: 4 });
 
   expect(await readBriefTakeoffFraming(context, PROJECT, plans, choice)).toMatchObject({
     ready: true, framing: { preparationRevision: 4, preparation: {
-      scope: { zones: ["Zone 2"] }, sources: [{ document_id: PLAN_FILE, pages: [1] }],
+      scope: { zones: ["Zone 2"], plan_areas: [contour] }, sources: [{ document_id: PLAN_FILE, pages: [1] }],
     } },
   });
+  expect(preparation.scope.plan_areas).toHaveLength(2);
   vi.mocked(loadPreparation).mockResolvedValue({
     ...loaded, draft: { ...preparation, conventions: { ...preparation.conventions, confirmed: false } }, revision: 5,
   });
@@ -1210,6 +1216,7 @@ describe("launchTakeoffRelaunch", () => {
       storage: { [PLAN_FILES_BUCKET]: () => (bytes ? { data: new Blob([Uint8Array.from(bytes)]), error: null }
         : { data: null, error: { message: "Object not found", statusCode: "404" } }) },
       rpc: {
+        custom_takeoff_plan_command: () => ({ data: [], error: null }),
         replay_manual_takeoff_plan_request: () => ({ data: [], error: null }),
         takeoff_plan_dispatch_is_active: () => ({ data: true, error: null }),
         read_takeoff_plan_location_source: (args) => {

@@ -88,7 +88,8 @@ export function toTemplateSummary(row: EstimateTemplateRow, itemCount: number) {
 export function toAssemblySummary(
   row: EstimateAssemblyRow,
   itemCount: number,
-  memberCount = 0
+  memberCount = 0,
+  itemsWithoutReferencePrice = 0
 ) {
   return {
     id: row.id,
@@ -107,6 +108,8 @@ export function toAssemblySummary(
     updated_at: row.updated_at,
     item_count: itemCount,
     member_count: memberCount,
+    /** Direct lines linked to an article without reference price (priced at 0). */
+    items_without_reference_price: itemsWithoutReferencePrice,
   };
 }
 

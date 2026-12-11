@@ -9,6 +9,7 @@ import { SaveIcon } from "lucide-react";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
 import {
+  PURCHASE_ORDER_TAX_RATE_ERROR,
   PurchaseOrderDocument,
   type OrderItemData,
   type SupplierData,
@@ -31,6 +32,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useUserContext } from "@/lib/auth/user-context";
 import { euroInputFromCents, parseEuroToCents } from "@/lib/money";
+import { formatDecimalInput, parseRateBp } from "@/lib/numeric-input/parsers";
 import { parseOrderQuantityInput } from "@/lib/purchase-orders/quantities";
 import { assertCompletePurchaseOrderSnapshot } from "@/lib/purchase-orders/access";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -77,7 +79,7 @@ type DraftItem = {
   quantityInput: string;
   unitInput: string;
   unitPriceEuros: string;
-  taxRateBp: number;
+  taxRateInput: string;
   /** TI-691: an article, the supplier's shipping, or a global discount (an amount, without quantity or unit). */
   lineKind: PurchaseOrderLineKind;
   /** TI-691: the price is for this many units. */
@@ -125,7 +127,7 @@ type ExistingItem = StoredOrderLineFields & {
   tax_rate_bp: number;
 };
 
-function newDraftItem(): DraftItem {
+function newDraftItem(taxRateBp = PURCHASE_ORDER_DEFAULT_TAX_RATE_BP): DraftItem {
   return {
     key: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     id: null,
@@ -141,7 +143,7 @@ function newDraftItem(): DraftItem {
     quantityInput: "1",
     unitInput: "",
     unitPriceEuros: "",
-    taxRateBp: PURCHASE_ORDER_DEFAULT_TAX_RATE_BP,
+    taxRateInput: formatDecimalInput(taxRateBp / 100),
     lineKind: "article",
     pricePer: 1,
     fromRequest: false,
@@ -156,9 +158,9 @@ const AMOUNT_LINE_DESIGNATIONS: Record<PurchaseOrderAmountKind, string> = {
 };
 
 /** The supplier's shipping, or a global discount: an amount imputed to the order's affaire, typed by the office. */
-function newAmountItem(kind: PurchaseOrderAmountKind): DraftItem {
+function newAmountItem(kind: PurchaseOrderAmountKind, taxRateBp: number): DraftItem {
   return {
-    ...newDraftItem(),
+    ...newDraftItem(taxRateBp),
     designation: AMOUNT_LINE_DESIGNATIONS[kind],
     lineKind: kind,
     imputation: "Affaire",
@@ -182,7 +184,7 @@ function existingItemToDraft(item: ExistingItem, fromRequestOrder: boolean): Dra
     quantityInput: String(item.quantity),
     unitInput: item.unit ?? "",
     unitPriceEuros: euroInputFromCents(item.unit_price_ht_cents),
-    taxRateBp: item.tax_rate_bp,
+    taxRateInput: formatDecimalInput(item.tax_rate_bp / 100),
     lineKind: shown.lineKind,
     pricePer: shown.pricePer,
     fromRequest: Boolean(item.material_request_line_id),
@@ -205,6 +207,7 @@ export default function EditOrderPage() {
   const resetDeliveryDate = deliveryDate.reset;
   const [notes, setNotes] = useState<string>("");
   const [items, setItems] = useState<DraftItem[]>([]);
+  const [newLineTaxRateBp, setNewLineTaxRateBp] = useState(PURCHASE_ORDER_DEFAULT_TAX_RATE_BP);
   const [orderDate, setOrderDate] = useState<string>("");
   const [reference, setReference] = useState<string>("");
   const [saving, setSaving] = useState(false);
@@ -239,6 +242,11 @@ export default function EditOrderPage() {
     if (!id || !order || order.id !== id || initialized || isOrderValidating || orderError) return;
     let canceled = false;
     const orderItems = [...order.purchase_order_items].sort((left, right) => left.position - right.position);
+    const editableItems = orderItems.filter((item) => !item.checkout_group_id);
+    const firstTaxRateBp = editableItems[0]?.tax_rate_bp;
+    const commonTaxRateBp = editableItems.every((item) => item.tax_rate_bp === firstTaxRateBp)
+      ? firstTaxRateBp
+      : undefined;
 
     queueMicrotask(() => {
       if (canceled) return;
@@ -248,6 +256,7 @@ export default function EditOrderPage() {
       setNotes(order.notes ?? "");
       setOrderDate(order.order_date);
       setReference(order.reference);
+      setNewLineTaxRateBp(commonTaxRateBp ?? PURCHASE_ORDER_DEFAULT_TAX_RATE_BP);
       setItems(
         orderItems.length > 0
           ? orderItems.map((item) => existingItemToDraft(item, order.project_id !== null))
@@ -342,6 +351,7 @@ export default function EditOrderPage() {
         if (field === "unit" && !amount && !item.fromRequest && !(item.sourceLinked && item.originalUnit !== null)) return { ...item, unitInput: String(value) };
         // A request line costs the retained quote's price: it is not typed again here.
         if (field === "unitPriceEuros" && !item.fromRequest) return { ...item, unitPriceEuros: String(value) };
+        if (field === "taxRateInput") return { ...item, taxRateInput: String(value) };
         return item;
       })
     );
@@ -350,16 +360,22 @@ export default function EditOrderPage() {
   function removeItem(itemKey: string) {
     setItems((prev) => {
       const next = prev.filter((i) => i.key !== itemKey || i.checkoutCharge);
-      return next.length === 0 ? [newDraftItem()] : next;
+      return next.length === 0 ? [newDraftItem(newLineTaxRateBp)] : next;
     });
   }
 
   function addItem() {
-    setItems((prev) => [...prev, newDraftItem()]);
+    setItems((prev) => [...prev, newDraftItem(newLineTaxRateBp)]);
   }
 
   function addAmountItem(kind: PurchaseOrderAmountKind) {
-    setItems((prev) => [...prev, newAmountItem(kind)]);
+    setItems((prev) => [...prev, newAmountItem(kind, newLineTaxRateBp)]);
+  }
+
+  function applyTaxRate(taxRateBp: number) {
+    const taxRateInput = formatDecimalInput(taxRateBp / 100);
+    setNewLineTaxRateBp(taxRateBp);
+    setItems((prev) => prev.map((item) => item.checkoutCharge ? item : { ...item, taxRateInput }));
   }
 
   // Keep every row, including invalid input, until the user corrects or removes it.
@@ -368,10 +384,13 @@ export default function EditOrderPage() {
     const amount = item.lineKind !== "article";
     const quantity = amount ? 1 : parseOrderQuantityInput(item.quantityInput);
     const unitPriceCents = parseEuroToCents(item.unitPriceEuros);
+    const taxRateBp = parseRateBp(item.taxRateInput);
     const needsUnitConfirmation = item.originalQuantity !== null &&
       (quantity !== item.originalQuantity || unitPriceCents !== item.originalUnitPriceCents);
     const unitRequired = !amount && (item.id === null || item.originalUnit !== null || needsUnitConfirmation);
-    let error: string | null = !item.designation.trim()
+    let error: string | null = taxRateBp === null
+      ? PURCHASE_ORDER_TAX_RATE_ERROR
+      : !item.designation.trim()
       ? "renseignez la désignation."
       : quantity === null
         ? "saisissez une quantité de 0,001 à 2 147 483 647, avec au maximum trois décimales."
@@ -383,12 +402,12 @@ export default function EditOrderPage() {
               ? "renseignez un prix unitaire HT valide."
               : null;
     let totals = { lineTotalHtCents: 0, lineTaxCents: 0, lineTotalTtcCents: 0 };
-    if (!error && quantity !== null && unitPriceCents !== null) {
+    if (!error && quantity !== null && unitPriceCents !== null && taxRateBp !== null) {
       try {
         totals = orderLineTotals({
           quantity,
           unitPriceHtCents: unitPriceCents,
-          taxRateBp: item.taxRateBp,
+          taxRateBp,
           pricePer: item.pricePer,
           kind: item.lineKind,
         });
@@ -396,7 +415,7 @@ export default function EditOrderPage() {
         error = "le montant dépasse la limite autorisée. Réduisez la quantité ou le prix.";
       }
     }
-    return { quantity, unitPriceCents, error, ...totals };
+    return { quantity, unitPriceCents, taxRateBp, error, ...totals };
   });
 
   const invalidLineIndex = computed.findIndex((line) => line.error);
@@ -431,6 +450,8 @@ export default function EditOrderPage() {
     priceUnit: item.unitInput === item.originalUnit ? item.originalPriceUnit : item.unitInput.trim() || null,
     unitPriceInput: item.unitPriceEuros,
     unitPriceHtCents: computed[index].unitPriceCents ?? 0,
+    taxRateInput: item.taxRateInput,
+    taxRateBp: computed[index].taxRateBp ?? undefined,
     lineTotalHtCents: computed[index].lineTotalHtCents,
     validationError: computed[index].error,
   }));
@@ -479,7 +500,7 @@ export default function EditOrderPage() {
       unit: item.lineKind !== "article"
         ? item.originalUnit ?? PURCHASE_ORDER_AMOUNT_LINE_UNIT
         : item.unitInput === item.originalUnit ? item.originalUnit : item.unitInput.trim() || null,
-      taxRateBp: item.taxRateBp,
+      taxRateBp: computed[index].taxRateBp!,
       unitPriceCents: computed[index].unitPriceCents!,
       ...(item.lineKind !== "article" ? { lineKind: item.lineKind } : {}),
     }));
@@ -631,6 +652,7 @@ export default function EditOrderPage() {
               onItemChange={handleItemChange}
               onItemRemove={removeItem}
               onItemAdd={addItem}
+              onApplyTaxRate={applyTaxRate}
               totalHtCents={orderTotals.totalHtCents}
               totalTaxCents={orderTotals.totalTaxCents}
               totalTtcCents={orderTotals.totalTtcCents}

@@ -6,6 +6,8 @@ import { PageAnchorsSchema, type PageAnchors } from "@/lib/takeoff/rules/registr
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { buildTakeoffVectorPersistence, storableVectorOutcomes } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "@/lib/takeoff/hypothesis";
+import { AIR_DUCT_EXCLUSION_REASON, isAirDuctEvidence, isUnselectedVectorReading, VECTOR_ITEM_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
+import { AIR_DUCT_CATEGORY } from "@/lib/takeoff/vectors/items";
 
 // TI-677 (Codex #160, thread 4467830243), prerequisite of MERGEONE_TAKEOFF_RULES=1: the page row was inserted with
 // anchors over the 262,144-byte check of takeoff_vector_pages.rule_anchors; the insert failed and the processor
@@ -129,7 +131,7 @@ describe("arrival of a line whose network a rule or a model classed", () => {
     expect(arrival(["SCALE_NOT_CHECKED", "DASHED_STROKE"])).toMatchObject({ arrival_evidence: true });
     // A branch that took the DN of the pipe it leaves is retained: the estimator confirms it (TI-788).
     expect(arrival(["DN_INHERITED_AT_BRANCH"])).toMatchObject({ arrival_evidence: false, confidence: { doubts: ["DN_INHERITED_AT_BRANCH"] } });
-    for (const doubt of ["CLASS_FROM_RULE", "CLASS_FROM_MODEL"]) {
+    for (const doubt of ["CLASS_FROM_RULE", "CLASS_FROM_MODEL", "CLASS_FROM_MEMBER"]) {
       expect(arrival([doubt])).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: true },
         confidence: { doubts: [doubt] } });
     }
@@ -157,5 +159,32 @@ describe("the doubts of a vector line written with it", () => {
     const payload = buildTakeoffVectorPersistence([page], []);
     expect(payload.items[0].metadata.confidence).toEqual({ rule_version: CONFIDENCE_RULE_VERSION, doubts: ["NETWORK_PARTLY_UNSIZED", "DN_FROM_NEIGHBOUR_ONLY"] });
     expect(storableVectorOutcomes([page])).toEqual({ outcomes: [page], leftOut: [] });
+  });
+});
+
+// Air ducts, lot 1: a duct's length is written as evidence. Ways it could reach a poste or an estimate: selected at
+// arrival (exploitable), offered as a vector alternative to include, or read by the rules as a pipe.
+describe("an air duct's length written as evidence only", () => {
+  const record = { location: null, mode: "layers", to_review: 0, scale: { status: "verified" }, labels: { incomplete: 0 } } as unknown as VectorPageRecord;
+  const line = (network: "AS" | "EF", designation: string, category: string) => ({
+    doubts: network === "AS" ? ["AIR_DUCT_EVIDENCE"] : [],
+    item: { designation, quantity: 12, unit: "ml", confidence: 0.5, evidence: "Lecture vectorielle", category },
+    geometry: { schema_version: 1, kind: "network", network, material: "acier-galvanise", dn: 400, zone: null, level: null, groups: [],
+      segments_m: [[0, 0, 12, 0]], polygon_m: null, length_m: 12, area_m2: null, transform: null },
+  } as never);
+  const written = () => buildTakeoffVectorPersistence([{ document: { kind: "job_upload", job_id: JOB.id }, fileName: "plan-fictif.pdf", page: 1,
+    record, error: null, items: [line("AS", "AS acier galvanisé 400x200", AIR_DUCT_CATEGORY), line("EF", "EF acier galvanisé DN 400", "réseau (lecture vectorielle)")] }],
+  [], { arrivalPolicy: true }).items;
+
+  it("is never exploitable nor read by the rules, and is excluded for its own reason, never as an alternative", () => {
+    const [duct, pipe] = written();
+    expect(duct).toMatchObject({ is_excluded: true, exclusion_reason: AIR_DUCT_EXCLUSION_REASON,
+      metadata: { arrival_evidence: false, quantity_source: { exploitable: false } } });
+    expect(duct.metadata.rule_inputs).toBeUndefined();
+    expect(isAirDuctEvidence(duct)).toBe(true);
+    expect(isUnselectedVectorReading(duct)).toBe(false);
+    expect(pipe).toMatchObject({ is_excluded: true, exclusion_reason: VECTOR_ITEM_EXCLUSION_REASON });
+    expect(pipe.metadata.rule_inputs).toBeDefined();
+    expect(isAirDuctEvidence(pipe)).toBe(false);
   });
 });

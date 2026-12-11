@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect } from "react";
 
 import type { ItemTemplateEditorRequest, ItemTemplateWorkflow } from "@/lib/assistant/item-template-contract";
 import type { CountSymbolSheetRequest, CountSymbolWorkflow } from "@/lib/assistant/count-symbol-contract";
+import type { PipeActionWorkflow, PipeFeedback, PipeProposalWorkflow } from "@/lib/assistant/pipe-proposal-contract";
 import type { RoomOutlineSheetRequest, RoomOutlineWorkflow } from "@/lib/assistant/room-outline-contract";
 import type { SurfaceDeductionSurfaceRequest, SurfaceDeductionWorkflow } from "@/lib/assistant/surface-deduction-contract";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
@@ -52,6 +53,7 @@ export type RoomOutlinePage = {
   sheet(): RoomOutlineSheetRequest | undefined;
   run(workflow: RoomOutlineWorkflow): boolean;
 };
+export type RegisteredPipePage = { pathname: string; sheet: string; reading: PipeFeedback | null; run(workflow: PipeProposalWorkflow | PipeActionWorkflow): boolean };
 export type RegisteredRoomOutlinePage = RoomOutlinePage & { pathname: string };
 /** What the open vector viewer exposes to the integrated assistant to propose editable deduction drafts on the selected surface. */
 export type SurfaceDeductionPage = {
@@ -86,6 +88,7 @@ type DockContext = {
   /** Declares what the page does with the item templates; the returned function withdraws it. */
   registerItemTemplatePage?(value: RegisteredItemTemplatePage): () => void;
   /** Declares the editable vector sheet shown on the takeoff/review screen; the returned function withdraws it. */
+  registerPipePage?(value: RegisteredPipePage): () => void;
   registerRoomOutlinePage?(value: RegisteredRoomOutlinePage): () => void;
   /** Declares the measured surface selected in the takeoff viewer; the returned function withdraws it. */
   registerSurfaceDeductionPage?(value: RegisteredSurfaceDeductionPage): () => void;
@@ -95,10 +98,13 @@ type DockContext = {
   workbookActive: boolean;
   /** Where the shell's rail lays the assistant's entry, at its foot from 64rem and in the bottom bar under it. */
   setShellTarget(value: HTMLDivElement | null): void;
+  /** Where the shell's status bar lays the folded assistant's entry, shown from 64rem. */
+  setStatusTarget(value: HTMLDivElement | null): void;
   /**
    * A tool screen's frame (Workspace) offers the dock its place over the canvas, above the toolbar and between the
-   * panels, and a place beside the toolbar for the assistant's entry. Both are stable setters, as `setShellTarget`:
-   * the dock lays itself there after mount, and the page's tree never renders again for it.
+   * panels, and in « Plan seul », where the status bar steps aside, a place beside the toolbar for the assistant's
+   * entry. Both are stable setters, as `setShellTarget`: the dock lays itself there after mount, and the page's tree
+   * never renders again for it.
    */
   setWorkspacePlace(value: HTMLElement | null): void;
   setWorkspaceEntry(value: HTMLElement | null): void;

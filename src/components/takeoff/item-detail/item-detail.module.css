@@ -13,10 +13,8 @@
   box-shadow: var(--shadow-md);
 }
 
-/* The page's trail before the plan tabs, on one line, its parents shortening first (Breadcrumbs). From 64rem its room
-   takes only what the tabs, the page turner and the strip leave on the top row: it asks for none (no width of its own),
-   so it never sends the strip to a second line, which would shrink the plan and move it under the pointer; it grows into
-   what is free up to the trail's whole length. Under 64rem the row wraps as before, the trail with the tabs. */
+/* The page's trail before the plan tabs, under 64rem: on one line, its parents shortening first (Breadcrumbs), the row
+   wrapping with the tabs. From 64rem the status bar says it, and the row is the tabs'. */
 .trailRoom {
   display: flex;
   flex: 0 1 auto;
@@ -25,9 +23,7 @@
 
 @media (width >= 64rem) {
   .trailRoom {
-    flex: 1 1 0;
-    inline-size: 0;
-    max-inline-size: max-content;
+    display: none;
   }
 }
 
@@ -53,7 +49,8 @@
   pointer-events: none;
 }
 
-.stack > * {
+.stack > *,
+.stack > :where([data-workspace-flyout]) > * {
   max-inline-size: 100%;
   pointer-events: auto;
 }
@@ -90,7 +87,7 @@
   display: none;
 }
 
-/* « 100 % » is a word among icons: it keeps the tools' height and reads as data. */
+/* The zoom shown (« 100 % » at the fitted sheet) is a word among icons: it keeps the tools' height and reads as data. */
 .zoomReset {
   display: inline-flex;
   flex: none;
@@ -105,6 +102,7 @@
   font-family: var(--font-mono-family);
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 }
@@ -114,16 +112,21 @@
   color: var(--foreground);
 }
 
-/* In the rail the word stands among 36 px icons: smaller, without padding, a touch target for a coarse pointer. */
+/* In the rail the word stands among 36 px icons: smaller, without padding, a touch target for a coarse pointer. Its width
+   is the tools': the rail keeps its own whatever zoom it says (« 6400 % » is set tighter and may reach the rail's padding). */
 .railZoomReset {
-  min-inline-size: var(--workspace-tool-size);
+  inline-size: var(--workspace-tool-size);
   padding-inline: 0;
   font-size: var(--font-size-micro);
 }
 
+.railZoomReset[data-long] {
+  letter-spacing: var(--tracking-display);
+}
+
 @media (pointer: coarse) {
   .railZoomReset {
-    min-inline-size: var(--workspace-tool-size-coarse);
+    inline-size: var(--workspace-tool-size-coarse);
     min-block-size: var(--workspace-tool-size-coarse);
   }
 }
@@ -136,24 +139,6 @@
   justify-content: center;
   block-size: 1.5rem;
   color: var(--muted-foreground);
-}
-
-.surfaceLink {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  min-block-size: 2.25rem;
-  padding-inline: var(--space-2);
-  border-radius: var(--radius-control);
-  color: var(--foreground);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  text-decoration: none;
-  transition: background-color 120ms ease;
-}
-
-.surfaceLink:hover {
-  background: var(--muted);
 }
 
 .spinner {
@@ -227,7 +212,59 @@
   display: none;
 }
 
+/* The end column from 64rem (ItemDetailEndColumn, Workspace `endZones`): « Liste des postes » and « Poste sélectionné »
+   are one block, three quarters of the column, the list about 40 % of it (a third shorter than the column it took
+   before) and the poste 60 %; the zone of tabs takes the last quarter. Each part keeps a readable minimum: the list a few
+   rows, the poste its heading, figures, reading line and tools, the tabs their row and a few lines; below the sum the
+   column scrolls. A height the member drags with a grip stands. Under 64rem none of it applies. */
+.postesWindow {
+  --workspace-zone-share: 40;
+  --workspace-zone-min-block-size: 10rem;
+}
+
+.posteWindow {
+  --workspace-zone-share: 60;
+  --workspace-zone-min-block-size: 15rem;
+}
+
+.posteDock {
+  --workspace-zone-share: 75;
+  --workspace-zone-min-block-size: calc(25rem + 2 * var(--border-width-thin));
+}
+
+.posteDock:not(:has(.postesWindow:not([hidden]))) {
+  --workspace-zone-min-block-size: calc(15rem + 2 * var(--border-width-thin));
+}
+
+.posteDock:not(:has(.posteWindow:not([hidden]))) {
+  --workspace-zone-min-block-size: calc(10rem + 2 * var(--border-width-thin));
+}
+
+.tabsZone {
+  --workspace-zone-share: 25;
+  --workspace-zone-min-block-size: 11.25rem;
+}
+
+/* The ink line from the row chosen to the poste docked under the list (ItemDetailEndColumn): in the list's gutter,
+   placed by the screen. */
+.posteConnector {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--poste-connector-top, 0);
+  inset-inline-start: calc(var(--poste-connector-left, 0px) - var(--space-1));
+  inline-size: 2px;
+  block-size: var(--poste-connector-height, 0);
+  border-radius: var(--radius-pill);
+  background: var(--foreground);
+  pointer-events: none;
+}
+
+.posteConnector[hidden] {
+  display: none;
+}
+
 /* A list in a panel scrolls alone; its rows are the frame's 36 px rows. */
+
 .postes {
   margin: 0;
   padding: 0;
@@ -276,4 +313,92 @@
   align-items: center;
   inline-size: 0.875rem;
   block-size: 1lh;
+}
+
+/* « Rechercher dans le plan » over the plan, beside its tabs (ItemDetailPlanSearch): a field in the floating parts'
+   paper, the card of what it found under it, over the plan and the columns, never wider than the screen. */
+.planSearch {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  inline-size: 18rem;
+  max-inline-size: 100%;
+}
+
+.planSearchField {
+  padding-inline-start: var(--space-2);
+}
+
+.planSearchField:focus-within {
+  border-color: var(--primary);
+}
+
+.planSearchField:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* The field's own frame is the paper around it. Doubled class: it outweighs the field's utilities. */
+.planSearchInput.planSearchInput {
+  padding-inline: var(--space-1);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.planSearchCount {
+  flex: none;
+  padding-inline: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.planSearchCard {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-start: 0;
+  inline-size: min(24rem, calc(100vw - 2 * var(--space-4)));
+  max-block-size: min(32rem, 60dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-md);
+}
+
+.planSearchCard[hidden] {
+  display: none;
+}
+
+/* « Calques du plan » at the bottom left of the plan's free part (ItemDetailPlanLayers): a square of paper, its icon
+   over its short name, as a map's layers button; a dot in ink when a layer of other postes or rooms shows. */
+.layersCorner {
+  position: absolute;
+  z-index: 2;
+}
+
+.layersButton.layersButton {
+  position: relative;
+  flex-direction: column;
+  gap: var(--space-1);
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  padding: 0;
+  background: var(--surface);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-md);
+  font-size: var(--font-size-2xs);
+}
+
+.layersDot {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
 }

@@ -49,9 +49,10 @@ vi.mock("@/components/estimates/components/EstimateEditorBody", () => ({
 
 const rowMode = vi.hoisted(() => ({ real: false }));
 vi.mock("@/components/estimates/components/EstimateEditorRow", async importOriginal => {
-  const { EstimateEditorRow } = await importOriginal<typeof import("@/components/estimates/components/EstimateEditorRow")>();
+  const { EstimateEditorRow, getSpreadsheetColumnKeys } = await importOriginal<typeof import("@/components/estimates/components/EstimateEditorRow")>();
   return {
-    getSpreadsheetColumnKeys: () => ["title"],
+    getSpreadsheetColumnKeys: (...args: Parameters<typeof getSpreadsheetColumnKeys>) =>
+      rowMode.real ? getSpreadsheetColumnKeys(...args) : ["title"],
     EstimateEditorRow: (props: ComponentProps<typeof EstimateEditorRow>) => rowMode.real
       ? <EstimateEditorRow {...props} /> : <MockRow item={props.item} unitValue={props.unitValue} />,
   };
@@ -282,6 +283,29 @@ describe("EstimateEditorTable integration", () => {
     // Same cost, but typed by hand: no offer is retained, so the applicable one is signalled.
     rerenderItems([{ ...line, quantity: 150, unit_price_ht_cents: 200, selected_supplier_price_id: null }]);
     expect(await screen.findByText(hint)).toBeVisible();
+  });
+
+  // A double-click edits the price where it stands, like a spreadsheet: the editor holds the stored amount as typed
+  // (« 0 », « 12,5 »), not the two decimals of the display, so digits typed after it extend the amount.
+  it("adds the digits typed after a double-click to the price, not to its decimals", async () => {
+    rowMode.real = true;
+    const user = userEvent.setup();
+    const { onPatchItem } = renderEstimateEditorTable({ items: [
+      createItem({ id: "neuve", title: "Ligne neuve", unit_price_ht_cents: 0, position: 0 }),
+      createItem({ id: "chiffree", title: "Ligne chiffrée", unit_price_ht_cents: 1250, position: 1 }),
+    ] });
+    const price = (title: string) => screen.getByRole("textbox", { name: `Prix d’achat unitaire HT pour ${title}` });
+    const cellOf = (title: string) => price(title).closest<HTMLElement>("[data-cell-id]")!;
+
+    await user.dblClick(cellOf("Ligne neuve"));
+    expect(price("Ligne neuve")).toHaveValue("0");
+    await user.keyboard("350{Tab}");
+    expect(onPatchItem).toHaveBeenLastCalledWith("neuve", { unit_price_ht_cents: 35000 }, { persist: true });
+
+    await user.dblClick(cellOf("Ligne chiffrée"));
+    expect(price("Ligne chiffrée")).toHaveValue("12,5");
+    await user.keyboard("5{Tab}");
+    expect(onPatchItem).toHaveBeenLastCalledWith("chiffree", { unit_price_ht_cents: 1255 }, { persist: true });
   });
 
   // The cells of a row and the grid's tracks follow the default order of the columns; the header's cells are only moved

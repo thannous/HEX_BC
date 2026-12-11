@@ -5,8 +5,7 @@ import { credentials, expect } from "e2e";
 
 import { recordEvidence, restrictCriticalBrowser, type ArmyState } from "./fixtures";
 
-// A hydrated rejection must be visible without a native form submission or a
-// second authentication attempt. Only a synthetic, intercepted account is used.
+// Hold the synthetic rejection until the browser has checked the pending controls.
 test("AUTH01 a hydrated authentication rejection stays visible without restarting login", {
   tags: ["critical", "anonymous", "auth-rejection"], platforms: ["web"], timeout: 90_000,
 }, async ({ app, browser, screen }) => {
@@ -16,6 +15,7 @@ test("AUTH01 a hydrated authentication rejection stays visible without restartin
   const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
   let authRequests = 0;
   let nativeSubmissions = 0;
+  const rejection = Promise.withResolvers<void>();
   await restrictCriticalBrowser(browser, app);
   await browser.route("**/auth/v1/token*", async route => {
     const url = new URL(route.request.url);
@@ -28,6 +28,7 @@ test("AUTH01 a hydrated authentication rejection stays visible without restartin
     else {
       expect(route.request.method).toBe("POST");
       authRequests += 1;
+      await rejection.promise;
       await route.fulfill({ status: 400, headers, body: JSON.stringify({ code: "invalid_credentials", message: "Invalid login credentials" }) });
     }
   });
@@ -50,18 +51,28 @@ test("AUTH01 a hydrated authentication rejection stays visible without restartin
     await expect(screen.getByLabel(/Mot de passe/)).toBeEnabled();
     const account = credentials.user("prehydration");
     await screen.getByLabel("Email", { exact: true }).fill(account.username);
-    await screen.getByLabel(/Mot de passe/).fill(account.password);
+    const password = screen.getByLabel(/Mot de passe/);
+    await password.fill(account.password);
     const submit = screen.getByRole("button", "Se connecter", { exact: true });
+    const status = screen.getByRole("status").filter({ hasText: "Connexion en cours…" });
     await submit.click();
+    await expect(status).toBeVisible();
+    await expect(submit).toHaveAttribute("aria-busy", "true");
+    await expect(submit).toBeDisabled();
+    await expect(show).toBeDisabled();
+    await password.press("Enter");
+    rejection.resolve();
     await expect(screen.getByRole("alert").filter({ hasText: "Email ou mot de passe incorrect." }))
       .toHaveText("Email ou mot de passe incorrect.");
     await expect(submit).toBeEnabled();
+    await expect(status).not.toBeVisible();
     expect(authRequests).toBe(1);
     expect(nativeSubmissions).toBe(0);
     expect(new URL(await browser.url()).pathname).toBe("/login");
     expect(new URL(await browser.url()).search).toBe("");
-    await expect(show).toBeVisible();
+    await expect(show).toBeEnabled();
   } finally {
+    rejection.resolve();
     await recordEvidence(army, "hydrated-auth-rejection", { authRequests, nativeSubmissions, realAuthRequests: 0, expected: { authRequests: 1, nativeSubmissions: 0 } });
   }
 });

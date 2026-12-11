@@ -102,7 +102,7 @@ function pageTools(context: AssistantSessionContext, request: Parameters<typeof 
   const projectId = context.kind === "materials" ? undefined : AFFAIRE;
   const reads = projectId ? buildAssistantTools({ context: member as never, projectId }) : [];
   return { requests, ...buildAssistantPageTools({
-    member: member as never, projectId, selection: scope.selection, materialProjectId: scope.materialProjectId, materialBlocked: scope.materialBlocked,
+    member: member as never, projectId, pipeSheet: scope.pipeSheet, pipeReading: scope.pipeReading, selection: scope.selection, materialProjectId: scope.materialProjectId, materialBlocked: scope.materialBlocked,
     materialDraft: scope.materialDraft,
     readLine: toolForMember(member as never, reads.find(({ name }) => name === "lire_ligne_devis")), question: options.question ?? "Une question",
     today: "2026-12-01", output: "text", publish: options.publish ?? vi.fn(),
@@ -826,4 +826,41 @@ describe("the takeoff's deduction and symbol count proposals", () => {
       }
     });
   });
+});
+
+describe("Tracé de conduite proposé depuis le dock", () => {
+  it("transmet la recherche à la feuille active de l’affaire", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", "1");
+    try {
+      const context = { kind: "project", projectId: AFFAIRE, screen: { screen: "takeoff_review" } } as const;
+      const publish = vi.fn();
+      expect(pageTools(context, { page: "takeoff" }).tools.some(t => t.name === "proposer_trace_conduite")).toBe(false);
+      const { tools } = pageTools(context, { page: "takeoff", pipeSheet: ITEM }, { publish });
+      await run(tools, "proposer_trace_conduite", { dn: 20, network: "EF" });
+      expect(publish).toHaveBeenCalledWith({type:"workflow", id:expect.any(String), workflow:{kind:"pipe_trace_proposal", sheet:ITEM, search:{dn:20,network:"EF"}}});
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("lit le DN imprimé, cible son deuxième repère et refuse une sélection périmée", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", "1");
+    try {
+      const context = { kind: "project", projectId: AFFAIRE, screen: { screen: "takeoff_review" } } as const;
+      const reading = { sheet: ITEM, selection: USER, page: 2, dn_demande: 20, dn_lu: 22.5, reseau: "EF", materiau: null,
+        calorifuge_indique: true, longueur_en_plan_m: 7.25, reperes: 2, choix_requis: false, etat: "applique" } as const;
+      const publish = vi.fn();
+      const setup = (sheet: string) => pageTools(context, { page: "takeoff", pipeSheet: sheet, pipeReading: reading }, { publish }).tools;
+      const tools = setup(ITEM);
+      expect(JSON.parse((await run(tools, "lire_trace_conduite")).output)).toEqual(reading);
+      const command = { selection: USER, action: "repere", repere: 2 };
+      expect((await run(tools, "examiner_trace_conduite", command)).ok).toBe(true);
+      expect(publish).toHaveBeenCalledWith({ type: "workflow", id: expect.any(String), workflow: { kind: "pipe_trace_action", sheet: ITEM, command } });
+      expect((await run(tools, "examiner_trace_conduite", { ...command, repere: 3 })).ok).toBe(false);
+      expect((await run(setup(OTHER_AFFAIRE), "examiner_trace_conduite", command)).ok).toBe(false);
+      expect((await run(tools, "examiner_trace_conduite", { ...command, selection: AFFAIRE })).ok).toBe(false);
+      await run(tools, "proposer_trace_conduite", { dn: 32 });
+      expect(JSON.parse((await run(tools, "lire_trace_conduite")).output)).not.toHaveProperty("selection");
+      expect((await run(tools, "examiner_trace_conduite", command)).ok).toBe(false);
+      expect(publish).toHaveBeenCalledTimes(2);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
 });

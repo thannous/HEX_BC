@@ -3,24 +3,22 @@
 import { itemDpgfProposal, sameItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 
 import useSWR from "swr";
-import useSWRImmutable from "swr/immutable";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
 import { RemoveManualPoste } from "@/components/takeoff/item-detail/RemoveManualPoste";
-import { AddManualPosteDialog, AddManualPosteTrigger, type AddedManualPoste, type ManualPostePlan } from "@/components/takeoff/AddManualPosteDialog";
+import { AddManualPosteDialog, type AddedManualPoste, type ManualPostePlan } from "@/components/takeoff/AddManualPosteDialog";
 import { MeasureRetention } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, itemPlansRetained, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
-import { ClipboardList, Info, ListChecks, ReceiptText, ScanSearch, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { BreadcrumbItem } from "@/components/layout/breadcrumbs";
-import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 import { RevisionPanel } from "@/components/takeoff/contribution-revision/RevisionPanel";
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
 import { useRevisionMarksReader } from "@/components/takeoff/contribution-revision/useRevisionMarksReader";
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
-import { CountSymbolReviewProvider, useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
+import { CountSymbolReviewProvider, useGuidingSymbols } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { CountSymbolReviewReader } from "@/components/takeoff/count-marks/CountSymbolReview";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -33,9 +31,11 @@ import { PosteHighlightLayer, usePosteHighlight, usePosteHighlightSelection, use
 import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
+import { PipeProposalLayer } from "./PipeProposalLayer";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
+import { PlanPickWindows, PlanShapesLayer, PlanShapesScope } from "@/components/takeoff/plan-shapes";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
-import { TracePickWindow } from "@/components/takeoff/trace-pick/TracePickWindow";
+import { PlanAreasLayer } from "@/components/takeoff/item-detail/PlanAreasLayer";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
@@ -43,14 +43,10 @@ import { SharedBandsBar } from "@/components/takeoff/shared-bands/SharedBandsBar
 import { SharedBandsLayer } from "@/components/takeoff/shared-bands/SharedBandsLayer";
 import { SharedBandsScope } from "@/components/takeoff/shared-bands/SharedBandsScope";
 import { useReadingBandSignal } from "@/components/takeoff/shared-bands/useReadingBandSignal";
-import { useVectorOfferBand } from "@/components/takeoff/shared-bands/useVectorOfferBand";
-import { noteWithBandSentence } from "@/lib/takeoff/shared-bands/bands";
-import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
-import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
-import { tracePickDoneSentence } from "@/lib/takeoff/plan-traces/trace-pick";
-import { vectorLengthNote, vectorLengthOffer, type VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
-import { useVectorRun, VectorLengthRetainAction, VectorRunLayer } from "@/components/takeoff/item-detail/VectorLengthRetain";
+import { handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
+import type { VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
+import { useReadingLength } from "@/components/takeoff/item-detail/ItemDetailReadingLength";
 import {
   PosteVerticalLinksDialog, PosteVerticalPartSection, useVerticalLinksCounts,
 } from "@/components/takeoff/item-detail/PosteVerticalLinks";
@@ -59,14 +55,24 @@ import type { PosteVerticalPartResult } from "@/lib/takeoff/vertical-register-po
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { PostePreselection, usePreselectionChoice, type PreselectionChoice } from "./PostePreselection";
-import { useItemDetailPlanSearch } from "./ItemDetailPlanSearch";
+import { ItemDetailPlanLayers } from "./ItemDetailPlanLayers";
+import { ItemDetailPlanHost, WithItemPlan, type ItemPlanWorkspace } from "./ItemDetailPlanHost";
+import { itemDetailPlanText } from "./ItemDetailPlanSearch";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { ItemDetailHandAnalysis } from "@/components/takeoff/item-detail/ItemDetailHandAnalysis";
 import { useHandAnalysisPlans, type HandAnalysisOpened } from "@/components/takeoff/HandAnalysisOpenControl";
+import { useItemDetailWayBack } from "@/components/takeoff/item-detail/itemDetailWayBack";
+import { ItemDetailActionsMenu } from "@/components/takeoff/item-detail/ItemDetailActionsMenu";
+import { ITEM_DETAIL_WINDOW_ICONS as ICONS } from "@/components/takeoff/item-detail/itemDetailWindowIcons";
+import { ItemDetailPosteWindow } from "@/components/takeoff/item-detail/ItemDetailPosteWindow";
+import {
+  DETAIL_PANELS, itemDetailEndZones, itemDetailWindows, ItemDetailWindowTabsScope, WINDOW_IDS,
+} from "@/components/takeoff/item-detail/ItemDetailEndColumn";
+import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
-  ItemDetailKeys, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailStrip, ItemDetailTrail, ItemDetailWindowsRail,
-  PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey, type ItemDetailWindow,
+  ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail,
+  PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { ReviewFindingsWindowContext, useReviewFindingsWindowValue } from "@/components/takeoff/item-detail/reviewFindingsWindow";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
@@ -74,7 +80,7 @@ import {
   ItemDetailPlanFrame,
   ItemDetailPlanMessage,
   itemDetailPlanPdfSource,
-  useItemDetailPlan,
+  type useItemDetailPlan,
   type ItemDetailDocumentState,
   type ItemDetailPlanResolution,
 } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -82,8 +88,8 @@ import {
   READING_ITEM_STATE, TAKEOFF_TOOL_GESTURES, TAKEOFF_TOOL_NOT_FOUND, UNKNOWN_ITEM_STATE, useTakeoffToolView, type TakeoffToolActions, type TakeoffToolPrefill, type TakeoffToolViews,
 } from "@/components/takeoff/takeoff-tool-view";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -120,7 +126,6 @@ import { hasExplicitNetFloorBasis } from "@/lib/takeoff/surface-deduction-contra
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { atelierRoomToolHref } from "@/lib/takeoff/atelier-proof";
 import { locatableObservations } from "@/lib/takeoff/count-mark-locate-contracts";
-import { fetchRoomToolPages, roomToolOffered } from "@/lib/takeoff/room-tool-offer";
 import { ITEM_DECISION_LABELS, describeItemLineState, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 
@@ -143,7 +148,6 @@ import styles from "./item-detail.module.css";
  */
 
 const NO_OBSERVATIONS: readonly ItemDetailObservation[] = [];
-const NO_ROOM_JOBS: ReadonlySet<string> = new Set();
 
 /** A gesture asked on what the detail shows (`key`: the item and the reading shown when it was asked). */
 export type ItemDetailGestureRequest = {
@@ -186,8 +190,15 @@ type Props = {
   /** The query of the page (the table's parameters and the page's own), kept by every move and by the way back. */
   tableQuery: string;
   onBack: (href: string) => void;
-  backLabel?: string;
-  /** Where the page stands: a compact trail at the start of the top row, which takes no line of its own over the plan. */
+  /**
+   * Where the way back leads when it is not the list of postes (the suivi a review came from): the trail's parent step
+   * is named and linked so. A plain press on it goes through `onBack` all the same.
+   */
+  returnTo?: { label: string; href: string } | null;
+  /**
+   * Where the page stands: said in the shell's status bar from 64rem, under it a compact trail at the start of the top
+   * row. Its parent step is the screen's way back (`onBack`).
+   */
   trail?: BreadcrumbItem[];
   onReviewItemShown?: (itemId: string) => void;
   /** False when the screen refuses the request (what is shown changed since); anything else when it opened it. */
@@ -196,7 +207,8 @@ type Props = {
   onAddressChange?: (href: string) => void;
   analysis?: AnalysisReview;
   hrefForAddress?: (address: ItemDetailAddress) => string;
-  reviewAction?: ReactNode;
+  /** « Aperçu de l’envoi » in a review, as the end rail (`rail`, from 64rem) or the list's heading (`icon`) lays it. */
+  reviewAction?: (look: "rail" | "icon") => ReactNode;
   reviewFindings?: ReactNode;
   /** How many ouvrages repérés the review lists: what the button of their window counts. */
   reviewFindingsCount?: number;
@@ -229,7 +241,7 @@ type Props = {
   openAddress?: ItemDetailOpenAddress;
   /** What the page says of an address it is opening (the analysis loading, or why it could not). */
   openingNotice?: string | null;
-  /** Called after the user adds a manual poste from the detail workspace strip so the caller can refresh its list. */
+  /** Called after the user adds a manual poste from the detail (« Nouveau poste ») so the caller can refresh its list. */
   onPosteAdded?: (added: AddedManualPoste) => void;
   /** After « Supprimer ce poste »: the poste the detail opens next (none: back to the list), for the caller to read its list. */
   onPosteRemoved?: (removed: { itemId: string; label: string; nextItemId: string | null }) => void;
@@ -245,17 +257,11 @@ const PLAN_READ_AGAIN_AFTER_MS = 1_000;
 const readers = new WeakMap<ItemDetailReader, number>();
 const identities = { next: 0 };
 /** The identity of a reader: the detail is rebuilt from nothing for another one. */
-/** The detail's panels the screen keeps the open state of: the queue of posts, the post itself, and what frames them
- *  (the review's ouvrages repérés and its frame, the quote's contribution). The tools' own panels are kept by their scopes. */
-const DETAIL_PANELS = ["postes", "poste", "findings", "recherche", "calques", "cadre", "apport"] as const;
 // Under 64rem, columns and sheets as before: the list open, what frames the review folded, the rest as the frame folds it.
-const NARROW_PANELS = { postes: true, findings: false, recherche: false, calques: false, cadre: false } as const;
+const NARROW_PANELS = { postes: true, findings: false, cadre: false } as const;
 // From 64rem, windows against the end rail: the post at first, and the quote's contribution where the plan has one (the
 // only place to act on a plan already sent); the others one press away.
-const WINDOW_PANELS = { postes: false, poste: true, findings: false, recherche: false, calques: false, cadre: false, apport: true } as const;
-/** The windows' ids in the page, which their rail buttons name. */
-const WINDOW_IDS = { postes: "poste-detail-fenetre-postes", poste: "poste-detail-fenetre-poste", findings: "poste-detail-fenetre-ouvrages",
-  recherche: "poste-detail-fenetre-recherche", calques: "poste-detail-fenetre-calques", cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
+const WINDOW_PANELS = { postes: false, poste: true, findings: false, cadre: false, apport: true } as const;
 
 function readerIdentity(reader: ItemDetailReader) {
   const known = readers.get(reader);
@@ -317,7 +323,7 @@ function analysisQueue(analysis: AnalysisReview | undefined) {
   return initial;
 }
 
-function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
+function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, returnTo, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
   refresh = null, onShown, confirming = false, analysis, hrefForAddress: givenHrefForAddress, reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
   onScopeApplied, otherPlans, openAddress, openingNotice = null, onPosteAdded, onPosteRemoved }: Props) {
   const version = refresh?.version ?? 0;
@@ -342,8 +348,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // Whether the workspace is narrower than 64rem (the frame says, as it lays itself out): from 64rem the tools are in
   // the start rail and every panel is a window against the end rail; under it, nothing changes.
   const [narrow, setNarrow] = useState(false);
-  // The jobs whose vector pages the room shortcut asked for during the visit (see `roomJob`).
-  const [roomJobs, setRoomJobs] = useState<ReadonlySet<string>>(NO_ROOM_JOBS);
   const panels = useWorkspacePanels(DETAIL_PANELS, narrow ? NARROW_PANELS : WINDOW_PANELS);
   const screen = useRef<HTMLDivElement>(null);
   const setPanel = panels.set;
@@ -719,12 +723,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     else setNotice(step > 0 ? "Dernier poste de la sélection." : "Premier poste de la sélection.");
   }, [analysis, beginList, context, itemId, listScreen, navigationTotal, onRefused, openItem, position, queue, reader]);
 
-  const back = useCallback(() => {
-    navigation.current += 1;
-    const index = analysis ? null : position?.index ?? null;
-    onBack(itemTableReturnHref(projectId, tableQuery, index === null ? { itemId, offset: 0 }
-      : { itemId, offset: itemTablePageOffset(index, context?.page.limit ?? 0) }));
-  }, [analysis, context, itemId, onBack, position, projectId, tableQuery]);
+  const { back, statusTrail, shownTrail, backs } = useItemDetailWayBack({ projectId, tableQuery, itemId, navigation, onBack, trail, returnTo,
+    index: analysis ? null : position?.index ?? null, pageLimit: context?.page.limit ?? 0 });
   // A poste removed leaves the detail for its neighbour in the list, else for the list: never an empty screen. The table's
   // list is read again without it (the frozen queue's next page moved up by one); an analysis' list, read at its revision,
   // offers the neighbour already loaded.
@@ -857,7 +857,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   }, [focusEvidence, panels.open.poste]);
 
   // A guided review owns the focus when it opens another plan in the filtered reader.
-  const guidingSymbols = Boolean(useCountSymbolReviewQueue()?.queue?.length);
+  const guidingSymbols = useGuidingSymbols();
   // Under 64rem the list holds the item keys: a folded « Liste des postes » opens before the screen gives it the focus, else the
   // focus would land on a hidden list and the keyboard be left nowhere. The member may fold it again. From 64rem the
   // list is a window, closed at first, and its keys are read from the plan (ItemDetailKeys): the plan takes the focus,
@@ -989,7 +989,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // Offered only where the detail renders its dialog: a member who reviews, on a poste shown.
   const newPosteJob = canReview && !hideItem && address.marksRevision === undefined && !earlierAnswer && !sentJob && !blocked
     ? marksAnswer?.jobId ?? null : null;
-  // One « Ajouter un poste » dialog for the detail, opened from the strip or from « Repères du poste »: on the plan of a
+  // One « Ajouter un poste » dialog for the detail, opened from the end rail (the list's heading under 64rem) or from « Repères du poste »: on the plan of a
   // current reading it offers « Créer et pointer » where that analysis takes the poste, else it adds to the list only.
   const [posteDialog, setPosteDialog] = useState(false);
   const newPoste = useMemo<NewPosteOnPlan | null>(() => (newPosteJob ? { open: () => setPosteDialog(true) } : null), [newPosteJob, setPosteDialog]);
@@ -1004,15 +1004,16 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const handNeverRead = canReview && choice.kind === "none" && Boolean(line);
   const handAnalysis = useHandAnalysisPlans(projectId, canReview && choice.kind === "dossier" || handNeverRead);
   const neverReadMessage = handNeverRead && handAnalysis.offered ? ITEM_NEVER_READ_HAND_MESSAGE : ITEM_NEVER_READ_MESSAGE;
-  const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
+  const planOptions: Parameters<typeof useItemDetailPlan>[0] = { toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
-    emptyMessage: choice.kind === "none" && line ? neverReadMessage : "Aucun plan n’est associé à ce poste pour le moment.", insets });
+    emptyMessage: choice.kind === "none" && line ? neverReadMessage : "Aucun plan n’est associé à ce poste pour le moment.", insets };
   // The hand measures of a poste in a metric length (lengths laid or followed on the plan) or in m² (surfaces traced):
   // on the exact copy a reading sealed (or, on a plan no reading answered, the dossier's copy the confirmed preparation
   // names), from the table as in a review, never on an earlier reading or on a sent
   // revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
+  const hasPlanAreas = Boolean(handPlan?.planAreas?.length);
   // Once a plan is opened by hand, the page is read again on its new analysis, where every hand tool and gesture applies.
   const handAnalysisFile = canReview && view?.document.kind === "dossier" ? view.document.planFileId : null;
   const handAnalysisPlan = handAnalysisFile ? handAnalysis.plans.find((entry) => entry.plan_file_id === handAnalysisFile) ?? null : null;
@@ -1027,11 +1028,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     dossier: view?.document.kind === "dossier", pageCount: handPlan?.pageCount });
   const handOn = handMeasuresOffered({ ...handPlace(), unit: handUnit });
   // « Tracer puis choisir » on the same copy whatever the poste's unit (a served unit stands for it): the scope is mounted
-  // for it alone (pickOnly) where the poste's own tools are not offered for its unit.
-  const pickOn = handMeasuresOffered({ ...handPlace(), unit: "m" });
-  const handTarget = useMemo<HandMeasuresTarget | null>(() => ((handOn || pickOn) && handPlan ? { itemId, unit: handUnit ?? "",
+  // for it alone (pickOnly) where the poste's own tools are not offered for its unit. The shapes too, even on a framed plan.
+  const copyOn = handMeasuresOffered({ ...handPlace(), unit: "m" }), pickOn = !hasPlanAreas && copyOn;
+  const shapeTarget = useMemo<HandMeasuresTarget | null>(() => ((handOn || copyOn) && handPlan ? { itemId, unit: handUnit ?? "",
     plan: { logicalId: handPlan.key, planFileId: handPlan.planFileId!, generation: handPlan.generation, contentSha256: handPlan.contentSha256! } }
-    : null), [handOn, handPlan, handUnit, itemId, pickOn]);
+    : null), [copyOn, handOn, handPlan, handUnit, itemId]);
+  const handTarget = handOn || pickOn ? shapeTarget : null;
   // « Postes compatibles »: a poste chosen opens on this page of this copy with what the plan pointed (PostePreselection).
   const preselection = usePreselectionChoice(itemId);
   const choosePoste = (choice: PreselectionChoice) => {
@@ -1057,42 +1059,22 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     ...handMeasureRetain({ line, planKey: handPlan.key, canReview: canReview && Boolean(onGesture), offered: entryOffered }),
     onRetain: (prefill) => retainLatest.current(prefill),
   } : null), [canReview, entryOffered, handOn, handPlan, handTarget, line, onGesture]);
-  // « Retenir cette longueur »: the one vector length of this plan the poste may retain in one tap (vector-length-offer.ts),
-  // where the hand measures may retain here, on the current reading shown, not yet decided nor sent. Its run is drawn on
-  // the plan while it is offered; the tap brings it into view and opens the same entry as the hand measures' « Retenir ».
-  const vectorOffer = handRetain && !handRetain.refusal && line && !itemPlansRetained(line) && choice.kind === "reading" && choice.current
-    && !choice.reading.sent && !choice.reading.decision && answer && view?.reading?.jobId === answer.jobId && view.plan.planFileId
-    ? vectorLengthOffer(answer, line.expectedUnit) : null;
-  const { run: vectorRun, recheck: recheckVectorRun } = useVectorRun(vectorOffer && answer && view?.plan.planFileId
-    ? { viewer: String(readerIdentity(reader)), jobId: answer.jobId, planFileId: view.plan.planFileId, offer: vectorOffer, version } : null);
-  // What the offer shown is of: the poste, its answer (its reading), the plan and the vector observation.
-  const vectorOfferShown = vectorOffer ? `${itemId}|${answer?.answerId ?? ""}|${view?.plan.key ?? ""}|${vectorOffer.observationId}` : null;
-  // A shared band this sheet does not count leaves the part of the run inside it out of the entry it opens.
-  const vectorBand = useVectorOfferBand(projectId, view?.plan.contentSha256 ?? null, vectorOffer, vectorRun);
-  // The other lengths of the reading only say what of them lies in such a band: they are not recalculated.
-  const readingBand = useReadingBandSignal({ projectId, planContentSha256: view?.plan.contentSha256 ?? null, viewer: String(readerIdentity(reader)),
-    jobId: answer?.jobId ?? null, planFileId: view?.plan.planFileId ?? null, observations: answer?.observations ?? null, skip: Boolean(vectorBand) });
-  const latestVectorOffer = useRef<string | null>(null);
-  latestVectorOffer.current = vectorOfferShown;
+  // « Retenir cette longueur » and « Couleur du réseau » (ItemDetailReadingLength): where the hand measures may retain here,
+  // on the current reading shown, not yet decided nor sent. A run offered is drawn on the plan; its tap brings it into view
+  // and opens the same entry as the hand measures' « Retenir ».
   const showVectorLength = (offer: VectorLengthOffer) => {
     go({ page: offer.page, observationId: offer.observationId, answerId: answer?.answerId ?? null });
     aimAt({ itemId, page: offer.page, observationId: offer.observationId, document: planDocument(answer?.jobId, view?.plan.planFileId) });
   };
-  const vectorLength = vectorOffer ? <VectorLengthRetainAction offer={vectorOffer} run={vectorRun} primary={!reviewAction}
-    onShow={() => showVectorLength(vectorOffer)}
-    onRetain={() => {
-      showVectorLength(vectorOffer);
-      // The line read again first: one excluded or corrected in the review meanwhile is never prefilled. The offer is the
-      // one of the poste, reading and plan shown at the tap: once the member turned to another, the read opens nothing.
-      const tapped = vectorOfferShown;
-      void recheckVectorRun().then((still) => {
-        if (!still || latestVectorOffer.current !== tapped) return;
-        const note = vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null);
-        retainLatest.current({ quantity: formatHandFigure(vectorBand?.quantity ?? vectorOffer.quantity), unit: vectorOffer.unit,
-          note: vectorBand ? noteWithBandSentence(note, vectorBand.sentence) : note,
-          origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
-      });
-    }} /> : null;
+  const readingLength = useReadingLength({ itemId, projectId, viewer: String(readerIdentity(reader)), version, line,
+    answer: !hasPlanAreas && handRetain && !handRetain.refusal && line && !itemPlansRetained(line) && choice.kind === "reading"
+      && choice.current && !choice.reading.sent && !choice.reading.decision && answer && view?.reading?.jobId === answer.jobId ? answer : null,
+    plan: view ? { key: view.plan.key, planFileId: view.plan.planFileId ?? null, contentSha256: view.plan.contentSha256 ?? null } : null,
+    primary: !reviewAction, show: showVectorLength, retain: (prefill) => retainLatest.current(prefill) });
+  const { vectorLength, vectorBand } = readingLength;
+  // The other lengths of the reading only say what of them lies in such a band: they are not recalculated.
+  const readingBand = useReadingBandSignal({ projectId, planContentSha256: view?.plan.contentSha256 ?? null, viewer: String(readerIdentity(reader)),
+    jobId: answer?.jobId ?? null, planFileId: view?.plan.planFileId ?? null, observations: answer?.observations ?? null, skip: Boolean(vectorBand) });
   // « Liaisons verticales » (PosteVerticalLinks): the tool's own rule, whatever the poste's readings, decisions or sends: a
   // takeoff operator, a poste in a metric length or counted in units, the affaire's rubric holding a vertical. Its dialog
   // opens over this screen, for the poste it was opened on, and writes the part itself; the poste is read again after.
@@ -1128,8 +1110,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       version={version + verticalWrites} offered={verticalOffered} canWithdraw={canReview && !blocked} obtainOffers={obtainOffers}
       onOpen={() => setVerticalFor(itemId)} onWritten={verticalWritten} onStale={verticalStale} />
   ) : null;
-  // The plan and its page on the table, for the shell's status bar.
-  usePageStatus(!blocked && !hideItem && plan.view ? { sheet: plan.view.plan.name, page: pagePosition(plan.page, plan.pageCount) } : null);
   const surfaceHref = surfaceId && answer ? takeoffReviewHref({
     projectId, jobId: answer.jobId, targeted: true, line: surfaceId, surface: surfaceId,
     versionId: surface?.vectorItemId ? undefined : address.versionId,
@@ -1145,22 +1125,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     && choice.kind === "reading" && choice.current && answer && view?.document.kind === "attested" && view.plan.planFileId
     && view.reading?.answer?.answerId === answer.answerId
     ? answer.observations.filter((observation) => observation.page === opening.page) : [];
-  // The vector pages are a whole reading's, and heavy: one read per reader and per job, for the visit. A job is asked
-  // for the first time the shortcut could show on it (never for a plan the detail draws without them otherwise); from
-  // then on its key is the reader's and the job's alone, apart from what shows the shortcut: an item of the job without
-  // an observation on the page, another page or a width that changes never take the key back, nor ask again. Immutable
-  // (no read again on a key that comes back, on focus or on reconnection), and a failure is an answer like another (no
-  // pages, so no shortcut): never tried again.
-  const currentJob = canReview && answer ? answer.jobId : null;
-  if (currentJob && roomProof.length > 0 && !roomJobs.has(currentJob)) setRoomJobs(new Set([...roomJobs, currentJob]));
-  const roomJob = currentJob && (roomJobs.has(currentJob) || roomProof.length > 0) ? currentJob : null;
-  const roomPages = useSWRImmutable(roomJob ? ["poste-room-tool", viewerKey, readerIdentity(reader), roomJob] : null,
-    () => fetchRoomToolPages(roomJob!).catch(() => null), { shouldRetryOnError: false });
-  const roomHref = roomProof.length > 0 && answer && position && roomToolOffered(roomPages.data ?? undefined, view?.plan.planFileId, opening.page)
-    ? atelierRoomToolHref(projectId, { itemId, answerId: answer.answerId, page: opening.page,
-      hasVectorReference: roomProof.some(({ vectorItemId }) => vectorItemId) },
-    itemTableReturnHref(projectId, tableQuery, { itemId, offset: itemTablePageOffset(position.index, context?.page.limit ?? 0) }).split("?")[1] ?? "")
-    : null;
+  const roomHref = useRoomToolHref({ job: canReview && answer ? answer.jobId : null, proof: roomProof, planFileId: view?.plan.planFileId,
+    page: opening.page, reader: [viewerKey, readerIdentity(reader)], href: (hasVectorReference) => (answer && position
+      ? atelierRoomToolHref(projectId, { itemId, answerId: answer.answerId, page: opening.page, hasVectorReference },
+        itemTableReturnHref(projectId, tableQuery, { itemId, offset: itemTablePageOffset(position.index, context?.page.limit ?? 0) }).split("?")[1] ?? "")
+      : null) });
   /**
    * Another address of the item in `perimeter`, pushed (`openAddress`), so that the browser's way back returns to the
    * perimeter or plan left. The screen stays, the item with it; only the list is read again.
@@ -1236,6 +1205,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const highlightAnswer = showItem && marksAnswer && (isTakeoffCountUnit(line?.expectedUnit) || isTakeoffCountUnit(marksMeasure?.unit))
     ? marksAnswer : null;
   // « Trouver dans les pièces » (the highlight's bar) opens « Mesurer ce poste » with its mark proposals ticked.
+  const openPipe = useRef<(() => void) | null>(null);
   const [measureAsk, setMeasureAsk] = useState<number | null>(null);
   const highlightLocate = useMemo(() => answer && line ? { projectId, locatable: locatableObservations(answer, line.expectedUnit).length > 0 }
     : undefined, [answer, line, projectId]);
@@ -1256,8 +1226,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               ? "Aucune analyse avec repères n’est disponible pour ce poste sur ce plan."
               : "Les repères comptés s’appliquent aux postes mesurés en pièces ou unités.")
             : null;
-  const symbolUnavailableReason = !showItem || !line || plan.symbolTool.available ? null
-    : resolution.state === "loading" || !plan.view
+  const symbolUnavailableReason = !showItem || !line ? null
+    : resolution.state === "loading" || !view
       ? "Chargement du plan en cours…"
       : view?.document.kind === "unavailable"
         ? "Le plan source n’est pas disponible pour la recherche de symboles."
@@ -1305,11 +1275,23 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   } : null;
 
   // The screen's panels, each one made once and laid out by the width: from 64rem every one is a window against the end
-  // rail, in the rail's order; under it, the list and the tools' panels in the start column, the post in the end one.
+  // rail, the list and the post one block, the others one zone of tabs (ItemDetailEndColumn); under it, the list and the
+  // tools' panels in the start column, the post in the end one.
   // Keyed, and kept by the frame (`keepPanels`): each one keeps its state across 64rem, whichever column it moves to.
+  // « Nouveau poste »: the detail's one « Ajouter un poste » dialog, for a member who reviews, on a poste shown.
+  const addPoste = canReview && !hideItem ? () => setPosteDialog(true) : null;
+  // Under 64rem no end rail: the poste's own actions stand in the heading of the list they add to and send, and in the
+  // top row while the list is not shown (ItemDetailNarrowFacts). From 64rem the rail holds them, whatever the state.
+  const narrowActions = narrow && (addPoste || (analysis && reviewAction)) ? <>
+    {addPoste ? <IconButton size="icon-xs" className="pointer-coarse:size-11" label="Nouveau poste" icon={<Plus aria-hidden="true" />} onClick={addPoste} /> : null}
+    {analysis ? reviewAction?.("icon") : null}
+  </> : null;
+  const readingLabel = analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null,
+    formatItemDetailDate(analysis.at)].filter(Boolean).join(" · ") : null;
   const postesPanel = blocked ? null : (
-    <ItemDetailPostesPanel key="postes" id={WINDOW_IDS.postes} rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
+    <ItemDetailPostesPanel key="postes" id={WINDOW_IDS.postes} icon={ICONS.postes} rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
       control={panels.control("postes")}
+      actions={perimeterChoice || narrowActions ? <>{perimeterChoice ? <ItemDetailPerimeterMenu perimeter={perimeterChoice} /> : null}{narrowActions}</> : null}
       count={toDecide > 0 ? `${toDecide} à décider` : listTotal !== null ? String(listTotal) : null}
       loading={load.state === "loading"} showList={visibleLines.length > 0 || !analysis}
       note={analysis && analysis.initial.withdrawnCount > 0 ? analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste"
@@ -1335,13 +1317,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       <PlanPageTurnerContext.Provider value={turnPlanPage}>{reviewFindings}</PlanPageTurnerContext.Provider>
     </ReviewFindingsWindowContext.Provider>
   );
-  // « Rechercher dans le plan »: a text of the plan shown (a network, a diameter, a tag), found and brought into view.
-  const planSearch = useItemDetailPlanSearch({ plan, enabled: showItem, open: panels.open.recherche === true,
-    onOpen: () => setPanel("recherche", true) });
-  const searchPanel = planSearch.panel ? (
-    <WorkspacePanel key="recherche" id={WINDOW_IDS.recherche} title="Rechercher dans le plan" control={panels.control("recherche")}
-      count={planSearch.count}>{planSearch.panel}</WorkspacePanel>
-  ) : null;
   const marksPanel = blocked ? null
     : <CountMarksPanel key={`reperes:${itemId}`} sent={!!sentJob} confirmationHref={confirmationHref} sheet className={styles.marksPanel}
       measured={marksMeasure} />;
@@ -1352,21 +1327,18 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       : null
   ), [blocked, hideItem, opening.page, view]);
   const handPanel = blocked ? null : <HandMeasuresPanel key="mesures" />;
-  const calquesPanel = showItem && layersSheet ? (
-    <WorkspacePanel key="calques" id={WINDOW_IDS.calques} title="Calques du plan" control={panels.control("calques")} bodyClassName={workspaceContent.body}>
-      <PlanLayersPanel onOpenItem={openItemOnSheet} />
-    </WorkspacePanel>
-  ) : null;
+  // « Calques du plan »: a button on the plan, its card open while the layers' scope reads the sheet's other postes.
+  const [layersOpen, setLayersOpen] = useState(false);
   // What frames the review, read whatever the item shown (a not-found one, a refused one), as on its page.
   const cadrePanel = analysis ? (
-    <WorkspacePanel key="cadre" id={WINDOW_IDS.cadre} title="Cadre de cette analyse" control={panels.control("cadre")} bodyClassName={workspaceContent.body}>
+    <WorkspacePanel key="cadre" id={WINDOW_IDS.cadre} icon={ICONS.cadre} title="Cadre de cette analyse" control={panels.control("cadre")} bodyClassName={workspaceContent.body}>
       <p className="text-sm text-muted-foreground">{["Lecture par poste", analysis.method, analysis.listSource,
         analysis.listRevision === null ? null : `Liste des postes · révision ${analysis.listRevision}`].filter(Boolean).join(" · ")}</p>
     </WorkspacePanel>
   ) : null;
   const postePanel = showItem && line ? (
-    <WorkspacePanel key="poste" id={WINDOW_IDS.poste} title="Poste sélectionné" control={panels.control("poste")} bodyClassName={styles.ownBody}
-      actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
+    <ItemDetailPosteWindow key="poste" id={WINDOW_IDS.poste} icon={ICONS.poste} control={panels.control("poste")} className={styles.posteWindow}
+      bodyClassName={styles.ownBody}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
           neverReadMessage={neverReadMessage}
@@ -1378,6 +1350,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             itemId={line.itemId} label={line.label} onRemoved={posteRemoved} /> : null}
           showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
           vectorLength={vectorLength}
+          colorNetwork={readingLength.colorPanel}
           verticalLinks={verticalOffered && tableScope.kind === "affaire" && !line.verticalPart?.active ? () => setVerticalFor(itemId) : null}
           verticalPart={verticalPart}
           measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading ? (
@@ -1427,10 +1400,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           }}
           onPage={(page) => go({ page, observationId: null })} />
       </div>
-    </WorkspacePanel>
+    </ItemDetailPosteWindow>
   ) : null;
   const apportPanel = showItem && line && revisionShown ? (
-    <WorkspacePanel key="apport" id={WINDOW_IDS.apport} title="Apport au devis" control={panels.control("apport")} bodyClassName={workspaceContent.body}>
+    <WorkspacePanel key="apport" id={WINDOW_IDS.apport} icon={ICONS.apport} title="Apport au devis" control={panels.control("apport")} bodyClassName={workspaceContent.body}>
       {versions && versions.length > 1 ? <label className="flex flex-col gap-1 text-sm">Devis à consulter ou corriger
         <NativeSelect size="sm" value={destination?.version_id ?? ""} onChange={(e) => go({ versionId: e.target.value || null })}>
           <option value="">Choisir un devis</option>{versions.map((v) => <option key={v.version_id} value={v.version_id}>V{v.version_number} · {v.status === "draft" ? "brouillon" : "lecture seule"}</option>)}
@@ -1445,195 +1418,205 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     </WorkspacePanel>
   ) : null;
   const laid = (parts: ReactNode[]) => (parts.some(Boolean) ? parts : null);
-  // The windows' buttons, in the order the windows stack: each one only while its window exists for the item shown.
-  const toggles = (name: (typeof DETAIL_PANELS)[number]) => ({ id: WINDOW_IDS[name], open: panels.open[name] === true,
-    onToggle: () => panels.set(name, panels.open[name] !== true) });
-  const findingsCount = reviewFindingsCount ?? 0;
-  const mainWindows: ItemDetailWindow[] = [
-    ...(postesPanel ? [{ ...toggles("postes"), label: "Liste des postes", icon: <ListChecks />, badge: toDecide > 0 ? toDecide : undefined,
-      attention: toDecide > 0, detail: toDecide > 0 ? `${toDecide} à décider` : undefined }] : []),
-    ...(postePanel ? [{ ...toggles("poste"), label: "Poste sélectionné", icon: <ClipboardList />, dot: posteTag?.variant === "warning",
-      detail: posteTag?.variant === "warning" ? posteTag.label : undefined }] : []),
-    ...(findingsPanel ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: <ScanSearch />,
-      badge: findingsCount > 0 ? findingsCount : undefined, detail: findingsCount > 0 ? String(findingsCount) : undefined }] : []),
-    ...(searchPanel ? [{ ...toggles("recherche"), label: "Rechercher dans le plan", icon: <Search />, badge: planSearch.count }] : []),
-  ];
-  const contextWindows: ItemDetailWindow[] = [
-    ...(cadrePanel ? [{ ...toggles("cadre"), label: "Cadre de cette analyse", icon: <Info /> }] : []),
-    ...(apportPanel ? [{ ...toggles("apport"), label: "Apport au devis", icon: <ReceiptText /> }] : []),
-  ];
-
-  return (
-    <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
-      onKeyDown={onPosteKey}>
-      <p role="status" aria-live="polite" className="sr-only">
-        {notice || (line && !hideItem ? `${line.label} : ${describeItemLineState(line)}` : "")}
-      </p>
-      <NewPosteOnPlanProvider value={newPoste}>
-      <CountMarksScope key={address.marksRevision === undefined ? revisionVersion ?? "plan" : `${address.versionId}:envoye:${address.marksRevision}`}
-        armAddFor={armFor} onArmed={clearArm}
-        reader={revisionMarks} revisionVersion={revisionVersion} sentRevision={address.marksRevision} projectId={projectId} defaultPanelOpen={false}
-        answer={blocked || (address.marksRevision !== undefined && address.answerId !== marksAnswer?.answerId) ? null : marksAnswer} page={opening.page}
-        itemLabels={itemLabels} onSaved={marksSaved} symbolSearchItemId={loadSymbolSearch && !blocked ? itemId : undefined}
-        readOnly={address.marksRevision !== undefined || earlierAnswer !== null || (!!sentJob && !revisionEditable)}
-        onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
-        <CountSymbolSearchScope projectId={projectId} itemId={itemId} source={blocked ? null : symbolSource} planName={view?.plan.name}
-          readings={loadSymbolSearch && line && !blocked ? line.readings : []}
-          onSaved={(answerIds) => marksSaved(answerIds.map((answerId) => ({ answerId, itemId })))}
-          onScopeRead={updateSymbolCountRead}
-          onPage={(plan, page) => go({ planKey: plan.planKey, jobId: plan.jobId, page, answerId: plan.answerId, observationId: null, source: null },
-            tableScope.kind === "plan" && tableScope.planKey !== plan.planKey ? tableQueryForPlan(tableQuery, plan.planKey) : undefined)}>
-          <SharedBandsScope projectId={projectId} canEdit={canReview}
-            sheet={layersSheet ? { planContentSha256: layersSheet.planContentSha256, page: layersSheet.page } : null}
-            suggestedName={`${view?.plan.name ?? "Cette feuille"}${(plan.pageCount ?? 1) > 1 ? ` · p. ${opening.page}` : ""}`}>
-          <HandMeasuresScope projectId={projectId} target={handTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
-            carry={preselection.carry} onCarried={preselection.carried}
-            showPage={(next) => go({ page: next, observationId: null })}>
-            <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
-              alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
-            <ItemDetailPlanAim implicitYields={Boolean(highlightAnswer) && highlightChoice.on} aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
-              jobId={answer?.jobId ?? null} planFileId={view?.plan.planFileId ?? null} viewer={String(readerIdentity(reader))} />
-            <ItemDetailKeys plan={plan} on={!narrow && !blocked} root={screen} onAction={onKeyAction} />
-          <CountSymbolReviewReader className="flex min-h-0 flex-1 flex-col">
-            {/* The workspace stays from one item to the next, so the list keeps its scroll, the rails their focus and the
-                panels their folding; what shows one item (its marks, notes, evidence and tools) is keyed by it and starts afresh.
-                The plan's frame is not keyed by the item, so its page and view stay from one item to the next on the same
-                sheet. The marks' scope around it is keyed by the estimate shown: another estimate mounts the frame again,
-                and its hook (`plan`, held by this view) follows the elements it is given, drawing the page on the new
-                canvas from the fitted view. */}
-            <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1" sizesKey="detail-poste"
-              canvas={<div ref={freeArea} className="absolute inset-0">
-                <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
-                  <>
-                    <PlanLayersOverlay frame={frame} />
-                    {planSearch.mark(frame)}
-                    {/* Under the marks, so their signs stay crisp in its windows; kept from one poste to the next (its live region). */}
-                    {highlightAnswer ? <PosteHighlightLayer frame={frame} selection={highlightSelection} summaries={highlightSummaries} posteKey={itemId}
-                      answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
-                      symbolsEngaged={plan.symbolTool.engaged} movedAt={plan.movedAt} aimAt={aim?.observationId ? aim.at : null}
-                      onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate}
-                      findInRooms={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading && showItem
-                        ? () => setMeasureAsk(performance.now()) : undefined} /> : null}
-                    {/* Above the highlight's veil, under the poste's own elements. */}
-                    {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}
-                    <Fragment key={itemId}>
-                      <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
-                      <HandMeasuresLayer frame={frame} />
-                      {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
-                      <SharedBandsLayer frame={frame} />
-                      {vectorOffer ? <VectorRunLayer frame={frame} page={vectorOffer.page} run={vectorRun} /> : null}
-                      <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
-                    </Fragment>
-                  </>
-                )} />
-                {card ? <div key={`${itemId}:card`} className={styles.stateCard}>{card}</div> : null}
-                {/* The notes about the item and its plan, at the top of what the panels leave free: inside the plan's
-                    region, so a message and its « Réessayer » are read with the plan they are about. */}
-                <div key={`${itemId}:notes`} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
-                  {decisionNotice ? <WorkspaceNote tone={decisionNotice.tone === "danger" ? "danger" : "neutral"}>
-                    <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
-                  </WorkspaceNote> : null}
-                  {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
-                  {showItem ? <SharedBandsBar vectorSentence={vectorBand?.said ?? readingBand} /> : null}
-                  {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
-                  {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
-                    <Spinner aria-label="Chargement" />Chargement du plan…
-                  </WorkspaceNote> : null}
-                  {showItem && plan.message !== null ? <WorkspaceNote tone={resolution.state === "error" ? "warning" : "neutral"}>
-                    {/* The button goes with the error: the keyboard waits on the plan, read when it is. */}
-                    <div className="flex flex-col gap-1"><ItemDetailPlanMessage plan={plan}
-                      onRetry={() => plan.frame.current?.closest<HTMLElement>("[role=region]")?.focus({ preventScroll: true })} /></div>
-                  </WorkspaceNote> : null}
-                  {showItem && opening.requestedMissing && view ? <WorkspaceNote tone="warning">
-                    La page demandée n’existe pas sur ce plan : la première page est affichée.
-                  </WorkspaceNote> : null}
-                  {showItem && earlierReading ? <WorkspaceNote>
-                    <div className="flex flex-wrap items-center gap-2" data-testid="reperes-lecture-ancienne">
-                      {earlierAnswer && address.receipt?.jobId === earlierJob ? "Propositions de la comparaison sur sa propre copie du plan, en lecture seule. Vos corrections restent sur la lecture actuelle."
-                        : earlierAnswer ? "Repères de cette lecture plus ancienne, sur sa propre copie du plan, en lecture seule."
-                          : "Les repères comptés sont ceux de la lecture actuelle de ce poste, sur sa propre copie du plan."}
-                      <Button size="xs" variant="outline" onClick={() => go({ planKey: earlierReading.planKey,
-                        jobId: earlierReading.reading.answer!.jobId, page: null, answerId: null, observationId: null })}>
-                        Ouvrir la lecture actuelle
-                      </Button>
-                    </div>
-                  </WorkspaceNote> : null}
-                </div>
-              </div>}
-              top={trail || showItem ? <>
-                {trail ? <ItemDetailTrail items={trail} /> : null}
-                {showItem ? <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
-                  review={analysis ? { planKey: analysis.planKey, planName: analysis.planName,
-                    poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
-                    onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} /> : null}
-              </> : null}
-              topEnd={<ItemDetailStrip title="Détail du poste" onBack={back} backLabel={backLabel}
-                position={position && !hideItem ? position : null} action={analysis ? reviewAction : null} perimeter={perimeterChoice}
-                extraAction={canReview && !hideItem ? (
-                  <AddManualPosteTrigger compact size="xs" onClick={() => setPosteDialog(true)} />
-                ) : undefined}
-                steps={blocked ? null : { previous: Boolean(position && position.index > 0),
-                  next: Boolean(position && position.index + 1 < (analysis ? navigationTotal : position.total)),
-                  onStep: (step) => void move(step) }}
-                reading={analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null, formatItemDetailDate(analysis.at)]
-                  .filter(Boolean).join(" · ") : null} />}
-              start={narrow ? <>{postesPanel}{findingsPanel}{searchPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
-              end={laid(narrow ? [postePanel, apportPanel]
-                : [postesPanel, postePanel, findingsPanel, searchPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
-              startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem}
-                posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
-                countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}
-                posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}
-              endRail={mainWindows.length || contextWindows.length || showItem
-                ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows} /> : null}
-              onNarrowChange={setNarrow} keepPanels
-              bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref}
-                posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
-                countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}
-                posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} /> : null} />
-          </CountSymbolReviewReader>
-            </PlanLayersScope>
-            {showItem ? <TracePickWindow projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
-              canReview={canReview} createJob={canReview && !olderReading && !sentJob && address.marksRevision === undefined
-                ? view?.reading?.jobId ?? null : null} onDone={(done) => setNotice(tracePickDoneSentence(done))} /> : null}
-          </HandMeasuresScope>
-          </SharedBandsScope>
-        </CountSymbolSearchScope>
-      </CountMarksScope>
-      </NewPosteOnPlanProvider>
-      {verticalFor === itemId && verticalOffered && line && verticalMeasure && line.expectedUnit ? (
-        <PosteVerticalLinksDialog projectId={projectId} itemId={itemId} label={line.label} measure={verticalMeasure} unit={line.expectedUnit}
-          onClose={() => setVerticalFor(null)} onWritten={verticalWritten} />
-      ) : null}
-      {canReview && !hideItem ? (
-        <AddManualPosteDialog projectId={projectId} open={posteDialog} onOpenChange={setPosteDialog} plan={posteOnPlan}
-          onAdded={(added) => {
-            if (onPosteAdded) {
-              onPosteAdded(added);
-            } else {
-              setNotice(added.openFailed
-                ? `Poste « ${added.label} » ajouté au métré ; impossible de l’ouvrir automatiquement.`
-                : `Poste « ${added.label} » ajouté au métré.`);
-            }
-          }}
-          onOpenPoste={(newItemId) => {
-            if (openAddress && (analysis || tableScope.kind === "plan")) {
-              pushAddress({
-                itemId: newItemId,
-                planKey: view?.plan.key ?? null,
-                jobId: null,
-                page: view?.plan.key ? opening.page : null,
-                source: null,
-                answerId: null,
-                observationId: null,
-                versionId: address.versionId,
-              }, { kind: "affaire" });
-            } else {
-              openItem(newItemId);
-            }
-          }}
-        />
-      ) : null}
-    </div>
-  );
+  function renderWorkspace({ search: planSearch, pageCount, planAreasVerified, planAreasWrongCopy }: ItemPlanWorkspace) {
+    const planAreas = planAreasVerified ? handPlan?.planAreas : undefined;
+    const scopedHandTarget = !hasPlanAreas || planAreasVerified ? handTarget : null;
+    const pipeAvailable = process.env.NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS === "1" && showItem && !hideItem && !blocked && !hasPlanAreas && scopedHandTarget;
+    const onPipe = pipeAvailable ? () => openPipe.current?.() : undefined;
+    // The windows' rail buttons, and from 64rem the zone of tabs under the list and the poste (ItemDetailEndColumn).
+    const windows = itemDetailWindows(panels, { toDecide, posteWarning: posteTag?.variant === "warning" ? posteTag.label : null,
+      findings: reviewFindingsCount ?? 0, has: { postes: Boolean(postesPanel), poste: Boolean(postePanel),
+        findings: Boolean(findingsPanel), cadre: Boolean(cadrePanel), apport: Boolean(apportPanel) } });
+    return (
+      <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
+        onKeyDown={onPosteKey}>
+        {/* The screen's heading, read and not shown: the trail names the page, the plan keeps the whole height. In a review,
+            the reading under review (its plan's location, its date) is read with it; under 64rem the top row shows it (« Plan
+            seul » reads it from the top row's end). */}
+        <h1 className="sr-only">Détail du poste</h1>
+        {readingLabel && !narrow ? <p className="sr-only">{readingLabel}</p> : null}
+        <p role="status" aria-live="polite" className="sr-only">
+          {notice || (line && !hideItem ? `${line.label} : ${describeItemLineState(line)}` : "")}
+        </p>
+        <NewPosteOnPlanProvider value={newPoste}>
+        <CountMarksScope key={address.marksRevision === undefined ? revisionVersion ?? "plan" : `${address.versionId}:envoye:${address.marksRevision}`}
+          armAddFor={armFor} onArmed={clearArm}
+          reader={revisionMarks} revisionVersion={revisionVersion} sentRevision={address.marksRevision} projectId={projectId} defaultPanelOpen={false}
+          answer={blocked || (address.marksRevision !== undefined && address.answerId !== marksAnswer?.answerId) ? null : marksAnswer} page={opening.page}
+          itemLabels={itemLabels} onSaved={marksSaved} symbolSearchItemId={loadSymbolSearch && !blocked ? itemId : undefined}
+          readOnly={address.marksRevision !== undefined || earlierAnswer !== null || (!!sentJob && !revisionEditable)}
+          onRefused={onRefused} showPage={(next) => go({ page: next, observationId: null })}>
+          <CountSymbolSearchScope projectId={projectId} itemId={itemId} source={blocked ? null : symbolSource} planName={view?.plan.name}
+            readings={loadSymbolSearch && line && !blocked ? line.readings : []}
+            onSaved={(answerIds) => marksSaved(answerIds.map((answerId) => ({ answerId, itemId })))}
+            onScopeRead={updateSymbolCountRead}
+            onPage={(plan, page) => go({ planKey: plan.planKey, jobId: plan.jobId, page, answerId: plan.answerId, observationId: null, source: null },
+              tableScope.kind === "plan" && tableScope.planKey !== plan.planKey ? tableQueryForPlan(tableQuery, plan.planKey) : undefined)}>
+            <SharedBandsScope projectId={projectId} canEdit={canReview}
+              sheet={layersSheet ? { planContentSha256: layersSheet.planContentSha256, page: layersSheet.page } : null}
+              suggestedName={`${view?.plan.name ?? "Cette feuille"}${(pageCount ?? 1) > 1 ? ` · p. ${opening.page}` : ""}`}>
+            <HandMeasuresScope projectId={projectId} target={scopedHandTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
+              planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried} showPage={(next) => go({ page: next, observationId: null })}>
+              <PlanShapesScope projectId={projectId} target={shapeTarget} unverified={hasPlanAreas && !planAreasVerified} page={opening.page} unavailable={handUnavailable} onRefused={onRefused}>
+              <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={layersOpen}
+                alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
+              <WithItemPlan>{(plan) => <>
+                <ItemDetailPlanAim implicitYields={Boolean(highlightAnswer) && highlightChoice.on} aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
+                jobId={answer?.jobId ?? null} planFileId={view?.plan.planFileId ?? null} viewer={String(readerIdentity(reader))} />
+              <ItemDetailKeys plan={plan} on={!narrow && !blocked} root={screen} onAction={onKeyAction} />
+              </>}</WithItemPlan>
+            <CountSymbolReviewReader className="flex min-h-0 flex-1 flex-col">
+            <ItemDetailWindowTabsScope on={!narrow} tools={showItem} windows={windows.tabs}>
+              {/* The workspace stays from one item to the next, so the list keeps its scroll, the rails their focus and the
+                  panels their folding; what shows one item (its marks, notes, evidence and tools) is keyed by it and starts afresh.
+                  The plan's frame is not keyed by the item, so its page and view stay from one item to the next on the same
+                  sheet. The marks' scope around it is keyed by the estimate shown: another estimate mounts the frame again,
+                  and its hook (held by the plan host) follows the elements it is given, drawing the page on the new
+                  canvas from the fitted view. */}
+              <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1" sizesKey="detail-poste" endZones
+                canvas={<div ref={freeArea} className="absolute inset-0">
+                  <WithItemPlan>{(plan) => <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
+                    <>
+                      <PlanLayersOverlay frame={frame} />
+                      {planSearch.mark(frame)}
+                      {planAreas && <PlanAreasLayer frame={frame} areas={planAreas} />}
+                      {/* Under the marks, so their signs stay crisp in its windows; kept from one poste to the next (its live region). */}
+                      {highlightAnswer ? <PosteHighlightLayer frame={frame} selection={highlightSelection} summaries={highlightSummaries} posteKey={itemId}
+                        answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
+                        symbolsEngaged={plan.symbolTool.engaged} movedAt={plan.movedAt} aimAt={aim?.observationId ? aim.at : null}
+                        onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate}
+                        observations={answer?.answerId === highlightAnswer.answerId ? answer.observations : NO_OBSERVATIONS}
+                        planText={itemDetailPlanText(plan)}
+                        findInRooms={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading && showItem
+                          ? () => setMeasureAsk(performance.now()) : undefined} /> : null}
+                      {/* Above the highlight's veil, under the poste's own elements. */}
+                      {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}
+                      <Fragment key={itemId}>
+                        <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
+                        {pipeAvailable && <PipeProposalLayer openRef={openPipe} projectId={projectId} planKey={view?.plan.key}
+                          reserveKey={`mergeone:pipe-reserves:${JSON.stringify([viewer, projectId, itemId, scopedHandTarget.plan, frame.page])}`}
+                          key={JSON.stringify([viewerKey, projectId, itemId, scopedHandTarget.plan, frame.page])} frame={frame} />}
+                        <HandMeasuresLayer frame={frame} /><PlanShapesLayer frame={frame} />
+                        {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
+                        <SharedBandsLayer frame={frame} />
+                        {readingLength.layer(frame)}
+                        <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
+                      </Fragment>
+                    </>
+                  )} />}</WithItemPlan>
+                  {card ? <div key={`${itemId}:card`} className={styles.stateCard}>{card}</div> : null}
+                  {showItem && layersSheet ? <ItemDetailPlanLayers open={layersOpen} onOpenChange={setLayersOpen} insets={insets}
+                    onOpenItem={openItemOnSheet} /> : null}
+                  {/* The notes about the item and its plan, at the top of what the panels leave free: inside the plan's
+                      region, so a message and its « Réessayer » are read with the plan they are about. */}
+                  <div key={`${itemId}:notes`} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
+                    {decisionNotice ? <WorkspaceNote tone={decisionNotice.tone === "danger" ? "danger" : "neutral"}>
+                      <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
+                    </WorkspaceNote> : null}
+                    {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
+                    {showItem ? <SharedBandsBar vectorSentence={vectorBand?.said ?? readingBand} /> : null}
+                    {planAreasWrongCopy ? <WorkspaceNote tone="warning">La version du PDF ne correspond plus au périmètre validé. Rouvrez le cadrage pour vérifier le contour.</WorkspaceNote> : null}
+                    {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
+                    {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
+                      <Spinner aria-label="Chargement" />Chargement du plan…
+                    </WorkspaceNote> : null}
+                    <WithItemPlan>{(plan) => showItem && plan.message !== null ? <WorkspaceNote tone={resolution.state === "error" ? "warning" : "neutral"}>
+                      {/* The button goes with the error: the keyboard waits on the plan, read when it is. */}
+                      <div className="flex flex-col gap-1"><ItemDetailPlanMessage plan={plan}
+                        onRetry={() => plan.frame.current?.closest<HTMLElement>("[role=region]")?.focus({ preventScroll: true })} /></div>
+                    </WorkspaceNote> : null}</WithItemPlan>
+                    {showItem && opening.requestedMissing && view ? <WorkspaceNote tone="warning">
+                      La page demandée n’existe pas sur ce plan : la première page est affichée.
+                    </WorkspaceNote> : null}
+                    {showItem && earlierReading ? <WorkspaceNote>
+                      <div className="flex flex-wrap items-center gap-2" data-testid="reperes-lecture-ancienne">
+                        {earlierAnswer && address.receipt?.jobId === earlierJob ? "Propositions de la comparaison sur sa propre copie du plan, en lecture seule. Vos corrections restent sur la lecture actuelle."
+                          : earlierAnswer ? "Repères de cette lecture plus ancienne, sur sa propre copie du plan, en lecture seule."
+                            : "Les repères comptés sont ceux de la lecture actuelle de ce poste, sur sa propre copie du plan."}
+                        <Button size="xs" variant="outline" onClick={() => go({ planKey: earlierReading.planKey,
+                          jobId: earlierReading.reading.answer!.jobId, page: null, answerId: null, observationId: null })}>
+                          Ouvrir la lecture actuelle
+                        </Button>
+                      </div>
+                    </WorkspaceNote> : null}
+                  </div>
+                </div>}
+                top={trail || showItem || narrow ? <>
+                  {shownTrail ? <ItemDetailTrail items={shownTrail} /> : null}
+                  {narrow ? <ItemDetailNarrowFacts reading={readingLabel} place={blocked || hideItem ? null : position}
+                    actions={postesPanel ? null : narrowActions} /> : null}
+                  {showItem ? <WithItemPlan>{(plan) => <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
+                    review={analysis ? { planKey: analysis.planKey, planName: analysis.planName,
+                      poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
+                      onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} />}</WithItemPlan> : null}
+                </> : null}
+                topEnd={<ItemDetailPlanOnlyTrail items={shownTrail ?? null} reading={readingLabel ?? null} />} topTools={planSearch.field}
+                start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{cadrePanel}</> : null}
+                end={narrow ? laid([postePanel, apportPanel]) : itemDetailEndZones({ postes: postesPanel, poste: postePanel,
+                  shown: Boolean((postesPanel && panels.open.postes) || (postePanel && panels.open.poste)),
+                  tabs: [findingsPanel, handPanel, marksPanel, cadrePanel, apportPanel] })}
+                startRail={<WithItemPlan>{(plan) => <ItemDetailPlanRail plan={plan} shown={showItem}
+                  posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
+                  countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
+                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan>}
+                endRail={windows.main.length || windows.context.length || showItem || addPoste || (analysis && reviewAction)
+                  ? <ItemDetailWindowsRail main={windows.main} tools={showItem} context={windows.context}
+                    actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />, send: analysis ? reviewAction?.("rail") : null,
+                      steps: blocked || hideItem || !position ? null : { ...position, previous: position.index > 0,
+                        next: position.index + 1 < (analysis ? navigationTotal : position.total), onStep: (step) => void move(step) } }} /> : null}
+                onNarrowChange={setNarrow} keepPanels
+                bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan}
+                  posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
+                  countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
+                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={<ItemDetailActionsMenu shown roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />} />}</WithItemPlan> : null} />
+            </ItemDetailWindowTabsScope>
+            </CountSymbolReviewReader>
+              </PlanLayersScope>
+              {showItem ? <PlanPickWindows trace={!hasPlanAreas} projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
+                canReview={canReview} createJob={canReview && !olderReading && !sentJob && address.marksRevision === undefined
+                  ? view?.reading?.jobId ?? null : null} onNotice={setNotice} /> : null}
+              </PlanShapesScope></HandMeasuresScope>
+            </SharedBandsScope>
+          </CountSymbolSearchScope>
+        </CountMarksScope>
+        </NewPosteOnPlanProvider>
+        {verticalFor === itemId && verticalOffered && line && verticalMeasure && line.expectedUnit ? (
+          <PosteVerticalLinksDialog projectId={projectId} itemId={itemId} label={line.label} measure={verticalMeasure} unit={line.expectedUnit}
+            onClose={() => setVerticalFor(null)} onWritten={verticalWritten} />
+        ) : null}
+        {canReview && !hideItem ? (
+          <AddManualPosteDialog projectId={projectId} open={posteDialog} onOpenChange={setPosteDialog} plan={posteOnPlan}
+            onAdded={(added) => {
+              if (onPosteAdded) {
+                onPosteAdded(added);
+              } else {
+                setNotice(added.openFailed
+                  ? `Poste « ${added.label} » ajouté au métré ; impossible de l’ouvrir automatiquement.`
+                  : `Poste « ${added.label} » ajouté au métré.`);
+              }
+            }}
+            onOpenPoste={(newItemId) => {
+              if (openAddress && (analysis || tableScope.kind === "plan")) {
+                pushAddress({
+                  itemId: newItemId,
+                  planKey: view?.plan.key ?? null,
+                  jobId: null,
+                  page: view?.plan.key ? opening.page : null,
+                  source: null,
+                  answerId: null,
+                  observationId: null,
+                  versionId: address.versionId,
+                }, { kind: "affaire" });
+              } else {
+                openItem(newItemId);
+              }
+            }}
+          />
+        ) : null}
+      </div>
+    );
+  }
+  return <ItemDetailPlanHost options={planOptions} shown={showItem} trail={statusTrail} onBack={backs ? back : undefined}>
+    {renderWorkspace}
+  </ItemDetailPlanHost>;
 }

@@ -10,10 +10,17 @@ import {
   catalogueImportBatchCursorSchema,
   catalogueImportBatchPageSchema,
   createSupplierAliasSchema,
+  latestTemplateImportSchema,
   pendingSupplierReferencePageSchema,
   PENDING_REFERENCE_PAGE_SIZES,
   reviewReferencesSchema,
 } from "@/lib/catalogue/import-review-contract";
+import {
+  mergeOneImportPreviewSchema,
+  mergeOneImportResultSchema,
+  mergeOneWorkbookImportSchema,
+} from "@/lib/catalogue/mergeone-workbook-contract";
+import { cataloguePageQuerySchema, pricesPageQuerySchema } from "@/lib/catalogue/schemas";
 import { supplierBasePreviewSchema, supplierBaseUploadSchema } from "@/lib/catalogue/supplier-base-contract";
 import { supplierPdfPreviewRequestSchema } from "@/lib/catalogue/supplier-pdf-contract";
 import { successResponseSchemaDefinition } from "@/lib/openapi/registry-helpers";
@@ -129,12 +136,82 @@ export const catalogueImportContracts: RouteContract[] = [
     extraErrors: [{ status: "409", description: "Conflit métier ou de concurrence ; notamment, l’annulation de l’import nommé est en cours (CATALOGUE_IMPORT_UNDO_IN_PROGRESS) : terminez-la avant de valider ses brouillons." }],
   },
   {
+    id: "export-mergeone-workbook",
+    method: "get",
+    path: "/api/catalogue/mergeone-workbook",
+    summary: "Exporter un classeur MergeOne ou télécharger le modèle vide",
+    description:
+      "Classeur Excel MergeOne (modèle 4.0) aux feuilles fixes : Lisez-moi, Articles, Tarifs fournisseurs, Kits, Lignes de kit, Listes. scope=articles écrit les articles de la page Produits, scope=tariffs les tarifs de la page Prix fournisseurs, scope=kits les ouvrages de la bibliothèque et leurs lignes, chacun filtré avec les paramètres de liste de sa page, sans pagination ; scope=template écrit le modèle vide (en-têtes, listes, consignes). Les autres feuilles sont présentes et vides ; Listes est toujours remplie (unités, familles et fournisseurs actifs de l’entreprise active, rôles de main-d’œuvre actifs de l’appelant). Chaque ligne porte son identifiant MergeOne (colonne grisée). Un texte commençant par =, +, - ou @ est écrit derrière une apostrophe. Lecture seule, ouverte à tout membre qui peut lire la page.",
+    tags: ["Catalogue"],
+    queryParameters: [
+      { name: "scope", schema: z.enum(["articles", "tariffs", "kits", "template"]), required: true, description: "Contenu du classeur." },
+      { name: "q", schema: z.string().max(200), description: "Recherche de la page Produits ou Prix fournisseurs." },
+      { name: "search", schema: z.string().max(200), description: "Recherche de la bibliothèque d’ouvrages (scope=kits)." },
+      { name: "material", schema: cataloguePageQuerySchema.shape.material.removeDefault(), description: "Filtre matière de la page Produits." },
+      { name: "supply_type", schema: cataloguePageQuerySchema.shape.supply_type.removeDefault(), description: "Filtre famille de la page Produits." },
+      { name: "unit", schema: z.union([
+        cataloguePageQuerySchema.shape.unit.removeDefault().describe("scope=articles"),
+        pricesPageQuerySchema.shape.unit.removeDefault().describe("scope=tariffs"),
+      ]), description: "Filtre unité de la page Produits ou Prix fournisseurs, selon le périmètre." },
+      { name: "price_status", schema: cataloguePageQuerySchema.shape.price_status.removeDefault(), description: "Filtre historique de la page Produits." },
+      { name: "reference_price", schema: cataloguePageQuerySchema.shape.reference_price.removeDefault(), description: "Filtre prix de référence de la page Produits." },
+      { name: "status", schema: cataloguePageQuerySchema.shape.status.removeDefault(), description: "Filtre actif ou archivé de la page Produits." },
+      { name: "catalogue_status", schema: cataloguePageQuerySchema.shape.catalogue_status.removeDefault(), description: "Filtre brouillon ou validé de la page Produits." },
+      { name: "import_batch", schema: uuidSchema, description: "Articles d’un import de l’entreprise active (page Produits)." },
+      { name: "state", schema: pricesPageQuerySchema.shape.state.removeDefault(), description: "État du tarif (page Prix fournisseurs)." },
+      { name: "missing_supplier_reference", schema: z.enum(["0", "1", "true", "false"]), description: "Tarifs sans référence fournisseur (page Prix fournisseurs)." },
+      { name: "supplier_id", schema: uuidSchema, description: "Fournisseur (page Prix fournisseurs)." },
+      { name: "product_id", schema: uuidSchema, description: "Article (page Prix fournisseurs)." },
+      { name: "freshness", schema: pricesPageQuerySchema.shape.freshness.removeDefault(), description: "Ancien filtre d’ancienneté (page Prix fournisseurs)." },
+      { name: "sort", schema: z.union([
+        cataloguePageQuerySchema.shape.sort.removeDefault().describe("scope=articles"),
+        pricesPageQuerySchema.shape.sort.removeDefault().describe("scope=tariffs"),
+      ]), description: "Tri de la page Produits ou Prix fournisseurs, selon le périmètre." },
+      { name: "dir", schema: z.enum(["asc", "desc"]), description: "Sens du tri." },
+    ],
+    success: [{
+      status: "200",
+      description: "Classeur .xlsx en pièce jointe.",
+      contents: [{ contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }],
+    }],
+    extraErrors: [{ status: "413", description: "Plus de 5 000 lignes à exporter (MERGEONE_EXPORT_TOO_LARGE) : affinez les filtres de la liste." }],
+  },
+  {
+    id: "preview-mergeone-workbook-import",
+    method: "post",
+    path: "/api/catalogue/mergeone-workbook/preview",
+    summary: "Comparer un classeur MergeOne au catalogue",
+    description:
+      "Reçoit les feuilles de données d’un classeur MergeOne version 4 lues par le navigateur (en-têtes et cellules, dates au format AAAA-MM-JJ) ; n’importe quel sous-ensemble des feuilles Articles, Tarifs fournisseurs, Kits et Lignes de kit peut être rempli. Les en-têtes doivent être exactement ceux du modèle (sinon 400). Chaque ligne avec un ID MergeOne vise cette ligne de l’entreprise active ; un ID inconnu ou d’une autre entreprise est une erreur de la ligne. Sans ID, la ligne est rapprochée par sa clé naturelle (article : référence ; tarif : fournisseur, référence article et date de début ; kit : code ; ligne de kit : code kit et numéro), sinon créée. Rend, par feuille, les lignes créées, modifiées (champ, ancienne et nouvelle valeur) et en erreur (numéro de ligne et raison), et le nombre de lignes inchangées. Le prix de référence d’un article existant n’est jamais modifié : un prix différent du fichier est une remarque de la ligne. Lecture seule, réservée aux administrateurs et aux ingénieurs.",
+    tags: ["Catalogue"],
+    body: { schema: mergeOneWorkbookImportSchema, description: "Version du classeur, nom du fichier et feuilles de données." },
+    success: [{
+      status: "200", description: "Aperçu par feuille et empreinte à renvoyer à l’import.",
+      schema: successResponseSchemaDefinition("ApiMergeOneImportPreview", mergeOneImportPreviewSchema),
+    }],
+  },
+  {
+    id: "import-mergeone-workbook",
+    method: "post",
+    path: "/api/catalogue/mergeone-workbook/import",
+    summary: "Importer un classeur MergeOne",
+    description:
+      "Applique le classeur comparé en une seule fois ou pas du tout, et l’enregistre dans l’historique des imports, d’où il s’annule (les valeurs écrasées sont rendues). Refusé (409) si une ligne est en erreur (MERGEONE_WORKBOOK_ROWS_IN_ERROR), si le fichier ne change rien (MERGEONE_WORKBOOK_NOTHING_TO_IMPORT), si le catalogue ou le fichier a changé depuis l’aperçu (MERGEONE_WORKBOOK_CHANGED) ou si un autre import est en cours (TEMPLATE_IMPORT_BUSY). Une ligne absente du fichier n’est jamais supprimée. Réservé aux administrateurs et aux ingénieurs.",
+    tags: ["Catalogue"],
+    body: { schema: mergeOneWorkbookImportSchema, description: "Le même contenu que l’aperçu, avec preview_fingerprint." },
+    success: [{
+      status: "201", description: "Comptes de l’import et identifiant de son lot.",
+      schema: successResponseSchemaDefinition("ApiMergeOneImportResult", mergeOneImportResultSchema),
+    }],
+    extraErrors: [{ status: "409", description: "Lignes en erreur, rien à importer, catalogue changé depuis l’aperçu ou import concurrent. Rien n’est écrit." }],
+  },
+  {
     id: "list-catalogue-import-batches",
     method: "get",
     path: "/api/catalogue/import-batches",
-    summary: "Lister les imports du classeur de chiffrage",
+    summary: "Lister les imports du catalogue",
     description:
-      "Jusqu’à dix imports de l’entreprise active, par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée.",
+      "Jusqu’à dix imports de l’entreprise active (classeur de chiffrage, modèle produits et tarifs, classeur MergeOne), par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée. Un import du modèle porte ses comptes dans template, un import du classeur MergeOne dans mergeone.",
     tags: ["Catalogue"],
     queryParameters: [
       { name: "cursor", schema: catalogueImportBatchCursorSchema, description: "Valeur next_cursor de la page précédente, au format date ISO 8601,UUID. Omettre pour la première page." },
@@ -145,12 +222,25 @@ export const catalogueImportContracts: RouteContract[] = [
     }],
   },
   {
+    id: "read-latest-template-import",
+    method: "get",
+    path: "/api/catalogue/import-batches/latest-template",
+    summary: "Lire le dernier import du modèle produits et tarifs",
+    description:
+      "Le dernier import du modèle produits et tarifs de l’appelant dans l’entreprise active, s’il n’a pas été annulé : ses comptes, ses articles importés (créés ou mis à jour) et, parmi eux, ceux sans prix de référence. item vaut null sinon.",
+    tags: ["Catalogue"],
+    success: [{
+      status: "200", description: "Dernier import, ou null.",
+      schema: successResponseSchemaDefinition("ApiLatestTemplateImport", latestTemplateImportSchema),
+    }],
+  },
+  {
     id: "undo-catalogue-import-batch",
     method: "post",
     path: "/api/catalogue/import-batches/{batchId}/undo",
-    summary: "Annuler un import du classeur de chiffrage",
+    summary: "Annuler un import du catalogue",
     description:
-      "Supprime ce que l’import a créé et que personne n’a touché depuis : brouillons non validés et non utilisés, références encore à vérifier. Le reste est conservé et compté. Réservé à un administrateur ou à l’auteur de l’import.",
+      "Classeur de chiffrage : supprime ce que l’import a créé et que personne n’a touché depuis (brouillons non validés et non utilisés, références encore à vérifier) ; le reste est conservé et compté. Modèle produits et tarifs : annule tout l’import ou rien ; supprime les articles, références fournisseur et tarifs créés et rend aux articles mis à jour leurs valeurs précédentes (restored). Si un article a été modifié ou utilisé depuis, rien n’est modifié (409, TEMPLATE_IMPORT_UNDO_BLOCKED, details.blockers nomme les articles et les raisons). Classeur MergeOne : de même tout ou rien ; supprime les articles, tarifs et ouvrages créés et rend aux articles, tarifs et ouvrages modifiés (en-tête et composition) les valeurs que l’import a écrasées ; details.blockers nomme alors les lignes (kind article, tariff ou kit) et les raisons. Réservé à un administrateur ou à l’auteur de l’import.",
     tags: ["Catalogue"],
     pathParameters: [{ name: "batchId", schema: uuidSchema, description: "Identifiant UUID de l’import." }],
   },

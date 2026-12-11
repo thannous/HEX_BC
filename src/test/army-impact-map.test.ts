@@ -49,14 +49,18 @@ import {
   MAP_PATH,
   buildSourceGraph,
   classifyPath,
+  decisionSkipped,
   expandJourneys,
   globToRegExp,
+  isEntryPoint,
   listRepositoryFiles,
   loadImpactMap,
   loadShardDurations,
   matchesAny,
   planFullSuite,
   planShards,
+  referenceMatchesRoute,
+  scanApiReferences,
   selectFromRepository,
   selectJourneys,
   selectionJourneys,
@@ -181,6 +185,51 @@ function unreached(journey: string): ImpactMap {
 }
 
 describe("TesterArmy critical impact map", () => {
+  it("links the item table contract to the items endpoint without reaching vertical detection", () => {
+    const contract = "src/lib/takeoff/item-table-contracts.ts";
+    const routes = [...graph.apiCallers].filter(([, callers]) => callers.has(contract)).map(([route]) => route);
+    expect(routes).toContain("src/app/api/affaires/[projectId]/takeoff/items/route.ts");
+    expect(routes).not.toContain("src/app/api/affaires/[projectId]/takeoff/reperage/detect/route.ts");
+  });
+
+  it("keeps the DPGF interceptor, material request client and dev warmups on the routes they use", () => {
+    const callers = (path: string) => graph.apiCallers.get(`src/app/api/affaires/[projectId]/${path}/route.ts`);
+    const editor = "e2e/army/critical/editor-idle-requests.e2e.ts";
+    const material = "src/lib/material-requests/client.ts";
+    const warmups = "e2e/army/local/chatgpt-server-support.ts";
+    expect(callers("dpgf-source")).toContain(editor);
+    expect(callers("material-requests")).toContain(material);
+    expect(callers("material-requests/[requestId]/files/complete")).toContain(material);
+    expect(callers("intake/files/[documentId]/preview")).toContain(warmups);
+    expect(callers("takeoff/item-detail/plan")).toContain(warmups);
+    const detection = callers("takeoff/reperage/detect");
+    expect(detection).toContain("src/components/takeoff/reperage/DetectedPassages.tsx");
+    for (const unrelated of [editor, material, warmups]) expect(detection).not.toContain(unrelated);
+  });
+
+  it("matches a rooted browser request to the handler, including dynamic and catch-all routes", () => {
+    const [reference] = scanApiReferences('await page.browser.route("/api/projects/demo/source?view=short", handler)');
+    expect(reference).toEqual({ segments: ["projects", "demo", "source"], scope: "endpoint" });
+    for (const route of ["projects/[id]/source", "projects/[id]/[name]", "projects/[...path]", "projects/[id]/source/[[...rest]]"]) {
+      expect(referenceMatchesRoute(reference, route.split("/"), false)).toBe(true);
+    }
+    for (const route of ["projects/[id]/other", "projects/[id]/source/detail", "projects/team/[id]/source"]) {
+      expect(referenceMatchesRoute(reference, route.split("/"), false)).toBe(false);
+    }
+  });
+
+  it.each([
+    ['browser.route("**/api/projects/*/source", handler)', ["projects"]],
+    ['browser.waitForResponse("**/api/projects/*/source?active".replace("source", "other"))', []],
+    ['browser.unroute("**/api/projects/**/source")', ["projects"]],
+    ['browser.route("**/api/projects/{one,two}/source", handler)', ["projects"]],
+    ['browser.waitForResponse("**/api/projects/report" + suffix)', ["projects"]],
+    ['browser.waitForRequest("**/api/proj" + suffix)', []],
+    ['browser.route("**/api/**", handler)', []],
+  ] as const)("keeps the known family for %s", (source, segments) => {
+    expect(scanApiReferences(source)).toEqual([{ segments, scope: "family" }]);
+  });
+
   it("rebuilds the import and API edges after a source file changes", () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "army-graph-source-"));
     try {
@@ -190,7 +239,8 @@ describe("TesterArmy critical impact map", () => {
         runnerEntries: [],
         graph: { ...map.graph, apiCallers: [source], apiCallersExcluded: [], importersExcluded: [] },
       };
-      const paths = [source, "src/lib/one.ts", "src/lib/two.ts", "src/app/api/one/route.ts", "src/app/api/two/route.ts"];
+      const nested = "src/app/api/one/fixed/child/route.ts";
+      const paths = [source, "src/lib/one.ts", "src/lib/two.ts", "src/app/api/one/route.ts", "src/app/api/two/route.ts", nested];
       for (const file of paths) {
         fs.mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
         fs.writeFileSync(path.join(directory, file), "");
@@ -207,6 +257,18 @@ describe("TesterArmy critical impact map", () => {
       expect(after.imports.get(source)).toEqual(new Set(["src/lib/two.ts"]));
       expect(after.apiCallers.get("src/app/api/one/route.ts")).toBeUndefined();
       expect(after.apiCallers.get("src/app/api/two/route.ts")).toEqual(new Set([source]));
+
+      fs.writeFileSync(path.join(directory, source), 'browser.waitForResponse("**/api/one")');
+      const collection = buildSourceGraph(directory, fixtureMap, paths);
+      expect(collection.apiCallers.get("src/app/api/one/route.ts")).toEqual(new Set([source]));
+      expect(collection.apiCallers.has(nested)).toBe(false);
+      fs.writeFileSync(path.join(directory, source), 'browser.route("/api/one/fixed", handler)');
+      expect(buildSourceGraph(directory, fixtureMap, paths).apiCallers.has(nested)).toBe(false);
+      fs.writeFileSync(path.join(directory, source), 'browser.route("**/api/one/**", handler)');
+      const watched = buildSourceGraph(directory, fixtureMap, paths);
+      expect(watched.apiCallers.get(nested)).toEqual(new Set([source]));
+      expect(isEntryPoint(watched, nested)).toBe(true);
+      expect(classifyPath(fixtureMap, watched, nested, "pull_request").class).toBe("unmapped");
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
@@ -296,6 +358,7 @@ describe("TesterArmy critical impact map", () => {
       imports: new Map([["src/app/api/new-endpoint/route.ts", new Set(["src/lib/new-endpoint.ts"])]]),
       importers: new Map([["src/lib/new-endpoint.ts", new Set(["src/app/api/new-endpoint/route.ts"])]]),
       apiCallers: new Map(),
+      namedApiRoutes: new Set(),
       runnerClosure: new Set(),
     };
     for (const file of synthetic.files) {
@@ -720,6 +783,38 @@ describe("TesterArmy shard plans", () => {
     // Every critical, takeoff and full plan in-process: timed out at 5,06 s on a loaded runner (PR #71, run 39178555436).
   }, 30_000);
 
+  it("splits partial PR selections on their shorter budget without changing the model decision or files", () => {
+    const critical = ["e2e/army/critical/hub-launch-metre.e2e.ts", "e2e/army/local/intake-cad.e2e.ts"];
+    const takeoff = ["e2e/army/takeoff/contracts.e2e.ts", "e2e/army/takeoff/worker-lifecycle.e2e.ts"];
+    const paths = [...critical, ...takeoff];
+    // Two 120-second suites fit the model's existing combined 250-second bypass.
+    const timings = { ...durations, seconds: Object.fromEntries(paths.map((file) => [file, 60])) };
+    const plan = (weights: ShardDurations) => selectJourneys({
+      map, graph, event: "pull_request", base: "a".repeat(40), paths,
+      shards: { suiteJourneys: criticalSuite, durations: weights, durationsSha256: "b".repeat(64) },
+    });
+    const selection = plan(timings);
+    for (const [suite, shardPlan, business] of [
+      ["critical", selection.shards, critical], ["takeoff", selection.takeoffShards, takeoff],
+    ] as const) {
+      expect(shardPlan.shards, suite).toHaveLength(2);
+      expectPartition(shardPlan, [map.suite.setup, ...business], suite);
+    }
+    expect(decisionSkipped(selection)).toContain("selection already small");
+    // A mandatory separation already required two shards at the campaign budget.
+    expect(decisionSkipped(plan({ ...timings, neverTogether: [critical] }))).toBeNull();
+    // The configuration remains usable with only the campaign budget.
+    const suites = structuredClone(timings.suites);
+    delete suites.critical.partialSecondsPerShard;
+    delete suites.takeoff.partialSecondsPerShard;
+    const campaign = plan({ ...timings, suites });
+    expect(campaign.shards.shards).toHaveLength(1);
+    expect(campaign.takeoffShards.shards).toHaveLength(1);
+    expect(validateShardDurations({ ...timings, suites: {
+      ...suites, takeoff: { ...suites.takeoff, partialSecondsPerShard: 0 },
+    } })).toContainEqual(expect.stringContaining("partialSecondsPerShard"));
+  });
+
   it("runs one unsharded shard, never a partial list, when the list is refused by the runner or cannot be established", () => {
     const listing = criticalSuite;
     const base = { suite: "critical" as const, setup: map.suite.setup, anonymous: map.suite.anonymous, accepts: CRITICAL_JOURNEY_FILE };
@@ -1055,7 +1150,7 @@ describe("TesterArmy critical workflow wiring", () => {
     expect(narrowing).toContain('select-journeys.ts "${args[@]}" --decision .e2e/army/ci/decision.json');
     // The narrowed plan when the model answered, else the selection by impact: never an empty output.
     for (const output of ["mode", "full_only_mode", "critical_shards", "takeoff_shards"]) {
-      expect(jobs["army-select"]).toContain(`\n      ${output}: \${{ ${output === "critical_shards" ? "steps.share.outputs.critical_shards || " : ""}steps.narrow.outputs.${output} || steps.select.outputs.${output} }}\n`);
+      expect(jobs["army-select"]).toContain(`\n      ${output}: \${{ ${output.endsWith("_shards") ? `steps.share.outputs.${output} || ` : ""}steps.narrow.outputs.${output} || steps.select.outputs.${output} }}\n`);
     }
     // No job reads the file list as an output: each shard receives its files from the matrix.
     expect(jobs["army-select"]).not.toMatch(/^ {6}files: /mu);
@@ -1068,7 +1163,7 @@ describe("TesterArmy critical workflow wiring", () => {
     const journeys = steps(shard).find((step) => step.trimStart().startsWith("Run native database and TesterArmy critical journeys"));
     expect(journeys).toBeDefined();
     expect(journeys).toMatch(/^\s+E2E_ARMY_WORKERS: "2"$/mu);
-    expect(journeys).toMatch(/^\s+ARMY_FILES: \$\{\{ matrix\.files \}\}$/mu);
+    expect(journeys).toMatch(/^\s+ARMY_FILES: \$\{\{ steps\.first\.outputs\.files \|\| matrix\.files \}\}$/mu);
     expect(journeys).toContain('run: node --import tsx scripts/tester-army/memory-guard.ts --reserve-mib 1536 --swap-max-mib 2048 -- node --import tsx scripts/run-tester-army-ci.ts critical --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}');
 
     for (const file of fs.readdirSync(path.join(root, ".github/workflows"))) {
@@ -1095,19 +1190,19 @@ describe("TesterArmy critical workflow wiring", () => {
   it("runs the takeoff journeys a change reaches in parallel shard jobs, at one worker, skipping only an explicit none", () => {
     const workflow = read(".github/workflows/e2e-army-critical.yml");
     const jobs = jobBlocks(workflow);
-    expect(Object.keys(jobs)).toEqual(["calc-pr", "calc-pr-result", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-takeoff-shard", "army-critical", "army-takeoff"]);
+    expect(Object.keys(jobs)).toEqual(["calc-pr", "calc-pr-result", "army-pr-scope", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-critical-pr-first", "army-takeoff-shard", "army-takeoff-pr-first", "army-critical-independent", "army-critical-shared", "army-takeoff"]);
     const shard = jobs["army-takeoff-shard"];
     // Same decision as the critical shards: army-select's, read once, never recomputed; army-build's result never skips it.
     expect(shard).toMatch(/^ {4}needs: \[army-select, army-build\]$/mu);
     expect(shard).not.toMatch(/scripts\/tester-army\/select-journeys\.ts/u);
     // An empty or missing output runs the journeys (an empty matrix then fails, never passes).
-    expect(shard).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) && needs\.army-select\.result == 'success' && needs\.army-select\.outputs\.full_only_mode != 'none' \}\}$/mu);
+    expect(shard).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) && needs\.army-select\.result == 'success' && needs\.army-select\.outputs\.full_only_mode != 'none' && \(github\.event_name != 'pull_request' \|\| needs\.army-select\.outputs\.takeoff_remaining != '\[\]'\) \}\}$/mu);
     expect(shard).not.toMatch(/full_only_mode == /u);
-    expect(shard).toContain("\n        include: ${{ fromJSON(needs.army-select.outputs.takeoff_shards) }}\n");
+    expect(shard).toContain("\n        include: ${{ fromJSON(github.event_name == 'pull_request' && needs.army-select.outputs.takeoff_remaining || needs.army-select.outputs.takeoff_shards) }}\n");
     expect(shard).not.toMatch(/uses: actions\/cache\/save@/u);
     const run = steps(shard).find((step) => step.trimStart().startsWith("Run native database and TesterArmy takeoff journeys"));
     expect(run).toBeDefined();
-    expect(run).toMatch(/^\s+ARMY_FILES: \$\{\{ matrix\.files \}\}$/mu);
+    expect(run).toMatch(/^\s+ARMY_FILES: \$\{\{ steps\.first\.outputs\.files \|\| matrix\.files \}\}$/mu);
     expect(run).toContain('run: node --import tsx scripts/run-tester-army-ci.ts full --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}');
     // One worker, as in the nightly full suite where these journeys are qualified.
     expect(shard).not.toContain("E2E_ARMY_WORKERS");

@@ -31,6 +31,7 @@ import {
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 import { COMPANY_INFO } from "@/lib/company-info";
 import { computeEstimateItemNumbering } from "@/lib/estimates/numbering";
+import { kitComponentIds } from "@/lib/estimates/kit-presentation";
 import {
   DEFAULT_ESTIMATE_PDF_LAYOUT,
   normalizeEstimatePdfLayoutOptions,
@@ -424,7 +425,13 @@ function buildRows(
   return rows;
 }
 
-export function summarizeEstimateDocumentStructure(items: EstimateItem[]) {
+/**
+ * Lignes et sections que le document montre, pour estimer son nombre de pages : les composants d'un kit métier
+ * (ses descendants) ne sont ni imprimés ni dans le PDF, ils ne comptent pas.
+ */
+export function summarizeEstimateDocumentStructure(allItems: EstimateItem[]) {
+  const hidden = kitComponentIds(allItems);
+  const items = hidden.size === 0 ? allItems : allItems.filter((item) => !hidden.has(item.id));
   const sectionCountsByLevel: Record<"1" | "2" | "3" | "4", number> = {
     "1": 0,
     "2": 0,

@@ -183,6 +183,14 @@ const resolveSheetMatrixOrigin = (${SHEET_MATRIX_ORIGIN_SOURCE});
 })();
 `;
 
+/** The server's reader stopped on this file, most often for lack of memory. */
+export const UNPARSABLE_ON_SERVER_MESSAGE =
+  "Le serveur n'a pas pu lire ce fichier : il est peut-être trop volumineux ou trop complexe. Enregistrez-le de nouveau en ne gardant que la feuille à importer, puis importez-le.";
+
+/** A file the spreadsheet reader could not open: damaged, protected, or not really a spreadsheet. */
+export const UNREADABLE_IMPORT_FILE_MESSAGE =
+  "Le fichier n'a pas pu être lu : il est peut-être endommagé, protégé par un mot de passe ou dans un autre format que celui de son extension. Ouvrez-le dans votre tableur, enregistrez-le de nouveau, puis importez-le.";
+
 function buildParseTimeoutError(timeoutMs: number) {
   const timeoutSeconds = Math.max(1, Math.round(timeoutMs / 1000));
   return new Error(
@@ -240,11 +248,9 @@ async function runWorkbookParseInWorker(
 
         const record = message as Record<string, unknown>;
         if (record.ok !== true) {
-          const errorMessage =
-            typeof record.error === "string" && record.error.trim().length > 0
-              ? record.error
-              : "Impossible de parser le fichier.";
-          reject(new Error(errorMessage));
+          // The spreadsheet library's own text (« Unsupported ZIP file », « CFB file size … ») is kept as the cause:
+          // the member is told what to do in French.
+          reject(new Error(UNREADABLE_IMPORT_FILE_MESSAGE, { cause: record.error }));
           return;
         }
 
@@ -292,14 +298,15 @@ async function runWorkbookParseInWorker(
 
     worker.once("error", (error: Error) => {
       settle(() => {
-        reject(error);
+        // Node's own text (« Worker terminated due to reaching memory limit… ») is kept as the cause.
+        reject(new Error(UNPARSABLE_ON_SERVER_MESSAGE, { cause: error.message }));
       });
     });
 
     worker.once("exit", (code) => {
       if (settled || code === 0) return;
       settle(() => {
-        reject(new Error(`Le worker de parsing s'est arrete avec le code ${code}.`));
+        reject(new Error(UNREADABLE_IMPORT_FILE_MESSAGE, { cause: `parser worker exit code ${code}` }));
       });
     });
   });

@@ -1,12 +1,15 @@
+import { labelTokens, ownCitedTerms } from "./cited-terms";
 import type { TakeoffCountMarkPageFacts } from "./count-marks";
 import { PLAN_BRING, unionBoxes, type PlanBox } from "./plan-bring";
+import { searchPlanSheet, type PlanSearchSheetIndex } from "./plan-search";
 
 /**
  * « Surbrillance du poste »: when a poste is shown on its plan (poste detail, Atelier review), the elements located for it
  * on the page shown (its count marks the plan draws: machine proposals and the members' marks) stand out from the plan as
  * « Symboles identiques » sets its copies apart, with the same « Affichage ». This module holds what is pure: whether the
  * member wants it (kept per device, as the display), the box the plan is brought to, where else the poste has elements,
- * and what the bar says. Positions are normalised on the visible page, from its top left corner.
+ * and what the bar says, and, for an answer with no element located, the text its reading cites (posteHighlightCited).
+ * Positions are normalised on the visible page, from its top left corner.
  */
 
 const PREFIX = "mergeone:takeoff:poste-highlight:v1:";
@@ -173,6 +176,71 @@ export function posteHighlightStatus(groups: { label: number; room: number }, co
 
 /** The poste's elements are on another page only: « 4 éléments situés en page 3 ». */
 export const posteHighlightElsewhere = (count: number, page: number) => `${elements(count)} en page ${page}`;
+
+/** An observation of the answer as the detail shows it: only what it counted (a contribution) says what was read. */
+export type PosteHighlightObservation = { page: number | null; evidence: string | null; role: string };
+
+/**
+ * The evidences of the answer's observations on the page shown that cite terms of their own (cited-terms.ts: quotes,
+ * else capital words), the poste's own label never standing in: what the fallback reads, and whether it reads at all.
+ */
+export function posteHighlightCitedEvidence(observations: readonly PosteHighlightObservation[], page: number) {
+  return observations.flatMap((observation) => observation.role === "contribution" && observation.page === page
+    && observation.evidence && ownCitedTerms(observation.evidence).length ? [observation.evidence] : []);
+}
+
+/** Whether a hit's text holds the term as whole words (« LM » is not in « FILM »), a plural of the plan's allowed. */
+function wholeWords(text: string, term: string) {
+  const tokens = labelTokens(text).map((token) => token.text);
+  const wanted = labelTokens(term).map((token) => token.text).join("");
+  const forms = wanted.length >= 3 ? [wanted, `${wanted}s`, `${wanted}x`] : [wanted];
+  for (let first = 0; first < tokens.length; first += 1) {
+    let joined = "";
+    for (let last = first; last < tokens.length && joined.length < wanted.length + 1; last += 1) {
+      joined += tokens[last];
+      if (forms.includes(joined)) return true;
+    }
+  }
+  return false;
+}
+
+export type PosteHighlightCitedHit = { id: string; box: PlanBox };
+export type PosteHighlightCited = { terms: string[]; hits: PosteHighlightCitedHit[] };
+const NOTHING_CITED: PosteHighlightCited = { terms: [], hits: [] };
+const overlaps = (left: PlanBox, right: PlanBox) => left.x0 <= right.x1 && right.x0 <= left.x1 && left.y0 <= right.y1 && right.y0 <= left.y1;
+
+/**
+ * An answer with no element located on the page shown (a reading from before positions were recorded): the occurrences,
+ * in the page's text layer (plan-search.ts), of what its observations there cite, outside the legend and the title block,
+ * whole words only, one per place. Shown as its elements would be, they count nothing and are no mark: « Situer sur le
+ * plan » makes marks of them, to verify. `terms`: the terms found, as the evidence writes them.
+ */
+export function posteHighlightCited(index: PlanSearchSheetIndex, evidences: readonly string[]): PosteHighlightCited {
+  const found = (term: string) => searchPlanSheet(index, term).filter((hit) => hit.zone === null && wholeWords(hit.text, term));
+  const terms: string[] = [], hits: PosteHighlightCitedHit[] = [];
+  const folded = new Set<string>();
+  for (const evidence of evidences) {
+    for (const term of ownCitedTerms(evidence, (each) => found(each).length > 0)) {
+      const key = labelTokens(term).map((token) => token.text).join(" ");
+      if (folded.has(key)) continue;
+      folded.add(key);
+      const place = found(term).filter((hit) => !hits.some((kept) => overlaps(kept.box, hit.planBox)));
+      if (!place.length) continue;
+      terms.push(term);
+      hits.push(...place.map((hit) => ({ id: hit.id, box: hit.planBox })));
+    }
+  }
+  return hits.length ? { terms, hits } : NOTHING_CITED;
+}
+
+/** At most this many cited terms are named in the bar; the rest are counted. */
+const CITED_NAMED = 2;
+/** « Aucun élément situé · texte cité par la lecture : « SEPARATEUR EU GRAISSE » ». */
+export function posteHighlightCitedStatus(terms: readonly string[]) {
+  const named = terms.slice(0, CITED_NAMED).map((term) => `« ${term} »`).join(", ");
+  const more = terms.length > CITED_NAMED ? ` et ${terms.length - CITED_NAMED} autre${terms.length - CITED_NAMED > 1 ? "s" : ""}` : "";
+  return `Aucun élément situé · texte cité par la lecture : ${named}${more}`;
+}
 
 export const POSTE_HIGHLIGHT_WORDS = {
   tool: "Surbrillance du poste",

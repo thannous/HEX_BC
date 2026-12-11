@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { SymbolSearchResponse } from "@/lib/takeoff/count-marks-symbol-contracts";
 
 type ReviewSheet = { answerId: string; page: number; plan: SymbolSearchResponse["report"]["plans"][number] };
+const GuidingSymbols = createContext(false);
 const ReviewQueue = createContext<{
   queue: ReviewSheet[] | null;
   preferredMarkId: string | null;
@@ -26,8 +27,13 @@ export function CountSymbolReviewProvider({ itemId, children }: { itemId: string
   useEffect(() => {
     setReview((current) => current && current.itemId !== itemId ? null : current);
   }, [itemId]);
-  return <ReviewQueue.Provider value={{ queue: current?.sheets ?? null, preferredMarkId: current?.preferredMarkId ?? null,
-    zoom: current?.zoom ?? null, setQueue, setZoom }}>{children}</ReviewQueue.Provider>;
+  return <GuidingSymbols.Provider value={Boolean(current?.sheets.length)}>
+    <ReviewQueue.Provider value={{ queue: current?.sheets ?? null, preferredMarkId: current?.preferredMarkId ?? null,
+    zoom: current?.zoom ?? null, setQueue, setZoom }}>{children}</ReviewQueue.Provider>
+  </GuidingSymbols.Provider>;
 }
 
 export const useCountSymbolReviewQueue = () => useContext(ReviewQueue);
+
+/** The poste follows opening and closing the review; only its plan needs the current zoom. */
+export const useGuidingSymbols = () => useContext(GuidingSymbols);

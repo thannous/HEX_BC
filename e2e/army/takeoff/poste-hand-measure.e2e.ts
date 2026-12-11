@@ -280,7 +280,8 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const windows = detail.getByRole("toolbar", "Fenêtres", exact);
       await windows.getByRole("button", "Mesures à la main", exact).click();
       const panel = detail.getByTestId("mesures-main-panneau");
-      await expect(panel.getByTestId("mesures-main-echelle")).toContainText("L’échelle de cette page se lit avec son premier tracé");
+      // The page's own scale is read as soon as it is shown, before any tracé: this plan has no reading, so none is found.
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText("Sans échelle : Ce plan n’a pas d’échelle lue");
       await panel.getByRole("button", "Poser l’échelle", exact).click();
       await tapSheet(ui, DIMENSION.from, DIMENSION.y);
       await tapSheet(ui, DIMENSION.to, DIMENSION.y);
@@ -390,6 +391,9 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const before = await sheetPlace(ui);
       await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Tracer une longueur", exact).click();
       const stroke = detail.getByTestId("mesures-main-trait");
+      // The page's own scale is read before its first tracé: it has none, so the scale is asked first, and may be declined.
+      await expect(stroke).toContainText("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
+      await stroke.getByRole("button", "Tracer sans échelle", exact).click();
       await expect(stroke).toContainText("Touchez le plan pour poser chaque point");
       expect(await sheetPlace(ui)).toBe(before);
 
@@ -428,9 +432,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await expect.poll(() => posteOutOfView(ui)).toEqual([]);
       const posteWindow = await app.screenshot("tablette-paysage-poste");
       await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Suivre un trait du plan", exact).click();
-      // The first tracé told the page has no usable scale: the scale is asked first, and may be declined.
-      await expect(stroke).toContainText("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
-      await stroke.getByRole("button", "Suivre sans échelle", exact).click();
+      // The scale declined on this page is not asked again.
       await expect(stroke).toContainText("Touchez un trait du plan pour le sélectionner.", { timeout: 30_000 });
       // The pen's hover shows what a tap would take.
       await onSheet(ui, [{ type: "pointermove", x: (PIPE.from + PIPE.corner) / 2, y: PIPE.y, pointerType: "pen", pointerId: 7, buttons: 0 }]);
@@ -444,7 +446,8 @@ describe("Mesure à la main d’un poste en longueur", () => {
       expect(stored.map((row) => JSON.parse(row))).toEqual([["hand", "length"], ["drawing", "length"]]);
 
       // A printed line under the tool's card: the plan never moves by itself, so a finger slides it out from under the card
-      // and the pen selects it there.
+      // and the pen selects it there. From 64rem the card stands beside its tool's button, high in the plan: the line is
+      // slid out downward, by a finger laid on the sheet below the card.
       const cardBox = await stroke.boundingBox();
       const calque = await detail.getByTestId("mesures-main-calque").boundingBox();
       if (!cardBox || !calque) throw new Error("La carte ou le plan ne sont pas affichés.");
@@ -454,7 +457,12 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const grip = { x: PIPE.corner, y: PIPE.y };
       await panSheet(ui, grip, cardBox.x + cardBox.width / 2 - dimensionOnScreen.x, cardBox.y + cardBox.height / 2 - dimensionOnScreen.y);
       expect(await onTopAt(ui, dimension.x, dimension.y)).toBe("carte");
-      await panSheet(ui, grip, 0, -(cardBox.height / 2 + 160));
+      // The card in the upper half of the view: the line slides down from under it, held below it; else up, held above it.
+      const viewHeight = await ui.browser.evaluate(() => window.innerHeight);
+      const down = cardBox.y + cardBox.height / 2 < viewHeight / 2;
+      const away = cardBox.height / 2 + 160;
+      // The finger lands 120 points of the sheet from the line, clear of the card (a few tens of pixels from its middle to its edge).
+      await panSheet(ui, { x: dimension.x, y: dimension.y + (down ? -120 : 120) }, 0, down ? away : -away);
       expect(await onTopAt(ui, dimension.x, dimension.y)).toBe("plan");
       await penOnSheet(ui, dimension, dimension);
       await expect(stroke).toContainText(/Trait sélectionné/);

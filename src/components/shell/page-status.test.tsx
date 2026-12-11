@@ -62,6 +62,28 @@ describe("the facts of the document on screen in the status bar", () => {
     expect(within(whole).getByText(name)).toBeVisible();
   });
 
+  it("says a tool screen's trail after the product's name and before the document, its parents leading back", () => {
+    render(<Shell><Status status={{ sheet: "P-201", trail: [
+      { label: "Affaires", href: "/dashboard/affaires" }, { label: "  " }, { label: "Métrés", href: "/dashboard/affaires/p/takeoff" },
+      { label: "Détail du poste" },
+    ] }} /></Shell>);
+
+    const trail = within(bar()).getByRole("navigation", { name: "Fil d'Ariane" });
+    expect(within(trail).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Affaires", "/Métrés", "/Détail du poste"]);
+    expect(within(trail).getByRole("link", { name: "Métrés" })).toHaveAttribute("href", "/dashboard/affaires/p/takeoff");
+    // The page on screen is named, not offered.
+    expect(within(trail).queryByRole("link", { name: "Détail du poste" })).toBeNull();
+    expect(within(trail).getByText("Détail du poste")).toHaveAttribute("aria-current", "page");
+    // The separators are drawn, not read; the document follows the trail.
+    for (const slash of within(trail).getAllByText("/")) expect(slash).toHaveAttribute("aria-hidden", "true");
+    expect(trail.compareDocumentPosition(within(bar()).getByRole("button", { name: "P-201" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says no trail when the page hands none over", () => {
+    render(<Shell><Status status={{ sheet: "P-201" }} /></Shell>);
+    expect(within(bar()).queryByRole("navigation")).toBeNull();
+  });
+
   it("says an analysis in progress after the document, and alone when the page names no document", () => {
     const { rerender } = render(<Shell><Status status={{ sheet: "P-201", activity: "Analyse P-202 · 3/5 · Gaines" }} /></Shell>);
     expect(sentence()).toBe("Document affiché : P-201. Analyse P-202 · 3/5 · Gaines");

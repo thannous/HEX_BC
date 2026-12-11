@@ -476,7 +476,7 @@ export function DashboardShell({
         </div>
         {/* After the column, not in it: the column is a size container, and from 64rem the bar is held to the screen. */}
         <AppStatusBar agentScope={tenantId && profile ? tenantId + "/" + profile.id : null} appVersion={appVersion} appBuildId={appBuildId} devVersion={devVersion} onShowShortcuts={openShortcuts}
-          status={pageStatusHost.status} />
+          status={pageStatusHost.status} onTrailBack={pageStatusHost.back} assistantTarget={assistant?.setStatusTarget ?? null} />
 
         {shortcutsOpen ? (
           <KeyboardShortcutsModal

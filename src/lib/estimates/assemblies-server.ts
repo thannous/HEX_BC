@@ -2,9 +2,12 @@ import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { finalizeAssemblyCalculation } from "@/lib/estimates/assembly-calculation";
+import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
+import { countLinesWithoutReferencePrice } from "@/lib/estimates/assembly-article-link";
 import {
-  loadAssemblyItemCountByAssemblyId,
+  attachLinkedArticles,
+  loadAssemblyItemCountsByAssemblyId,
   loadAssemblyMemberCountByAssemblyId,
   loadEstimateAssemblyItems,
   loadEstimateAssemblyMembers,
@@ -54,7 +57,9 @@ import type {
 } from "@/lib/estimates/schemas";
 import { listTemplateLinesConvertedForV3 } from "@/lib/estimates/template-v3-hours";
 import type { Database, Json } from "@/types/database";
+import { parseEstimateLinePriceSources, parseKitPriceOptions, type KitPriceChoice } from "@/lib/estimates/kit-price-sources";
 import { toNonEmptyString } from "@/lib/value-guards";
+import { assemblyLibrarySearchFilter } from "@/lib/estimates/assembly-library-search";
 
 type Supabase = SupabaseClient<Database>;
 type EstimateAssemblyRow =
@@ -98,11 +103,9 @@ export async function listEstimateAssemblies(
     .select("*")
     .eq("tenant_id", tenantId);
 
-  const search = toNonEmptyString(query.search);
-  if (search) {
-    assembliesQuery = assembliesQuery.or(
-      `name.ilike.%${search}%,description.ilike.%${search}%`
-    );
+  const searchFilter = assemblyLibrarySearchFilter(toNonEmptyString(query.search) ?? "");
+  if (searchFilter) {
+    assembliesQuery = assembliesQuery.or(searchFilter);
   }
 
   const { data, error } = await assembliesQuery
@@ -114,7 +117,7 @@ export async function listEstimateAssemblies(
   }
 
   const assemblies = (data ?? []) as EstimateAssemblyRow[];
-  const itemCountByAssemblyId = await loadAssemblyItemCountByAssemblyId({
+  const itemCountsByAssemblyId = await loadAssemblyItemCountsByAssemblyId({
     supabase,
     tenantId,
     assemblyIds: assemblies.map((assembly) => assembly.id),
@@ -152,8 +155,9 @@ export async function listEstimateAssemblies(
     assemblies: assemblies.map((assembly) =>
       toAssemblySummary(
         assembly,
-        itemCountByAssemblyId.get(assembly.id) ?? 0,
-        memberCountByAssemblyId.get(assembly.id) ?? 0
+        itemCountsByAssemblyId.get(assembly.id)?.items ?? 0,
+        memberCountByAssemblyId.get(assembly.id) ?? 0,
+        itemCountsByAssemblyId.get(assembly.id)?.withoutReferencePrice ?? 0
       )
     ),
     labor_roles: (laborRoles ?? []) as LaborRoleRow[],
@@ -169,10 +173,10 @@ export async function getEstimateAssembly(assemblyId: string) {
     tenantId,
     assemblyId,
   });
-  const items = await loadEstimateAssemblyItems({
+  const items = await attachLinkedArticles({
     supabase,
     tenantId,
-    assemblyId,
+    items: await loadEstimateAssemblyItems({ supabase, tenantId, assemblyId }),
   });
   const members = await loadEstimateAssemblyMembers({
     supabase,
@@ -182,53 +186,21 @@ export async function getEstimateAssembly(assemblyId: string) {
 
   return {
     assembly: {
-      ...toAssemblySummary(assembly, items.length, members.length),
+      ...toAssemblySummary(assembly, items.length, members.length, countLinesWithoutReferencePrice(items)),
       items,
       members,
     },
   };
 }
 
-export function computeAssemblyMetrics(
-  items: CreateEstimateAssemblyInput["items"],
-  laborRatesById: ReadonlyMap<string, number> = new Map()
+// Moved without change to assembly-metrics.ts (the size variants' grid computes it in the browser).
+export { computeAssemblyMetrics };
+
+export async function createEstimateAssembly(
+  input: CreateEstimateAssemblyInput,
+  // The ouvrage's source_metadata: a size variant's family label (assembly-dimension-variants-server.ts).
+  options: { sourceMetadata?: Record<string, unknown> } = {}
 ) {
-  let directCostCents = 0;
-  let laborHours = 0;
-
-  items.forEach((item) => {
-    const quantity = Math.max(item.default_quantity ?? 0, 0);
-    const unitCostCents = Math.max(item.unit_cost_ht_cents ?? 0, 0);
-    const isLabor = (item.cost_type ?? "material") === "labor";
-    const itemLaborHours = Math.max(
-      item.h_mo ?? (isLabor ? quantity : 0),
-      0
-    );
-    const supplyCostCents = isLabor
-      ? 0
-      : quantity * unitCostCents * Math.max(item.k_fo ?? 1, 0);
-    const selectedLaborRate = item.labor_role_id
-      ? laborRatesById.get(item.labor_role_id)
-      : undefined;
-    const laborRateCents =
-      selectedLaborRate !== undefined
-        ? selectedLaborRate
-        : isLabor
-          ? unitCostCents
-          : 0;
-    const laborCostCents =
-      itemLaborHours * laborRateCents * Math.max(item.k_mo ?? 1, 0);
-
-    directCostCents += Math.round(supplyCostCents + laborCostCents);
-    laborHours += itemLaborHours;
-  });
-
-  return {
-    directCostCents,
-    laborHours: laborHours > 0 ? laborHours : null,
-  };
-}
-export async function createEstimateAssembly(input: CreateEstimateAssemblyInput) {
   const { supabase, tenantId, userId, tenantRole } = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(tenantRole);
 
@@ -296,6 +268,7 @@ export async function createEstimateAssembly(input: CreateEstimateAssemblyInput)
       ds_cents: metrics.directCostCents,
       indicative_target_price_cents: 0,
       avg_time_hours: metrics.laborHours,
+      ...(options.sourceMetadata ? { source_metadata: options.sourceMetadata as NonNullable<Json> } : {}),
     } as EstimateAssemblyInsert)
     .select("*")
     .single();
@@ -331,6 +304,7 @@ export async function createEstimateAssembly(input: CreateEstimateAssemblyInput)
     yield_value: item.yield_value ?? null,
     yield_unit: toNonEmptyString(item.yield_unit),
     source_metadata: (item.source_metadata ?? {}) as NonNullable<Json>,
+    product_id: item.product_id ?? null,
   }));
 
   const membersPayload: EstimateAssemblyMemberInsert[] = input.members.map(
@@ -373,7 +347,7 @@ export async function createEstimateAssembly(input: CreateEstimateAssemblyInput)
       supabase,
       tenantId,
       assemblyId: assembly.id,
-    }),
+    }).then((items) => attachLinkedArticles({ supabase, tenantId, items })),
     loadEstimateAssemblyMembers({
       supabase,
       tenantId,
@@ -386,7 +360,8 @@ export async function createEstimateAssembly(input: CreateEstimateAssemblyInput)
       ...toAssemblySummary(
         savedAssembly,
         insertedItems.length,
-        insertedMembers.length
+        insertedMembers.length,
+        countLinesWithoutReferencePrice(insertedItems)
       ),
       items: insertedItems,
       members: insertedMembers,
@@ -473,6 +448,7 @@ export async function updateEstimateAssembly(
       yield_value: item.yield_value ?? null,
       yield_unit: toNonEmptyString(item.yield_unit),
       source_metadata: (item.source_metadata ?? {}) as Json,
+      product_id: item.product_id ?? null,
     }));
 
     const requestedMembers =
@@ -512,10 +488,10 @@ export async function updateEstimateAssembly(
     });
   }
 
-  const items = await loadEstimateAssemblyItems({
+  const items = await attachLinkedArticles({
     supabase,
     tenantId,
-    assemblyId,
+    items: await loadEstimateAssemblyItems({ supabase, tenantId, assemblyId }),
   });
   const members = await loadEstimateAssemblyMembers({
     supabase,
@@ -525,7 +501,7 @@ export async function updateEstimateAssembly(
 
   return {
     assembly: {
-      ...toAssemblySummary(updatedAssembly, items.length, members.length),
+      ...toAssemblySummary(updatedAssembly, items.length, members.length, countLinesWithoutReferencePrice(items)),
       items,
       members,
     },
@@ -670,10 +646,15 @@ async function assertAssemblyLaborRolesResolved(input: {
   );
 }
 
+/** Kits lot B: a tariff chosen at insertion is no longer one the line may take (checked by the database). */
+export const KIT_PRICE_CHOICE_INVALID_MESSAGE =
+  "Un tarif choisi n'est plus valable pour sa ligne. Rechargez les prix des articles et recommencez.";
+
 export async function insertAssemblyIntoVersion(input: {
   assemblyId: string;
   versionId: string;
   afterItemId?: string | null;
+  priceChoices?: KitPriceChoice[];
 }) {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId, userId } = context;
@@ -727,10 +708,14 @@ export async function insertAssemblyIntoVersion(input: {
       p_version_id: input.versionId,
       p_assembly_id: input.assemblyId,
       p_after_item_id: input.afterItemId ?? null,
+      p_price_choices: (input.priceChoices ?? []) as unknown as Json,
     }
   );
 
   if (error) {
+    if (errorMessageContains(error, "KIT_PRICE_CHOICE_INVALID")) {
+      throw badRequest(KIT_PRICE_CHOICE_INVALID_MESSAGE, error, "KIT_PRICE_CHOICE_INVALID");
+    }
     if (errorMessageContains(error, "estimate assembly not found")) {
       throw notFound(
         "Ouvrage introuvable.",
@@ -972,4 +957,65 @@ export async function insertTemplateIntoVersion(input: {
   return {
     items: orderedItems,
   };
+}
+
+/**
+ * Kits lot B: the insertion form of one or several kits: their article lines (with those of nested kits), each with its
+ * article's reference price and the tariffs valid today that the line may take (public.estimate_assembly_price_options,
+ * active company only).
+ */
+export async function getAssemblyPriceOptions(input: { versionId: string; assemblyIds: string[] }) {
+  const context = await getAuthenticatedContext();
+  const { supabase } = context;
+  assertCanWriteEstimateWorkflows(context.tenantRole);
+  await getVersionAccessOrThrow(supabase, input.versionId, context);
+
+  const { data, error } = await supabase.rpc("estimate_assembly_price_options", {
+    p_version_id: input.versionId,
+    p_assembly_ids: [...new Set(input.assemblyIds)],
+  });
+  if (error) {
+    if (errorMessageContains(error, "estimate assembly not found")) {
+      throw notFound("Ouvrage introuvable.", error, "ESTIMATE_ASSEMBLY_NOT_FOUND");
+    }
+    if (errorMessageContains(error, "estimate version not found")) {
+      throw notFound("Version de chiffrage introuvable.", error);
+    }
+    throw mapSupabaseError(error, "Impossible de charger les prix des articles des ouvrages.");
+  }
+  try {
+    return parseKitPriceOptions(data);
+  } catch (parseError) {
+    throw internalError("Prix des articles illisibles.", parseError, "KIT_PRICE_OPTIONS_UNREADABLE");
+  }
+}
+
+/**
+ * Kits lot C: the price sources of an article line inserted from a kit (reference price, tariffs valid today, state of
+ * the tariff it holds). The line must be in this version, of the active company.
+ */
+export async function getEstimateLinePriceSources(input: { versionId: string; itemId: string }) {
+  const context = await getAuthenticatedContext();
+  const { supabase } = context;
+  assertCanWriteEstimateWorkflows(context.tenantRole);
+  await getVersionAccessOrThrow(supabase, input.versionId, context);
+
+  const { data, error } = await supabase.rpc("estimate_line_price_sources", { p_item_id: input.itemId });
+  if (error) {
+    if (errorMessageContains(error, "estimate line not found")) {
+      throw notFound("Ligne introuvable.", error);
+    }
+    if (errorMessageContains(error, "ESTIMATE_LINE_PRICE_SOURCES_INVALID")) {
+      throw badRequest("Cette ligne ne vient pas d'un ouvrage avec article.", error, "ESTIMATE_LINE_PRICE_SOURCES_INVALID");
+    }
+    throw mapSupabaseError(error, "Impossible de charger les sources de prix de la ligne.");
+  }
+  let sources;
+  try {
+    sources = parseEstimateLinePriceSources(data);
+  } catch (parseError) {
+    throw internalError("Sources de prix illisibles.", parseError, "ESTIMATE_LINE_PRICE_SOURCES_UNREADABLE");
+  }
+  if (sources.version_id !== input.versionId) throw notFound("Ligne introuvable.");
+  return sources;
 }

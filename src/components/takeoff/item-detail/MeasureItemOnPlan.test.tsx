@@ -168,14 +168,14 @@ it("keeps the member’s marks on the current reading and opens the new proposal
   expect(screen.getAllByRole("button", { name: "Mesurer tout le plan" })).toHaveLength(1);
 });
 
-it("warns before paying for proposals that cannot be adopted and offers the whole plan", async () => {
+it("keeps proposals separate on the single page and on the whole plan", async () => {
   vi.mocked(fetchItemMeasureReadings).mockResolvedValue(null);
   vi.mocked(previewItemRemeasure).mockImplementation(async (_project, _scope, _items, _seen, detail) => ({
     plans: [{ key: PLAN_RDC, name: "RDC" }], items: [{ itemId: basinLine.itemId, label: basinLine.label }],
     payer: { memberId: MEMBER, name: "Léa" }, running: false, skipped: [], previewDigest: "a".repeat(64),
     subscription: { state: "ready", model: "usual", reasoningEffort: null }, models: [{ id: "usual", name: "Usuel", reasoningEfforts: [] }],
     detail: { hostProof: "f".repeat(64), revision: "B", pages: detail?.page ? [1] : [1,2], pageCount: 2, previousPages: [1,2],
-      effect: detail?.page ? "compare" : "replace", ...(detail?.proposeMarks && { markSchedule: {
+      effect: "compare", ...(detail?.proposeMarks && { markSchedule: {
         pages: [{ page: 1, width_points: 595 }], tile_calls: 4, other_calls: 2, total_calls: 6 } }) },
     reading: { state: "ready", calls: 2, budgetTokens: 2000, summary: "Lecture bornée." },
   }));
@@ -185,12 +185,12 @@ it("warns before paying for proposals that cannot be adopted and offers the whol
   const option = screen.getByRole("checkbox", { name: "Proposer des repères à vérifier" }) as HTMLInputElement;
   expect(option.checked).toBe(false);
   fireEvent.change(screen.getByLabelText("Portée"), { target: { value: "page" } });
-  await screen.findByText(/La lecture précédente est indivisible/);
+  await screen.findByText(/La nouvelle mesure sera proposée/);
   fireEvent.click(option);
-  expect((await screen.findByText(/ne pourront pas être adoptées/)).textContent).toContain("lecture seule");
+  expect(await screen.findByText(/Ces repères seront en lecture seule/)).toBeVisible();
   expect(screen.getByText(/4 appels de repérage/).textContent).toContain("6 appels au maximum");
-  fireEvent.click(screen.getByRole("button", { name: "Mesurer tout le plan" }));
-  await screen.findByText(/La nouvelle lecture remplacera/);
+  fireEvent.change(screen.getByLabelText("Portée"), { target: { value: "plan" } });
+  await screen.findByText(/La nouvelle mesure sera proposée/);
   expect(sendItemRemeasure).not.toHaveBeenCalled();
 });
 

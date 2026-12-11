@@ -1,3 +1,5 @@
+import { detectionRequest, detectionResult } from "@/lib/takeoff/reperage/detection-model";
+import { proposalRequest, proposalResult } from "@/lib/takeoff/reperage/model";
 import { verticalPreviewRequest, verticalConfirmRequest, verticalPreviewResponse, verticalReceipt } from "@/lib/takeoff/vertical-send-contracts";
 import { takeoffAnalysisSettingsSchema } from "@/lib/takeoff/analysis-settings-contract";
 import { entryScopeCommandSchema, entryScopeResultSchema } from "@/lib/takeoff/entry-scope-contracts";
@@ -55,6 +57,7 @@ import {
 } from "@/lib/takeoff/manual-poste-contracts";
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
+import { planShapeCommandSchema, planShapeEditResultSchema, planShapesViewSchema } from "@/lib/takeoff/plan-shapes/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import {
   planTraceRevisionTransferApplyResultSchema,
@@ -171,8 +174,11 @@ const portalAndProcurementContracts: RouteContract[] = [
       { name: "catalogue_item_id", schema: uuidSchema, description: "Alias historique du produit." },
       { name: "limit", schema: z.number().int().positive().max(1000), description: "Limite de la liste." },
       { name: "q", schema: z.string().max(200), description: "Recherche de la vue paginee." },
-      { name: "freshness", schema: z.array(z.enum(["fresh", "aging", "stale"])), description: "Filtres de fraicheur." },
-      { name: "sort", schema: z.enum(["supplier", "product", "unit_price_cents", "updated_at"]), description: "Colonne de tri." },
+      { name: "freshness", schema: z.array(z.enum(["fresh", "aging", "stale"])), description: "Ancien filtre de fraicheur (age de la derniere mise a jour), conserve pour compatibilite ; la page filtre sur state." },
+      { name: "state", schema: z.array(z.enum(["current", "watch", "expired", "upcoming"])), description: "Etat du tarif selon sa validite (public.supplier_offer_validity_state) : current (a jour), watch (expire dans moins de 30 jours), expired (apres valid_to ou six mois apres valid_from, la regle du prix de reference), upcoming (avant valid_from)." },
+      { name: "missing_supplier_reference", schema: z.enum(["1", "true", "0", "false"]), description: "1 ou true : seulement les tarifs sans reference fournisseur (ni sur le tarif ni sur sa fiche fournisseur), jamais retenus dans le prix de reference." },
+      { name: "unit", schema: z.array(z.string().max(50)), description: "Unites de tarif." },
+      { name: "sort", schema: z.enum(["supplier", "product", "unit_price_cents", "validity", "updated_at"]), description: "Colonne de tri ; validity trie sur le dernier jour de validite." },
       { name: "dir", schema: z.enum(["asc", "desc"]), description: "Direction du tri." },
       { name: "page", schema: z.number().int().positive(), description: "Page demandee." },
       { name: "size", schema: z.union([z.literal(25), z.literal(50), z.literal(100)]), description: "Taille de page." },
@@ -970,6 +976,42 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
   },
   {
+    id: "get-affaire-takeoff-plan-shapes",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/plan-shapes",
+    summary: "Lire les formes posées sur une copie de plan",
+    description: "Lecteurs de l’affaire, module Métré actif. Chaque page de la copie nommée (identité du plan et empreinte de ses octets) qui porte des formes : sa géométrie enregistrée, sa révision et ses formes vivantes (cercle, losange ou rectangle, cadre normalisé sur la page visible, libellé, poste rattaché ou aucun), dans l’ordre où elles ont été posées. Joint les postes rattachés dont le plan a été envoyé au devis (leurs formes ne changent plus) et ceux supprimés de la liste (leurs formes se montrent « à rattacher »), la désignation des postes, le nom des auteurs et le droit de poser des formes (opérateur du métré de l’affaire). Une forme ne porte aucune valeur. Une affaire que le membre ne lit pas est introuvable. N’écrit rien.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [
+      { name: "plan", schema: uuidSchema, description: "Identité logique du plan.", required: true },
+      { name: "empreinte", schema: z.string().regex(/^[0-9a-f]{64}$/), description: "Empreinte SHA-256 des octets de la copie.", required: true },
+      { name: "poste", schema: uuidSchema, description: "Poste montré." },
+    ],
+    success: [{ status: "200", description: "Les pages de la copie, leurs formes et le droit d’en poser.", schema: {
+      schemaName: "ApiTakeoffPlanShapesResponse", schema: z.object({ ok: z.literal(true), data: planShapesViewSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "edit-affaire-takeoff-plan-shapes",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/plan-shapes",
+    summary: "Poser, rattacher ou retirer des formes sur une page de plan",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : poser une forme (identifiant choisi par le client, cercle, losange ou rectangle, cadre normalisé, libellé de 80 caractères au plus ou aucun, poste ou aucun), la rattacher à un poste, à un autre, ou la détacher, changer ou effacer son libellé, la retirer (suppression douce, journalisée). Sous la révision de la page vue (0 sans forme) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Poser une forme ou enregistrer une nouvelle page demande la copie qu’une lecture de l’affaire a scellée, ou à défaut celle que sa préparation confirmée nomme, et une page que le plan possède (au-delà, refus 400), selon les règles des tracés à la main. Un poste supprimé de la liste ne reçoit plus de forme ; un plan déjà envoyé au devis pour un poste fige ses formes et n’en reçoit plus. Au plus 300 formes vivantes par page. Une forme ne porte aucune valeur.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: planShapeCommandSchema, description: "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre." },
+    success: [{ status: "200", description: "applied (nouvelle révision), stale (révision de la page, rien d’écrit) ou replayed.", schema: {
+      schemaName: "ApiTakeoffPlanShapesEditResponse", schema: z.object({ ok: z.literal(true), data: planShapeEditResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "400", description: "Page au-delà de la dernière page connue du plan, ou plus de 300 formes sur la page : rien n’est écrit." },
+      { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée et que sa préparation confirmée ne nomme pas, poste ou forme introuvable." },
+      { status: "409", description: "Plan déjà envoyé au devis pour ce poste, poste supprimé de la liste, géométrie qui n’est plus celle de la page, identifiant de forme ou clé d’intention déjà employés pour un autre contenu : rien n’est écrit." },
+      { status: "422", description: "Commande illisible, cadre sans étendue ou libellé refusé, avec sa phrase." },
+    ],
+  },
+  {
     id: "get-affaire-takeoff-plan-traces-revision-transfer",
     method: "get",
     path: "/api/affaires/{projectId}/takeoff/plan-traces/revision-transfer",
@@ -1210,6 +1252,24 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "409", description: "Sélection périmée : les postes qui ont changé sont nommés, rien n’est appliqué." },
       { status: "503", description: "Les décisions de revue ne peuvent pas encore être enregistrées : rien n’est écrit." },
     ],
+  },
+  {
+    id: "detect-affaire-passages", method: "post", path: "/api/affaires/{projectId}/takeoff/reperage/detect",
+    summary: "Détecter les passages verticaux", description: "Lit les vecteurs d’une feuille calée et renvoie les passages proposés pour ce bâtiment.",
+    tags: ["Takeoff"], pathParameters: [{name:"projectId",schema:uuidSchema,description:"Affaire."}],
+    body: {schema:detectionRequest,description:"Feuille validée liée au bâtiment."},
+    success: [{status:"200",description:"Propositions éphémères ou page scannée.",schema:{schemaName:"ApiReperageDetection",
+      schema:z.object({ok:z.literal(true),data:detectionResult}),io:"output"}}],
+    extraErrors:[{status:"422",description:"Feuille ou PDF illisible."},{status:"409",description:"Calage périmé ou fichier remplacé."},{status:"503",description:"Lecture indisponible."}],
+  },
+  {
+    id: "propose-affaire-calage", method: "post", path: "/api/affaires/{projectId}/takeoff/reperage/propose-calage",
+    summary: "Proposer le calage entre deux feuilles", description: "Compare les deux PDF du bâtiment et enregistre la translation présumée à valider.",
+    tags: ["Takeoff"], pathParameters: [{name:"projectId",schema:uuidSchema,description:"Affaire."}],
+    body: {schema:proposalRequest,description:"Feuilles liées, appui validé et révisions vues."},
+    success: [{status:"200",description:"Proposition présumée ou motif du calage manuel.",schema:{schemaName:"ApiReperageProposal",
+      schema:z.object({ok:z.literal(true),data:proposalResult}),io:"output"}}],
+    extraErrors:[{status:"422",description:"Feuilles ou PDF illisibles."},{status:"409",description:"Source remplacée ou révision périmée."},{status:"503",description:"Délai de lecture dépassé ou schéma indisponible."}],
   },
   {
     id: "preview-affaire-takeoff-verticals", method: "post", path: "/api/affaires/{projectId}/takeoff/verticals/preview",
