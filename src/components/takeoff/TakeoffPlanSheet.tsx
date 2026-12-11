@@ -184,7 +184,7 @@ export function TakeoffPlanSheet({
   }, [returned, returnedFile]);
   return (
     <section className="journey-panel @container space-y-4 pt-4 [&>p]:px-cell-edge [&>a]:mx-cell-edge [&>a:last-child]:mb-4 [&>p:last-child]:pb-4" aria-labelledby="plans-metre-titre">
-      <header className="flex flex-wrap items-center gap-3 px-cell-edge">
+      <header className="flex flex-wrap items-center gap-2 px-cell-edge">
         <h2 className="text-lg font-semibold" id="plans-metre-titre">
           Plans du métré
         </h2>
@@ -243,7 +243,7 @@ export function TakeoffPlanSheet({
                   <tr key={row.id}>
                     <th scope="row" className="font-normal">
                       <div className="flex items-start gap-2 font-semibold">
-                        <FileText aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                        <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                         <span>{row.name}</span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -347,7 +347,7 @@ export function TakeoffPlanSheet({
                             label={send.sendAction === "redistribute"
                               ? `Redistribuer les apports de « ${row.name} »`
                               : `Envoyer ce plan au devis : « ${row.name} »`}
-                            tooltipClassName="wrap-anywhere"
+                            className="pointer-coarse:size-11" tooltipClassName="wrap-anywhere"
                             onClick={() =>
                               setSending({
                                 jobId: send.id,
@@ -359,7 +359,7 @@ export function TakeoffPlanSheet({
                         )}
                         {canLaunchPrepared ? (
                           review ? (
-                            <IconButton label={title} icon={<RotateCw />}
+                            <IconButton className="pointer-coarse:size-11" label={title} icon={<RotateCw />}
                               onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })} />
                           ) : (
                             <Button variant="outline" size="sm"
@@ -374,7 +374,7 @@ export function TakeoffPlanSheet({
                           <Tooltip>
                             <TooltipTrigger render={<Link
                               aria-label="Mesurer ce plan à la main"
-                              className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+                              className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "pointer-coarse:size-11" })}
                               href={review ?? takeoffReviewHref({ projectId, jobId: row.hand.job_id })}
                             />}>
                               <Ruler aria-hidden />
