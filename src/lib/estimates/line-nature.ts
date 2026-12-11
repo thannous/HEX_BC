@@ -185,6 +185,11 @@ export function resolvePromotedEstimateLineNature(
   return currentNature;
 }
 
+/** The line a patch makes of `current`, its nature promoted as `resolvePromotedEstimateLineNature` says. */
+export function applyLinePatch<Line extends LineNatureSource, Patch extends LineNaturePatch>(current: Line, patch: Patch) {
+  return { ...current, ...patch, line_nature: resolvePromotedEstimateLineNature(current, patch) };
+}
+
 export function lineNatureExpectsSupply(nature: EstimateLineNature) {
   return nature !== "labor_only" && nature !== "pose_only";
 }

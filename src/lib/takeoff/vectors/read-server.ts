@@ -285,16 +285,6 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
     // A short page before the count: rows changed during the read.
     if (batch.length < GEOMETRY_PAGE_ROWS) readError(jobId, "Lecture incomplète de la géométrie du métré.", null);
   }
-  // A takeoff of an affaire draws the plans it attested, before its send and after (lot 2 M2): its marks were measured
-  // on those bytes, and a reader who cannot open the plan centre (a director) still sees them.
-  const attestedPlans = await hasAttestedPlanScope(context.supabase, context.tenantId, jobId, job);
-  const surfaceSources = pageRows.length === 0 || !attestedPlans ? null : await readSurfaceDeductionSources(context, job);
-  const preparation = networkPages.size > 0 && surfaceSources?.size ? await readPreparationRecord(context, job.project_id) : undefined;
-  const draft = takeoffPreparationSchema.safeParse(preparation?.draft);
-  const currentSources = new Map(draft.success ? draft.data.sources.map(s => [s.document_id,s]) : []);
-  const [revisionSelection, permissions] = surfaceSources?.size
-    ? await Promise.all([readPlanRevisionSelection(context, job.project_id, preparation), getVectorReviewPermissions(context, job)])
-    : [null, null];
   const savedReports = new Map<string, SurfaceDeductionRecord>();
   const visibleSurfaces = new Map<string, VisibleSurface>();
   for (const row of geometryRows) {
@@ -305,10 +295,26 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
       pageId: row.vector_page_id, revision: report.revision, net_m2: report.net_m2,
     });
   }
-  const boundLabels = await retainedSurfaceLabels(context, jobId, visibleSurfaces);
+  // The reads that depend only on the job, its pages and its geometry start now; each is awaited in its turn below.
+  const labelsRead = retainedSurfaceLabels(context, jobId, visibleSurfaces);
+  const downloadUrlRead = jobUploadUrl(context, job, pageRows);
+  labelsRead.catch(() => undefined);
+  downloadUrlRead.catch(() => undefined);
+  // A takeoff of an affaire draws the plans it attested, before its send and after (lot 2 M2): its marks were measured
+  // on those bytes, and a reader who cannot open the plan centre (a director) still sees them.
+  const attestedPlans = await hasAttestedPlanScope(context.supabase, context.tenantId, jobId, job);
+  const surfaceSources = pageRows.length === 0 || !attestedPlans ? null : await readSurfaceDeductionSources(context, job);
+  const preparation = networkPages.size > 0 && surfaceSources?.size ? await readPreparationRecord(context, job.project_id) : undefined;
+  const draft = takeoffPreparationSchema.safeParse(preparation?.draft);
+  const currentSources = new Map(draft.success ? draft.data.sources.map(s => [s.document_id,s]) : []);
+  const [revisionSelection, permissions] = surfaceSources?.size
+    ? await Promise.all([readPlanRevisionSelection(context, job.project_id, preparation), getVectorReviewPermissions(context, job)])
+    : [null, null];
+  const boundLabels = await labelsRead;
+  const sourceDownloadUrl = await downloadUrlRead;
   const parsed = takeoffVectorReadingResponseSchema.safeParse({
     job_id: jobId,
-    source_download_url: await jobUploadUrl(context, job, pageRows),
+    source_download_url: sourceDownloadUrl,
     attested_plans: attestedPlans,
     pages: pageRows.map((page) => {
       const validated = VectorPageRecordSchema.safeParse(page.reading);

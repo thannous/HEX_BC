@@ -4,6 +4,7 @@ import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { buildCatalogueAccess, canEditCatalogueRecord } from "@/lib/catalogue/access";
 import { readEngineersCanEditShared } from "@/lib/catalogue/access-server";
 import { workbookSupplierNameKey } from "@/lib/catalogue/costing-workbook";
+import { groupBy } from "@/lib/catalogue/group-by";
 import { supplierPickerLabels } from "@/lib/catalogue/supplier-labels";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { unitsDiffer, type MatchArticle } from "@/lib/material-requests/matching";
@@ -18,17 +19,6 @@ import { flagDuplicateSupplierReferences, supplierBaseReferenceKey } from "./sup
 
 const ARTICLE_FIELDS = "id, reference, designation, product_type, material, grade, dimensions, standard, unit, catalogue_status, is_active, created_by";
 const pairKey = (left: string, right: string) => JSON.stringify([left, right]);
-
-function groupBy<T>(values: readonly T[], key: (value: T) => string) {
-  const groups = new Map<string, T[]>();
-  for (const value of values) {
-    const groupKey = key(value);
-    const group = groups.get(groupKey) ?? [];
-    group.push(value);
-    groups.set(groupKey, group);
-  }
-  return groups;
-}
 
 type DirectoryEntry = Pick<SupplierBaseGroup, "key" | "supplier_id" | "supplier_label" | "resolution" | "candidates">;
 

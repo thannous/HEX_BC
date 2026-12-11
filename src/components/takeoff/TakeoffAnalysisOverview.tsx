@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import useSWR from "swr";
 
 import { HAND_ANALYSIS_ITEM_STATE, HAND_ANALYSIS_NAME } from "@/lib/takeoff/hand-analysis-contracts";
-import { COUNT_FORMAT, QUANTITY_FORMAT } from "@/lib/format/fr";
+import { COUNT_FORMAT, PARIS_SHORT_DAY_FORMAT as historyDate, QUANTITY_FORMAT } from "@/lib/format/fr";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DefinitionList } from "@/components/ui/definition-list";
@@ -32,6 +32,7 @@ import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-cont
 import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { cn } from "@/lib/utils";
 
+import { afterRouteFocus } from "./return-focus";
 import { WaitingReading } from "./WaitingReading";
 import { shownTakeoffReading, takeoffReadings, type StandaloneJob, type TakeoffReading } from "./TakeoffAnalysisOverviewReadings";
 import { TakeoffLaunchCancelControl } from "./TakeoffLaunchCancelControl";
@@ -40,7 +41,6 @@ import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
 
 import "./takeoff-analysis-overview.css";
 
-const historyDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 const readingDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" });
 
 const BASIS_LABELS = {
@@ -218,17 +218,9 @@ function PlanReviewNavigation({ projectId, viewerKey, analysis, settings, query,
   const returnedPlan = new URLSearchParams(query).get(PLAN_REVIEW_RETURN_JOB);
   useEffect(() => {
     if (!returnedPlan || returnedPlan !== next?.id) return;
-    let frame: number | undefined;
-    const initial = window.requestAnimationFrame(() => {
-      frame = window.requestAnimationFrame(() => {
-        const active = document.activeElement;
-        if (active === document.body || active?.matches("#dashboard-main-content, #metre")) button.current?.focus();
-      });
+    return afterRouteFocus("#dashboard-main-content, #metre", (focusOnLanding) => {
+      if (focusOnLanding) button.current?.focus();
     });
-    return () => {
-      window.cancelAnimationFrame(initial);
-      if (frame !== undefined) window.cancelAnimationFrame(frame);
-    };
   }, [returnedPlan, next?.id]);
 
   const href = (job: TakeoffReading["reviews"][number], itemId?: string) => planReviewHref({
@@ -324,20 +316,11 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
   useEffect(() => {
     const link = linkToRestore.current;
     if (!link || restoredPoint.current === pointToRestore) return;
-    let returnFrame: number | undefined;
-    const navigationFrame = window.requestAnimationFrame(() => {
-      // The dashboard first focuses its main landmark on a change of route.
-      returnFrame = window.requestAnimationFrame(() => {
-        if (!link.isConnected) return;
-        const active = document.activeElement;
-        if (active === document.body || active?.id === "dashboard-main-content") link.focus();
-        restoredPoint.current = pointToRestore;
-      });
+    return afterRouteFocus("#dashboard-main-content", (focusOnLanding) => {
+      if (!link.isConnected) return;
+      if (focusOnLanding) link.focus();
+      restoredPoint.current = pointToRestore;
     });
-    return () => {
-      window.cancelAnimationFrame(navigationFrame);
-      if (returnFrame !== undefined) window.cancelAnimationFrame(returnFrame);
-    };
   }, [pointToRestore, review]);
 
   return (

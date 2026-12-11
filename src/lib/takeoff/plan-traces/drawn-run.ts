@@ -1,6 +1,6 @@
 import { PLAN_TRACE_LIMITS, type PlanTracePoint, type PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnStrokeStyle, DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
-import { fromPagePoint, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { clamp01, fromPagePoint, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { PLAN_STROKE_LENGTH_BUDGET, simplifyStroke } from "@/lib/takeoff/plan-traces/simplify";
 
 /**
@@ -626,8 +626,6 @@ export function fitToLimit(points: readonly PlanPagePoint[], size: PlanPageSize)
   }
   return null;
 }
-
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
 /** The run as the shape of a tracé of kind length: its points normalised to the visible page. */
 export function runToTrace(run: Pick<DrawnRun, "points">, pageSize: PlanPageSize): Extract<PlanTraceShape, { kind: "length" }> {

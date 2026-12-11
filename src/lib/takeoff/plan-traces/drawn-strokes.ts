@@ -1,3 +1,4 @@
+import { compose, type Affine } from "@/lib/cad/geometry";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 
 /**
@@ -125,7 +126,7 @@ export type DrawnStrokesInput = {
   maxSegments?: number;
 };
 
-type Matrix = [number, number, number, number, number, number];
+type Matrix = Affine;
 type Box = readonly [number, number, number, number];
 type State = {
   ctm: Matrix; color: string; transparent: boolean; width: number; dashed: boolean; strokeAlpha: number; fillAlpha: number;
@@ -142,13 +143,8 @@ const PDF_INITIAL_STROKE = `#${[0, 0, 0].map((part) => part.toString(16).padStar
 /** Units of work (operators and emitted segments) between two looks at the clock. */
 const WORK_BETWEEN_CHECKS = 4096;
 
-function multiply(m: readonly number[], n: readonly number[]): Matrix {
-  return [
-    m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
-    m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
-    m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
-  ];
-}
+/** A matrix as pdf.js gives it (an array or a typed array of six numbers), copied. */
+const matrixOf = (value: ArrayLike<number>) => Array.from(value) as unknown as Matrix;
 
 const isMatrix = (value: unknown): value is number[] =>
   (Array.isArray(value) || ArrayBuffer.isView(value)) && (value as ArrayLike<number>).length === 6;
@@ -252,7 +248,7 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
   const { fnArray, argsArray, ops, hiddenLayers } = input;
   const { width: pageWidth, height: pageHeight } = input.pageSize;
   const limit = input.maxSegments ?? DRAWN_STROKES_LIMITS.segments;
-  const vt = Array.from(input.viewportTransform);
+  const vt = matrixOf(input.viewportTransform);
   const store = new SegmentStore(limit);
   const STROKE = new Set([ops.stroke, ops.closeStroke, ops.fillStroke, ops.eoFillStroke, ops.closeFillStroke, ops.closeEOFillStroke]);
   const styles: DrawnStrokeStyle[] = [];
@@ -319,12 +315,12 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
       switch (fn) {
         case ops.save: stack.push({ ...state }); break;
         case ops.restore: if (stack.length) state = stack.pop()!; break;
-        case ops.transform: if (isMatrix(args)) state.ctm = multiply(state.ctm, Array.from(args)); break;
+        case ops.transform: if (isMatrix(args)) state.ctm = compose(state.ctm, matrixOf(args)); break;
         case ops.paintFormXObjectBegin:
           stack.push({ ...state });
-          if (args && isMatrix(args[0])) state.ctm = multiply(state.ctm, Array.from(args[0]));
+          if (args && isMatrix(args[0])) state.ctm = compose(state.ctm, matrixOf(args[0]));
           // The form's BBox, in its own space, clips its content.
-          if (args && isRect(args[1])) state.clip = clipBy(state.clip, multiply(vt, state.ctm), args[1]);
+          if (args && isRect(args[1])) state.clip = clipBy(state.clip, compose(vt, state.ctm), args[1]);
           break;
         case ops.paintFormXObjectEnd: if (stack.length) state = stack.pop()!; break;
         case ops.beginGroup: {
@@ -333,8 +329,8 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
           stack.push({ ...state });
           // A group form's BBox, in the space of its matrix (its paintFormXObjectBegin then carries none).
           if (isRect(group.bbox)) {
-            const m = multiply(vt, state.ctm);
-            state.clip = clipBy(state.clip, isMatrix(group.matrix) ? multiply(m, Array.from(group.matrix)) : m, group.bbox);
+            const m = compose(vt, state.ctm);
+            state.clip = clipBy(state.clip, isMatrix(group.matrix) ? compose(m, matrixOf(group.matrix)) : m, group.bbox);
           }
           // A soft mask's group form (/SMask /G) is only ever used as a mask: pdf.js's canvas never paints it.
           if (group.smask) state.clear = true;
@@ -382,7 +378,7 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
           [left, top, right, bottom] = state.clip;
           // A form wholly off the page, or whose box is empty: nothing of it is printed.
           if (!(right > left) || !(bottom > top)) break;
-          const m = multiply(vt, state.ctm);
+          const m = compose(vt, state.ctm);
           let layer: string | null = null;
           for (let k = marked.length - 1; k >= 0; k -= 1) {
             if (marked[k] !== undefined) {

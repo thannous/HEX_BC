@@ -11,13 +11,13 @@ import type { PreparationSourceOption } from "@/components/takeoff/TakeoffPrepar
 import {
   briefTakeoffCalibrationSchema, checkBriefTakeoffScale, type BriefTakeoffCalibration, type BriefTakeoffCalibrationTarget,
 } from "@/lib/takeoff/brief-takeoff-framing";
+import { QUANTITY_FORMAT as formatDistance } from "@/lib/format/fr";
 import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatSheetScaleDenominator, SHEET_SCALE_DENOMINATOR_MAX } from "@/lib/takeoff/sheet-scale-input";
 import type { CheckedSheetScale } from "@/lib/takeoff/sheet-scale-retained";
 import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 
-const formatDistance = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 
 /**
  * « Vérifier l’échelle sur une page »: a cote pointed on any retained sheet checks the ratio its title block prints.

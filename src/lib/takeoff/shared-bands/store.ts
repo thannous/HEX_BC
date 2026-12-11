@@ -1,3 +1,4 @@
+import { browserStorage, createPrefixedStore } from "../browser-preference-store";
 import { EMPTY_SHARED_BANDS, sharedBandsStateSchema, type SharedBandsState } from "./bands";
 
 /**
@@ -10,25 +11,16 @@ import { EMPTY_SHARED_BANDS, sharedBandsStateSchema, type SharedBandsState } fro
 
 const PREFIX = "mergeone.bandes-communes.v1.";
 
-type Listener = () => void;
-const listeners = new Set<Listener>();
+const sharedBands = createPrefixedStore(PREFIX);
 /** The last state read per affaire, by its raw text: the same text is the same object, as a store snapshot must be. */
 const cache = new Map<string, { raw: string | null; state: SharedBandsState }>();
-
-function storage(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 const keyOf = (projectId: string) => `${PREFIX}${projectId}`;
 
 export function readSharedBands(projectId: string): SharedBandsState {
   let raw: string | null = null;
   try {
-    raw = storage()?.getItem(keyOf(projectId)) ?? null;
+    raw = browserStorage()?.getItem(keyOf(projectId)) ?? null;
   } catch {
     raw = null;
   }
@@ -53,26 +45,16 @@ export function writeSharedBands(projectId: string, change: (state: SharedBandsS
   if (!next.success) return false;
   const raw = JSON.stringify(next.data);
   try {
-    const store = storage();
+    const store = browserStorage();
     if (!store) return false;
     store.setItem(keyOf(projectId), raw);
   } catch {
     return false;
   }
   cache.set(projectId, { raw, state: next.data });
-  for (const listener of listeners) listener();
+  sharedBands.notify();
   return true;
 }
 
 /** Told of every change, made here or in another tab of the same browser. */
-export function subscribeSharedBands(listener: Listener) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key.startsWith(PREFIX)) listener();
-  };
-  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
-  };
-}
+export const subscribeSharedBands = sharedBands.subscribe;

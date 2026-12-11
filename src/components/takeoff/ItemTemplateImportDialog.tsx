@@ -13,6 +13,7 @@ import { controlSurface } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RegisterTableScroll } from "@/components/ui/register-card";
 import { TaskDialogContent, TaskReason, TaskSection } from "@/components/ui/task-dialog";
+import { COUNT_FORMAT } from "@/lib/format/fr";
 import { cn } from "@/lib/utils";
 import type { ItemTemplateDefinition } from "@/lib/takeoff/item-template";
 import {
@@ -31,7 +32,6 @@ import { mergeItemTemplateImport, type ItemTemplateImportMode, type ItemTemplate
 import { fillPlaceholders, say } from "@/lib/takeoff/item-template-messages";
 
 const EXAMPLES = 3;
-const count = new Intl.NumberFormat("fr-FR");
 /** A select a finger chooses: 44 px high and 16 px text on a touch screen, so that iOS does not zoom on its focus. */
 const TOUCH = "pointer-coarse:h-11 pointer-coarse:text-base";
 type SheetsContent = Extract<ItemTemplateFileContent, { kind: "sheets" }>;
@@ -350,9 +350,9 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
           </div>
           {(itemTemplateSheetIncomplete(sheet) || loaded.content.omitted > 0) && <p className="text-sm text-muted-foreground">
             {/* Said whenever the sheet declares more than the bound, even a stale dimension: never a cut left unsaid. */}
-            {sheet.truncatedRows && <UiText after=" " values={{ count: count.format(ITEM_TEMPLATE_SHEET_ROWS) }}
+            {sheet.truncatedRows && <UiText after=" " values={{ count: COUNT_FORMAT.format(ITEM_TEMPLATE_SHEET_ROWS) }}
               value="Le fichier va au-delà de {count} lignes : seules les {count} premières ont été lues." />}
-            {sheet.truncatedColumns && <UiText after=" " values={{ count: count.format(ITEM_TEMPLATE_SHEET_COLUMNS) }}
+            {sheet.truncatedColumns && <UiText after=" " values={{ count: COUNT_FORMAT.format(ITEM_TEMPLATE_SHEET_COLUMNS) }}
               value="Le fichier va au-delà de {count} colonnes : seules les {count} premières ont été lues." />}
             {loaded.content.omitted > 0 && <UiText values={{ count: loaded.content.omitted }} value={loaded.content.omitted > 1
               ? "{count} autres feuilles du classeur ne sont pas proposées." : "{count} autre feuille du classeur n’est pas proposée."} />}

@@ -9,10 +9,12 @@ import { loadTakeoffVerticalRegisterAction } from "@/app/dashboard/affaires/_act
 import {
   countTakeoffVerticalsAction, loadPosteVerticalRegisterAction, writePosteVerticalPartAction,
 } from "@/app/dashboard/affaires/_actions/takeoff-vertical-register-poste";
+import { errorMessageOr } from "@/components/takeoff/error-message";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { PARIS_SHORT_DAY_FORMAT } from "@/lib/format/fr";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { fetchItemLine } from "@/lib/takeoff/item-table-client";
 import { itemPlansRetained, verticalPartInPosteUnit, type ItemLineVerticalPart, type ItemTableLine, type ItemVerticalPart } from "@/lib/takeoff/item-table";
@@ -25,6 +27,7 @@ import {
 } from "@/lib/takeoff/vertical-register-poste";
 import type { PosteVerticalPartCommand, PosteVerticalPartResult } from "@/lib/takeoff/vertical-register-poste-server";
 import { cn } from "@/lib/utils";
+import { plural } from "@/lib/text/plural";
 
 /**
  * « Liaisons verticales » on a poste (lots 2b and 2c): the rubric's totals added to the poste as its vertical part, in one
@@ -52,8 +55,6 @@ export function useVerticalLinksCounts(projectId: string, enabled: boolean) {
 
 type Loaded = { register: StoredVerticalRegister; qualifiers: PosteVerticalQualifiers };
 
-const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
-const failureOf = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
 const READ_FAILED = "Impossible de lire les liaisons verticales de l’affaire.";
 
 /** The scope a command names: the affaire, a gaine by its identifier, or « hors gaine ». */
@@ -138,7 +139,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
         setScope({ kind: "affaire" });
         setKeys(new Set(rubricDefaults(rubricView(data.register).lines ?? [], data.qualifiers, label).keys));
       }
-    }, (error: unknown) => { if (current) setFailure(failureOf(error, READ_FAILED)); });
+    }, (error: unknown) => { if (current) setFailure(errorMessageOr(error, READ_FAILED)); });
     return () => { current = false; };
     // Read once per opening (and per « Réessayer »): a label or a callback renewed by the screen does not reset the ticks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -175,7 +176,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
       if (live.current) onWritten(result);
     } catch (error) {
       if (!live.current) return;
-      const message = failureOf(error, "Impossible d’enregistrer les liaisons verticales du poste.");
+      const message = errorMessageOr(error, "Impossible d’enregistrer les liaisons verticales du poste.");
       if (message !== SAY.refusals.stale && message !== SAY.refusals.posteChanged) {
         setProblem(message);
         return;
@@ -196,7 +197,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
         setChanged(message === SAY.refusals.posteChanged ? "poste" : "rubric");
         if (!now.measure) setProblem(SAY.refusals.unit);
       } catch (reread) {
-        if (live.current) setProblem(failureOf(reread, READ_FAILED));
+        if (live.current) setProblem(errorMessageOr(reread, READ_FAILED));
       }
     } finally {
       if (live.current) setBusy(false);
@@ -308,7 +309,6 @@ async function readRegister(projectId: string): Promise<StoredVerticalRegister> 
   return { revision, stack_revision, levels, shafts, verticals };
 }
 
-const DAY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 /** A figure of the sum: lengths with two decimals at least (to the millimetre when it counts), counts whole. */
 const SUM = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3, useGrouping: false });
 const COUNT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3, useGrouping: false });
@@ -385,7 +385,7 @@ export function PosteVerticalPartSection({ projectId, itemId, line, wholeAffaire
   // A refusal (the poste or the rubric changed meanwhile, or none could be read): both are read again, so that the next
   // gesture expects what is shown then.
   const refusedNow = (error: unknown, fallback: string) => {
-    setProblem(failureOf(error, fallback));
+    setProblem(errorMessageOr(error, fallback));
     setWritten((value) => value + 1);
     onStale();
   };
@@ -443,7 +443,7 @@ export function PosteVerticalPartSection({ projectId, itemId, line, wholeAffaire
         <span className="font-medium">Liaisons verticales</span>
         {" · "}<span className="typo-data">{formatRubricQuantity(active.quantity, active.measure, active.unit)}</span>
         {" · "}{plural(active.verticals, "verticale", "verticales")} ({partSelectionText(active)})
-        {" · "}rubrique du {DAY.format(new Date(active.setAt))}
+        {" · "}rubrique du {PARIS_SHORT_DAY_FORMAT.format(new Date(active.setAt))}
       </p>
       {total ? <p className={cn(active.status === "counted" ? "text-foreground-secondary" : "text-warning")} data-testid="poste-liaisons-somme">
         {total}</p> : null}

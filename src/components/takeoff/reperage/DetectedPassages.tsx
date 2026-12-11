@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -119,7 +119,9 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
   useEffect(() => () => controller.current?.abort(), []);
   const update = (key: number, patch: Partial<Suggestion>) =>
     setItems((all) => all.map((c) => (c.key === key ? { ...c, ...patch } : c)));
-  const eligible = items.filter((c) => !describe(c, data).blocked);
+  const described = useMemo(() => new Map(items.map((c) => [c.key, describe(c, data)])), [items, data]);
+  const describedOf = (c: Suggestion) => described.get(c.key)!;
+  const eligible = items.filter((c) => !describedOf(c).blocked);
   const selected = eligible.filter((c) => c.checkedAgainst === data);
   const names = selected.filter((c) => c.number).map((c) => c.nature + "." + c.number);
   const repeatedName = names.find((name, index) => names.indexOf(name) !== index);
@@ -215,7 +217,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
   async function confirm(group: Suggestion[]) {
     if (!ref || !group.length) return;
     const verticals = group.map((c) => {
-      const { vertical, marks, blocked, offsets, extra, note } = describe(c, data);
+      const { vertical, marks, blocked, offsets, extra, note } = describedOf(c);
       if (blocked) throw Error("Vérifiez les passages sélectionnés.");
       const unique = (values: (string | null)[]) => {
         const seen = [...new Set(values.filter(Boolean))];
@@ -288,7 +290,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
   const overlays = items.flatMap((c) =>
     c.passages
       .filter((p) => p.level.id === level.id && pageKey(p.calage) === pageKey(plan))
-      .map((p) => ({ point: p.point, name: describe(c, data).name })),
+      .map((p) => ({ point: p.point, name: describedOf(c).name })),
   );
   const panel = data.can_write && ref && (
     <section aria-label="Détection des verticales" className="space-y-2">
@@ -323,7 +325,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
             onClick={() =>
               setItems(
                 items.map((c) => {
-                  const { marks, blocked } = describe(c, data);
+                  const { marks, blocked } = describedOf(c);
                   return {
                     ...c,
                     checkedAgainst: !blocked && !marks.some((m) => !m.same && m.other) ? data : null,
@@ -351,7 +353,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
               </thead>
               <tbody>
                 {items.map((c) => {
-                  const { name, vertical, marks, done, stale, blocked, gaps, offsets, extra, note } = describe(c, data);
+                  const { name, vertical, marks, done, stale, blocked, gaps, offsets, extra, note } = describedOf(c);
                   return (
                     <tr key={c.key}>
                       <td>

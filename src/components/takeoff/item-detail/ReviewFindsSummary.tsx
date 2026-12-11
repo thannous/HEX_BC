@@ -7,10 +7,10 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { StateSign } from "@/components/ui/state-sign";
 import { FIND_REASONS } from "@/lib/takeoff/unlisted-finds";
+import { plural } from "@/lib/text/plural";
 import type { FindRow } from "./reviewFindsModel";
 
 const when = (date: string) => new Date(date).toLocaleDateString("fr-FR");
-const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 
 /**
  * Nothing left to sort on this reading of the plan: how many postes it gave, the one targeted measure of those waiting,

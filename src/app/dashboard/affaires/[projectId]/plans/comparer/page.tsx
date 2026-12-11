@@ -16,6 +16,15 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
 }) {
   const [{ projectId }, search] = await Promise.all([params, searchParams]);
   if (!isAffaireId(projectId)) notFound();
+  const parsed = planComparisonSelectionSchema.safeParse({
+    estimateId: search.devis, referenceId: search.reference, revisedId: search.revision,
+  });
+  const comparisonRead = parsed.success ? loadPlanComparison(projectId, parsed.data).catch(error => {
+    if (error instanceof ApiError && error.status < 500) return { error: error.message };
+    throw error;
+  }) : null;
+  // Read beside the choices, whose refusal (not found) is answered first: the comparison's failure is then not awaited.
+  comparisonRead?.catch(() => undefined);
   const choices = await listPlanComparisonChoices(projectId).catch(error => {
     if (error instanceof ApiError && (error.status === 403 || error.status === 404)) notFound();
     throw error;
@@ -25,13 +34,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
   const selectedEstimate = estimates.find(estimate => estimate.id === search.devis) ?? estimates[0];
   const selectedReference = sets.find(set => set.id === search.reference)
     ?? sets.find(set => set.estimateId === selectedEstimate?.id && selectedEstimate);
-  const parsed = planComparisonSelectionSchema.safeParse({
-    estimateId: search.devis, referenceId: search.reference, revisedId: search.revision,
-  });
-  const comparison = parsed.success ? await loadPlanComparison(projectId, parsed.data).catch(error => {
-    if (error instanceof ApiError && error.status < 500) return { error: error.message };
-    throw error;
-  }) : null;
+  const comparison = await comparisonRead;
   const ready = estimates.length > 0 && sets.length >= 2;
   return (
     <div className="journey-page">

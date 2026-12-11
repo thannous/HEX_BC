@@ -4,12 +4,14 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent
 
 import { getTakeoffPreparationSourcePreviewAction, proposeTakeoffPlanAreaAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
+import { svgPointsOf } from "@/components/takeoff/plan-overlay-geometry";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { areasForPlan, MAX_TAKEOFF_AREA_POINTS, MAX_TAKEOFF_PLAN_AREAS, takeoffPlanAreaSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
+import { sheetPointIn } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 
 import type { PreparationSourceOption } from "./TakeoffPreparationFields";
@@ -164,12 +166,12 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
   const areasHere = areasForPlan(areas, documentId, sourceHash).filter((area) => area.page === page && area.id !== existing?.id);
   const schemaCandidate = (id: string) => takeoffPlanAreaSchema.safeParse({ id, document_id: documentId, source_sha256: sourceHash, page, label, mode, outline: points });
   const canSave = schemaCandidate(existing?.id ?? "00000000-0000-4000-8000-000000000000").success;
-  const attributes = (list: readonly PlanTracePoint[]) => list.map(({ x, y }) => `${x * size!.width},${y * size!.height}`).join(" ");
+  const attributes = (list: readonly PlanTracePoint[]) => svgPointsOf(list, size!.width, size!.height);
 
   function locate(event: Pick<MouseEvent, "clientX" | "clientY">) {
     const bounds = canvas.current?.getBoundingClientRect();
     if (!bounds?.width || !bounds.height) return cursor;
-    return { x: closest((event.clientX - bounds.left) / bounds.width), y: closest((event.clientY - bounds.top) / bounds.height) };
+    return sheetPointIn(bounds, event);
   }
   function move(event: KeyboardEvent<HTMLButtonElement>, index?: number) {
     const step = directions[event.key as keyof typeof directions];

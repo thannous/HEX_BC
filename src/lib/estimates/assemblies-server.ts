@@ -117,33 +117,39 @@ export async function listEstimateAssemblies(
   }
 
   const assemblies = (data ?? []) as EstimateAssemblyRow[];
-  const itemCountsByAssemblyId = await loadAssemblyItemCountsByAssemblyId({
-    supabase,
-    tenantId,
-    assemblyIds: assemblies.map((assembly) => assembly.id),
-  });
-  const memberCountByAssemblyId = await loadAssemblyMemberCountByAssemblyId({
-    supabase,
-    tenantId,
-    assemblyIds: assemblies.map((assembly) => assembly.id),
-  });
-  const { data: laborRoles, error: laborRolesError } = await supabase
-    .from("labor_roles")
-    .select("*")
-    .eq("tenant_id", tenantId)
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .order("position", { ascending: true });
+  const [
+    itemCountsByAssemblyId,
+    memberCountByAssemblyId,
+    { data: laborRoles, error: laborRolesError },
+    { data: supplyTypes, error: supplyTypesError },
+  ] = await Promise.all([
+    loadAssemblyItemCountsByAssemblyId({
+      supabase,
+      tenantId,
+      assemblyIds: assemblies.map((assembly) => assembly.id),
+    }),
+    loadAssemblyMemberCountByAssemblyId({
+      supabase,
+      tenantId,
+      assemblyIds: assemblies.map((assembly) => assembly.id),
+    }),
+    supabase
+      .from("labor_roles")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .order("position", { ascending: true }),
+    supabase
+      .from("supply_types")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .order("name", { ascending: true }),
+  ]);
 
   if (laborRolesError) {
     throw mapSupabaseError(laborRolesError, "Impossible de charger les rôles de main-d’œuvre.");
   }
-
-  const { data: supplyTypes, error: supplyTypesError } = await supabase
-    .from("supply_types")
-    .select("*")
-    .eq("tenant_id", tenantId)
-    .order("name", { ascending: true });
 
   if (supplyTypesError) {
     throw mapSupabaseError(
@@ -173,16 +179,18 @@ export async function getEstimateAssembly(assemblyId: string) {
     tenantId,
     assemblyId,
   });
-  const items = await attachLinkedArticles({
-    supabase,
-    tenantId,
-    items: await loadEstimateAssemblyItems({ supabase, tenantId, assemblyId }),
-  });
-  const members = await loadEstimateAssemblyMembers({
-    supabase,
-    tenantId,
-    assemblyId,
-  });
+  const [items, members] = await Promise.all([
+    loadEstimateAssemblyItems({ supabase, tenantId, assemblyId }).then((rows) => attachLinkedArticles({
+      supabase,
+      tenantId,
+      items: rows,
+    })),
+    loadEstimateAssemblyMembers({
+      supabase,
+      tenantId,
+      assemblyId,
+    }),
+  ]);
 
   return {
     assembly: {

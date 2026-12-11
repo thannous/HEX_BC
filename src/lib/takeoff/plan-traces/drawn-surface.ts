@@ -1,7 +1,7 @@
 import { PLAN_TRACE_LIMITS, type PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import { withoutCollinear } from "@/lib/takeoff/plan-traces/drawn-run";
 import type { DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
-import { areaInSquarePoints, fromPagePoint, planTraceShapeProblem, toPagePoint, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { areaInSquarePoints, clamp01, fromPagePoint, planTraceShapeProblem, toPagePoint, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { pointInRing } from "@/lib/takeoff/vectors/geometry";
 
 /**
@@ -220,7 +220,6 @@ const PAGE_NOISE = 1e-9;
 const PAGE_SIZE_SLACK_PT = 0.5;
 
 const refuse = (key: keyof typeof DRAWN_SURFACE_REFUSALS): DrawnSurfaceResult => ({ ok: false, reason: DRAWN_SURFACE_REFUSALS[key] });
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 const spend = (work: Work, units: number) => (work.left -= units) < 0;
 
 /**

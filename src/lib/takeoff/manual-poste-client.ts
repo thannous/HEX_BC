@@ -1,3 +1,5 @@
+import type { ScopedMutator } from "swr";
+
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import {
   manualPosteAllowedSchema,
@@ -20,6 +22,16 @@ export function createManualPoste(projectId: string, request: ManualPosteRequest
   return callTakeoffApi(`/api/affaires/${encodeURIComponent(projectId)}/takeoff/manual-postes`,
     { method: "POST", body: JSON.stringify(request) }, manualPosteResultSchema, MANUAL_POSTE_UNANSWERED,
     TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
+}
+
+/**
+ * Reads again what a poste added changes: the affaire's poste tables and their finds, and its quantity review. A failed
+ * read leaves the lists as they were: the poste is added all the same.
+ */
+export function refreshPosteLists(mutate: ScopedMutator, projectId: string) {
+  return mutate((key) => Array.isArray(key)
+    && ((key[2] === projectId && (key[0] === "item-table" || key[0] === "unlisted-finds"))
+      || (key[0] === "affaire-quantity-review" && key[1] === projectId))).catch(() => undefined);
 }
 
 /** Whether the analysis of the plan shown takes a poste pointed on it (« Créer et pointer »). */

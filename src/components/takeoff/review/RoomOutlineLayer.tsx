@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, type PointerEvent } from "react";
+import type { PointerEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { RoomOutlinePoint } from "@/lib/takeoff/room-outline-contracts";
 
 import { outlinePath } from "./SurfaceDeductionLayer";
 import type { useRoomOutlineEditor } from "./useRoomOutlineEditor";
+import { useVertexDrag } from "./useVertexDrag";
 
 export function RoomOutlineDraftPath({
   editor,
@@ -84,7 +85,7 @@ export function RoomOutlineHandles({
   pointAt: (event: PointerEvent) => RoomOutlinePoint | null;
   clampToPage: (point: RoomOutlinePoint) => RoomOutlinePoint;
 }) {
-  const drag = useRef<{ index: number; pointer: number } | null>(null);
+  const { drag, move, flush } = useVertexDrag();
   const draft = editor.draft;
   if (draft?.mode !== "edit" || draft.editing?.hasDeductions) return null;
   const delta: Record<string, RoomOutlinePoint> = {
@@ -115,9 +116,13 @@ export function RoomOutlineHandles({
             if (drag.current?.index !== index || drag.current.pointer !== event.pointerId) return;
             event.stopPropagation();
             const point = pointAt(event);
-            if (point) editor.moveVertex(index, clampToPage(point));
+            if (!point) return;
+            const to = clampToPage(point);
+            move(() => editor.moveVertex(index, to));
           }}
+          onPointerUp={flush}
           onLostPointerCapture={() => {
+            flush();
             drag.current = null;
           }}
           onKeyDown={(event) => {
@@ -125,6 +130,7 @@ export function RoomOutlineHandles({
             if (!direction) return;
             event.preventDefault();
             event.stopPropagation();
+            flush();
             const step = event.shiftKey ? 0.1 : 0.01;
             editor.moveVertex(index, clampToPage([x + direction[0] * step, y + direction[1] * step]));
           }}

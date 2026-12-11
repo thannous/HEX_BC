@@ -8,7 +8,7 @@ import { mapSupabaseError } from "@/lib/http/api-response";
 import { renderPdfPages, type PdfRenderLimits } from "@/lib/pdf/page-render-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
-import { readLevelAltitudes } from "@/lib/takeoff/level-altitudes";
+import { LEVEL_ALTITUDE_RANGE, readLevelAltitudes } from "@/lib/takeoff/level-altitudes";
 import {
   boundLevelReadings, cleanLevelText, LEVEL_DOCUMENT_NAME_MAX, proposeLevelStack, type LevelReadingOutcome, type LevelSheet, type LevelSheetReading, type LevelSourceKind, type LevelUnreadSheet,
   type StoredLevelStack,
@@ -202,25 +202,31 @@ export async function loadTakeoffLevelStack(input: { projectId: string }): Promi
     if (error) throw mapSupabaseError(error, "Impossible de charger les niveaux du bâtiment.");
     return (data as { revision: number } | null)?.revision ?? 0;
   };
-  for (let attempt = 0; attempt < LEVEL_STACK_LOAD_ATTEMPTS; attempt += 1) {
-    const before = await revision();
-    // At most 200 levels (the writer's bound): one answer holds them.
-    const levels = await context.supabase.from("takeoff_building_levels")
-      .select("id,building,level,rank,altitude_m,altitude_nature,altitude_datum,altitude_source,proof_source_kind,proof_source_id,proof_content_hash,proof_page,proof_text,proof_document_name")
-      .eq("tenant_id", context.tenantId).eq("project_id", projectId).order("building").order("rank");
-    if (levels.error) throw mapSupabaseError(levels.error, "Impossible de charger les niveaux du bâtiment.");
-    // The links, page by page in a stable order, until a short page: a level may link more pages than one answer holds.
+  // The links, page by page in a stable order, until a short page: a level may link more pages than one answer holds.
+  const readLinks = async () => {
     const links: StoredLinkRow[] = [];
     for (let from = 0; ; from += LEVEL_LINK_PAGE_ROWS) {
       const page = await context.supabase.from("takeoff_level_plans").select(`level_id,${sheetColumns}`)
         .eq("tenant_id", context.tenantId).eq("project_id", projectId)
         .order("level_id").order("document_name").order("page").order("id")
         .range(from, from + LEVEL_LINK_PAGE_ROWS - 1);
-      if (page.error) throw mapSupabaseError(page.error, "Impossible de charger les niveaux du bâtiment.");
+      if (page.error) return { links, error: page.error };
       const rows = (page.data ?? []) as unknown as StoredLinkRow[];
       links.push(...rows);
-      if (rows.length < LEVEL_LINK_PAGE_ROWS) break;
+      if (rows.length < LEVEL_LINK_PAGE_ROWS) return { links, error: null };
     }
+  };
+  for (let attempt = 0; attempt < LEVEL_STACK_LOAD_ATTEMPTS; attempt += 1) {
+    const before = await revision();
+    const [levels, { links, error: linksError }] = await Promise.all([
+      // At most 200 levels (the writer's bound): one answer holds them.
+      context.supabase.from("takeoff_building_levels")
+        .select("id,building,level,rank,altitude_m,altitude_nature,altitude_datum,altitude_source,proof_source_kind,proof_source_id,proof_content_hash,proof_page,proof_text,proof_document_name")
+        .eq("tenant_id", context.tenantId).eq("project_id", projectId).order("building").order("rank"),
+      readLinks(),
+    ]);
+    if (levels.error) throw mapSupabaseError(levels.error, "Impossible de charger les niveaux du bâtiment.");
+    if (linksError) throw mapSupabaseError(linksError, "Impossible de charger les niveaux du bâtiment.");
     if (await revision() !== before) continue;
     const byLevel = new Map<string, StoredLevelStack["levels"][number]["plans"]>();
     for (const { level_id: levelId, ...sheet } of links) {
@@ -247,7 +253,7 @@ const levelPayloadSchema = z.strictObject({
   building: label(0, 40),
   level: label(1, 40),
   rank: z.int().min(0).max(199),
-  altitude_m: z.number().min(-1000).max(10000).nullable(),
+  altitude_m: z.number().min(LEVEL_ALTITUDE_RANGE.min).max(LEVEL_ALTITUDE_RANGE.max).nullable(),
   altitude_nature: z.enum(["fini", "brut", "unknown"]),
   altitude_datum: label(1, 20).nullable(),
   altitude_source: z.enum(["reading", "value", "unknown"]),

@@ -29,6 +29,7 @@ import {
   type MergeOneSheetPreview,
   type PlanSnapshot,
 } from "@/lib/catalogue/mergeone-workbook-plan";
+import { asRecord } from "@/lib/value-guards";
 
 /**
  * Re-import of the Kits and Lignes de kit sheets (ouvrages of the library and their lines).
@@ -252,6 +253,13 @@ type KitTarget = {
   sheetRow: number | null;
 };
 
+/** Adds a value to its group, groups and values in the order first met. */
+function appendTo<K, V>(groups: Map<K, V[]>, key: K, value: NoInfer<V>) {
+  const group = groups.get(key);
+  if (group) group.push(value);
+  else groups.set(key, [value]);
+}
+
 /**
  * A K FO the file sets is the office's coefficient (`k_fo_manual`), as in the ouvrage editor: otherwise an estimate
  * would replace it with the family's coefficient at insertion. A K FO left as exported, or an empty cell, keeps the
@@ -259,7 +267,7 @@ type KitTarget = {
  */
 function kitLineMetadata(current: { k_fo: number | string; source_metadata: unknown } | null | undefined, kFo: number | null): unknown {
   const stored = current?.source_metadata;
-  const record = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+  const record = asRecord(stored) ?? {};
   const changed = kFo !== null && (!current || Number(current.k_fo) !== kFo);
   return changed ? { ...record, k_fo_manual: true } : stored ?? {};
 }
@@ -277,7 +285,7 @@ export function planKitSheets(
   for (const kit of snapshot.kits) {
     if (!kit.reference_code) continue;
     const key = workbookKey(kit.reference_code);
-    kitsByCode.set(key, [...(kitsByCode.get(key) ?? []), kit]);
+    appendTo(kitsByCode, key, kit);
   }
   const kitsByName = new Map(snapshot.kits.map((kit) => [kit.name, kit]));
   const targets = new Map<string, KitTarget>();
@@ -378,9 +386,9 @@ export function planKitSheets(
   const lineChanges = new Map<string, LineChange[]>();
   const lineRowsInError = new Set<string>();
   const itemsByKit = new Map<string, KitSnapshotItem[]>();
-  for (const item of snapshot.items) itemsByKit.set(item.assembly_id, [...(itemsByKit.get(item.assembly_id) ?? []), item]);
+  for (const item of snapshot.items) appendTo(itemsByKit, item.assembly_id, item);
   const membersByKit = new Map<string, KitSnapshotMember[]>();
-  for (const member of snapshot.members) membersByKit.set(member.parent_assembly_id, [...(membersByKit.get(member.parent_assembly_id) ?? []), member]);
+  for (const member of snapshot.members) appendTo(membersByKit, member.parent_assembly_id, member);
   const productsByReference = new Map(catalogueSnapshot.products.flatMap((product) =>
     product.reference ? [[normalizedReference(product.reference), product] as const] : []));
   const roleNames = new Map(snapshot.laborRoles.map((role) => [role.id, role.name]));
@@ -473,7 +481,7 @@ export function planKitSheets(
           fail();
           continue;
         }
-        lineChanges.set(target.key, [...(lineChanges.get(target.key) ?? []), { position, remove: true, item: null, row: line.row }]);
+        appendTo(lineChanges, target.key, { position, remove: true, item: null, row: line.row });
         lineRows.push({ row: line.row, label, status: "update", errors: [], notes: [],
           changes: [{ field: read.header("remove"), before: NO, after: YES }] });
         continue;
@@ -560,7 +568,7 @@ export function planKitSheets(
       };
 
       if (!current) {
-        lineChanges.set(target.key, [...(lineChanges.get(target.key) ?? []), { position, remove: false, item, row: line.row }]);
+        appendTo(lineChanges, target.key, { position, remove: false, item, row: line.row });
         lineRows.push({ row: line.row, label, status: "create", changes: [], errors: [], notes: [] });
         continue;
       }
@@ -581,7 +589,7 @@ export function planKitSheets(
         unchangedLines += 1;
         continue;
       }
-      lineChanges.set(target.key, [...(lineChanges.get(target.key) ?? []), { position, remove: false, item, row: line.row }]);
+      appendTo(lineChanges, target.key, { position, remove: false, item, row: line.row });
       lineRows.push({ row: line.row, label, status: "update", changes, errors: [], notes: [] });
     }
   }

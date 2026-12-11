@@ -18,6 +18,7 @@ import {
 import { NativeSelect } from "@/components/ui/native-select";
 import type { PriceProposalDialogProps } from "@/hooks/estimate-editor-view-props";
 import { downloadBlob } from "@/lib/browser-download";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { previewEstimatePriceProposals } from "@/lib/estimates/price-proposal-client";
 import {
@@ -53,7 +54,6 @@ const STATUS_LABEL: Record<string, string> = { sent: "envoyé", accepted: "accep
 const SUPPLY_ONLY_WARNING = "Fourniture seule : aucune pose comptée";
 type Money = (cents: number) => string;
 const hours = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 });
-const quantityFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 const frenchDate = (value: string | null) => {
   const time = value ? Date.parse(value) : Number.NaN;
   return Number.isFinite(time) ? new Date(time).toLocaleDateString("fr-FR") : null;
@@ -376,7 +376,7 @@ function ProposalRow({ line, row, disabled, money, onChange }: {
   const proposal = chosenProposal(line, row);
   const context = [
     line.unit_code ?? "Sans unité",
-    line.quantity !== null ? `Q ${quantityFormat.format(line.quantity)}` : null,
+    line.quantity !== null ? `Q ${QUANTITY_FORMAT.format(line.quantity)}` : null,
     line.section_path.length > 0 ? line.section_path.join(" › ") : null,
   ].filter(Boolean).join(" · ");
   return (

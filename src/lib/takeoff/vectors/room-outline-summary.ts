@@ -1,16 +1,18 @@
 import Drawing, { type Point2D } from "dxf-writer";
 import { difference } from "polyclip-ts";
 
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { safeName } from "@/lib/takeoff/metre-dxf";
 import { QUANTITY_ENTRY_NOTE_MAX } from "@/lib/takeoff/quantity-entry";
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import { toUnitToken } from "@/lib/takeoff/units";
 import { ringArea } from "@/lib/takeoff/vectors/geometry";
 import { roundAreaM2 } from "@/lib/takeoff/vectors/room-outlines";
+import { plural } from "@/lib/text/plural";
 
 export const UNTAGGED_FINISH_KEY = "";
 export const UNTAGGED_FINISH_LABEL = "Sans repère";
 
-const AREA_FORMAT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 const GROUP_DXF_COLORS = [3, 5, 6, 4, 2, 30, 1] as const;
 
 export type RoomOutlineSummaryItem = {
@@ -82,11 +84,11 @@ export function normalizeFinishTag(raw: string | null | undefined): {
 }
 
 function formatAreaValue(value: number): string {
-  return AREA_FORMAT.format(roundAreaM2(value));
+  return QUANTITY_FORMAT.format(roundAreaM2(value));
 }
 
 function formatRoomCount(count: number): string {
-  return `${count} ${count > 1 ? "pièces" : "pièce"}`;
+  return plural(count, "pièce");
 }
 
 function sumAreasExactM2(areas: readonly number[]): number {
@@ -295,17 +297,6 @@ export function roomOutlineSummaryCsv(summary: RoomOutlineSummary): string {
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
-function safeFileSlug(value: string): string {
-  return (
-    value
-      .normalize("NFKD")
-      .replace(/\p{M}/gu, "")
-      .replace(/[^A-Za-z0-9._-]+/g, "-")
-      .replace(/^[.-]+|[.-]+$/g, "")
-      .slice(0, 80) || "Plan"
-  );
-}
-
 /** Strips line breaks and control characters so text cannot inject DXF group codes. */
 export function sanitizeDxfText(value: string, maxLength = 180): string {
   return value
@@ -332,8 +323,8 @@ export function roomOutlineExportFilename(
   pageNumber: number,
   extension: "csv" | "dxf",
 ): string {
-  const base = safeFileSlug((sheetName ?? "Plan").replace(/\.[^.]+$/, ""));
-  const rev = revision?.trim() ? `-ind-${safeFileSlug(revision)}` : "";
+  const base = safeName((sheetName ?? "Plan").replace(/\.[^.]+$/, ""), 80);
+  const rev = revision?.trim() ? `-ind-${safeName(revision, 80)}` : "";
   return `${base}${rev}-p${pageNumber}-pieces.${extension}`;
 }
 

@@ -46,7 +46,8 @@ export function inlineLabelStrokes(block: LabelBlock, index: SegmentIndex) {
   });
 }
 
-function glyphBox(text: VectorText): Box {
+/** The axis-aligned box of a printed text: from its baseline start along its angle, its glyphs rising across it. */
+export function glyphBox(text: VectorText): Box {
   const c = Math.cos(text.angle), s = Math.sin(text.angle);
   // Baseline from (x, y) along (c, s); the glyphs rise along (s, -c) in page space (y down).
   const corners = [[0, 0], [text.width, 0], [0, text.height], [text.width, text.height]].map(([along, up]) => ({

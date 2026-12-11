@@ -1,3 +1,5 @@
+import { UUID_PATTERN } from "@/lib/value-guards";
+
 const INTENT_STORAGE_PREFIX = "estimate-purchase-intent:v1:";
 
 export function readStoredIntent(versionId: string) {
@@ -13,9 +15,7 @@ export function readStoredIntent(versionId: string) {
     !("idempotencyKey" in parsed) ||
     parsed.versionId !== versionId ||
     typeof parsed.idempotencyKey !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      parsed.idempotencyKey,
-    )
+    !UUID_PATTERN.test(parsed.idempotencyKey)
   ) {
     return null;
   }

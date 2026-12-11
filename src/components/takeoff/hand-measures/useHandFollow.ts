@@ -59,8 +59,9 @@ type Outcome = { kind: "selected" } | { kind: "take" } | { kind: "said"; sentenc
 
 type Update = FollowSelection | null | ((value: FollowSelection | null) => FollowSelection | null);
 
-/** Two polylines of a tracé alike within the rounding of a command (9 decimals): a taken one is found in the selection. */
-const sameTrace = (left: readonly PlanTracePoint[], right: readonly PlanTracePoint[]) => left.length === right.length
+/** Two polylines of a tracé alike within the rounding of a command (9 decimals), as the database would store them: a taken
+ *  one is found in the selection, a tracé just added in the page read again. */
+export const sameTrace = (left: readonly PlanTracePoint[], right: readonly PlanTracePoint[]) => left.length === right.length
   && left.every((point, index) => Math.abs(point.x - right[index]!.x) < 1e-9 && Math.abs(point.y - right[index]!.y) < 1e-9);
 
 export function useHandFollow({ index, size, active, page }: {

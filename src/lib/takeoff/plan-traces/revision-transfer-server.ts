@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -9,6 +8,7 @@ import { unprocessableEntity } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
+import { readItemLabels } from "@/lib/takeoff/list-item-labels-server";
 import {
   PLAN_TRACE_COMMAND_GESTURES,
   PLAN_TRACE_EDIT_REFUSALS,
@@ -26,7 +26,9 @@ import {
   type PlanTraceRevisionTransferQuery,
   type PlanTraceRevisionTransferSourceTrace,
 } from "@/lib/takeoff/plan-traces/revision-transfer-contracts";
+import { closeSize, sealsCopy } from "@/lib/takeoff/plan-traces/sealed-plans";
 import { editPlanTraces, readPlanTraces } from "@/lib/takeoff/plan-traces/server";
+import { sha256Uuid } from "@/lib/takeoff/sha256";
 import { VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import type { Database } from "@/types/database";
 
@@ -69,11 +71,6 @@ type SealedAnswerRow = {
   published_at: string;
 };
 
-type ItemLabelEntry = {
-  label: string;
-  expectedUnit: string | null;
-};
-
 /**
  * Derive a deterministic RFC 4122 UUID for batch `batchIndex` of a multi-batch transfer
  * so retrying with the same `intentKey` sends identical batch intent keys.
@@ -81,14 +78,7 @@ type ItemLabelEntry = {
 export function deriveTransferBatchIntentKey(intentKey: string, batchIndex: number): string {
   const normalized = intentKey.toLowerCase();
   if (batchIndex === 0) return normalized;
-  const hash = createHash("sha256")
-    .update(`mergeone:plan-traces:revision-transfer:batch:${normalized}:${batchIndex}`)
-    .digest();
-  const bytes = Uint8Array.from(hash.subarray(0, 16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x50;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Buffer.from(bytes).toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+  return sha256Uuid(`mergeone:plan-traces:revision-transfer:batch:${normalized}:${batchIndex}`);
 }
 
 function parseRegisteredGeometry(row: CountPageRow | null): PlanTraceCommandPage["geometry"] | null {
@@ -104,73 +94,6 @@ function parseRegisteredGeometry(row: CountPageRow | null): PlanTraceCommandPage
   return parsed.success ? parsed.data : null;
 }
 
-async function readItemLabels(
-  access: AffaireAccess,
-  itemIds: readonly string[],
-): Promise<Map<string, ItemLabelEntry>> {
-  const labels = new Map<string, ItemLabelEntry>();
-  const uniqueIds = [...new Set(itemIds.map((id) => id.toLowerCase()))];
-  if (!uniqueIds.length) return labels;
-
-  const client = clientOf(access);
-  const { context, project } = access;
-  const revisionsResult = await readAllRows<{ id: string; revision: number }, unknown>(
-    () =>
-      client
-        .from("takeoff_list_revisions" as never)
-        .select("id, revision" as never, { count: "exact" })
-        .eq("tenant_id" as never, context.tenantId as never)
-        .eq("project_id" as never, project.id as never) as never,
-  );
-  if (revisionsResult.error) throw mapSupabaseError(revisionsResult.error as never, READ_FAILURE);
-
-  const orderedRevisions = [...(revisionsResult.data ?? [])].sort((a, b) => b.revision - a.revision);
-  let remainingIds = uniqueIds;
-
-  for (const rev of orderedRevisions) {
-    if (!remainingIds.length) break;
-    const entriesResult = await readAllRowsInChunks<
-      { item_id: string; label: string; expected_unit: string | null },
-      unknown
-    >(
-      remainingIds,
-      (ids) =>
-        client
-          .from("takeoff_list_revision_entries" as never)
-          .select("item_id, label, expected_unit" as never, { count: "exact" })
-          .eq("tenant_id" as never, context.tenantId as never)
-          .eq("project_id" as never, project.id as never)
-          .eq("revision_id" as never, rev.id as never)
-          .in("item_id" as never, ids as never) as never,
-      { primaryKey: "item_id" },
-    );
-    if (entriesResult.error) throw mapSupabaseError(entriesResult.error as never, READ_FAILURE);
-    for (const entry of entriesResult.data ?? []) {
-      const key = entry.item_id.toLowerCase();
-      if (!labels.has(key)) {
-        labels.set(key, {
-          label: entry.label,
-          expectedUnit: entry.expected_unit ?? null,
-        });
-      }
-    }
-    remainingIds = remainingIds.filter((id) => !labels.has(id));
-  }
-
-  return labels;
-}
-
-const sealedSourceSchema = z.object({
-  document_id: z.string(),
-  kind: z.string(),
-  active: z.boolean(),
-  confirmed: z.boolean(),
-  plan_set_id: z.string().nullable().optional(),
-  content_hash: z.string().nullable().optional(),
-});
-
-const close = (a: number, b: number) => Math.abs(a - b) <= 0.001 * Math.max(a, b);
-
 async function readSealedTargetCopy(
   access: AffaireAccess,
   targetSha256: string,
@@ -179,26 +102,13 @@ async function readSealedTargetCopy(
   const client = clientOf(access);
   const { context, project } = access;
 
-  if (targetDocumentId) {
-    const { data, error } = await client
-      .from("takeoff_item_answers" as never)
-      .select("id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, published_at" as never)
-      .eq("tenant_id" as never, context.tenantId as never)
-      .eq("project_id" as never, project.id as never)
-      .eq("plan_logical_id" as never, targetDocumentId.toLowerCase() as never)
-      .eq("plan_content_sha256" as never, targetSha256 as never)
-      .order("published_at" as never, { ascending: false })
-      .order("id" as never, { ascending: true })
-      .limit(1);
-    if (error) throw mapSupabaseError(error as never, READ_FAILURE);
-    return ((data ?? []) as unknown as SealedAnswerRow[])[0] ?? null;
-  }
-
-  const { data, error } = await client
+  let query = client
     .from("takeoff_item_answers" as never)
     .select("id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, published_at" as never)
     .eq("tenant_id" as never, context.tenantId as never)
-    .eq("project_id" as never, project.id as never)
+    .eq("project_id" as never, project.id as never);
+  if (targetDocumentId) query = query.eq("plan_logical_id" as never, targetDocumentId.toLowerCase() as never);
+  const { data, error } = await query
     .eq("plan_content_sha256" as never, targetSha256 as never)
     .order("published_at" as never, { ascending: false })
     .order("id" as never, { ascending: true })
@@ -274,26 +184,13 @@ async function readSealedTargetVectorScale(
   let latest: { at: string; id: string; scale: VectorPageRecord["scale"] } | null = null;
   for (const row of vectorPages) {
     const job = sealing.get(row.job_id.toLowerCase());
-    if (!job?.plan_set_id || !Array.isArray(job.sources)) continue;
-    const sameBytes = job.sources.some((entry) => {
-      const parsed = sealedSourceSchema.safeParse(entry);
-      return (
-        parsed.success &&
-        parsed.data.kind === "plan" &&
-        parsed.data.active &&
-        parsed.data.confirmed &&
-        parsed.data.plan_set_id === job.plan_set_id &&
-        parsed.data.document_id.toLowerCase() === planFileId &&
-        parsed.data.content_hash?.toLowerCase() === digest
-      );
-    });
-    if (!sameBytes) continue;
+    if (!job || !sealsCopy(job, planFileId, digest)) continue;
     if (registeredGeometry) {
       const size = z.tuple([z.number().finite(), z.number().finite()]).safeParse(row.size);
       const sameSheet =
         size.success &&
-        close(size.data[0], registeredGeometry.width) &&
-        close(size.data[1], registeredGeometry.height) &&
+        closeSize(size.data[0], registeredGeometry.width) &&
+        closeSize(size.data[1], registeredGeometry.height) &&
         row.rotate === registeredGeometry.rotation;
       if (!sameSheet) continue;
     }
@@ -471,6 +368,7 @@ export async function readPlanTracesRevisionTransfer(
     readItemLabels(
       access,
       rawSourceTraces.map((trace) => trace.itemId),
+      READ_FAILURE,
     ),
     readSealedTargetCopy(access, targetSha256, targetDocumentId),
   ]);

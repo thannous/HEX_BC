@@ -1,4 +1,10 @@
-import { costingWorkbookHeaderName } from "@/lib/catalogue/costing-workbook";
+import {
+  orNull,
+  workbookCellReader,
+  workbookCellText as text,
+  workbookHeaderRowOf,
+  type WorkbookSheetCell as Cell,
+} from "@/lib/catalogue/costing-workbook-sheet";
 import { isValidDateOnly } from "@/lib/date-only";
 import { foldText } from "@/lib/text/fold";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
@@ -20,7 +26,6 @@ import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 export const WORKBOOK_PURCHASES_SHEET = "Achats";
 export const WORKBOOK_SUPPLIER_PRICES_SHEET = "Fournisseurs";
 
-type Cell = string | number | boolean | null;
 export type WorkbookPurchaseSheet = typeof WORKBOOK_PURCHASES_SHEET | typeof WORKBOOK_SUPPLIER_PRICES_SHEET;
 /** Which price of its row: the current one and the two former of « Achats », the recorded and previous of « Fournisseurs ». */
 export type WorkbookPurchaseSlot = "current" | "former_1" | "former_2" | "recorded" | "previous";
@@ -130,9 +135,6 @@ export type WorkbookPurchaseReading = {
   missing_headers: Array<{ sheet: WorkbookPurchaseSheet; headers: string[] }>;
 };
 
-const text = (value: Cell | undefined) => (value === null || value === undefined ? "" : String(value).trim());
-const orNull = (value: string) => value || null;
-
 /** Excel's day 0 (the 1900 date system, its leap-year bug included for the dates it serves) and the 1904 shift. */
 const EXCEL_EPOCH_UTC = Date.UTC(1899, 11, 30);
 const DATE_1904_SHIFT_DAYS = 1462;
@@ -172,24 +174,6 @@ export function workbookPriceCents(value: Cell | undefined): { cents: number; ro
   const exact = Number((euros * 100).toFixed(6));
   const cents = Math.round(exact);
   return { cents, rounded_from: Number.isInteger(exact) ? null : euros };
-}
-
-/** The positions of the wanted headers in a sheet's first row, by their compared form. */
-function columnsOf<T extends Record<string, string>>(header: readonly Cell[], wanted: T) {
-  const index = new Map(header.map((cell, position) => [costingWorkbookHeaderName(cell), position] as const).reverse());
-  const positions = {} as Record<keyof T, number | undefined>;
-  for (const [key, name] of Object.entries(wanted)) positions[key as keyof T] = index.get(costingWorkbookHeaderName(name));
-  return positions;
-}
-
-/** The first row that holds a header of the sheet, among the first ten: a title above the table is allowed. */
-function headerRowOf(rows: readonly (readonly Cell[])[], required: readonly string[]): number | null {
-  const names = required.map(costingWorkbookHeaderName);
-  for (let index = 0; index < Math.min(rows.length, 10); index += 1) {
-    const header = new Set(rows[index].map(costingWorkbookHeaderName));
-    if (names.every((name) => header.has(name))) return index;
-  }
-  return null;
 }
 
 /** « Report en base » remarks by which the workbook itself sets the row aside: a link to the ID it does not keep. */
@@ -241,14 +225,10 @@ export function readWorkbookPurchasePrices(input: {
   const purchases = input.purchases ?? [];
   if (purchases.length > 0) {
     const required = [PURCHASE_COLUMNS.supplier, PURCHASE_COLUMNS.current, PURCHASE_COLUMNS.currentDate];
-    const headerIndex = headerRowOf(purchases, required);
+    const headerIndex = workbookHeaderRowOf(purchases, required);
     if (headerIndex === null) reading.missing_headers.push({ sheet: WORKBOOK_PURCHASES_SHEET, headers: required });
     else {
-      const at = columnsOf(purchases[headerIndex], PURCHASE_COLUMNS);
-      const cell = (cells: readonly Cell[], key: keyof typeof PURCHASE_COLUMNS) => {
-        const position = at[key];
-        return position === undefined ? null : cells[position] ?? null;
-      };
+      const cell = workbookCellReader(purchases[headerIndex], PURCHASE_COLUMNS);
       purchases.forEach((cells, index) => {
         if (index <= headerIndex) return;
         const supplier = text(cell(cells, "supplier"));
@@ -285,14 +265,10 @@ export function readWorkbookPurchasePrices(input: {
   const supplierPrices = input.supplierPrices ?? [];
   if (supplierPrices.length > 0) {
     const required = [SUPPLIER_PRICE_COLUMNS.supplier, SUPPLIER_PRICE_COLUMNS.id, SUPPLIER_PRICE_COLUMNS.recorded, SUPPLIER_PRICE_COLUMNS.recordedDate];
-    const headerIndex = headerRowOf(supplierPrices, required);
+    const headerIndex = workbookHeaderRowOf(supplierPrices, required);
     if (headerIndex === null) reading.missing_headers.push({ sheet: WORKBOOK_SUPPLIER_PRICES_SHEET, headers: required });
     else {
-      const at = columnsOf(supplierPrices[headerIndex], SUPPLIER_PRICE_COLUMNS);
-      const cell = (cells: readonly Cell[], key: keyof typeof SUPPLIER_PRICE_COLUMNS) => {
-        const position = at[key];
-        return position === undefined ? null : cells[position] ?? null;
-      };
+      const cell = workbookCellReader(supplierPrices[headerIndex], SUPPLIER_PRICE_COLUMNS);
       supplierPrices.forEach((cells, index) => {
         if (index <= headerIndex) return;
         const supplier = text(cell(cells, "supplier"));

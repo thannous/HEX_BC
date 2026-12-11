@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { browserStorage, createPrefixedStore } from "./browser-preference-store";
+
 /**
  * How « Symboles identiques » sets its copies apart from the plan, as the member chose it in the bar's « Affichage »:
  * - the backdrop: « Plan estompé » washes the plan toward the paper and repaints each copy's strokes in the colour, or
@@ -53,17 +55,9 @@ export function identicalSymbolsDisplayKey(viewer: { tenantId?: string | null; u
 
 // When the browser keeps nothing (storage refused), a choice still lasts for the page.
 const inPage = new Map<string, IdenticalSymbolsDisplay>();
-const listeners = new Set<() => void>();
+const identicalSymbolsDisplay = createPrefixedStore(PREFIX);
 // One object per stored text, so that a store read twice gives the same value (useSyncExternalStore).
 const parsed = new Map<string, IdenticalSymbolsDisplay>();
-
-function storage(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * The member's choice, completed by the default where a part is missing or unknown (a colour removed later, a value
@@ -74,7 +68,7 @@ export function readIdenticalSymbolsDisplay(key: string): IdenticalSymbolsDispla
   if (kept) return kept;
   let text: string | null = null;
   try {
-    text = storage()?.getItem(key) ?? null;
+    text = browserStorage()?.getItem(key) ?? null;
   } catch {
     return IDENTICAL_SYMBOLS_DISPLAY_DEFAULT;
   }
@@ -104,36 +98,26 @@ export function writeIdenticalSymbolsDisplay(key: string, value: IdenticalSymbol
   if (!valid.success) return;
   const next = Object.freeze({ ...valid.data });
   try {
-    const store = storage();
+    const store = browserStorage();
     if (!store) throw new Error("no storage");
     store.setItem(key, JSON.stringify(next));
     inPage.delete(key);
   } catch {
     inPage.set(key, next);
   }
-  listeners.forEach((listener) => listener());
+  identicalSymbolsDisplay.notify();
 }
 
 /** Back to the default: the entry is forgotten, so a better default later reaches this member too. */
 export function resetIdenticalSymbolsDisplay(key: string) {
   inPage.delete(key);
   try {
-    storage()?.removeItem(key);
+    browserStorage()?.removeItem(key);
   } catch {
     // Nothing kept to forget.
   }
-  listeners.forEach((listener) => listener());
+  identicalSymbolsDisplay.notify();
 }
 
 /** For useSyncExternalStore: this page's changes, and another tab's through the storage event. */
-export function subscribeIdenticalSymbolsDisplay(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key.startsWith(PREFIX)) listener();
-  };
-  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
-  };
-}
+export const subscribeIdenticalSymbolsDisplay = identicalSymbolsDisplay.subscribe;

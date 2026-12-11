@@ -9,6 +9,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { downloadBlob } from "@/lib/browser-download";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { MODEL_CSV_MAX_BYTES, ModelCsvError, readModelCsv, type ModelCsv, type ModelRow } from "@/lib/takeoff/model-check/model-csv";
 import { REGISTERED_AXES_HEADINGS, readRegisteredAxes, registeredAxisLengths, type RegisteredModelAxis, type RegisteredModelSheet } from "@/lib/takeoff/model-check/registered-axes";
 import type { SafeTakeoffActionResult } from "@/lib/takeoff/action-result";
@@ -308,7 +309,6 @@ export function ModelCheckButton({ projectId, loadComparisonAreas }: { projectId
 
 function ModelScopeLengths({ rows, net }: { rows: readonly ModelRow[]; net?: readonly ModelRow[] }) {
   const totals = new Map<string, { level: string; label: string; diameter: number | null; gross: number; net: number }>();
-  const format = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
   for (const [index, row] of rows.entries()) {
     if (row.length === null || row.inScope === false) continue;
     const key = JSON.stringify([row.level, row.label, row.diameter]);
@@ -324,8 +324,8 @@ function ModelScopeLengths({ rows, net }: { rows: readonly ModelRow[]; net?: rea
         <thead><tr><th scope="col">Niveau</th><th scope="col">Réseau</th><th scope="col">Diamètre (mm)</th><th scope="col">Brut (m)</th>
           {net && <><th scope="col">Écarté (m)</th><th scope="col">Net (m)</th></>}</tr></thead>
         <tbody>{Array.from(totals, ([key, row]) => <tr key={key} className="border-t border-border">
-          <td>{row.level}</td><td>{row.label}</td><td>{row.diameter ?? "—"}</td><td>{format.format(row.gross)}</td>
-          {net && <><td>{format.format(Math.max(0, row.gross - row.net))}</td><td>{format.format(row.net)}</td></>}
+          <td>{row.level}</td><td>{row.label}</td><td>{row.diameter ?? "—"}</td><td>{QUANTITY_FORMAT.format(row.gross)}</td>
+          {net && <><td>{QUANTITY_FORMAT.format(Math.max(0, row.gross - row.net))}</td><td>{QUANTITY_FORMAT.format(row.net)}</td></>}
         </tr>)}</tbody>
       </table>
     </div>

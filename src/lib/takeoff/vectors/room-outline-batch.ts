@@ -6,6 +6,8 @@ import {
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
 import {
+  boxContains,
+  boxWithin,
   distanceToSegment,
   pointInRing,
   pointsToGeometryMetres,
@@ -120,10 +122,6 @@ function boxOf(values: ArrayLike<number>, start: number, count: number): Box | n
   return box;
 }
 
-const boxHolds = (box: Box, point: Point) => point.x >= box.x0 && point.x <= box.x1 && point.y >= box.y0 && point.y <= box.y1;
-const boxInside = (inner: Box, outer: Box, margin: number) =>
-  inner.x0 >= outer.x0 - margin && inner.y0 >= outer.y0 - margin && inner.x1 <= outer.x1 + margin && inner.y1 <= outer.y1 + margin;
-
 /** Plausible room rings: cheap size tests in page space first (thousands of hatch and symbol paths), then the cap. */
 function collectRings(extraction: VectorPageExtraction, denominator: number, pageBoundsM: readonly [number, number]) {
   const metresPerPoint = pointsToMetres(1, denominator);
@@ -177,7 +175,7 @@ function nearDuplicate(small: Ring, large: Ring) {
 
 /** Whether `inner` lies in `outer`: every vertex inside it or on its boundary (nested rooms share wall lines). */
 function nestedIn(inner: Ring, outer: Ring) {
-  if (inner.areaM2 >= outer.areaM2 || !boxInside(inner.box, outer.box, CONTAIN_TOLERANCE_M)) return false;
+  if (inner.areaM2 >= outer.areaM2 || !boxWithin(inner.box, outer.box, CONTAIN_TOLERANCE_M)) return false;
   const count = outer.outline.length;
   return inner.outline.every(([x, y]) => pointInRing({ x, y }, outer.flat, 0, count) || outer.outline.some(([x0, y0], index) => {
     const [x1, y1] = outer.outline[(index + 1) % count];
@@ -252,7 +250,7 @@ function readLabels(lines: readonly Line[]) {
 /** The rings that plausibly are rooms, with their own text lines. */
 function roomRings(rings: Ring[], lines: readonly Line[], points: ArrayLike<number>) {
   const inside = lines.map((line) => rings.flatMap((ring, index) =>
-    boxHolds(ring.boxPt, line.centre) && pointInRing(line.centre, points, ring.start, ring.count) ? [index] : []));
+    boxContains(ring.boxPt, line.centre) && pointInRing(line.centre, points, ring.start, ring.count) ? [index] : []));
   const textArea = rings.map(() => 0);
   const tallest = rings.map(() => 0);
   inside.forEach((owners, line) => owners.forEach((ring) => {

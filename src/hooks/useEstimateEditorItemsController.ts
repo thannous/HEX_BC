@@ -43,7 +43,7 @@ import {
   type LaborSplitItemFields,
 } from "@/lib/estimates/editor-items";
 import { supplyTypeChanged } from "@/lib/estimates/fo-provision";
-import { resolvePromotedEstimateLineNature } from "@/lib/estimates/line-nature";
+import { applyLinePatch } from "@/lib/estimates/line-nature";
 import {
   markTempItemsRemoved,
   reconcileCreatedItemWithLocalDraft,
@@ -987,12 +987,8 @@ export function useEstimateEditorItemsController({
     if (v3Writer && "k_fo" in patch && patch.k_fo !== current.k_fo && !("k_fo_manual" in patch)) {
       patch = { ...patch, k_fo_manual: true };
     }
-    let updated: EditorEstimateItem = { ...current, ...patch };
-    if (updated.item_type === "line") {
-      updated.line_nature = resolvePromotedEstimateLineNature(current, patch);
-      updated = normalizePatchedItem(updated);
-    }
-    return updated;
+    const updated: EditorEstimateItem = { ...current, ...patch };
+    return updated.item_type === "line" ? normalizePatchedItem(applyLinePatch(current, patch)) : updated;
   }, [normalizePatchedItem, v3Writer]);
 
   /**

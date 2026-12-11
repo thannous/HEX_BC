@@ -6,10 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROOM_OUTLINE_LIMITS } from "@/lib/takeoff/room-outline-contracts";
 
+import { squareMetres } from "./SurfaceDeductionPanel";
 import { hasRoomOutlineEditChanges, type useRoomOutlineEditor } from "./useRoomOutlineEditor";
-
-const areaNumber = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
-const squareMetres = (value: number) => `${areaNumber.format(value)}\u00a0m²`;
 
 export function RoomOutlinePanel({
   canEdit,

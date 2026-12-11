@@ -72,7 +72,7 @@ import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
 import { HandMeasuresRemoveDialog } from "./HandMeasuresRemoveDialog";
 import { useHandCarry, type HandCarry } from "./useHandCarry";
-import { useHandFollow } from "./useHandFollow";
+import { sameTrace, useHandFollow } from "./useHandFollow";
 import { useHandOverlap, type HandOverlapAccepted, type HandOverlapGo } from "./useHandOverlap";
 import { useHandStrokes } from "./useHandStrokes";
 
@@ -118,10 +118,6 @@ const strokeChanged = (notice: HandNotice | null) => (notice?.stroke ? null : no
  */
 const strokesRefused = (tool: HandTool, strokes: Extract<HandStrokes, { status: "refused" }>): HandNotice => (tool === "fill"
   ? { text: handFillRefusal(strokes) ?? SAY.fillStrokesFailed, tone: "warning", manual: true } : { text: strokes.sentence, tone: "warning" });
-
-/** Two point lists the database would store alike: the same coordinates, rounded as every command rounds them. */
-const samePoints = (left: readonly PlanTracePoint[], right: readonly PlanTracePoint[]) => left.length === right.length
-  && left.every((point, index) => Math.abs(point.x - right[index]!.x) < 1e-9 && Math.abs(point.y - right[index]!.y) < 1e-9);
 
 /** Gestures in commands of at most PLAN_TRACE_COMMAND_GESTURES, sent one after the other. */
 const inBatches = <T,>(items: readonly T[]) => Array.from({ length: Math.ceil(items.length / PLAN_TRACE_COMMAND_GESTURES) },
@@ -723,7 +719,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         const added = command.gestures[0];
         const live = next?.pages.find((entry) => entry.page === command.page.page)?.traces ?? [];
         if ((after.kind === "trace" || after.kind === "fill") && added?.type === "add" && live.some((trace) => trace.itemId === added.item_id
-          && (trace.id === added.id || (trace.createdBy === next?.viewerId && trace.kind === added.kind && samePoints(trace.points, added.points))))) {
+          && (trace.id === added.id || (trace.createdBy === next?.viewerId && trace.kind === added.kind && sameTrace(trace.points, added.points))))) {
           if (after.kind === "trace") setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
           else setFill((current) => (current?.page === command.page.page ? null : current));
           if (here()) setNotice({ text: SAY.alreadySaved, tone: "neutral" });

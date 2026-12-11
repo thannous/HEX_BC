@@ -447,6 +447,11 @@ export type PipeLabel = {
   insulated: boolean;
 };
 
+/** A label's text as it is read: the hyphen and the non-breaking hyphen written « - », spaces collapsed, trimmed. */
+function cleanLabelText(text: string) {
+  return text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
+}
+
 /**
  * Network, material and size of a pipe label (« EU - PVC Me DN 40 », « EG-A Plf - Inox 316L DN 22 +c20 »,
  * « EU - Fonte Ø 110 »): the size with the notation it is printed in.
@@ -458,7 +463,7 @@ export type PipeLabel = {
  * other reader of pipe labels keeps the reading of before the air codes.
  */
 export function parsePipeLabel(text: string, options: { air?: boolean } = {}): PipeLabel {
-  const clean = text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
+  const clean = cleanLabelText(text);
   const head = clean.split(/\s-\s|\s–\s/)[0] ?? clean;
   const headSegments = head.split(/[\s\-/.]+/).slice(0, 3).map(normalizeToken).filter(Boolean);
   let network = networkOfSegments(headSegments.slice(0, 2));
@@ -508,7 +513,7 @@ const DIAMETER_ALONE = /^(?:gaines?\s+)?[Øø⌀∅]\s*\d{2,4}(?:\s*mm)?$/iu;
 export function isDuctSizeAlone(block: { text: string; label: Pick<PipeLabel, "network" | "dn" | "notation"> }) {
   const { label } = block;
   if (label.network !== null || label.dn === null || label.notation === null || label.notation === "DN") return false;
-  const clean = block.text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
+  const clean = cleanLabelText(block.text);
   return SECTION_ALONE.test(clean) || DIAMETER_ALONE.test(clean);
 }
 
@@ -660,7 +665,7 @@ function withoutPlaces(head: string) {
  * that names another network (« EF-Incendie »), keeps its network without a sub-network: the line reads as before.
  */
 export function networkOfHead(text: string): NetworkHead | null {
-  const clean = text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
+  const clean = cleanLabelText(text);
   const stopped = clean.slice(0, headStop(clean)).replace(/[\s\-/.]+$/, "");
   // Only what follows a network's code can name a sub-network: words before it are the article's (« Canalisations EF »,
   // « Collecteur EP », « Évacuation EV »).
@@ -691,7 +696,7 @@ function neutralSegment(segment: string) {
 
 /** The head of a pipe label: before its first « - » between spaces (parsePipeLabel), else the label, which networkOfHead stops. */
 export function pipeLabelHead(text: string) {
-  const clean = text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
+  const clean = cleanLabelText(text);
   return clean.split(/\s-\s|\s–\s/)[0].trim();
 }
 

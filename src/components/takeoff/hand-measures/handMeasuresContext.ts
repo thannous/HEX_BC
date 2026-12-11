@@ -18,7 +18,7 @@ import type { FollowShown } from "./useHandFollow";
 import type { HandOverlapShown } from "./useHandOverlap";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import type { SharedBandExclusion } from "@/lib/takeoff/shared-bands/bands";
-import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
+import type { PdfPageGeometry } from "@/components/takeoff/review/usePdfPage";
 import type { TracePicked } from "@/lib/takeoff/plan-traces/trace-pick";
 
 /**
@@ -102,7 +102,7 @@ export type HandPick = {
 export type HandMeasuresFrame = {
   page: number;
   size: PlanPageSize;
-  geometry: { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number } | null;
+  geometry: PdfPageGeometry | null;
   /** Screen pixels per page point, now. */
   scale: () => number;
   centre: (point: PlanTracePoint) => void;
