@@ -3,6 +3,7 @@
  * triggers decide); only the refusals named here reach the screen, never another database message.
  */
 const STATUS_REFUSALS: Record<string, string> = {
+  PURCHASE_ORDER_VALIDATION_REQUIRED: "Ouvrez ce bon et validez-le en interne avant de changer son statut.",
   // TI-691: a canceled order made from a material request is reopened only with its lines as they were ordered.
   MATERIAL_REQUEST_LINE_ALREADY_ORDERED:
     "Une ligne de ce bon a été commandée de nouveau depuis son annulation : il ne peut pas être rouvert.",

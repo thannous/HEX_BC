@@ -77,6 +77,7 @@ export type OrderLifecycleProps = {
   /** Today in Paris, AAAA-MM-JJ (from the server, so the page and the database agree on the day). */
   today: string;
   /** The action that sends a draft to its supplier by e-mail, beside the confirmation; and the sends already made. */
+  validation?: "required" | "done";
   sendAction?: ReactNode;
   sendHistory?: ReactNode;
   /** The latest accepted send was redirected to the test mailbox: the supplier has nothing. */
@@ -94,11 +95,11 @@ export function OrderLifecycle(props: OrderLifecycleProps) {
   // back to draft) are named actions below it, no longer a selector beside « Confirmer la commande… ».
   return (
     <OrderNextStep
-      model={orderNextStep(status, { sentAsTest: props.sentAsTest, remaining: Boolean(reception?.note) })}
+      model={orderNextStep(status, { validation: props.validation, sentAsTest: props.sentAsTest, remaining: Boolean(reception?.note) })}
       actions={
         <>
           {status === "draft" ? props.sendAction : null}
-          {status === "draft" || status === "sent" ? (
+          {(status === "draft" && props.validation !== "required") || status === "sent" ? (
             <Button variant={status === "draft" ? "outline" : "primary"} size="lg" type="button" onClick={() => setConfirming(true)}>
               Confirmer la commande…
             </Button>

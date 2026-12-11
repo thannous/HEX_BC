@@ -19,7 +19,7 @@ export type OrderNextStep = {
   done: boolean;
   title: string;
   detail: string;
-  steps: { key: OrderStepKey; label: string; state: OrderStepState }[];
+  steps: { key: OrderStepKey | "validate"; label: string; state: OrderStepState }[];
 };
 
 function stepsAt(current: number): OrderNextStep["steps"] {
@@ -32,8 +32,24 @@ function stepsAt(current: number): OrderNextStep["steps"] {
 
 export function orderNextStep(
   status: OrderStatus,
-  options: { sentAsTest?: boolean; remaining?: boolean } = {},
+  options: { sentAsTest?: boolean; remaining?: boolean; validation?: "required" | "done" } = {},
 ): OrderNextStep {
+  const model = supplierStep(status, options);
+  if (!options.validation) return model;
+  const required = status === "draft" && options.validation === "required";
+  const labels = { send: "Envoyer", confirm: "Confirmation de commande", receive: "Réceptionnée", validate: "Validation interne" };
+  return {
+    ...model,
+    title: required ? "Valider le bon en interne" : model.title,
+    detail: required ? "Vérifiez les lignes et les prix. La validation attribue le numéro définitif et autorise l’envoi." : model.detail,
+    steps: [
+      { key: "validate", label: labels.validate, state: required ? "current" : status === "canceled" ? "todo" : "done" },
+      ...model.steps.map(step => ({ ...step, label: labels[step.key], state: required ? "todo" as const : step.state })),
+    ],
+  };
+}
+
+function supplierStep(status: OrderStatus, options: { sentAsTest?: boolean; remaining?: boolean }): OrderNextStep {
   switch (status) {
     case "draft":
       return {

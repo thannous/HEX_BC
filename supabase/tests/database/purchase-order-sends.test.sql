@@ -488,5 +488,58 @@ select set_config('test.order_shipping', (select id::text from public.purchase_o
 select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001', pg_temp.claim('test.order_shipping', 22, pg_temp.revision('test.order_shipping'))),
   '22023 PURCHASE_ORDER_SEND_EMPTY', '2 an order without article is not sent');
 
+
+-- An administrator activates numbering for this company alone. The approval belongs to one exact revision.
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001', pg_temp.claim('test.order_manual', 26, pg_temp.revision('test.order_manual'))),
+  'ok 1','a valid send was already in flight when the policy changed');
+select set_config('test.save_naming', $query$
+  select public.save_document_naming('a9370000-0000-4000-8000-000000000101',0,'XYZ',
+    '{"quote":{"recipient":true,"subject":true,"version":true},"order":{"recipient":true,"subject":false,"version":false},
+      "amendment":{"recipient":false,"subject":false,"version":false}}',
+    '{"supplier:a9370000-0000-4000-8000-000000000301":"ALPHA"}')
+$query$, true);
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001',current_setting('test.save_naming')),
+  '42501 DOCUMENT_NAMING_FORBIDDEN','an engineer cannot enable naming');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000004',current_setting('test.save_naming')),
+  '42501 DOCUMENT_NAMING_FORBIDDEN','an admin in another tenant cannot enable naming');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',current_setting('test.save_naming')),
+  'ok 1','the tenant admin enables numbering');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',current_setting('test.save_naming')),
+  '40001 DOCUMENT_NAMING_STALE','stale edits cannot overwrite another administrator');
+select is(pg_temp.pos_settle(pg_temp.send_id(26), '{"status":"sent","provider_message_id":"re_before_cutover"}'::jsonb)
+  #>> '{order,status}','sent','provider acceptance of a previous claim survives activation');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001',
+  $$update public.purchase_orders set status='draft' where id=current_setting('test.order_manual')::uuid$$),
+  'ok 1','return to draft for a correction after activation');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001', pg_temp.claim('test.order_manual', 23, pg_temp.revision('test.order_manual'))),
+  '55000 PURCHASE_ORDER_VALIDATION_REQUIRED','an unapproved draft cannot even claim a send');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001',
+  $$update public.purchase_orders set status='sent' where id=current_setting('test.order_manual')::uuid$$),
+  '55000 PURCHASE_ORDER_VALIDATION_REQUIRED','direct status updates cannot skip approval');
+select set_config('test.validate', $query$
+  select public.validate_purchase_order_internally(id,edit_revision)
+  from public.purchase_orders where id=current_setting('test.order_manual')::uuid
+$query$, true);
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001',current_setting('test.validate')),
+  'ok 1','author approves the order');
+select is((select document_filename from public.purchase_orders where id=current_setting('test.order_manual')::uuid),
+  'XYZ-COM-'||to_char(statement_timestamp() at time zone 'Europe/Paris','YYMM')||'-1_ENVOI-CHAN_ALPHA.pdf',
+  'first approval uses the order counter and the supplier short code');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001',
+  $$update public.purchase_orders set notes='Correction' where id=current_setting('test.order_manual')::uuid$$),
+  'ok 1','the draft can still be corrected');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001', pg_temp.claim('test.order_manual', 24, pg_temp.revision('test.order_manual'))),
+  '55000 PURCHASE_ORDER_VALIDATION_REQUIRED','an edit invalidates approval');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001',current_setting('test.validate')),
+  'ok 1','the revised order can be approved again');
+select is((select last_number from private.document_counters where nature='COM' and tenant_id='a9370000-0000-4000-8000-000000000101'),
+  1,'a second approval retains the first number');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000001', pg_temp.claim('test.order_manual', 25, pg_temp.revision('test.order_manual'))),
+  'ok 1','the approved revision can be sent');
+insert into public.estimate_projects (id,tenant_id,user_id,name) values
+  ('a9370000-0000-4000-8000-000000000202','a9370000-0000-4000-8000-000000000101','a9370000-0000-4000-8000-000000000001','Nouvelle affaire');
+select is((select estimate_reference from public.estimate_projects where id='a9370000-0000-4000-8000-000000000202'),
+  'XYZ-DEV-'||to_char(statement_timestamp() at time zone 'Europe/Paris','YYMM')||'-1','DEV uses an independent counter');
+
 select * from finish();
 rollback;

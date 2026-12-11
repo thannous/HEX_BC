@@ -695,7 +695,7 @@ export async function generateEstimatePdfNow(
     }) &&
     existing.generated_at
   ) {
-    const downloadFilename = offerPdfFilenameFromSnapshot(existing.client_contract_snapshot);
+    const downloadFilename = existing.document_filename ?? offerPdfFilenameFromSnapshot(existing.client_contract_snapshot);
     const downloadUrl = await createSignedUrlOrThrow({
       supabase: context.supabase,
       filePath: existing.file_path,
@@ -1128,7 +1128,7 @@ async function renderAndPublishOfferPdf(input: {
 
   const generatedAt = new Date().toISOString();
 
-  await publishEstimatePdfGeneration({
+  const published = await publishEstimatePdfGeneration({
     client: publicationClient,
     versionId,
     tenantId: context.tenantId,
@@ -1143,7 +1143,7 @@ async function renderAndPublishOfferPdf(input: {
     clientContractSnapshot: clientContract,
   });
 
-  const downloadFilename = offerPdfFilename(clientContract.project);
+  const downloadFilename = published?.document_filename ?? offerPdfFilename(clientContract.project);
   const downloadUrl = await createSignedUrlOrThrow({
     supabase: context.supabase,
     filePath,
@@ -1296,7 +1296,7 @@ export async function getEstimatePdfStatus(
     };
   }
 
-  const downloadFilename = offerPdfFilenameFromSnapshot(row.client_contract_snapshot);
+  const downloadFilename = row.document_filename ?? offerPdfFilenameFromSnapshot(row.client_contract_snapshot);
   const downloadUrl = await createSignedUrlOrThrow({
     supabase: context.supabase,
     filePath: row.file_path,

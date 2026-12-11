@@ -47,11 +47,12 @@ import { renderPurchaseOrderPdf, type PurchaseOrderPdfData } from "./send-docume
  */
 
 const ORDER_SELECT =
-  "id, tenant_id, supplier_id, delivery_site_id, edit_revision, reference, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( tenant_id, name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( tenant_id, name, address, city, postal_code, email, phone, contact_name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( tenant_id, name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, unit_price_ht_cents, line_total_ht_cents, position, line_kind, price_per)";
+  "id, tenant_id, supplier_id, delivery_site_id, edit_revision, document_filename, reference, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( tenant_id, name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( tenant_id, name, address, city, postal_code, email, phone, contact_name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( tenant_id, name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, unit_price_ht_cents, line_total_ht_cents, position, line_kind, price_per)";
 
 type OrderForSend = OrderCompanyRead & {
   id: string;
   edit_revision: number;
+  document_filename: string | null;
   reference: string;
   status: PurchaseOrderSent["order"]["status"];
   order_date: string;
@@ -172,6 +173,8 @@ function beginRefusal(error: Pick<SupabaseErrorLike, "message"> & { code?: strin
     case "PURCHASE_ORDER_ACCESS_DENIED":
     case "PURCHASE_ORDER_AUTH_REQUIRED":
       return forbidden("Seuls l’auteur du bon et les administrateurs peuvent l’envoyer au fournisseur.");
+    case "PURCHASE_ORDER_VALIDATION_REQUIRED":
+      return conflict("Validez ce bon en interne avant de l’envoyer.", undefined, error.message);
     case "PURCHASE_ORDER_SEND_NOT_DRAFT":
       return conflict("Ce bon n’est plus un brouillon : rechargez la page.", undefined, error.message);
     case "PURCHASE_ORDER_REVISION_REQUIRED":
@@ -294,7 +297,7 @@ export async function sendPurchaseOrder(orderId: string, input: SendPurchaseOrde
       `L’adresse e-mail de ${order.suppliers?.name ?? "ce fournisseur"} n’est pas une adresse valide : corrigez-la sur sa fiche (Fournisseurs), ou saisissez le destinataire de cet envoi. ${STAYS_DRAFT}`,
       undefined, "PURCHASE_ORDER_SEND_NO_RECIPIENT");
   }
-  const attachmentFilename = purchaseOrderPdfFilename(order.reference);
+  const attachmentFilename = order.document_filename ?? purchaseOrderPdfFilename(order.reference);
   // The supplier answers the member who sends, who may not be the order's author (an admin sends a colleague's order).
   const { data: sender } = await context.supabase.from("profiles").select("full_name, work_email").eq("id", context.userId).maybeSingle();
   const senderProfile = sender as { full_name: string | null; work_email: string | null } | null;
