@@ -45,9 +45,9 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   })).error).toBeNull();
   expect((await setup.from("estimate_items").insert([
     { id: pipeId, tenant_id: tenantId, version_id: versionId, item_type: "line", title: "Conduite EF DN 50",
-      position: 0, quantity: 24, unit_code: "m", unit_price_ht_cents: 4500, pu_ht_cents: 4500 },
+      position: 0, quantity: 24, description: "m", unit_price_ht_cents: 4500, pu_ht_cents: 4500 },
     { id: valveId, tenant_id: tenantId, version_id: versionId, item_type: "line", title: "Vannes d’isolement",
-      position: 1, quantity: 6, unit_code: "u", unit_price_ht_cents: 12000, pu_ht_cents: 12000 },
+      position: 1, quantity: 6, description: "u", unit_price_ht_cents: 12000, pu_ht_cents: 12000 },
   ])).error).toBeNull();
   await querySql(`update public.estimate_versions set status='sent' where id='${versionId}';
     update public.estimate_versions set status='accepted' where id='${versionId}';`);

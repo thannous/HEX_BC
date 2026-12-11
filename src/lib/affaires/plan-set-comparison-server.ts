@@ -80,11 +80,13 @@ async function readSources({ context: { supabase, tenantId }, project }: Affaire
   const usesSnapshot = usesSaleCoefficients(requireEstimateEngineVersion(version));
   const lineItems: ComparisonEstimateLine[] = items.flatMap(item => {
     if (item.item_type !== "line" || componentIds.has(item.id) || ["out_of_scope", "not_applicable", "for_memory"].includes(item.pricing_status)
-      || item.quantity == null || item.quantity < 0 || !item.unit_code) return [];
+      || item.quantity == null || item.quantity < 0) return [];
+    const unit = usesSnapshot ? item.unit_code && (units.get(item.unit_code) ?? item.unit_code) : item.description?.trim();
+    if (!unit) return [];
     const storedPrice = usesSnapshot ? item.snapshot_pu_ht_cents : item.pu_ht_cents;
     return [{
       id: item.id, title: numbering[item.id] ? `${numbering[item.id]} · ${item.title}` : item.title,
-      unit: units.get(item.unit_code) ?? item.unit_code, quantity: item.quantity,
+      unit, quantity: item.quantity,
       priceCents: item.pricing_status === "priced" && storedPrice != null && storedPrice >= 0 ? storedPrice : null,
     }];
   });
