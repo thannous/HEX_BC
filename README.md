@@ -72,9 +72,10 @@ existant, utilisez `npm run start:build`.
 
 ## Vérifier une modification
 
-Pendant les corrections, lancez `npm run verify:fast` puis regroupez les changements avant le push.
-Une PR en brouillon exécute ce même contrôle. Son passage en revue déclenche les six contrôles requis
-sur la révision proposée, comme chaque push ultérieur sur la PR prête.
+Dès le premier push, ouvrez la PR vers `main` en brouillon avec `gh pr create --draft`.
+Pendant les corrections, `npm run verify:fast` donne un retour local et la CI du brouillon le rejoue.
+Une fois les corrections regroupées, lancez `gh pr ready`. Les six contrôles requis démarrent
+sur cette révision et à chaque push ultérieur sur la PR prête.
 
 Lorsqu’une PR ajoute uniquement des reçus au registre des migrations, la CI vérifie leur contenu,
 les fichiers SQL et leurs empreintes, puis rejoue les tests qui lisent le registre. Chaque groupe

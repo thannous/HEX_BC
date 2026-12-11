@@ -181,6 +181,13 @@ function unreached(journey: string): ImpactMap {
 }
 
 describe("TesterArmy critical impact map", () => {
+  it("links the item table contract to the items endpoint without reaching vertical detection", () => {
+    const contract = "src/lib/takeoff/item-table-contracts.ts";
+    const routes = [...graph.apiCallers].filter(([, callers]) => callers.has(contract)).map(([route]) => route);
+    expect(routes).toContain("src/app/api/affaires/[projectId]/takeoff/items/route.ts");
+    expect(routes).not.toContain("src/app/api/affaires/[projectId]/takeoff/reperage/detect/route.ts");
+  });
+
   it("rebuilds the import and API edges after a source file changes", () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "army-graph-source-"));
     try {
