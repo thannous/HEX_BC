@@ -19,6 +19,9 @@ describe("single-use runner database", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    // Quality CI sets public build inputs; this fixture models an unconfigured Army runner.
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", undefined);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", undefined);
     temp = fs.mkdtempSync(path.join(os.tmpdir(), "army-runner-test-"));
     dir = path.join(temp, "army-prepared-db");
     fs.mkdirSync(dir, { mode: 0o700 });

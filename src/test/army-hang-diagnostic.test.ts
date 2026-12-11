@@ -416,7 +416,14 @@ describe("Critical shard workflow wiring (issue #715)", () => {
     const order = ["Run native database and TesterArmy critical journeys", "Capture a diagnostic of a journeys step that left no evidence",
       "Retain sanitized business evidence", "Retain the diagnostic of a journeys step that left no evidence"].map((name) => steps.indexOf(`- name: ${name}\n`));
     expect(order).toEqual([...order].sort((left, right) => left - right));
-    // No step of the shard tolerates its own failure apart from the prebuilt download: a hang stays red.
-    expect([...steps.matchAll(/^ {8}continue-on-error: true$/gmu)]).toHaveLength(1);
+    // Only preparations with a local fallback may continue on error. Journeys and evidence must fail closed.
+    const optionalSteps = steps.split(/^ {6}- /mu)
+      .filter((entry) => /^ {8}continue-on-error:/mu.test(entry))
+      .map((entry) => entry.split("\n", 1)[0]);
+    expect(optionalSteps).toEqual([
+      "name: Preinitialize this runner's private database",
+      "name: Download the production build of this run",
+      "name: Restore the verified draft build for this PR merge",
+    ]);
   });
 });
