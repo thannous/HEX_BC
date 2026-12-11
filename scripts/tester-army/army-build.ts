@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { assertLoopbackSupabaseUrl, withBareLocalStack } from "../../src/test/local-supabase-ci";
 import { createLocalCiEnvironment } from "../../src/test/supabase-cli";
-import { ARMY_DEFAULT_APP_PORT, armyApplicationEnvironment } from "./application-environment";
+import { ARMY_DEFAULT_APP_PORT, ARMY_PR_BUILD_API_PORT, armyApplicationEnvironment } from "./application-environment";
 import { assertInstalledDependencies } from "./installed-dependencies.mjs";
 import { redactOutput } from "./local-recipe-common.mjs";
 import { packagePrebuiltBuild, PREBUILT_ARTIFACT } from "./prebuilt-build";
@@ -65,7 +65,7 @@ async function main() {
       artifact: { name: process.env.ARMY_BUILD_ARTIFACT ?? PREBUILT_ARTIFACT, runId: process.env.GITHUB_RUN_ID ?? "local", runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? "1" },
       forbidden: [status.serviceRoleKey, recoverySecret],
     });
-  }, { log: console.log });
+  }, { log: console.log, ...(process.env.GITHUB_EVENT_NAME === "pull_request" ? { preferredApiPort: ARMY_PR_BUILD_API_PORT } : {}) });
   console.log(`TesterArmy build: packaged ${path.relative(root, out) || out} for ${record.backend} (output ${record.compiledOutputDigest.slice(0, 12)}, build manifest ${record.buildManifestSha256.slice(0, 12)})`);
 }
 

@@ -22,7 +22,7 @@ export function verifyScenarioReport(file: string, codes: string[], discovery: u
     found.add(slot);
     declared.set(key, code);
   }
-  // Both pilots qualify a desktop Chromium execution for every registered case.
+  // Each pilot qualifies a desktop Chromium execution for every registered case.
   for (const code of Object.keys(registry)) {
     if (!found.has(JSON.stringify([code, "chromium-desktop"]))) throw new Error("Incomplete native scenario discovery: " + code);
   }

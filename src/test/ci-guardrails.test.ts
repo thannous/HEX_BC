@@ -318,17 +318,42 @@ describe("CI and local quality guardrails", () => {
     }
   });
 
+  it("starts and releases a separate native database in each PR journey job", () => {
+    for (const [file, jobName] of [
+      ["e2e-army-critical.yml", "army-critical-shard"],
+      ["e2e-army-critical.yml", "army-takeoff-shard"],
+      ["e2e-army-calc-v3.yml", "army-calc-v3-group"],
+    ]) {
+      const job = workflowJobs(read(".github/workflows/" + file))[jobName];
+      const prepare = stepNamed(job, "Preinitialize this runner's private database");
+      expect(prepare).toContain("if: github.event_name == 'pull_request'");
+      expect(prepare).toContain("ARMY_DATABASE_CHECKS_DELEGATED_TO: rls-matrix");
+      expect(prepare).toContain("mkdir -m 700");
+      expect(prepare).toContain("scripts/tester-army/prepare-runner-db.ts start");
+      const journeys = workflowSteps(job).find(step => step.includes("id: journeys"));
+      expect(journeys).toContain("ARMY_DATABASE_CHECKS_DELEGATED_TO:");
+      expect(journeys).toContain("'rls-matrix'");
+      expect(job.indexOf(prepare)).toBeLessThan(job.indexOf("uses: ./.github/actions/restore-army-pr-build"));
+      const cleanup = stepNamed(job, "Release this runner's private database");
+      expect(cleanup).toContain("if: always() && steps.db_prepare.outcome == 'success'");
+      expect(cleanup).toContain("scripts/tester-army/prepare-runner-db.ts cleanup");
+      expect(job.indexOf(cleanup)).toBeGreaterThan(job.indexOf("id: journeys"));
+    }
+  });
+
   it("pins every third-party action to an immutable commit", () => {
     const workflowFiles = fs.readdirSync(path.join(root, ".github/workflows"))
       .filter((name) => /\.ya?ml$/u.test(name)).map((name) => `.github/workflows/${name}`);
-    const actionLines = [...workflowFiles, `${calcAction}/action.yml`]
+    const localActions = fs.readdirSync(path.join(root, ".github/actions"), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory()).map((entry) => `.github/actions/${entry.name}`);
+    const actionLines = [...workflowFiles, ...localActions.map((action) => `${action}/action.yml`)]
       .flatMap((file) => read(file).split(/\r?\n/u).filter((line) => line.includes("uses:")));
 
     expect(actionLines.length).toBeGreaterThan(0);
     // A sub-action (actions/cache/restore) is pinned by its repository commit.
     for (const line of actionLines) {
       // A repository-relative reusable workflow runs from the caller's exact commit.
-      if (["uses: ./.github/workflows/e2e-army-calc-v3.yml", `uses: ./${calcAction}`].includes(line.trim())) continue;
+      if (line.trim() === "uses: ./.github/workflows/e2e-army-calc-v3.yml" || localActions.some((action) => line.trim() === `uses: ./${action}`)) continue;
       expect(line).toMatch(/uses:\s+[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[a-f0-9]{40}(?:\s+#\s+v\d[^\s]*)?$/u);
     }
   });
@@ -563,7 +588,8 @@ describe("CI and local quality guardrails", () => {
       }[file]]);
       expect(tolerated.map((step) => /^\s+id: (\w+)$/mu.exec(step)?.[1]), file)
         .toEqual(file === ".github/workflows/e2e-army-critical.yml"
-          ? ["decision_install", "decision", "narrow", "prebuilt", "prebuilt", "ledger_upload", "ledger_upload"] : ["prebuilt"]);
+          ? ["decision_install", "decision", "narrow", "db_prepare", "prebuilt", "pr_build", "db_prepare", "prebuilt", "pr_build", "ledger_upload", "ledger_upload"]
+          : file.includes("calc-v3") ? ["db_prepare", "prebuilt", "pr_build"] : ["prebuilt"]);
       for (const step of tolerated.filter((value) => /^\s+id: ledger_upload$/mu.test(value))) {
         expect(step, file).toContain("uses: actions/upload-artifact@");
         expect(step, file).toMatch(/\n {10}name: army-(?:critical|takeoff)-ledger\n/u);
@@ -895,13 +921,17 @@ describe("CI and local quality guardrails", () => {
       "run-tester-army-ci.ts", read("scripts/run-tester-army-ci.ts"), ts.ScriptTarget.Latest, true
     );
     const calls: ts.CallExpression[] = [];
+    const candidates: ts.ConditionalExpression[] = [];
     const visit = (node: ts.Node) => {
-      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "runLocalSupabaseCi") {
-        calls.push(node);
-      }
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "runDatabase"
+          && node.initializer && ts.isConditionalExpression(node.initializer)) candidates.push(node.initializer);
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "runDatabase") calls.push(node);
       ts.forEachChild(node, visit);
     };
     visit(source);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].whenFalse.getText(source)).toBe("runLocalSupabaseCi");
+    expect(candidates[0].whenTrue.getText(source)).toContain("withPreparedRunnerDatabase(options");
     expect(calls).toHaveLength(1);
     expect(ts.isAwaitExpression(calls[0].parent)).toBe(true);
     const options = calls[0].arguments[0];

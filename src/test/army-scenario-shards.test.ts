@@ -5,6 +5,7 @@ import { discoverScenarios, planSelectedScenarios, scenarioDurations, scenarioPa
 import { loadShardDurations, selectFromRepository, shardMatrix, type ShardPlan } from "../../scripts/tester-army/select-journeys";
 
 const optima = "e2e/army/local/engine-v3-import-optima.e2e.ts";
+const editor = "e2e/army/local/engine-v3-editor-actions.e2e.ts";
 const worker = "e2e/army/takeoff/worker-lifecycle.e2e.ts";
 const root = process.cwd();
 const { durations, sha256 } = loadShardDurations(root);
@@ -38,7 +39,7 @@ describe("bounded scenario sharding of isolated PR journey files", () => {
 
   it("gives the prepared runner the longest final shard and preserves the order of every other group", () => {
     const initial = partialSelection();
-    const editor = "e2e/army/local/engine-v3-editor-actions.e2e.ts";
+    const intake = "e2e/army/local/intake-cad.e2e.ts";
     const dispatch = "e2e/army/takeoff/affaire-plan-dispatch.e2e.ts";
     const exports = "e2e/army/takeoff/vertical-exports.e2e.ts";
     function withJobs(plan: ShardPlan, jobs: { files: string[]; seconds: number; costSeconds?: number }[]): ShardPlan {
@@ -47,14 +48,14 @@ describe("bounded scenario sharding of isolated PR journey files", () => {
         shards: shards.map((shard, i) => ({ ...shard, shard: i + 1, total: shards.length })) };
     }
     const input = { ...initial,
-      shards: withJobs(initial.shards, [{ files: [editor], seconds: 167, costSeconds: 167 },
+      shards: withJobs(initial.shards, [{ files: [intake], seconds: 167, costSeconds: 167 },
         { files: ["local-a", "local-b"], seconds: 180, costSeconds: 90 }]),
       takeoffShards: withJobs(initial.takeoffShards, [{ files: [exports], seconds: 63 },
         { files: [dispatch], seconds: 63 }]),
     };
     const plan = planSelectedScenarios(input, revision, durations, sha256);
     for (const [result, firstFile, sliceFile, lastFiles] of [
-      [plan.shards, editor, optima, [LOGIN_SETUP, "local-a", "local-b"]],
+      [plan.shards, intake, optima, [LOGIN_SETUP, "local-a", "local-b"]],
       [plan.takeoffShards, exports, worker, [LOGIN_SETUP, dispatch]],
     ] as const) {
       expect(result.shards.map((s) => s.files)).toEqual([
@@ -63,6 +64,28 @@ describe("bounded scenario sharding of isolated PR journey files", () => {
       expect(result.shards.map((s) => [s.shard, s.total])).toEqual([[1, 5], [2, 5], [3, 5], [4, 5], [5, 5]]);
       expect(result.shards.slice(1, 4).flatMap((s) => s.scenarios).sort()).toEqual(Object.keys(scenarioDurations(sliceFile)!).sort());
     }
+  });
+
+  it("partitions OPTIMA and all 20 editor actions on the same plan, including their separate V3E20 cases", () => {
+    const initial = partialSelection();
+    const files = [optima, editor, "e2e/army/local/intake-cad.e2e.ts", "e2e/army/critical/hub-launch-metre.e2e.ts"];
+    const selection = { ...initial, shards: { ...initial.shards, files: [LOGIN_SETUP, ...files],
+      shards: files.map((file, i) => ({ shard: i + 1, total: files.length, files: [LOGIN_SETUP, file], seconds: [212, 167, 86, 82][i] })) } };
+    const plan = planSelectedScenarios(selection, revision, durations, sha256).shards;
+    expect(plan.shards).toHaveLength(7);
+    expect(plan.shards[0].files).toEqual([LOGIN_SETUP, files[2]]);
+    expect(Object.keys(scenarioDurations(editor)!)).toHaveLength(20);
+    for (const [file, count] of [[optima, 3], [editor, 2]] as const) {
+      const groups = plan.shards.filter((s) => s.files.includes(file));
+      expect(groups).toHaveLength(count);
+      expect(groups.flatMap((s) => s.scenarios).sort()).toEqual(Object.keys(scenarioDurations(file)!).sort());
+      expect(groups.filter((s) => s.scenarios?.includes("V3E20"))).toHaveLength(1);
+      expect(Math.max(...groups.map((s) => s.seconds))).toBeLessThan(60);
+    }
+    const capped = { ...durations, suites: { ...durations.suites, critical: { ...durations.suites.critical, maxShards: 6 } } };
+    const constrained = planSelectedScenarios(selection, revision, capped, sha256).shards.shards;
+    expect(constrained).toHaveLength(6);
+    for (const file of [optima, editor]) expect(constrained.filter((s) => s.files.includes(file))).toHaveLength(2);
   });
 
   it("preserves full runs, shared Critical receipts, unrecognized sources, existing isolation and caps", () => {
@@ -83,7 +106,7 @@ describe("bounded scenario sharding of isolated PR journey files", () => {
     expect(result.takeoffShards).toBe(selection.takeoffShards);
   });
 
-  it.each([[optima, "critical", "IO01"], [worker, "full", "TKW12"]] as const)(
+  it.each([[optima, "critical", "IO01"], [editor, "critical", "V3E20"], [worker, "full", "TKW12"]] as const)(
     "keeps the native login, lists every case of %s and filters the assigned case with its original identity", async (file, suite, code) => {
       const request = { root, suite, files: [LOGIN_SETUP, file], env: process.env };
       const all = await listArmySelection(request);

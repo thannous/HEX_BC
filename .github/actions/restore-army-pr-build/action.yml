@@ -1,0 +1,23 @@
+name: Restore the draft build of this PR merge
+description: Check the producer and exact Git tree before unpacking cached production output.
+outputs:
+  verified:
+    description: The producer attested this archive for this Git tree
+    value: ${{ steps.proof.outputs.verified }}
+runs:
+  using: composite
+  steps:
+    - name: Restore only the cache of this PR merge commit
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/army-pr-build-cache
+        key: army-pr-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: army-pr-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.sha }}-
+    - name: Verify the producer and archive before extraction
+      if: steps.cache.outputs.cache-matched-key != ''
+      id: proof
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: node scripts/tester-army/pr-build.mjs restore "$RUNNER_TEMP/army-prebuilt" "$RUNNER_TEMP/army-pr-build-cache"

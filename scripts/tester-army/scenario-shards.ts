@@ -4,9 +4,17 @@ import path from "node:path";
 import { LOGIN_SETUP } from "./journey-selections.mjs";
 import type { Selection, ShardDurations, ShardPlan } from "./select-journeys.ts";
 
-// First attempts on witness PR #1267, GitHub Actions run 48781699106, rounded to seconds.
+// Weights are successful first attempts on the witness, rounded to seconds.
 // Each pilot case owns its fixtures. Keep each group on a separate stack, in the file's normal run order.
 const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, number>> }> = {
+  // PR #1272, run 48802823723, Critical shard 1.
+  "e2e/army/local/engine-v3-editor-actions.e2e.ts": {
+    sha256: "514bef98959d97c94d1d1ab326a450ab17f2180bea7cf8c00b835fbb56166b9a",
+    seconds: { V3E05: 9, V3E06: 5, V3E07: 5, V3E08: 4, V3E09: 6, V3E10: 6, V3E11: 7,
+      V3E12: 4, V3E13: 3, V3E14: 6, V3E15: 3, V3E16: 2, V3E17: 3, V3E18: 4, V3E19: 6,
+      V3E20: 5, V3E21: 5, V3E22: 4, V3E23: 13, V3E24: 5 },
+  },
+  // OPTIMA and Takeoff: PR #1267, run 48781699106.
   "e2e/army/local/engine-v3-import-optima.e2e.ts": {
     sha256: "5eaec72d2b8174233959fdf19448b7ba66318534c4b0f2e5ec349f62c98b82dc",
     seconds: { IO01: 46, IO03: 21, V3E20: 34, IO04: 3, IO05: 2, IO06: 2, IO07: 6,
@@ -59,37 +67,53 @@ export function discoverScenarios(file: string, pairs: readonly {
   return discovered;
 }
 
-function splitIsolatedFile(plan: ShardPlan, maxShards: number, root: string) {
-  const free = maxShards - plan.shards.length;
-  if (free < 1 || plan.shards.some((shard) => shard.scenarios)) return plan;
-  const index = plan.shards.findIndex(({ files }) => files.length === 2 && files.includes(LOGIN_SETUP) &&
-    files.some((file) => scenarioDurations(file)));
-  if (index < 0) return plan;
-  const source = plan.shards[index];
-  const file = source.files.find((entry) => entry !== LOGIN_SETUP)!;
-  // An edited pilot may introduce a new or ordered case. Let the usual whole-file runner qualify it.
+function eligiblePilot(files: string[], root: string) {
+  const file = files.find((entry) => entry !== LOGIN_SETUP);
+  if (files.length !== 2 || !files.includes(LOGIN_SETUP) || !file || !scenarioDurations(file)) return;
+  // An edited pilot may introduce a new or ordered case. Qualify that file whole.
   try {
-    if (hash("sha256", fs.readFileSync(path.join(root, file))) !== pilots[file].sha256) return plan;
+    if (hash("sha256", fs.readFileSync(path.join(root, file))) !== pilots[file].sha256) return;
   } catch {
-    return plan;
+    return;
   }
   const weights = Object.entries(pilots[file].seconds).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const seconds = weights.reduce((sum, [, weight]) => sum + weight, 0);
-  const count = Math.min(free + 1, weights.length, Math.ceil(seconds / 60));
-  if (count < 2) return plan;
-  const groups = Array.from({ length: count }, () => ({ seconds: 0, scenarios: [] as string[] }));
-  for (const [code, weight] of weights) {
-    const group = groups.reduce((lowest, current) => current.seconds < lowest.seconds ? current : lowest);
-    group.scenarios.push(code);
-    group.seconds += weight;
+  return { file, weights, seconds: weights.reduce((sum, [, weight]) => sum + weight, 0), count: 1 };
+}
+
+function splitIsolatedFiles(plan: ShardPlan, maxShards: number, root: string) {
+  const free = maxShards - plan.shards.length;
+  if (free < 1 || plan.shards.some((shard) => shard.scenarios)) return plan;
+  const candidates = plan.shards.map(({ files }) => eligiblePilot(files, root));
+  // When the cap binds, give the next runner to the heaviest remaining file per allocated group.
+  for (let slot = 0; slot < free; slot++) {
+    let next: ReturnType<typeof eligiblePilot>;
+    for (const candidate of candidates) {
+      if (!candidate || candidate.count >= candidate.weights.length || candidate.seconds <= 60 * candidate.count) continue;
+      if (!next || candidate.seconds / candidate.count > next.seconds / next.count) next = candidate;
+    }
+    if (!next) break;
+    next.count++;
   }
-  const shards = plan.shards.flatMap((original, i) => i === index
-    ? groups.map((group) => ({ ...original, ...group, costSeconds: group.seconds })) : [original]);
+
+  const splits: string[] = [];
+  const shards = plan.shards.flatMap((original, index) => {
+    const pilot = candidates[index];
+    if (!pilot || pilot.count === 1) return [original];
+    const groups = Array.from({ length: pilot.count }, () => ({ seconds: 0, scenarios: [] as string[] }));
+    for (const [code, weight] of pilot.weights) {
+      const group = groups.reduce((lowest, current) => current.seconds < lowest.seconds ? current : lowest);
+      group.scenarios.push(code);
+      group.seconds += weight;
+    }
+    splits.push(`${pilot.file} into ${pilot.count} scenario groups`);
+    return groups.map((group) => ({ ...original, ...group, costSeconds: group.seconds }));
+  });
+  if (!splits.length) return plan;
   // Slot 1 is already preparing its runner while selection finishes. Spend that head start on the critical path.
   const longest = shards.reduce((best, shard) =>
     (shard.costSeconds ?? shard.seconds) > (best.costSeconds ?? best.seconds) ? shard : best);
   const ordered = [longest, ...shards.filter((shard) => shard !== longest)];
-  return { ...plan, reason: `${shards.length} shards after splitting ${file} into ${count} scenario groups; initial plan: ${plan.reason}`,
+  return { ...plan, reason: `${shards.length} shards after splitting ${splits.join(", ")}; initial plan: ${plan.reason}`,
     shards: ordered.map((shard, i) => ({ ...shard, shard: i + 1, total: shards.length })) };
 }
 
@@ -97,8 +121,8 @@ function splitIsolatedFile(plan: ShardPlan, maxShards: number, root: string) {
 export function planSelectedScenarios(selection: Selection, revision: string, settings: ShardDurations | null, durationsSha: string | null, root = process.cwd()): Selection {
   if (selection.event !== "pull_request" || !selection.base || selection.head !== revision || !settings || !durationsSha) return selection;
   const shards = selection.mode === "files" && !selection.shared?.length && selection.shards.durationsSha256 === durationsSha
-    ? splitIsolatedFile(selection.shards, settings.suites.critical.maxShards, root) : selection.shards;
+    ? splitIsolatedFiles(selection.shards, settings.suites.critical.maxShards, root) : selection.shards;
   const takeoffShards = selection.fullOnly.mode === "files" && selection.takeoffShards.durationsSha256 === durationsSha
-    ? splitIsolatedFile(selection.takeoffShards, settings.suites.takeoff.maxShards, root) : selection.takeoffShards;
+    ? splitIsolatedFiles(selection.takeoffShards, settings.suites.takeoff.maxShards, root) : selection.takeoffShards;
   return shards === selection.shards && takeoffShards === selection.takeoffShards ? selection : { ...selection, shards, takeoffShards };
 }
