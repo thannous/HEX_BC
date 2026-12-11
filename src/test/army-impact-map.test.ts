@@ -51,12 +51,15 @@ import {
   classifyPath,
   expandJourneys,
   globToRegExp,
+  isEntryPoint,
   listRepositoryFiles,
   loadImpactMap,
   loadShardDurations,
   matchesAny,
   planFullSuite,
   planShards,
+  referenceMatchesRoute,
+  scanApiReferences,
   selectFromRepository,
   selectJourneys,
   selectionJourneys,
@@ -188,6 +191,44 @@ describe("TesterArmy critical impact map", () => {
     expect(routes).not.toContain("src/app/api/affaires/[projectId]/takeoff/reperage/detect/route.ts");
   });
 
+  it("keeps the DPGF interceptor, material request client and dev warmups on the routes they use", () => {
+    const callers = (path: string) => graph.apiCallers.get(`src/app/api/affaires/[projectId]/${path}/route.ts`);
+    const editor = "e2e/army/critical/editor-idle-requests.e2e.ts";
+    const material = "src/lib/material-requests/client.ts";
+    const warmups = "e2e/army/local/chatgpt-server-support.ts";
+    expect(callers("dpgf-source")).toContain(editor);
+    expect(callers("material-requests")).toContain(material);
+    expect(callers("material-requests/[requestId]/files/complete")).toContain(material);
+    expect(callers("intake/files/[documentId]/preview")).toContain(warmups);
+    expect(callers("takeoff/item-detail/plan")).toContain(warmups);
+    const detection = callers("takeoff/reperage/detect");
+    expect(detection).toContain("src/components/takeoff/reperage/DetectedPassages.tsx");
+    for (const unrelated of [editor, material, warmups]) expect(detection).not.toContain(unrelated);
+  });
+
+  it("matches a rooted browser request to the handler, including dynamic and catch-all routes", () => {
+    const [reference] = scanApiReferences('await page.browser.route("/api/projects/demo/source?view=short", handler)');
+    expect(reference).toEqual({ segments: ["projects", "demo", "source"], scope: "endpoint" });
+    for (const route of ["projects/[id]/source", "projects/[id]/[name]", "projects/[...path]", "projects/[id]/source/[[...rest]]"]) {
+      expect(referenceMatchesRoute(reference, route.split("/"), false)).toBe(true);
+    }
+    for (const route of ["projects/[id]/other", "projects/[id]/source/detail", "projects/team/[id]/source"]) {
+      expect(referenceMatchesRoute(reference, route.split("/"), false)).toBe(false);
+    }
+  });
+
+  it.each([
+    ['browser.route("**/api/projects/*/source", handler)', ["projects"]],
+    ['browser.waitForResponse("**/api/projects/*/source?active".replace("source", "other"))', []],
+    ['browser.unroute("**/api/projects/**/source")', ["projects"]],
+    ['browser.route("**/api/projects/{one,two}/source", handler)', ["projects"]],
+    ['browser.waitForResponse("**/api/projects/report" + suffix)', ["projects"]],
+    ['browser.waitForRequest("**/api/proj" + suffix)', []],
+    ['browser.route("**/api/**", handler)', []],
+  ] as const)("keeps the known family for %s", (source, segments) => {
+    expect(scanApiReferences(source)).toEqual([{ segments, scope: "family" }]);
+  });
+
   it("rebuilds the import and API edges after a source file changes", () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "army-graph-source-"));
     try {
@@ -197,7 +238,8 @@ describe("TesterArmy critical impact map", () => {
         runnerEntries: [],
         graph: { ...map.graph, apiCallers: [source], apiCallersExcluded: [], importersExcluded: [] },
       };
-      const paths = [source, "src/lib/one.ts", "src/lib/two.ts", "src/app/api/one/route.ts", "src/app/api/two/route.ts"];
+      const nested = "src/app/api/one/fixed/child/route.ts";
+      const paths = [source, "src/lib/one.ts", "src/lib/two.ts", "src/app/api/one/route.ts", "src/app/api/two/route.ts", nested];
       for (const file of paths) {
         fs.mkdirSync(path.dirname(path.join(directory, file)), { recursive: true });
         fs.writeFileSync(path.join(directory, file), "");
@@ -214,6 +256,18 @@ describe("TesterArmy critical impact map", () => {
       expect(after.imports.get(source)).toEqual(new Set(["src/lib/two.ts"]));
       expect(after.apiCallers.get("src/app/api/one/route.ts")).toBeUndefined();
       expect(after.apiCallers.get("src/app/api/two/route.ts")).toEqual(new Set([source]));
+
+      fs.writeFileSync(path.join(directory, source), 'browser.waitForResponse("**/api/one")');
+      const collection = buildSourceGraph(directory, fixtureMap, paths);
+      expect(collection.apiCallers.get("src/app/api/one/route.ts")).toEqual(new Set([source]));
+      expect(collection.apiCallers.has(nested)).toBe(false);
+      fs.writeFileSync(path.join(directory, source), 'browser.route("/api/one/fixed", handler)');
+      expect(buildSourceGraph(directory, fixtureMap, paths).apiCallers.has(nested)).toBe(false);
+      fs.writeFileSync(path.join(directory, source), 'browser.route("**/api/one/**", handler)');
+      const watched = buildSourceGraph(directory, fixtureMap, paths);
+      expect(watched.apiCallers.get(nested)).toEqual(new Set([source]));
+      expect(isEntryPoint(watched, nested)).toBe(true);
+      expect(classifyPath(fixtureMap, watched, nested, "pull_request").class).toBe("unmapped");
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
@@ -303,6 +357,7 @@ describe("TesterArmy critical impact map", () => {
       imports: new Map([["src/app/api/new-endpoint/route.ts", new Set(["src/lib/new-endpoint.ts"])]]),
       importers: new Map([["src/lib/new-endpoint.ts", new Set(["src/app/api/new-endpoint/route.ts"])]]),
       apiCallers: new Map(),
+      namedApiRoutes: new Set(),
       runnerClosure: new Set(),
     };
     for (const file of synthetic.files) {

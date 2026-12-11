@@ -25,7 +25,7 @@ import path from "node:path";
 import { CALC_V3_PHASES, CALC_V3_PHASE_DEFINITIONS, type CalcV3Phase, type CalcV3PhaseDefinition } from "./calc-v3-phases.ts";
 import { calcV3JobCorpus, executableText, type InvocationCorpus } from "./ci-invocations.ts";
 import {
-  isEntryPoint, matchesAny, referenceMatchesRoute, reverseClosure, scanApiReferences, type ImpactMap, type SourceGraph,
+  isEntryPoint, matchesAny, referenceMatchesRoute, reverseClosure, scanApiReferences, type ApiReference, type ImpactMap, type SourceGraph,
 } from "./select-journeys.ts";
 
 type OutsideArea = { id: string; paths: string[]; proof: "unvisited" | "sign-in" };
@@ -102,11 +102,11 @@ export function pathReferences(source: string, topLevel: ReadonlySet<string>) {
   // Escaped slashes belong to regular expressions, read below; as plain slashes they would end every path there.
   const references = scanApiReferences(text.replaceAll("\\/", "\u0001"), "/")
     .filter((reference) => topLevel.has(reference.segments[0]))
-    .map((reference) => (reference.segments.length === 1 ? { ...reference, prefix: false } : reference));
+    .map((reference): ApiReference => (reference.segments.length === 1 ? { ...reference, scope: "endpoint" } : reference));
   for (const match of text.matchAll(REGEX_PATH)) {
     const segments = match[1].split("\\/");
     // A regular expression asserts where the application went: its literal path, and one more segment when it goes on.
-    if (topLevel.has(segments[0])) references.push({ segments: match[2] ? [...segments, "*"] : segments, prefix: false });
+    if (topLevel.has(segments[0])) references.push({ segments: match[2] ? [...segments, "*"] : segments, scope: "endpoint" });
   }
   return references;
 }
