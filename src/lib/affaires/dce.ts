@@ -3,6 +3,8 @@ import { AFFAIRE_INTAKE_ALLOWED_EXTENSIONS, AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES }
 
 export const DCE_BYTES = 2 * 1024 ** 3;
 export const DCE_FILES = 4000;
+// Even 500 paths of 1,024 escaped UTF-16 units and all the part hashes fit under 4 MiB.
+export const MANIFEST_PAGE = 500;
 export const PART_BYTES = 3 * 1024 ** 2;
 export const dceHash = z.string().regex(/^[a-f0-9]{64}$/);
 function consistent(files: { size: number; parts: string[] }[]) {

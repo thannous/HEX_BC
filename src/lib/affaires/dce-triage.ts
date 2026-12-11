@@ -25,8 +25,9 @@ function tradeNames(text: string) {
 }
 export function identify(path: string, text?: string) {
   const segments = path.split("/").reverse();
-  const explicit = segments.find((s) => numberPattern.test(s.replaceAll("_", " ")));
-  const title = explicit?.replaceAll("_", " ").replace(/\.[a-z0-9]{2,5}$/i, "");
+  const title = segments
+    .map((s, i) => (i === 0 ? s.replace(/\.[a-z][a-z0-9]{1,4}$/i, "") : s).replaceAll("_", " "))
+    .find((s) => numberPattern.test(s));
   const number = title?.match(numberPattern)?.[1] ?? text?.match(numberPattern)?.[1];
   const direct = segments.map(tradeNames).find((v) => v.length);
   const names = tradeNames(title ?? "");
@@ -73,7 +74,9 @@ export function buildTriage(files: DceFile[], signals: Signal[]) {
   const copies = new Map<string, number>();
   const revisions = new Map<string, number>();
   const keys = files.map((file) =>
-    file.path.replace(/[-_ ](?:ind(?:ice)?|rev(?:ision)?|[pc])[-_ ]?[a-z0-9]{1,4}(?=\.[^.]+$)/i, "").toLowerCase(),
+    file.path
+      .replace(/[-_ ](?:ind(?:ice)?|rev(?:ision)?|[pc])[-_ ]?[a-z0-9]{1,4}(?=\.[^.]+$)/i, "")
+      .toLowerCase(),
   );
   keys.forEach((key) => revisions.set(key, (revisions.get(key) ?? 0) + 1));
   const rows = signals.map((s, i) => {

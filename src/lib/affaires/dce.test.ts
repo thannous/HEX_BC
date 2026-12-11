@@ -9,6 +9,20 @@ const hash = "a".repeat(64);
 const sample = { path: "DCE/Lot 22 Plomberie/note.txt", size: 5, parts: [hash] };
 const bytes = new TextEncoder().encode("essai");
 describe("Dossier complet", () => {
+  it("keeps dotted sub-lots selectable independently in folders and file names", () => {
+    const files = ["Lot 01.01/notice.txt", "Lot 01.02/notice.txt", "Lot 01.03.txt"].map((path, i) => ({
+      ...sample,
+      path: "DCE/" + path,
+      parts: [String(i).repeat(64)],
+    }));
+    const { lots, rows } = buildTriage(
+      files,
+      files.map((f) => identify(f.path)),
+    );
+    expect(lots.map((lot) => lot.name)).toEqual(["Lot 01.01", "Lot 01.02", "Lot 01.03"]);
+    expect(rows.map((row) => propose(row, ["Lot 01.02"])[0])).toEqual(["reference", "keep", "reference"]);
+  });
+
   it("accepts 2 GiB including oversized originals but no extra byte or conflicting part", () => {
     const large = {
       ...sample,
@@ -18,9 +32,9 @@ describe("Dossier complet", () => {
     expect(dceManifest.safeParse([large]).success).toBe(true);
     expect(usable(large)).toBe(false);
     expect(dceManifest.safeParse([{ ...large, size: DCE_BYTES + 1 }]).success).toBe(false);
-    expect(dceManifest.safeParse([large, { ...sample, path: "other", parts: ["c".repeat(64)] }]).success).toBe(
-      false,
-    );
+    expect(
+      dceManifest.safeParse([large, { ...sample, path: "other", parts: ["c".repeat(64)] }]).success,
+    ).toBe(false);
     expect(dceManifest.safeParse([sample, { ...sample, path: "other", size: 6 }]).success).toBe(false);
     for (const path of ["../note", "a/../note", "/note", "C:\\a", "a//b", "a/./note", sample.path])
       expect(dceManifest.safeParse([sample, { ...sample, path }]).success).toBe(false);

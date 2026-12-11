@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { dceAction, downloadDce } from "./dce-server";
+import { beginDce } from "./dce-client";
 import { createAffaireIntakeUpload } from "./intake-upload-server";
 import { requireAffaireAccess } from "./access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -10,6 +11,7 @@ vi.mock("@/lib/supabase/read-all", () => ({
   readAllRows: async () => ({ data: [...active].map((id) => ({ id })) }),
 }));
 const objects = new Map<string, Buffer>();
+let manifestReads = 0;
 let tenant = "a",
   owner = "owner";
 vi.mock("./access-server", () => ({
@@ -33,9 +35,10 @@ vi.mock("@/lib/supabase/service-role", () => ({
             .filter((k) => k.startsWith(prefix + "/"))
             .map((k) => ({ name: k.slice(prefix.length + 1) })),
         }),
-        download: async (path: string) => ({
-          data: objects.has(path) ? new Blob([new Uint8Array(objects.get(path)!)]) : null,
-        }),
+        download: async (path: string) => {
+          if (path.includes("/manifests/")) manifestReads++;
+          return { data: objects.has(path) ? new Blob([new Uint8Array(objects.get(path)!)]) : null };
+        },
         upload: async (path: string, bytes: Buffer) => {
           if (objects.has(path)) return { error: true };
           objects.set(path, bytes);
@@ -54,13 +57,53 @@ const files = [
 const begin = async () => (await dceAction("p", { action: "begin", files })) as { id: string };
 beforeEach(() => {
   objects.clear();
+  manifestReads = 0;
   tenant = "a";
   owner = "owner";
   vi.clearAllMocks();
 });
 
+it("transfers 4,000 long paths in bounded requests and checks the whole inventory on resume", async () => {
+  const all = Array.from({ length: 4000 }, (_, i) => ({
+    path: ("界".repeat(252) + "/").repeat(4) + String(i).padStart(8, "0") + ".nwd",
+    size: file.size,
+    parts,
+  }));
+  expect(Buffer.byteLength(JSON.stringify(all))).toBeGreaterThan(4 * 1024 ** 2);
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const body = init?.body as FormData;
+    expect((await new Response(body).arrayBuffer()).byteLength).toBeLessThan(4 * 1024 ** 2);
+    const cmd = JSON.parse(String(body.get("command")));
+    const data = await dceAction("p", cmd);
+    return Response.json({ ok: true, data });
+  });
+  try {
+    const { id } = await beginDce("p", all);
+    expect(id).toBe(createHash("sha256").update(JSON.stringify(all)).digest("hex"));
+    await dceAction("p", { action: "part", id, index: 0, part: 0 }, file);
+    expect(manifestReads).toBe(1);
+    expect(await beginDce("p", all)).toEqual({ id, sent: parts });
+    expect(manifestReads).toBe(2); // Resuming verifies the existing immutable manifest.
+    const result = await dceAction("p", { action: "open", id });
+    expect(result).toMatchObject({ count: 4000 });
+    expect(result).not.toHaveProperty("files");
+    const last = await dceAction("p", { action: "read", id, index: 3995, cached: false });
+    expect(last).toMatchObject({ files: all.slice(-5) });
+    expect(await dceAction("p", { action: "read", id, index: 3995, cached: true })).toEqual(last);
+    expect(manifestReads).toBe(2); // Opening and reading batches reused it.
+    tenant = "b";
+    await expect(dceAction("p", { action: "read", id, index: 3995, cached: false })).rejects.toThrow();
+    tenant = "a";
+    await expect(beginDce("p", [...all.slice(0, 500), all[0]])).rejects.toThrow();
+  } finally {
+    request.mockRestore();
+  }
+}, 15000);
+
 it("checks project write access before any privileged read, including downloads", async () => {
-  vi.mocked(requireAffaireAccess).mockRejectedValueOnce(new Error("deny")).mockRejectedValueOnce(new Error("deny"));
+  vi.mocked(requireAffaireAccess)
+    .mockRejectedValueOnce(new Error("deny"))
+    .mockRejectedValueOnce(new Error("deny"));
   await expect(dceAction("p", { action: "list" })).rejects.toThrow("deny");
   await expect(downloadDce("p", parts[0], 0)).rejects.toThrow("deny");
   expect(requireAffaireAccess).toHaveBeenCalledWith("p", "write");

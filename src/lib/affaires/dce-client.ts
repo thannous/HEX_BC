@@ -1,10 +1,15 @@
 import { inventory, split, type Source } from "./dce-input";
-import type { DceFile } from "./dce";
+import { MANIFEST_PAGE, type DceFile } from "./dce";
 import type { Decision, Signal } from "./dce-triage";
 
 export type Progress = (label: string, value: number, total: number) => void;
 export type Selection = { lots: string[]; decisions: Decision[] };
-export type SavedChoice = Selection & { operation: string; receipt: string; done: string[]; finished: boolean };
+export type SavedChoice = Selection & {
+  operation: string;
+  receipt: string;
+  done: string[];
+  finished: boolean;
+};
 export type Dossier = { id: string; files: DceFile[]; signals: Signal[]; choice?: SavedChoice };
 
 export function endpoint(project: string) {
@@ -17,15 +22,30 @@ export async function callDce<T>(project: string, cmd: object, part?: Uint8Array
   if (part) body.append("part", new Blob([part]));
   const res = await fetch(endpoint(project), { method: "POST", headers: { "X-MergeOne-DCE": "1" }, body });
   const payload = await res.json().catch(() => null);
-  if (!res.ok || !payload?.ok) throw new Error(payload?.error?.message ?? "Le dépôt est indisponible. Réessayez.");
+  if (!res.ok || !payload?.ok)
+    throw new Error(payload?.error?.message ?? "Le dépôt est indisponible. Réessayez.");
   return payload.data;
+}
+
+export async function beginDce(project: string, files: DceFile[]) {
+  type Started = { id: string; sent: string[] };
+  if (files.length <= MANIFEST_PAGE) return callDce<Started>(project, { action: "begin", files });
+  const pages: string[] = [];
+  for (let i = 0; i < files.length; i += MANIFEST_PAGE) {
+    const page = await callDce<{ hash: string }>(project, {
+      action: "stage",
+      files: files.slice(i, i + MANIFEST_PAGE),
+    });
+    pages.push(page.hash);
+  }
+  return callDce<Started>(project, { action: "assemble", pages });
 }
 
 export async function transfer(project: string, sources: Source[], report: Progress) {
   const total = sources.reduce((sum, s) => sum + s.size, 0);
   const ordered = sources.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const files = await inventory(ordered, (n) => report("Inventaire", n, total));
-  const result = await callDce<{ id: string; sent: string[] }>(project, { action: "begin", files });
+  const result = await beginDce(project, files);
   const sent = new Set(result.sent);
   let done = 0;
   report("Transfert", 0, total);
@@ -51,25 +71,32 @@ export async function transfer(project: string, sources: Source[], report: Progr
 }
 
 export async function openDce(project: string, id: string, report: Progress): Promise<Dossier> {
-  const { files, choice, cached } = await callDce<{ files: DceFile[]; choice?: SavedChoice; cached: string[] }>(
+  const { count, choice, cached } = await callDce<{ count: number; choice?: SavedChoice; cached: string[] }>(
     project,
     { action: "open", id },
   );
   const signals: Signal[] = [];
-  for (let index = 0; index < files.length; index += 5) {
-    report("Préanalyse des pièces", index, files.length);
-    const batch = await callDce<{ signals: Signal[] }>(project, {
+  const files: DceFile[] = [];
+  for (let index = 0; index < count; index += 5) {
+    report("Préanalyse des pièces", index, count);
+    const batch = await callDce<{ files: DceFile[]; signals: Signal[] }>(project, {
       action: "read",
       id,
       index,
       cached: cached.includes(String(index)),
     });
+    files.push(...batch.files);
     signals.push(...batch.signals);
   }
   return { id, files, signals, choice };
 }
 
-export async function applyDce(project: string, { id, choice }: Dossier, selection: Selection, report: Progress) {
+export async function applyDce(
+  project: string,
+  { id, choice }: Dossier,
+  selection: Selection,
+  report: Progress,
+) {
   const keep = selection.decisions.flatMap((v, i) => (v === "keep" ? [i] : []));
   const resume =
     choice &&

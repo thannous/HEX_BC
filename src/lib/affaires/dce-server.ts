@@ -5,14 +5,18 @@ import { z } from "zod";
 import { badRequest, conflict, internalError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { requireAffaireAccess, readAffaireRow } from "./access-server";
-import { AFFAIRE_INTAKE_BUCKET, inferAffaireIntakeMimeType, affaireIntakeExtractedMetadataSchema } from "./intake";
+import {
+  AFFAIRE_INTAKE_BUCKET,
+  inferAffaireIntakeMimeType,
+  affaireIntakeExtractedMetadataSchema,
+} from "./intake";
 import { buildClassificationFilePayload } from "./intake-file-payload";
 import {
   INTAKE_DUPLICATE_MESSAGE,
   releaseInterruptedAndFindDuplicateIntakeDocument,
 } from "./intake-content-identity";
 import { createAffaireIntakeUpload } from "./intake-upload-server";
-import { DCE_FILES, dceHash, dceManifest, PART_BYTES, usable, type DceFile } from "./dce";
+import { DCE_FILES, dceHash, dceManifest, MANIFEST_PAGE, PART_BYTES, usable, type DceFile } from "./dce";
 import { identify, type Signal } from "./dce-triage";
 import { dceRoot } from "./dce-scope-server";
 
@@ -33,6 +37,14 @@ const selection = z
 const commands = z.discriminatedUnion("action", [
   z.object({ action: z.literal("list") }),
   z.object({ action: z.literal("begin"), files: dceManifest }),
+  z.object({ action: z.literal("stage"), files: dceManifest.max(MANIFEST_PAGE) }),
+  z.object({
+    action: z.literal("assemble"),
+    pages: z
+      .array(dceHash)
+      .min(1)
+      .max(Math.ceil(DCE_FILES / MANIFEST_PAGE)),
+  }),
   z.object({ action: z.literal("part"), id: dceHash, index, part: index }),
   z.object({ action: z.literal("open"), id: dceHash }),
   z.object({ action: z.literal("read"), id: dceHash, index, cached: z.boolean() }),
@@ -48,6 +60,10 @@ function at<T>(values: T[], i: number) {
   if (value === undefined) throw badRequest("Pièce ou fragment inconnu.");
   return value;
 }
+
+// One immutable inventory per warm worker. Recheck access and namespace on every request.
+// Reusing the last inventory avoids downloading all 4,000 paths for every single part.
+let recent: { key: string; files: DceFile[]; expiry: NodeJS.Timeout } | undefined;
 
 // Service-only namespace. Never accept a bucket, object name, company or user from the browser.
 // Its first segment cannot be a tenant UUID. The ordinary document policies cannot mutate originals.
@@ -88,9 +104,24 @@ async function archive(projectId: string) {
   async function read<T>(path: string): Promise<T> {
     return JSON.parse(new TextDecoder().decode(await load(path)));
   }
+  async function inventory(id: string) {
+    const key = root + manifest(id);
+    if (recent?.key === key) {
+      recent.expiry.refresh();
+      return recent.files;
+    }
+    const files = await read<DceFile[]>(manifest(id));
+    if (recent) clearTimeout(recent.expiry);
+    const expiry = setTimeout(() => {
+      recent = undefined;
+    }, 60_000).unref();
+    recent = { key, files, expiry };
+    return files;
+  }
   async function chunk(id: string, hash: string, size: number) {
     const bytes = await load(id + "/parts/" + hash);
-    if (bytes.length !== size || sha(bytes) !== hash) throw conflict("Empreinte incorrecte. Vérifiez le dépôt.");
+    if (bytes.length !== size || sha(bytes) !== hash)
+      throw conflict("Empreinte incorrecte. Vérifiez le dépôt.");
     return bytes;
   }
   async function original(id: string, file: DceFile) {
@@ -99,7 +130,17 @@ async function archive(projectId: string) {
       bytes.set(await chunk(id, hash, Math.min(PART_BYTES, file.size - i * PART_BYTES)), i * PART_BYTES);
     return bytes;
   }
-  return { list, load, read, save, original, chunk, user: context.userId, access: { context, project } };
+  return {
+    list,
+    load,
+    read,
+    save,
+    original,
+    chunk,
+    inventory,
+    user: context.userId,
+    access: { context, project },
+  };
 }
 
 type Archive = Awaited<ReturnType<typeof archive>>;
@@ -160,14 +201,27 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   const cmd = commands.parse(input);
   const store = await archive(projectId);
   if (cmd.action === "list") return { ids: await store.list("manifests") };
-  if (cmd.action === "begin") {
+  if (cmd.action === "stage") {
     const bytes = Buffer.from(JSON.stringify(cmd.files));
+    const hash = sha(bytes);
+    await store.save("pages/" + hash, bytes);
+    return { hash };
+  }
+  if (cmd.action === "begin" || cmd.action === "assemble") {
+    // Validate the combined inventory again: duplicates and the 2 GiB limit span pages.
+    const inventory =
+      cmd.action === "begin"
+        ? cmd.files
+        : dceManifest.parse(
+            (await Promise.all(cmd.pages.map((hash) => store.read<DceFile[]>("pages/" + hash)))).flat(),
+          );
+    const bytes = Buffer.from(JSON.stringify(inventory));
     const id = sha(bytes);
     await store.save(manifest(id), bytes);
     return { id, sent: await store.list(id + "/parts") };
   }
   const { id } = cmd;
-  const files = await store.read<DceFile[]>(manifest(id));
+  const files = await store.inventory(id);
   if (cmd.action === "part") {
     const file = at(files, cmd.index);
     const hash = at(file.parts, cmd.part);
@@ -189,7 +243,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
     );
     const latest = choices.sort((a, b) => b.date.localeCompare(a.date))[0];
     return {
-      files,
+      count: files.length,
       choice: latest
         ? {
             ...latest,
@@ -203,12 +257,12 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   if (cmd.action === "read") {
     at(files, cmd.index);
     const path = id + "/signals/" + cmd.index;
-    if (cmd.cached) return { signals: await store.read<Signal[]>(path) };
     const batch = files.slice(cmd.index, cmd.index + 5);
+    if (cmd.cached) return { files: batch, signals: await store.read<Signal[]>(path) };
     const signals: Signal[] = [];
     for (const file of batch) signals.push(await inspect(store, id, file));
     await store.save(path, Buffer.from(JSON.stringify(signals)));
-    return { signals };
+    return { files: batch, signals };
   }
   if (cmd.action === "approve") {
     const { decisions } = cmd.selection;
@@ -235,7 +289,9 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
       );
     return { receipt };
   }
-  const saved = await store.read<z.infer<typeof selection> & { date: string }>(id + "/choices/" + cmd.receipt);
+  const saved = await store.read<z.infer<typeof selection> & { date: string }>(
+    id + "/choices/" + cmd.receipt,
+  );
   if (cmd.action === "finish") {
     const { data, done } = await activeCopies(store, id, cmd.receipt);
     if (saved.decisions.some((v, i) => v === "keep" && !done.has(String(i))))
@@ -276,7 +332,10 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   if (saved.decisions[cmd.index] !== "keep" || !usable(file)) throw badRequest("Pièce hors sélection.");
   const content = await store.original(id, file);
   const record = async (documentId: string) => {
-    await store.save(id + "/copies/" + cmd.receipt + "/" + cmd.index + "_" + documentId, Buffer.from(documentId));
+    await store.save(
+      id + "/copies/" + cmd.receipt + "/" + cmd.index + "_" + documentId,
+      Buffer.from(documentId),
+    );
     return { documentId };
   };
   const duplicate = await releaseInterruptedAndFindDuplicateIntakeDocument(
@@ -299,7 +358,7 @@ export async function downloadDce(projectId: string, key: unknown, position: unk
   const id = dceHash.parse(key),
     i = index.parse(position);
   const store = await archive(projectId);
-  const file = at(await store.read<DceFile[]>(manifest(id)), i);
+  const file = at(await store.inventory(id), i);
   let next = 0;
   const stream = new ReadableStream({
     async pull(controller) {

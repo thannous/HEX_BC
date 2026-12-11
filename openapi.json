@@ -1004,7 +1004,7 @@
           }
         ],
         "requestBody": {
-          "description": "Commande JSON (action list, begin, part, open, read, approve, copy ou finish) et fragment binaire pour part.",
+          "description": "Commande JSON. Utiliser list pour les dépôts, begin pour un inventaire court ou stage par groupes de 500 fichiers puis assemble avec leurs empreintes ordonnées. Joindre un fragment binaire à part. open renvoie le nombre de fichiers, read les fichiers et leurs indices de classement par groupes de cinq. Valider avec approve, copy et finish.",
           "required": true,
           "content": {
             "multipart/form-data": {
