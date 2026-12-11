@@ -1,25 +1,11 @@
 # Proposer un tracé de conduite
 
-Sur le détail d’un poste, ouvrez **Actions → Proposer un tracé de conduite**, ou
-demandez à l’assistant « Trace les conduites EF DN25 sur cette page ». Le lecteur
-cherche sur la page les libellés de diamètre reliés par un renvoi à une conduite
-colorée du PDF vectoriel. Une liste permet de choisir le tronçon. Un clic sur
-chaque repère agrandit l’inscription d’origine. Si le diamètre imprimé diffère du
-diamètre demandé, la proposition affiche les deux.
+Dans le détail d’un poste, ouvrez **Actions → Proposer un tracé de conduite** ou demandez « Trace la conduite EF DN20 sur cette feuille ». Chaque **Repère** cadre l’inscription du PDF vectoriel. Essayez aussi « Montre-moi le deuxième repère ». **Revenir au tronçon** montre ses deux extrémités. Si le DN imprimé diffère du DN demandé, **Garder l’écart à vérifier** conserve la réserve dans ce navigateur pour le poste et la page.
 
-**Appliquer au plan** ouvre le choix du poste qui recevra le tracé.
-**Retenir au métré** affiche le total à confirmer pour le poste et le plan.
-La longueur en plan utilise l’échelle du lecteur. Une page sans échelle permet
-d’appliquer le tracé et demande un étalonnage avant de retenir la quantité.
-Un scan, des renvois ambigus ou une page avec un périmètre validé restent du
-ressort des outils de métré existants.
+Avec **Délimiter entre A et B**, pointez le départ et l’arrivée. Choisissez la branche si plusieurs chemins justifiés les relient. Sur un scan ou une conduite sans renvoi lisible, utilisez la mesure manuelle.
 
-Pour retrouver les preuves, sélectionnez le tracé enregistré dans **Mesures à
-la main**, puis ouvrez **Actions → Proposer un tracé de conduite → Revoir les
-preuves du tracé sélectionné**. Le lecteur recherche à nouveau la géométrie
-sur la même copie du PDF.
+**Appliquer au plan** ouvre le choix du poste. **Étalonner ici** permet de pointer une cote imprimée et d’indiquer sa longueur. **Retenir au métré** affiche le total à confirmer pour le poste et la copie. Le tracé appliqué compte une seule fois, même après réouverture. Pour revoir ses preuves, sélectionnez-le dans **Mesures à la main**, puis choisissez **Revoir les preuves du tracé sélectionné** dans la proposition.
 
-Le pilote utilise `NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS=1`. Le lancement sur
-Supabase local l’active par défaut. L’outil WebMCP `proposer_trace_conduite`
-accepte un DN et, facultativement, un réseau. La recherche et les extraits du
-plan restent dans le navigateur.
+Sur un tracé appliqué et étalonné, **Préparer le chiffrage** calcule les barres à acheter et la chute théorique à partir du conditionnement fournisseur. La pose et le calorifuge indiqué reprennent le linéaire en plan. Vérifiez séparément les remontées, l’épaisseur du calorifuge et les prix.
+
+Le pilote `NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS=1` est actif en développement local. WebMCP expose `proposer_trace_conduite`, `lire_trace_conduite` et `examiner_trace_conduite`. Le dialogue reçoit les caractéristiques du tronçon. Les extraits et coordonnées restent dans le lecteur.

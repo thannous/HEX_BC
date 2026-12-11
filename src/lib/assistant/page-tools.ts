@@ -33,7 +33,7 @@ import {
   itemTemplateFamiliesRefusal, itemTemplateListTool, itemTemplatePrepareTool, itemTemplatePreviewTool, itemTemplatePreviewSummary,
   itemTemplateReadTool, type ItemTemplateEditorRequest,
 } from "./item-template-contract";
-import { pipeProposalTool } from "./pipe-proposal-contract";
+import { pipeProposalTool, pipeActionTool, readPipeTool, type PipeFeedback } from "./pipe-proposal-contract";
 import {
   roomOutlineProposeTool, roomOutlineSheetReadTool, type RoomOutlineSheetRequest,
 } from "./room-outline-contract";
@@ -96,7 +96,7 @@ export function resolveAssistantPageScope(
   /** The item the takeoff page showed when the question left. */
   takeoffItemId?: string | null;
   /** The retained editable vector sheet shown on the takeoff/review page. */
-  pipeSheet?: string;
+  pipeSheet?: string; pipeReading?: PipeFeedback;
   roomOutlineSheet?: RoomOutlineSheetRequest;
   /** The measured surface selected on a retained sheet of the takeoff/review page. */
   deductionSurface?: SurfaceDeductionSurfaceRequest;
@@ -134,7 +134,7 @@ export function resolveAssistantPageScope(
     materialBlocked: request.materialDraftBlocked,
     ...(material && request.materialDraft ? { materialDraft: request.materialDraft } : {}),
     ...(takeoffProjectId ? { takeoffProjectId, takeoffItemId: request.takeoffItemId ?? null } : {}),
-    ...(onTakeoffPage && request.pipeSheet ? { pipeSheet: request.pipeSheet } : {}),
+    ...(onTakeoffPage && request.pipeSheet ? { pipeSheet: request.pipeSheet, pipeReading: request.pipeReading?.sheet === request.pipeSheet ? request.pipeReading : undefined } : {}),
     ...(roomOutlineSheet ? { roomOutlineSheet } : {}),
     ...(deductionSurface ? { deductionSurface } : {}),
     ...(countSymbolSheet ? { countSymbolSheet } : {}),
@@ -221,7 +221,7 @@ export async function resolveAssistantCountSymbol(
 export async function prepareAssistantPageTools(
   scope: {
     guidePage?: AssistantPage; takeoffProjectId?: string; takeoffItemId?: string | null;
-    pipeSheet?: string; roomOutlineSheet?: RoomOutlineSheetRequest; deductionSurface?: SurfaceDeductionSurfaceRequest; countSymbolSheet?: CountSymbolSheetRequest;
+    pipeSheet?: string; pipeReading?: PipeFeedback; roomOutlineSheet?: RoomOutlineSheetRequest; deductionSurface?: SurfaceDeductionSurfaceRequest; countSymbolSheet?: CountSymbolSheetRequest;
     templates?: AssistantTemplatesScope; selection?: AssistantPageSelection;
   },
   options: Omit<Parameters<typeof buildAssistantPageTools>[0],
@@ -236,7 +236,7 @@ export async function prepareAssistantPageTools(
     resolveAssistantPricing(options.member, scope.selection, options.projectId),
   ]);
   return buildAssistantPageTools({
-    ...options, pipeSheet: scope.pipeSheet, guidePage: scope.guidePage, selection: scope.selection, takeoff, roomOutline, surfaceDeduction, countSymbol, templates, pricing,
+    ...options, pipeSheet: scope.pipeSheet, pipeReading: scope.pipeReading, guidePage: scope.guidePage, selection: scope.selection, takeoff, roomOutline, surfaceDeduction, countSymbol, templates, pricing,
   });
 }
 
@@ -277,7 +277,7 @@ export function buildAssistantPageTools(options: {
   /** The takeoff page's guided review of the gaps (`resolveAssistantTakeoff`), on the conversation's affaire. */
   takeoff?: { projectId: string; canDecide: boolean; itemId: string | null };
   /** The retained editable vector sheet shown on screen (`resolveAssistantRoomOutline`), to propose room outlines. */
-  pipeSheet?: string;
+  pipeSheet?: string; pipeReading?: PipeFeedback;
   roomOutline?: { projectId: string; jobId: string; pageId: string; hasDraft: boolean };
   /** The measured surface selected on screen (`resolveAssistantSurfaceDeduction`), to propose a deduction draft. */
   surfaceDeduction?: { projectId: string; jobId: string; pageId: string; itemId: string; hasDraft: boolean };
@@ -623,14 +623,26 @@ export function buildAssistantPageTools(options: {
   }
   if (projectId && options.pipeSheet && !voice && process.env.NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS === "1") {
     const sheet = options.pipeSheet;
+    let searching = false;
+    const reading = options.pipeReading?.sheet === sheet ? options.pipeReading : null;
     tools.push({ ...pipeProposalTool, activity: PAGE_TOOL_ACTIVITY_LABELS.planSheet,
       run: (args) => runForMember(member, async () => {
         const search = pipeProposalTool.input.parse(args);
+        searching = true;
         publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "pipe_trace_proposal", sheet, search } });
         return { recherche_demandee: true };
       }),
     });
-    rules.push("Pour une demande de tracer une conduite désignée par son DN, appelle proposer_trace_conduite. La recherche porte sur la page entière. Invite le chiffreur à vérifier le tronçon, son diamètre et ses preuves sur le plan. Tu ne connais ni le résultat ni la longueur et seul le chiffreur peut appliquer ou retenir.");
+    tools.push({ ...readPipeTool, activity: PAGE_TOOL_ACTIVITY_LABELS.planSheet, run: () => runForMember(member, async () =>
+      !searching && reading ? reading : { message: "La sélection n’est pas encore disponible. Le lecteur présente son résultat sur la fiche du plan." }) });
+    tools.push({ ...pipeActionTool, activity: PAGE_TOOL_ACTIVITY_LABELS.planSheet, run: (args) => runForMember(member, async () => {
+      const command = pipeActionTool.input.parse(args);
+      if (searching || !reading || !("selection" in reading) || command.selection !== reading.selection) throw new AssistantToolError("Relisez le tronçon sélectionné sur la feuille.");
+      if (command.action === "repere" && (!command.repere || command.repere > reading.reperes)) throw new AssistantToolError("Ce repère ne figure pas sur le tronçon.");
+      publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "pipe_trace_action", sheet, command } });
+      return { demande_transmise_au_lecteur: true };
+    }) });
+    rules.push("Pour une nouvelle recherche de conduite utilise proposer_trace_conduite. La fiche du lecteur donne le résultat. Pour le tronçon en cours, lire_trace_conduite donne les faits à citer. Distingue DN demandé et imprimé, longueur projetée et quantité retenue. Si choix_requis, demande au chiffreur de choisir sa branche. Pour montrer le deuxième repère, revenir au tronçon, préparer son affectation ou son chiffrage, appelle examiner_trace_conduite avec la sélection relue. Seul le chiffreur confirme les écritures. Une recherche infructueuse ne prouve pas l’absence du réseau.");
   }
   if (options.roomOutline && options.roomOutline.projectId === projectId) {
     const sheet = options.roomOutline;

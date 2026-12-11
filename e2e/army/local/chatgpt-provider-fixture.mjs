@@ -235,6 +235,17 @@ globalThis.fetch = async (input, init) => {
       type: "function_call", id: `fc_army_${outputs.length}`, call_id: `call_army_${outputs.length}`, name, arguments: JSON.stringify(args), status: "completed" } }, completed]);
     // ASSIST07: a written question reaches the page tool of its page, with its rule, from the estimate or from the
     // material requests page (no estimate there). The model calls it once, then answers with what it returned.
+    if (question === "Trace la conduite EF DN20 sur cette feuille." || question === "Montre-moi le deuxième repère de ce tronçon.") {
+      const first = question.startsWith("Trace");
+      if (!outputs.length) return first ? call("proposer_trace_conduite", { dn: 20, network: "EF" }) : call("lire_trace_conduite", {});
+      if (!first && outputs.length === 1) {
+        assert.equal(outputs[0].dn_lu, 25);
+        assert.equal(outputs[0].reperes, 2);
+        return call("examiner_trace_conduite", { selection: outputs[0].selection, action: "repere", repere: 2 });
+      }
+      return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0,
+        delta: first ? "La fiche du lecteur présente le résultat." : "Le deuxième repère est demandé sur le plan." }, completed]);
+    }
     if (question.startsWith("ASSIST07-")) {
       const tools = body.tools.map(tool => tool.name);
       await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "chatgpt-fixture", task: "assistant-page",

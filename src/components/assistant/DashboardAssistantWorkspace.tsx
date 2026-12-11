@@ -267,7 +267,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     // The item templates' requests too: the page's own dialog or editor, which the member then confirms or saves.
     if (workflow.kind === "item_template_preview" || workflow.kind === "item_template_lines") return itemTemplatePage?.run(workflow) ?? false;
     // Room outline proposals open an editable draft directly on the displayed plan sheet; nothing is saved.
-    if (workflow.kind === "pipe_trace_proposal") return workflow.sheet === pipePage?.sheet && pipePage.run(workflow);
+    if (workflow.kind === "pipe_trace_proposal" || workflow.kind === "pipe_trace_action") return workflow.sheet === pipePage?.sheet && pipePage.run(workflow);
     if (workflow.kind === "room_outline_proposal") return roomOutlinePage?.run(workflow) ?? false;
     // Deduction proposals open an editable draft on the selected surface; nothing is saved.
     if (workflow.kind === "surface_deduction_proposal") return surfaceDeductionPage?.run(workflow) ?? false;
@@ -380,11 +380,11 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const cctp = useMemo(() => cctpReport && versionId ? { versionId, report: cctpReport } : null, [cctpReport, versionId]);
   const interaction = useMemo(() => ({
     selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
-    estimateTools: tools && tools.versionId === versionId ? tools : null, cctp, takeoffReview, itemTemplateEditor, pipeSheet, roomOutlineSheet,
+    estimateTools: tools && tools.versionId === versionId ? tools : null, cctp, takeoffReview, itemTemplateEditor, pipeSheet, pipeReading: pipePage?.reading, roomOutlineSheet,
     deductionSurface, countSymbolSheet,
     pricingRound: pricingRound && pricingRound.versionId === versionId ? pricingRound : null,
     materialCardSlot, materialCardOpen, materialDraftBlocked, materialDraftView, subscribeMaterialDraft,
-  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, takeoffReview, pricingRound, itemTemplateEditor, pipeSheet, roomOutlineSheet,
+  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, takeoffReview, pricingRound, itemTemplateEditor, pipeSheet, pipePage, roomOutlineSheet,
     deductionSurface, countSymbolSheet, materialCardSlot, materialCardOpen,
     materialDraftBlocked, materialDraftView, subscribeMaterialDraft]);
   const materialCorrectable = useSyncExternalStore(subscribeMaterialDraft, () => Boolean(materialDraftView()), () => false);

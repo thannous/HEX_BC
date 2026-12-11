@@ -1,5 +1,7 @@
 "use client";
 
+import { usePipeRetainProof } from "./usePipeRetainProof";
+import { appliedPipeTrace } from "@/lib/takeoff/plan-traces/trace-pick";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
@@ -1318,6 +1320,20 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (!held || held.page !== page) return { ok: false, message: uiText("Ce tracé n’est plus sur la page affichée.") };
     if (busy) return { ok: false, message: SAY.busy };
     const at = identity;
+    const reuse = (fresh: PlanTracesView | null): TracePickAttach | null => {
+      if (!held.pipe || !appliedPipeTrace(fresh, to, page, held.points)) return null;
+      pickFailed.current = null;
+      if (latest.current.identity === at) {
+        setPicked(null);
+        setAnnouncement("Tracé déjà appliqué sur ce poste.");
+      }
+      return { ok: true, view: fresh };
+    };
+    if (held.pipe && appliedPipeTrace(viewRef.current, to, page, held.points)) {
+      const fresh = await read();
+      if (latest.current.identity !== at) return { ok: false, message: SAY.stale };
+      return reuse(fresh) ?? { ok: false, message: "Le tracé appliqué a changé. Vérifiez le plan avant de le retenir." };
+    }
     let command = pickFailed.current?.itemId === to ? pickFailed.current.command : commandOf([{ type: "add", id: newKey(), item_id: to,
       kind: held.kind, origin: held.pipe ? "drawing" : "hand", points: [...held.points] }]);
     if (!command) return { ok: false, message: SAY.noPage };
@@ -1341,6 +1357,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
           return await done();
         }
         if (result.outcome === "overlap") {
+          const existing = held.pipe ? reuse(await read()) : null;
+          if (existing) return existing;
           pickFailed.current = null;
           const names = [...new Set((result.overlaps ?? []).flatMap((entry) => entry.with.map((other) => other.itemId)))]
             .map((id) => viewRef.current?.postes[id] ?? uiText("un autre poste"));
@@ -1351,6 +1369,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         const next = await read();
         const pageNow = next?.pages.find((entry) => entry.page === command!.page.page) ?? null;
         if (pageNow?.traces.some((trace) => trace.id === added)) return await done();
+        const existing = reuse(next);
+        if (existing) return existing;
         if (attempt > 0 || !next) {
           pickFailed.current = null;
           return { ok: false, message: SAY.stale };
@@ -1445,6 +1465,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // The shared bands of its sheets leave out of the total what another sheet counts (shared-bands), and say it.
   const banded = useHandBandExclusion(view, itemId, measure, summary.total, planAreas);
 
+  const evidencedRetain = usePipeRetainProof(retain, view, itemId, shownFrame, identity, page);
+
   // The same provider with or without a target: a target arriving (the plan resolved) or leaving must not change the
   // element around the screen, which would mount everything under it again (an open fold closes, the plan redraws, the
   // focus drops): the children keep the same place among the provider's, whatever follows them.
@@ -1507,7 +1529,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setAttempt((count) => count + 1);
       forgetFailedProbes();
     },
-    busy, settling: busy || reading > 0, announcement, panel, retain,
+    busy, settling: busy || reading > 0, announcement, panel, retain: evidencedRetain ?? null,
   };
   const removed = removing ? traces.find((trace) => trace.id === removing) ?? null : null;
   return (

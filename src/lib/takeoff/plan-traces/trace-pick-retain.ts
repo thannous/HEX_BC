@@ -18,7 +18,7 @@ import { handRetainRefusal } from "@/lib/takeoff/plan-traces/hand-measures";
  * the analysis' answer the entry goes to (null: none read), which must still be the one when it is written: a newer
  * answer, of another copy of the plan perhaps, is never given a total read on this one unseen.
  */
-export type TracePickEntryFacts = { refusal: string | null; entry: { quantity: number; unit: string } | null; revision: number;
+export type TracePickEntryFacts = { refusal: string | null; entry: { quantity: number; unit: string; note?: string | null; category?: string } | null; revision: number;
   answerId?: string | null };
 
 const READ_FAILED = "La saisie de ce poste sur ce plan n’a pas pu être lue : « Ajouter » reste possible.";
@@ -33,7 +33,7 @@ async function readEntryChoice(projectId: string, itemId: string) {
 function factsOf(item: NonNullable<Awaited<ReturnType<typeof readEntryChoice>>>, planKey: string): TracePickEntryFacts {
   const plan = item.entryPlans!.find((entry) => entry.key === planKey) ?? null;
   return { refusal: handRetainRefusal(plan, { canReview: true, offered: true }),
-    entry: plan?.entry ? { quantity: plan.entry.quantity, unit: plan.entry.unit } : null, revision: plan?.entry?.revision ?? 0,
+    entry: plan?.entry ? { quantity: plan.entry.quantity, unit: plan.entry.unit, ...(plan.entry.note ? { note: plan.entry.note, category: plan.entry.category } : {}) } : null, revision: plan?.entry?.revision ?? 0,
     answerId: plan?.answerId?.toLowerCase() ?? null };
 }
 

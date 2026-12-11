@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect } from "react";
 
 import type { ItemTemplateEditorRequest, ItemTemplateWorkflow } from "@/lib/assistant/item-template-contract";
 import type { CountSymbolSheetRequest, CountSymbolWorkflow } from "@/lib/assistant/count-symbol-contract";
-import type { PipeProposalWorkflow } from "@/lib/assistant/pipe-proposal-contract";
+import type { PipeActionWorkflow, PipeFeedback, PipeProposalWorkflow } from "@/lib/assistant/pipe-proposal-contract";
 import type { RoomOutlineSheetRequest, RoomOutlineWorkflow } from "@/lib/assistant/room-outline-contract";
 import type { SurfaceDeductionSurfaceRequest, SurfaceDeductionWorkflow } from "@/lib/assistant/surface-deduction-contract";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
@@ -53,7 +53,7 @@ export type RoomOutlinePage = {
   sheet(): RoomOutlineSheetRequest | undefined;
   run(workflow: RoomOutlineWorkflow): boolean;
 };
-export type RegisteredPipePage = { pathname: string; sheet: string; run(workflow: PipeProposalWorkflow): boolean };
+export type RegisteredPipePage = { pathname: string; sheet: string; reading: PipeFeedback | null; run(workflow: PipeProposalWorkflow | PipeActionWorkflow): boolean };
 export type RegisteredRoomOutlinePage = RoomOutlinePage & { pathname: string };
 /** What the open vector viewer exposes to the integrated assistant to propose editable deduction drafts on the selected surface. */
 export type SurfaceDeductionPage = {

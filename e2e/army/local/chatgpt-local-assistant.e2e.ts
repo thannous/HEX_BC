@@ -7,7 +7,7 @@ import {
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
 import { afterAll, beforeAll } from "@e2e-dev/web";
 import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect, secrets } from "e2e";
@@ -2243,4 +2243,51 @@ if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état
   await expect(assistant).toBeHidden();
   await expect(toggle).toBeFocused();
   await ui.browser.setViewport({ width: 1280, height: 800 });
+});
+
+test("TPC03 le dialogue présente le DN imprimé et ouvre le deuxième repère du tronçon actif", {
+  tags: ["critical","local"], timeout: 240_000, trace: "off",
+}, async ({ app, screen, browser }) => {
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  const { client,userId } = await localClient();
+  const tenant = await client.rpc("current_tenant_id");
+  expect(tenant.error).toBeNull();
+  const pdf = await PDFDocument.create();
+  const sheet = pdf.addPage([600,800]);
+  const actual = "EF - Cuivre DN25";
+  sheet.drawLine({ start: { x:70,y:450 }, end: { x:470,y:450 }, color:rgb(0,0.5,1), thickness:1 });
+  for (const x of [165,340]) {
+    sheet.drawText(actual,{x:x+15,y:490,size:8});
+    sheet.drawLine({start:{x:x+18,y:487},end:{x,y:450},color:rgb(0,0,0),thickness:0.6});
+  }
+  const seeded = await seedItemSendAffaire({tenantId:String(tenant.data),userId,email:fixtureEmail,uiMode:"simplified"}, {
+    name: `ARMY-dialogue-conduite-${Date.now()}`, pages:[1],unit:"m",labels:[actual],
+    plans:[{name:"conduite-fictive.pdf",pdf:Buffer.from(await pdf.save()),
+      pageCount:1, measures:{}}],
+  });
+  const plan=seeded.plans[0];
+  if (!await preparePlanFixture()) throw new Error("Un profil du parcours précédent est encore actif.");
+  try {
+    await compileChatGptRoutes(localOrigin,fixtureEmail,"takeoff-item-detail");
+    await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[actual]}&plan=${plan.fileId}&lecture=${plan.jobId}&page=1`);
+    await expect(screen.getByTestId("mesures-main-calque")).toBeVisible(DEV_SERVER_WORK);
+    const panel=await openProjectAssistant(screen);
+    const ask=async (text:string) => {
+      await panel.getByTestId("assistant-input").fill(text);
+      await panel.getByRole("button","Envoyer",{exact:true}).click(DEV_SERVER_WORK);
+    };
+    await ask("Trace la conduite EF DN20 sur cette feuille.");
+    const result=panel.getByRole("region","Résultat du lecteur de plan");
+    await expect(result).toContainText("DN25",DEV_SERVER_WORK);
+    await expect(result).toContainText("DN20");
+    await expect(result.getByRole("button","Repère 2",{exact:true})).toBeVisible();
+    await ask("Montre-moi le deuxième repère de ce tronçon.");
+    const proposal=screen.getByRole("region","Tracé de conduite proposé");
+    await expect(proposal.getByRole("button","Revenir au tronçon",{exact:true})).toBeVisible(DEV_SERVER_WORK);
+    expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
+  } finally {
+    if (fixtureStore) await rm(fixtureStore,{force:true});
+    fixtureStore=undefined;
+  }
 });
