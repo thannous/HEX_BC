@@ -2,6 +2,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import type { PDFPageProxy } from "pdfjs-dist";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readTradeScan } from "./plan-trade-ocr";
 import { readPrintedViews } from "./read-printed-views";
 
 const { ocr, ops } = vi.hoisted(() => ({
@@ -18,8 +19,9 @@ const width = 400, height = 220;
 const word = (str: string, y: number) => ({
   str, transform: [20, 0, 0, -20, 45, y], width: 150, height: 20,
 });
-async function read(fnArray: number[], visible: boolean, scanned?: number) {
+async function read(fnArray: number[], visible: boolean, scanned?: number, contentHash?: () => Promise<string>) {
   const page = {
+    pageNumber: 1,
     getViewport: () => ({ width, height, transform: [1, 0, 0, 1, 0, 0], convertToViewportPoint: (x: number, y: number) => [x, y] }),
     userUnit: 1,
     getTextContent: async () => ({ items: [word("PLAN RDC", 50), word("ECHELLE 1/100", 100)] }),
@@ -34,8 +36,8 @@ async function read(fnArray: number[], visible: boolean, scanned?: number) {
   if (visible) ctx.fillText("ECHELLE 1/" + (scanned ?? 100), 45, 100);
   vi.stubGlobal("document", { createElement: () => createCanvas(1, 1) });
   const token = (str: string, y: number) => ({ str, x: 45, y, w: 150, h: 20, confidence: 0.99 });
-  ocr.mockResolvedValue({ width, height, tokens: scanned ? [token("PLAN RDC", 50), token("ECHELLE 1/" + scanned, 100)] : [] });
-  return readPrintedViews(page, canvas as unknown as HTMLCanvasElement, new AbortController().signal);
+  ocr.mockResolvedValue({ width, height, zoom: 1, tokens: scanned ? [token("PLAN RDC", 50), token("ECHELLE 1/" + scanned, 100)] : [] });
+  return readPrintedViews(page, canvas as unknown as HTMLCanvasElement, new AbortController().signal, contentHash);
 }
 
 afterEach(() => {
@@ -53,6 +55,19 @@ describe("readPrintedViews", () => {
   it("retains a corroborated mention but no invisible searchable text on a scan", async () => {
     expect((await read([ops.paintImageXObject], true, 100)).views).toMatchObject([{ ratio: 100 }]);
     expect((await read([ops.paintImageXObject], false)).views).toMatchObject([{ ratio: null }]);
+  });
+
+  it("reuses the scan across different viewers without carrying over the scale decision", async () => {
+    const hash = async () => "6".repeat(64);
+    const published = await read([ops.paintImageXObject], true, 50, hash);
+    expect(published.views).toMatchObject([{ ratio: null, issue: "Échelles contradictoires" }]);
+    const reopened = { pageNumber: 1, userUnit: 1, getViewport: () => ({ width, height }) } as unknown as PDFPageProxy;
+    const search = await readTradeScan(reopened, "copy#1", new AbortController().signal, async () => "6".repeat(64));
+    expect(search.pieces.map(piece => piece.text)).toEqual(["PLAN RDC", "ECHELLE 1/50"]);
+    expect(ocr).toHaveBeenCalledOnce();
+    const changed = await read([ops.paintImageXObject], true, 100, async () => "7".repeat(64));
+    expect(changed.views).toMatchObject([{ ratio: 100 }]);
+    expect(ocr).toHaveBeenCalledTimes(2);
   });
 
   it("avoids OCR on vector-only pages, and rejects a ratio with no visible ink", async () => {

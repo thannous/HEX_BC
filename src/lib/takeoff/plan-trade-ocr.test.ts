@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createCanvas } from "@napi-rs/canvas";
 import { degrees, PDFDocument } from "pdf-lib";
 import type { PDFPageProxy } from "pdfjs-dist";
@@ -6,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OcrReply, ZoneRaster } from "@/lib/imports/pdf-zone-reader-ocr";
 import { searchPlanSheet } from "./plan-search";
 import { detectTradeLabels } from "./plan-trade-detection";
+import { readPrintedViews } from "./read-printed-views";
 import { readTradeScan } from "./plan-trade-ocr";
 
 vi.mock("pdfjs-dist", async () => await import("pdfjs-dist/legacy/build/pdf.mjs"));
@@ -55,16 +57,56 @@ describe("readTradeScan", () => {
     }
   });
 
-  const page = {
+  it("reuses a trade scan for the scale picker after PDF.js has released and reopened the same bytes", async () => {
+    const canvas = createCanvas(400, 220);
+    const ink = canvas.getContext("2d");
+    ink.fillStyle = "white";
+    ink.fillRect(0, 0, 400, 220);
+    ink.strokeStyle = ink.fillStyle = "black";
+    ink.lineWidth = 2;
+    ink.strokeRect(10, 10, 380, 200);
+    ink.font = "20px sans-serif";
+    for (const [label, y] of [["PLAN RDC", 50], ["ECHELLE 1/100", 100], ["LAVABO", 150]] as const) {
+      ink.fillText(label, 45, y);
+    }
+    const document = await PDFDocument.create();
+    const sheet = document.addPage([400, 220]);
+    sheet.drawImage(await document.embedPng(canvas.toBuffer("image/png")), { width: 400, height: 220 });
+    const data = await document.save();
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const token = (str: string, y: number) => ({ str, x: 45 * 3, y: y * 3, w: 150 * 3, h: 20 * 3, confidence: 0.99 });
+    const terminate = worker(() => ({ tokens: [token("PLAN RDC", 50), token("ECHELLE 1/100", 100), token("LAVABO", 150)] }));
+    for (const tool of ["poste", "scale"]) {
+      const task = pdfjs.getDocument({ data: data.slice() });
+      try {
+        const pdf = await task.promise;
+        const page = await pdf.getPage(1);
+        const hash = async () => createHash("sha256").update(await pdf.getData()).digest("hex");
+        const { signal } = new AbortController();
+        if (tool === "poste") {
+          const index = await readTradeScan(page, "scan#1", signal, hash);
+          expect(detectTradeLabels(index, "Lavabo")).toHaveLength(1);
+        } else {
+          const result = await readPrintedViews(page, canvas as unknown as HTMLCanvasElement, signal, hash);
+          expect(result.views).toMatchObject([{ ratio: 100, ocr: true }]);
+        }
+      } finally {
+        await task.destroy();
+      }
+    }
+    expect(terminate).toHaveBeenCalledOnce();
+  });
+
+  const newScan = () => ({
     getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: 80 * scale }),
     render: () => ({ promise: Promise.resolve() }),
-  } as unknown as PDFPageProxy;
+  }) as unknown as PDFPageProxy;
 
   it("keeps weak boxes as obstacles and discards malformed geometry", async () => {
     const token = { str: "Porte", x: 30, y: 40, w: 30, h: 12, confidence: 0.85 };
     worker(() => ({ tokens: [token, { ...token, clipped: true }, { ...token, confidence: undefined }, { ...token, confidence: 0.84 },
       { ...token, confidence: NaN }, { ...token, w: 0 }, { ...token, x: 298 }, { ...token, y: 5 }] }));
-    const result = await readTradeScan(page, "plan#2", new AbortController().signal);
+    const result = await readTradeScan(newScan(), "plan#2", new AbortController().signal);
     expect(result.pieces).toHaveLength(5);
     expect(result.pieces[0]).toMatchObject({ text: "Porte", x: 10, height: 4 });
     expect([...result.uncertain]).toEqual([1, 2, 3, 4]);
@@ -80,7 +122,7 @@ describe("readTradeScan", () => {
       word("Mur béton", 12, 132), word("?", 69, 132, 0.6),
       word("Mur béton", 12, 168),
     ] }));
-    const result = await readTradeScan(page, "plan#2", new AbortController().signal);
+    const result = await readTradeScan(newScan(), "plan#2", new AbortController().signal);
     expect(detectTradeLabels(result, "Mur béton").map(({ box }) => [box.x0, box.y1])).toEqual([[60, 8], [4, 56]]);
     expect(detectTradeLabels(result, "Mur béton armé")).toEqual([]);
   });
@@ -94,13 +136,13 @@ describe("readTradeScan", () => {
   it("cancels the worker on page change and refuses even a late reply", async () => {
     const controller = new AbortController();
     const terminate = worker(() => { controller.abort(); return { tokens: [] }; });
-    await expect(readTradeScan(page, "plan#1", controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    await expect(readTradeScan(newScan(), "plan#1", controller.signal)).rejects.toMatchObject({ name: "AbortError" });
     expect(terminate).toHaveBeenCalled();
   });
 
   it("distinguishes a failed scan from a sheet with no matches", async () => {
     const terminate = worker(() => ({ error: "Lecture impossible." }));
-    await expect(readTradeScan(page, "plan#1", new AbortController().signal)).rejects.toThrow("Lecture impossible.");
+    await expect(readTradeScan(newScan(), "plan#1", new AbortController().signal)).rejects.toThrow("Lecture impossible.");
     expect(terminate).toHaveBeenCalledOnce();
   });
 });

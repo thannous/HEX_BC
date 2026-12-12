@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
+import { saveDocumentClassifications } from "./saveDocumentClassifications";
 import { AffaireDossierOverview } from "@/components/affaires/AffaireDossierOverview";
 import { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
 import { affaireOverviewTabFromParam, affaireSectionShowsPanel } from "@/lib/affaires/hub-panels";
@@ -26,7 +28,7 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
 }));
 
 const PROJECT = "0b9f3c2e-6a51-4d8e-9f7a-2c1d4e5f6a7b";
-vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ reclassifyAffaireDocument: reclassify }));
+vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ reclassifyAffaireDocuments: reclassify }));
 
 function document(id: string, overrides: Partial<DossierDocument> = {}): DossierDocument {
   return {
@@ -73,7 +75,11 @@ it.each([
 });
 
 describe("dossier selection validation", () => {
-  beforeEach(() => { vi.clearAllMocks(); reclassify.mockReset().mockResolvedValue(undefined); });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    reclassify.mockReset().mockImplementation(async ({ documents }: { documents: DossierDocument[] }) =>
+      documents.map(({ documentId }) => ({ documentId, error: null })));
+  });
 
   it("lets a reviewer keep, clear or correct a PDF proposal in the first table", async () => {
     const user = userEvent.setup();
@@ -94,8 +100,9 @@ describe("dossier selection validation", () => {
     await user.selectOptions(field, "plans");
     expect(reclassify).not.toHaveBeenCalled();
     await user.click(validate);
-    await waitFor(() => expect(reclassify).toHaveBeenCalledTimes(2));
-    expect(reclassify.mock.calls.map(([input]) => input.category)).toEqual(["plans", "cctp"]);
+    await waitFor(() => expect(reclassify).toHaveBeenCalledExactlyOnceWith({ projectId: "project", documents: [
+      { documentId: "lot", category: "plans" }, { documentId: "titre", category: "cctp" },
+    ] }));
   });
 
   it("requires an explicit click and a category for every selected eligible document", async () => {
@@ -113,19 +120,21 @@ describe("dossier selection validation", () => {
     expect(reclassify).not.toHaveBeenCalled();
     await user.selectOptions(screen.getByRole("combobox", { name: "Catégorie de unknown.pdf" }), "annexes");
     await user.click(validate);
-    await waitFor(() => expect(reclassify).toHaveBeenCalledTimes(3));
-    expect(reclassify.mock.calls.map(([input]) => [input.documentId, input.category])).toEqual([
-      ["plan", "plans"], ["cctp", "cctp"], ["unknown", "annexes"],
-    ]);
+    await waitFor(() => expect(reclassify).toHaveBeenCalledExactlyOnceWith({ projectId: "project", documents: [
+      { documentId: "plan", category: "plans" }, { documentId: "cctp", category: "cctp" },
+      { documentId: "unknown", category: "annexes" },
+    ] }));
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Sélectionner plan.pdf" })).not.toBeChecked());
-    // Each classification re-renders the page in its own response. A refresh after them held the
-    // saved state back until its own render had landed (TI-722).
+    // The batch response includes the revalidated dossier.
     expect(refresh).not.toHaveBeenCalled();
   });
 
   it("keeps only failed documents selected and retains their category for a retry", async () => {
     const user = userEvent.setup();
-    reclassify.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Enregistrement indisponible"));
+    reclassify.mockResolvedValueOnce([
+      { documentId: "first", error: null },
+      { documentId: "retry", error: "Enregistrement indisponible" },
+    ]);
     show([document("first"), document("retry")]);
     await user.selectOptions(screen.getByRole("combobox", { name: "Catégorie de retry.pdf" }), "cctp");
     await user.click(screen.getByRole("checkbox", { name: "Sélectionner les pièces affichées" }));
@@ -135,8 +144,23 @@ describe("dossier selection validation", () => {
     expect(screen.getByRole("checkbox", { name: "Sélectionner retry.pdf" })).toBeChecked();
     expect(screen.getByRole("combobox", { name: "Catégorie de retry.pdf" })).toHaveValue("cctp");
     await user.click(screen.getByRole("button", { name: "Valider la sélection" }));
-    await waitFor(() => expect(reclassify).toHaveBeenCalledTimes(3));
-    expect(reclassify).toHaveBeenLastCalledWith({ projectId: "project", documentId: "retry", category: "cctp" });
+    await waitFor(() => expect(reclassify).toHaveBeenCalledTimes(2));
+    expect(reclassify).toHaveBeenLastCalledWith({ projectId: "project", documents: [{ documentId: "retry", category: "cctp" }] });
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("splits a cross-page selection and never replays a batch whose confirmation was lost", async () => {
+    const documents = Array.from({ length: CLASSIFICATION_BATCH_SIZE * 2 + 1 }, (_, index) => ({
+      documentId: String(index), category: "plans" as const, drawingKind: "coupe" as const,
+    }));
+    const first = documents.slice(0, CLASSIFICATION_BATCH_SIZE);
+    reclassify.mockResolvedValueOnce(first.map(({ documentId }) => ({ documentId, error: null })))
+      .mockRejectedValueOnce(Error("offline"));
+    const result = await saveDocumentClassifications("project", documents, vi.fn());
+    expect(reclassify).toHaveBeenCalledTimes(2);
+    expect(reclassify).toHaveBeenNthCalledWith(1, { projectId: "project", documents: first });
+    expect(result.successful).toEqual(first.map(doc => doc.documentId));
+    expect(Object.keys(result.failures)).toEqual(documents.slice(CLASSIFICATION_BATCH_SIZE).map(doc => doc.documentId));
   });
 
   it("offers no bulk controls in a read-only dossier", () => {

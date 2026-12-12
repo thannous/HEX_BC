@@ -1,3 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { querySql } from "../local/calculation-gate-support";
+import { editAffaireFiche, openFicheDialog } from "../local/customer-fiche-support";
+import { waitForHydration } from "./hydration-support";
 import { expect } from "e2e";
 import { armyTest } from "./fixtures";
 
@@ -46,4 +51,58 @@ armyTest("NOM01 the admin previews document numbers, short codes and the annual 
   await expect(screen.getByText("Confirmation de commande", { exact: true })).toBeVisible();
   expect(await browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await app.screenshot("NOM01-mobile");
+});
+
+armyTest("NOM02 the three sheets and Nomenclature edit the same codes", {
+  session: "army", tags: ["critical", "local"], timeout: 120_000,
+}, async ({ app, screen, browser, army }) => {
+  const { tenantId, userId } = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "NOM02", uiMode: "expert" });
+  await browser.setViewport({ width: 1440, height: 960 });
+  const button = (label: string) => screen.getByRole("button", label, { exact: true });
+  const open = async (path: string) => {
+    await app.open(path);
+    await waitForHydration(browser);
+  };
+  const page = "/dashboard/admin/nomenclature";
+  await open(page);
+  await screen.getByLabel("Code entreprise").fill("XYZ");
+  await button("Enregistrer").click();
+  await expect(screen.getByText("Nomenclature enregistrée.")).toBeVisible();
+
+  const project = randomUUID(), customer = randomUUID(), supplier = randomUUID();
+  await querySql(`
+    insert into public.customers(id, tenant_id, name) values ('${customer}', '${tenantId}', 'SCI Les Pins');
+    insert into public.suppliers(id, tenant_id, name) values ('${supplier}', '${tenantId}', 'SAS Azur Métal');
+    insert into public.estimate_projects(id, tenant_id, user_id, customer_id, name, reference)
+      values ('${project}', '${tenantId}', '${userId}', '${customer}', 'Résidence des dunes', 'SA-260001');
+  `);
+  const edit = async (label: string, before: string, after: string) => {
+    const field = screen.getByLabel(label, { exact: true });
+    await expect(field).toHaveValue(before);
+    await field.fill(after);
+    await button("Enregistrer le code").click();
+    await expect(field).toHaveValue(after);
+    await expect(button("Enregistrer le code")).toHaveCount(0);
+  };
+  const supplierPath = "/dashboard/suppliers?fiche=" + supplier;
+  await open(supplierPath);
+  await edit("Code fournisseur", "AZURMETAL", "AZUR");
+  await app.screenshot("NOM02-fournisseur");
+  await editAffaireFiche({ app, screen, browser }, project);
+  await edit("Code affaire", "SA-260001", "DUNES");
+  await openFicheDialog({ app, screen, browser }, "SCI Les Pins");
+  await edit("Code client", "LESPINS", "PINS");
+  await open(page);
+  await button("Code entreprise").click();
+  await expect(screen.getByRole("textbox", /Résidence des dunes/)).toHaveValue("DUNES");
+  await button("Clients").click();
+  await expect(screen.getByLabel("SCI Les Pins", { exact: true })).toHaveValue("PINS");
+  await button("Fournisseurs").click();
+  const code = screen.getByLabel("SAS Azur Métal", { exact: true });
+  await expect(code).toHaveValue("AZUR");
+  await code.fill("AZM");
+  await button("Enregistrer").click();
+  await expect(screen.getByText("Nomenclature enregistrée.")).toBeVisible();
+  await open(supplierPath);
+  await expect(screen.getByLabel("Code fournisseur", { exact: true })).toHaveValue("AZM");
 });

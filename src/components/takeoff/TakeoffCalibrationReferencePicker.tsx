@@ -74,7 +74,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
     try {
       const { readPrintedViews } = await import("@/lib/takeoff/read-printed-views");
       signal.throwIfAborted();
-      const result = await readPrintedViews(sheet, surface, signal);
+      const result = await readPrintedViews(sheet, surface, signal, plan.contentHash);
       if (!signal.aborted) onReading(result);
     } catch {
       if (!signal.aborted) {

@@ -1,5 +1,6 @@
 import type { PDFPageProxy } from "pdfjs-dist";
 import type { Box } from "./vectors/geometry";
+import { readSheetOcr } from "./plan-sheet-ocr";
 import { readPlanTexts } from "./plan-pdf-client";
 import { combinePrintedViews, printedFrames, printedViews, type PrintedViews } from "./printed-scale-views";
 
@@ -22,7 +23,7 @@ function hasInk(image: ImageData, size: { width: number; height: number }, box: 
 }
 
 /** Read only on request, from the sheet being pointed. No page-wide calibration is produced. */
-export async function readPrintedViews(page: PDFPageProxy, canvas: HTMLCanvasElement, signal: AbortSignal): Promise<PrintedViews> {
+export async function readPrintedViews(page: PDFPageProxy, canvas: HTMLCanvasElement, signal: AbortSignal, contentHash?: () => Promise<string>): Promise<PrintedViews> {
   const size = page.getViewport({ scale: 1 });
   const image = document.createElement("canvas");
   const factor = Math.min(1, 1800 / Math.max(canvas.width, canvas.height));
@@ -49,9 +50,8 @@ export async function readPrintedViews(page: PDFPageProxy, canvas: HTMLCanvasEle
 
   // Check even a complete searchable layer against what the estimator sees on the rendered image.
   const views = printedViews(frames, texts);
-  const { readPlanSheetImage } = await import("@/lib/imports/pdf-zone-reader-ocr");
+  const { width, height, tokens } = await readSheetOcr(page, signal, contentHash);
   signal.throwIfAborted();
-  const { width, height, tokens } = await readPlanSheetImage(page, signal);
   const sx = size.width / width, sy = size.height / height;
   const scanned = printedViews(frames, tokens.map(t => ({
     str: t.str, x: t.x * sx, y: t.y * sy, width: t.w * sx, height: t.h * sy, angle: 0,

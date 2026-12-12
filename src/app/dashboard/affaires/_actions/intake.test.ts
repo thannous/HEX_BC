@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { revalidatePath } from "next/cache";
+import { conflict, forbidden, internalError } from "@/lib/http/api-error";
+import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
+
+const classifyOne = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/affaires/intake-document-edits-server", () => ({ reclassifyAffaireDocument: classifyOne }));
 
 const deleteIntakeDocumentCopyMock = vi.hoisted(() => vi.fn());
 const refreshAffaireIntakeFromActiveDocumentsMock = vi.hoisted(() => vi.fn());
@@ -26,7 +32,7 @@ vi.mock("@/lib/affaires/intake-document-priorities", () => ({
   syncAffaireIntakeDocumentPriorities: syncAffaireIntakeDocumentPrioritiesMock,
 }));
 
-import { deleteAffaireIntakeDocument } from "@/app/dashboard/affaires/_actions/intake";
+import { deleteAffaireIntakeDocument, reclassifyAffaireDocuments } from "@/app/dashboard/affaires/_actions/intake";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
 const DOCUMENT_ID = "22222222-2222-4222-8222-222222222222";
@@ -71,5 +77,62 @@ describe("deleteAffaireIntakeDocument", () => {
 
     expect(syncAffaireIntakeDocumentPrioritiesMock).toHaveBeenCalledOnce();
     expect(refreshAffaireIntakeFromActiveDocumentsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("reclassifyAffaireDocuments", () => {
+  const first = { documentId: DOCUMENT_ID, category: "plans" as const, drawingKind: "coupe" as const };
+  const last = { documentId: "33333333-3333-4333-8333-333333333333", category: "commercial_quote" as const };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    classifyOne.mockReset().mockResolvedValue({ ok: true });
+  });
+
+  it("uses the same guarded writes in order and revalidates once, even with partial failures", async () => {
+    const second = { documentId: "44444444-4444-4444-8444-444444444444", category: "cctp" as const };
+    const third = { documentId: "55555555-5555-4555-8555-555555555555", category: "dpgf" as const };
+    const documents = [first, second, third, last];
+    const gate = Promise.withResolvers<void>();
+    classifyOne.mockReturnValueOnce(gate.promise)
+      .mockRejectedValueOnce(conflict("Le document a changé."))
+      .mockRejectedValueOnce(internalError("Détail serveur privé."));
+    const saving = reclassifyAffaireDocuments({ projectId: PROJECT_ID, documents });
+    expect(classifyOne).toHaveBeenCalledOnce();
+    expect(revalidatePath).not.toHaveBeenCalled();
+    gate.resolve();
+    const results = await saving;
+    expect(classifyOne.mock.calls.map(([input]) => input)).toEqual(documents.map(doc => ({ ...doc, projectId: PROJECT_ID })));
+    expect(results).toEqual([
+      { documentId: first.documentId, error: null },
+      { documentId: second.documentId, error: "Le document a changé." },
+      { documentId: third.documentId, error: "Validation non confirmée. Vérifiez le dossier avant de réessayer." },
+      { documentId: last.documentId, error: null },
+    ]);
+    expect(revalidatePath).toHaveBeenCalledTimes(2);
+    expect(revalidatePath).toHaveBeenCalledWith("/dashboard/affaires");
+    expect(revalidatePath).toHaveBeenCalledWith(`/dashboard/affaires/${PROJECT_ID}`);
+  });
+
+  it("does not invalidate the project or disclose internal details after a denied selection", async () => {
+    classifyOne.mockRejectedValue(forbidden("Accès refusé.", { private: true }));
+    const documents = [first, last];
+    const results = await reclassifyAffaireDocuments({ projectId: PROJECT_ID, documents });
+    expect(results).toEqual(documents.map(({ documentId }) => ({ documentId, error: "Accès refusé." })));
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed, mixed-project, unresolved, duplicate or unbounded batches before writing", async () => {
+    const oversized = Array.from({ length: CLASSIFICATION_BATCH_SIZE + 1 }, (_, index) =>
+      ({ ...last, documentId: `12345678-2222-4333-8111-${String(index).padStart(12, "0")}` }));
+    for (const documents of [
+      [], [first, { ...last, documentId: "x" }], [first, { ...last, projectId: DOCUMENT_ID }],
+      [first, { ...last, category: "a_classer" as const }], [first, { ...last, drawingKind: "coupe" as const }],
+      [first, { ...last, documentId: first.documentId }], oversized,
+    ]) {
+      await expect(reclassifyAffaireDocuments({ projectId: PROJECT_ID, documents })).rejects.toThrow();
+    }
+    await expect(reclassifyAffaireDocuments({ projectId: "x", documents: [first] })).rejects.toThrow();
+    expect(classifyOne).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

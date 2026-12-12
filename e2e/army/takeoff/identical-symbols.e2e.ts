@@ -367,3 +367,97 @@ describe("Repérage par poste dans la recherche du plan", () => {
       await recordEvidence(army, "trade-labels", { results });
     });
 });
+
+test("POSTE-OCR01 relire le scan depuis deux postes et retrouver un repère libre sur chaque feuille", OPTIONS, async ({ ui }) => {
+  const { app, army, browser, screen } = ui;
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LECTURE" });
+  const name = "Atelier-lecture.pdf";
+  const labels = TRADES.slice(0, 2).map(([label]) => label);
+  const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-LECTURE`, labels, pages: [1, 2],
+    plans: [{ name, pageCount: 2, pdf: await tradeSheets(),
+      measures: Object.fromEntries(labels.map((label, i) => [label, { quantity: 5 + i, page: 2 }])) }] });
+  const before = await written(seeded.projectId);
+  const field = screen.getByRole("searchbox", "Rechercher dans le plan", { exact: true });
+  const card = screen.getByRole("region", "Résultats de la recherche dans le plan");
+  const table = screen.getByRole("table", "Postes du métré", { exact: true });
+  await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25`);
+  await expect(table).toBeVisible();
+  // Count full image transfers, not the PDF worker's unrelated messages. Forward the same buffers.
+  await browser.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    document.documentElement.dataset.sheetReads = "0";
+    Worker.prototype.postMessage = new Proxy(post, {
+      apply(target, worker, args) {
+        const raster = args[0];
+        if (raster?.rgba instanceof Uint8ClampedArray && raster.width && raster.height && raster.zoom) {
+          const d = document.documentElement.dataset;
+          d.sheetReads = String(Number(d.sheetReads) + 1);
+        }
+        return Reflect.apply(target, worker, args);
+      },
+    });
+    return true;
+  });
+  const reads = () => browser.evaluate(() => Number(document.documentElement.dataset.sheetReads));
+  const openPoste = async (label: string) => {
+    await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click();
+    await expect(screen.getByRole("img", name + ", page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByLabel("Rendu du plan", { exact: true })).toHaveCount(0);
+  };
+  const lookup = async (expected: string) => {
+    const start = performance.now();
+    await field.click();
+    await card.getByRole("button", "Repérer ce poste", { exact: true }).click();
+    await expect(card).toContainText("2 mentions à vérifier · Lecture du scan", { timeout: 45_000 });
+    await expect(card.getByRole("button", expected, { exact: true })).toBeVisible();
+    return performance.now() - start;
+  };
+  await openPoste(labels[0]);
+  const firstMs = await lookup(TRADES[0][1]);
+  expect(await reads()).toBe(1);
+  const searchStart = performance.now();
+  await field.fill("bouche extraction");
+  await expect(card).toContainText("Scan à vérifier");
+  await expect(card).toContainText("2 résultats sur 2 feuilles");
+  const searchMs = performance.now() - searchStart;
+  const query = card.getByRole("button", "BOUCHE EXTRACTION", { exact: true });
+  await expect(query).toHaveCount(2);
+  await query.nth(1).click();
+  await expect(query.nth(1)).toHaveAttribute("aria-current", "true");
+  await expect(screen.getByRole("img", name + ", page 2", { exact: true })).toBeVisible();
+  await expect(ui.locator("[data-plan-search-hit]")).toHaveCount(1);
+  await expect(screen.getByLabel("Rendu du plan", { exact: true })).toHaveCount(0);
+  const scan = 1;
+  const centre = await browser.evaluate(() => {
+    const canvas = document.querySelector('canvas[role="img"]:not([hidden])')!.getBoundingClientRect();
+    const box = document.querySelector("[data-plan-search-hit]")!.getBoundingClientRect();
+    return { x: 1200 * (box.x + box.width / 2 - canvas.x) / canvas.width,
+      y: 720 * (box.y + box.height / 2 - canvas.y) / canvas.height };
+  });
+  expect(centre.x).toBeGreaterThan(666);
+  expect(centre.x).toBeLessThan(886);
+  expect(Math.abs(centre.y - 273)).toBeLessThan(14);
+  await app.screenshot("POSTE-OCR01-recherche");
+  await browser.keyboard.press("Escape");
+  await screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true }).press("Enter");
+  await expect(table).toBeVisible();
+  await openPoste(labels[1]);
+  const secondMs = await lookup(TRADES[1][1]);
+  const transfers = await reads();
+  expect(transfers).toBe(1);
+  // A new document must also work without any prior search by trade.
+  await browser.reload();
+  await expect(screen.getByRole("img", name + ", page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(screen.getByLabel("Rendu du plan", { exact: true })).toHaveCount(0);
+  await field.fill("bouche extraction");
+  const read = card.getByRole("button", "Lire le scan", { exact: true });
+  await expect(read).toBeVisible();
+  await expect(query).toHaveCount(1);
+  await app.screenshot("POSTE-OCR01-lecture");
+  await read.click();
+  await expect(card).toContainText("Scan à vérifier", { timeout: 45_000 });
+  await expect(query).toHaveCount(2);
+  await expect(read).toHaveCount(0);
+  expect(await written(seeded.projectId)).toEqual(before);
+  await recordEvidence(army, "lecture-scan", { firstMs, secondMs, searchMs, transfers, vector: 1, scan, centre });
+});

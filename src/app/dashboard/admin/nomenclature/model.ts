@@ -7,9 +7,13 @@ export type Entity = { id: string; name: string; kind: keyof typeof groups; refe
 export const codePattern = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 const fields = z.object({ recipient: z.boolean(), subject: z.boolean(), version: z.boolean() });
 const lengthRule = z.number().int().min(3).max(10);
-const codeRules = z.object({ automatic: z.boolean(), target: lengthRule, maximum: lengthRule })
+const codeRules = z.object({
+  automatic: z.boolean(), target: lengthRule, maximum: lengthRule,
+  preferFull: z.boolean().optional(), ignoreLegal: z.boolean().optional(),
+})
   .refine(rule => rule.target <= rule.maximum);
-export const defaultRules = { automatic: true, target: 6, maximum: 10 };
+export type CodeRules = z.infer<typeof codeRules>;
+export const defaultRules: CodeRules = { automatic: true, target: 6, maximum: 10, preferFull: true, ignoreLegal: true };
 const options = z.object({ quote: fields, order: fields, amendment: fields, codeRules: codeRules.optional() });
 export const defaults = {
   quote: { recipient: true, subject: true, version: true },
@@ -32,12 +36,20 @@ export const namingInput = z.object({
 export type Naming = z.infer<typeof storedNaming>;
 export type Settings = z.infer<typeof namingInput>;
 
-export function suggestCode(name: string, limit = defaultRules.target) {
-  const words = name.normalize("NFD").replace(/[\u0300-\u036f]/gu, "").toUpperCase().match(/[A-Z0-9]+/g) ?? [];
+const legalForms = new Set(["SA", "SAS", "SASU", "SARL", "EURL", "SCI", "SNC", "GIE", "SCOP"]);
+const articles = new Set(["DE", "DES", "LA", "LE", "ET", "DU"]);
 
-  const core = words.filter(word => !["DE", "DES", "LA", "LE", "ET", "DU", "SAS", "SARL", "SA"].includes(word));
+// Keep aligned with private.assign_document_code. A reference is an identifier, not a company name.
+export function suggestCode(name: string, rules = defaultRules, reference?: string | null) {
+  const ref = reference?.trim();
+  const tokens = (ref || name).normalize("NFD").replace(/[\u0300-\u036f]/gu, "").toUpperCase().match(/[A-Z0-9]+/g) ?? [];
+  const words = ref || rules.ignoreLegal === false ? tokens : tokens.filter(word => !legalForms.has(word));
+  const compact = words.join(ref ? "-" : "") || tokens.join("") || "CODE";
+  if (rules.preferFull !== false && compact.length <= rules.maximum) return compact;
+  if (ref) return compact.replaceAll("-", "").slice(0, rules.target);
+  const core = words.filter(word => !articles.has(word));
   const short = core.length > 1 ? core.map(word => /^\d/.test(word) ? word : word[0]).join("") : core[0];
-  return (short || words.join("") || "CODE").slice(0, limit);
+  return (short || compact).slice(0, rules.target);
 }
 
 // Reserve proposed codes in display order, including rows hidden by search or pagination.
@@ -52,7 +64,7 @@ export function codeSuggestions(entities: Entity[], group: Entity["kind"], codes
   for (const entity of entities) {
     if (entity.kind !== group) continue;
     const key = group + ":" + entity.id;
-    const stem = suggestCode(entity.reference?.trim() || entity.name, rules.target);
+    const stem = suggestCode(entity.name, rules, entity.reference);
     if (codes[key] === stem && saved[key] === stem) {
       suggestions.set(key, stem);
       continue;
@@ -64,8 +76,10 @@ export function codeSuggestions(entities: Entity[], group: Entity["kind"], codes
       if (suffix.length > rules.maximum) { value = ""; break; }
       value = stem.slice(0, rules.maximum - suffix.length) + suffix;
     }
-    next.set(stem, attempt);
-    reserved.add(value);
+    if (!codes[key] || (counts.get(codes[key]) ?? 0) > 1) {
+      next.set(stem, attempt);
+      reserved.add(value);
+    }
     suggestions.set(key, value);
   }
   return { counts, suggestions };

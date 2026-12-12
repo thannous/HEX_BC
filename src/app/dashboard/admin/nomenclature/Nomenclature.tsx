@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { notifyCodeChange, observeCodeChanges } from "@/components/code-changes";
+import { useEffect, useState, useTransition } from "react";
 import {
   ArrowRight, CalendarDays, Check, Copy, FileCheck2, Files, FileText, Hash, Info,
   ClipboardList, FileMinus2, LockKeyhole, PackageCheck, Pencil, ReceiptText, Send, ShoppingCart, Tags, Truck,
@@ -10,8 +11,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import {financeKinds, financeSeries, type FinanceSeries} from "@/lib/finance/numbering";
-import { saveNaming } from "./actions";
+import { financeKinds, financeSeries, type FinanceSeries } from "@/lib/finance/numbering";
+import { readNamingSettings, saveNaming } from "./actions";
 import {
   annualCapacity, codePattern, codeSuggestions, defaultRules, defaults, documentLabels, groups, numberPreview, preview,
   type DocumentKind, type Entity, type Naming, type Settings,
@@ -73,6 +74,23 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    const stop = observeCodeChanges(tenantId, () => {
+      if (pending) return;
+      if (draft !== saved) {
+        setError("Une fiche a changé. Rechargez la page avant de reprendre vos modifications.");
+        return;
+      }
+      void readNamingSettings(tenantId).then(register => {
+        if (!active || !register || register.revision <= saved.revision) return;
+        setSaved(register);
+        setDraft(register);
+        setMessage("Codes actualisés.");
+      }).catch(() => { if (active) setError("Rechargez la page pour actualiser les codes."); });
+    });
+    return () => { active = false; stop?.(); };
+  }, [tenantId, pending, draft, saved]);
   const [month, setMonth] = useState(naming.month);
   const nextJanuary = String(Number(naming.month.slice(0, 2)) + 1).padStart(2, "0").slice(-2) + "01";
   const { parts, filename, remaining, maxLength } = preview(kind, draft, naming.month, naming.counters);
@@ -138,6 +156,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
         setDraft(updated);
         setError("");
         setMessage("Nomenclature enregistrée.");
+        notifyCodeChange(tenantId);
       } catch {
         setError("Enregistrement interrompu. Rechargez la page pour vérifier vos réglages.");
       }
@@ -332,11 +351,20 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
               </label>
             </div>
             <label className="mt-4 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={rules.preferFull !== false} onChange={event => editRules({ preferFull: event.target.checked })} />
+              Conserver le nom complet ou la référence si la longueur maximale le permet
+            </label>
+            <label className="mt-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={rules.ignoreLegal !== false} onChange={event => editRules({ ignoreLegal: event.target.checked })} />
+              Ignorer les formes juridiques (SAS, SARL, SCI…)
+            </label>
+            <label className="mt-2 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={rules.automatic} onChange={event => editRules({ automatic: event.target.checked })} />
               Attribuer automatiquement un code à la création
             </label>
-            <p className="mt-2 text-sm text-muted-foreground">Après enregistrement, les nouvelles fiches suivent ces règles.
-              Les codes existants restent inchangés et modifiables ici. Chaque code est unique dans sa catégorie.
+            <p className="mt-2 text-sm text-muted-foreground">Pour une affaire, la référence est prioritaire sur le nom.
+              La longueur visée sert à abréger les noms trop longs.
+              Les codes existants restent modifiables ici ou dans chaque fiche. Chaque code est unique dans sa catégorie.
               En cas de doublon, la suggestion inclut un numéro.</p>
           </fieldset>
           <p className="mb-4 text-sm text-muted-foreground">Lettres majuscules, chiffres et tirets. FG est réservé aux frais généraux.
@@ -352,6 +380,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
             const changeCode = (code: string) => edit({ codes: { ...draft.codes, [key]: code.toUpperCase() } });
             return <div key={key} className={styles.entry}>
               <label htmlFor={key}>{entity.name}
+                {entity.reference && <span className="block text-xs text-muted-foreground">{entity.reference}</span>}
                 {duplicate && <span className="block text-xs text-danger">Code déjà utilisé</span>}
               </label>
               <Input id={key} name={key} maxLength={rules.maximum} value={value} aria-invalid={duplicate} autoComplete="off"
