@@ -8,6 +8,7 @@ import type { DecisionsTokenBudget } from "@/lib/ai/decisions-budget";
 import { renderPdfPages, type PdfRenderedPage, type PdfRenderLimits } from "@/lib/pdf/page-render-server";
 import {
   buildTakeoffPageTriageQuestions,
+  canResumeTriagePage,
   decideTakeoffPageTriage,
   extractTakeoffLevelZoneCandidates,
   takeoffScopeFreeLevels,
@@ -80,7 +81,9 @@ export type TakeoffPageTriageCall = {
 };
 
 export type TakeoffPageTriageStop = {
-  reason: "call_failed" | "budget_reached" | "time_limit" | "render_failed" | "page_limit" | "page_count_mismatch";
+  /** Pages still in progress when the first quota refusal was observed, excluding that refusal. */
+  in_flight?: number[];
+  reason: "quota" | "call_failed" | "budget_reached" | "time_limit" | "render_failed" | "page_limit" | "page_count_mismatch";
   message: string;
 };
 
@@ -93,7 +96,6 @@ export type TakeoffPageTriageRun = {
   stop: TakeoffPageTriageStop | null;
 };
 
-const NOT_CACHEABLE: ReadonlySet<TakeoffPageTriageReviewReason> = new Set(["call_failed", "unavailable", "exception", "budget_reached", "time_limit", "stopped", "render_failed"]);
 const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 
 function record(answer: OpenAiDecisionAnswer | undefined): AnswerRecord {
@@ -107,7 +109,7 @@ function token(answer: OpenAiDecisionAnswer | undefined) {
 /**
  * Triage every page of one PDF: render text and thumbnail, one Decisions call
  * per page (bounded concurrency and token ceiling), reuse unchanged pages, and
- * stop starting calls after the first failed one. Never throws for a provider
+ * stop on global refusals, draining the other calls. Never throws for a provider
  * or limit error; pages that could not be decided stay « À vérifier ».
  */
 export async function runTakeoffPageTriage(input: {
@@ -120,6 +122,7 @@ export async function runTakeoffPageTriage(input: {
   previous: TakeoffPageTriage | null;
   budget: DecisionsTokenBudget;
   concurrency?: number;
+  /** Strict benchmark mode also stops on a page-local failure or a temporary rate limit. */
   stopOnFailure?: boolean;
   maxPages?: number;
   pageCountHint?: number | null;
@@ -170,10 +173,25 @@ export async function runTakeoffPageTriage(input: {
   }));
   const previous = input.previous?.source_version === input.sourceVersion && input.previous.page_count === pageCount ? input.previous : null;
   const byPage = new Map<number, PdfRenderedPage>(rendered.pages.map((page) => [page.page, page]));
+  // Without a complete render the scoped fingerprint cannot prove the old answer still applies.
+  // Leave the stored proposal intact, before any paid request could be made and then discarded.
+  const lost = previous?.pages.find((entry) => {
+    if (canResumeTriagePage(entry)) return false;
+    const page = byPage.get(entry.page);
+    return !page || page.failed || (entry.proposal !== "review" && (!page.image || page.image.blank || page.droppedImages > 0));
+  });
+  if (lost) {
+    return { triage: null, run_usage: noRun, calls: [], render, stop: { reason: "render_failed",
+      message: `La page ${lost.page} déjà classée n’a pas pu être relue entièrement. Le tri précédent est conservé. Réessayez plus tard.` } };
+  }
   const calls = new Map<number, TakeoffPageTriageCall>();
   const entries = new Map<number, TakeoffPageTriagePage>();
   const usage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
   let stop: TakeoffPageTriageStop | null = null;
+  const inFlight = new Set<number>();
+  const stopForQuota = (message: string) => {
+    if (stop?.reason !== "quota") stop = { reason: "quota", message, in_flight: [...inFlight] };
+  };
   let done = 0;
   const progress = (page: number, status: TakeoffPageTriageCall["status"]) => {
     done += 1;
@@ -199,6 +217,7 @@ export async function runTakeoffPageTriage(input: {
     const image = current.image && !current.image.blank ? current.image : null;
     const questions = buildTakeoffPageTriageQuestions(extractTakeoffLevelZoneCandidates(current.text, scope, current.regionText));
     const fingerprint = sha256(JSON.stringify({
+      tenant: input.owner.tenantId, user: input.owner.userId, project: input.projectId, provider: "decisions",
       prompt: TAKEOFF_PAGE_TRIAGE_PROMPT_VERSION, model: OPENAI_DECISIONS_MODEL, source: input.sourceVersion, page, file: input.fileName,
       questions, text: sha256(current.text), text_truncated: current.textTruncated,
       title_block_text: current.regionText ? sha256(current.regionText) : null, image: image ? sha256(image.data) : null,
@@ -206,7 +225,7 @@ export async function runTakeoffPageTriage(input: {
       ...(image && current.droppedImages ? { dropped_images: current.droppedImages } : {}),
     }));
     const cached = previous?.pages.find((entry) => entry.page === page);
-    if (cached && cached.request_fingerprint === fingerprint && !(cached.reason && NOT_CACHEABLE.has(cached.reason))) {
+    if (cached && cached.request_fingerprint === fingerprint && !canResumeTriagePage(cached)) {
       settle(page, { status: "cached", duration_ms: null, render_ms: current.renderMs, usage: null, request_fingerprint: fingerprint, answers: empty, proposal: cached.proposal, reason: cached.reason, thumbnail: null, text_chars: current.text.length, message: null }, cached);
       continue;
     }
@@ -238,6 +257,7 @@ export async function runTakeoffPageTriage(input: {
     let result: OpenAiDecisionsResult | null = null;
     let status: TakeoffPageTriageCallStatus;
     let message: string | null = null;
+    inFlight.add(page);
     try {
       result = await decide({
         owner: input.owner,
@@ -261,6 +281,7 @@ export async function runTakeoffPageTriage(input: {
       status = "exception";
       message = error instanceof Error ? error.message.slice(0, 300) : "Demande Decisions refusée avant l’envoi.";
     }
+    inFlight.delete(page);
     const callUsage = result?.provenance.usage ?? null;
     input.budget.finish(callUsage);
     if (callUsage) {
@@ -268,13 +289,18 @@ export async function runTakeoffPageTriage(input: {
       usage.output_tokens += callUsage.output_tokens;
       usage.total_tokens += callUsage.total_tokens;
     }
-    if ((status === "failed" || status === "unavailable") && (input.stopOnFailure ?? true)) {
+    // A global refusal outranks a concurrent budget/deadline stop, including for the next document.
+    // The set belongs to this invocation only. A second refusal must not replace the first snapshot.
+    if (result?.failure === "quota") {
+      stopForQuota(result.message);
+    } else if (status === "unavailable" || (status === "failed" && (input.stopOnFailure ?? !result?.failure))) {
       stop ??= { reason: "call_failed", message: message ?? "La demande Decisions a échoué." };
     }
     const answers = result?.answers ?? [];
     const typeAnswer = answers.find((entry) => entry.name === "page_type");
     const decision = decideTakeoffPageTriage({ callStatus: status, thumbnail: Boolean(image) && current.droppedImages === 0, type: typeAnswer ?? null });
     const type = typeAnswer?.status === "answered" && (TAKEOFF_PAGE_TYPES as readonly unknown[]).includes(typeAnswer.value) ? typeAnswer.value as TakeoffPageTriagePage["type"] : null;
+    if (status === "failed" && result?.failure) decision.reason = result.failure;
     const levelAnswer = answers.find((entry) => entry.name === "page_level");
     const zoneAnswer = answers.find((entry) => entry.name === "page_zone");
     settle(page, {

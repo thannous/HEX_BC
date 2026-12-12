@@ -112,6 +112,7 @@ let businessProbe = null;
 try { businessProbe = JSON.parse(readFileSync(path.resolve(".private/chatgpt-local-business-probe.json"), "utf8")); }
 catch (error) { if (error.code !== "ENOENT") throw new Error("Invalid private business probe configuration."); }
 const heldIntakeBriefs = new Set();
+const triageRefusals = new Map();
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
@@ -154,11 +155,26 @@ globalThis.fetch = async (input, init) => {
     const images = content.filter((part) => part.type === "input_image").length + request.questions.reduce((total, question) =>
       total + (Array.isArray(question.instructions) ? question.instructions.filter((part) => part.type === "input_image").length : 0), 0);
     // `fail` (TI-662 L3d, worker): the provider answers 500, so callOpenAiDecisions returns `failed`; the entry says so.
-    const fail = JSON.parse(readFileSync(process.env.ARMY_DECISIONS_CONTROL, "utf8")).fail === true;
+    const controls = JSON.parse(readFileSync(process.env.ARMY_DECISIONS_CONTROL, "utf8"));
+    const fail = controls.fail === true;
+    const refusal = triage && controls.triage?.[evidence.page];
     await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({ provider: "decisions-fixture", questions: request.questions.length,
       ...(triage ? { task: "page-triage", page: evidence.page, images } : vectorGroups ? { task: "vector-groups", images }
         : cctp ? { task: "cctp-arbitrage", evidence, questionNames: request.questions.map((question) => question.name) } : {}),
+      ...(refusal ? { status: refusal.status } : {}),
       ...(fail ? { failed: true } : {}) }) + "\n");
+    if (triage && controls.triage && Object.keys(controls.triage).length) {
+      // Hold the other responses until the controlled failure has returned to the scheduler.
+      // The next wave uses a different set of refusals or releases all its pages directly.
+      const wave = JSON.stringify([evidence.document.file_name, controls.triage]);
+      if (!triageRefusals.has(wave)) triageRefusals.set(wave, Promise.withResolvers());
+      const gate = triageRefusals.get(wave);
+      if (refusal) {
+        setImmediate(gate.resolve);
+        return Response.json({ error: { code: refusal.code } }, { status: refusal.status });
+      }
+      await gate.promise;
+    }
     if (fail) return new Response("{}", { status: 500, headers: { "content-type": "application/json" } });
     const deadline = Date.now() + 15_000;
     while (JSON.parse(readFileSync(process.env.ARMY_DECISIONS_CONTROL, "utf8")).hold) {

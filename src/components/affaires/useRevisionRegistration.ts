@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { REGISTRATION_MAX_SIDE, type RevisionTranslation } from '@/lib/affaires/revision-registration';
+import { REGISTRATION_MAX_SIDE, type RevisionRegistration } from '@/lib/affaires/revision-registration';
 
 function registrationImage(source: HTMLCanvasElement) {
   const factor = Math.min(1, REGISTRATION_MAX_SIDE / Math.max(source.width, source.height));
@@ -12,7 +12,7 @@ function registrationImage(source: HTMLCanvasElement) {
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-type Search = { status: 'idle' | 'working' | 'unavailable' | 'confirmed' } | { status: 'proposed'; result: RevisionTranslation };
+type Search = { status: 'idle' | 'working' | 'unavailable' | 'confirmed' } | { status: 'proposed'; result: RevisionRegistration };
 
 /** One worker per requested pair. Leaving that page or choosing manual landmarks cancels the computation. */
 export function useRevisionRegistration(older: HTMLCanvasElement, newer: HTMLCanvasElement) {
@@ -23,21 +23,17 @@ export function useRevisionRegistration(older: HTMLCanvasElement, newer: HTMLCan
     pending.current?.terminate(); pending.current = null;
     setSearch({ status: 'idle' });
   }
-  function propose(sameFrame: boolean) {
+  function propose() {
     reset();
-    if (!sameFrame || older.width !== newer.width || older.height !== newer.height) {
-      setSearch({ status: 'unavailable' });
-      return;
-    }
     try {
       const worker = new Worker(new URL('../../lib/affaires/revision-registration.worker.ts', import.meta.url), { type: 'module' });
       pending.current = worker;
-      const finish = (result: RevisionTranslation | null) => {
+      const finish = (result: RevisionRegistration | null) => {
         if (pending.current !== worker) return;
         worker.terminate(); pending.current = null;
         setSearch(result ? { status: 'proposed', result } : { status: 'unavailable' });
       };
-      worker.onmessage = ({ data }: MessageEvent<RevisionTranslation | null>) => finish(data);
+      worker.onmessage = ({ data }: MessageEvent<RevisionRegistration | null>) => finish(data);
       worker.onerror = () => finish(null);
       setSearch({ status: 'working' });
       const before = registrationImage(older), after = registrationImage(newer);

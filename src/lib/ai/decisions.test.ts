@@ -62,6 +62,27 @@ describe("Decisions access and transport", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).prompt_cache_key).not.toBe(JSON.parse(fetchMock.mock.calls[1][1].body).prompt_cache_key);
   });
 
+  it.each([
+    [402, {}, "quota"],
+    [429, { code: "insufficient_quota" }, "quota"],
+    [429, { type: "model_quota_exceeded" }, "quota"],
+    [403, { code: "project_spend_limit_exceeded" }, "quota"],
+    [429, { code: "rate_limit_exceeded" }, "rate_limit"],
+    [413, {}, "document"],
+    [422, {}, "document"],
+    [400, { code: "invalid_image" }, "document"],
+    [400, { code: "invalid_model" }, undefined],
+    [401, {}, undefined],
+    [503, {}, undefined],
+  ] as const)("classifies HTTP %i with %o without disclosing its body", async (status, error, expected) => {
+    fetchMock.mockResolvedValue(Response.json({ error: { ...error, message: "provider-only quota_exceeded" } }, { status }));
+    const result = await callOpenAiDecisions(input);
+    expect(result.status).toBe("failed");
+    expect(result.failure).toBe(expected);
+    expect(JSON.stringify(result)).not.toContain("provider-only");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("returns a safe quota error without retry or raw provider data", async () => {
     fetchMock.mockResolvedValue(new Response("secret-provider-body", { status: 429 }));
     const result = await callOpenAiDecisions(input);

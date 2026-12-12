@@ -5,6 +5,7 @@ import { useState } from "react";
 import { TakeoffCalibrationReferencePicker } from "@/components/takeoff/TakeoffCalibrationReferencePicker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { PreparationSourceOption } from "@/components/takeoff/TakeoffPreparationFields";
@@ -15,7 +16,8 @@ import { QUANTITY_FORMAT as formatDistance } from "@/lib/format/fr";
 import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatSheetScaleDenominator, SHEET_SCALE_DENOMINATOR_MAX } from "@/lib/takeoff/sheet-scale-input";
 import type { CheckedSheetScale } from "@/lib/takeoff/sheet-scale-retained";
-import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import { pointedView, type PrintedViews } from "@/lib/takeoff/printed-scale-views";
+import { MM_PER_POINT, pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 
 
@@ -93,6 +95,8 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
   const [reference, setReference] = useState<BriefTakeoffCalibration["referenceLine"]>();
   const [measuredSpan, setMeasuredSpan] = useState<number | null>(null);
   const [pointing, setPointing] = useState(false);
+  const [reading, setReading] = useState<(PrintedViews & { pending?: boolean }) | null>(null);
+  const [points, setPoints] = useState<Point[]>([]);
   const declaredDenominator = parseDecimalInput(declared);
   const parsed = briefTakeoffCalibrationSchema.safeParse({
     documentId: target.documentId,
@@ -104,15 +108,23 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
   });
   const result = parsed.success ? checkBriefTakeoffScale(parsed.data) : null;
   const conflict = result?.comparison?.consistent === false;
-  const effectiveDenominator = declared.trim() ? declaredDenominator : result?.denominator;
+  // A local preview never fills the page field or the calibration submitted for retention.
+  const proposal = pointedView(reading, points);
+  const previewRatio = !declared.trim() && !result ? proposal?.ratio : null;
+  const typedRatio = declared.trim() ? declaredDenominator : null;
+  const effectiveDenominator = reading
+    ? result?.denominator ?? (proposal?.ratio ? typedRatio ?? previewRatio : null)
+    : typedRatio ?? result?.denominator;
   // Retained as typed from the plan, never as measured: the pointing checks a ratio, it does not replace it by « 1/100,2 ».
-  const retainable = onRetain && reference && result?.comparison?.consistent && declaredDenominator !== null
+  const retainable = onRetain && !reading && reference && result?.comparison?.consistent && declaredDenominator !== null
     && declaredDenominator <= SHEET_SCALE_DENOMINATOR_MAX ? declaredDenominator : null;
   const realDistance = measuredSpan !== null && effectiveDenominator && effectiveDenominator > 0
     ? pointsToMetres(measuredSpan, effectiveDenominator) : null;
 
   function changeOpen(next: boolean) {
     if (next) {
+      setReading(null);
+      setPoints([]);
       setLength(calibration ? formatDecimalInput(calibration.referenceLength) : "");
       setUnit(calibration?.referenceUnit ?? "m");
       setDeclared(formatDecimalInput(calibration?.declaredDenominator));
@@ -123,6 +135,34 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
     setOpen(next);
   }
 
+  const distance = realDistance !== null && effectiveDenominator
+    ? formatDistance.format(realDistance) + " m à 1/" + formatDenominator(effectiveDenominator) : null;
+  const awaitPoints = !!reading && points.length !== 2;
+  const fields = (
+    <div className={`grid shrink-0 grid-cols-2 items-end gap-x-4 gap-y-2 ${reading ? "lg:grid-cols-4" : pointing ? "lg:grid-cols-5" : "sm:grid-cols-3"}`}>
+      <label className="min-w-0 space-y-1">
+        <span className="block font-medium">Échelle indiquée sur le plan (facultatif)</span>
+        <span className="flex items-center gap-2"><span aria-hidden="true" className="shrink-0 whitespace-nowrap">1 /</span><Input aria-label="Échelle indiquée sur le plan (facultatif)" disabled={awaitPoints} inputMode="decimal" value={declared} onChange={(event) => setDeclared(event.target.value)} /></span>
+      </label>
+      <div><p className="font-medium">Distance mesurée sur le PDF</p>
+        <p role="status">{measuredSpan === null ? "Pointez deux extrémités" : `${formatDistance.format(measuredSpan * MM_PER_POINT)} mm sur la feuille`}</p>
+      </div>
+      {!reading && <div><p className="font-medium">Longueur réelle à l’échelle</p>
+        <p role="status">{distance ?? (measuredSpan === null ? "—" : "Renseignez l’échelle")}</p>
+      </div>}
+      <label className="min-w-0 space-y-1">
+        <span className="block font-medium">Longueur réelle de la référence</span>
+        <Input disabled={awaitPoints} inputMode="decimal" value={length} onChange={(event) => setLength(event.target.value)} />
+      </label>
+      <label className="min-w-0 space-y-1">
+        <span className="block font-medium">Unité de la référence</span>
+        <NativeSelect value={unit} onChange={(event) => setUnit(event.target.value as BriefTakeoffCalibration["referenceUnit"])}>
+          <option value="m">Mètres</option><option value="cm">Centimètres</option><option value="mm">Millimètres</option>
+        </NativeSelect>
+      </label>
+    </div>
+  );
+
   return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger disabled={disabled} render={<Button type="button" size="sm" variant="outline" />}>Vérifier l’échelle sur le plan</DialogTrigger>
     <DialogContent size={pointing ? "full" : "lg"}
@@ -131,38 +171,60 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
         <DialogTitle>Vérifier l’échelle du plan</DialogTitle>
         <DialogDescription className="wrap-anywhere">{target.name} · page {target.page}</DialogDescription>
       </DialogHeader>
-      <div className={`grid shrink-0 grid-cols-2 items-end gap-x-4 gap-y-2 ${pointing ? "lg:grid-cols-5" : "sm:grid-cols-3"}`}>
-        <label className="min-w-0 space-y-1">
-          <span className="block font-medium">Échelle indiquée sur le plan (facultatif)</span>
-          <span className="flex items-center gap-2"><span aria-hidden="true" className="shrink-0 whitespace-nowrap">1 /</span><Input aria-label="Échelle indiquée sur le plan (facultatif)" inputMode="decimal" value={declared} onChange={(event) => setDeclared(event.target.value)} /></span>
-        </label>
-        <div><p className="font-medium">Distance mesurée sur le PDF</p>
-          <p role="status">{measuredSpan === null ? "Pointez deux extrémités" : `${formatDistance.format(measuredSpan * MM_PER_POINT)} mm sur la feuille`}</p>
-        </div>
-        <div><p className="font-medium">Longueur réelle à l’échelle</p>
-          <p role="status">{realDistance !== null && effectiveDenominator
-            ? `${formatDistance.format(realDistance)} m à 1/${formatDenominator(effectiveDenominator)}`
-            : measuredSpan === null ? "—" : "Renseignez l’échelle"}</p>
-        </div>
-        <label className="min-w-0 space-y-1">
-          <span className="block font-medium">Longueur réelle de la référence</span>
-          <Input inputMode="decimal" value={length} onChange={(event) => setLength(event.target.value)} />
-        </label>
-        <label className="min-w-0 space-y-1">
-          <span className="block font-medium">Unité de la référence</span>
-          <NativeSelect value={unit} onChange={(event) => setUnit(event.target.value as BriefTakeoffCalibration["referenceUnit"])}>
-            <option value="m">Mètres</option><option value="cm">Centimètres</option><option value="mm">Millimètres</option>
-          </NativeSelect>
-        </label>
-      </div>
+      {reading ? <div className="shrink-0 space-y-1">
+        {measuredSpan !== null && (!reading.pending || result) && <div role="status" aria-label="Mesure de la vue" aria-atomic="true"
+          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-control bg-surface-subtle px-4 py-2">
+          <span className="wrap-anywhere font-semibold">{proposal?.title ?? "Vue à vérifier"}</span>
+          {distance ? <>
+            <strong className="text-lg tabular-nums">{distance}</strong>
+            <span className="text-sm">{result ? "Longueur de la cote saisie."
+              : "Longueur estimée. Vérifiez-la sur une cote connue."}</span>
+          </> : <>
+            <strong className="text-sm text-danger">{proposal?.issue ?? "Aucune vue unique"}</strong>
+            <span className="text-sm">{proposal
+              ? "Vérifiez l’échelle sur une cote de cette vue."
+              : "Pointez les deux extrémités dans un même cadre."}</span>
+          </>}
+        </div>}
+        <Disclosure label="Contrôler sur une cote" key={reference ? "reference" : "preview"}
+          defaultOpen={Boolean(reference)} contentClassName="py-2">
+          {fields}
+          <p className="mt-1 text-xs text-muted-foreground">Ce contrôle ne modifie pas l’échelle de la feuille.</p>
+        </Disclosure>
+      </div> : fields}
       {pointing ? <TakeoffCalibrationReferencePicker projectId={projectId} documentId={target.documentId} page={target.page}
         requireSinglePagePdf={target.requireSinglePagePdf} fillHeight
-        onMeasure={(span) => { setMeasuredSpan(span); setReference(undefined); }}
+        reading={reading} onReading={onRetain ? next => {
+          // Enter local mode immediately. A page ratio typed before the OCR started has no known frame.
+          if (next === "pending") {
+            if (!result) {
+              setDeclared("");
+              setLength("");
+            }
+            setReading({ views: [], pending: true });
+          } else setReading(next);
+        } : undefined}
+        onMeasure={(span, next = []) => {
+          // A typed correction follows a dragged point inside its view, never a new drawing.
+          if (reading && (!proposal || pointedView(reading, next) !== proposal)) {
+            setDeclared("");
+            setLength("");
+          }
+          setPoints(next);
+          setMeasuredSpan(span);
+          setReference(undefined);
+        }}
         onUse={setReference} onClose={() => setPointing(false)} />
         : <div className="flex flex-wrap items-center gap-2">
           {reference && <span>Référence pointée sur cette page.</span>}
           <Button type="button" size="sm" variant="outline" onClick={() => {
             setReference(undefined);
+            if (reading) {
+              setDeclared("");
+              setLength("");
+              setReading(null);
+            }
+            setPoints([]);
             setMeasuredSpan(null);
             setPointing(true);
           }}>
@@ -173,7 +235,7 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
         Échelle calculée à partir du pointage · 1:{formatDenominator(result.denominator)}.
         {conflict ? " Elle diffère de l’échelle saisie. Vérifiez le pointage, la longueur et le cartouche."
           : result.comparison ? " Elle correspond à l’échelle saisie dans la tolérance de mesure."
-            : onRetain ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
+            : onRetain && !reading ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
       </p>}
       <DialogFooter className="shrink-0">
         <DialogClose render={<Button type="button" variant="outline" />}>Retour à la préparation</DialogClose>
@@ -182,7 +244,7 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
           onApply(parsed.data);
           setOpen(false);
         }}>Appliquer la calibration</Button>}
-        {onRetain && <Button type="button" disabled={retainable == null} onClick={() => {
+        {onRetain && !reading && <Button type="button" disabled={retainable == null} onClick={() => {
           if (retainable == null || !reference) return;
           onRetain({ documentId: target.documentId, page: target.page, denominator: retainable, sha256: reference.source_sha256 });
           setOpen(false);

@@ -267,6 +267,7 @@ test("PLAN-INDICE the intake presents a new index and a same-index re-export of 
         await compare.getByLabel("Y (%)").fill(String(y));
         await compare.getByRole("button", { name: "Placer le repère" }).click();
       }
+      await compare.getByRole("button", { name: "Réglages du calage" }).click();
       await expect(compare.getByRole("button", { name: "Réinitialiser le calage" })).toBeVisible();
       const { data } = await client.from("affaire_intake_documents").select("extracted_metadata,updated_at")
         .eq("project_id", projectId).eq("file_name", fixtures[0].name).single();

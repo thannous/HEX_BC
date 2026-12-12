@@ -50,9 +50,9 @@ import { hasSkippedPlan, readPlanPreparationSnapshot } from "./plan-preparation-
 import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy-provenance-server";
 import { assertTakeoffPreparationProcessing, type TakeoffRequestedProcessing } from "@/lib/takeoff/preparation-processing-server";
 import { createDecisionsTokenBudget } from "@/lib/ai/decisions-budget";
-import { reconcileTakeoffPageTriageStatuses } from "@/lib/takeoff/page-triage";
+import { canResumeTriagePage, reconcileTakeoffPageTriageStatuses } from "@/lib/takeoff/page-triage";
 import {
-  runTakeoffPageTriage, TAKEOFF_PAGE_TRIAGE_CALL_ESTIMATE_TOKENS, TAKEOFF_PAGE_TRIAGE_MAX_PAGES, TAKEOFF_PAGE_TRIAGE_MAX_TOKENS, TAKEOFF_PAGE_TRIAGE_TEXT,
+  runTakeoffPageTriage, type TakeoffPageTriageStop, TAKEOFF_PAGE_TRIAGE_CALL_ESTIMATE_TOKENS, TAKEOFF_PAGE_TRIAGE_MAX_PAGES, TAKEOFF_PAGE_TRIAGE_MAX_TOKENS, TAKEOFF_PAGE_TRIAGE_TEXT,
 } from "@/lib/takeoff/page-triage-server";
 import { getTakeoffDecisionsCapability } from "@/lib/takeoff/takeoff-decisions-server";
 import { isTakeoffHandAnalysisEnabled } from "@/lib/takeoff/feature-flags";
@@ -806,8 +806,9 @@ export type TakeoffPageTriageOutcome = {
   cached: number;
   calls: number;
   total_tokens: number;
-  /** `call_failed`: Decisions refused or failed; the client stops before the next document. */
-  stop_reason: "call_failed" | "budget_reached" | "time_limit" | "render_failed" | "page_limit" | "page_count_mismatch" | null;
+  stop_reason: TakeoffPageTriageStop["reason"] | null;
+  in_flight_at_quota: number[];
+  remaining: number[];
 };
 
 /**
@@ -854,6 +855,8 @@ export async function proposeTakeoffPageTriage(input: { projectId: string; expec
     calls: run.calls.filter((call) => !["cached", "skipped"].includes(call.status)).length,
     total_tokens: run.run_usage.total_tokens,
     stop_reason: run.stop?.reason ?? null,
+    in_flight_at_quota: run.stop?.in_flight ?? [],
+    remaining: run.triage?.pages.filter(canResumeTriagePage).map((page) => page.page) ?? [],
   };
   if (!run.triage) {
     return { state, outcome: { document_id: documentId, status: "unavailable", message: run.stop?.message ?? "Le tri n’a pas pu être proposé.", ...counts } satisfies TakeoffPageTriageOutcome };
@@ -869,9 +872,14 @@ export async function proposeTakeoffPageTriage(input: { projectId: string; expec
     draft: takeoffPreparationSchema.parse(draft) as unknown as Json, snapshot: null, confirmedAt: null,
   });
   const summary = `${counts.excluded} page${counts.excluded > 1 ? "s" : ""} à écarter, ${counts.to_review} à vérifier sur ${counts.pages}.`;
+  const pending = counts.in_flight_at_quota.length;
+  const progress = run.stop?.reason === "quota"
+    ? pending ? ` ${pending} autre${pending > 1 ? "s" : ""} demande${pending > 1 ? "s" : ""} déjà en cours au moment du refus.`
+      : " Aucune autre demande en cours au moment du refus."
+    : "";
   const outcome: TakeoffPageTriageOutcome = {
-    document_id: documentId, status: run.stop ? "partial" : "proposed",
-    message: run.stop ? `${run.stop.message} ${summary}` : `Tri proposé : ${summary} Acceptez-le pour l’appliquer à la sélection.`,
+    document_id: documentId, status: run.stop || counts.remaining.length ? "partial" : "proposed",
+    message: run.stop ? `${run.stop.message}${progress} ${summary}` : `Tri proposé : ${summary} Acceptez-le pour l’appliquer à la sélection.`,
     ...counts,
   };
   return { state: await loadPreparation(context, input.projectId), outcome };

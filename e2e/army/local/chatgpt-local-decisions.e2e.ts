@@ -288,6 +288,40 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   }
 });
 
+async function openTriage(ui: Parameters<typeof createEstimateViaWizard>[0], army: Parameters<typeof createEstimateViaWizard>[2],
+  estimate: Awaited<ReturnType<typeof createEstimateViaWizard>>, planSet: Awaited<ReturnType<typeof createPlanSet>>, pdf: PDFDocument) {
+  const { screen, browser } = ui;
+  const prefix = army.runPrefix;
+  const pdfPath = path.resolve(".e2e/army/critical/artifacts", `${prefix}-facade-et-plan.pdf`);
+  await mkdir(path.dirname(pdfPath), { recursive: true });
+  await writeFile(pdfPath, await pdf.save());
+  const name = path.basename(pdfPath);
+  await screen.getByRole("heading", planSet.name, { exact: true }).click();
+  const [uploaded] = await Promise.all([
+    browser.waitForResponse(`**/storage/v1/object/upload/sign/plan-files/${planSet.tenant_id}/${planSet.id}/**`),
+    browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(pdfPath),
+  ]);
+  expect(uploaded.status).toBe(200);
+  await expect(screen.getByRole("button", `Supprimer ${name}`, { exact: true })).toBeVisible();
+  const [planFile] = await readPlanFiles(browser, planSet.id);
+  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
+  const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [name] });
+  await saveTakeoffPreparation({ ...ui, army });
+  const { client } = await localClient();
+  const read = async () => {
+    const result = await client.from("takeoff_preparations").select("revision,draft,confirmed_snapshot").eq("project_id", estimate.projectId).single();
+    expect(result.error).toBeNull();
+    const draft = result.data!.draft as TakeoffPreparation;
+    return { row: result.data!, source: draft.sources.find((entry) => entry.document_id === planFile.id)! };
+  };
+  // The page triage sits under the plans, in their step.
+  await openPreparationStep(dialog, "Mes documents");
+  const triage = dialog.getByRole("region", "Tri des pages", { exact: true });
+  const propose = triage.getByRole("button", "Proposer le tri des pages", { exact: true });
+  return { propose, triage, name, planFile, read, client };
+}
+
 // Fictional two-page sheet (facade, then plan) and fictional Decisions answers on an owned backend; never the paid API.
 if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, corrected and kept after reload without a new call", {
   tags: ["critical", "local", "chatgpt", "premetre"], session: "army", timeout: 240_000,
@@ -317,33 +351,7 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   plan.drawText("NIVEAU R+7 - ZONE 1", { x: 700, y: 40, size: 10, font });
   plan.drawLine({ start: { x: 80, y: 300 }, end: { x: 760, y: 300 }, thickness: 4, color: rgb(0, 0, 0.8) });
   plan.drawLine({ start: { x: 400, y: 120 }, end: { x: 400, y: 480 }, thickness: 4, color: rgb(0.8, 0, 0) });
-  const pdfPath = path.resolve(".e2e/army/critical/artifacts", `${prefix}-facade-et-plan.pdf`);
-  await mkdir(path.dirname(pdfPath), { recursive: true });
-  await writeFile(pdfPath, await pdf.save());
-  const name = path.basename(pdfPath);
-  await screen.getByRole("heading", planSet.name, { exact: true }).click();
-  const [uploaded] = await Promise.all([
-    browser.waitForResponse(`**/storage/v1/object/upload/sign/plan-files/${planSet.tenant_id}/${planSet.id}/**`),
-    browser.locator("input[type='file'][accept*='pdf']").first().setInputFiles(pdfPath),
-  ]);
-  expect(uploaded.status).toBe(200);
-  await expect(screen.getByRole("button", `Supprimer ${name}`, { exact: true })).toBeVisible();
-  const [planFile] = await readPlanFiles(browser, planSet.id);
-  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
-  await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
-  const dialog = await fillTakeoffPreparation({ ...ui, army }, { sources: [name] });
-  await saveTakeoffPreparation({ ...ui, army });
-  const { client } = await localClient();
-  const read = async () => {
-    const result = await client.from("takeoff_preparations").select("revision,draft,confirmed_snapshot").eq("project_id", estimate.projectId).single();
-    expect(result.error).toBeNull();
-    const draft = result.data!.draft as TakeoffPreparation;
-    return { row: result.data!, source: draft.sources.find((entry) => entry.document_id === planFile.id)! };
-  };
-  // The page triage sits under the plans, in their step.
-  await openPreparationStep(dialog, "Mes documents");
-  const triage = dialog.getByRole("region", "Tri des pages", { exact: true });
-  const propose = triage.getByRole("button", "Proposer le tri des pages", { exact: true });
+  const { propose, triage, name, planFile, read } = await openTriage(ui, army, estimate, planSet, pdf);
   await expect(propose).toBeEnabled();
   expect(await triageCalls()).toEqual([]);
   await propose.click();
@@ -388,6 +396,126 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   await recordEvidence(army, "page-triage", { estimate, planSetId: planSet.id, planFileId: planFile.id,
     proposed: proposed.source.page_triage, acceptedPages: accepted.source.pages, correctedPages: corrected.source.pages,
     decisionsCalls: callsBeforeReload, externalApiCalled: false, screenshot: await app.screenshot("page-triage") });
+});
+
+// Controlled HTTP refusals, never a live connection. The only network is on page 1. Its twelve
+// companion elevations must be excluded exactly once, only on acceptance by the estimator.
+if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only missing pages are sent and the retained plan is read once", {
+  tags: ["critical", "local", "chatgpt", "premetre"], session: "army", timeout: 240_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("The quota journey requires its own fictional profile.");
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const prefix = `ARMY-quota-${Date.now()}`;
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    const estimate = await createEstimateViaWizard(ui, { projectName: prefix, title: "Reprise du tri" }, army);
+    const planSet = await createPlanSet(ui, army, estimate, `${prefix} plans`);
+    const { buildLabVectorPlanPdf } = await import("./lab-vector-plan-fixture");
+    const pdf = await PDFDocument.load(await buildLabVectorPlanPdf());
+    for (let page = 2; page <= 13; page++) {
+      const facade = pdf.addPage([842, 595]);
+      facade.drawText(`FACADE FICTIVE ${page}`, { x: 60, y: 540, size: 18 });
+      facade.drawRectangle({ x: 80, y: 120, width: 540, height: 300, borderWidth: 3 });
+    }
+    const { propose, triage, name, read, client } = await openTriage(ui, army, estimate, planSet, pdf);
+    const readCalls = async () => (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean)
+      .map((line) => JSON.parse(line) as { task?: string; page: number; status?: number })
+      .filter((entry) => entry.task === "page-triage");
+    const runs: Array<{ durationMs: number; summaryMs: number; calls: Awaited<ReturnType<typeof readCalls>>; reasons: (string | null)[] }> = [];
+    const resume = triage.getByRole("button", "Reprendre le tri", { exact: true });
+    const pages = triage.getByRole("button", "Sélection actuelle · 13 sur 13 retenues", { exact: true });
+    const details = triage.getByRole("button", "Détails du tri", { exact: true });
+    const quota = triage.getByText("Quota épuisé. Vérifiez le plafond avant de reprendre.", { exact: true });
+    const quotaDetail = triage.getByText(/quota de l’API Decisions est épuisé.*3 autres demandes/);
+    const run = async (button: typeof propose, refusals: Parameters<typeof setDecisionsControl>[0]["triage"],
+      row: RegExp, expectedPages: number[], summary: string) => {
+      await setDecisionsControl({ triage: refusals });
+      const offset = (await readCalls()).length;
+      const start = performance.now();
+      await button.click();
+      // Time both the visible summary and the same page-level result as before, including the click to open it.
+      await expect(triage.getByText(summary, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+      const summaryMs = Math.round(performance.now() - start);
+      await expect(pages).toHaveAttribute("aria-expanded", "false");
+      await pages.click();
+      await expect(triage.getByRole("row", row)).toBeVisible(DEV_SERVER_WORK);
+      const durationMs = Math.round(performance.now() - start);
+      const calls = (await readCalls()).slice(offset).sort((a, b) => a.page - b.page);
+      const { source } = await read();
+      expect(source.pages).toEqual([]);
+      expect(source.page_triage?.accepted).toBe(false);
+      expect(calls.map((entry) => entry.page)).toEqual(expectedPages);
+      runs.push({ durationMs, summaryMs, calls, reasons: source.page_triage!.pages.map((page) => page.reason) });
+    };
+    await expect(triage.getByText("API Decisions facturée séparément du forfait ChatGPT.", { exact: true })).toBeVisible();
+    await run(propose, { 1: { status: 402 } }, /^Page 2\b.*Façade/, [1, 2, 3, 4], "3 réponses conservées · 10 pages à reprendre");
+    await expect(quota).toBeVisible();
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await expect(triage.getByText("Pages à reprendre · 1, 5, 6, 7, 8, 9, 10, 11, 12, 13", { exact: true })).toBeVisible();
+    await pages.click();
+    await resume.scrollIntoView();
+    const stopped = await app.screenshot("triage-quota");
+    const viewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+    await browser.setViewport({ width: 390, height: 844 });
+    await resume.scrollIntoView();
+    await expect(resume).toBeEnabled();
+    await expect.poll(() => browser.evaluate(() => {
+      const area = document.querySelector<HTMLElement>('section[aria-label="Tri des pages"]')!;
+      return area.scrollWidth <= area.clientWidth + 1;
+    })).toBe(true);
+    const narrow = await app.screenshot("triage-quota-mobile");
+    await browser.setViewport(viewport);
+    await details.click();
+    await expect(quotaDetail).toBeVisible();
+    await browser.keyboard.press("Enter");
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    const beforeReload = (await readCalls()).length;
+    await browser.reload();
+    const dialog = await openTakeoffPreparation({ ...ui, army });
+    await openPreparationStep(dialog, "Mes documents");
+    await expect(resume).toBeEnabled();
+    await expect(quota).toBeVisible();
+    expect((await readCalls()).length).toBe(beforeReload);
+
+    await run(resume, { 5: { status: 429, code: "insufficient_quota" } }, /^Page 1\b.*Plan de réseau/, [1, 5, 6, 7],
+      "6 réponses conservées · 7 pages à reprendre");
+    await pages.click();
+    await details.click();
+    await expect(quotaDetail).toHaveCount(1);
+    await details.click();
+    await run(resume, { 5: { status: 429 }, 8: { status: 422 } }, /^Page 9\b.*Façade/, [5, 8, 9, 10, 11, 12, 13],
+      "11 réponses conservées · 2 pages à reprendre");
+    await expect(quota).toBeHidden();
+    await expect(triage.getByText("Pages à reprendre · 5, 8", { exact: true })).toBeVisible();
+    await pages.click();
+    await run(resume, {}, /^Page 8\b.*Façade/, [5, 8], "Tri terminé. Vérifiez les pages à retenir.");
+    await expect(propose).toBeEnabled();
+    await triage.getByRole("button", `Accepter le tri de ${name}`, { exact: true }).click();
+    await saveTakeoffPreparation({ ...ui, army });
+    const accepted = (await read()).source;
+    expect(accepted.pages).toEqual([1]);
+    expect(accepted.page_triage?.accepted).toBe(true);
+    await validateTakeoffPreparation(dialog);
+    await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
+    const jobs = ownedTakeoffJobs(browser, estimate);
+    await expect.poll(async () => (await jobs.list()).find((job) => job.level === "C")?.status, { timeout: 150_000 }).toBe("completed");
+    const [job] = await jobs.list();
+    const { data: quantities, error } = await client.from("takeoff_items")
+      .select("designation,quantity,unit,source_page").eq("job_id", job.id);
+    expect(error).toBeNull();
+    expect(quantities?.filter((item) => item.designation === "Tuyauterie cuivre DN20")).toEqual([
+      { designation: "Tuyauterie cuivre DN20", quantity: 12.5, unit: "m", source_page: 1 },
+    ]);
+    expect(quantities?.filter((item) => item.designation === "Vanne isolement DN20")).toEqual([
+      { designation: "Vanne isolement DN20", quantity: 4, unit: "u", source_page: 1 },
+    ]);
+    await recordEvidence(army, "triage-quota", { runs, selectedPages: accepted.pages, quantities, stopped, narrow });
+  } finally {
+    await setDecisionsControl({});
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
 });
 
 // TI-662 acceptance: the takeoff lab's vectors page on a fictional layered plan (lab-vector-plan-fixture.ts), its
@@ -435,7 +563,9 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
 
   await app.open(`${localOrigin}${lab}/vectors`);
   await expect(screen.getByRole("link", "Vecteurs", { exact: true })).toHaveAttribute("aria-current", "page");
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: LAB_VECTOR_DOCUMENT });
+  const documentChoice = screen.getByRole("region", "Calques et couleurs", { exact: true })
+    .getByRole("combobox", "Document", { exact: true });
+  await documentChoice.selectOption({ value: LAB_VECTOR_DOCUMENT });
   const rows = screen.getByRole("list", "Groupes de tracés", { exact: true }).getByRole("listitem");
   const row = (layer: string) => rows.filter({ hasText: layer });
   const shown = screen.getByText(/éléments affichés$/);
@@ -540,7 +670,7 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   // An essai answered after the document changed stays with its own page: the new selection is never read with it.
   const otherDocument = "fixture-army-chatgpt-plan";
   await app.open(`${localOrigin}${lab}/vectors`);
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: LAB_VECTOR_DOCUMENT });
+  await documentChoice.selectOption({ value: LAB_VECTOR_DOCUMENT });
   await expect(rows).toHaveCount(3);
   const heldStart = (await readTransport()).length;
   await setDecisionsControl({ hold: true });
@@ -549,7 +679,7 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
     relaunched = await launchLabRun(browser, async () => {
       await launch.click();
       await expect.poll(async () => (await readTransport()).slice(heldStart).filter((entry) => entry.provider === "decisions-fixture").length).toBe(1);
-      await screen.getByLabel("Document", { exact: true }).selectOption({ value: otherDocument });
+      await documentChoice.selectOption({ value: otherDocument });
       await setDecisionsControl({});
     });
   } finally {
@@ -558,7 +688,7 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   expect(relaunched.status).toBe(201);
   const staleRunId = (relaunched.body as { data: { id: string } }).data.id;
   await expect(screen.getByText(/Ce classement porte sur une autre sélection/)).toBeVisible();
-  await expect(screen.getByLabel("Document", { exact: true })).toHaveValue(otherDocument);
+  await expect(documentChoice).toHaveValue(otherDocument);
   await expect(panel).toContainText("« Classer avec Decisions » demande une classe");
   await expect(screen.getByText("Cet essai porte sur une autre page ou un autre document.", { exact: true })).toHaveCount(0);
   const staleRun = JSON.parse(await readFile(path.join(labOutputDir, "runs", `lab-${staleRunId}.json`), "utf8"));

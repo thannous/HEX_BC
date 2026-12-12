@@ -18,6 +18,7 @@ import {
 } from "@/lib/ai/access/openai-pricing";
 import { resolveSecretStore, SecretStoreError, type SecretItem, type SecretStore } from "@/lib/ai/access/secret-store";
 import { chatGptStreamEvents, type ChatGptStreamEvent } from "@/lib/ai/chatgpt-local-inference";
+import { SPEND_CODES } from "@/lib/ai/openai-spend-limit";
 import { getChatGptHostId } from "@/lib/ai/chatgpt-local-store";
 import { containsCredential, REDACTED } from "@/lib/observability/redaction";
 
@@ -56,8 +57,6 @@ const MAX_REPLY_BYTES = 8 * 1024 * 1024;
 const PROVIDER_CODE = /^[a-z0-9_.-]{1,64}$/;
 const REQUEST_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
-const SPEND_CODES = new Set(["insufficient_quota", "credit_balance_exhausted", "organization_spend_limit_exceeded",
-  "project_spend_limit_exceeded", "organization_usage_limit_exceeded", "billing_hard_limit_reached", "billing_not_active"]);
 /** Codes that say the key itself is refused (an IP allowlist refuses the key from this Mac as well). */
 const INVALID_KEY_CODES = new Set(["invalid_api_key", "ip_not_authorized"]);
 /** Codes and words that say the key lacks a permission, not that it is invalid. */

@@ -326,7 +326,7 @@
         "src/lib/affaires/accepted-quote*.ts",
         "src/components/affaires/{PlanComparisonPosts,PlanRevisionComparison,ProjectPlanComparison,AffaireDossierOverview,AffaireHub,AffaireHubActionBar}.tsx",
         "src/components/affaires/useRevisionRegistration.ts",
-        "src/lib/affaires/{plan-revision-overlay,revision-registration,revision-registration.worker}.ts",
+        "src/lib/affaires/{plan-revision-overlay,revision-registration,revision-registration-fit,revision-registration.worker}.ts",
         "src/components/takeoff/ProjectPlanCenter.tsx",
         "src/lib/affaires/{plan-comparison-estimate-lines,plan-set-comparison,plan-set-comparison-server,sections}.ts"
       ],
@@ -852,6 +852,20 @@
         "e2e/army/local/reference-price.e2e.ts",
         "e2e/army/local/source-reference-read.e2e.ts",
         "e2e/army/local/source-reference.e2e.ts"
+      ]
+    },
+    {
+      "id": "takeoff-printed-scales",
+      "note": "ECHELLES01 vérifie le rapport propre au cadre pointé sur un plan et un scan, une contradiction et le retour à l’indice précédent.",
+      "paths": [
+        "src/components/takeoff/{TakeoffScaleDialog,TakeoffCalibrationReferencePicker,TakeoffPreparationFields}.tsx",
+        "src/lib/takeoff/{printed-scale-views,read-printed-views,plan-pdf-client}.ts",
+        "src/lib/takeoff/vectors/scale.ts",
+        "src/lib/imports/pdf-zone-reader-ocr*.ts",
+        "e2e/fixtures/sample-plan.pdf"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/printed-scales.e2e.ts"
       ]
     },
     {
