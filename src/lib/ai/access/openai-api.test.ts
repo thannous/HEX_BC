@@ -9,6 +9,7 @@ import { z } from "zod";
 import { ApiKeyError, apiKeyErrorMessage, type ApiKeyErrorCode } from "@/lib/ai/access/api-key-errors";
 import type { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
 import { writeAiAccessFile } from "@/lib/ai/access/api-key-store";
+import { resolveApiAnalysisPreferences } from "@/lib/ai/access/contracts";
 import * as openAiApi from "@/lib/ai/access/openai-api";
 import { createOpenAiApiKeyAccess, strictOpenAiSchema, type OpenAiApiKeyDeps } from "@/lib/ai/access/openai-api";
 import { SecretStoreError, type SecretItem, type SecretStore } from "@/lib/ai/access/secret-store";
@@ -154,6 +155,54 @@ describe("streamed assistant requests with a personal key", () => {
     }, tools });
   }
 
+  it("counts and answers with the same profile key and Astra 6.3 / high after a reload", async () => {
+    const key = fictionalKey();
+    const astra = "gpt-6.3-astra";
+    const provider = fakeOpenAi((_key, endpoint) => {
+      if (endpoint === "/v1/models") return listed(["gpt-6.1-terra", astra]);
+      if (endpoint === "/v1/responses/input_tokens") return counted(10_000);
+      return eventsResponse([delta("105 m"), { ...terminal, response: { ...terminal.response, model: astra } }]);
+    });
+    const { service, keychain } = access(provider.fetch);
+    const saved = await service.save(OWNER, { key });
+    if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Expected a saved key");
+    const settings = { billingSource: "personal_api_key", apiModel: astra, apiReasoningEffort: "high" } as const;
+    await service.saveAnalysisPreferences(OWNER, settings, saved.state.connection.connectionId);
+    const reloaded = access(provider.fetch, keychain).service;
+    const state = await reloaded.state(OWNER);
+    if (state.status !== "saved" || !state.analysisPreferences) throw new Error("Missing preferences");
+    expect(state.analysisPreferences).toEqual(settings);
+    const selected = resolveApiAnalysisPreferences(state.analysisPreferences, state.connection.offeredModels);
+    if (!selected) throw new Error("Missing Astra");
+    vi.spyOn(openAiApi, "openAiApiKeyAccess").mockReturnValue(reloaded);
+    const adapter = createAssistantModel({ owner: OWNER, instructions: "Lire le métré.", tools: [], access: {
+      source: settings.billingSource, connectionVersion: state.connection.version, connectionId: state.connection.connectionId,
+      preferences: selected,
+    } });
+    await adapter.callModel({ input: [{ role: "user", content: "Quantité ?" }], toolsAllowed: false }, () => undefined, new AbortController().signal);
+    expect(provider.sent.map(call => new URL(call.url).pathname)).toEqual(["/v1/models", "/v1/responses/input_tokens", "/v1/responses"]);
+    for (const call of provider.sent.slice(1)) {
+      expect(call.authorization).toBe(`Bearer ${key}`);
+      expect(call.body).toMatchObject({ model: astra, reasoning: { effort: "high" } });
+    }
+  });
+
+  it("rejects a mismatched Keychain item even during a model refresh, before calling OpenAI", async () => {
+    const provider = fakeOpenAi(usual("{}"));
+    const { service, keychain } = access(provider.fetch);
+    await service.save(OWNER, { key: fictionalKey() });
+    const [file] = await readdir(directory);
+    const record = await metadata();
+    const connection = record.connections.openai!;
+    connection.suffix = connection.suffix === "AAAA" ? "BBBB" : "AAAA";
+    await writeFile(path.join(directory, file), JSON.stringify(record));
+    await expect(service.refreshModels(OWNER)).rejects.toMatchObject({
+      code: "AI_KEY_CHANGED", message: expect.stringContaining("Mon profil"),
+    });
+    expect(provider.sent).toHaveLength(1);
+    expect(keychain.items.size).toBe(1);
+  });
+
   it("counts each complete request with its tools and stops before a third generation exceeds the message budget", async () => {
     let counts = 0;
     let generations = 0;
@@ -247,7 +296,7 @@ describe("streamed assistant requests with a personal key", () => {
     const emit = vi.fn();
     await expect(runAssistantLoop({
       input: [{ role: "user", content: "Total ?" }], tools: [read], callModel: adapter.callModel, emit, signal: new AbortController().signal,
-    })).rejects.toMatchObject({ code: "AI_KEY_CHANGED", message: expect.stringContaining("La clé a été remplacée ou retirée") });
+    })).rejects.toMatchObject({ code: "AI_KEY_CHANGED", message: expect.stringContaining("La clé attendue par cette demande a changé") });
     expect(emit).toHaveBeenCalledWith({ type: "text", delta: "Total provisoire." });
     expect(provider.sent.filter((call) => call.method === "POST").map(({ authorization }) => authorization))
       .toEqual([`Bearer ${original}`, `Bearer ${original}`]);
@@ -309,10 +358,10 @@ describe("add and verify a key", () => {
     const openai = fakeOpenAi(() => models.clone());
     const { service, keychain } = access(openai.fetch);
     await service.save(OWNER, { key: fictionalKey() });
-    models = listed(["gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-4o-mini"]);
+    models = listed(["gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra", "gpt-4o-mini"]);
     const refreshed = await service.refreshModels(OWNER);
     expect(refreshed).toMatchObject({ status: "saved", connection: { version: 1, lastTest: null, lastUsedAt: null,
-      offeredModels: ["gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"].map((id) => expect.objectContaining({ id, verified: true })) } });
+      offeredModels: ["gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"].map((id) => expect.objectContaining({ id, verified: true })) } });
     expect(await service.state(OWNER)).toEqual(refreshed);
     expect(keychain.items.size).toBe(1);
     expect(openai.sent.map(({ url, method, body }) => [url, method, body])).toEqual([
@@ -355,7 +404,7 @@ describe("add and verify a key", () => {
       const { service, keychain } = access(openai.fetch);
       const first = await service.save(OWNER, { key });
       expect(first).toEqual({ outcome: "needs_model_test", models: [
-        ...["gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"].map((id) => expect.objectContaining({ id, verified: false }))] });
+        ...["gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"].map((id) => expect.objectContaining({ id, verified: false }))] });
       expect(keychain.items.size).toBe(0);
       expect(openai.sent).toHaveLength(1);
       const second = await service.save(OWNER, { key, testModel: "gpt-6.2-sol" });

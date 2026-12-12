@@ -2,8 +2,8 @@ import { z } from "zod";
 
 export const RETIRED_OPENAI_MODEL = "gpt-6.1-sol";
 
-export const DEFAULT_CHATGPT_MODEL = "gpt-6.2-sol";
-export const DEFAULT_CHATGPT_MODEL_NAME = "GPT-6.2 Sol";
+export const DEFAULT_CHATGPT_MODEL = "gpt-6.3-astra";
+export const DEFAULT_CHATGPT_MODEL_NAME = "GPT-6.3 Astra";
 export const DEFAULT_CHATGPT_REASONING_EFFORT = "high";
 export const CHATGPT_REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 export const chatGptReasoningEffortSchema = z.enum(CHATGPT_REASONING_EFFORTS);
@@ -29,7 +29,9 @@ export function supportsReasoningEffort(model: ChatGptAvailableModel, effort: Ch
 }
 
 export function chatGptDefaultPreferences(models: readonly ChatGptAvailableModel[]): ChatGptPreferences | null {
-  const model = models.find((entry) => entry.id === DEFAULT_CHATGPT_MODEL) ?? models.find((entry) => entry.id === "gpt-6.1-terra");
+  const model = models.find((entry) => entry.id === DEFAULT_CHATGPT_MODEL)
+    ?? models.find((entry) => entry.id === "gpt-6.2-sol")
+    ?? models.find((entry) => entry.id === "gpt-6.1-terra");
   if (!model) return null;
   return {
     model: model.id,
@@ -42,6 +44,7 @@ export function chatGptDefaultPreferences(models: readonly ChatGptAvailableModel
 const documentedEfforts: Record<string, readonly ChatGptReasoningEffort[]> = {
   "gpt-6.1-terra": CHATGPT_REASONING_EFFORTS,
   "gpt-6.1-sol": ["low", "medium", "high", "xhigh", "max"],
+  "gpt-6.3-astra": ["low", "medium", "high", "xhigh", "max"],
   "gpt-6.2-astra": ["low", "medium", "high", "xhigh", "max"],
   "gpt-6.2-sol": ["low", "medium", "high", "xhigh", "max"],
 };

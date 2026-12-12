@@ -99,7 +99,7 @@ export function apiKeyErrorMessage(code: ApiKeyErrorCode, detail: ApiKeyErrorDet
     case "AI_KEY_MODEL_NOT_OFFERED":
       return "Ce modèle n’est pas proposé avec cette clé dans MergeOne. Choisissez un modèle de la liste.";
     case "AI_KEY_CHANGED":
-      return "La clé a été remplacée ou retirée pendant la préparation. Relancez l’essai.";
+      return "La clé attendue par cette demande a changé ou ne correspond plus au Trousseau de ce Mac. Rechargez la page. Si le problème persiste, réenregistrez votre clé dans Mon profil → Accès IA → Remplacer.";
     case "AI_KEY_CHANGED_DURING_SAVE":
       return "La clé a été remplacée ou retirée pendant la vérification de la nouvelle : rien n’a été enregistré. Rechargez la page et recommencez.";
     case "AI_KEY_PAGE_STALE":
