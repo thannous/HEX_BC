@@ -98,7 +98,9 @@ armyTest(
   { session: "army", tags: ["critical", "catalogue", "local"], timeout: 90_000 },
   async ({ app, screen, browser, army }) => {
     await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "CAT09" });
-    const kits = [1, 2, 3].map(index => ({ code: `${army.runPrefix}-KIT-${index}`, name: `${army.runPrefix} Ouvrage ${index}`, unit: "u" }));
+    const kits = [1.125, 2.25, 3.75].map((quantity, index) => ({
+      code: `${army.runPrefix}-KIT-${index + 1}`, name: `${army.runPrefix} Ouvrage ${index + 1}`, unit: "u", quantity,
+    }));
     const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
     await mkdir(directory, { recursive: true });
     await app.open("/dashboard/estimates/assemblies");
@@ -124,8 +126,9 @@ armyTest(
         headersOf("kits"), ...kits.map(({ code, name, unit }) => ["", code, name, unit]),
       ]), MERGEONE_SHEETS.kits);
       XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
-        headersOf("kitLines"), ...kits.slice(0, count).map(({ code }) => [
-          "", code, 1, KIT_LINE_TYPES.material, "", "Coude", 1.125, "u", 1.073456, "", "", 4.5,
+        // Reverse the lines to verify the association by kit code.
+        headersOf("kitLines"), ...kits.slice(0, count).reverse().map(({ code, quantity }) => [
+          "", code, 1, KIT_LINE_TYPES.material, "", "Coude", quantity, "u", 1.073456, "", "", 4.5,
         ]),
       ]), MERGEONE_SHEETS.kitLines);
       // The estimator corrects the same file. Selecting it starts the comparison automatically.
@@ -150,12 +153,13 @@ armyTest(
     await expect(dialog.getByText(/3 ouvrages créés/)).toBeVisible();
     const saved = await savedKits();
     expect(saved.map(kit => kit.name).sort()).toEqual(kits.map(kit => kit.name));
-    for (const { id } of saved) {
+    for (const { id, name } of saved) {
+      const { quantity } = kits.find(kit => kit.name === name)!;
       const result = await apiRequest<Envelope<{ assembly: { items: unknown[] } }>>(browser, "GET", `/api/estimates/assemblies/${id}`);
       expect(result.status).toBe(200);
       const { items } = result.body.data.assembly;
       expect(items).toHaveLength(1);
-      expect(items[0]).toMatchObject({ title: "Coude", unit: "u", default_quantity: 1.125, unit_cost_ht_cents: 450, k_fo: 1.073456 });
+      expect(items[0]).toMatchObject({ title: "Coude", unit: "u", default_quantity: quantity, unit_cost_ht_cents: 450, k_fo: 1.073456 });
     }
     await recordEvidence(army, "catalogue-kit-import", { incomplete, corrected, imported: saved.length });
   },
