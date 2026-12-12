@@ -222,8 +222,11 @@ describe("TakeoffTargetedReview", () => {
           ],
         }] } });
     });
-    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
-    // Level C lays the lines in the vector reading’s own frame, once it has loaded.
+    // Loading the job selects level C. Let React commit it before waiting for its lazy vector frame.
+    await act(async () => {
+      render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+    });
+    await act(async () => { await vi.dynamicImportSettled(); });
     const frame = await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
     const list = within(frame).getByRole("listbox", { name: "Lignes à trancher" });
     expect(within(frame).getByRole("region", { name: "Décision sur la ligne" })).toBeInTheDocument();

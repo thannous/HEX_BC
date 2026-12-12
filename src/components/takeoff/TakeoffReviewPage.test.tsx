@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -154,6 +154,9 @@ it("does not automatically download every page again when the detail read after 
   vi.mocked(fetchAllTakeoffDpgfComparison).mockResolvedValue(comparison("Mur"));
   navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
   rerender(review());
+  // The detailed table itself loads on demand after the request succeeds.
+  await waitFor(() => expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(2));
+  await act(async () => { await vi.dynamicImportSettled(); });
   expect(await screen.findByLabelText("Justification humaine")).toBeVisible();
   expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(2);
 });
