@@ -194,10 +194,10 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
 
   await app.open(`${origin}${LAB}`);
   await expect(screen.getByRole("heading", "Labo métré")).toBeVisible();
-  await expect(screen.getByText("Dataset configuré", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("group", "Labo métré", { exact: true }).getByText("Dataset configuré", { exact: true })).toBeVisible();
   await noPageScroll(browser);
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
-  await screen.getByLabel("Campagne", { exact: true }).fill(MAIN_CAMPAIGN);
+  await screen.getByRole("combobox", "Document", { exact: true }).selectOption({ value: DOCUMENT });
+  await screen.getByRole("textbox", "Campagne", { exact: true }).fill(MAIN_CAMPAIGN);
   await expect(screen.getByRole("radio", "Extraction des quantités (niveau C)", { exact: false })).toBeChecked();
   // The efforts come from the account's model list (fixture: low and high), never from the profile.
   await expect.poll(() => browser.evaluate(() => [...document.querySelectorAll("select")].some((select) =>
@@ -314,8 +314,8 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   const runsBefore = (await storedRuns()).length;
 
   await app.open(`${origin}${LAB}`);
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
-  await screen.getByLabel("Campagne", { exact: true }).fill(CHOICE_CAMPAIGN);
+  await screen.getByRole("combobox", "Document", { exact: true }).selectOption({ value: DOCUMENT });
+  await screen.getByRole("textbox", "Campagne", { exact: true }).fill(CHOICE_CAMPAIGN);
   await screen.getByRole("radio", "Lot technique du plan (question choice)", { exact: false }).check();
   await expect(screen.getByRole("group", "Configuration A").getByLabel("Fournisseur")).toHaveValue("decisions");
   await screen.getByRole("button", "Ajouter une configuration").click();
@@ -336,7 +336,7 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   await expect(chatgpt).toContainText("Erreur de schéma");
   // The raw answer stays readable even though it failed the choice schema.
   await expect(chatgpt).toContainText("Tuyauterie cuivre DN20");
-  await expect(screen.getByText(/Decisions 1 \/ 2\s000\s000 jetons/)).toBeVisible();
+  await expect(screen.getByRole("group", "Labo métré", { exact: true }).getByText(/Decisions 1 \/ 2\s000\s000 jetons/)).toBeVisible();
 
   const sent = (await readTransport()).slice(transportStart);
   expect(sent.filter((entry) => entry.provider === "decisions-fixture")).toEqual([{ provider: "decisions-fixture", questions: 1 }]);
@@ -363,7 +363,7 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   await expect(browser).toHaveURL(/\/dashboard\/admin\/takeoff\/lab\/verdicts$/);
   const heading = screen.getByRole("heading", "Un résultat. Votre verdict.");
   await expect(heading).toBeVisible();
-  await screen.getByLabel("Campagne", { exact: true }).selectOption({ value: CHOICE_CAMPAIGN });
+  await screen.getByRole("combobox", "Campagne", { exact: true }).selectOption({ value: CHOICE_CAMPAIGN });
   // Leave the select: the shortcuts are ignored while a field has the focus.
   await heading.click();
   await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("0 / 2 évalués · 0 bon · 0 pas bon · 2 à parcourir");
@@ -445,9 +445,9 @@ test("LAB04 page triage records the Decisions type and confidence", {
   await browser.setViewport({ width: 1440, height: 900 });
   await signIn({ app, screen, browser }, origin, owner.email);
   await app.open(`${origin}${LAB}`);
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
+  await screen.getByRole("combobox", "Document", { exact: true }).selectOption({ value: DOCUMENT });
   const campaign = "tri-de-page-e2e";
-  await screen.getByLabel("Campagne", { exact: true }).fill(campaign);
+  await screen.getByRole("textbox", "Campagne", { exact: true }).fill(campaign);
   await screen.getByRole("radio", "Tri de page", { exact: false }).check();
   const launch = screen.getByRole("button", "Lancer · 1 configuration", { exact: true });
   await expect(launch).toBeEnabled({ timeout: 30_000 });
@@ -548,9 +548,9 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     const labStatus = screen.getByRole("group", "Labo métré", { exact: true });
     await expect(labStatus.getByText("ChatGPT non prêt", { exact: true })).toBeVisible();
     await expect(labStatus.getByText(`Clé API OpenAI · •••• ${suffix}`, { exact: true })).toBeVisible();
-    await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
+    await screen.getByRole("combobox", "Document", { exact: true }).selectOption({ value: DOCUMENT });
     const campaign = "cle-api-e2e";
-    await screen.getByLabel("Campagne", { exact: true }).fill(campaign);
+    await screen.getByRole("textbox", "Campagne", { exact: true }).fill(campaign);
     const config = screen.getByRole("group", "Configuration A");
     await expect(config.getByLabel("Fournisseur")).toHaveValue("chatgpt");
     expect((await readTransport()).slice(beforeLab)).toEqual([]);
@@ -597,7 +597,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
 
     // A provider that echoes the key (answer, model id, request id): nothing of it is stored or shown.
     await control("echo");
-    await screen.getByLabel("Campagne", { exact: true }).fill("cle-api-echo");
+    await screen.getByRole("textbox", "Campagne", { exact: true }).fill("cle-api-echo");
     const echoed = await launchLabRun(browser, () => screen.getByRole("button", "Lancer · 1 configuration").click());
     expect(echoed.status).toBe(201);
     await expect(screen.getByRole("region", "Configuration A · Clé API OpenAI · gpt-6.1-terra · Moyen")).toContainText("Tuyauterie cuivre DN20 [clé masquée]");
