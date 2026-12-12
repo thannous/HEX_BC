@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { proposeTakeoffPageTriageAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { TakeoffPageTriageAvailability } from "@/components/takeoff/useTakeoffPreparation";
@@ -51,7 +52,8 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
   compact?: boolean;
 }) {
   const [progress, setProgress] = useState<{ index: number; total: number; name: string } | null>(null);
-  const [messages, setMessages] = useState<string[]>([]);
+  const billingId = useId();
+  const [messages, setMessages] = useState<Array<{ id: string; text: string; problem: string | null }>>([]);
   const [error, setError] = useState<string | null>(null);
 
   const active = draft.sources.filter(isTriageable);
@@ -65,11 +67,17 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
   const busy = progress !== null;
   const triaged = draft.sources.filter((source) => source.page_triage);
 
+  const pages = active.flatMap((source) => source.page_triage?.pages ?? []);
+  const pendingPages = pages.filter(canResumeTriagePage).length;
+  const kept = pages.length - pendingPages;
+  const unstarted = active.filter((source) => !source.page_triage).length;
+  const problem = messages.find((message) => message.problem)?.problem;
+
   async function propose() {
     setError(null);
     setMessages([]);
     onBusyChange(true);
-    const collected: string[] = [];
+    const collected: typeof messages = [];
     try {
       const saved = await save();
       if (saved === null) throw new Error("La préparation n’est pas enregistrée.");
@@ -81,8 +89,12 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
         revision = result.state.revision ?? revision;
         const stopped = result.outcome.stop_reason === "quota" || result.outcome.stop_reason === "call_failed";
         const pending = stopped ? targets.slice(index + 1).map((target) => target.document_name) : [];
-        collected.push(`${source.document_name} · ${result.outcome.message}`
-          + (pending.length ? ` Le tri reste à faire pour ${pending.join(", ")}.` : ""));
+        collected.push({
+          id: source.document_id,
+          text: `${source.document_name} · ${result.outcome.message}`
+            + (pending.length ? ` Le tri reste à faire pour ${pending.join(", ")}.` : ""),
+          problem: result.outcome.stop_reason && result.outcome.stop_reason !== "quota" ? result.outcome.message : null,
+        });
         setMessages([...collected]);
         if (stopped) break;
       }
@@ -101,61 +113,74 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
   const update = (documentId: string, change: (source: TakeoffPreparationSource) => TakeoffPreparationSource) =>
     onChange({ ...draft, sources: draft.sources.map((source) => source.document_id === documentId ? change(source) : source) });
 
-  return <section aria-label="Tri des pages" className="takeoff-triage">
-    <div className="takeoff-triage-head">
+  return <section aria-label="Tri des pages" className="takeoff-triage min-w-0 grid-cols-1">
+    <div className="takeoff-triage-head min-w-0">
       <div className="min-w-0 space-y-1">
         <p className="text-sm font-medium">Tri des pages</p>
-        <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page des plans actifs, pour n’analyser que les pages utiles. Rien n’est retiré sans votre acceptation ; une page incertaine reste retenue « À vérifier ». Consommation API Decisions distincte du forfait ChatGPT.</p>
-        {/* In the page from the start, even empty, so its first message is announced; under the note, it takes no room. */}
-        <div aria-live="polite" className="space-y-1 text-sm">
+        <div aria-live="polite" aria-atomic="true" className="space-y-1 text-sm [overflow-wrap:anywhere]">
           {blocked && <p className="text-muted-foreground">{blocked}</p>}
-          {progress && <p role="status" className="text-muted-foreground">Tri des pages : document {progress.index} sur {progress.total} · {progress.name}</p>}
-          {messages.map((message, index) => <p key={targets[index]?.document_id ?? index} className="text-muted-foreground">{message}</p>)}
-          {!busy && !messages.length && quota && <p className="text-warning">Le quota de l’API Decisions était épuisé. Vérifiez le plafond du compte ou du modèle avant de reprendre.</p>}
-          {!busy && resume && <p>Les réponses obtenues sont conservées. Seules les pages sans réponse ou modifiées seront envoyées à la reprise.</p>}
+          {progress && <p>Document {progress.index} sur {progress.total} · {progress.name}</p>}
+          {!busy && quota && <p className="font-medium text-warning">Quota épuisé. Vérifiez le plafond avant de reprendre.</p>}
+          {!busy && resume && <p>{kept} réponse{kept > 1 ? "s" : ""} conservée{kept > 1 ? "s" : ""} · {pendingPages} page{pendingPages > 1 ? "s" : ""} à reprendre
+            {unstarted > 0 && ` · ${unstarted} document${unstarted > 1 ? "s" : ""} à traiter`}</p>}
+          {!busy && !resume && messages.length > 0 && !problem && !error && <p>Tri terminé. Vérifiez les pages à retenir.</p>}
+          {!busy && problem && <p className="text-warning">{problem}</p>}
           {error && <p className="text-warning">{error} Aucune autre IA n’est sollicitée.</p>}
         </div>
+        <p id={billingId} className="takeoff-prep-note">API Decisions facturée séparément du forfait ChatGPT.</p>
       </div>
-      <button type="button" className={buttonVariants({ variant: "outline", className: "h-10 shrink-0" })} disabled={disabled || busy || blocked !== null} onClick={() => void propose()}>
-        {busy ? "Tri des pages en cours…" : resume ? "Reprendre le tri des pages" : "Proposer le tri des pages"}
+      <button type="button" aria-describedby={billingId} className={buttonVariants({ variant: resume ? "primary" : "outline", className: "h-10 max-w-full whitespace-normal" })}
+        disabled={disabled || busy || blocked !== null} onClick={() => void propose()}>
+        {busy ? "Tri des pages en cours…" : resume ? "Reprendre le tri" : "Proposer le tri des pages"}
       </button>
     </div>
+    <Disclosure label="Détails du tri" contentClassName="space-y-2 text-sm [overflow-wrap:anywhere]">
+      {messages.map(({ id, text }) => <p key={id}>{text}</p>)}
+      {!messages.length && quota && <p>Vérifiez le plafond du compte ou du modèle avant de reprendre.</p>}
+      <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page des plans actifs.
+        La reprise envoie les pages sans réponse ou modifiées. Les pages incertaines restent sélectionnées.</p>
+      <p className="takeoff-prep-note">Accepter le tri met à jour la sélection et demande de confirmer à nouveau le document.
+        Toute page modifiée ensuite porte la mention « Corrigée ».</p>
+    </Disclosure>
     {triaged.map((source) => {
       const triage = source.page_triage!;
       const retained = takeoffSourceRetainedPages(source);
       const remaining = triage.pages.filter(canResumeTriagePage).map((page) => page.page);
-      return <div key={source.document_id} className="takeoff-triage-source">
+      return <div key={source.document_id} className="takeoff-triage-source min-w-0 grid-cols-1">
         <div className="takeoff-triage-source-head">
           <OneLine as="p" className="flex-1 text-sm font-medium">{source.document_name}</OneLine>
           <Badge variant={triage.accepted ? "success" : "warning"}>{triage.accepted ? "Tri accepté" : "Proposition à accepter"}</Badge>
         </div>
-        {source.active && remaining.length > 0 && <p className="takeoff-prep-note">
-          {remaining.length === 1 ? "Page à reprendre" : "Pages à reprendre"} · {remaining.join(", ")}
-        </p>}
-        <div className="takeoff-prep-table table-scroll">
-          <table aria-label={`Tri proposé pour ${source.document_name}`} className="register-table takeoff-triage-table">
-            {/* Level, zone and confidence are what the triage proposes from: never dropped for room (the table scrolls). */}
-            <thead><tr>
-              <th scope="col">Page</th><th scope="col">Type</th><th scope="col">Niveau</th>
-              <th scope="col">Zone</th><th scope="col" data-figure>Confiance</th>
-              <th scope="col">Proposition</th><th scope="col">Statut</th><th scope="col" className="takeoff-prep-actions">Retenue</th>
-            </tr></thead>
-            <tbody>
-              {triage.pages.map((page) => <tr key={page.page}>
-                <th scope="row" className="typo-data" aria-label={`Page ${page.page}`}>{page.page}</th>
-                <td className="takeoff-triage-text"><OneLine>{page.type ? TAKEOFF_PAGE_TYPE_LABELS[page.type] : "—"}</OneLine></td>
-                <td className="takeoff-triage-text"><OneLine>{page.level ?? "—"}</OneLine></td>
-                <td className="takeoff-triage-text"><OneLine>{page.zone ?? "—"}</OneLine></td>
-                <td data-figure>{page.confidence === null ? "—" : `${Math.round(page.confidence * 100)} %`}</td>
-                <td className="takeoff-triage-text"><OneLine>{`${PROPOSAL_LABELS[page.proposal]}${page.reason ? ` (${TAKEOFF_PAGE_TRIAGE_REVIEW_REASON_LABELS[page.reason]})` : ""}`}</OneLine></td>
-                <td><span className="takeoff-prep-state"><StateSign kind={STATUS_SIGNS[page.status]} /><OneLine>{STATUS_LABELS[page.status]}</OneLine></span></td>
-                <td className="takeoff-prep-actions"><input type="checkbox" className="size-4 align-middle" aria-label={`Retenir la page ${page.page} de ${source.document_name}`} checked={retained.has(page.page)} disabled={disabled || busy} onChange={(event) => update(source.document_id, (current) => setTakeoffSourcePageRetained(current, page.page, event.target.checked))} /></td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div>
+        <Disclosure defaultOpen={triage.pages.length <= 3} contentClassName="space-y-2 text-sm"
+          label={`Sélection actuelle · ${retained.size} sur ${triage.page_count} retenue${retained.size > 1 ? "s" : ""}`}>
+          {source.active && remaining.length > 0 && <p className="takeoff-prep-note">
+            {remaining.length === 1 ? "Page à reprendre" : "Pages à reprendre"} · {remaining.join(", ")}
+          </p>}
+          <div className="takeoff-prep-table table-scroll max-h-80 min-w-0" tabIndex={0} role="region" aria-label={`Sélection des pages de ${source.document_name}`}>
+            <table aria-label={`Tri proposé pour ${source.document_name}`} className="register-table takeoff-triage-table">
+              {/* Level, zone and confidence are what the triage proposes from: never dropped for room (the table scrolls). */}
+              <thead className="sticky top-0 z-10 bg-surface"><tr>
+                <th scope="col" data-sticky="start">Page</th><th scope="col">Type</th><th scope="col">Niveau</th>
+                <th scope="col">Zone</th><th scope="col" data-figure>Confiance</th>
+                <th scope="col">Proposition</th><th scope="col">Statut</th><th scope="col" data-sticky="end" className="takeoff-prep-actions">Retenue</th>
+              </tr></thead>
+              <tbody>
+                {triage.pages.map((page) => <tr key={page.page}>
+                  <th scope="row" data-sticky="start" className="typo-data" aria-label={`Page ${page.page}`}>{page.page}</th>
+                  <td className="takeoff-triage-text"><OneLine>{page.type ? TAKEOFF_PAGE_TYPE_LABELS[page.type] : "—"}</OneLine></td>
+                  <td className="takeoff-triage-text"><OneLine>{page.level ?? "—"}</OneLine></td>
+                  <td className="takeoff-triage-text"><OneLine>{page.zone ?? "—"}</OneLine></td>
+                  <td data-figure>{page.confidence === null ? "—" : `${Math.round(page.confidence * 100)} %`}</td>
+                  <td className="takeoff-triage-text"><OneLine>{`${PROPOSAL_LABELS[page.proposal]}${page.reason ? ` (${TAKEOFF_PAGE_TRIAGE_REVIEW_REASON_LABELS[page.reason]})` : ""}`}</OneLine></td>
+                  <td><span className="takeoff-prep-state"><StateSign kind={STATUS_SIGNS[page.status]} /><OneLine>{STATUS_LABELS[page.status]}</OneLine></span></td>
+                  <td data-sticky="end" className="takeoff-prep-actions"><input type="checkbox" className="size-5 align-middle" aria-label={`Retenir la page ${page.page} de ${source.document_name}`} checked={retained.has(page.page)} disabled={disabled || busy} onChange={(event) => update(source.document_id, (current) => setTakeoffSourcePageRetained(current, page.page, event.target.checked))} /></td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+        </Disclosure>
         <div className="takeoff-triage-source-foot">
-          <p className="takeoff-prep-note">L’acceptation écrit les pages retenues et rouvre la confirmation de la pièce. Une page que vous modifiez ensuite reste « Corrigée ».</p>
+          <p className="takeoff-prep-note">{!triage.accepted && <span className="block font-medium">Accepter remplace la sélection. Corrigez-la ensuite.</span>}{triage.pages.filter((page) => page.proposal === "exclude").length} à écarter · {triage.pages.filter((page) => page.proposal === "review").length} à vérifier</p>
           <button type="button" className={buttonVariants({ variant: "outline", className: "h-10 shrink-0" })} disabled={disabled || busy} aria-label={`Accepter le tri de ${source.document_name}`} onClick={() => update(source.document_id, acceptTakeoffPageTriage)}>Accepter le tri</button>
         </div>
       </div>;

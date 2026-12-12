@@ -125,8 +125,8 @@ it("keeps the measured cote ahead of a late printed suggestion, with no automati
   await user.click(dialog.getByRole("button", { name: "Démarrer la lecture" }));
   await user.click(dialog.getByRole("button", { name: "Lire le détail" }));
   expect(dialog.getByText("1 m à 1/100")).toBeVisible();
-  expect(dialog.queryByText(/Aperçu à confirmer/)).toBeNull();
-  expect(dialog.getByRole("button", { name: "Retenir l’échelle de cette feuille" })).toBeDisabled();
+  expect(dialog.queryByText(/Longueur estimée/)).toBeNull();
+  expect(dialog.queryByRole("button", { name: /Retenir .*feuille/ })).toBeNull();
   expect(onRetain).not.toHaveBeenCalled();
 });
 
@@ -135,8 +135,10 @@ it("limits a printed suggestion to the preview and lets the user correct it", as
   await user.click(dialog.getByRole("button", { name: "Pointer la cote d’essai" }));
   await user.click(dialog.getByRole("button", { name: "Lire le détail" }));
   expect(dialog.getByText("0,5 m à 1/50")).toBeVisible();
-  expect(dialog.getByText("Détail A · Aperçu à confirmer")).toBeVisible();
-  expect(dialog.getByRole("button", { name: "Retenir l’échelle de cette feuille" })).toBeDisabled();
+  const summary = dialog.getByRole("status", { name: "Mesure de la vue" });
+  expect(summary).toHaveTextContent("Détail A");
+  expect(summary).toHaveTextContent("Longueur estimée. Vérifiez-la sur une cote connue.");
+  expect(dialog.queryByRole("button", { name: /Retenir .*feuille/ })).toBeNull();
   await declare("100");
   expect(dialog.getByText("1 m à 1/100")).toBeVisible();
   expect(onRetain).not.toHaveBeenCalled();
@@ -148,7 +150,8 @@ it("does not apply an earlier typed scale when the reading cannot identify the p
   await user.click(dialog.getByRole("button", { name: "Pointer la cote d’essai" }));
   await user.click(dialog.getByRole("button", { name: "Lire une zone inconnue" }));
   expect(dialog.queryByText(/m à 1\//)).toBeNull();
-  expect(dialog.getByRole("button", { name: "Retenir l’échelle de cette feuille" })).toBeDisabled();
+  expect(dialog.getByRole("status", { name: "Mesure de la vue" })).toHaveTextContent("Pointez les deux extrémités dans un même cadre.");
+  expect(dialog.queryByRole("button", { name: /Retenir .*feuille/ })).toBeNull();
   expect(onRetain).not.toHaveBeenCalled();
 });
 
@@ -156,10 +159,17 @@ it("never lends a typed ratio to a detail pointed while OCR is still reading the
   const { user, dialog, declare } = await openCheck();
   const click = (name: string) => user.click(dialog.getByRole("button", { name }));
   await declare("100");
+  await user.type(dialog.getByRole("textbox", { name: "Longueur réelle de la référence" }), "2");
   await click("Démarrer la lecture");
+  await user.click(dialog.getByText("Contrôler sur une cote"));
   const field = dialog.getByRole("textbox", { name: "Échelle indiquée sur le plan (facultatif)" });
   expect(field).toHaveValue("");
+  expect(field).toBeDisabled();
+  const length = dialog.getByRole("textbox", { name: "Longueur réelle de la référence" });
+  expect(length).toHaveValue("");
+  expect(length).toBeDisabled();
   await click("Pointer le plan");
+  expect(field).toBeEnabled();
   await declare("100");
   await click("Effacer le pointage");
   await click("Pointer la cote d’essai");

@@ -79,7 +79,8 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
   await preparation.getByText("Vérifier l’échelle sur une page", exact).click();
   const preview = screen.getByRole("dialog", "Vérifier l’échelle du plan", exact);
   const scale = preview.getByLabel("Échelle indiquée sur le plan (facultatif)", exact);
-  const measured = preview.getByText(/^[0-9,]+ m à 1\//);
+  const summary = preview.getByRole("status", "Mesure de la vue", exact);
+  const measured = summary.getByText(/^[0-9,]+ m à 1\//);
   const reset = preview.getByRole("button", "Reprendre le pointage", exact);
   const results = [];
   for (const [file, page] of [[0, 1], [0, 2], [1, 1], [0, 1]]) {
@@ -99,11 +100,11 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
         await browser.mouse.down();
         await browser.mouse.up();
       }
-      await expect(preview.getByText("La première cote est pointée.", exact)).toBeVisible();
+      await expect(summary).toBeVisible();
     };
     const start = performance.now();
     await preview.getByRole("button", "Repérer les échelles par vue", exact).click();
-    await expect(preview.getByText(page === 1 ? /Texte PDF · PLAN RDC · 1\/100/i : /Lecture OCR · PLAN RDC · 1\/100/i)).toBeVisible({ timeout: 65_000 });
+    await expect(preview.getByRole("button", "Sources des vues", exact)).toBeVisible({ timeout: 65_000 });
     await point(20);
     await expect(measured).toHaveText(/^6,[34]\d* m à 1\/100$/);
     const firstMs = performance.now() - start;
@@ -112,10 +113,9 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
     await expect(measured).toHaveCount(0);
     await point(470);
     if (file) {
-      await expect(preview.getByText(/Échelles contradictoires/)).toBeVisible();
+      await expect(summary).toContainText("Échelles contradictoires");
       await expect(measured).toHaveCount(0);
     } else await expect(measured).toHaveText(/^3,[12]\d* m à 1\/50$/);
-    await expect(scale).toHaveValue("");
     const bothMs = performance.now() - start;
     const detail = await measured.count() ? await measured.textContent() : null;
     const displayWidth = await browser.evaluate(() =>
@@ -126,7 +126,30 @@ armyTest("ECHELLES01 vérifie chaque vue du plan et du scan sans étendre son é
     if (!file) expect(Math.abs(metres(detail) - 3.175)).toBeLessThan(pixelAt100 / 2);
     const shot = await app.screenshot("echelles-" + results.length);
     results.push({ name: names[file], page, firstMs, bothMs, plan, detail, displayWidth, pixelAt100, shot });
-    await expect(preview.getByRole("button", "Retenir l’échelle de cette feuille", exact)).toBeDisabled();
+    // A view never offers a sheet action. Its evidence is available on request, scoped to this detail.
+    await expect(preview.getByRole("button", /Retenir .*feuille/)).toHaveCount(0);
+    await expect(summary).toContainText(/DETAIL A/i);
+    await expect(summary).toContainText(file ? /Vérifiez l’échelle sur une cote de cette vue/ : /Longueur estimée/);
+    const source = preview.getByRole("button", "Source de la vue", exact);
+    const evidence = preview.getByText(page === 1 ? /Texte PDF · DETAIL A/i : /Lecture OCR · DETAIL A/i);
+    await expect(evidence).toBeHidden();
+    await source.click();
+    await expect(evidence).toBeVisible();
+    await expect(preview.getByText(/PLAN RDC|1\/100/)).toHaveCount(0);
+    await source.click();
+    await expect(evidence).toBeHidden();
+    const control = preview.getByRole("button", "Contrôler sur une cote", exact);
+    await expect(control).toHaveAttribute("aria-expanded", "false");
+    await control.click();
+    await expect(scale).toBeVisible();
+    await expect(scale).toHaveValue("");
+    await control.click();
+    await expect(control).toHaveAttribute("aria-expanded", "false");
+    const help = preview.getByRole("button", "Aide au pointage", exact);
+    await help.click();
+    await expect(preview.getByText(/flèches puis Entrée/)).toBeVisible();
+    await help.click();
+    await expect(preview.getByText(/flèches puis Entrée/)).toBeHidden();
     await preview.getByRole("button", "Retour à la préparation", exact).click();
     await expect(preview).toBeHidden();
   }

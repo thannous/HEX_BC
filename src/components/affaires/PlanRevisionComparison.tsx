@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
@@ -51,11 +52,11 @@ function readInk(source: HTMLCanvasElement, matrix: Affine, width: number, heigh
 }
 
 function PageNumber({ label, value, total, set }: { label: string; value: number; total: number | null; set(n: number): void }) {
-  return <label>{label} <Input size="sm" aria-label={"Page de " + label} type="number" min={1} max={total ?? value} value={value}
-    className="w-16" onChange={event => {
+  return <label className="flex min-w-0 items-center gap-2 text-sm"><span className="truncate" title={label}>{label}</span> <Input size="sm" aria-label={"Page de " + label} type="number" min={1} max={total ?? value} value={value}
+    className="w-16 shrink-0 px-2" onChange={event => {
       const number = event.target.valueAsNumber;
       if (Number.isInteger(number) && number >= 1 && total && number <= total) set(number);
-    }} /> / {total ?? "…"}</label>;
+    }} /> <span className="whitespace-nowrap">/ {total ?? "…"}</span></label>;
 }
 
 export function PlanPdfComparison({ previous, current, transfer, review }: { previous: ComparisonPdf; current: ComparisonPdf;
@@ -68,8 +69,8 @@ export function PlanPdfComparison({ previous, current, transfer, review }: { pre
   const oldCanvas = useRef<HTMLCanvasElement>(null), newCanvas = useRef<HTMLCanvasElement>(null);
   const old = useRevision(previous, before, oldCanvas), next = useRevision(current, after, newCanvas);
   const ready = old.painted && next.painted;
-  return <div className="grid min-h-0 gap-4 overflow-auto">
-    <div className="flex flex-wrap gap-4">
+  return <div className="grid min-h-0 min-w-0 gap-2 overflow-auto text-sm">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-2">
       <PageNumber label={previous.label} value={before} total={old.pageCount} set={page => review ? review.onPages(page, after) : setBefore(page)} />
       <PageNumber label={current.label} value={after} total={next.pageCount} set={page => review ? review.onPages(before, page) : setAfter(page)} />
     </div>
@@ -123,13 +124,14 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
   const [coordinates, setCoordinates] = useState({ x: "", y: "" });
   const [error, setError] = useState(""), [zoom, setZoom] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [comparison, setComparison] = useState<{ raster: RevisionRaster & { newer: Affine }; zones: RevisionZone[]; fit: Affine | null } | null>(null);
+  const [comparison, setComparison] = useState<{ raster: RevisionRaster & { newer: Affine }; zones: RevisionZone[]; raw: boolean; fit: Affine | null } | null>(null);
   const [raw, setRaw] = useState(false);
   const transformed = matrix && (matrix[0] !== 1 || matrix[1] !== 0);
   const [showLandmarks, setShowLandmarks] = useState(false);
   const [selectedZone, setSelectedZone] = useState<RevisionZone | null>(null);
   const shown = anchors ? (anchors.length % 2 === 0 ? "previous" : "current") : mode === "diff" && !matched && !matrix ? "previous" : mode;
-  const result = comparison && comparison.fit === matrix && shown === "diff" ? comparison : null;
+  const aligned = comparison && comparison.fit === matrix && shown === "diff" ? comparison : null;
+  const result = aligned?.raw === raw ? aligned : null;
   const awaitingDecision = search.status === "proposed" || search.status === "working" || search.status === "unavailable";
   useEffect(() => {
     const target = canvas.current, ctx = target?.getContext("2d");
@@ -156,7 +158,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
         readInk(newer, frame.newer, frame.width, frame.height), image.data, changes, frame.width, frame.height, controller.signal, !!transformed && !raw);
       if (!diff || controller.signal.aborted) return;
       ctx.putImageData(image, 0, 0);
-      setComparison({raster: {...frame, changes}, zones: diff.zones, fit: matrix});
+      setComparison({raster: {...frame, changes}, zones: diff.zones, raw, fit: matrix});
     }
     void paint(target, ctx).catch(() => {
       if (!controller.signal.aborted) {
@@ -177,36 +179,44 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
     } else setAnchors(points);
     setError(""); setCoordinates({ x: "", y: "" });
   }
+  const proposal = search.status === "proposed" ? search.result : null;
+  const hasAlignment = !!matrix || !!review?.confirmed;
+  const toolbar = useRef<HTMLDivElement>(null);
+  const manual = <Button variant="outline" size="sm" onClick={() => {
+    toolbar.current?.focus();
+    reset(); review?.onInvalidate(); setAnchors([]); setCoordinates({ x: "", y: "" }); setError("");
+  }}>Recaler sur deux repères</Button>;
+  const auto = <Button size="sm" variant="outline" onClick={() => {
+    toolbar.current?.focus();
+    review?.onInvalidate(); setMode("diff"); propose();
+  }}>Proposer un calage</Button>;
   return <>
-    <div className="flex flex-wrap items-center gap-4">
-      <label>Afficher <NativeSelect size="sm" aria-label="Afficher le plan" value={shown} disabled={!!anchors} onChange={event => setMode(event.target.value as Mode)}>
+    <div ref={toolbar} tabIndex={-1} role="group" aria-label="Affichage et calage" className="flex flex-wrap items-center gap-2">
+      {!anchors && <NativeSelect size="sm" wrapperClassName="w-auto" aria-label="Afficher le plan" value={shown} onChange={event => setMode(event.target.value as Mode)}>
         {Object.entries(MODES).map(([value,label]) => <option key={value} value={value} disabled={value === "diff" && !matched && !matrix}>{label}</option>)}
-      </NativeSelect></label>
-      {!anchors && <Button variant="outline" size="sm" disabled={search.status === "working"} onClick={() => {
-        review?.onInvalidate(); setMode("diff"); propose();
-      }}>Proposer un calage</Button>}
+      </NativeSelect>}
+      <Button size="sm" variant="ghost" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>{zoom ? "Vue entière" : "Agrandir"}</Button>
       {anchors ? <Button variant="outline" size="sm" onClick={() => { setAnchors(null); setError(""); }}>Annuler le calage</Button>
-        : <Button variant="outline" size="sm" onClick={() => { reset(); review?.onInvalidate(); setAnchors([]); setCoordinates({ x: "", y: "" }); setError(""); }}>Recaler sur deux repères</Button>}
-      {visibleAnchors && !anchors && shown === "diff" && <Button size="sm" variant="outline" aria-pressed={showLandmarks}
-        onClick={() => setShowLandmarks(value => !value)}>Voir les deux repères</Button>}
-      {matrix && !anchors && <Button variant="outline" size="sm" onClick={() => { reset(); review?.onInvalidate(); setPlaced(null); setMode(matched ? "diff" : "previous"); }}>Réinitialiser le calage</Button>}
-      <Button size="sm" variant="outline" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>Agrandir</Button>
+        : proposal ? <>
+          {shown === "diff" ? <Button size="sm" disabled={!result} onClick={() => {
+            toolbar.current?.focus();
+            setPlaced(proposal.anchors); confirm(); review?.onConfirm?.(proposal.anchors);
+          }}>Confirmer le calage proposé</Button>
+            : <Button size="sm" onClick={() => setMode("diff")}>Vérifier la superposition</Button>}
+          <Button size="sm" variant="ghost" onClick={() => { toolbar.current?.focus(); reset(); }}>Écarter la proposition</Button>
+        </> : search.status === "working" ? <p role="status">Recherche de repères communs…</p>
+        : search.status === "unavailable" ? <>
+          {manual}
+          {matched && <Button size="sm" variant="ghost" onClick={() => {
+            setPlaced(null); reset(); setMode("diff");
+          }}>Revenir aux cadres d’origine</Button>}
+        </> : !hasAlignment ? <>{auto}{manual}</> : null}
+      {!awaitingDecision && result && (review?.confirmed || (!review && search.status === "confirmed")) &&
+        <p role="status" className="font-medium text-success">{review ? "Pages et calage confirmés." : "Calage confirmé pour ces deux pages."}</p>}
     </div>
-    {search.status === "working" && <p role="status">Recherche de repères communs…</p>}
-    {search.status === "unavailable" && <div className="flex flex-wrap items-center gap-2">
-      <p role="status">Calage automatique incertain. Vérifiez les cadres ou placez deux repères communs.</p>
-      {matched && <Button size="sm" variant="outline" onClick={() => {
-        setPlaced(null); reset(); setMode("diff");
-      }}>Revenir aux cadres d’origine</Button>}
-    </div>}
-    {search.status === "proposed" && !anchors && <div className="flex flex-wrap items-center gap-2">
-      <p role="status">Calage proposé sur deux repères communs. Vérifiez la superposition.</p>
-      <Button size="sm" disabled={!result} onClick={() => {
-        setPlaced(search.result.anchors); confirm(); review?.onConfirm?.(search.result.anchors);
-      }}>Confirmer le calage proposé</Button>
-      <Button size="sm" variant="outline" onClick={reset}>Écarter la proposition</Button>
-    </div>}
-    {!matched && !matrix && !anchors && <p>Les cadres des pages diffèrent. Placez deux repères communs pour les superposer.</p>}
+    {search.status === "unavailable" ? <p role="status">Calage incertain. Placez deux repères communs pour vérifier les écarts.</p>
+      : !matched && !matrix && !anchors && !awaitingDecision && <p>Les cadres des pages diffèrent. Calez les plans pour les superposer.</p>}
+    {proposal && shown === "diff" && <p role="status" className="font-medium">Vérifiez que les traits communs se superposent avant de confirmer.</p>}
     {anchors && <fieldset className="flex flex-wrap items-end gap-2">
       <legend>Repère {Math.floor(anchors.length / 2) + 1} sur le {MODES[shown].toLowerCase()}. Cliquez sur le plan ou saisissez sa position.</legend>
       {(["x", "y"] as const).map(axis => <label key={axis}>{axis.toUpperCase()} (%) <Input size="sm" className="w-20" type="number" step="any" min={0} max={100}
@@ -214,25 +224,22 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       <Button variant="outline" size="sm" disabled={Object.values(coordinates).some(v => !v.trim() || !Number.isFinite(+v) || +v < 0 || +v > 100)}
         onClick={() => place({ x: +coordinates.x / 100, y: +coordinates.y / 100 })}>Placer le repère</Button>
     </fieldset>}
-    {shown === "diff" && transformed && <div className="flex flex-wrap items-center gap-2">
-      <p>Rotation de {registrationNumber.format(Math.atan2(matrix[1], matrix[0]) * 180 / Math.PI)}° et taille de {registrationNumber.format(Math.hypot(matrix[0], matrix[1]) * 100)} % pour la superposition uniquement.
-        {!raw && " Les écarts d’un pixel sur les bords des traits sont atténués."}</p>
-      <Button size="sm" variant="outline" aria-pressed={raw} onClick={() => setRaw(value => !value)}>Voir les écarts bruts</Button>
-    </div>}
-    {shown === "diff" && <p role="status">Orange · retiré. Vert · ajouté. Violet · couleur modifiée. Gris · commun.{" "}
-      {result ? result.zones.length ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution." : "Comparaison en cours…"}</p>}
-    {result && result.zones.length > 0 && <fieldset className="flex flex-wrap items-center gap-2">
-      <legend>Localiser les écarts sur la superposition</legend>
-      {result.zones.map(zone => <Button key={`${zone.row}-${zone.column}`} size="sm" variant="outline" aria-pressed={selectedZone === zone}
-        onClick={() => setSelectedZone(selectedZone === zone ? null : zone)}>
-        {[["Haut gauche", "Haut centre", "Haut droit"], ["Milieu gauche", "Centre", "Milieu droit"], ["Bas gauche", "Bas centre", "Bas droit"]][zone.row][zone.column]}
-        {" · "}{[zone.additions && "ajout", zone.removals && "retrait", zone.recolored && "couleur"].filter(Boolean).join(", ")}
-      </Button>)}
-    </fieldset>}
-    {shown === "diff" && !anchors && !awaitingDecision && result && transfer && <RevisionMeasureTransfer key={(matrix ?? IDENTITY).join(",")} context={transfer}
-      raster={result.raster} registration={matrix ?? IDENTITY} source={older} target={newer} />}
+    {shown === "diff" && <>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p role="status">{error ? null : result ? result.zones.length ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution." : "Comparaison en cours…"}</p>
+        {transformed && <span className="text-muted-foreground">
+          {registrationNumber.format(Math.atan2(matrix[1], matrix[0]) * 180 / Math.PI)}° · {registrationNumber.format(Math.hypot(matrix[0], matrix[1]) * 100)} % · {raw ? "Écarts bruts" : "Bords atténués"}
+        </span>}
+      </div>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span><span className="font-semibold text-success">Vert</span> · ajouté</span>
+        <span><span className="font-semibold text-brand-orange">Orange</span> · retiré</span>
+        <span><span className="font-semibold text-violet">Violet</span> · couleur modifiée</span>
+        <span>Gris · commun</span>
+      </p>
+    </>}
     {error && <p role="alert">{error}</p>}
-    <div className="overflow-auto"><div className={zoom ? "relative w-max" : "relative w-fit max-w-full"}>
+    <div className="min-w-0 overflow-auto"><div className={zoom ? "relative w-max" : "relative w-fit max-w-full"}>
       {showLandmarks && visibleAnchors && result && [visibleAnchors[1], visibleAnchors[3]].map((point, index) => {
         const [a,b,c,d,e,f] = result.raster.newer;
         const x = point.x * newer.width, y = point.y * newer.height;
@@ -248,11 +255,38 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
         const rect = event.currentTarget.getBoundingClientRect();
         if (rect.width && rect.height) place({ x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height });
       }} /></div></div>
-    {!review && search.status === "confirmed" && <p role="status">Calage confirmé pour ces deux pages.</p>}
-    {review && !awaitingDecision && !anchors && shown === "diff" && result && !error ? (
-      review.confirmed ? <p role="status">Pages et calage confirmés.</p>
-        : review.onConfirm ? <Button variant="outline" className="justify-self-start" onClick={() => review.onConfirm?.(placed)}>Confirmer les pages et le calage</Button> : null
-    ) : null}
+    {result && result.zones.length > 0 && <Disclosure label="Localiser les écarts" count={result.zones.length} folds={result.zones.length > 3}>
+      <fieldset className="flex flex-wrap items-center gap-2">
+      <legend className="sr-only">Localiser les écarts sur la superposition</legend>
+      {result.zones.map(zone => <Button key={`${zone.row}-${zone.column}`} size="sm" variant={selectedZone === zone ? "secondary" : "outline"} aria-pressed={selectedZone === zone}
+        onClick={() => setSelectedZone(selectedZone === zone ? null : zone)}>
+        {[["Haut gauche", "Haut centre", "Haut droit"], ["Milieu gauche", "Centre", "Milieu droit"], ["Bas gauche", "Bas centre", "Bas droit"]][zone.row][zone.column]}
+        {" · "}{[zone.additions && "ajout", zone.removals && "retrait", zone.recolored && "couleur"].filter(Boolean).join(", ")}
+      </Button>)}
+    </fieldset>
+    </Disclosure>}
+    {!awaitingDecision && result && review?.onConfirm && !review.confirmed && !error &&
+      <Button variant="outline" className="justify-self-start" onClick={() => review.onConfirm?.(placed)}>Confirmer les pages et le calage</Button>}
+    {!anchors && hasAlignment && search.status !== "working" && search.status !== "unavailable" &&
+      <Disclosure label="Réglages du calage" contentClassName="grid gap-2 pt-2">
+        {shown === "diff" && transformed && <p className="text-muted-foreground">
+          La rotation et la taille ne changent que l’affichage. Les écarts bruts incluent les décalages d’un pixel au bord des traits.
+        </p>}
+        <div className="flex flex-wrap gap-2">
+          {visibleAnchors && shown === "diff" && <Button size="sm" variant={showLandmarks ? "secondary" : "outline"} aria-pressed={showLandmarks}
+            onClick={() => setShowLandmarks(value => !value)}>Voir les deux repères</Button>}
+          {shown === "diff" && transformed && <Button size="sm" variant={raw ? "secondary" : "outline"} aria-pressed={raw}
+            onClick={() => setRaw(value => !value)}>Voir les écarts bruts</Button>}
+          {!proposal && auto}
+          {manual}
+          {!proposal && matrix && <Button variant="ghost" size="sm" onClick={() => {
+            toolbar.current?.focus();
+            reset(); review?.onInvalidate(); setPlaced(null); setMode(matched ? "diff" : "previous");
+          }}>Réinitialiser le calage</Button>}
+        </div>
+      </Disclosure>}
+    {shown === "diff" && !anchors && !awaitingDecision && aligned && transfer && <RevisionMeasureTransfer key={(matrix ?? IDENTITY).join(",")} context={transfer}
+      raster={aligned.raster} registration={matrix ?? IDENTITY} source={older} target={newer} />}
   </>;
 }
 

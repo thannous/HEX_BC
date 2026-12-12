@@ -422,14 +422,23 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
     const readCalls = async () => (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean)
       .map((line) => JSON.parse(line) as { task?: string; page: number; status?: number })
       .filter((entry) => entry.task === "page-triage");
-    const runs: Array<{ durationMs: number; calls: Awaited<ReturnType<typeof readCalls>>; reasons: (string | null)[] }> = [];
-    const resume = triage.getByRole("button", "Reprendre le tri des pages", { exact: true });
+    const runs: Array<{ durationMs: number; summaryMs: number; calls: Awaited<ReturnType<typeof readCalls>>; reasons: (string | null)[] }> = [];
+    const resume = triage.getByRole("button", "Reprendre le tri", { exact: true });
+    const pages = triage.getByRole("button", "Sélection actuelle · 13 sur 13 retenues", { exact: true });
+    const details = triage.getByRole("button", "Détails du tri", { exact: true });
+    const quota = triage.getByText("Quota épuisé. Vérifiez le plafond avant de reprendre.", { exact: true });
+    const quotaDetail = triage.getByText(/quota de l’API Decisions est épuisé.*3 autres demandes/);
     const run = async (button: typeof propose, refusals: Parameters<typeof setDecisionsControl>[0]["triage"],
-      row: RegExp, expectedPages: number[]) => {
+      row: RegExp, expectedPages: number[], summary: string) => {
       await setDecisionsControl({ triage: refusals });
       const offset = (await readCalls()).length;
       const start = performance.now();
       await button.click();
+      // Time both the visible summary and the same page-level result as before, including the click to open it.
+      await expect(triage.getByText(summary, { exact: true })).toBeVisible(DEV_SERVER_WORK);
+      const summaryMs = Math.round(performance.now() - start);
+      await expect(pages).toHaveAttribute("aria-expanded", "false");
+      await pages.click();
       await expect(triage.getByRole("row", row)).toBeVisible(DEV_SERVER_WORK);
       const durationMs = Math.round(performance.now() - start);
       const calls = (await readCalls()).slice(offset).sort((a, b) => a.page - b.page);
@@ -437,25 +446,50 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
       expect(source.pages).toEqual([]);
       expect(source.page_triage?.accepted).toBe(false);
       expect(calls.map((entry) => entry.page)).toEqual(expectedPages);
-      runs.push({ durationMs, calls, reasons: source.page_triage!.pages.map((page) => page.reason) });
+      runs.push({ durationMs, summaryMs, calls, reasons: source.page_triage!.pages.map((page) => page.reason) });
     };
-    await run(propose, { 1: { status: 402 } }, /^Page 2\b.*Façade/, [1, 2, 3, 4]);
-    await expect(triage.getByText(/quota de l’API Decisions est épuisé.*3 autres demandes/)).toHaveCount(1);
+    await expect(triage.getByText("API Decisions facturée séparément du forfait ChatGPT.", { exact: true })).toBeVisible();
+    await run(propose, { 1: { status: 402 } }, /^Page 2\b.*Façade/, [1, 2, 3, 4], "3 réponses conservées · 10 pages à reprendre");
+    await expect(quota).toBeVisible();
+    await expect(details).toHaveAttribute("aria-expanded", "false");
     await expect(triage.getByText("Pages à reprendre · 1, 5, 6, 7, 8, 9, 10, 11, 12, 13", { exact: true })).toBeVisible();
+    await pages.click();
     await resume.scrollIntoView();
     const stopped = await app.screenshot("triage-quota");
+    const viewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+    await browser.setViewport({ width: 390, height: 844 });
+    await resume.scrollIntoView();
+    await expect(resume).toBeEnabled();
+    await expect.poll(() => browser.evaluate(() => {
+      const area = document.querySelector<HTMLElement>('section[aria-label="Tri des pages"]')!;
+      return area.scrollWidth <= area.clientWidth + 1;
+    })).toBe(true);
+    const narrow = await app.screenshot("triage-quota-mobile");
+    await browser.setViewport(viewport);
+    await details.click();
+    await expect(quotaDetail).toBeVisible();
+    await browser.keyboard.press("Enter");
+    await expect(details).toHaveAttribute("aria-expanded", "false");
     const beforeReload = (await readCalls()).length;
     await browser.reload();
     const dialog = await openTakeoffPreparation({ ...ui, army });
     await openPreparationStep(dialog, "Mes documents");
     await expect(resume).toBeEnabled();
+    await expect(quota).toBeVisible();
     expect((await readCalls()).length).toBe(beforeReload);
 
-    await run(resume, { 5: { status: 429, code: "insufficient_quota" } }, /^Page 1\b.*Plan de réseau/, [1, 5, 6, 7]);
-    await expect(triage.getByText(/quota de l’API Decisions est épuisé.*3 autres demandes/)).toHaveCount(1);
-    await run(resume, { 5: { status: 429 }, 8: { status: 422 } }, /^Page 9\b.*Façade/, [5, 8, 9, 10, 11, 12, 13]);
+    await run(resume, { 5: { status: 429, code: "insufficient_quota" } }, /^Page 1\b.*Plan de réseau/, [1, 5, 6, 7],
+      "6 réponses conservées · 7 pages à reprendre");
+    await pages.click();
+    await details.click();
+    await expect(quotaDetail).toHaveCount(1);
+    await details.click();
+    await run(resume, { 5: { status: 429 }, 8: { status: 422 } }, /^Page 9\b.*Façade/, [5, 8, 9, 10, 11, 12, 13],
+      "11 réponses conservées · 2 pages à reprendre");
+    await expect(quota).toBeHidden();
     await expect(triage.getByText("Pages à reprendre · 5, 8", { exact: true })).toBeVisible();
-    await run(resume, {}, /^Page 8\b.*Façade/, [5, 8]);
+    await pages.click();
+    await run(resume, {}, /^Page 8\b.*Façade/, [5, 8], "Tri terminé. Vérifiez les pages à retenir.");
     await expect(propose).toBeEnabled();
     await triage.getByRole("button", `Accepter le tri de ${name}`, { exact: true }).click();
     await saveTakeoffPreparation({ ...ui, army });
@@ -476,7 +510,7 @@ if (!existsSync(liveProbePath)) test("TRI02 a quota pauses the batch, then only 
     expect(quantities?.filter((item) => item.designation === "Vanne isolement DN20")).toEqual([
       { designation: "Vanne isolement DN20", quantity: 4, unit: "u", source_page: 1 },
     ]);
-    await recordEvidence(army, "triage-quota", { runs, selectedPages: accepted.pages, quantities, stopped });
+    await recordEvidence(army, "triage-quota", { runs, selectedPages: accepted.pages, quantities, stopped, narrow });
   } finally {
     await setDecisionsControl({});
     if (fixtureStore) await rm(fixtureStore, { force: true });

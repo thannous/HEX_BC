@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 
 import { getTakeoffPreparationSourcePreviewAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Button } from "@/components/ui/button";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
@@ -218,15 +219,14 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
     }
   };
   return <div className={cn("rounded-control border border-border p-2", fillHeight ? "flex min-h-48 flex-1 flex-col gap-2" : "space-y-2")}>
-    <p role="status" className="text-xs">
+    {(!reading || !valid || plan.currentFailure || !plan.painted) && <p role="status" className="text-xs">
       {multiplePages ? "Ce PDF contient plusieurs pages. Retenez la page à calibrer dans les options du métré." :
         plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." : !plan.painted ? "Ouverture du plan…" :
         second ? (valid ? "La première cote est pointée." : "Pointez deux extrémités distinctes.") :
+        reading && !readingScales && !reading.views.length ? "Aucun cadre identifié. Vérifiez l’échelle sur une cote connue." :
         first ? "Pointez la fin de la première cote." : "Pointez le début de la première cote."}
-    </p>
-    {!multiplePages && !second && plan.painted && <p className="text-xs text-muted-foreground">Cliquez sur le plan ou utilisez les flèches puis Entrée. Pour zoomer sur le plan, pincez le trackpad ou utilisez Ctrl/⌘ et la molette.</p>}
-    {valid && <p className="text-xs text-muted-foreground">Sélectionnez un point pour le supprimer ou faites-le glisser. Au clavier, utilisez les flèches ou Suppr.</p>}
-    <div className="flex shrink-0 flex-wrap gap-1">
+    </p>}
+    <div className="flex shrink-0 flex-wrap items-center gap-1 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11">
       <Button type="button" size="xs" variant="outline" aria-label="Réduire le plan de calibration" disabled={zoom <= MIN_ZOOM}
         onClick={() => setZoom(value => Math.max(MIN_ZOOM, value / 2))}>−</Button>
       <Button type="button" size="xs" variant="outline" aria-label="Agrandir le plan de calibration" disabled={zoom >= MAX_ZOOM}
@@ -239,18 +239,23 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       {first && <Button type="button" size="xs" variant="ghost" disabled={saving}
         onClick={() => { changePoints([]); setSelected(null); setCursor(null); }}>Reprendre le pointage</Button>}
       <Button type="button" size="xs" variant="ghost" onClick={onClose}>Fermer le pointage</Button>
+      {reading && !readingScales && reading.views.length > 0 && (!second || view) &&
+        <Disclosure key={second ? "current" : "all"} label={second ? "Source de la vue" : "Sources des vues"}
+          className="px-2 text-xs data-open:basis-full" contentClassName="py-1">
+          <ul className="flex max-h-24 flex-wrap gap-x-4 gap-y-1 overflow-auto px-2 py-1">
+            {(view ? [view] : reading.views).map((item, index) => <li key={index} className="wrap-anywhere">
+              {item.ocr ? "Lecture OCR" : "Texte PDF"} · {item.title} · {item.issue ?? "1/" + item.ratio}
+            </li>)}
+          </ul>
+        </Disclosure>}
+      {!multiplePages && plan.painted && <Disclosure label="Aide au pointage"
+        className="px-2 text-xs data-open:basis-full" contentClassName="py-1">
+        <p className="px-2 py-1 text-muted-foreground">
+          Cliquez sur le plan ou utilisez les flèches puis Entrée. Pour zoomer, pincez le trackpad ou utilisez Ctrl/⌘ et la molette.
+          Sélectionnez un point pour le déplacer avec les flèches ou le faire glisser. Suppr retire le point.
+        </p>
+      </Disclosure>}
     </div>
-    {reading && !readingScales && <div role="status" className="max-h-24 shrink-0 space-y-1 overflow-auto text-xs">
-      <ul className="flex flex-wrap gap-x-4 gap-y-1">
-        {reading.views.map((item, index) => <li key={index} className={cn("wrap-anywhere", item === view && "font-semibold")}>
-          {item.ocr ? "Lecture OCR" : "Texte PDF"} · {item.title} · {item.issue ?? "1/" + item.ratio}
-        </li>)}
-      </ul>
-      <p>{!reading.views.length || (second && !view)
-        ? "Aucune vue unique. Confirmez l’échelle sur une cote du même dessin."
-        : view?.issue ? "Échelle incertaine. Confirmez-la sur une cote de cette vue."
-        : "Pointez deux extrémités dans un même cadre. Vérifiez l’échelle sur une cote avant de retenir une mesure."}</p>
-    </div>}
     <div ref={viewport} role="region" aria-label="Vue du plan de calibration"
       className={cn("overflow-auto rounded-control border border-border-subtle bg-surface-subtle", fillHeight ? "min-h-0 flex-1" : "max-h-80")}
       onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
@@ -262,10 +267,11 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
         {size && <svg aria-hidden className="pointer-events-none absolute inset-0" width={size.width * scale} height={size.height * scale}
           viewBox={`0 0 ${size.width} ${size.height}`}>
-          {reading?.views.map(({ bounds, mention }, index) => <g key={index} stroke="var(--color-info)" fill="none">
+          {/* A conflict has no preferred mention. Leave all its ratios visible without highlighting just the first. */}
+          {reading?.views.filter(item => !second || item === view).map(({ bounds, mention, issue }, index) => <g key={index} stroke="var(--color-info)" fill="none">
             <rect x={bounds.x0} y={bounds.y0} width={bounds.x1 - bounds.x0} height={bounds.y1 - bounds.y0}
               strokeWidth={view?.bounds === bounds ? 3 : 1} strokeDasharray="6 3" vectorEffect="non-scaling-stroke" />
-            {mention && <rect x={mention.x0 - 2} y={mention.y0 - 2} width={mention.x1 - mention.x0 + 4}
+            {mention && !issue && <rect x={mention.x0 - 2} y={mention.y0 - 2} width={mention.x1 - mention.x0 + 4}
               height={mention.y1 - mention.y0 + 4} strokeWidth={2} vectorEffect="non-scaling-stroke" />}
           </g>)}
           {first && second && <line x1={first.x} y1={first.y} x2={second.x} y2={second.y}
@@ -274,7 +280,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         </svg>}
       </button>
       {points.map((point, index) => <Button key={index} type="button" variant="ghost" size="icon-sm" aria-label={`Point ${index + 1}`} aria-pressed={selected === index}
-        className="absolute size-8 -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full p-0 active:cursor-grabbing active:scale-100"
+        className="absolute size-8 pointer-coarse:size-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full p-0 active:cursor-grabbing active:scale-100"
         style={{ left: point.x * scale, top: point.y * scale }} disabled={saving}
         onClick={() => setSelected(index)} onKeyDown={(event) => move(event, index)}
         onPointerDown={(event) => startDrag(event, index, point)} onPointerMove={(event) => moveDrag(event, index)}
@@ -288,7 +294,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         onClick={() => removePoint(selected)}>Supprimer ce point</Button>}
       </div>
     </div>
-    {valid && <Button type="button" size="sm" className="self-start" disabled={saving || !plan.painted} onClick={() => void save()}>Utiliser cette cote</Button>}
+    {valid && <Button type="button" size="sm" className="self-start pointer-coarse:min-h-11" disabled={saving || !plan.painted} onClick={() => void save()}>Utiliser cette cote</Button>}
     {error && <p role="alert" className="text-xs text-danger">{error}</p>}
   </div>;
 }

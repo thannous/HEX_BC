@@ -174,6 +174,11 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await screen.getByRole("link", "Comparer les jeux de plans", { exact: true }).click();
   await screen.getByLabel("Jeu à comparer").selectOption({ value: revisedId });
   await screen.getByRole("button", "Afficher la comparaison", { exact: true }).click();
+  const selection = screen.getByRole("button", /Modifier la sélection/);
+  await expect(selection).toHaveAttribute("aria-expanded", "false");
+  await selection.click();
+  await expect(screen.getByLabel("Jeu à comparer")).toHaveValue(revisedId);
+  await selection.click();
   await expect(screen.getByRole("button", /PLB-02_A\.pdf.*Non reçue/)).toBeVisible();
   await screen.getByRole("button", /PLB-01_A.pdf/).click();
   await screen.getByLabel("Ces indices ont servi au devis accepté").check();
@@ -200,7 +205,22 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
 
   const scanMs = performance.now() - start;
+  const calibration = screen.getByRole("button", "Réglages du calage", { exact: true });
+  await expect(calibration).toHaveAttribute("aria-expanded", "false");
   await app.screenshot("TKPC01-scan");
+  await calibration.click();
+  const marks = screen.getByRole("button", "Voir les deux repères", { exact: true });
+  const raw = screen.getByRole("button", "Voir les écarts bruts", { exact: true });
+  await marks.click();
+  await expect(marks).toHaveAttribute("aria-pressed", "true");
+  await raw.click();
+  await expect(screen.getByText(/Différences visibles à cette résolution/)).toBeVisible();
+  await expect(raw).toHaveAttribute("aria-pressed", "true");
+  await raw.click();
+  await expect(screen.getByText(/Aucune différence visible à cette résolution/)).toBeVisible();
+  await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
+  await marks.click();
+  await calibration.click();
   // Start the entry on the scan, then switch to the page that supports the new quantity.
   await screen.getByRole("button", "Relever un écart").click();
   await screen.getByLabel("Poste à examiner").selectOption({ value: pipeId });
@@ -216,6 +236,8 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(confirmProposal).toBeEnabled();
   await expect(screen.getByText(/Différences visibles à cette résolution/)).toBeVisible();
   const drawingMs = performance.now() - drawingStart;
+  await screen.getByRole("img", "Superposition", { exact: true }).scrollIntoView();
+  await app.screenshot("TKPC01-proposal");
   // The added length crosses the middle column and the two removed valves are inside it.
   const zones = screen.getByRole("group", "Localiser les écarts sur la superposition");
   const addedZone = zones.getByRole("button", "Centre · ajout, retrait", { exact: true });
@@ -223,6 +245,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await addedZone.click();
   await expect(addedZone).toHaveAttribute("aria-pressed", "true");
   await confirmProposal.click();
+  await screen.getByRole("img", "Superposition", { exact: true }).scrollIntoView();
   await app.screenshot("TKPC01-drawing");
   const original = await readEstimate(browser, versionId);
   expect(original.items.find(item => item.id === pipeId)?.quantity).toBe(24);
@@ -272,6 +295,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await screen.getByRole("button", /Voir la preuve.*Vannes/).click();
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
   await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
+  await calibration.click();
   await expect(screen.getByRole("button", "Réinitialiser le calage", { exact: true })).toBeVisible();
   await expect(screen.getByText(/Différences visibles à cette résolution/)).toBeVisible();
   const download = await browser.waitForDownload(() => screen.getByRole("button", "Exporter les écarts (Excel)", { exact: true }).click());
