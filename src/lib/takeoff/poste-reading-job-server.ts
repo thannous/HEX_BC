@@ -229,7 +229,8 @@ export async function processItemListLevelC(input: {
     config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot, scopedAreas, planFileId: planFile.plan_file_id,
     // The scale retained for each sheet (confirmed or read in its title block), the one the vector reading measures it with.
     pageScale: (page) => preparationPageScale(sourceFile.preparationSnapshot,planFile.plan_file_id, page),
-    pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage } });
+    pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage,
+      originalBytes: original?.bytes } });
   // The vector reading travels with the answers: what the database could not store of it is left out before the call.
   const pages = await input.readVectors(paidClassifier);
   const renderWarnings = vectorRenderWarnings(pages);

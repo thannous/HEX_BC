@@ -284,6 +284,7 @@ export function IntakeDocumentPreview({
             projectId={projectId}
             fileName={document.fileName}
             url={`${endpoint}?download=1`}
+            ifcSelectionUrl={affaireIntakeFileUrl(projectId, document.documentId, "ifc-selection")}
             drawingUrl={/\.dwg$/i.test(document.fileName.trim()) ? affaireIntakeFileUrl(projectId, document.documentId, "drawing") : undefined}
             canManage={canManage}
             expanded={expanded}

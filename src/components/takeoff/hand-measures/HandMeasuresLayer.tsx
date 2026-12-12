@@ -271,6 +271,10 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
             stroke={strokes.follow.colour} strokeWidth={Math.max(1.5, strokes.follow.width - 0.5)} strokeDasharray="7 6" strokeLinecap="butt"
             strokeLinejoin="round" strokeOpacity={0.9} />
         ))}
+        {(follow.shown?.inferred ?? []).map((points, index) => (
+          <polyline key={`raccord-${index}`} data-testid="mesures-main-raccord" points={svgPointsOf(points, width, height)} fill="none"
+            stroke="var(--warning)" strokeWidth={Math.max(2, strokes.follow.width)} strokeLinecap="round" strokeLinejoin="round" />
+        ))}
         {/* The zone « Remplir une zone » found, not saved yet: the gesture's colour as a tint and a dashed outline, as a
             selection not taken, so that a zone leaking through an open door into the next room shows before it is kept. */}
         {zone ? (

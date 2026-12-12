@@ -17,6 +17,8 @@
 import type { IfcAPI } from "web-ifc";
 
 import { CadReadError } from "./dxf";
+import { fieldValue, numberOf, refOf, refsOf, textOf } from "./ifc-fields";
+import { readIfcNetworks, type IfcNetworks } from "./ifc-networks";
 
 /** In millimetres: the diameter of a round section, or the two sides of a rectangular one, the longer first. */
 export type IfcSection = [number] | [number, number];
@@ -25,6 +27,8 @@ export type IfcSection = [number] | [number, number];
 export type IfcRow = {
   /** Place of the class in `classes`. */
   cls: number;
+  /** Place in networks.items, including the two review categories. */
+  network?: number;
   /** The name of the type; empty when the file gives none. */
   type: string;
   section: IfcSection | null;
@@ -48,7 +52,7 @@ export type IfcRow = {
 export type IfcPoint = [number, number, number];
 
 /** A run of `indices` drawn or hidden together. */
-export type IfcMeshGroup = { cls: number; storey: number; transparent: boolean; start: number; count: number; min: IfcPoint; max: IfcPoint };
+export type IfcMeshGroup = { cls: number; storey: number; network?: number; transparent: boolean; start: number; count: number; min: IfcPoint; max: IfcPoint };
 
 /** Every shape as triangles, in metres, Y upwards, around an origin taken in the model so that the numbers stay small. */
 export type IfcMesh = {
@@ -78,6 +82,7 @@ export type IfcModel = {
   /** From the lowest. */
   storeys: IfcStorey[];
   rows: IfcRow[];
+  networks?: IfcNetworks;
   /** The elements of the file, and how many of them were read: those `rows` counts. */
   elements: number;
   counted: number;
@@ -100,8 +105,6 @@ type Line = Record<string, unknown>;
 
 const HEADER_BYTES = 64 * 1024;
 const TAIL_BYTES = 4 * 1024;
-/** A name listed on the screen is cut there. */
-const MAX_TEXT = 200;
 const MAX_STOREYS = 1_000;
 /** A storey is a few steps above what it holds: an element, its assembly, a room. */
 const MAX_PARENTS = 32;
@@ -132,33 +135,6 @@ function announcedSchema(bytes: Uint8Array): string | null {
 /** A STEP file closes on « END-ISO-10303-21; »: one that does not was cut on its way. */
 function isClosed(bytes: Uint8Array): boolean {
   return new TextDecoder("latin1").decode(bytes.subarray(Math.max(0, bytes.length - TAIL_BYTES))).includes("END-ISO-10303-21");
-}
-
-const fieldValue = (field: unknown): unknown => (field !== null && typeof field === "object" && "value" in field ? (field as { value: unknown }).value : undefined);
-
-function numberOf(field: unknown): number | null {
-  const value = fieldValue(field);
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-function textOf(field: unknown): string {
-  const value = fieldValue(field);
-  return typeof value === "string" ? value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, MAX_TEXT).trimEnd() : "";
-}
-
-function refOf(field: unknown): number | null {
-  const value = fieldValue(field);
-  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
-}
-
-function refsOf(field: unknown): number[] {
-  if (!Array.isArray(field)) return [];
-  const refs: number[] = [];
-  for (const entry of field) {
-    const ref = refOf(entry);
-    if (ref !== null) refs.push(ref);
-  }
-  return refs;
 }
 
 const metres = (value: number | null, factor: number) => (value !== null && value > 0 && value * factor <= MAX_METRES ? value * factor : null);
@@ -237,6 +213,7 @@ class Grown<T extends Float32Array | Int8Array | Uint8Array> {
 }
 
 type Entry = {
+  network: number;
   cls: number;
   type: string;
   section: IfcSection | null;
@@ -254,7 +231,7 @@ type Stated = { length?: number; area?: number; volume?: number };
 /** What one unit of the model is in metres, m² and m³; null for an area or a volume the model declares no unit of. */
 type Units = { length: number; area: number | null; volume: number | null };
 
-type Reading = { web: WebIfc; api: IfcAPI; model: number; limits: IfcLimits; line(id: number | null): Line | null; kind(id: number): number; ids(type: number, inherited: boolean): number[] };
+export type Reading = { web: WebIfc; api: IfcAPI; model: number; limits: IfcLimits; line(id: number | null): Line | null; kind(id: number): number; ids(type: number, inherited: boolean): number[] };
 
 function unitFactor(reading: Reading, unit: Line | null, power: number, depth = 0): number | null {
   if (!unit || depth > 4) return null;
@@ -442,7 +419,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
     if (element === null || id === null || !portIds.has(id)) return;
     const known = portsOf.get(element);
     if (!known) portsOf.set(element, [id]);
-    else if (known.length < MAX_PORTS) known.push(id);
+    else known.push(id);
   };
   if (portIds.size > 0) {
     for (const id of reading.ids(web.IFCRELCONNECTSPORTTOELEMENT, false)) {
@@ -472,6 +449,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
   const linear = new Set([...flow, ...[web.IFCBEAM, web.IFCCOLUMN, web.IFCMEMBER, web.IFCPILE].flatMap((type) => reading.ids(type, true))]);
   const classIndex = new Map<number, number>(), classNames: string[] = [];
   const entries = new Map<number, Entry>();
+  const networks = readIfcNetworks(reading, typeOf, typeIds, portsOf);
   for (const id of elementIds.slice(0, limits.maxElements)) {
     const line = reading.line(id);
     if (!line) continue;
@@ -483,6 +461,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
     }
     const typed = typeOf.get(id), stated = statedOf.get(id);
     const entry: Entry = {
+      network: networks.assign(id, line),
       cls, type: (typed !== undefined && typeName(typed)) || textOf(line.ObjectType), section: null, storey: storeyOf(id),
       length: stated?.length ?? null, source: stated?.length !== undefined ? "stated" : null, area: stated?.area ?? null, volume: stated?.volume ?? null, unmeasured: false,
     };
@@ -500,7 +479,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
     entries.set(id, entry);
   }
 
-  const { mesh, apart } = readMesh(reading, entries, storeyLines.length);
+  const { mesh, apart } = readMesh(reading, entries);
 
   const order = classNames.map((_, index) => index).sort((a, b) => (classNames[a] < classNames[b] ? -1 : classNames[a] > classNames[b] ? 1 : 0));
   const place = new Map(order.map((cls, index) => [cls, index]));
@@ -508,15 +487,15 @@ function readModel(reading: Reading, schema: string): IfcModel {
   let overflowed = false;
   for (const entry of entries.values()) {
     const cls = place.get(entry.cls)!;
-    let key = `${cls}|${entry.storey}|${entry.section?.join("x") ?? ""}|${entry.type}`, row = rows.get(key);
+    let key = `${cls}|${entry.storey}|${entry.network}|${entry.section?.join("x") ?? ""}|${entry.type}`, row = rows.get(key);
     if (!row && rows.size >= limits.maxRows) {
-      // Too many types to list: this one is counted with its class, on its storey.
+      // Too many types to list: this one is counted with its class, storey and network.
       overflowed = true;
-      key = `${cls}|${entry.storey}|+`;
+      key = `${cls}|${entry.storey}|${entry.network}|+`;
       row = rows.get(key);
-      if (!row) rows.set(key, (row = { cls, type: "", section: null, storey: entry.storey, count: 0, length: 0, lengths: 0, stated: 0, approximate: 0, area: 0, areas: 0, volume: 0, volumes: 0 }));
+      if (!row) rows.set(key, (row = { cls, network: entry.network, type: "", section: null, storey: entry.storey, count: 0, length: 0, lengths: 0, stated: 0, approximate: 0, area: 0, areas: 0, volume: 0, volumes: 0 }));
     }
-    if (!row) rows.set(key, (row = { cls, type: entry.type, section: entry.section, storey: entry.storey, count: 0, length: 0, lengths: 0, stated: 0, approximate: 0, area: 0, areas: 0, volume: 0, volumes: 0 }));
+    if (!row) rows.set(key, (row = { cls, network: entry.network, type: entry.type, section: entry.section, storey: entry.storey, count: 0, length: 0, lengths: 0, stated: 0, approximate: 0, area: 0, areas: 0, volume: 0, volumes: 0 }));
     row.count += 1;
     if (entry.length !== null) {
       row.length += entry.length;
@@ -540,6 +519,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
     classes: order.map((cls) => classNames[cls]),
     storeys: storeyLines.map(({ name, elevation }) => ({ name, elevation })),
     rows: sorted,
+    networks: networks.result,
     elements: elementIds.length,
     counted: entries.size,
     truncated: { elements: elementIds.length > entries.size, rows: overflowed, geometry: mesh?.truncated ?? false, apart },
@@ -548,7 +528,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
 }
 
 /** One shape of an element, as it was added to the buffers: its triangles and the box around them. */
-type Shape = { cls: number; storey: number; transparent: boolean; chunk: Uint32Array; min: IfcPoint; max: IfcPoint };
+type Shape = { cls: number; storey: number; network: number; transparent: boolean; chunk: Uint32Array; min: IfcPoint; max: IfcPoint };
 
 type Streamed = {
   positions: Float32Array; normals: Int8Array; colors: Uint8Array; shapes: Shape[];
@@ -618,7 +598,7 @@ function streamMesh(reading: Reading, entries: Map<number, Entry>, from: IfcPoin
         chunk[kept + 2] = indices[at + 2] + vertexCount;
         kept += 3;
       }
-      if (kept > 0) shapes.push({ cls: entry.cls, storey: entry.storey, transparent: placed.color.w < 0.999, chunk: kept === usable ? chunk : chunk.subarray(0, kept), min, max });
+      if (kept > 0) shapes.push({ cls: entry.cls, storey: entry.storey, network: entry.network, transparent: placed.color.w < 0.999, chunk: kept === usable ? chunk : chunk.subarray(0, kept), min, max });
       triangles += kept / 3;
       vertexCount += count;
     }
@@ -648,7 +628,7 @@ function middleOf(shapes: readonly Shape[]): IfcPoint | null {
  * from the rest (a marker left at the origin of a survey, when the building is drawn where it stands), which would make
  * the model a dot in its own view, and those whose corners are not numbers.
  */
-function readMesh(reading: Reading, entries: Map<number, Entry>, storeys: number): { mesh: IfcMesh | null; apart: boolean } {
+function readMesh(reading: Reading, entries: Map<number, Entry>): { mesh: IfcMesh | null; apart: boolean } {
   let streamed = streamMesh(reading, entries, null), middle = middleOf(streamed.shapes);
   if (streamed.origin && middle && Math.hypot(...middle) > RECENTRE_METRES) {
     // The first shape met was itself far from the others: they are meshed again around where they are.
@@ -667,12 +647,12 @@ function readMesh(reading: Reading, entries: Map<number, Entry>, storeys: number
   }
   const apart = kept.length < shapes.length;
 
-  const groups = new Map<number, { cls: number; storey: number; transparent: boolean; chunks: Uint32Array[]; count: number; min: IfcPoint; max: IfcPoint }>();
+  const groups = new Map<string, { cls: number; storey: number; network: number; transparent: boolean; chunks: Uint32Array[]; count: number; min: IfcPoint; max: IfcPoint }>();
   let triangles = 0;
   for (const shape of kept) {
-    const key = (shape.cls * (storeys + 1) + shape.storey + 1) * 2 + (shape.transparent ? 1 : 0);
+    const key = `${shape.cls}|${shape.storey}|${shape.network}|${shape.transparent}`;
     let group = groups.get(key);
-    if (!group) groups.set(key, (group = { cls: shape.cls, storey: shape.storey, transparent: shape.transparent, chunks: [], count: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }));
+    if (!group) groups.set(key, (group = { cls: shape.cls, storey: shape.storey, network: shape.network, transparent: shape.transparent, chunks: [], count: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }));
     group.chunks.push(shape.chunk);
     group.count += shape.chunk.length;
     triangles += shape.chunk.length / 3;
@@ -701,7 +681,7 @@ function readMesh(reading: Reading, entries: Map<number, Entry>, storeys: number
       min[axis] = Math.min(min[axis], group.min[axis]);
       max[axis] = Math.max(max[axis], group.max[axis]);
     }
-    const entry: IfcMeshGroup = { cls: group.cls, storey: group.storey, transparent: group.transparent, start, count: group.count, min: group.min, max: group.max };
+    const entry: IfcMeshGroup = { cls: group.cls, storey: group.storey, network: group.network, transparent: group.transparent, start, count: group.count, min: group.min, max: group.max };
     start = at;
     return entry;
   });

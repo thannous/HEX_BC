@@ -602,6 +602,180 @@ describe("a take retried after a lost answer", () => {
   });
 });
 
+describe("undoing a take across several batches", () => {
+  const notice = () => within(screen.getByTestId("mesures-main-avis"));
+  const undo = () => fireEvent.click(notice().getByRole("button", { name: "Annuler" }));
+  const retry = () => fireEvent.click(notice().getByRole("button", { name: "Réessayer" }));
+  async function take150() {
+    const server = double({ pages: [page()] });
+    const lines = Array.from({ length: 150 }, (_, index): Pt[] => {
+      const x = 100 + (index % 12) * 75, y = 40 + Math.floor(index / 12) * 37;
+      return [[x, y], [x + 50, y]];
+    });
+    const { update, pageFrame } = mount(server.client, { frame: frame({}, { status: "read", strokes: { ...strokesOf({ lines }), pageSize: SIZE } }) });
+    await openPanel();
+    await startTool("Suivre un trait du plan");
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    tap(120, 40);
+    fireEvent.click(within(card()).getByRole("button", { name: "Tous les traits de ce style" }));
+    fireEvent.click(await within(card()).findByRole("button", { name: "Prendre les 150 traits" }));
+    await screen.findByRole("button", { name: "Annuler" });
+    return { ...server, update, pageFrame, ids: server.state.pages[0].traces.map(t => t.id) };
+  }
+
+  it.each([1, 2, 3])("only announces confirmed removals after a network failure on batch %i", async (batch) => {
+    const { state, apply, ids } = await take150();
+    let sent = 0;
+    state.answer = async (command) => {
+      if (++sent === batch) throw new TakeoffApiError("Connexion interrompue.", 0, null, null);
+      return apply(command);
+    };
+    undo();
+    await screen.findByRole("button", { name: "Réessayer" });
+    expect(screen.queryByText("150 parcours retirés.")).toBeNull();
+    const lost = state.commands.at(-1);
+    retry();
+    await waitFor(() => expect(state.pages[0].traces.map(t => t.id)).toEqual(ids.slice(batch * 50)));
+    expect(state.commands.at(-1)).toEqual(lost);
+    if (batch < 3) {
+      await screen.findByRole("button", { name: "Annuler" });
+      expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(`${batch * 50} parcours retirés sur 150`);
+      expect(screen.getByRole("region", { name: "Total du poste sur ce plan" })).toHaveTextContent(`${150 - batch * 50} tracés comptés`);
+      undo();
+    }
+    expect(await screen.findByText("150 parcours retirés.")).toBeInTheDocument();
+    expect(state.pages[0].traces).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+  });
+
+  it("replays the same intent after an acknowledgement was lost, even when the retry also fails", async () => {
+    const { state, apply, ids } = await take150();
+    let sent = 0;
+    state.answer = async command => {
+      if (++sent === 1) await apply(command);
+      if (sent < 3) throw new TakeoffApiError("Réponse perdue.", 0, null, null);
+      return apply(command);
+    };
+    undo();
+    await screen.findByRole("button", { name: "Réessayer" });
+    const lost = state.commands.at(-1);
+    retry();
+    await screen.findByRole("button", { name: "Réessayer" });
+    retry();
+    await screen.findByRole("button", { name: "Annuler" });
+    expect(state.commands.slice(-3)).toEqual([lost, lost, lost]);
+    expect(state.pages[0].traces.map(t => t.id)).toEqual(ids.slice(50));
+    undo();
+    await waitFor(() => expect(state.pages[0].traces).toEqual([]));
+  });
+
+  it("keeps the original count through two interrupted removals", async () => {
+    const { state, apply, ids } = await take150();
+    let sent = 0;
+    state.answer = async command => {
+      if ([1, 3].includes(++sent)) throw new TakeoffApiError("Réseau coupé.", 0, null, null);
+      return apply(command);
+    };
+    for (const removed of [50, 100]) {
+      undo();
+      await screen.findByRole("button", { name: "Réessayer" });
+      retry();
+      await screen.findByRole("button", { name: "Annuler" });
+      expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(`${removed} parcours retirés sur 150`);
+      expect(state.pages[0].traces.map(t => t.id)).toEqual(ids.slice(removed));
+    }
+    undo();
+    await screen.findByText("150 parcours retirés.");
+  });
+
+  it("does not claim the removals another screen made while a lost batch was awaiting replay", async () => {
+    const { state, apply } = await take150();
+    state.answer = async command => {
+      state.answer = null;
+      await apply(command);
+      throw new TakeoffApiError("Réponse perdue.", 0, null, null);
+    };
+    undo();
+    await screen.findByRole("button", { name: "Réessayer" });
+    state.pages[0].traces = [];
+    state.pages[0].revision++;
+    retry();
+    await screen.findByText("50 parcours retirés.");
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+    expect(state.commands).toHaveLength(5);
+  });
+
+  it("leaves a concurrent edit alone and offers to remove only the runs still present", async () => {
+    const { state, apply, ids } = await take150();
+    const other = { ...state.pages[0].traces[0], id: crypto.randomUUID() };
+    state.answer = async command => {
+      state.answer = null;
+      state.pages[0].traces.splice(0, 1, other);
+      state.pages[0].revision++;
+      return apply(command);
+    };
+    undo();
+    await waitFor(() => expect(state.commands).toHaveLength(4));
+    await screen.findByRole("button", { name: "Annuler" });
+    undo();
+    await screen.findByText("149 parcours retirés.");
+    expect(state.pages[0].traces).toEqual([other]);
+    expect(state.commands.slice(4).flatMap(c => c.gestures)).toEqual(ids.slice(1).map(id => ({ type: "remove", id })));
+  });
+
+  it("finishes only on the originally requested page if the user turns the sheet during the first batch", async () => {
+    const { state, apply, update, pageFrame } = await take150();
+    const answer = Promise.withResolvers<void>();
+    state.answer = async command => {
+      await answer.promise;
+      return apply(command);
+    };
+    undo();
+    update({ page: 2, frame: { ...pageFrame, page: 2 } });
+    await act(async () => answer.resolve());
+    await waitFor(() => expect(state.pages[0].traces).toEqual([]));
+    expect(state.commands.slice(3).map(c => c.page.page)).toEqual([1, 1, 1]);
+    expect(screen.queryByText("150 parcours retirés.")).toBeNull();
+  });
+
+  it("resumes from a refreshed page even if the first read after a stale revision failed", async () => {
+    const { state, apply, client, ids } = await take150();
+    state.answer = async command => {
+      if (state.commands.length === 5) {
+        state.pages[0].revision++;
+        vi.mocked(client.read).mockRejectedValueOnce(new Error("Panne de lecture."));
+      }
+      return apply(command);
+    };
+    undo();
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" }));
+    await screen.findByRole("button", { name: "Annuler" });
+    expect(state.pages[0].traces.map(t => t.id)).toEqual(ids.slice(50));
+    undo();
+    await screen.findByText("150 parcours retirés.");
+    expect(state.pages[0].traces).toEqual([]);
+  });
+
+  it("waits for a successful read after replay before offering to undo the rest", async () => {
+    const { state, client, apply } = await take150();
+    state.answer = async command => {
+      state.answer = null;
+      await apply(command);
+      throw new TakeoffApiError("Réponse perdue.", 0, null, null);
+    };
+    undo();
+    await screen.findByRole("button", { name: "Réessayer" });
+    vi.mocked(client.read).mockRejectedValueOnce(new Error("Panne de lecture."));
+    retry();
+    await waitFor(() => expect(state.commands).toHaveLength(5));
+    state.pages[0].traces = [];
+    state.pages[0].revision++;
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+  });
+});
+
 describe("a printed line too detailed to be followed", () => {
   // A straight pipe, a shorter one, and a zigzag of 1,500 strokes 0.55 pt along and 6 pt across, in one pen.
   const zigzag = Array.from({ length: 1501 }, (_, index): Pt => [100 + index * 0.55, 300 + (index % 2) * 6]);

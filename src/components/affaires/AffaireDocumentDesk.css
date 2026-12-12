@@ -178,7 +178,18 @@
 .document-cad-unsupported { color: var(--muted-foreground); font-size: var(--font-size-micro); line-height: var(--line-height-relaxed); }
 .document-cad-viewer > .document-cad-unavailable { margin: auto; max-width: 40ch; border: 0; background: none; line-height: var(--line-height-relaxed); text-align: center; }
 .document-ifc-dialog .document-cad-workspace { grid-template-columns: minmax(0, 1fr) clamp(340px, 34vw, 440px); }
-.document-ifc-types small { display: block; margin-top: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-micro); font-weight: 400; }
+.document-ifc-networks fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
+.document-ifc-networks input[type=search] { width: 100%; min-height: 44px; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-tag); background: var(--surface); color: var(--foreground); }
+.document-ifc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.document-ifc-actions > button, .document-ifc-networks button { min-height: 44px; }
+.document-ifc-actions > span { color: var(--muted-foreground); }
+.document-ifc-networks .document-cad-layers { max-height: 35dvh; overflow-y: auto; }
+.document-ifc-networks .document-cad-layers > li { padding: 0; }
+.document-ifc-networks .document-cad-layers label { min-height: 52px; padding: var(--space-1); cursor: pointer; }
+.document-ifc-networks .document-cad-layers label:focus-within { outline: 2px solid var(--primary); outline-offset: -2px; }
+.document-ifc-networks .document-cad-layers label > span { min-width: 0; overflow-wrap: anywhere; }
+.document-ifc-networks .document-cad-layers label > span:last-child { flex-shrink: 0; max-width: 46%; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.document-ifc-networks small, .document-ifc-types small { display: block; margin-top: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-micro); font-weight: 400; }
 .document-cad-panel .document-ifc-class > * { padding-top: var(--space-4); border-bottom-color: var(--border); color: var(--foreground); font-weight: 600; }
 .document-ifc-types td:not(:first-child) { white-space: nowrap; vertical-align: top; }
 .document-cad-plot { padding-top: var(--space-4); border-top: 1px solid var(--border); }

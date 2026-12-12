@@ -7,6 +7,7 @@
 import { CadReadError, readDxf, type CadLimits } from "./dxf";
 import { readFcstd, type FcstdLimits } from "./fcstd";
 import { readIfc, type IfcModel } from "./ifc";
+import type { IfcIdentity } from "./ifc-selection";
 import type { CadDrawing, CadWarning } from "./model";
 import { readDwgSummary, readRvtSummary, type CadSummary } from "./summary";
 
@@ -16,7 +17,13 @@ export type CadOriginal =
   /** `source`: the FreeCAD document whose sketches the drawing is. */
   | { kind: "drawing"; drawing: CadDrawing; source?: CadSummary }
   | { kind: "summary"; summary: CadSummary }
-  | { kind: "ifc"; model: IfcModel };
+  | { kind: "ifc"; model: IfcModel; identity?: IfcIdentity };
+
+async function digest(bytes: Uint8Array) {
+  const view = bytes.buffer instanceof ArrayBuffer ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", view));
+  return Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("");
+}
 
 export function cadOriginalFormat(fileName: string): CadOriginalFormat | null {
   const extension = /\.([a-z]{3,5})$/i.exec(fileName.trim())?.[1].toLowerCase();
@@ -29,7 +36,13 @@ export async function readCadOriginal(fileName: string, bytes: Uint8Array, optio
   if (format === "dxf") return { kind: "drawing", drawing: readDxf(bytes, { limits: options.limits }) };
   if (format === "dwg") return { kind: "summary", summary: readDwgSummary(bytes) };
   if (format === "rvt") return { kind: "summary", summary: readRvtSummary(bytes) };
-  if (format === "ifc") return { kind: "ifc", model: await readIfc(bytes, { wasmUrl: options.ifcWasmUrl }) };
+  if (format === "ifc") {
+    const model = await readIfc(bytes, { wasmUrl: options.ifcWasmUrl });
+    // Never replay a mask by position after a change of bytes or of network ordering.
+    const catalogue = JSON.stringify([1, model.networks?.items]);
+    const identity = { sha256: await digest(bytes), catalogue: await digest(new TextEncoder().encode(catalogue)) };
+    return { kind: "ifc", model, identity };
+  }
   if (format === "fcstd") {
     const { summary, sketchesDxf } = await readFcstd(bytes, { limits: options.fcstdLimits });
     if (sketchesDxf === null) return { kind: "summary", summary };

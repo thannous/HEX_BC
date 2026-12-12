@@ -65,7 +65,7 @@ export type DrawnAxis = {
 };
 
 type Vec = { x: number; y: number };
-type Face = { segment: number; lambda: number; dir: Vec; far: Vec };
+type Face = { segment: number; lambda: number; dir: Vec; far: Vec; cutAhead: boolean; cutBehind: boolean };
 type Probe = { minus: Face | null; plus: Face | null };
 type WalkEnd = DrawnAxisEnd | "unpaired" | "rung";
 type Walk = { points: Vec[]; end: WalkEnd; paired: number; widthLength: number; openings: number; turns: number; faces: Set<number> };
@@ -89,6 +89,7 @@ export function createAxisReader(context: SelectionContext) {
   const rules = DRAWN_SELECTION_RULES.axis;
   const faceCos = cosOf(rules.faceTurnDeg);
   const rungCos = cosOf(rules.rungDeg);
+  const clipped = (segment: number, bit: 1 | 2) => Boolean((strokes.clippedEnds?.[segment] ?? 0) & bit);
   const ends = (segment: number): [Vec, Vec] => [{ x: xy[4 * segment], y: xy[4 * segment + 1] }, { x: xy[4 * segment + 2], y: xy[4 * segment + 3] }];
   const near = (at: Vec, radius: number, style: number) => {
     const found: number[] = [];
@@ -128,7 +129,8 @@ export function createAxisReader(context: SelectionContext) {
       const off = Math.abs(distance - half);
       if (off < score[side] - 1e-9 || (Math.abs(off - score[side]) <= 1e-9 && segment < found[side]!.segment)) {
         score[side] = off;
-        found[side] = { segment, lambda: crossing.lambda, dir: along > 0 ? d : { x: -d.x, y: -d.y }, far: along > 0 ? b : a };
+        found[side] = { segment, lambda: crossing.lambda, dir: along > 0 ? d : { x: -d.x, y: -d.y }, far: along > 0 ? b : a,
+          cutAhead: clipped(segment, along > 0 ? 2 : 1), cutBehind: clipped(segment, along > 0 ? 1 : 2) };
       }
     }
     return found;
@@ -142,6 +144,7 @@ export function createAxisReader(context: SelectionContext) {
       if (segment === from) continue;
       const [a, b] = ends(segment);
       for (const [end, other] of [[a, b], [b, a]] as const) {
+        if (clipped(segment, end === a ? 1 : 2)) continue;
         if (norm(sub(end, vertex)) <= weld && norm(sub(other, vertex)) > weld) out.push({ segment, dir: unit(sub(other, vertex)), other });
       }
     }
@@ -176,6 +179,7 @@ export function createAxisReader(context: SelectionContext) {
   /** Whether a stroke goes on from a face: the same, one from its far vertex, or one in line with it. */
   const follows = (before: Face, after: Face, style: number) => {
     if (after.segment === before.segment) return true;
+    if (after.cutBehind || before.cutAhead) return false;
     const [a, b] = ends(after.segment);
     const weld = core.reachOf(style);
     const nearer = norm(sub(a, before.far)) <= norm(sub(b, before.far)) ? a : b;
@@ -244,6 +248,10 @@ export function createAxisReader(context: SelectionContext) {
         return result("unpaired");
       }
 
+      // A window can cut only one of the two faces. Stop there before searching for
+      // an opening or an elbow, even when both faces resume just past the window.
+      if ((minus?.cutAhead && dot(sub(minus.far, at), u) <= 1e-6)
+        || (plus?.cutAhead && dot(sub(plus.far, at), u) <= 1e-6)) return result("open");
       const next = vet(probe(add(at, u, rules.epsilonPt), u, width, style));
       for (const face of [next.minus, next.plus]) if (face) faces.add(face.segment);
       if (next.minus) last.minus = next.minus;

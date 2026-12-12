@@ -7,12 +7,10 @@
 import { resolveSheetMatrixOrigin } from "@/lib/imports/sheet-matrix-origin";
 import { selectDpgfSheetIndex } from "@/lib/imports/sheet-selection";
 
-import { ITEM_TEMPLATE_LIMITS } from "./item-template-ids";
+import { ITEM_TEMPLATE_FILE_MAX_BYTES, ITEM_TEMPLATE_SHEET_ROWS } from "./item-template-ids";
 import { frenchText, say, type Translate } from "./item-template-messages";
 
-export const ITEM_TEMPLATE_FILE_MAX_BYTES = 5 * 1024 * 1024;
-/** Rows read in a sheet: a template's lines, a heading per family, and a window above the headings. */
-export const ITEM_TEMPLATE_SHEET_ROWS = ITEM_TEMPLATE_LIMITS.lines + ITEM_TEMPLATE_LIMITS.families + 150;
+export { ITEM_TEMPLATE_FILE_MAX_BYTES, ITEM_TEMPLATE_SHEET_ROWS };
 export const ITEM_TEMPLATE_SHEET_COLUMNS = 60;
 /**
  * Rows SheetJS parses in a sheet (`sheetRows`), counted from the sheet's first row whatever the table's offset: the

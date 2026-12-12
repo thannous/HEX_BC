@@ -415,6 +415,16 @@ describe("a mapped pipe with outlines shared by another network", () => {
 });
 
 describe("network centrelines (measure.ts)", () => {
+  it("keeps a tee that touches the visible face of a pipe far from its clipped end", () => {
+    const plan = page([...LEGEND, { strokes: [
+      line(BLUE, 100, 100, 500, 100), line(BLUE, 100, 102, 500, 102), line(BLUE, 350, 102, 350, 400),
+    ], texts: [text("EF DN 22", 250, 95)] }]);
+    const branch = () => read(plan).networks!.runs.find(run => run.length_pt === 298);
+    expect(branch()?.dn).toBe(22);
+    for (const face of plan.paths.slice(-3, -1)) face.clipped = 1;
+    expect(branch()?.dn).toBe(22);
+  });
+
   it.each([
     ["EF DN 22", "cuivre"],
     ["EF DN 35", null],

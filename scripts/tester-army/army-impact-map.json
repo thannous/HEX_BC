@@ -1980,6 +1980,7 @@
       ],
       "journeys": [
         "e2e/army/critical/document-upload-feedback.e2e.ts",
+        "e2e/army/critical/intake-content-identity.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",

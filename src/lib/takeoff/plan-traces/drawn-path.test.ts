@@ -20,6 +20,16 @@ describe("the way between two clicks", () => {
   const network = strokesOf({ lines: [[[100, 300], [500, 300], [500, 500]], [[250, 300], [250, 150]]] });
   const index = createDrawnSelectionIndex(network);
 
+  it("never welds a clipped tip to another stroke, even inside the junction tolerance", () => {
+    const ink = strokesOf({ lines: [[[100, 100], [200, 100]], [[200.7, 100], [340, 100]]] });
+    for (const cuts of [[2, 1], [2, 0], [0, 1]]) {
+      const index = createDrawnSelectionIndex({ ...ink, clippedEnds: new Uint8Array(cuts) });
+      expect(index.path(p(110, 100), p(330, 100), 0.1)).toMatchObject({ status: "refused", reason: "not_connected" });
+      expect(index.path(p(200, 100), p(330, 100), 0.1)).toMatchObject({ status: "refused", reason: "not_connected" });
+      expect(found(index.path(p(200, 100), p(110, 100), 0.1)).path.length).toBeCloseTo(90);
+    }
+  });
+
   it("goes from a branch across its tee and round the main's turn, as one polyline with its drawn length", () => {
     const { path, alternatives, snaps } = found(index.path(p(252, 200), p(498, 450), 3));
     expect(rounded(path.points)).toEqual([[250, 200], [250, 300], [500, 300], [500, 450]]);

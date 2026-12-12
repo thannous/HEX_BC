@@ -15,6 +15,8 @@ import {
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, completeLegendMaterials, type PageLegend } from "@/lib/takeoff/vectors/legend";
+import { connectPipeRuns } from "./pipe-continuity";
+import { gapLabels, type PipeBridge } from "./pipe-gaps";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { spreadSizes, type SizeSeed } from "@/lib/takeoff/vectors/size-spread";
 import { hasPipeSpecification, railCallouts, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
@@ -26,7 +28,7 @@ import { foldSubNetwork, isDuctSectionLabel, isDuctSizeAlone, preferredSpelling,
 import { findDiagramFrames } from "@/lib/takeoff/vectors/drawing-frames";
 import { darkLeaderIndex, traceLeaderTips } from "@/lib/takeoff/vectors/label-leaders";
 import { ANGLE_SPAN, BAND_GAP_PT, BAND_MAX_PT, JOIN_PT, LEADER_REACH_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
-import { bundle, dropCapsAndFittings, dropParentDoubles, PIPE_BAND, type RawSegment, type Run } from "@/lib/takeoff/vectors/run-bundling";
+import { bundle, clippedAt, dropCapsAndFittings, dropParentDoubles, PIPE_BAND, type RawSegment, type Run } from "@/lib/takeoff/vectors/run-bundling";
 import { attachLabels, fitsNetwork, splitAtLabelChanges, type Attachment } from "@/lib/takeoff/vectors/run-labels";
 
 export { drawingFrames, findDiagramFrames } from "@/lib/takeoff/vectors/drawing-frames";
@@ -146,9 +148,12 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // 24 (air ducts, lot 1): an air duct's strokes are bundled in a band as wide as the widest duct its page prints
 // (air-ducts.ts airDuctBand), its joints dropped as a pipe's caps; ducts meeting at an elbow or a tee end at the crossing
 // of their axes (joinDuctEnds); a duct takes an air label or a size printed alone (« 400x200 », « Ø 200 »), a pipe neither.
-export const MEASURE_RULE_VERSION = 24;
+// 25: record the blanks between dashes. Rejoin isolated, compatible ends only across a proven interruption.
+export const MEASURE_RULE_VERSION = 25;
 
 export type NetworkRun = {
+  /** Portions inferred between printed ends, in sheet points. */
+  bridges?: PipeBridge[];
   materialLegend?: string;
   scale_zone?: number;
   reviewExtent?: true;
@@ -254,11 +259,19 @@ export function measureNetworks(input: {
     for (const [id, side] of closedOutlineBands(model, new Set(ductOutlined), { angle: ANGLE_SPAN, width: ductBand.width })) outlines.set(id, side);
   }
   const straight = straightPathIds(model);
+  const clipped = new Map<number, number>();
+  model.extraction.paths.forEach((path, id) => {
+    const start = model.pathSegment[id];
+    if (!path.clipped || start < 0) return;
+    const last = start + path.count - 2;
+    if (path.clipped & 1) clipped.set(start, 1);
+    if (path.clipped & 2) clipped.set(last, (clipped.get(last) ?? 0) | 2);
+  });
   const raw = read.map((id): RawSegment => {
     const entry = classes[model.segmentGroup[id]];
     const side = outlines.get(id);
     return { segment: side?.segment ?? model.segments[id], network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates,
-      style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(retained.has(id) && { retained: true }) };
+      style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(clipped.has(id) && { clipped: clipped.get(id) }), ...(retained.has(id) && { retained: true }) };
   });
   // Networks are bundled apart: two pipes of different networks side by side never make one run.
   const byNetwork = new Map<string, RawSegment[]>();
@@ -301,7 +314,8 @@ export function measureNetworks(input: {
   const tolerance = { angle: ANGLE_SPAN, band: BAND_MAX_PT, gap: RUN_GAP_PT };
   const repeated = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundleMarked, independentlyLabelled);
   // Dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (pipe-dashes.ts).
-  const distinct = joinDashSeries(repeated, width, { ...tolerance, edge: BAND_GAP_PT });
+  const nearbyLabels = gapLabels(input.labels);
+  const distinct = joinDashSeries(repeated, width, { ...tolerance, edge: BAND_GAP_PT }, input.labels.length ? nearbyLabels : undefined);
   // The labels held at a detached tint are attached and counted with the others, as fallback evidence of a run's size
   // (splitAtLabelChanges, the seeds below); no other rule sees them.
   const readLabels = input.tintHeldLabels?.length ? [...input.labels, ...input.tintHeldLabels] : input.labels;
@@ -319,7 +333,6 @@ export function measureNetworks(input: {
     ...(pieces[id].reviewDiameterCrossing && { reviewDiameterCrossing: true }),
     dn: null, notation: null, material: null, insulated: false, label: null, attached: pieces[id].conflict ? "conflict" : null,
   }));
-  const attachedLabels = attached.count;
   // A duct's section alone is no pipe label left incomplete: it never decides a pipe's length (lot 1 of the air ducts).
   // Nor is a duct's diameter alone (« Ø 400 ») attached to a duct; one attached to none stays a pipe's label without its
   // network.
@@ -327,7 +340,10 @@ export function measureNetworks(input: {
     ? piece.labels.map(({ block }) => block).filter(isDuctSizeAlone) : [])));
   const incomplete = readLabels.filter((block) => !isDuctSectionLabel(block.label) && !ductSized.has(block)
     && (block.label.dn === null || block.label.network === null)).length;
-  const neighbours = axisNeighbours(runIndex, JOIN_PT, id => result[id].width_pt);
+  const cutEnds = clipped.size ? runs.map(run =>
+    (run.printed.some(stroke => clippedAt(stroke, run.u, run.a)) ? 1 : 0)
+    | (run.printed.some(stroke => clippedAt(stroke, run.u, run.b)) ? 2 : 0)) : undefined;
+  const neighbours = axisNeighbours(runIndex, JOIN_PT, id => result[id].width_pt, cutEnds);
   // Shared colours: the network of the labels of the component, among its candidates.
   const component = result.map(() => -1);
   let components = 0;
@@ -452,7 +468,9 @@ export function measureNetworks(input: {
     }
   }
   const edits = measureBranchesAtFaces(runs, result, neighbours, terminals, raw, model.extraction.groups, JOIN_PT, trimmed);
-  const measuredRuns = edits.size ? result.flatMap((row, id) => edits.get(id) ?? [row]) : result;
+  const { measuredRuns, extraLabels } = connectPipeRuns({ runs, raw, result, edits, index: runIndex,
+    nearbyLabels, attached: new Set(attached.labels.flatMap(row => row.map(entry => entry.block))), excludedBoxes });
+  const attachedLabels = attached.count + extraLabels;
   const totals = new Map<string, MeasuredNetwork>();
   const spellings = new Map<string, Map<string, number>>();
   for (const run of measuredRuns) {

@@ -406,6 +406,7 @@ export function IntakeCadPreview({
   fileName,
   url,
   drawingUrl,
+  ifcSelectionUrl,
   canManage,
   expanded,
   onExpandedChange,
@@ -417,6 +418,7 @@ export function IntakeCadPreview({
   url: string;
   /** Where the server gives the DXF of a DWG. */
   drawingUrl?: string;
+  ifcSelectionUrl?: string;
   canManage: boolean;
   expanded: boolean;
   onExpandedChange(expanded: boolean): void;
@@ -451,7 +453,10 @@ export function IntakeCadPreview({
     );
   }
   if (state.original.kind === "ifc") {
-    return <IntakeIfcModel model={state.original.model} fileName={fileName} expanded={expanded} onExpandedChange={onExpandedChange} />;
+    const { model, identity } = state.original;
+    return <IntakeIfcModel key={JSON.stringify([url, identity])} model={model}
+      document={ifcSelectionUrl && identity ? { url: ifcSelectionUrl, identity, canManage, reloadOriginal: retry } : undefined}
+      fileName={fileName} expanded={expanded} onExpandedChange={onExpandedChange} />;
   }
   if (state.original.kind === "summary") {
     return (

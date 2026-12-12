@@ -220,7 +220,10 @@ export async function readPageImageWords(bytes: Uint8Array, page: number,
         maxImages: OCR_PAGE_MAX_IMAGES, minVisibleShare: OCR_MIN_VISIBLE_SHARE } }, bytes,
     { timeoutMs: Math.max(1, Math.min(CROP_TIMEOUT_MS, left())), memoryBytes: memory.crop });
     const crops = cropped.lines.flatMap((line) => (line.kind === "crop" ? [line.crop] : []));
-    if (!crops.length) return { texts: [], complete: cropped.ended === "done", failure: cropped.detail };
+    const cropEnd = cropped.lines.at(-1);
+    const allCropped = cropped.ended === "done" && cropEnd?.kind === "done" && cropEnd.complete;
+    const cropFailure = allCropped ? null : cropped.detail ?? "crop: image limit reached or image unavailable";
+    if (!crops.length) return { texts: [], complete: allCropped, failure: cropFailure };
     const readFor = left();
     const input = new TextEncoder().encode(crops.map((crop) => JSON.stringify(crop)).join("\n") + "\n");
     const read = readFor < CHILD_IMAGE_MINIMUM_MS ? { lines: [] as Line[], ended: "timeout" as const, detail: "read: no time left" }
@@ -229,11 +232,11 @@ export async function readPageImageWords(bytes: Uint8Array, page: number,
       { timeoutMs: Math.max(1, readFor), memoryBytes: memory.read });
     const images = read.lines.flatMap((line) => (line.kind === "image" ? [line.image] : []));
     const finished = read.lines.find((line) => line.kind === "done");
-    const complete = cropped.ended === "done" && read.ended === "done" && finished?.kind === "done" && finished.complete;
+    const complete = allCropped && read.ended === "done" && finished?.kind === "done" && finished.complete && images.length === crops.length;
     return { texts: ocrPageTexts(images), complete,
       schematics: images.map((image) => ({ box: { x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1 }, letter: image.letter,
         pixels: image.pixels })),
-      failure: complete ? null : cropped.detail ?? read.detail ?? "read: stopped before its last image" };
+      failure: complete ? null : cropFailure ?? read.detail ?? "read: stopped before its last image" };
   } finally {
     done();
   }

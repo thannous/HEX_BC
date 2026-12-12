@@ -18,12 +18,20 @@ import { clipToRun, runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 
 export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
   /** The band of a filled closed outline this stroke is a side of (pipe-outlines.ts): its sides and the strokes between them are one band. */
-  band?: number; straight?: number; retained?: true };
+  band?: number; straight?: number; retained?: true; clipped?: number };
+
+/** A stroke can run either way along the bundle. Keep only the cut at this station. */
+export function clippedAt({ segment, clipped }: RawSegment, u: Point, station: number) {
+  return !!clipped && (((clipped & 1) !== 0 && Math.abs(segment.x0 * u.x + segment.y0 * u.y - station) < 1e-4)
+    || ((clipped & 2) !== 0 && Math.abs(segment.x1 * u.x + segment.y1 * u.y - station) < 1e-4));
+}
 
 export type Run = {
   a: number; b: number; offset: number; width: number; u: Point; n: Point; network: NetworkCode | null; candidates: NetworkCode[];
   /** Ends, along u, of the strokes the run is made of: where its sections may change DN. */
   breaks: number[];
+  /** Successive blanks of a proven dash series, along u. */
+  dashGaps?: { lo: number; hi: number }[];
   /** Present when paired outlines change width along this pipe; null inside the intervening fitting. */
   profileWidth?: number | null;
   /** The original, bounded rails on which a leader can land after they collapse onto this axis. */
@@ -142,12 +150,17 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: Indepen
     const located = strokes();
     for (const local of localClusters(scopeReview ? located.filter(stroke => !stroke.member.retained) : located, band)) {
       const cluster = [...local].sort((left, right) => left.lo - right.lo);
-      type Bundle = Omit<Run, "printed"> & { weight: number; lowOffset: number; highOffset: number; strokes: Projected[] };
+      type Bundle = Omit<Run, "printed"> & { cutEnd: boolean; weight: number; lowOffset: number; highOffset: number; strokes: Projected[] };
       let current: Bundle | null = null;
       const pending: Bundle[] = [];
       for (const entry of cluster) {
         const length = entry.hi - entry.lo;
-        if (current !== null && entry.lo <= current.b + RUN_GAP_PT) {
+        // The small export tolerance is for adjacent strokes, never for a gap
+        // made by the edge of a visible window.
+        if (current !== null && entry.lo <= current.b + (current.cutEnd || clippedAt(entry.member, u, entry.lo) ? 1e-6 : RUN_GAP_PT)) {
+          if (entry.hi >= current.b) {
+            current.cutEnd = (entry.hi === current.b && current.cutEnd) || clippedAt(entry.member, u, entry.hi);
+          }
           current.b = Math.max(current.b, entry.hi);
           current.offset += entry.offset * length;
           current.weight += length;
@@ -159,7 +172,7 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: Indepen
           for (const candidate of entry.member.candidates) if (!current.candidates.includes(candidate)) current.candidates.push(candidate);
           continue;
         }
-        current = { a: entry.lo, b: entry.hi, offset: entry.offset * length, weight: length, width: 0, u, n,
+        current = { cutEnd: clippedAt(entry.member, u, entry.hi), a: entry.lo, b: entry.hi, offset: entry.offset * length, weight: length, width: 0, u, n,
           lowOffset: entry.printedOffset ?? entry.offset, highOffset: entry.printedOffset ?? entry.offset, network: entry.member.network, candidates: [...entry.member.candidates],
           breaks: [entry.lo, entry.hi], styles: [entry.member.style], strokes: [entry] };
         pending.push(current);

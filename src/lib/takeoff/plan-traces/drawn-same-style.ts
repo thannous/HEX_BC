@@ -68,20 +68,27 @@ export function* walkSameStyle(context: SelectionContext, seed: DrawnRun, maxRun
   };
   let work = 0;
   // The pieces of its segments a run covers: a segment without tees whole; one cut by tees, the pieces on its line.
+  const separate = new Set<number>();
   const cover = (run: DrawnRun) => {
+    for (const id of run.separateDashes ?? []) separate.add(id);
+    let overlaps = false;
     for (const segment of run.segments) {
       work += 1;
       const cuts = teesOn(segment);
       if (cuts.length === 0) {
+        if (whole[segment]) overlaps = true;
         whole[segment] = 1;
         continue;
       }
       const done = pieces.get(segment) ?? cuts.map(() => false).concat(false);
       middles(segment).forEach((t, index) => {
-        if (!done[index] && placeOnPolyline(run.points, pointAt(segment, t)).distance <= ON_RUN_PT) done[index] = true;
+        if (placeOnPolyline(run.points, pointAt(segment, t)).distance > ON_RUN_PT) return;
+        if (done[index]) overlaps = true;
+        done[index] = true;
       });
       pieces.set(segment, done);
     }
+    return overlaps;
   };
 
   const runs: DrawnRun[] = [seed];
@@ -97,10 +104,10 @@ export function* walkSameStyle(context: SelectionContext, seed: DrawnRun, maxRun
     for (let index = 0; index < parameters.length; index += 1) {
       if (parameters.length === 1 ? whole[segment] : pieces.get(segment)?.[index]) continue;
       const t = parameters[index];
-      const run = core.runFrom({ segment, t, ...pointAt(segment, t), distance: 0 });
+      const run = core.runFrom({ segment, t, ...pointAt(segment, t), distance: 0 }, separate.has(segment));
       if (walkIncomplete(run.ends)) return { status: "incomplete", refusal: DRAWN_SELECTION_REFUSALS.incomplete };
       work += run.segments.length;
-      cover(run);
+      const overlaps = cover(run);
       if (parameters.length === 1) whole[segment] = 1;
       else {
         const done = pieces.get(segment) ?? parameters.map(() => false);
@@ -109,6 +116,9 @@ export function* walkSameStyle(context: SelectionContext, seed: DrawnRun, maxRun
       }
       const key = runKey(run);
       if (keys.has(key)) continue;
+      // Two different walks can disagree on a dash pitch. A shared printed
+      // portion must never enter the quantity twice, whatever the first click.
+      if (overlaps) return { status: "incomplete", refusal: DRAWN_SELECTION_REFUSALS.overlappingRuns };
       keys.add(key);
       runs.push(run);
       if (runs.length > maxRuns) return { status: "too_many", refusal: DRAWN_SELECTION_REFUSALS.tooManyRuns, limit: maxRuns };

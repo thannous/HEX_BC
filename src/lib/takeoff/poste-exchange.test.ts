@@ -45,7 +45,7 @@ function oneCall(items = ITEMS, pageCount = 4): PosteExchangeCall {
 
 function output(call: PosteExchangeCall, responses: PosteExchangeOutput["responses"], extra: Partial<PosteExchangeOutput> = {}): PosteExchangeOutput {
   return PosteExchangeOutputSchema.parse({
-    schema_version: "v4", prompt_version: "takeoff-c-postes-v9", chunk_id: call.manifest.chunk_id, responses,
+    schema_version: "v5", prompt_version: "takeoff-c-postes-v10", chunk_id: call.manifest.chunk_id, responses,
     unreadable_pages: [], unlisted_findings: [], warnings: [], ...extra,
   });
 }
@@ -255,6 +255,12 @@ describe("PosteExchangeOutputSchema", () => {
     expect(() => z.toJSONSchema(PosteExchangeOutputSchema, { unrepresentable: "any" })).not.toThrow();
   });
 
+  it("fits a located proof even at maximum precision inside the existing evidence allowance", () => {
+    const n = 0.0000017333176667161978;
+    const evidence = { view_id: "V123456789", x0: n, y0: n, x1: n, y1: n, text: "€".repeat(POSTE_EXCHANGE_LIMITS.viewEvidenceChars) };
+    expect(Buffer.byteLength(JSON.stringify(evidence))).toBeLessThanOrEqual(3 * POSTE_EXCHANGE_LIMITS.evidenceChars + 2);
+  });
+
   // Fix round, point 11: a specimen built here, of three-byte characters (« ’ », common in French), every list full: what the
   // schema admits never passes the bound the validation applies.
   it("bounds the answer of one call above any answer the schema admits", () => {
@@ -263,7 +269,7 @@ describe("PosteExchangeOutputSchema", () => {
     const pages = Array.from({ length: 15 }, (_, index) => L.pages - index);
     let left = L.observationsPerCall;
     const specimen = {
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v9", chunk_id: "f999-b9999", unreadable_pages: pages,
+      schema_version: "v5", prompt_version: "takeoff-c-postes-v10", chunk_id: "f999-b9999", unreadable_pages: pages,
       responses: Array.from({ length: L.itemsPerCall }, () => {
         const count = Math.min(L.observationsPerAnswer, left);
         left -= count;
@@ -312,7 +318,7 @@ describe("PosteExchangeOutputSchema", () => {
     for (const quantity of [999_999_999.999, 0.0007509328246261776]) {
       let left = L.observationsPerCall;
       const specimen = PosteExchangeOutputSchema.parse({
-        schema_version: "v4", prompt_version: "takeoff-c-postes-v9", chunk_id: "f999-b9999", unreadable_pages: pages,
+        schema_version: "v5", prompt_version: "takeoff-c-postes-v10", chunk_id: "f999-b9999", unreadable_pages: pages,
         responses: Array.from({ length: L.itemsPerCall }, () => {
           const count = Math.min(L.observationsPerAnswer, left);
           left -= count;
@@ -340,7 +346,7 @@ describe("PosteExchangeOutputSchema", () => {
     const pages = full.manifest.page_scope.pages;
     let left = L.observationsPerCall;
     const answer = PosteExchangeOutputSchema.parse({
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v9", chunk_id: full.manifest.chunk_id, unreadable_pages: pages,
+      schema_version: "v5", prompt_version: "takeoff-c-postes-v10", chunk_id: full.manifest.chunk_id, unreadable_pages: pages,
       responses: full.manifest.requested_posts.map((entry) => {
         const count = Math.min(L.observationsPerAnswer, left);
         left -= count;

@@ -21,6 +21,18 @@ const page = strokesOf(
 );
 
 describe("every run drawn with the same pen", () => {
+  it("refuses overlapping dash series when the first blank depends on the click", () => {
+    // At one end four dashes agree. At the other the 5 pt pitch also accepts the 4 pt gap.
+    const ink = strokesOf({ lines: [96, 110, 124.5, 139, 154].map(x => [[x, 50], [x + 10, 50]]) });
+    const index = createDrawnSelectionIndex(ink);
+    const seed = index.pick(p(100, 50), 0.1)!;
+    expect(index.sameStyleNow(seed)).toMatchObject({ status: "incomplete", refusal: expect.stringContaining("chevauchent") });
+    for (const x of [100, 114, 129, 143, 158]) {
+      const result = index.sameStyleNow(index.pick(p(x, 50), 0.1)!);
+      if (result.status === "selected") expect(result.length).toBeLessThanOrEqual(68);
+    }
+  });
+
   it("never adds overlapping partial walks of a serpentine that exceeds the walk limit", async () => {
     const line: Pt[] = [];
     for (let row = 0; line.length <= DRAWN_RUN_RULES.runSegments + 500; row += 1) {

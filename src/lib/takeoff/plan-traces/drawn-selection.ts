@@ -1,3 +1,4 @@
+import type { LabelBlock } from "../vectors/labels";
 import { createAxisReader, type DrawnAxis } from "@/lib/takeoff/plan-traces/drawn-axis";
 import { createPathFinder, type DrawnPathOptions, type DrawnPathResult } from "@/lib/takeoff/plan-traces/drawn-path";
 import { createDrawnRunCore, type DrawnRun, type DrawnRunIndex } from "@/lib/takeoff/plan-traces/drawn-run";
@@ -20,12 +21,13 @@ import type { PlanPagePoint } from "@/lib/takeoff/plan-traces/geometry";
  *   `pick` (drawn-axis.ts).
  *
  * Everything reads the strokes of the page in page points (drawn-strokes.ts) and hands back polylines in page points
- * that `runToTrace` turns into a tracé of kind length. Nothing reads a scale, a quantity or a label, nor any server.
+ * that `runToTrace` turns into a tracé of kind length. Only the labels visible on this page support interruptions. No scale, quantity or server is used.
  * A run or an axis marked `unfit` (too detailed for a tracé within the length budget, drawn-run.ts) is handed back so
  * that the screen can say why, never to be offered; `path` refuses such a way and `sameStyle` leaves such runs out.
  */
 
 export type DrawnSelectionIndex = DrawnRunIndex & {
+  labels?: readonly LabelBlock[];
   candidates(point: PlanPagePoint, tolerance: number): DrawnRun[];
   snap(point: PlanPagePoint, tolerance: number, options?: { styleIndex?: number }): DrawnSnap | null;
   path(from: PlanPagePoint, to: PlanPagePoint, tolerance: number, options?: DrawnPathOptions): DrawnPathResult;
@@ -39,14 +41,14 @@ export function isDrawnAxis(selection: DrawnAxis | DrawnRun | null | undefined):
   return Boolean(selection && "axis" in selection && selection.axis === true);
 }
 
-export function createDrawnSelectionIndex(strokes: DrawnStrokes): DrawnSelectionIndex {
-  const core = createDrawnRunCore(strokes);
+export function createDrawnSelectionIndex(strokes: DrawnStrokes, labels?: readonly LabelBlock[]): DrawnSelectionIndex {
+  const core = createDrawnRunCore(strokes, labels);
   const context: SelectionContext = { core, strokes };
   const snapper = createSnapper(context);
   const path = createPathFinder(context, snapper.snapOnRun);
   const axes = createAxisReader(context);
   return {
-    ...core.index,
+    ...core.index, ...(labels?.length && { labels }),
     candidates: snapper.candidates,
     snap: snapper.snap,
     path,

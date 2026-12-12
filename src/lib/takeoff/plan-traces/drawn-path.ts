@@ -1,5 +1,5 @@
 import { DRAWN_RUN_RULES, walkIncomplete, type DrawnRun, type DrawnStrokeHit } from "@/lib/takeoff/plan-traces/drawn-run";
-import { joinPolylines, slicePolyline } from "@/lib/takeoff/plan-traces/drawn-polyline";
+import { joinPolylines, placeOnPolyline, slicePolyline } from "@/lib/takeoff/plan-traces/drawn-polyline";
 import {
   DRAWN_SELECTION_REFUSALS, DRAWN_SELECTION_RULES, fitPolyline, runKey, type SelectionContext,
 } from "@/lib/takeoff/plan-traces/drawn-selection-rules";
@@ -38,6 +38,7 @@ export type DrawnPath = {
   style: DrawnStrokeStyle;
   /** Runs walked whole or in part. */
   runs: number;
+  joins?: DrawnRun["joins"];
   simplified: DrawnRun["simplified"];
 };
 
@@ -71,7 +72,7 @@ type RunEdge = { key: string; run: DrawnRun; from: NodeId; to: NodeId };
  * One step of a way: from a node to the next, its drawn length, and its polyline in that order; `lost`, what its run's
  * own fitting took from the printed length (in proportion, on part of a run).
  */
-type Step = { key: string; from: NodeId; to: NodeId; length: number; lost: number; points: () => PlanPagePoint[] };
+type Step = { key: string; from: NodeId; to: NodeId; length: number; lost: number; joins?: DrawnRun["joins"]; points: () => PlanPagePoint[] };
 
 /** One end of a search: a junction, or a point on a run that cuts it in two. */
 type Endpoint = { node: NodeId; point: PlanPagePoint } | { run: DrawnRun; key: string; at: number; point: PlanPagePoint };
@@ -119,12 +120,21 @@ class StyleNetwork {
     return id;
   }
 
+  /** A cut is a terminal on this run alone. It never enters the spatial weld grid. */
+  endsOf(run: DrawnRun) {
+    const node = (point: PlanPagePoint, bit: number) => ((run.cutEnds ?? 0) & bit)
+      ? this.nodes.push({ ...point, edges: [], dead: false }) - 1
+      : this.nodeAt(point);
+    return [node(run.points[0], 1), node(run.points[run.points.length - 1], 2)];
+  }
+
   /** The run edge of a run (one per geometry), registering its two ends as junctions. */
   edgeOf(run: DrawnRun): RunEdge {
     const key = runKey(run);
     let edge = this.edges.get(key);
     if (!edge) {
-      edge = { key, run, from: this.nodeAt(run.points[0]), to: this.nodeAt(run.points[run.points.length - 1]) };
+      const [from, to] = this.endsOf(run);
+      edge = { key, run, from, to };
       this.edges.set(key, edge);
       if (run.ends.start === "bound") this.nodes[edge.from].dead = true;
       if (run.ends.end === "bound") this.nodes[edge.to].dead = true;
@@ -248,7 +258,7 @@ class Leg {
     const sameRun = fromRun && toRun && fromRun.key === toRun.key ? Math.sign(toRun.at - fromRun.at) : 0;
     if (fromRun) {
       const { run, at } = fromRun;
-      const ends = [network.nodeAt(run.points[0]), network.nodeAt(run.points[run.points.length - 1])];
+      const ends = network.endsOf(run);
       // On one run with the last point, the first leaves away from it: the other way would pass it.
       if (sameRun <= 0) this.sourceSteps.push(step(`from:${fromRun.key}:end`, SOURCE, ends[1], run, at, run.length));
       if (sameRun >= 0) this.sourceSteps.push(step(`from:${fromRun.key}:start`, SOURCE, ends[0], run, at, 0));
@@ -256,7 +266,7 @@ class Leg {
     }
     if (toRun) {
       const { run, at } = toRun;
-      const ends = [network.nodeAt(run.points[0]), network.nodeAt(run.points[run.points.length - 1])];
+      const ends = network.endsOf(run);
       const add = (node: NodeId, from: number, key: string) => this.targetSteps.set(node, [...(this.targetSteps.get(node) ?? []), step(key, node, TARGET, run, from, at)]);
       if (sameRun <= 0) add(ends[0], 0, `to:${toRun.key}:start`);
       if (sameRun >= 0) add(ends[1], run.length, `to:${toRun.key}:end`);
@@ -282,7 +292,7 @@ class Leg {
         const forward = edge.from === node;
         steps.push({
           key: edge.key, from: node, to: forward ? edge.to : edge.from, length: edge.run.length, lost: lostOn(edge.run, edge.run.length),
-          points: () => (forward ? edge.run.points : [...edge.run.points].reverse()),
+          joins: edge.run.joins, points: () => (forward ? edge.run.points : [...edge.run.points].reverse()),
         });
       }
     }
@@ -381,7 +391,13 @@ const lostOn = (run: DrawnRun, length: number) => (run.simplified && run.length 
 
 function step(key: string, from: NodeId, to: NodeId, run: DrawnRun, start: number, end: number): Step {
   const length = Math.abs(end - start);
-  return { key, from, to, length, lost: lostOn(run, length), points: () => slicePolyline(run.points, start, end) };
+  // A click can trim the run before the first gap, or after the last.
+  const joins = run.joins?.filter(bridge => {
+    const middle = bridge.via ?? { x: (bridge.from.x + bridge.to.x) / 2, y: (bridge.from.y + bridge.to.y) / 2 };
+    const { at } = placeOnPolyline(run.points, middle);
+    return at >= Math.min(start, end) && at <= Math.max(start, end);
+  });
+  return { key, from, to, length, lost: lostOn(run, length), joins, points: () => slicePolyline(run.points, start, end) };
 }
 
 export type PathSnapper = (point: PlanPagePoint, tolerance: number, styleIndex?: number) => DrawnSnapOnRun | null;
@@ -409,14 +425,31 @@ export function createPathFinder(context: SelectionContext, snapOnRun: PathSnapp
 
   const endpointOf = (network: StyleNetwork, placed: DrawnSnapOnRun): Endpoint => {
     const { snap, run, at } = placed;
-    if (snap.kind === "end" || snap.kind === "junction") return { node: network.nodeAt(snap.point), point: snap.point };
+    const clipped = (run.cutEnds ?? 0) & (at <= 1e-6 ? 1 : at >= run.length - 1e-6 ? 2 : 0);
+    if (!clipped && (snap.kind === "end" || snap.kind === "junction")) return { node: network.nodeAt(snap.point), point: snap.point };
     return { run, key: runKey(run), at, point: snap.point };
   };
 
   const toPath = (way: Way, style: number): { path: DrawnPath; unfit: boolean } => {
     const lost = way.steps.reduce((sum, each) => sum + each.lost, 0);
     const fitted = fitPolyline(joinPolylines(way.steps.map((each) => each.points())), strokes, lost);
-    return { path: { points: fitted.points, length: fitted.length, styleIndex: style, style: strokes.styles[style], runs: way.steps.length,
+    const joins: NonNullable<DrawnRun["joins"]> = [];
+    const corners = new Set<string>();
+    for (const step of way.steps) for (const join of step.joins ?? []) {
+      if (!join.via) { joins.push(join); continue; }
+      // A waypoint at an elbow belongs to both steps. A path ending there
+      // contains only one leg of that elbow.
+      const key = `${join.via.x},${join.via.y}`;
+      if (corners.has(key)) continue;
+      corners.add(key);
+      const here = placeOnPolyline(fitted.points, join.via);
+      if (here.at <= 1e-6 || here.at >= fitted.length - 1e-6) {
+        const first = placeOnPolyline(fitted.points, join.from).distance;
+        const second = placeOnPolyline(fitted.points, join.to).distance;
+        joins.push({ kind: join.kind, from: first < second ? join.from : join.via, to: first < second ? join.via : join.to });
+      } else joins.push(join);
+    }
+    return { path: { points: fitted.points, ...(joins.length && { joins }), length: fitted.length, styleIndex: style, style: strokes.styles[style], runs: way.steps.length,
       simplified: fitted.simplified }, unfit: fitted.unfit };
   };
 
