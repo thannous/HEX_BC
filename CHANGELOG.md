@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.11.0](https://github.com/thannous/HEX_BC/compare/v0.10.0...v0.11.0) (2026-12-12)
+
+
+### Features
+
+* **assistant:** arbitrer une exigence du CCTP depuis la chatbox (TI-743) ([#840](https://github.com/thannous/HEX_BC/issues/840)) ([d9cb73e](https://github.com/thannous/HEX_BC/commit/d9cb73e14ec3f9cbbb19172f5b32cea83abbd191))
+* **assistant:** corriger le brouillon de matériel à la voix ou à l'écrit (TI-744) ([#887](https://github.com/thannous/HEX_BC/issues/887)) ([df68a0c](https://github.com/thannous/HEX_BC/commit/df68a0cb8d7ae5ac0ef9cd8d67a4fd3a09f5f272))
+* **assistant:** dicter une demande de matériel de plusieurs articles (TI-744) ([#867](https://github.com/thannous/HEX_BC/issues/867)) ([4938745](https://github.com/thannous/HEX_BC/commit/4938745f972ec3ccef0e001a2f59e7997f377b0e))
+* **assistant:** plafond durable de dépense pour les suggestions Decisions du CCTP (TI-743) ([#859](https://github.com/thannous/HEX_BC/issues/859)) ([b0a7e2e](https://github.com/thannous/HEX_BC/commit/b0a7e2e513447d211d53befe5f16e8a2e6b6b12f))
+* **assistant:** revue guidée des écarts du métré depuis la chatbox (TI-745) ([#881](https://github.com/thannous/HEX_BC/issues/881)) ([5b5a6a8](https://github.com/thannous/HEX_BC/commit/5b5a6a89cfd35053716e58dabb5d081dd734e888))
+* **estimates:** la simulation du lot rend ses montants (TI-746) ([#850](https://github.com/thannous/HEX_BC/issues/850)) ([dd4c0e5](https://github.com/thannous/HEX_BC/commit/dd4c0e556fbb1c663b5924467fe40da9d2c26267))
+* **takeoff:** calques multi-postes et pièces mesurées sur le plan ([#1107](https://github.com/thannous/HEX_BC/issues/1107)) ([7d34c9d](https://github.com/thannous/HEX_BC/commit/7d34c9dd5480c3ce05479bb5799340bfde793138))
+* **takeoff:** détection en lot, édition et retrait des contours de pièces ([#1094](https://github.com/thannous/HEX_BC/issues/1094)) ([22391e0](https://github.com/thannous/HEX_BC/commit/22391e0ae0e5f00837f333d5a8f005cc3dc5f8ac))
+* **takeoff:** la confiance « élevée » fondée sur les erreurs observées (TI-749) ([#865](https://github.com/thannous/HEX_BC/issues/865)) ([2326563](https://github.com/thannous/HEX_BC/commit/2326563dadf144df80e8642bb2f90b49189acf1d))
+* **takeoff:** plans fictifs de plomberie à vérité calculée (TI-747) ([#843](https://github.com/thannous/HEX_BC/issues/843)) ([7980608](https://github.com/thannous/HEX_BC/commit/7980608a7fc29f0dff1b84a1319807d661be0bdd))
+* **takeoff:** statut de validation de la vérité du banc (TI-748) ([#846](https://github.com/thannous/HEX_BC/issues/846)) ([7f954d9](https://github.com/thannous/HEX_BC/commit/7f954d94b8edf65be47fd4be688eefebd3e59993))
+
+
+### Bug Fixes
+
+* **assistant:** garder les cartes de la chatbox quand l'éditeur nomme son affaire ([#870](https://github.com/thannous/HEX_BC/issues/870)) ([b3e203d](https://github.com/thannous/HEX_BC/commit/b3e203d8e0e637a7dae2aec2a4b3e398b384ca85))
+* **deps:** unzipper 0.12.5 under exceljs for GHSA-2756-j7rr-9464 ([#1106](https://github.com/thannous/HEX_BC/issues/1106)) ([#1112](https://github.com/thannous/HEX_BC/issues/1112)) ([fb4cd93](https://github.com/thannous/HEX_BC/commit/fb4cd93f5f2a964c3136cd806d46fa37ebbf3268))
+* **estimates:** suites du contrôle d'envoi (lecture unique, panne de lecture, titres des lignes) ([#852](https://github.com/thannous/HEX_BC/issues/852)) ([de2e2ba](https://github.com/thannous/HEX_BC/commit/de2e2baa4809f3ef1473f2529527d6ffd8a4757a))
+* **takeoff:** des tirets dessinés un par un font une conduite, lue sur tout son axe (TI-752) ([#868](https://github.com/thannous/HEX_BC/issues/868)) ([5dd6975](https://github.com/thannous/HEX_BC/commit/5dd6975f4b649caec5421f44361b26dd5bd454ac))
+* **takeoff:** le refus de relecture d’une analyse ne suit pas le membre dans un autre périmètre ([#1120](https://github.com/thannous/HEX_BC/issues/1120)) ([4f04d50](https://github.com/thannous/HEX_BC/commit/4f04d50cff74c3353236725d162494c9adf0b929)), closes [#1119](https://github.com/thannous/HEX_BC/issues/1119)
+* **takeoff:** lire une légende dont l'échantillon précède le libellé en toutes lettres (TI-755) ([#856](https://github.com/thannous/HEX_BC/issues/856)) ([569bfbb](https://github.com/thannous/HEX_BC/commit/569bfbbaa81cb7891f4fb191159586bb971417ed))
+* **takeoff:** une barre d'échelle graduée contrôle l'échelle au lieu de la rejeter (TI-750) ([#844](https://github.com/thannous/HEX_BC/issues/844)) ([d7b6c3d](https://github.com/thannous/HEX_BC/commit/d7b6c3dfcfc1b3366cd7ae738bc518701f53d945))
+* **takeoff:** une conduite en contour fermé se mesure une fois, à son axe (TI-751) ([#855](https://github.com/thannous/HEX_BC/issues/855)) ([bd6cd1a](https://github.com/thannous/HEX_BC/commit/bd6cd1a77aba25e00a2bb845f6a70e9d45bdc226))
+* **workspace:** une mesure de l'aire libre inchangée ne relance plus de rendu ([#1148](https://github.com/thannous/HEX_BC/issues/1148)) ([2910219](https://github.com/thannous/HEX_BC/commit/29102193e7b0124bd3ba8665866d73fc2318a2fe))
+
+
+### Performance Improvements
+
+* **ci:** accélérer les builds et les parcours TesterArmy avec Turbopack ([#892](https://github.com/thannous/HEX_BC/issues/892)) ([1b0ca04](https://github.com/thannous/HEX_BC/commit/1b0ca0486e90b6da72cd9bba9c9482e928a6bcb0))
+* **ci:** accélérer les parcours de l’éditeur de devis ([#898](https://github.com/thannous/HEX_BC/issues/898)) ([cbc818d](https://github.com/thannous/HEX_BC/commit/cbc818d08bfcc528bb2d4845016af7676e8138a0))
+* **ci:** speed up CI and reshape local agent verification loop ([#861](https://github.com/thannous/HEX_BC/issues/861)) ([47f1e7e](https://github.com/thannous/HEX_BC/commit/47f1e7e62973dcdd40ceb9a054f7056ee98a9e0b))
+
 ## [0.10.0](https://github.com/thannous/HEX_BC/compare/v0.9.0...v0.10.0) (2026-12-01)
 
 
