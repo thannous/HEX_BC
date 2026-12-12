@@ -1,5 +1,6 @@
 "use client";
 
+import { CreationCode } from "@/components/CreationCode";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import { Check, Copy, Plus, RotateCcw, Send, TriangleAlert, X } from "lucide-react";
@@ -513,7 +514,7 @@ export function ConsultationRecipients({
                     // While a supplier is being created, nothing else is picked or created: its answer adds it.
                     disabled={creating}
                     onCreate={onCreateSupplier ? (name) => void create(name) : undefined}
-                    createLabel={(name) => `Créer le fournisseur « ${name} »`}
+                    createLabel={(name) => <>{`Créer le fournisseur « ${name} »`}<CreationCode kind="supplier" name={name} /></>}
                     // Always empty: a pick adds the supplier to the list and selects its message.
                     value=""
                     onValueChange={(supplierId) => {

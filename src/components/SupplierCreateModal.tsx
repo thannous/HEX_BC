@@ -1,5 +1,6 @@
 "use client";
 
+import { CreationCode } from "@/components/CreationCode";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
@@ -169,6 +170,7 @@ export function SupplierCreateModal({ open, onClose, onCreated }: SupplierCreate
                 value={formState.name}
                 onChange={(event) => updateField("name", event.target.value)}
               />
+              <CreationCode kind="supplier" name={formState.name} />
             </Field>
 
             <Field>

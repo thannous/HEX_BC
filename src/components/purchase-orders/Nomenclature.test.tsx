@@ -27,6 +27,27 @@ describe("Nomenclature de l’entreprise", () => {
     expect(screen.getByText("ABCDE-COM-2701-1")).toBeVisible();
   });
 
+  it("proposes a free alternative and limits new codes across all three categories", () => {
+    render(<Nomenclature company="Exemple" tenantId={tenantId} naming={{
+      issuer: "XYZ", options: null, revision: 3, counters: {}, month: "2612", amendments: {},
+      codes: { ["supplier:" + tenantId]: "ORME" },
+    }} entities={[
+      { id: tenantId, name: "Orme", kind: "supplier" },
+      { id: projectId, name: "Ormeau", kind: "supplier" },
+      { id: tenantId, name: "Client", kind: "customer" },
+    ]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Code entreprise" }));
+    fireEvent.change(screen.getByLabelText(/Longueur maximale/), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fournisseurs" }));
+    fireEvent.change(screen.getByLabelText("Ormeau"), { target: { value: "orme" } });
+    expect(screen.getAllByText("Code déjà utilisé")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Appliquer la suggestion pour Ormeau" }));
+    expect(screen.getByLabelText("Ormeau")).toHaveValue("ORM2");
+    expect(screen.queryByText("Code déjà utilisé")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clients" }));
+    expect(screen.getByLabelText("Client")).toHaveAttribute("maxlength", "4");
+  });
+
   it("keeps the form after a conflict and only sends changed short codes with the loaded revision", async () => {
     vi.mocked(saveNaming).mockResolvedValueOnce({ error: "La nomenclature a changé." }).mockResolvedValueOnce({ revision: 4 });
     render(<Nomenclature company="Exemple" tenantId={tenantId} naming={{

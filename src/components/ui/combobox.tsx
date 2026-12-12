@@ -31,7 +31,7 @@ type ComboboxProps = {
    */
   onCreate?: (query: string) => void
   /** Words of that entry, e.g. « Créer le fournisseur « X » ». */
-  createLabel?: (query: string) => string
+  createLabel?: (query: string) => React.ReactNode
   /**
    * Also ignores whitespace, on top of case and accents, both to filter the options and to tell whether a text typed
    * is already an option's name (the create entry then stays hidden): « scilespins » finds and is « SCI Les Pins ».
