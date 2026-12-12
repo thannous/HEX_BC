@@ -50,6 +50,8 @@ export const cardSchema = z.strictObject({
   ligne: z.string().optional(), poste: z.string().optional(), exigence: z.string().optional(),
   plan: z.string().optional(), page: z.number().optional(), lecture: z.string().optional(),
   fournisseur: z.string().optional(), verticales: z.boolean().optional(), proposition: z.string().optional(),
+  lignes: z.array(z.string()).max(24).optional(), impactHtCentimes: z.int().nonnegative().optional(),
+  piece: z.uuid().optional(), copie: z.uuid().optional(), registre: z.uuid().optional(),
 });
 export type Card = z.infer<typeof cardSchema>;
 export type Analysis = { cards: Card[]; notes: string[] };

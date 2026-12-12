@@ -252,6 +252,20 @@ function signatureKey(signature: Signature) {
     .map((kind) => `${kind}:${signature.dimensions.get(kind)!.join(",")}`).join(";") + `|${signature.words.join(" ")}`;
 }
 
+/** Keep the same article signature, dropping only its single nominal diameter.
+ * A reduction, a range, an ordered replacement or a compound thread has no scalar DN for sorting. */
+export function singleDnArticle(title: string) {
+  const text = normalize(title);
+  const matches = [...text.matchAll(/\bdn\s*-?\s*(\d+(?:\.\d+)?)\b/g)];
+  if (matches.length !== 1 || /\bdn\s*-?\s*\d+(?:\.\d+)?\s*(?:[x/–—-]|a)\s*\d|\b(?:entree|sortie|amont|aval|vers|par|contre|sur|sous|depuis|remplac\w*)\b|[→←]/.test(text)) return null;
+  const dn = Number(matches[0][1]);
+  const signature = signatureOf(title);
+  if (!Number.isFinite(dn) || dn <= 0 || !signature.dnKey || signature.onlyDimensions || signature.combinedGenders ||
+      signature.multiEndTitle || signature.dimensions.has("dn_sequence")) return null;
+  const key = signatureKey({ ...signature, dimensionKeys: signature.dimensionKeys.filter(k => k !== "dn") });
+  return { dn, key, words: signature.words };
+}
+
 /** An unambiguous article with an explicit nominal diameter for intra-estimate controls. */
 export function exactDnArticleKey(title: string): string | null {
   const signature = signatureOf(title);
