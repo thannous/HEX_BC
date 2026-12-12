@@ -8,7 +8,7 @@ if (process.env.E2E_ARMY_EXPLORATION_OWNED !== "1" || process.env.E2E_ARMY_SUITE
 }
 const output = path.resolve(process.env.E2E_ARMY_EXPLORATION_OUTPUT ?? "");
 if (!output.startsWith(path.resolve(".e2e/army/exploration") + path.sep)) throw new Error("Exploration output escaped the owned campaign.");
-const judge = chatgpt("gpt-6.2-sol");
+const judge = chatgpt("gpt-6.3-astra");
 const persona = (role: string) => ({
   model: base.agents.default.model, judge, maxSteps: 10, maxModelCalls: 10,
   system: `${role} Navigate using the visible interface and verify the destination. Read only: never create, edit, delete, submit, upload, send, approve or follow an external link.`,
