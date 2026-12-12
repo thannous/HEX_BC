@@ -1,9 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { AuthenticatedContext } from "@/lib/estimates/server-context";
 import { reviewDraft, assistantReview } from "./server";
+import { agentQuery, toolResult } from "./contract";
+import { dossierReview } from "./before-send-documents";
 
 const mocks = vi.hoisted(() => ({
-  access: vi.fn(), affaire: vi.fn(), items: vi.fn(), unchanged: vi.fn(), plans: vi.fn(), coverage: vi.fn(),
+  access: vi.fn(), affaire: vi.fn(), items: vi.fn(), unchanged: vi.fn(), plans: vi.fn(), coverage: vi.fn(), sources: vi.fn(),
 }));
 vi.mock("@/lib/estimates/server-context", () => ({ getVersionAccessOrThrow:mocks.access }));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: mocks.affaire }));
@@ -12,6 +14,8 @@ vi.mock("@/lib/estimates/version-totals", () => ({ resolveEstimateV3LineContext:
 vi.mock("@/lib/estimates/source-coverage-server", () => ({readSourceCoverage:mocks.coverage}));
 vi.mock("@/lib/estimates/supplier-comparison-server", () => ({getEstimateSupplierComparisons:vi.fn()}));
 vi.mock("./plans-server", () => ({planReview:mocks.plans}));
+vi.mock("./before-send-sources-server", () => ({beforeSendSources:mocks.sources}));
+vi.mock("@/lib/estimates/price-gap-actions", () => ({readPriceGapReasons:vi.fn()}));
 
 const member = {tenantId:"t", userId:"u", supabase:{}} as AuthenticatedContext;
 const version = { id:"devis", project_id:"projet", calc_engine_version:3, currency:"EUR", status:"draft", updated_at:"2026-10-22T13:00:00.001113Z",
@@ -31,6 +35,29 @@ it("demande l'accès propriétaire ou administrateur avant toute lecture et refu
   await expect(reviewDraft(member,{...scope, projectId:"autre"})).rejects.toThrow("affaire");
   expect(mocks.access).toHaveBeenCalledWith(member.supabase, "devis", member, expect.objectContaining({mode:"owner_or_admin"}));
   expect(mocks.items).not.toHaveBeenCalled();
+});
+
+it("recalcule le vrai PU HT, classe les alertes, sépare l’agent et invalide la suite si une pièce change", async () => {
+  const dossier = dossierReview();
+  dossier.revisions.push("B");
+  dossier.demands.push({ kind: "CCTP", title: "Calorifuge", source: "CCTP B · p. 7", access: { page: 7 } });
+  mocks.sources.mockResolvedValue(dossier);
+  const prices = [[40, 2400], [25, 3200], [32, 4100]];
+  const input = prices.map(([dn, cents], i) => ({ ...line, id: "00000000-0000-4000-8000-00000000000" + (i + 1),
+    version_id: "devis", title: "Conduite acier DN" + dn, unit_price_ht_cents: cents - 2000, pu_ht_cents: cents, line_total_ht_cents: cents * 4 }));
+  mocks.items.mockResolvedValue(input);
+  const query = agentQuery.parse({ theme: "avant_envoi" });
+  const initial = await assistantReview("projet", "devis", query, signal);
+  expect(mocks.sources).toHaveBeenCalledWith("projet", "devis", input, signal, false);
+  expect(toolResult.parse(initial)).toMatchObject({ bilan: { montantHtCentimes: 38800, alertes: 1 } });
+  expect(initial.observations[0]).toMatchObject({ niveau: "alerte", page: 7 });
+  expect(initial.observations[1].constat).toContain("−41,5 %");
+  expect(input.map(i => i.pu_ht_cents)).toEqual([2400, 3200, 4100]);
+  expect(agentQuery.safeParse({ ...query, memberReview: true }).success).toBe(false);
+  mocks.sources.mockResolvedValue({ ...dossierReview(), demands: dossier.demands, revisions: ["C"] });
+  await expect(reviewDraft(member, { ...scope, token: version.updated_at, memberReview: true,
+    query: { ...query, debut: 24, empreinte: initial.empreinte } })).rejects.toThrow("changé");
+  expect(mocks.sources).toHaveBeenLastCalledWith("projet", "devis", input, signal, true);
 });
 it("s'arrête sur une révision périmée à la microseconde ou une version déjà envoyée", async () => {
   await expect(reviewDraft(member,{...scope,token:"2026-10-22T13:00:00.001114Z"})).rejects.toThrow("changé");

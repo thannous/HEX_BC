@@ -20,7 +20,7 @@ function targets(items: Item[], select: (metadata: Record<string, unknown>, item
 }
 
 export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[],
-  source: { id: string; filename: string }, items: Item[], documentIds: string[]) {
+  source: { id: string; filename: string; sheet_first_row?: number | null }, items: Item[], documentIds: string[]) {
   // Read only the original unit, quantity and provenance. Never use a price calculated by the import preview.
   const normalized = normalizeMappedRowsForEstimateCreation(rows, {
     engine: 3, entry: "preview", marginMultiplier: 1, defaultTaxRateBp: 0, saleCoefficientFo: 1, saleCoefficientMo: 1,
@@ -34,13 +34,16 @@ export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[]
     const meta = row.sourceMetadata;
     const id = toNonEmptyString(asRecord(meta[IMPORT_ROW_PROVENANCE_KEY])?.source_document_id);
     const piece = id && documentIds.includes(id) ? id : undefined;
-    const label = [source.filename, meta.sheet_name, "ligne " + (meta.source_row_number ?? row.rowIndex),
+    const position = source.sheet_first_row && typeof meta.source_row_number === "number"
+      ? "ligne " + (source.sheet_first_row + meta.source_row_number - 1) : "ligne " + row.rowIndex + " de l’import";
+    const label = [source.filename, meta.sheet_name, position,
       row.sourcePage && "p. " + row.sourcePage].filter(Boolean).join(" · ");
     const qty = meta.dpgf_source_quantity;
     const status = row.pricingStatus;
     dossier.demands.push({ kind: "DPGF", title: row.title, source: label, targets: links.get(row.mappedRowId),
       unit: toNonEmptyString(meta.dpgf_source_unit), quantity: typeof qty === "number" ? qty : null,
-      treatment: status === "included" ? "included" : status === "out_of_scope" ? "excluded" : undefined,
+      treatment: status === "out_of_scope" ? "excluded" :
+        status === "included" || status === "for_memory" || status === "not_applicable" ? status : undefined,
       access: { piece, page: row.sourcePage ?? undefined } });
   }
   dossier.checks.push(normalized.validLines.length + " lignes d’articles de la DPGF rapprochées de la version.");
@@ -49,29 +52,41 @@ export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[]
 }
 
 export type PlanProofs = Map<string, { label: string; pages: number[] }>;
-export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], proofs: PlanProofs, items: Item[], mapped: boolean) {
+export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], proofs: PlanProofs, items: Item[], mapped: boolean,
+  register?: { revision: number; stack_revision: number }) {
   const links = targets(items, meta => toNonEmptyString(asRecord(meta.takeoff_item_send)?.item_id));
   let retained = 0, pending = 0, unreadable = 0;
   for (const row of lines) {
     const targets = links.get(row.itemId);
     const comparison = itemComparison(row, { wholeAffaire: true });
     const readings = row.readings.filter(r => r.decision?.kind !== "set_aside");
-    const page = itemProofPage(readings);
+    const entered = row.wholeEntry?.included || row.entry?.included;
+    const manual = entered || readings.some(r => r.entry?.included);
+    const page = manual ? null : itemProofPage(readings);
     const origin = page?.reading.answer && proofs.get(page.reading.answer.answerId);
     const access = { poste: row.itemId, ...(origin && page && { plan: page.reading.planKey, page: page.page, lecture: page.reading.answer?.jobId }) };
-    const approved = readings.every(r => {
+    const vertical = row.verticalPart;
+    const current = !vertical?.active || vertical.status === "whole_entry" ||
+      (vertical.status === "counted" && vertical.registerRevision === register?.revision &&
+        vertical.stackRevision === register.stack_revision && !vertical.leftOut);
+    const approved = entered || readings.every(r => {
       if (r.attempt || !r.answer || r.answer.unreadablePages.length || r.answer.uncertainty?.partial) return false;
+      if (r.answer.anomalies.some(a => a === "rule_failed" || a === "rules_stale" || a === "unit_mismatch")) return false;
       const source = proofs.get(r.answer.answerId);
       if (!source) return false;
-      const used = [...r.answer.observations.flatMap(o => o.page && o.role === "contribution" && !o.row?.isExcluded ? [o.page] : []),
-        ...r.verifiedMarks?.pages ?? []];
-      return !source.pages.length || used.every(p => source.pages.includes(p));
+      const searched = new Set(r.answer.searchedPages);
+      if (source.pages.length && (searched.size !== source.pages.length || !source.pages.every(p => searched.has(p)))) return false;
+      const used = r.quantityDecision?.source === "verified_count" ? r.verifiedMarks?.pages ?? [] :
+        r.answer.observations.filter(o => o.role === "contribution" && !o.row?.isExcluded).map(o => o.page);
+      return (r.answer.outcome !== "measured" || used.length > 0) && used.every(p => p != null && searched.has(p));
     });
-    const source = origin && page ? origin.label + " · p. " + page.page : "Poste " + row.position;
-    if (row.reference && !mapped) dossier.demands.push({ title: row.label, kind: "DPGF", targets,
-      source: row.reference.dpgfReference || "Poste " + row.position, quantity: row.reference.quantity, unit: row.expectedUnit, access: { poste: row.itemId } });
+    const source = manual ? "Saisie manuelle · poste " + row.position :
+      origin && page ? origin.label + " · p. " + page.page : "Poste " + row.position;
+    if (row.reference && !mapped) dossier.demands.push({ title: row.label, kind: "DPGF", targets, uncertain: true,
+      source: "Référence de la liste de métré, indice à confirmer · " + (row.reference.dpgfReference || "Poste " + row.position),
+      quantity: row.reference.quantity, unit: row.expectedUnit, access: { poste: row.itemId } });
     if (row.decision === "set_aside") continue;
-    if (!approved || !row.retained || row.retained.partial || !["accepted", "entered"].includes(row.decision)) {
+    if (!approved || !current || !row.retained || row.retained.partial || !["accepted", "entered"].includes(row.decision)) {
       pending++;
       if (readings.some(r => r.answer?.unreadablePages.length || r.answer?.uncertainty?.planUnavailable)) unreadable++;
       continue;
@@ -80,7 +95,7 @@ export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], pr
     retained++;
     dossier.demands.push({ kind: "Métré", title: row.label, targets, source, quantity: value.quantity, unit: value.unit, access });
     if (hasItemGapToExamine(row, comparison) && row.reference) {
-      const reading = comparison.gap ? "Lecture des plans · " + describeItemGapFigure(comparison.gap) : "";
+      const reading = !manual && comparison.gap ? "Lecture des plans · " + describeItemGapFigure(comparison.gap) : "";
       dossier.cards.push({ ...access, titre: "Écart du métré avec la DPGF · " + row.label, niveau: "controle",
         constat: [source, "DPGF " + figure(row.reference.quantity) + " " + (row.expectedUnit ?? "unité à préciser"),
           "Quantité retenue " + figure(value.quantity) + " " + value.unit, reading].filter(Boolean).join(" · ") });

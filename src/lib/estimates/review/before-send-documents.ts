@@ -1,6 +1,7 @@
 import { consultationDn, consultationMaterial } from "@/lib/estimates/price-proposal-consultation";
 import { normalizeDimensionText } from "@/lib/estimates/price-reuse-matching";
 import { sameTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-unit";
+import { NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { foldWords } from "@/lib/text/fold";
 import type { Card } from "./contract";
 import { grossDifference } from "./before-send-prices";
@@ -10,7 +11,7 @@ type Access = Pick<Card, "exigence" | "plan" | "poste" | "page" | "lecture" | "p
 export type Demand = {
   kind: "CCTP" | "Additif" | "DPGF" | "Métré"; title: string; source: string; access: Access;
   targets?: string[]; quantity?: number | null; unit?: string | null;
-  treatment?: "priced" | "included" | "excluded" | "other_lot" | "provisional" | "variant";
+  treatment?: "priced" | "included" | "excluded" | "other_lot" | "provisional" | "variant" | "for_memory" | "not_applicable";
   outdated?: boolean; uncertain?: boolean; detail?: string;
 };
 export function dossierReview() {
@@ -20,7 +21,7 @@ export function dossierReview() {
 export type Dossier = ReturnType<typeof dossierReview>;
 
 function disposition(text: string): Demand["treatment"] {
-  const words = foldWords(text);
+  const words = foldWords(text).replace(/\b(non|pas|jamais) exclu(es|e|s)?\b/g, "");
   if (/\b(hors lot|exclu(e|es|s)?|exclusions?|non compris(e|es)?|a la charge (du|de l) (autre lot|client)|ne pas (prevoir|fournir|installer))\b/.test(words)) return "excluded";
   if (/\b(variante|option|pse|prestation supplementaire eventuelle)\b/.test(words.replace(/\b(sans|aucune|pas de) (variante|option)s?\b/g, ""))) return "variant";
   if (/\b(compris(e|es)?|inclus(e|es)?) (au|dans|avec) (le |la |un |une |autre |l )*(poste|prix|article|rubrique)\b/.test(words)) return "included";
@@ -47,16 +48,20 @@ const stop = new Set(("aux avec cette cet compris comprend comprendra dans devra
   "titulaire tous toutes une ajout ajouter article hors exclus exclu exclusion non variante option inclus " +
   "entreprise charge prevu necessaire comprise incluses incluse present").split(" "));
 
+const networks = new Set<string>([...NETWORK_CODES, "EC"]);
+const codePattern = new RegExp("\\b(?:" + [...networks].sort((a, b) => b.length - a.length).join("|") + ")\\b", "g");
 /** Keep the trade words apart from DN and materials, so « acier DN 25 » alone cannot join a support to a pipe. */
 function identity(title: string) {
   const clean = normalizeDimensionText(title);
   const other = clean.replace(/\b(?:dn|pn)\s*-?\s*\d+(?:\.\d+)?/g, " ");
-  const words = foldWords(other).split(" ")
-    .filter(w => w.length >= 3 && /[a-z]/.test(w) && !stop.has(w) && !consultationMaterial(w))
+  const tokens = foldWords(other).split(" ");
+  const network = other.toUpperCase().replace(/[–—]/g, "-").match(codePattern)?.join(" / ") ?? "";
+  const words = tokens
+    .filter(w => (w.length >= 3 || networks.has(w.toUpperCase())) && /[a-z]/.test(w) && !stop.has(w) && !consultationMaterial(w))
     .map(w => w.length > 4 ? w.replace(/s$/, "") : w);
   const pn = [...clean.matchAll(/\bpn\s*-?\s*(\d+(?:\.\d+)?)/g)].map(m => "PN " + m[1]).join(" / ");
-  const sizes = other.match(/\d+(?:\.\d+)?/g)?.join(" · ") ?? "";
-  return { key: foldWords(clean), words: [...new Set(words)], dn: consultationDn(title), material: consultationMaterial(title), pn, sizes };
+  const sizes = other.match(/\d+(?:\.\d+)?(?:\s*(?:mm|cm|m|ml|l|kw|bar|kg|w|v|m2|m3)\b)?/g)?.join(" · ") ?? "";
+  return { key: foldWords(clean), words: [...new Set(words)], dn: consultationDn(title), material: consultationMaterial(title), pn, sizes, network };
 }
 type Identity = ReturnType<typeof identity>;
 function sameWork(expected: Identity, actual: Identity) {
@@ -65,7 +70,7 @@ function sameWork(expected: Identity, actual: Identity) {
 }
 
 const sameSpecs = (a: Identity, b: Identity) =>
-  a.dn === b.dn && a.material === b.material && a.pn === b.pn && a.sizes === b.sizes;
+  a.dn === b.dn && a.material === b.material && a.pn === b.pn && a.sizes === b.sizes && a.network === b.network;
 
 function indexLines(lines: Line[]) {
   const index = new Map<string, Line[]>(), byId = new Map<string, Line>(), identities = new Map<string, Identity>();
@@ -95,13 +100,15 @@ function indexLines(lines: Line[]) {
   };
 }
 
-const exceptions = { excluded: "Exclusion", other_lot: "Autre lot", included: "Compris dans un autre poste", variant: "Variante" };
+const exceptions = { excluded: "Exclusion", other_lot: "Autre lot", included: "Compris dans un autre poste",
+  variant: "Variante", for_memory: "Pour mémoire", not_applicable: "Sans objet" };
 
 function discrepancy(d: Demand, line: Line, item: Item, money: Money) {
   const issues: string[] = [];
   const expected = identity(d.title), actual = identity(line.name);
   let impactHtCentimes: number | undefined;
   if (!sameWork(expected, actual)) issues.push("Libellé à rapprocher du poste lié");
+  if (expected.network !== actual.network) issues.push("Réseau " + (expected.network || "à préciser") + " → " + (actual.network || "à préciser"));
   if (expected.material && actual.material !== expected.material) issues.push("Matière " + expected.material + " → " + (actual.material ?? "à préciser"));
   if (expected.dn && actual.dn !== expected.dn) issues.push("Diamètre " + expected.dn + " → " + (actual.dn ?? "à préciser"));
   if (expected.pn && expected.pn !== actual.pn) issues.push("Pression " + expected.pn + " → " + (actual.pn || "à préciser"));
@@ -114,7 +121,7 @@ function discrepancy(d: Demand, line: Line, item: Item, money: Money) {
   } else if (d.quantity != null) {
     if (!d.unit) issues.push("Quantité de " + figure(d.quantity) + " sans unité de référence");
     else if (line.qty == null || Math.round(d.quantity * 1000) !== Math.round(line.qty * 1000)) {
-      if (!issues.length && !d.uncertain && d.treatment !== "provisional" && line.pu && line.qty != null)
+      if (!issues.length && sameSpecs(expected, actual) && !d.uncertain && d.treatment !== "provisional" && line.pu && line.qty != null)
         impactHtCentimes = grossDifference(d.quantity - line.qty, line.pu);
       issues.push("Quantité " + figure(d.quantity) + " " + d.unit + " → " + (line.qty == null ? "absente" : figure(line.qty) + " " + line.unit) +
         (impactHtCentimes != null ? " au PU HT de " + money(line.pu!) + " avant remise" : ""));
@@ -132,8 +139,14 @@ export function crossCheck(dossier: Dossier, items: Item[], lines: Line[], claus
   const supported = new Set<string>();
   const qualifications = clauses.split(/[\n;]+/).filter(disposition).map(text => ({ text, id: identity(text) }));
   let matched = 0;
-  for (const demand of demands) {
-    const group = candidates(demand);
+  const matches = demands.map(demand => ({ demand, group: candidates(demand) }));
+  const assigned = new Map<string, number>();
+  for (const { demand, group } of matches) {
+    if (group.length !== 1 || (demand.treatment && demand.treatment in exceptions)) continue;
+    const key = demand.kind + group[0].id;
+    assigned.set(key, (assigned.get(key) ?? 0) + 1);
+  }
+  for (const { demand, group } of matches) {
     const line = group[0];
     const label = demand.kind + " · " + demand.source;
     const base = { ...demand.access, ligne: line?.id, lignes: group.slice(0, 24).map(l => l.id) };
@@ -145,15 +158,18 @@ export function crossCheck(dossier: Dossier, items: Item[], lines: Line[], claus
       flag("controle", "Décision à actualiser", "La référence ou la décision a changé. Vérifiez la couverture.");
       continue;
     }
+    const wanted = identity(demand.title);
     const treatment = demand.treatment;
     if (treatment && treatment in exceptions) {
       const title = exceptions[treatment as keyof typeof exceptions];
       const conflict = (treatment === "excluded" || treatment === "other_lot") && group.some(l => l.priced);
       flag(conflict ? "controle" : "info", title, conflict ? "Une ligne chiffrée semble couvrir la prestation écartée." : "À distinguer du périmètre de base.");
-      for (const l of group) supported.add(l.id);
+      for (const l of group) {
+        const actual = identity(l.name);
+        if (sameWork(wanted, actual) && sameSpecs(wanted, actual)) supported.add(l.id);
+      }
       continue;
     }
-    const wanted = identity(demand.title);
     const match = qualifications.find(q => sameWork(wanted, q.id) && sameSpecs(wanted, q.id));
     if (!line) {
       if (match) flag("controle", "Précision à confirmer", "Aucun poste relié. Le devis précise « " + match.text.slice(0, 190) + " ».");
@@ -164,6 +180,10 @@ export function crossCheck(dossier: Dossier, items: Item[], lines: Line[], claus
     if (match && group.some(l => l.priced)) flag("controle", "Précision à confronter au prix", "Le devis précise « " + match.text.slice(0, 190) + " ».");
     if (group.length > 1 || new Set(demand.targets).size > group.length) {
       flag("controle", "Répartition à confirmer", group.length + " lignes possibles. Contrôlez les quantités par zone et les variantes.");
+      continue;
+    }
+    if ((assigned.get(demand.kind + line.id) ?? 0) > 1) {
+      flag("controle", "Répartition à confirmer", "Plusieurs demandes de la même source renvoient à cette seule ligne. Vérifiez le périmètre et le cumul.");
       continue;
     }
     supported.add(line.id);

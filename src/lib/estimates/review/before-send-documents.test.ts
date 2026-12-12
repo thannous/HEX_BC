@@ -101,9 +101,34 @@ describe("Revue des pièces avant envoi", () => {
 
   it("lit les négations explicites", () => {
     const demands = documentDemands("CCTP", "cctp.pdf", { page: 7 },
-      "Ne pas prévoir de robinets supplémentaires. Le titulaire devra prévoir une purge sans variante.");
-    expect(run([], demands).cards.map(c => c.niveau)).toEqual(["info", "alerte"]);
+      "Ne pas prévoir de robinets supplémentaires. Le titulaire devra prévoir une purge sans variante. Fourniture et pose de robinets non exclus du lot.");
+    expect(run([], demands).cards.map(c => c.niveau)).toEqual(["info", "alerte", "alerte"]);
   });
+
+  it("distingue les réseaux courts y compris sur un lien forcé", () => {
+    const demand: Demand = { ...cctp, kind: "DPGF", title: "Tube EU DN25", quantity: 10, unit: "m" };
+    const pipe = item("a", "Tube EP DN25");
+    const wrong = run([pipe], [{ ...demand, targets: ["a"] }]).cards[0];
+    expect(wrong.constat).toMatch(/EU.*EP/);
+    expect(wrong.impactHtCentimes).toBeUndefined();
+    expect(run([pipe], [demand]).cards[0].niveau).toBe("alerte");
+    expect(run([pipe], [{ ...demand, treatment: "variant", title: "Tube EP DN32" }])
+      .cards.some(c => c.titre.includes("Justificatif"))).toBe(true);
+  });
+
+  it("ne couvre pas plusieurs postes DPGF avec la même ligne ni ne cumule les écarts", () => {
+    const demand: Demand = { ...cctp, kind: "DPGF", title: tube.title, quantity: 3, unit: "m" };
+    const cases = [demand, { ...demand, source: "DPGF · 2e ligne" }];
+    const { cards } = run([tube], cases);
+    expect(cards.some(c => c.titre.includes("Répartition"))).toBe(true);
+    expect(cards.some(c => c.impactHtCentimes != null)).toBe(false);
+  });
+
+  it.each([["Tube CHW-S DN25", "Tube CHW-R DN25"], ["Tube 20 cm", "Tube 20 mm"], ["Tube", "Tube acier DN25"]])(
+    "ne valorise pas %s au prix de %s", (title, actual) => {
+      const { cards } = run([item("a", actual)], [{ ...cctp, title, quantity: 10, unit: "m", targets: ["a"] }]);
+      expect(cards[0].impactHtCentimes).toBeUndefined();
+    });
 
   it("extrait les exigences des pages et indique les variantes et exclusions sans les présenter comme des oublis", () => {
     const demands = documentDemands("CCTP", "cctp.pdf", { piece: "f", page: 4 },

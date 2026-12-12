@@ -23,7 +23,7 @@ export const guides: Record<Topic, [string, string]> = {
 const fee = z.int().min(0).max(100_000_000);
 const positive = z.number().positive().max(10000);
 export const reviewQuery = z.strictObject({
-  theme: z.enum(topics),
+  theme: z.enum([...topics, "avant_envoi"]),
   recherche: z.string().trim().min(1).max(120).optional(),
   decision: z.string().trim().min(1).max(600).optional(),
   ligne: z.uuid().optional(),
@@ -54,9 +54,14 @@ export const cardSchema = z.strictObject({
   piece: z.uuid().optional(), copie: z.uuid().optional(), registre: z.uuid().optional(),
 });
 export type Card = z.infer<typeof cardSchema>;
-export type Analysis = { cards: Card[]; notes: string[] };
+const summary = z.strictObject({
+  numero: z.int(), montantHtCentimes: z.int(), pieces: z.array(z.string()), controles: z.array(z.string()),
+  alertes: z.int().nonnegative(), aVerifier: z.int().nonnegative(), informations: z.int().nonnegative(),
+});
+export type Analysis = { cards: Card[]; notes: string[]; bilan?: z.infer<typeof summary>; sourceRevision?: string };
 export const reportSchema = z.strictObject({
-  empreinte: z.string(), theme: z.enum(topics), version: z.string(), revision: z.string(), devise: z.string(),
+  empreinte: z.string(), theme: reviewQuery.shape.theme, version: z.string(), revision: z.string(), devise: z.string(),
+  bilan: summary.optional(),
   observations: z.array(cardSchema), total: z.number(), suite: z.number().nullable(), limites: z.array(z.string()),
 });
 export type Report = z.infer<typeof reportSchema>;
@@ -70,9 +75,9 @@ export function pageOf(analysis: Analysis, query: ReviewQuery, version: string, 
   }));
   const next = offset + observations.length;
   return { empreinte, theme: query.theme, version, revision, devise, observations, total: analysis.cards.length,
-    suite: next < analysis.cards.length ? next : null, limites: analysis.notes };
+    suite: next < analysis.cards.length ? next : null, limites: analysis.notes, ...(analysis.bilan && { bilan: analysis.bilan }) };
 }
 
-export const reviewDescription = "Analyse le brouillon v3 sans écriture. Thèmes : ensembles (composition et prix), pose (cadences, reference = version émise de l’affaire, ligne + heuresParUnite pour simuler), risques (pertes et oublis), offre (référence à contrôler contre les fichiers client), contradictions (exigences CCTP et devis), achats (paniers, conditions par identifiant fournisseur en centimes et points de base), decision (texte de la décision, ligne + quantite pour simuler avant/après), reseaux (plans et verticales), repetitions (recherche = feuille témoin). Recherche facultative par mots. Pour poursuivre, reprendre suite dans debut et transmettre aussi empreinte. Pour les tracés manuels, orienter le membre vers Sous-détail des tracés dans la revue. N’invente aucun réglage ni condition et ne cumule pas les alertes.";
+export const reviewDescription = "Analyse le brouillon v3 sans écriture. Pour la revue avant envoi, choisir avant_envoi (prix de vente HT par DN, montants, justificatifs et exigences CCTP). Recouper avec les pièces, le registre et les métrés accessibles. Les autres thèmes sont ensembles (composition et prix), pose (cadences, reference = version émise de l’affaire, ligne + heuresParUnite pour simuler), risques (pertes et oublis), offre (référence à contrôler contre les fichiers client), contradictions (exigences CCTP et devis), achats (paniers, conditions par identifiant fournisseur en centimes et points de base), decision (texte de la décision, ligne + quantite pour simuler avant/après), reseaux (plans et verticales), repetitions (recherche = feuille témoin). Recherche facultative par mots. Pour poursuivre, reprendre suite dans debut et transmettre aussi empreinte. Pour les tracés manuels, orienter le membre vers Sous-détail des tracés dans la revue. N’invente aucun réglage ni condition et ne cumule pas les alertes.";
 
 export const localDetail = "Sous-détail réservé à l’écran. Dans le devis, ouvrez Plus d’actions, Revue du chiffrage, puis Sous-détail des tracés. Les mesures manuelles ne sont pas transmises à l’agent.";

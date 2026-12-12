@@ -24,16 +24,46 @@ describe("Pièces de métré avant envoi", () => {
     expect(dossier.demands).toContainEqual(expect.objectContaining({ kind: "DPGF", quantity: 4 }));
   });
 
-  it.each(["ancien indice", "page retirée", "en attente", "en reprise"] as const)("ne valorise pas une réponse %s", reason => {
+  it.each(["ancien indice", "page retirée", "page ajoutée", "sans repère", "règle", "en attente", "en reprise"] as const)("ne valorise pas une réponse %s", reason => {
     const table = fixtureItemTable({ items: [item], readings: [{ ...reading,
       decision: reason === "en attente" ? null : reading.decision,
       attempt: reason === "en reprise" ? { unit: "running", reason: null } : null }] });
     const dossier = dossierReview();
-    const proofs = reason === "ancien indice" ? new Map() : reason === "page retirée" ?
+    const line = structuredClone(table.page.lines[0]);
+    if (reason === "règle") line.readings[0].answer!.anomalies = ["rules_stale"];
+    if (reason === "sans repère") line.readings[0].answer!.observations[0].page = null;
+    const proofs = reason === "ancien indice" ? new Map() : reason === "page ajoutée" ?
+      new Map([[answer.answerId, { label: "Autre", pages: [1, 2, 3] }]]) : reason === "page retirée" ?
       new Map([[answer.answerId, { label: "Autre", pages: [2] }]]) : current;
-    reviewTable(dossier, table.page.lines, proofs, [linked], true);
+    reviewTable(dossier, [line], proofs, [linked], true);
     expect(dossier.demands).toEqual([]);
     expect(dossier.notes.join(" ")).toContain("métré");
+  });
+
+  it("n’attribue pas la saisie de l’affaire à la page d’une ancienne lecture", () => {
+    const [line] = fixtureItemTable({ items: [item], readings: [reading] }).page.lines;
+    const dossier = dossierReview();
+    reviewTable(dossier, [{ ...line, decision: "entered", wholeEntry: { quantity: 25, unit: "u", included: true },
+      retained: { source: "entered", quantity: 25, unit: "u", partial: false } }], current, [linked], true);
+    expect(dossier.demands[0].source).toContain("Saisie");
+    expect(dossier.demands[0].access.page).toBeUndefined();
+    expect(dossier.cards[0].constat).not.toContain("Lecture des plans");
+  });
+
+  it("ignore une part verticale périmée", () => {
+    const [line] = fixtureItemTable({ items: [item], readings: [reading] }).page.lines;
+    const dossier = dossierReview();
+    reviewTable(dossier, [{ ...line, verticalPart: { active: true, status: "counted", leftOut: 0, registerRevision: 1,
+      stackRevision: 1 } as NonNullable<typeof line.verticalPart> }], current, [linked], true, { revision: 2, stack_revision: 1 });
+    expect(dossier.demands).toEqual([]);
+  });
+
+  it("ne transforme ni Pour mémoire ni Sans objet en obligations", () => {
+    const dossier = dossierReview();
+    const rows = ["PM", "Sans objet"].map((unit, i) => ({ id: "r" + i, payload: { row_index: i + 2,
+      mapped_row: { designation: "Conduite " + i, unit } } }));
+    mappedDemands(dossier, rows, { id: "imp", filename: "Prix.xlsx" }, [], []);
+    expect(dossier.demands.map(d => d.treatment)).toEqual(["for_memory", "not_applicable"]);
   });
 
   it("conserve l’article de la DPGF même sans ligne liée et distingue une case vide de zéro", () => {
