@@ -56,7 +56,7 @@ function Productivity({ job }: { job: Job }) {
       <p className={muted}>
         Cadence actuelle de {num(p.delivered / p.spent, 3)} {p.unit}/h · {num(p.left)} {p.unit} à poser.
       </p>
-      <div className="my-4 grid gap-3 sm:grid-cols-2">
+      <div className="my-4 grid gap-4 sm:grid-cols-2">
         <label className="grid gap-1 text-sm">
           Cadence visée ({p.unit}/h)
           <Input inputMode="decimal" value={pace} onChange={(e) => setPace(e.target.value)} />
@@ -132,9 +132,9 @@ function Details({
             <td>{signed(delta)}</td>
           </tr>
         </Table>
-        {job.comment && <p className={cn(muted, "mt-3 break-words")}>{job.comment}</p>}
+        {job.comment && <p className={cn(muted, "mt-4 break-words")}>{job.comment}</p>}
         {source && (
-          <div className="mt-3 space-y-2 border-t border-border pt-3">
+          <div className="mt-4 space-y-2 border-t border-border pt-2">
             <p className={muted}>
               {source.origin} · {eur(source.sales)} HT · Commandes visibles {eur(source.orders)} HT
             </p>
@@ -154,7 +154,7 @@ function Details({
           <p className={muted}>
             Complétez la quantité réalisée, les heures et le reste à poser pour tester un changement de cadence.
           </p>
-          <Button variant="link" className="mt-3" onClick={() => edit({ kind: "jobs", item: job, source })}>
+          <Button variant="link" className="mt-4" onClick={() => edit({ kind: "jobs", item: job, source })}>
             Renseigner la production
           </Button>
         </Panel>

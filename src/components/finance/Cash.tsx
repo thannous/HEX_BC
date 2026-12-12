@@ -49,7 +49,7 @@ function Trend({
   const y = (v: number) => ((ceiling - v) / (ceiling - floor)) * 100;
   const points = values.map((v, i) => (i * 100) / 12 + "," + y(v)).join(" ");
   return (
-    <div className="relative mx-3 mb-10 mt-6 h-40">
+    <div className="relative mx-4 mb-12 mt-6 h-40">
       <svg
         aria-hidden="true"
         className="absolute inset-0 size-full overflow-visible text-primary"
@@ -169,7 +169,7 @@ export function Chart({
           <Trend metrics={m} threshold={c.threshold} select={setPicked} />
           <div
             aria-live="polite"
-            className="flex flex-wrap items-baseline justify-between gap-1 border-t border-border pt-3 text-sm tabular-nums"
+            className="flex flex-wrap items-baseline justify-between gap-1 border-t border-border pt-2 text-sm tabular-nums"
           >
             <b className="font-medium">
               {week === m.lowest ? "Minimum · " : ""}
@@ -182,7 +182,7 @@ export function Chart({
           {!more && (
             <ul className="mt-2 text-sm text-muted-foreground">
               {week.movements.map((f) => (
-                <li key={f.id} className="flex justify-between gap-3 py-1">
+                <li key={f.id} className="flex justify-between gap-4 py-1">
                   <span>
                     {date(f.day)} · {f.name}
                   </span>
@@ -251,7 +251,7 @@ export function Cash({ plan, metrics, edit }: View) {
         <Panel title="Simuler un retard">
           <p className={muted}>Décaler de 14 jours un encaissement prévu, sans modifier la facture.</p>
           <NativeSelect
-            className="my-3"
+            className="my-4"
             aria-label="Encaissement à décaler"
             value={selected?.id ?? ""}
             onChange={(e) => setDelay(e.target.value)}
@@ -275,7 +275,7 @@ export function Cash({ plan, metrics, edit }: View) {
                 : "Aucune facture émise avec un encaissement prévu sur cette période."}
             </p>
           )}
-          <p className="mt-3 text-xs text-muted-foreground">
+          <p className="mt-4 text-xs text-muted-foreground">
             Factures en litige ou sans prévision future · {metrics.open.length - metrics.expected.length}
           </p>
         </Panel>

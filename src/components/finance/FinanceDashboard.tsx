@@ -96,12 +96,12 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
         key={example ? "example" : "live"}
         value={tab}
         onValueChange={(value) => setTab(value as Tab)}
-        className="gap-5"
+        className="gap-4"
       >
         <div className="overflow-x-auto border-b border-border pb-1">
           <TabsList aria-label="Rubriques Finance" variant="line" className="min-h-10">
             {Object.entries(tabs).map(([id, title]) => (
-              <TabsTrigger key={id} value={id} className="px-3">
+              <TabsTrigger key={id} value={id} className="px-2 sm:px-4">
                 {title}
               </TabsTrigger>
             ))}

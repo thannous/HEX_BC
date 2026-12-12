@@ -85,9 +85,9 @@ function Choice({
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="min-w-0 space-y-3 border-t border-border pt-3">
-      <legend className="pr-3 text-sm font-medium">{title}</legend>
-      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
+    <fieldset className="min-w-0 space-y-2 border-t border-border pt-2">
+      <legend className="pr-2 text-sm font-medium">{title}</legend>
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
     </fieldset>
   );
 }
@@ -135,7 +135,7 @@ function JobFields({ item: j, source }: Extract<Edit, { kind: "jobs" }>) {
       )}
       <Group title="Coûts directs HT · prévision = réalisé + reste à faire">
         {postKeys.map((key) => (
-          <div key={key} className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+          <div key={key} className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
             <Field label={posts[key] + " · budget (€)"} name={key + "Budget"} value={j?.[key].budget} required />
             <Field
               label={posts[key] + " · prévu (€)"}
@@ -193,7 +193,7 @@ function InvoicePreview({ invoice }: { invoice: Invoice | undefined }) {
         <Field label="Retenue sur le TTC (%)" name="retention" value={invoice?.retention ?? 0} required />
         <Field label="Déjà encaissé hors retenue (€)" name="paid" value={invoice?.paid ?? 0} required />
       </Group>
-      <p className="mt-3 rounded-control bg-muted p-3 text-sm tabular-nums" aria-live="polite">
+      <p className="mt-4 rounded-control bg-muted p-4 text-sm tabular-nums" aria-live="polite">
         {a
           ? "Net à payer · " + eur(a.gross) + " TTC − " + eur(a.retained) + " de retenue = " + eur(a.net)
           : "Renseignez le montant HT et les taux."}
@@ -398,11 +398,11 @@ export function Editor({
             {edit.kind === "company" ? "Laissez vides les données inconnues." : ""}
           </DialogDescription>
         </DialogHeader>
-        <form className="space-y-5" onSubmit={submit} autoComplete="off">
-          <fieldset className="min-w-0 space-y-5" disabled={busy || removing}>
+        <form className="space-y-4" onSubmit={submit} autoComplete="off">
+          <fieldset className="min-w-0 space-y-4" disabled={busy || removing}>
             <Fields edit={edit} plan={plan} />
           </fieldset>
-          <div className="sticky -bottom-6 -mx-1 space-y-2 border-t border-border bg-surface px-1 py-3">
+          <div className="sticky -bottom-6 -mx-1 space-y-2 border-t border-border bg-surface px-1 py-2">
             {error && (
               <p role="alert" className="text-sm text-danger">
                 {error}

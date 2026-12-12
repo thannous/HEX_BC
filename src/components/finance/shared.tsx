@@ -63,7 +63,7 @@ export function Explain({ title, meaning, formula, detail, source }: Help & { ti
           {detail}
         </p>
       )}
-      <p className="border-t border-border pt-3 text-xs">Source · {source}</p>
+      <p className="border-t border-border pt-2 text-xs">Source · {source}</p>
     </InfoPopover>
   );
 }
@@ -84,7 +84,7 @@ export function Figure({
   onClick?: () => void;
 }) {
   return (
-    <div className="min-w-0 bg-surface px-3 pb-3 pt-1.5 sm:px-5 sm:pb-4 sm:pt-2">
+    <div className="min-w-0 bg-surface px-2 pb-2 pt-2 sm:px-4 sm:pb-4">
       <div className="flex items-center justify-between gap-1 text-sm text-muted-foreground">
         <span>{label}</span>
         <Explain title={label} {...help} />
@@ -139,8 +139,8 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className="min-w-0 rounded-card border border-border bg-surface p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <section className="min-w-0 rounded-card border border-border bg-surface p-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           <h2 className="typo-h2">{title}</h2>
           {help && <Explain title={title} {...help} />}
@@ -163,14 +163,14 @@ export function Table({ title, headers, children }: { title: string; headers: st
               <th
                 key={text}
                 scope="col"
-                className="whitespace-nowrap border-b border-border py-3 pr-4 text-left font-medium text-muted-foreground last:pr-0"
+                className="whitespace-nowrap border-b border-border py-2 pr-4 text-left font-medium text-muted-foreground last:pr-0"
               >
                 {text}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border [&_td]:py-3 [&_td]:pr-4 [&_td]:whitespace-nowrap [&_td:last-child]:pr-0 [&_th]:pr-4 [&_th]:text-left [&_th]:font-medium">
+        <tbody className="divide-y divide-border [&_td]:py-2 [&_td]:pr-4 [&_td]:whitespace-nowrap [&_td:last-child]:pr-0 [&_th]:pr-4 [&_th]:text-left [&_th]:font-medium">
           {children}
         </tbody>
       </table>

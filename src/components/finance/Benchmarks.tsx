@@ -91,7 +91,7 @@ function Comparison({ ratio: r }: { ratio: (typeof ratios)[number] }) {
   };
   return (
     <>
-      <dl className="my-1 grid grid-cols-3 gap-3 border-y border-border py-4">
+      <dl className="my-1 grid grid-cols-3 gap-4 border-y border-border py-4">
         {["1er quartile", "Médiane", "3e quartile"].map((label, i) => (
           <div key={label}>
             <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -105,7 +105,7 @@ function Comparison({ ratio: r }: { ratio: (typeof ratios)[number] }) {
         La moitié des observations se situe entre ces deux quartiles. Les délais mesurent un encours en jours
         d’activité. La marge sur valeur ajoutée se distingue de celle d’un chantier.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid content-between gap-2">
           {r.a}
           <Input inputMode="decimal" autoComplete="off" value={first} onChange={(e) => setFirst(e.target.value)} />
@@ -120,7 +120,7 @@ function Comparison({ ratio: r }: { ratio: (typeof ratios)[number] }) {
           />
         </label>
       </div>
-      <div className="space-y-1 rounded-control bg-muted p-3 text-sm">
+      <div className="space-y-1 rounded-control bg-muted p-4 text-sm">
         <p className="font-medium tabular-nums" role="status">
           {value === null
             ? first && second
