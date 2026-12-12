@@ -17,5 +17,6 @@ Diagnostiquer par un lancement manuel.
 Comparer `PR build refused` du groupe à la preuve de `army-build`.
 Si `main` a avancé, `Verified main advance` confirme le premier parent
 réellement testé. Sans archive vérifiée, le groupe recompile.
+Deux relevés `queued` à 5 s d’intervalle écourtent l’attente.
 
 [Version historique](https://github.com/thannous/HEX_BC/blob/d9861b5a48b36a49aadf875f03c493ae233cce80/docs/testing/tester-army-ci.md)

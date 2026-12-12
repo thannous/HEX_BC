@@ -78,10 +78,16 @@ function metadata(token, signal) {
 // No producer, no metadata, or a late build simply leaves the local path open.
 export async function waitForBuild({ run, attempt }, get, pause = () => delay(5000)) {
   if (!positive(run) || attempt !== 1) return;
+  let queued = false;
   for (let n = 0; ; n++) {
     const { jobs } = await get(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`);
     const builds = jobs.filter(j => j.name === "army-build" && j.run_id === run && j.run_attempt === attempt);
     if (builds.length !== 1 || builds[0].status === "completed" || n === 12) return;
+    // A producer still waiting for a runner after two observations would
+    // need to install, compile and publish in the time left. Probe the cache
+    // now instead. Running producers retain the full head start.
+    if (queued && builds[0].status === "queued") return;
+    queued = builds[0].status === "queued";
     await pause();
   }
 }

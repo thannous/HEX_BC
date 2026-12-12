@@ -106,6 +106,22 @@ describe("shared PR build cache provenance", () => {
       await waitForBuild(current, async () => ({ jobs }), () => { throw new Error("Unrelated producer"); });
     }
   });
+  it("probes the cache after one pause if the producer still has no runner", async () => {
+    const current = { run: 42, attempt: 1 };
+    const pauses = async (...states: string[]) => {
+      let count = 0;
+      await waitForBuild(current, async () => {
+        const status = states.shift();
+        if (!status) throw new Error("Waited past the last state");
+        return { jobs: [{ ...job, run_attempt: 1, status }] };
+      }, async () => { count++; });
+      return count;
+    };
+    expect(await pauses("queued", "queued")).toBe(1);
+    expect(await pauses("queued", "in_progress", "in_progress", "completed")).toBe(3);
+    expect(await pauses("queued", "in_progress", "queued", "completed")).toBe(3);
+    expect(await pauses("in_progress", "queued", "in_progress", "completed")).toBe(3);
+  });
   it("binds the archive to the same SHA even when another attempt republishes it", () => {
     const prefix = "army-pr-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.sha }}-";
     const key = prefix + "${{ github.run_id }}-${{ github.run_attempt }}";
