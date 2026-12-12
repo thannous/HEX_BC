@@ -1287,7 +1287,7 @@ export function AffaireHub({
 
       <IntakeUploadFeedback feedback={uploadFeedback} />
       <AffaireWorkbench>
-        {!isReadOnlyReview && intakeWorkspace?.canManageDocuments && !showImportFlow &&
+        {addressRead && !isReadOnlyReview && intakeWorkspace?.canManageDocuments && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} />}
