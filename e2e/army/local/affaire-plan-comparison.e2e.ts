@@ -330,9 +330,8 @@ armyTest("TKPC03 reconnaître une offre classée DPGF sans présumer la vente", 
   const page = `/dashboard/affaires/${projectId}?view=dossier`;
   await app.open(page);
   await waitForHydration(browser);
-  await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();
-  await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
-    .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
+  // An empty dossier already displays the drop surface.
+  await screen.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
   const stored = async () => (await setup.from("affaire_intake_documents").select("document_kind,classification_source,upload_status")
     .eq("project_id", projectId).eq("file_name", "Lot_42.pdf").single()).data;
   await expect.poll(async () => (await stored())?.upload_status).toBe("uploaded");

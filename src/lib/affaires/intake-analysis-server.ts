@@ -687,9 +687,6 @@ export async function retryAffaireDocumentAnalysis(input: {
     if (updateError) throw internalError("Impossible d’enregistrer la nouvelle analyse.", updateError);
     if (!updated) throw conflict("La pièce a changé pendant l’analyse. Le nouveau résultat n’a pas remplacé son classement.");
     proposalSaved = true;
-    if (document.document_priority === "primary" && values.document_priority === "secondary") {
-      await syncAffaireIntakeDocumentPriorities({ supabase: context.supabase, projectId: project.id });
-    }
     // Read after the response (minutes per page), only once the proposal is saved: a refused retry spends nothing.
     if (mayRead) await scheduleIntakeTranscriptionAfterRetry({
       context, projectId: project.id, document: { id: document.id, fileName: document.file_name }, mimeType, sourceSha256,
@@ -708,6 +705,7 @@ export async function retryAffaireDocumentAnalysis(input: {
         preserved_manual_classification: preserveManualClassification, ...(classification.receipt ? { ai: classification.receipt } : {}) } });
     const rulesApplied = firstAnalysis && input.ai?.source === "rules_only" && !classification.analysisFailure;
     return { uploadId: lot.id, analyzed: true, usedFallback: !analysisSucceeded && !rulesApplied, preservedManualClassification: preserveManualClassification,
+      ...(document.document_priority === "primary" && values.document_priority === "secondary" ? { primaryDemoted: true } : {}),
       failure: classification.analysisFailure,
       warning: classification.analysisFailure?.message ?? classification.result.issues.find((issue) => issue.startsWith("Analyse IA :")) ?? null };
   } catch (cause) {

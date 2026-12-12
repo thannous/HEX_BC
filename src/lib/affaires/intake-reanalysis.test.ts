@@ -142,9 +142,9 @@ describe("reanalysis preserves human classification", () => {
       documentKind: "dpgf", confidence: 0.86, issues: [],
       extractedMetadata: { ...createEmptyAffaireIntakeExtractedMetadata(), documentNature: "Proposition commerciale" },
     } } as never);
-    await expect(retry()).resolves.toMatchObject({ usedFallback: false });
+    await expect(retry()).resolves.toMatchObject({ usedFallback: false, primaryDemoted: true });
     expect(document).toMatchObject({ document_priority: "secondary", document_kind: "commercial_quote", classification_source: "heuristic" });
-    expect(syncAffaireIntakeDocumentPriorities).toHaveBeenCalledOnce();
+    expect(syncAffaireIntakeDocumentPriorities).not.toHaveBeenCalled();
     expect(events[0].after_payload).toMatchObject({ proposed_document_kind: "commercial_quote", analysis_source: "ai",
       proposal_source: "heuristic", ai: { model: "fixture" } });
   });
