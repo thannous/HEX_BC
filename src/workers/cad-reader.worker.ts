@@ -2,13 +2,14 @@
 // and to plot, and so does an IFC model to mesh. The worker keeps the drawing it has read, so that a plot does
 // not send it back; one worker serves one opened document.
 
+import { DCE_DXF_MAX_BYTES, DCE_IFC_MAX_BYTES } from "../lib/affaires/dce-preview";
 import { CadReadError, type CadReadErrorReason } from "../lib/cad/dxf";
 import type { CadDrawing } from "../lib/cad/model";
 import { readCadOriginal, type CadOriginal } from "../lib/cad/original";
 import { CadPlotError, plotCadDrawing, type CadPlot, type CadPlotErrorReason, type CadPlotOptions } from "../lib/cad/plot";
 
 export type CadWorkerRequest =
-  | { requestId: string; type: "read"; fileName: string; buffer: ArrayBuffer }
+  | { requestId: string; type: "read"; fileName: string; buffer: ArrayBuffer; preview?: "ifc" | "drawing" }
   | { requestId: string; type: "plot"; options: CadPlotOptions };
 
 /** « no_drawing »: a plot asked before a drawing was read. « failed »: anything unforeseen, whose message stays in the worker. */
@@ -37,7 +38,11 @@ export function createCadReader(options: { ifcWasmUrl?(): string } = {}): (reque
       if (request.type === "read") {
         drawing = null;
         layoutSource = undefined;
-        const original = await readCadOriginal(request.fileName, new Uint8Array(request.buffer), { ifcWasmUrl: options.ifcWasmUrl?.() });
+        const original = await readCadOriginal(request.fileName, new Uint8Array(request.buffer), {
+          ifcWasmUrl: options.ifcWasmUrl?.(),
+          ifcPreviewLimit: request.preview === "ifc" ? DCE_IFC_MAX_BYTES : undefined,
+          limits: request.preview === "drawing" ? { maxBytes: DCE_DXF_MAX_BYTES } : undefined,
+        });
         if (original.kind === "ifc") {
           // The mesh is heavy and the worker has no more use for it: its buffers are handed over.
           const { mesh } = original.model;

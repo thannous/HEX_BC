@@ -137,7 +137,8 @@ export function oneAtATime(maxPending: number) {
     const run = last.then(task).finally(() => {
       pending -= 1;
     });
-    last = run.catch(() => {});
+    // Keep only the sequencing signal, never the previous customer's converted bytes.
+    last = run.then(() => undefined, () => undefined);
     return run;
   };
 }

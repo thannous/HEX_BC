@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { badRequest, ok, toErrorResponse } from "@/lib/http/api-response";
-import { dceAction, downloadDce, previewDceOffice } from "@/lib/affaires/dce-server";
+import { dceAction, downloadDce, previewDceDrawing, previewDceOffice } from "@/lib/affaires/dce-server";
 
 export const runtime = "nodejs";
 type Params = { params: Promise<{ projectId: string }> };
@@ -52,6 +52,7 @@ export async function GET(request: Request, { params }: Params) {
 
     // Never pass an arbitrary command or extraction flag from a GET to the deposit handler.
     if (request.headers.get("x-mergeone-dce") !== "1") throw badRequest("Requête de consultation invalide.");
+    if (q.get("preview") === "drawing") return await previewDceDrawing(projectId, id, index, request.signal);
     if (q.get("preview") === "office") {
       const sheet = z.coerce.number().int().min(0).max(255).parse(q.get("sheet") ?? 0);
       const response = ok(await previewDceOffice(projectId, id, index, sheet, request.signal));

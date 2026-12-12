@@ -31,13 +31,18 @@ export function cadOriginalFormat(fileName: string): CadOriginalFormat | null {
 }
 
 /** `limits`: those of the drawing reader; `fcstdLimits`: those of the FreeCAD reader; `ifcWasmUrl`: where a browser fetches the WebAssembly that reads an IFC model. */
-export async function readCadOriginal(fileName: string, bytes: Uint8Array, options: { limits?: Partial<CadLimits>; fcstdLimits?: Partial<FcstdLimits>; ifcWasmUrl?: string } = {}): Promise<CadOriginal> {
+export async function readCadOriginal(fileName: string, bytes: Uint8Array, options: { limits?: Partial<CadLimits>; fcstdLimits?: Partial<FcstdLimits>; ifcWasmUrl?: string; ifcPreviewLimit?: number } = {}): Promise<CadOriginal> {
   const format = cadOriginalFormat(fileName);
   if (format === "dxf") return { kind: "drawing", drawing: readDxf(bytes, { limits: options.limits }) };
   if (format === "dwg") return { kind: "summary", summary: readDwgSummary(bytes) };
   if (format === "rvt") return { kind: "summary", summary: readRvtSummary(bytes) };
   if (format === "ifc") {
-    const model = await readIfc(bytes, { wasmUrl: options.ifcWasmUrl });
+    const model = await readIfc(bytes, {
+      wasmUrl: options.ifcWasmUrl,
+      ...(options.ifcPreviewLimit && { preview: true, limits: { maxBytes: options.ifcPreviewLimit } }),
+    });
+    // The deposit viewer never stores a network mask or reuses the display mesh for estimates.
+    if (options.ifcPreviewLimit) return { kind: "ifc", model };
     // Never replay a mask by position after a change of bytes or of network ordering.
     const catalogue = JSON.stringify([1, model.networks?.items]);
     const identity = { sha256: await digest(bytes), catalogue: await digest(new TextEncoder().encode(catalogue)) };

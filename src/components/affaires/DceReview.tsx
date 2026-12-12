@@ -432,6 +432,7 @@ export function DceReview({
       </p>
       {active && reader && (
         <DcePreview
+          inventory={rows}
           items={reader.items}
           initial={reader.position}
           url={url}
