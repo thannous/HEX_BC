@@ -60,7 +60,7 @@ export function AssistantAiSettingsProvider({ userId, tenantId, children }: {
     { revalidateOnFocus: true, shouldRetryOnError: false },
   );
   const settings = useMemo<Settings>(() => ({
-    owner: { userId, tenantId }, choice, choose, options: data?.ok ? data.data : null, pending: isValidating,
+    owner: { userId, tenantId }, choice, choose, options: !error && data?.ok ? data.data : null, pending: isValidating,
     error: data?.ok === false ? data.message : error ? "Impossible de charger les sources IA." : null,
     refresh() {
       setRequested(true);

@@ -542,7 +542,9 @@ test("ChatGPT local: PDF plan uses the chosen subscription provider and persists
     const effort = screen.getByRole("combobox", "Effort de raisonnement", { exact: true });
     await expect(model).toBeEnabled();
     const sol = await model.getByRole("option", /^GPT-6.2 Sol/).count();
-    const initialModel = newProfileWithoutPreferences && sol ? "gpt-6.2-sol" : "gpt-6.1-terra";
+    const astra = await model.getByRole("option", /^GPT-6.3 Astra/).count();
+    const initialModel = newProfileWithoutPreferences && astra ? "gpt-6.3-astra" :
+      newProfileWithoutPreferences && sol ? "gpt-6.2-sol" : "gpt-6.1-terra";
     await expect(model).toHaveValue(initialModel);
     const initialEffort = newProfileWithoutPreferences ? (await effort.getByRole("option", "Élevé", { exact: true }).count() ? "high" : "auto") : "medium";
     await expect(effort).toHaveValue(initialEffort);

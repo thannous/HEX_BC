@@ -35,7 +35,7 @@ globalThis[Symbol.for("mergeone.e2e.aiSecretStore")] = {
 const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const EFFORTS = {
   "gpt-6.1-terra": ["none", ...REASONING_EFFORTS], "gpt-6.1-sol": REASONING_EFFORTS,
-  "gpt-6.2-astra": REASONING_EFFORTS, "gpt-6.2-sol": REASONING_EFFORTS,
+  "gpt-6.3-astra": REASONING_EFFORTS, "gpt-6.2-astra": REASONING_EFFORTS, "gpt-6.2-sol": REASONING_EFFORTS,
 };
 const COUNTED_INPUT_TOKENS = 40_000;
 const control = () => JSON.parse(readFileSync(process.env.ARMY_API_KEY_CONTROL, "utf8"));
@@ -61,7 +61,7 @@ globalThis.fetch = async (input, init) => {
     assert.equal(init?.method ?? "GET", "GET");
     await log({ operation: "models" });
     const ids = ["gpt-6.1-terra", "gpt-6.1-sol", "gpt-4o-mini"];
-    if (mode === "catalog-updated") ids.push("gpt-6.2-astra", "gpt-6.2-sol");
+    if (mode === "catalog-updated") ids.push("gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra");
     return json({ object: "list", data: ids.map((id) => ({ id, object: "model", created: 1, owned_by: "openai" })) });
   }
   const body = JSON.parse(init.body);
@@ -69,18 +69,30 @@ globalThis.fetch = async (input, init) => {
   if (body.reasoning) assert(EFFORTS[body.model].includes(body.reasoning.effort), "The effort is one the model accepts.");
   const parts = body.input.flatMap((entry) => (Array.isArray(entry.content) ? entry.content : []));
   const pdf = parts.find((part) => part.type === "input_file");
+  const assistant = mode === "assistant" && body.input.some((entry) => entry.role === "user" && entry.content === "LAB05 Quelle page est ouverte ?");
   if (url.pathname === "/v1/responses/input_tokens") {
     // The count carries what the model will read, not the generation's settings.
     assert(!("max_output_tokens" in body) && !("store" in body), "A count is not a generation.");
     await log({ operation: "count", model: body.model, inputKind: pdf ? "pdf" : "none" });
-    return json({ object: "response.input_tokens", input_tokens: COUNTED_INPUT_TOKENS });
+    return json({ object: "response.input_tokens", input_tokens: assistant ? 10_000 : COUNTED_INPUT_TOKENS });
   }
   assert.equal(url.pathname, "/v1/responses");
   assert.equal(body.store, false, "Responses must not be stored at the provider.");
-  assert(!body.stream, "The key's requests are not streamed.");
   assert.equal(body.service_tier, "default", "The Standard tier is pinned: the price table is Standard.");
   assert.deepEqual(body.prompt_cache_options, { mode: "explicit" }, "No prompt cache write is asked for.");
   assert(Number.isInteger(body.max_output_tokens) && body.max_output_tokens > 0 && body.max_output_tokens <= 64_000, "The output is bounded.");
+  if (assistant) {
+    assert.equal(body.stream, true);
+    assert.deepEqual(body.include, ["reasoning.encrypted_content"]);
+    await log({ operation: "assistant", model: body.model, reasoningEffort: body.reasoning?.effort, maxOutputTokens: body.max_output_tokens });
+    const events = [
+      { type: "response.output_text.delta", delta: "Vous êtes sur l’accueil de MergeOne." },
+      { type: "response.completed", response: { status: "completed", model: body.model, service_tier: "default",
+        usage: { input_tokens: 10_000, output_tokens: 32, total_tokens: 10_032 }, output: [] } },
+    ];
+    return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+  }
+  assert(!body.stream, "Only the scripted assistant question may stream.");
   const format = body.text?.format?.type;
   // The manifest of a reading against the list of items: the line after « MANIFESTE » in its prompt.
   const lines = String(parts.find((part) => part.type === "input_text")?.text ?? "").split("\n");

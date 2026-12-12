@@ -461,3 +461,96 @@ test("POSTE-OCR01 relire le scan depuis deux postes et retrouver un repère libr
   expect(await written(seeded.projectId)).toEqual(before);
   await recordEvidence(army, "lecture-scan", { firstMs, secondMs, searchMs, transfers, vector: 1, scan, centre });
 });
+
+/** A key printed on the plan and in two schedules. The neighbouring BS-10 must never explain BS-1. */
+async function keySheets(scan: boolean) {
+  const pdf = await PDFDocument.create();
+  const font = GlobalFonts.registerFromPath("node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf", "ArmyLegend");
+  if (!font) throw new Error("Police du plan fictif indisponible.");
+  for (const description of ["BOUCHE SOUFFLAGE", "BLOC PORTE"]) {
+    const page = pdf.addPage([1200, 720]);
+    const image = createCanvas(2400, 1440);
+    const pen = image.getContext("2d");
+    pen.scale(2, 2);
+    pen.fillStyle = "white";
+    pen.fillRect(0, 0, 1200, 720);
+    pen.fillStyle = "black";
+    pen.font = "20px ArmyLegend";
+    const label = (text: string, x: number, y: number) => {
+      if (scan) pen.fillText(text, x, y);
+      else page.drawText(text, { x, y: 720 - y, size: 20 });
+    };
+    for (const y of [86, 185, 415, 509, 612]) label("BS-1", 170 + y % 3 * 150, y);
+    label("LEGENDE", 690, 250);
+    label("BS-1", 690, 295);
+    label(description, 750, 295);
+    label("BS-10", 690, 338);
+    label("CLOISON BA13", 762, 338);
+    if (scan) page.drawImage(await pdf.embedPng(image.toBuffer("image/png")), { x: 0, y: 0, width: 1200, height: 720 });
+  }
+  return Buffer.from(await pdf.save());
+}
+
+test("REPERES01 consulte les définitions de deux feuilles sans changer les quantités", OPTIONS, async ({ ui }) => {
+  const { app, army, browser, screen } = ui;
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "REPERE" });
+  const label = "Bouche de soufflage", exact = { exact: true };
+  const results = [];
+  for (const scan of [false, true]) {
+    const name = scan ? "Numerise.pdf" : "Dessin.pdf";
+    const seeded = await seedItemSendAffaire(owner, { name: army.runPrefix + "-" + name, labels: [label], pages: [1, 2],
+      plans: [{ name, pageCount: 2, pdf: await keySheets(scan), measures: { [label]: { quantity: 3, page: 1 } } }] });
+    const before = await written(seeded.projectId);
+    await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?poste=${seeded.items[label]}&plan=${seeded.plans[0].fileId}&page=1`);
+    const field = screen.getByRole("searchbox", "Rechercher dans le plan", exact);
+    const card = screen.getByRole("region", "Résultats de la recherche dans le plan");
+    const pageReady = async (page: number) => {
+      await expect(screen.getByRole("img", name + ", page " + page, exact)).toBeVisible({ timeout: 30_000 });
+      await expect(screen.getByLabel("Rendu du plan", exact)).toHaveCount(0);
+    };
+    await pageReady(1);
+    await field.fill("BS-1");
+    if (scan) {
+      const read = card.getByRole("button", "Lire le scan", exact);
+      await read.click();
+      await expect(card).toContainText("6 résultats sur 1 feuille", { timeout: 45_000 });
+      await screen.getByRole("button", "Page suivante", exact).click();
+      await pageReady(2);
+      await field.click();
+      await read.click();
+    }
+    await expect(card).toContainText("12 résultats sur 2 feuilles", { timeout: 45_000 });
+    await field.press("Enter");
+    await pageReady(1);
+    await expect(card).toContainText("Résultat 1 / 12");
+    const medium = scan ? "scan" : "dessin";
+    await app.screenshot("REPERES01-" + medium + "-depart");
+    const start = performance.now();
+    const steps = 2;
+    await card.getByRole("button", "Voir les définitions", exact).click();
+    await expect(card).toContainText("BOUCHE SOUFFLAGE");
+    await expect(card).not.toContainText("CLOISON BA13");
+    await card.getByRole("button", /BLOC PORTE/).click();
+    await expect(card.getByRole("button", /BLOC PORTE/)).toHaveAttribute("aria-current", "true");
+    await pageReady(2);
+    await expect(ui.locator("[data-plan-search-hit]")).toHaveCount(1);
+    const ms = performance.now() - start;
+    const centre = await browser.evaluate(() => {
+      const page = document.querySelector('canvas[role="img"]:not([hidden])')!.getBoundingClientRect();
+      const mark = document.querySelector("[data-plan-search-hit]")!.getBoundingClientRect();
+      return { x: 1200 * (mark.x + mark.width / 2 - page.x) / page.width,
+        y: 720 * (mark.y + mark.height / 2 - page.y) / page.height };
+    });
+    expect(Math.abs(centre.y - 288)).toBeLessThan(12);
+    expect(centre.x).toBeGreaterThan(685);
+    expect(centre.x).toBeLessThan(890);
+    await app.screenshot("REPERES01-" + medium + "-source");
+    await card.getByRole("button", "Revenir à mon repère", exact).click();
+    await pageReady(1);
+    await expect(card).toContainText("Résultat 1 / 12");
+    await expect(ui.locator("[data-plan-search-hit]")).toHaveCount(1);
+    expect(await written(seeded.projectId)).toEqual(before);
+    results.push({ medium, steps, centre, ms });
+  }
+  await recordEvidence(army, "REPERES01", { results });
+});

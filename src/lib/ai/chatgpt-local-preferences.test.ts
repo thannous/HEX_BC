@@ -11,6 +11,7 @@ import { readChatGptStore, saveChatGptStore } from "@/lib/ai/chatgpt-local-store
 const owner = { userId: "user-a", tenantId: "tenant-a" };
 const terra = { slug: "gpt-6.1-terra", display_name: "GPT-6.1 Terra", visibility: "list" };
 const sol = { slug: "gpt-6.1-sol", display_name: "GPT-6.1 Sol", visibility: "list" };
+const astra63 = { slug: "gpt-6.3-astra", display_name: "GPT-6.3 Astra", visibility: "list" };
 const sol62 = { slug: "gpt-6.2-sol", display_name: "GPT-6.2 Sol", visibility: "list" };
 let directory: string;
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -40,8 +41,8 @@ afterEach(async () => {
 });
 
 describe("persisted ChatGPT model and reasoning preferences", () => {
-  it.each([sol62, terra])("selects $slug at high effort for an unset profile, keeping credentials", async (model) => {
-    fetchMock.mockResolvedValueOnce(Response.json({ models: model === terra ? [terra, sol] : [terra, sol, sol62] }));
+  it.each([astra63, sol62, terra])("selects $slug at high effort for an unset profile, keeping credentials", async (model) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ models: model === astra63 ? [terra, sol62, astra63] : model === terra ? [terra, sol] : [terra, sol, sol62] }));
     const models = await listLocalChatGptModels(owner);
     expect(models.find((model) => model.id === terra.slug)?.reasoningEfforts).toEqual(["none", "low", "medium", "high", "xhigh", "max"]);
     expect((await readChatGptStore(owner)).profiles[0]).toMatchObject({
@@ -52,11 +53,12 @@ describe("persisted ChatGPT model and reasoning preferences", () => {
 
   it("preserves an explicit model and effort instead of overwriting them with the default", async () => {
     const store = await readChatGptStore(owner);
-    store.profiles[0].model = sol.slug;
+    fetchMock.mockResolvedValueOnce(Response.json({ models: [terra, sol62, astra63] }));
+    store.profiles[0].model = terra.slug;
     store.profiles[0].reasoningEffort = "high";
     await saveChatGptStore(owner, store);
     await listLocalChatGptModels(owner);
-    expect((await readChatGptStore(owner)).profiles[0]).toMatchObject({ model: sol.slug, reasoningEffort: "high" });
+    expect((await readChatGptStore(owner)).profiles[0]).toMatchObject({ model: terra.slug, reasoningEffort: "high" });
   });
 
   it("hides the retired Sol model and offers an active option for a one-off analysis without overwriting the profile", async () => {
@@ -86,7 +88,7 @@ describe("persisted ChatGPT model and reasoning preferences", () => {
     expect((await readChatGptStore(owner)).profiles[0].model).toBe(sol.slug);
   });
 
-  it("leaves the selection empty when neither Sol 6.2 nor Terra is available", async () => {
+  it("leaves the selection empty when no supported default is available", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ models: [sol] }));
     await listLocalChatGptModels(owner);
     expect((await readChatGptStore(owner)).profiles[0].model).toBeNull();

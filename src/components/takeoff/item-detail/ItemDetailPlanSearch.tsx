@@ -115,7 +115,14 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
   const byPoste = !query && trade.label && sheets.length > 0;
   const groups = useMemo(() => searchPlanSheets(sheets, index.indexes, deferredQuery, trade.scans), [deferredQuery, index.indexes, sheets, trade.scans]);
   const freeHits = useMemo(() => groups.flatMap((group) => group.hits), [groups]);
-  const hits = byPoste ? (trade.result?.status === "ready" ? trade.result.hits : []) : freeHits;
+  const [originId, setOriginId] = useState<string | null>(null);
+  const from = !byPoste && query === deferredQuery ? freeHits.find(hit => hit.id === (originId ?? currentId)) : undefined;
+  const definitions = useMemo(() => from && compactSearchText(from.text) === compactSearchText(deferredQuery)
+    ? trade.detector?.conflictingDefinitions(groups, from, index.indexes, trade.scans) ?? [] : [],
+    [deferredQuery, from, groups, index.indexes, trade.detector, trade.scans]);
+  const inDefinitions = originId !== null && definitions.length > 0;
+  const hits = byPoste ? (trade.result?.status === "ready" ? trade.result.hits : [])
+    : inDefinitions ? definitions.flatMap(group => group.hits) : freeHits;
   const current = hits.find((hit) => hit.id === currentId) ?? null;
 
   const go = (hit: PlanSearchHit) => {
@@ -165,6 +172,7 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
       onQuery={(value) => {
         if (!scanning || !value) trade.reset();
         if (value) setAsked(true);
+        setOriginId(null);
         setQuery(value);
         setCurrentId(null);
         if (value) show();
@@ -175,9 +183,19 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
           search={(imageOnly) => { setCurrentId(null); input.current?.focus(); void trade.search(imageOnly); }}
           reset={() => { trade.reset(); setCurrentId(null); input.current?.focus(); }} />
         : target && !query ? <p className="p-4 text-xs text-muted-foreground">Saisissez un repère, un réseau ou un diamètre.</p>
-        : <PlanSearchPanel field={false} inputRef={input} query={query} setQuery={setQuery} groups={groups} hits={hits} current={current}
-          imageSearch={{ current: sheetId, read: trade.scans, action: scanAction }}
-          index={index} sheets={sheets} go={go} step={step} back={null} />}
+        : <PlanSearchPanel key={inDefinitions ? "sources" : "matches"} field={false} inputRef={input}
+          query={query} setQuery={setQuery} groups={inDefinitions ? definitions : groups} hits={hits} current={current}
+          imageSearch={{ current: sheetId, read: trade.scans, action: inDefinitions ? null : scanAction }}
+          index={index} sheets={sheets} go={go} step={step}
+          openDefinitions={!inDefinitions && definitions.length ? () => {
+            setOriginId(currentId);
+            setCurrentId(null);
+            input.current?.focus();
+          } : undefined}
+          back={inDefinitions && from ? {
+            name: "mon repère", hint: "Définitions différentes pour " + from.text,
+            go: () => { setOriginId(null); go(from); input.current?.focus(); },
+          } : null} />}
     </ItemDetailPlanSearchField>
   );
 

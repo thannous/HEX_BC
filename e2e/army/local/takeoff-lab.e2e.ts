@@ -143,7 +143,7 @@ beforeAll(async () => {
       // The API key fixture wraps the subscription's: it answers only requests that carry a key (LAB05).
       NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} ${workspace.memoryImport} --import=${pathToFileURL(path.resolve("e2e/army/local/chatgpt-provider-fixture.mjs")).href}`
         + ` --import=${pathToFileURL(path.resolve("e2e/army/local/api-key-provider-fixture.mjs")).href}`,
-      ARMY_CHATGPT_TRANSPORT_LOG: transportLog, ARMY_API_KEY_CONTROL: apiKeyControl, GEMINI_API_KEY: "army-disabled-provider-fixture", TAKEOFF_WORKER_SECRET: "army-worker-fixture",
+      MERGEONE_ASSISTANT: "1", ARMY_CHATGPT_TRANSPORT_LOG: transportLog, ARMY_API_KEY_CONTROL: apiKeyControl, GEMINI_API_KEY: "army-disabled-provider-fixture", TAKEOFF_WORKER_SECRET: "army-worker-fixture",
       MERGEONE_OPENAI_DECISIONS: "1", OPENAI_DECISIONS_API_KEY: "army-decisions-fixture", ARMY_DECISIONS_CONTROL: decisionsControl,
       TAKEOFF_LAB_DATASET_DIR: datasetDir, TAKEOFF_LAB_OUTPUT_DIR: outputDir, TAKEOFF_LAB_DECISIONS_MAX_TOKENS: "",
       TAKEOFF_LAB_BENCH_REPORTS_DIR: "" },
@@ -194,10 +194,10 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
 
   await app.open(`${origin}${LAB}`);
   await expect(screen.getByRole("heading", "Labo métré")).toBeVisible();
-  await expect(screen.getByText("Dataset configuré", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("group", "Labo métré", { exact: true }).getByText("Dataset configuré", { exact: true })).toBeVisible();
   await noPageScroll(browser);
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
-  await screen.getByLabel("Campagne", { exact: true }).fill(MAIN_CAMPAIGN);
+  await screen.getByRole("combobox", "Document", { exact: true }).selectOption({ value: DOCUMENT });
+  await screen.getByRole("textbox", "Campagne", { exact: true }).fill(MAIN_CAMPAIGN);
   await expect(screen.getByRole("radio", "Extraction des quantités (niveau C)", { exact: false })).toBeChecked();
   // The efforts come from the account's model list (fixture: low and high), never from the profile.
   await expect.poll(() => browser.evaluate(() => [...document.querySelectorAll("select")].some((select) =>
@@ -314,8 +314,8 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   const runsBefore = (await storedRuns()).length;
 
   await app.open(`${origin}${LAB}`);
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
-  await screen.getByLabel("Campagne", { exact: true }).fill(CHOICE_CAMPAIGN);
+  await screen.getByRole("combobox", "Document", { exact: true }).selectOption({ value: DOCUMENT });
+  await screen.getByRole("textbox", "Campagne", { exact: true }).fill(CHOICE_CAMPAIGN);
   await screen.getByRole("radio", "Lot technique du plan (question choice)", { exact: false }).check();
   await expect(screen.getByRole("group", "Configuration A").getByLabel("Fournisseur")).toHaveValue("decisions");
   await screen.getByRole("button", "Ajouter une configuration").click();
@@ -336,7 +336,7 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   await expect(chatgpt).toContainText("Erreur de schéma");
   // The raw answer stays readable even though it failed the choice schema.
   await expect(chatgpt).toContainText("Tuyauterie cuivre DN20");
-  await expect(screen.getByText(/Decisions 1 \/ 2\s000\s000 jetons/)).toBeVisible();
+  await expect(screen.getByRole("group", "Labo métré", { exact: true }).getByText(/Decisions 1 \/ 2\s000\s000 jetons/)).toBeVisible();
 
   const sent = (await readTransport()).slice(transportStart);
   expect(sent.filter((entry) => entry.provider === "decisions-fixture")).toEqual([{ provider: "decisions-fixture", questions: 1 }]);
@@ -363,7 +363,7 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   await expect(browser).toHaveURL(/\/dashboard\/admin\/takeoff\/lab\/verdicts$/);
   const heading = screen.getByRole("heading", "Un résultat. Votre verdict.");
   await expect(heading).toBeVisible();
-  await screen.getByLabel("Campagne", { exact: true }).selectOption({ value: CHOICE_CAMPAIGN });
+  await screen.getByRole("combobox", "Campagne", { exact: true }).selectOption({ value: CHOICE_CAMPAIGN });
   // Leave the select: the shortcuts are ignored while a field has the focus.
   await heading.click();
   await expect(screen.getByRole("status").filter({ hasText: "évalués" })).toHaveText("0 / 2 évalués · 0 bon · 0 pas bon · 2 à parcourir");
@@ -445,9 +445,9 @@ test("LAB04 page triage records the Decisions type and confidence", {
   await browser.setViewport({ width: 1440, height: 900 });
   await signIn({ app, screen, browser }, origin, owner.email);
   await app.open(`${origin}${LAB}`);
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
+  await screen.getByRole("combobox", "Document", { exact: true }).selectOption({ value: DOCUMENT });
   const campaign = "tri-de-page-e2e";
-  await screen.getByLabel("Campagne", { exact: true }).fill(campaign);
+  await screen.getByRole("textbox", "Campagne", { exact: true }).fill(campaign);
   await screen.getByRole("radio", "Tri de page", { exact: false }).check();
   const launch = screen.getByRole("button", "Lancer · 1 configuration", { exact: true });
   await expect(launch).toBeEnabled({ timeout: 30_000 });
@@ -489,7 +489,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
   // it; recomputed here to give the fixture its SHA-256 and to look for it where it must not be.
   const key = labFictionalApiKey(process.env.E2E_LOGIN_PASSWORD!);
   const suffix = key.slice(-4);
-  const control = (mode: "normal" | "echo" | "catalog-updated") => writeFile(apiKeyControl, JSON.stringify({ keySha256: createHash("sha256").update(key).digest("hex"), mode }));
+  const control = (mode: "normal" | "echo" | "catalog-updated" | "assistant") => writeFile(apiKeyControl, JSON.stringify({ keySha256: createHash("sha256").update(key).digest("hex"), mode }));
   await control("normal");
   const metadata = path.resolve(".private/ai-access", `${createHash("sha256").update(JSON.stringify([memberOwner.userId, memberOwner.tenantId])).digest("hex")}.json`);
   const transportStart = (await readTransport()).length;
@@ -519,10 +519,12 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(testModel).toHaveValue("gpt-6.1-terra");
     await expect(testModel.getByRole("option", "GPT-6.1 Sol", { exact: true })).toHaveCount(0);
     await expect(testModel.getByRole("option", "GPT-6.2 Astra", { exact: true })).toHaveCount(0);
+    await expect(testModel.getByRole("option", "GPT-6.3 Astra", { exact: true })).toHaveCount(0);
     await control("catalog-updated");
     await keyEntry.getByRole("button", "Actualiser les modèles", { exact: true }).click();
     await expect(keyEntry.getByText("Liste des modèles actualisée.", { exact: true })).toBeVisible();
     await expect(testModel.getByRole("option", "GPT-6.2 Astra", { exact: true })).toHaveCount(1);
+    await expect(testModel.getByRole("option", "GPT-6.3 Astra", { exact: true })).toHaveCount(1);
     await expect(testModel.getByRole("option", "GPT-6.2 Sol", { exact: true })).toHaveCount(1);
     await expect(keyEntry.getByText(/petit appel facturable sur votre compte API OpenAI, au plus 0,02 \$ US, sans aucun document client/)).toBeVisible();
     await keyEntry.getByRole("button", "Tester le modèle", { exact: true }).click();
@@ -530,7 +532,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     const state = await apiRequest<{ data: unknown }>(browser, "GET", "/api/ai-access/api-key");
     expect(state.body.data).toMatchObject({ status: "saved", connection: { provider: "openai", suffix, verification: "models_listed", version: 1,
       lastTest: { model: "gpt-6.1-terra" }, lastUsedAt: null } });
-    for (const [model, price] of [["gpt-6.2-astra", "0,09"], ["gpt-6.2-sol", "0,03"]]) {
+    for (const [model, price] of [["gpt-6.3-astra", "0,09"], ["gpt-6.2-astra", "0,09"], ["gpt-6.2-sol", "0,03"]]) {
       await testModel.selectOption({ value: model });
       await expect(keyEntry.getByText(`Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${price} $ US, sans aucun document client.`, { exact: true })).toBeVisible();
       await keyEntry.getByRole("button", "Tester le modèle", { exact: true }).click();
@@ -543,11 +545,12 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     // #398: the page's history loads answer only after the launch was clicked, before the launch is sent.
     heldHistory = await holdLabHistoryUntilLaunch(browser);
     await app.open(`${origin}${LAB}`);
-    await expect(screen.getByText("ChatGPT non prêt", { exact: true })).toBeVisible();
-    await expect(screen.getByText(`Clé API OpenAI · •••• ${suffix}`, { exact: true })).toBeVisible();
-    await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
+    const labStatus = screen.getByRole("group", "Labo métré", { exact: true });
+    await expect(labStatus.getByText("ChatGPT non prêt", { exact: true })).toBeVisible();
+    await expect(labStatus.getByText(`Clé API OpenAI · •••• ${suffix}`, { exact: true })).toBeVisible();
+    await screen.getByRole("combobox", "Document", { exact: true }).selectOption({ value: DOCUMENT });
     const campaign = "cle-api-e2e";
-    await screen.getByLabel("Campagne", { exact: true }).fill(campaign);
+    await screen.getByRole("textbox", "Campagne", { exact: true }).fill(campaign);
     const config = screen.getByRole("group", "Configuration A");
     await expect(config.getByLabel("Fournisseur")).toHaveValue("chatgpt");
     expect((await readTransport()).slice(beforeLab)).toEqual([]);
@@ -594,7 +597,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
 
     // A provider that echoes the key (answer, model id, request id): nothing of it is stored or shown.
     await control("echo");
-    await screen.getByLabel("Campagne", { exact: true }).fill("cle-api-echo");
+    await screen.getByRole("textbox", "Campagne", { exact: true }).fill("cle-api-echo");
     const echoed = await launchLabRun(browser, () => screen.getByRole("button", "Lancer · 1 configuration").click());
     expect(echoed.status).toBe(201);
     await expect(screen.getByRole("region", "Configuration A · Clé API OpenAI · gpt-6.1-terra · Moyen")).toContainText("Tuyauterie cuivre DN20 [clé masquée]");
@@ -613,6 +616,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     expect(sent.filter((entry) => entry.operation === "responses").map((entry) => [entry.model, entry.reasoningEffort, entry.inputKind, entry.format,
       entry.store, entry.maxOutputTokens, entry.serviceTier])).toEqual([
       ["gpt-6.1-terra", "none", "none", "json_schema", false, 1_024, "default"],
+      ["gpt-6.3-astra", "low", "none", "json_schema", false, 1_024, "default"],
       ["gpt-6.2-astra", "low", "none", "json_schema", false, 1_024, "default"],
       ["gpt-6.2-sol", "low", "none", "json_schema", false, 1_024, "default"],
       ["gpt-6.1-terra", "medium", "pdf", "json_object", false, 32_000, "default"],
@@ -623,6 +627,46 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await app.open(`${origin}/dashboard/profile`);
     await expect(keyEntry.getByText(masked, { exact: true })).toBeVisible();
     await expect(keyEntry.getByText("Jamais", { exact: true })).toHaveCount(0);
+    // Explicitly choosing this key in the profile starts a new preference at Astra 6.3 / high.
+    // The test-model selector above must not have changed the default or started a generation.
+    const defaults = accessCard.getByRole("region", "Réglages IA par défaut", { exact: true });
+    const source = defaults.getByRole("combobox", "Source", { exact: true });
+    const model = defaults.getByRole("combobox", "Modèle OpenAI", { exact: true });
+    const effort = defaults.getByRole("combobox", "Effort de raisonnement", { exact: true });
+    await expect(source).toHaveValue("chatgpt_plan");
+    await source.selectOption({ value: "personal_api_key" });
+    await expect(model).toHaveValue("gpt-6.3-astra");
+    await expect(effort).toHaveValue("high");
+    await browser.reload();
+    await expect(source).toHaveValue("personal_api_key");
+    await expect(model).toHaveValue("gpt-6.3-astra");
+    await expect(effort).toHaveValue("high");
+    await model.selectOption({ value: "gpt-6.1-terra" });
+    await expect(model).toHaveValue("gpt-6.1-terra");
+    await source.selectOption({ value: "chatgpt_plan" });
+    await expect(source).toHaveValue("chatgpt_plan");
+    await source.selectOption({ value: "personal_api_key" });
+    await expect(model).toHaveValue("gpt-6.1-terra");
+    await defaults.getByRole("button", "Rétablir les réglages par défaut", { exact: true }).click();
+    await expect(model).toHaveValue("gpt-6.3-astra");
+    await expect(effort).toHaveValue("high");
+    expect((await readTransport()).slice(transportStart)).toEqual(sent);
+
+    // From another page, without touching the chat's source selector. The HTTP fixture verifies
+    // both requests against the very key saved above and accepts this one fictional question only.
+    await control("assistant");
+    await app.open(`${origin}/dashboard`);
+    await screen.getByTestId("assistant-toggle").click();
+    const panel = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+    await panel.getByTestId("assistant-input").fill("LAB05 Quelle page est ouverte ?");
+    await expect(panel.getByTestId("assistant-send")).toBeEnabled();
+    await panel.getByTestId("assistant-send").click();
+    await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Vous êtes sur l’accueil de MergeOne.", { timeout: 60_000 });
+    expect((await readTransport()).slice(transportStart + sent.length)).toEqual([
+      { provider: "api-key-fixture", operation: "count", model: "gpt-6.3-astra", inputKind: "none" },
+      { provider: "api-key-fixture", operation: "assistant", model: "gpt-6.3-astra", reasoningEffort: "high", maxOutputTokens: 4096 },
+    ]);
+    await app.open(`${origin}/dashboard/profile`);
     await keyEntry.getByRole("button", "Retirer", { exact: true }).click();
     await keyEntry.getByRole("button", "Retirer la clé", { exact: true }).click();
     await expect(keyEntry.getByText(/^Clé retirée de MergeOne\. Révoquez-la aussi dans votre compte OpenAI/)).toBeVisible();

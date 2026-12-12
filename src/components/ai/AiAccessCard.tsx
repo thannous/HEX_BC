@@ -1,26 +1,41 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { AiAnalysisPreferencesCard } from "@/components/ai/AiAnalysisPreferencesCard";
+import { useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { ApiKeyAccessEntry } from "@/components/ai/ApiKeyAccessEntry";
 import { ChatGptConnectionCard, type ChatGptAnalysisOptions } from "@/components/ai/ChatGptConnectionCard";
 import { PageSection } from "@/components/layout/page-section";
 import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 
-/**
- * « Accès IA » in Mon profil: the two ways to pay for analyses, each with its state. The subscription stays the
- * default; a member’s API key can be selected for photo analysis and the takeoff lab.
- */
+/** « Accès IA » in Mon profil. The member chooses the default payer, model and reasoning effort here. */
 export function AiAccessCard() {
   const [keyState, setKeyState] = useState<ApiKeyAccessState | null>(null);
-  const [chatgpt, setChatGpt] = useState<ChatGptAnalysisOptions | null>(null);
+  const [chatgpt, setChatGpt] = useState<ChatGptAnalysisOptions | null>();
+  const assistant = useAssistantAiSettings();
+  const previous = useRef({ keyState, chatgpt });
+  // The dashboard keeps the assistant mounted across pages. Refresh an existing catalogue after a
+  // profile change. An explicit choice for this tab still takes precedence over the new default.
+  const refreshLoadedOptions = useEffectEvent(() => {
+    if (assistant?.options || assistant?.pending || assistant?.error) assistant.refresh();
+  });
+  useEffect(() => {
+    const { keyState: key, chatgpt: plan } = previous.current;
+    previous.current = { keyState, chatgpt };
+    // Loading the two cards on a visit is not a profile edit. A disconnected plan reports null.
+    const planChanged = plan !== undefined && (Boolean(plan) !== Boolean(chatgpt)
+      || plan?.preferences?.model !== chatgpt?.preferences?.model
+      || plan?.preferences?.reasoningEffort !== chatgpt?.preferences?.reasoningEffort);
+    if ((key !== null && key !== keyState) || planChanged) refreshLoadedOptions();
+  }, [keyState, chatgpt]);
+
   return (
     <PageSection title="Accès IA">
       <div className="divide-y divide-border-subtle">
         {keyState || chatgpt ? (
           <div className="pb-6">
-            <AiAnalysisPreferencesCard keyState={keyState} chatgpt={chatgpt} onKeyStateChange={setKeyState} onChatGptChange={setChatGpt} />
+            <AiAnalysisPreferencesCard keyState={keyState} chatgpt={chatgpt ?? null} onKeyStateChange={setKeyState} onChatGptChange={setChatGpt} />
           </div>
         ) : null}
         <div className="pb-6">

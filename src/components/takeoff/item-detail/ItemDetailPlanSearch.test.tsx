@@ -420,3 +420,35 @@ describe("recherche libre sur une image", () => {
     expect(readTradeScan).toHaveBeenCalledOnce();
   });
 });
+
+describe("définitions des repères du plan", () => {
+  it("only offers conflicting sources for the selected key, returns to it and drops the shortcut on a new query", async () => {
+    const plan = fakePlan({ pageCount: 2 });
+    pageTexts.set(1, [{ str: "BS-1", x: 25, y: 30 }, { str: "Légende", x: 500, y: 70 },
+      { str: "BS-1", x: 500, y: 87 }, { str: "Bouche soufflage", x: 528, y: 87 }]);
+    pageTexts.set(2, [{ str: "Nomenclature", x: 300, y: 20 }, { str: "BS-1 : Bloc porte", x: 300, y: 36 },
+      { str: "BS-10 : Cloison BA13", x: 300, y: 50 }]);
+    render(<Review plan={plan} target={targetFor(1)} />);
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.change(field, { target: { value: "bs-1" } });
+    await screen.findByText("3 résultats sur 2 feuilles");
+    const command = { name: "Voir les définitions" };
+    expect(screen.queryByRole("button", command)).toBeNull();
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", command));
+    expect(screen.getByText("Définitions différentes pour BS-1")).toBeVisible();
+    expect(field).toHaveFocus();
+    expect(screen.getByRole("button", { name: /Bouche soufflage/ })).toBeVisible();
+    expect(screen.queryByText(/Cloison BA13/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Bloc porte/ }));
+    expect(plan.bringOn).toHaveBeenLastCalledWith(2, expect.objectContaining({ x0: 0.3 }), { outline: true });
+    fireEvent.click(screen.getByRole("button", { name: "Revenir à mon repère" }));
+    expect(plan.bringOn).toHaveBeenLastCalledWith(1, expect.objectContaining({ x0: 0.025 }), { outline: true });
+    expect(field).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", command));
+    fireEvent.change(field, { target: { value: "BS-10" } });
+    await screen.findByText("1 résultat sur 1 feuille");
+    expect(screen.queryByText(/Définitions différentes/)).toBeNull();
+    expect(screen.queryByRole("button", command)).toBeNull();
+  });
+});
