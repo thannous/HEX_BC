@@ -300,10 +300,9 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
       <PageHeader
         breadcrumbs={[
           { label: "Bons de commande", href: "/dashboard/orders" },
-          { label: "Nouveau" },
+          { label: "Nouveau bon de commande" },
         ]}
         title="Nouveau bon de commande"
-        description="Choisissez le fournisseur, rattachez le bon à une affaire ou aux frais généraux et précisez la livraison."
       />
 
       {loadError ? (

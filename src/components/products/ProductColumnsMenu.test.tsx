@@ -66,7 +66,6 @@ function Harness() {
         isCatalogueEmpty={false}
         totalItems={1}
         updatingStatusId={null}
-        onCreate={vi.fn()}
         onTemplateImport={vi.fn()}
         onEdit={vi.fn()}
         onReviewPrice={vi.fn()}
@@ -117,6 +116,8 @@ describe("products column chooser", () => {
     expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Matière", "Nuance", "Prix de référence", "État du prix", "Actions"]);
     const row = within(screen.getByText(PRODUCT.designation).closest("tr")!);
     expect(row.getByText("304L")).toBeInTheDocument();
+    expect(row.queryByText("Inox 304L")).not.toBeInTheDocument();
+    expect(row.getByText("Tube · DN50")).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(UNSCOPED_KEY)!)).toEqual({
       columns: ["characteristics", "material", "grade", "price", "freshness"],
     });

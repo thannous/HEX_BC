@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { EllipsisIcon, PackageIcon, PencilIcon, PlusIcon, SearchIcon, TagsIcon, TrashIcon, TriangleAlertIcon } from "lucide-react";
+import { EllipsisIcon, PackageIcon, PencilIcon, SearchIcon, TagsIcon, TrashIcon, TriangleAlertIcon } from "lucide-react";
 
 import {
   DEFAULT_PRICE_COLUMNS,
@@ -17,7 +17,7 @@ import { TableScrollRegion } from "@/components/data-table/TableScrollRegion";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -135,7 +135,6 @@ type PricesTableProps = {
   onSort: (key: string) => void;
   /** The optional columns shown (« Colonnes »). */
   visibleColumns?: ReadonlySet<PriceColumnId>;
-  onCreate: () => void;
   onEdit: (item: EnrichedPrice) => void;
   onDelete: (item: EnrichedPrice) => void;
 };
@@ -150,7 +149,6 @@ export function PricesTable({
   sort,
   onSort,
   visibleColumns = DEFAULT_COLUMNS,
-  onCreate,
   onEdit,
   onDelete,
 }: Readonly<PricesTableProps>) {
@@ -336,12 +334,7 @@ export function PricesTable({
               colSpan={columnCount}
               icon={<TagsIcon />}
               title="Aucun prix fournisseur"
-              description="Ajoutez un tarif, ou importez vos prix depuis le menu « … » (modèle produits + tarifs ou fichier CSV)."
-              action={
-                <Button leftIcon={<PlusIcon aria-hidden="true" />} onClick={onCreate}>
-                  Ajouter un tarif
-                </Button>
-              }
+              description="Pour importer vos prix, ouvrez le menu « … » et choisissez le modèle produits + tarifs ou un fichier CSV."
             />
           ) : totalItems === 0 ? (
             <EmptyTableRow

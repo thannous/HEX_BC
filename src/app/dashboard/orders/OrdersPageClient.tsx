@@ -14,9 +14,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ServerTableFilterBar } from "@/components/TableFilterBar";
 import type { DateRangeValue, FilterConfig, FilterState, FilterValue, SortOption, SortState } from "@/components/TableFilterBar";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/feedback/toast-provider";
 
 import { OrderExpandedDetails } from "./_components/OrderExpandedDetails";
@@ -341,10 +340,25 @@ function OrdersDirectory({ initialPage, readId, namingEnabled }: OrdersBootstrap
     <div className="animate-fade-in">
       <PageHeader
         title="Bons de commande"
-        description="Gérez vos achats fournisseurs et suivez l’état des commandes."
+        className="[&>div]:flex-wrap [&>div>div]:max-w-full"
         actions={
           <>
-            <Link href="/dashboard/orders/templates" className={buttonVariants({ variant: "outline", size: "lg" })}>
+            <Button
+              variant="outline"
+              size="md"
+              disabled={isValidating}
+              onClick={() => { void mutate(); void refreshLookups(); }}
+              leftIcon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
+            >
+              {isValidating ? "Chargement…" : "Actualiser"}
+            </Button>
+            <ExportDropdown
+              onExportExcel={() => void runExport("excel")}
+              onExportCSV={() => void runExport("csv")}
+              disabled={totalItems === 0 || isPending}
+              loading={isExporting}
+            />
+            <Link href="/dashboard/orders/templates" className={buttonVariants({ variant: "outline", size: "md" })}>
               Modèles
             </Link>
             <Link
@@ -382,34 +396,8 @@ function OrdersDirectory({ initialPage, readId, namingEnabled }: OrdersBootstrap
       />
 
       <section aria-label="Bons de commande" aria-busy={isPending}>
-        <Card>
-        <CardHeader className="items-center sm:px-6">
-          <div className="flex items-center gap-4">
-            <CardTitle className="text-sm">Tous les bons</CardTitle>
-            <Badge variant="neutral" size="sm">
-              {totalOrders}
-              <span className="sr-only"> au total</span>
-            </Badge>
-          </div>
-          <CardAction className="grid w-full grid-cols-2 sm:flex sm:w-auto">
-            <ExportDropdown
-              onExportExcel={() => void runExport("excel")}
-              onExportCSV={() => void runExport("csv")}
-              disabled={totalItems === 0 || isPending}
-              loading={isExporting}
-            />
-            <Button
-              variant="outline"
-              size="md"
-              disabled={isValidating}
-              onClick={() => { void mutate(); void refreshLookups(); }}
-              leftIcon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
-            >
-              {isValidating ? "Chargement…" : "Actualiser"}
-            </Button>
-          </CardAction>
-        </CardHeader>
-
+        <Card className="overflow-hidden">
+        <h2 className="sr-only">Résultats</h2>
         <OrdersCardList
           orders={orders}
           renderActions={(order) => renderActions(order, "size-11")}

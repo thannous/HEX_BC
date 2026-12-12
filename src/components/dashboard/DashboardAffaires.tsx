@@ -23,46 +23,53 @@ const STATUS_BADGES: Record<NonNullable<AffaireListItem["currentStatus"]>, {
 const DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" });
 const NAV_LINK = "inline-flex min-h-10 items-center justify-center gap-2 rounded-control px-4 text-sm font-medium text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-export function DashboardAffaires({ data, query }: Readonly<{
+export function DashboardAffaires({ data, query, action }: Readonly<{
   data: AffaireDashboardWorkspaceResult;
   query: DashboardQuery;
+  action?: React.ReactNode;
 }>) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const navigate = (href: string) => startTransition(() => router.push(href, { scroll: false }));
   const counts = { all: data.counters.totalCount, ...data.counters.statusCounts };
   const recent = query.view === "recent";
-  const title = recent ? "Affaires récentes" : "Affaires";
+  const paginated = !recent && Boolean(data.previousCursor || data.nextCursor);
+  const count = data.affaires.length;
+  const showCount = paginated || (recent && count < counts.all);
 
   return (
     <section aria-labelledby="dashboard-affaires-heading" data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-xs">
-      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 px-card pt-4">
-        <h2 id="dashboard-affaires-heading" className="text-lg font-semibold text-foreground">{title}</h2>
-        <span role="status" aria-live="polite" aria-atomic="true" className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
-          {isPending ? <><LoaderCircleIcon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" /> Chargement…</> :
-            `${data.affaires.length} affaire${data.affaires.length > 1 ? "s" : ""}${recent ? " récentes" : " affichées"}`}
-        </span>
+      <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 px-card pt-4">
+        <div className="flex flex-col items-baseline gap-x-2 min-[400px]:flex-row">
+          <h2 id="dashboard-affaires-heading" className="text-lg font-semibold text-foreground">Affaires</h2>
+          <span role="status" aria-live="polite" aria-atomic="true"
+            className={showCount || isPending ? "inline-flex items-center gap-2 text-xs text-muted-foreground" : "sr-only"}>
+            {isPending ? <><LoaderCircleIcon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" /> Chargement…</> :
+              <>{count} <span className="sr-only">{count > 1 ? "affaires" : "affaire"} </span>{count > 1 ? "affichées" : "affichée"}</>}
+          </span>
+        </div>
+        {action}
       </div>
       <nav aria-label="Filtrer les affaires" className="flex flex-wrap gap-x-1 border-b border-border px-2 sm:px-4">
         {DASHBOARD_VIEWS.map(view => (
           <Link key={view.value} href={dashboardHref(view.value)} prefetch={false} scroll={false}
             aria-current={query.view === view.value ? "page" : undefined}
             onNavigate={event => { event.preventDefault(); navigate(dashboardHref(view.value)); }}
-            className={cn("inline-flex min-h-11 items-center gap-2 border-b-2 px-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            className={cn("inline-flex min-h-11 items-center gap-1 border-b-2 px-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:gap-2 sm:px-2",
               query.view === view.value ? "border-brand-accent text-primary" : "border-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground")}
           >
-            {view.label}
+            {view.label}{" "}
             {view.value !== "recent" ? <span className="rounded-control bg-muted px-2 py-1 text-xs tabular-nums text-foreground-secondary">{counts[view.value].toLocaleString("fr-FR")}</span> : null}
           </Link>
         ))}
       </nav>
       <div aria-busy={isPending} className={cn("transition-opacity motion-reduce:transition-none", isPending && "opacity-60")}>
-        <table className="sheet-table w-full table-fixed text-left text-sm" aria-label={title}>
+        <table className="sheet-table w-full table-fixed text-left text-sm" aria-label={recent ? "Affaires récentes" : "Affaires"}>
           <thead className="border-b border-border-subtle bg-surface-subtle text-xs font-medium text-muted-foreground">
             <tr>
               <th scope="col" className="px-cell-x py-cell-y sm:w-[38%] sm:px-cell-edge">Affaire</th>
               <th scope="col" className="hidden w-[25%] px-cell-x py-cell-y md:table-cell">Client</th>
-              <th scope="col" className="w-28 px-cell-x py-cell-y sm:w-[20%]">Statut</th>
+              <th scope="col" className="w-28 px-2 py-cell-y sm:w-32 sm:px-cell-x md:w-[20%]">Statut</th>
               <th scope="col" className="hidden w-[17%] py-cell-y px-cell-x md:table-cell sm:pr-cell-edge">Modifié</th>
             </tr>
           </thead>
@@ -82,7 +89,9 @@ export function DashboardAffaires({ data, query }: Readonly<{
                     </span>
                   </td>
                   <td className="hidden truncate px-cell-x py-cell-y text-foreground-secondary md:table-cell" title={item.projectClient || undefined}>{item.projectClient || "Non renseigné"}</td>
-                  <td className="px-cell-x py-cell-y"><Badge variant={status.variant} dot size="sm">{status.label}</Badge></td>
+                  <td className="px-2 py-cell-y sm:px-cell-x">
+                    <Badge variant={status.variant} size="sm" className="h-auto min-h-5 max-w-full text-center whitespace-normal">{status.label}</Badge>
+                  </td>
                   <td className="hidden py-cell-y px-cell-x text-xs text-muted-foreground md:table-cell sm:pr-cell-edge"><time dateTime={item.currentUpdatedAt}>{date}</time></td>
                 </tr>
               );
@@ -91,7 +100,7 @@ export function DashboardAffaires({ data, query }: Readonly<{
         </table>
         {data.affaires.length === 0 ? <EmptyState variant="compact" title={recent || query.view === "all" ? "Aucune affaire pour le moment" : "Aucune affaire dans ce statut"} description={recent || query.view === "all" ? "Vos dossiers apparaîtront ici dès leur création." : "Choisissez un autre filtre pour retrouver vos dossiers."} /> : null}
       </div>
-      {!recent ? <nav aria-label="Pagination des affaires" className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-card py-2">
+      {paginated ? <nav aria-label="Pagination des affaires" className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-card py-2">
         {data.previousCursor ? <Link href={dashboardHref(query.view, { cursor: data.previousCursor, direction: "previous" })} prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); navigate(dashboardHref(query.view, { cursor: data.previousCursor!, direction: "previous" })); }} className={NAV_LINK}><ArrowLeftIcon aria-hidden="true" className="size-4" /> Précédente</Link> : <span aria-disabled="true" className="px-4 text-xs text-muted-foreground">Première page</span>}
         <span className="text-xs text-muted-foreground">20 par page</span>
         {data.nextCursor ? <Link href={dashboardHref(query.view, { cursor: data.nextCursor, direction: "next" })} prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); navigate(dashboardHref(query.view, { cursor: data.nextCursor!, direction: "next" })); }} className={NAV_LINK}>Suivante <ArrowRightIcon aria-hidden="true" className="size-4" /></Link> : <span aria-disabled="true" className="px-4 text-xs text-muted-foreground">Fin de liste</span>}

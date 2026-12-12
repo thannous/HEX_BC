@@ -13,7 +13,6 @@ import {
   fetchMembershipApi,
   formatMembershipDate,
   MemberIdentity,
-  TenantRoleBadge,
   TenantRoleSelect,
   type TenantRole,
 } from "@/components/memberships/membership-shared";
@@ -264,10 +263,7 @@ export function MembershipsManager() {
   if (!tenantId) {
     return (
       <div className="animate-fade-in">
-        <PageHeader
-          title={PAGE_TITLE}
-          description="Cette section n’est disponible que pour les comptes rattachés à une organisation."
-        />
+        <PageHeader title={PAGE_TITLE} />
         <Alert variant="info">Aucune organisation active détectée.</Alert>
       </div>
     );
@@ -276,10 +272,7 @@ export function MembershipsManager() {
   if (!canManageMemberships) {
     return (
       <div className="animate-fade-in">
-        <PageHeader
-          title={PAGE_TITLE}
-          description="Gestion des membres réservée aux administrateurs de l’organisation."
-        />
+        <PageHeader title={PAGE_TITLE} />
         <Alert variant="info">
           Vous n’avez pas les droits administrateur pour gérer les membres.
         </Alert>
@@ -305,11 +298,7 @@ export function MembershipsManager() {
     <div className="animate-fade-in">
       <PageHeader
         title={PAGE_TITLE}
-        description={
-          tenantName
-            ? `Ajouter des membres à l’organisation « ${tenantName} » et gérer leurs rôles.`
-            : "Ajouter des membres à l’organisation active et gérer leurs rôles."
-        }
+        description={tenantName}
         actions={
           <Button
             variant="outline"
@@ -405,7 +394,7 @@ export function MembershipsManager() {
           tabIndex={0}
           className="relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <table className="data-table min-w-[44rem]">
+          <table className="data-table min-w-[37rem]">
             <thead>
               <tr>
                 <th scope="col">Membre</th>
@@ -440,17 +429,15 @@ export function MembershipsManager() {
                         />
                       </td>
                       <td>
-                        <div className="grid grid-cols-[7rem_10rem] items-center gap-2">
-                          <TenantRoleBadge role={membership.role} />
-                          <TenantRoleSelect
-                            size="sm"
-                            aria-label={`Rôle de ${membership.user_full_name}`}
-                            value={membership.role}
-                            disabled={isUpdating}
-                            aria-busy={isUpdating || undefined}
-                            onValueChange={(role) => void handleChangeRole(membership, role)}
-                          />
-                        </div>
+                        <TenantRoleSelect
+                          size="sm"
+                          wrapperClassName="w-40"
+                          aria-label={`Rôle de ${membership.user_full_name}`}
+                          value={membership.role}
+                          disabled={isUpdating}
+                          aria-busy={isUpdating || undefined}
+                          onValueChange={(role) => void handleChangeRole(membership, role)}
+                        />
                       </td>
                       <td>
                         {membership.is_default ? (

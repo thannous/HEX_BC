@@ -278,10 +278,10 @@ async function renderEstimateV3Detail(input: {
           ...(version.project_id && project?.name
             ? [{ label: project.name, href: `/dashboard/affaires/${version.project_id}` }]
             : []),
-          { label: `V${version.version_number}` },
+          { label: `Chiffrage V${version.version_number}` },
         ]}
         title={`Chiffrage V${version.version_number}`}
-        description={version.title?.trim() || undefined}
+        description={version.title?.trim() !== project?.name?.trim() ? version.title?.trim() : undefined}
         meta={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
         actions={
           <>
@@ -604,7 +604,7 @@ export default async function EstimateDetailPage({
     ...(version.project_id && project?.name
       ? [{ label: project.name, href: `/dashboard/affaires/${version.project_id}` }]
       : []),
-    { label: `V${version.version_number}` },
+    { label: `Chiffrage V${version.version_number}` },
   ];
 
   return (
@@ -613,11 +613,6 @@ export default async function EstimateDetailPage({
         className={reading.header}
         breadcrumbs={breadcrumbs}
         title={`Chiffrage V${version.version_number}`}
-        description={
-          project?.name
-            ? [project.name, project.client_name].filter(Boolean).join(" — ")
-            : undefined
-        }
         meta={<SealIntegrityBadge state={seal.state} hashPrefix={seal.hashPrefix} />}
         actions={
           <>

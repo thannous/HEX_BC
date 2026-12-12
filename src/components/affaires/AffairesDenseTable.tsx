@@ -251,9 +251,7 @@ export function AffairesDenseTable({
                             ) : cached ? (
                               <AffaireListRowDetails
                                 data={cached}
-                                projectId={item.projectId}
-                                projectName={item.projectName}
-                                versionCount={item.versionCount}
+                                item={item}
                                 expert={expert}
                               />
                             ) : null}

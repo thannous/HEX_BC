@@ -25,6 +25,7 @@ type ServerTableFilterBarProps = {
   filteredCount: number;
   totalCount: number;
   resultCountLabel: string;
+  totalInHeader?: boolean;
   compact?: boolean;
   isPending?: boolean;
   onSearchChange: (value: string) => void;
@@ -49,6 +50,7 @@ export function ServerTableFilterBar({
   filteredCount,
   totalCount,
   resultCountLabel,
+  totalInHeader,
   compact = false,
   isPending = false,
   onSearchChange,
@@ -119,6 +121,7 @@ export function ServerTableFilterBar({
         filteredCount={filteredCount}
         totalCount={totalCount}
         label={resultCountLabel}
+        totalInHeader={totalInHeader}
         activeFilterCount={activeFilterCount}
         searchValue={searchValue}
         onClearAll={onClearAll}

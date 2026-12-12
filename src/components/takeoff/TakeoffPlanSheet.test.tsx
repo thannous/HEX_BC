@@ -118,6 +118,18 @@ it("propose de préparer la première lecture et explique les actions en lecture
   expect(screen.getByText("La lecture est réservée aux membres habilités.")).toBeVisible();
 });
 
+it("explique une seule fois la lecture indisponible pour les plans affichés", () => {
+  const rows = [fresh.rows[0], { ...fresh.rows[0], id: "copie-b", name: "Annexe", location: "Annexe" }];
+  const view = render(plans(rows));
+  const hint = "La lecture attend la préparation du métré.";
+  expect(screen.getByText(hint)).toBeVisible();
+  expect(screen.getByRole("table", { name: "Plans du métré" })).toHaveAccessibleDescription(hint);
+  expect(screen.getByRole("rowheader", { name: "Annexe" })).toBeVisible();
+  view.rerender(plans(rows.map((row) => ({ ...row, confirmed: true }))));
+  expect(screen.queryByText(hint)).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Analyser ce plan" })).toHaveLength(2);
+});
+
 it("reprend la demande du payeur avec sa clé et laisse la commande à la zone lorsqu’elle est affichée", async () => {
   const held = { requestId: "demande", action: { kind: "resume" as const, label: "Reprendre avec mon forfait", mandateRevision: 7 },
     reason: { code: "CHATGPT_NOT_CONNECTED", message: "Forfait ChatGPT non connecté." } };
