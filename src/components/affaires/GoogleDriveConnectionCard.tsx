@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { PageSection } from "@/components/layout/page-section";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -108,7 +112,9 @@ export function GoogleDriveConnectionCard() {
       if (!lifetime.current?.signal.aborted) setBusy(false);
     }
   }
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const account = state?.connection;
+  const grant = account && `${account.id}:${account.grantVersion}`;
   const pickerRead = state?.pickerRead === true;
   const writingEnabled = Boolean(account?.writeEnabled && !pickerRead);
   const own = account
@@ -269,23 +275,33 @@ export function GoogleDriveConnectionCard() {
                     </a>
                   )
                 )}
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      const release = driveGrantReleaseSchema.parse(
-                        await post({ action: "disconnect", ...own! }),
-                      );
-                      await load(lifetime.current?.signal);
-                      setNotice(
-                        `${driveRemovalNotice(`Compte ${account.email}`, release)} Les liens et copies restent dans les affaires.`,
-                      );
-                    })
-                  }
-                >
-                  Retirer le compte Google
-                </Button>
+                <AlertDialog open={removeTarget === grant} onOpenChange={open => setRemoveTarget(open ? grant! : null)}>
+                  <AlertDialogTrigger render={<Button variant="outline" disabled={busy} />}>
+                    Retirer le compte Google
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Retirer ce compte de toutes les affaires ?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Les pièces liées avec {account.email} ne pourront plus être lues depuis Drive, y compris par vos collègues.
+                        Les liens et les copies restent dans les affaires. Il faudra sélectionner à nouveau les fichiers pour les rattacher.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Annuler</AlertDialogCancel>
+                      <AlertDialogAction variant="danger-solid" disabled={busy} onClick={() => {
+                        setRemoveTarget(null);
+                        void run(async () => {
+                          const release = driveGrantReleaseSchema.parse(await post({ action: "disconnect", ...own! }));
+                          await load(lifetime.current?.signal);
+                          setNotice(`${driveRemovalNotice(`Compte ${account.email}`, release)} Les liens et copies restent dans les affaires.`);
+                        });
+                      }}>
+                        Confirmer le retrait
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
               {!pickerRead && !writingEnabled && !state.writingAvailable && (
                 <p className="text-sm text-muted-foreground">

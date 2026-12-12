@@ -182,6 +182,7 @@ export type DriveLinkResult = {
   status: "linked" | "already_linked" | "failed";
   message: string;
   documentId?: string;
+  retryable?: boolean;
 };
 export type DriveState = {
   enabled: boolean;
@@ -255,6 +256,9 @@ export function driveFilePreviewMime(file: DriveFile) {
 
 export function driveFileRejection(file: DriveFile): string | null {
   if (file.trashed) return "Fichier supprimé de Drive.";
+  if (file.mimeType === "application/vnd.google-apps.spreadsheet") {
+    return "Pour lier cette feuille Google Sheets, exportez-la au format Excel (.xlsx) puis choisissez le fichier exporté.";
+  }
   if (file.mimeType.startsWith("application/vnd.google-apps.")) {
     return "Google Docs, Sheets, Slides et raccourcis vers un fichier ne peuvent pas encore être liés.";
   }

@@ -241,7 +241,7 @@ export async function retryAffaireDocumentAnalysis(input: {
   const { context, project } = await requireAffaireAccess(projectId, "write");
   const service = createServiceRoleClient();
   const { data: matching, error: documentsError } = await readAllRowsInChunks(documentIds, (chunk) =>
-    context.supabase.from("affaire_intake_documents").select("id,file_name", { count: "exact" })
+    context.supabase.from("affaire_intake_documents").select("id,file_name,source_provider,storage_path", { count: "exact" })
       .eq("tenant_id", context.tenantId).eq("project_id", project.id).in("id", chunk)
       .is("deleted_at", null).is("deletion_token", null));
   if (documentsError) throw internalError("Impossible de lire la sélection à relancer.", documentsError);
@@ -251,9 +251,11 @@ export async function retryAffaireDocumentAnalysis(input: {
     if (!document) throw notFound("Une pièce de la sélection n’est plus disponible. Actualisez le dossier.");
     return document;
   });
+  const rulesOnly = input.choice.source === "rules_only" && !isIntakeDecisionsSelected();
+  const driveOnly = documents.every(document => document.source_provider === "google_drive" && !document.storage_path);
   let batchId: string;
   try {
-    if (input.choice.source === "rules_only" && !isIntakeDecisionsSelected() && documentIds.some(id => !firstAnalysisIds.has(id))) {
+    if (rulesOnly && !driveOnly && documentIds.some(id => !firstAnalysisIds.has(id))) {
       throw badRequest("Choisissez une source IA disponible pour relancer l’analyse.");
     }
     const reservation = await startIntakeAiBatch(service, context, project.id, input.choice, true);
@@ -312,7 +314,8 @@ export async function retryAffaireDocumentAnalysis(input: {
     }
   }
   const includesFirstAnalysis = documentIds.some(id => firstAnalysisIds.has(id));
-  const refreshDossier = Boolean(uploadId && (!stopped || includesFirstAnalysis));
+  // A Drive re-read only updates the proposal. Plan copies and DPGF imports have their own confirmation.
+  const refreshDossier = Boolean(uploadId && (includesFirstAnalysis || (!driveOnly && !stopped)));
   const hasDeferred = deferred.length > 0 || refreshDossier || primaryDemoted;
   const finish = async () => {
     const { error } = await service.rpc("finish_affaire_intake_ai_retry", { ...intakeAiScopeArgs(scope), p_batch_id: batchId });

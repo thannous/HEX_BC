@@ -133,18 +133,19 @@ export async function executeDriveRequest(projectId: string, request: DriveReque
         const file = await reader.file(selection.id);
         const rejection = driveFileRejection(file)
           ?? (folder && !file.parents?.includes(folder.id) ? "Ce fichier n'est plus dans le dossier choisi. Actualisez le dossier." : null);
-        return rejection ? { ok: false as const, id: selection.id, name: file.name, message: rejection }
+        return rejection ? { ok: false as const, id: selection.id, name: file.name, message: rejection, retryable: false }
           : { ok: true as const, id: selection.id, file, folder: folder ? { id: folder.id, name: folder.name } : undefined };
       } catch (error) {
         const failure = toDriveApiError(error);
-        return { ok: false as const, id: selection.id, name: selection.id, message: failure instanceof ApiError ? failure.message : "Fichier Drive illisible." };
+        const retryable = failure instanceof ApiError && ["DRIVE_NETWORK", "DRIVE_UNAVAILABLE", "DRIVE_QUOTA", "DRIVE_EXPIRED"].includes(failure.code);
+        return { ok: false as const, id: selection.id, name: selection.id, retryable, message: failure instanceof ApiError ? failure.message : "Fichier Drive illisible." };
       }
     }));
     signal.throwIfAborted();
     const files = lookups.flatMap((lookup) => lookup.ok ? [{ file: lookup.file, folder: lookup.folder }] : []);
     const linked = files.length ? await linkDriveFiles(access, { connectionId: request.connectionId, files }) : { results: [], uploadId: null, resumed: [] };
     const rejected = lookups.flatMap((lookup) => !lookup.ok
-      ? [{ fileId: lookup.id, name: lookup.name, status: "failed" as const, message: lookup.message }] : []);
+      ? [{ fileId: lookup.id, name: lookup.name, status: "failed" as const, message: lookup.message, retryable: lookup.retryable }] : []);
     return { results: [...linked.results, ...rejected], uploads: [...(linked.uploadId ? [linked.uploadId] : []), ...linked.resumed] };
   });
 }

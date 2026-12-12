@@ -37,6 +37,7 @@ type IntakeWorkspaceProps = {
   dpgfAlreadyImported?: boolean;
   plansSynced?: boolean;
   entryMode?: boolean;
+  onViewDocuments?: () => void;
   hideAddFilesAction?: boolean;
   hideMissingPiecesAction?: boolean;
   onUploadEvent?: (event: IntakeUploadEvent) => void;
@@ -112,6 +113,7 @@ export function IntakeWorkspace({
   dpgfAlreadyImported,
   plansSynced,
   entryMode = false,
+  onViewDocuments,
   hideAddFilesAction = false,
   hideMissingPiecesAction = false,
   onUploadEvent,
@@ -141,7 +143,7 @@ export function IntakeWorkspace({
   const handleUploadComplete = useCallback((uploadId: string) => {
     setShowDropzone(false);
     setPendingUploadId(uploadId);
-    setAnnouncement("Upload terminé. Actualisation du workspace…");
+    setAnnouncement("Pièces reçues. Actualisation du dossier…");
     void onReload();
   }, [onReload]);
 
@@ -425,7 +427,7 @@ export function IntakeWorkspace({
       {/* The dialog keeps its tree position when the first copies end the entry shell. */}
       <div className={driveOfferedByFlowPanel ? undefined : "mb-4 flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-surface-subtle px-4 pb-4 pt-1"}>
         {driveOfferedByFlowPanel ? null : <div className="pt-2"><p className="text-sm font-semibold text-foreground">Vos documents Drive, liés à l’affaire</p><p className="mt-1 text-xs text-muted-foreground">Le fichier reste dans Drive. Une copie de travail peut être conservée pour le métré ou l’import DPGF.</p></div>}
-        <GoogleDriveImport key={projectId} projectId={projectId} onUploadComplete={handleUploadComplete} onRefresh={handleReclassified} showTrigger={!driveOfferedByFlowPanel} fallbackFocus={sectionRef} />
+        <GoogleDriveImport key={projectId} onViewDocuments={onViewDocuments} projectId={projectId} onUploadComplete={handleUploadComplete} onRefresh={handleReclassified} showTrigger={!driveOfferedByFlowPanel} fallbackFocus={sectionRef} />
       </div>
 
       {hasDocuments && (

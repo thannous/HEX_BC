@@ -589,6 +589,10 @@ export async function retryAffaireDocumentAnalysis(input: {
   const stale = isAffaireIntakeAnalysisStale({ classificationStatus: document.classification_status, classificationUpdatedAt: document.updated_at, issues: document.issues });
   if (isAffaireIntakeReanalysisPending(document) && !stale) throw conflict("Une analyse de cette pièce est déjà en cours.");
   const firstAnalysis = document.classification_status === "awaiting_launch";
+  // A plan's classification timestamp identifies its working copy. A proposal must neither
+  // invalidate that copy nor silently replace it the next time the dossier is opened.
+  const preservePlan = document.source_provider === "google_drive" && !document.storage_path
+    && document.document_kind === "plans" && document.classification_status === "classified";
   if (firstAnalysis !== Boolean(input.firstAnalysis) || (firstAnalysis && preserveManualClassification)) {
     throw conflict("Le classement de cette pièce a changé. Actualisez le dossier.");
   }
@@ -670,8 +674,10 @@ export async function retryAffaireDocumentAnalysis(input: {
     });
     // A reanalysis updates a proposal. Confirmation and derived dossier/brief
     // updates stay in the existing explicit manual validation action.
+    const rulesApplied = (firstAnalysis || Boolean(linked)) && input.ai?.source === "rules_only"
+      && classification.source === "heuristic" && !classification.analysisFailure;
     const { analysisSucceeded, values } = buildAffaireIntakeReanalysisUpdate({
-      document, classification, preserveManualClassification, now: new Date().toISOString(),
+      document, classification, preserveManualClassification, preservePlan, rulesApplied, now: new Date().toISOString(),
     });
     const status = firstAnalysis ? deriveAffaireIntakeClassificationStatus({
       documentKind: classification.result.documentKind, confidence: classification.result.confidence,
@@ -681,8 +687,9 @@ export async function retryAffaireDocumentAnalysis(input: {
       ...values,
       classification_status: status,
       issues: mayRead ? [AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE, ...values.issues] : values.issues,
-      size_bytes: bytes.byteLength,
-      ...(linked ? { drive_revision: linked.file.version ?? null, drive_modified_time: linked.file.modifiedTime ?? null } : {}),
+      ...(!linked ? { size_bytes: bytes.byteLength } : !classification.analysisFailure && linked.file.version ? {
+        size_bytes: bytes.byteLength, drive_revision: linked.file.version, drive_modified_time: linked.file.modifiedTime ?? null,
+      } : {}),
     })).select("updated_at").maybeSingle();
     if (updateError) throw internalError("Impossible d’enregistrer la nouvelle analyse.", updateError);
     if (!updated) throw conflict("La pièce a changé pendant l’analyse. Le nouveau résultat n’a pas remplacé son classement.");
@@ -697,13 +704,12 @@ export async function retryAffaireDocumentAnalysis(input: {
     await insertAffaireIntakeEvent({ supabase: context.supabase, uploadId: lot.id, documentId: document.id,
       actorUserId: context.userId, eventType: "document.classified", reason: firstAnalysis ? "Classement de la sélection." : "Analyse relancée manuellement.",
       beforePayload: { document_kind: document.document_kind, classification_status: document.classification_status },
-      afterPayload: { document_kind: preserveManualClassification ? document.document_kind : classification.result.documentKind,
-        classification_status: status, classification_source: preserveManualClassification ? document.classification_source : classification.source,
-        confidence: preserveManualClassification ? document.confidence : classification.result.confidence,
+      afterPayload: { document_kind: preserveManualClassification || preservePlan ? document.document_kind : classification.result.documentKind,
+        classification_status: status, classification_source: preserveManualClassification || preservePlan ? document.classification_source : classification.source,
+        confidence: preserveManualClassification || preservePlan ? document.confidence : classification.result.confidence,
         proposed_document_kind: classification.result.documentKind, proposal_source: classification.source,
         analysis_source: analysisSucceeded ? "ai" : "heuristic",
         preserved_manual_classification: preserveManualClassification, ...(classification.receipt ? { ai: classification.receipt } : {}) } });
-    const rulesApplied = firstAnalysis && input.ai?.source === "rules_only" && !classification.analysisFailure;
     return { uploadId: lot.id, analyzed: true, usedFallback: !analysisSucceeded && !rulesApplied, preservedManualClassification: preserveManualClassification,
       ...(document.document_priority === "primary" && values.document_priority === "secondary" ? { primaryDemoted: true } : {}),
       failure: classification.analysisFailure,
@@ -714,7 +720,7 @@ export async function retryAffaireDocumentAnalysis(input: {
     const documentFailure: IntakeAnalysisFailure | undefined = cause instanceof IntakeDocumentReadError
       ? { code: "DOCUMENT_UNREADABLE", message: cause.message, scope: "document" } : undefined;
     const budgetStop = cause instanceof IntakeAiBudgetStopped;
-    const { data: released, error: releaseError } = await fence(table().update({ classification_status: budgetStop
+    const { data: released, error: releaseError } = await fence(table().update({ classification_status: budgetStop || preservePlan
       ? document.classification_status : preserveManualClassification
       ? (document.document_kind === "a_classer" ? "ambiguous" : "classified") : "failed",
       issues: addIssue(document.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE), (budgetStop ? cause.message : documentFailure?.message) ?? "Analyse interrompue. Vous pouvez relancer cette pièce.") })).select("id").maybeSingle();
