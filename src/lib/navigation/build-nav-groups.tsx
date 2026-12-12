@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { UiMode } from "@/lib/ui-mode";
 import { REFERENTIEL_TABS, TARIFS_TABS } from "@/lib/navigation/section-tabs";
 import { UUID_PATTERN } from "@/lib/value-guards";
-import { AsteriskIcon, BellIcon, BuildingIcon, ChartLineIcon, DatabaseIcon, FileTextIcon, FolderIcon, HouseIcon, LayersIcon, SettingsIcon, ShoppingCartIcon, SquareCheckBigIcon, WrenchIcon } from "lucide-react";
+import { AsteriskIcon, BellIcon, BuildingIcon, ChartLineIcon, DatabaseIcon, FileTextIcon, FolderIcon, HouseIcon, LayersIcon, SettingsIcon, ShoppingCartIcon, SquareCheckBigIcon, WalletIcon, WrenchIcon } from "lucide-react";
 
 export type NavItem = {
   href: string;
@@ -177,6 +177,13 @@ export function buildNavGroups(input: BuildNavGroupsInput): NavGroup[] {
       icon: groupIcon(SquareCheckBigIcon),
       items: [APPROVALS_ITEM, DIRECTION_ITEM],
     });
+    const finance: NavItem = {
+      href: "/dashboard/finance",
+      label: "Finance",
+      description: "Trésorerie et rentabilité des affaires",
+      icon: groupIcon(WalletIcon),
+    };
+    groups.push({ key: "finance", label: finance.label, icon: finance.icon, items: [finance] });
   }
 
   // --- Outils (admin always, engineer only in expert mode) ---
