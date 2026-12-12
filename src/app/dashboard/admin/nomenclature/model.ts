@@ -36,12 +36,18 @@ export function suggestCode(name: string, limit = 10) {
   return (short || words.join("")).slice(0, limit);
 }
 
+// Mirrors the yearly limit in private.document_counters.
+export const annualCapacity = 99_999;
+
 export function preview(kind: DocumentKind, config: Settings, month: string, counters: Naming["counters"]) {
   const nature = kind === "order" ? "COM" : "DEV";
-  const parts = [config.issuer || "…", nature, month, String((counters[nature] ?? 0) + 1)];
+  const used = counters[nature] ?? 0;
+  const remaining = Math.max(0, annualCapacity - used);
+  const parts = [config.issuer || "…", nature, month, remaining ? String(used + 1) : "—"];
+  const maxLength = [config.issuer || "XXXXX", nature, month, annualCapacity].join("-").length;
   const fields = config.options[kind];
   const filename = [parts.join("-"), "ORION", fields.recipient && (kind === "order" ? "TUBEX" : "BATI"),
     kind === "amendment" && "AVT_1", fields.subject && (kind === "order" ? "TUBES-CUIVRE" : "PLOMBERIE"),
     fields.version && kind !== "order" && "V2"].filter(Boolean).join("_") + ".pdf";
-  return { parts, filename };
+  return { parts, filename: remaining ? filename : "", remaining, maxLength };
 }
