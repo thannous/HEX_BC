@@ -8,6 +8,7 @@ import { expect, type Screen } from "e2e";
 import { COSTING_WORKBOOK_SHEET } from "@/lib/catalogue/costing-workbook";
 import { headersOf, KIT_LINE_TYPES, MERGEONE_SHEETS, MERGEONE_WORKBOOK_VERSION } from "@/lib/catalogue/mergeone-workbook-format";
 
+import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readWidthThreshold } from "../stylesheet-threshold-support";
 import type { CostingWorkbookImportReport, CostingWorkbookSupplierReferenceReport } from "@/lib/catalogue/costing-workbook-contract";
 import type { CostingWorkbookSuggestionsRequest } from "@/lib/catalogue/costing-workbook-suggestions-contract";
@@ -93,9 +94,10 @@ async function confirmImport(screen: Screen, scope: Scope, label: string, timeou
 }
 
 armyTest(
-  "CAT09 the kit preview counts incomplete compositions and only offers import after correction",
-  { session: "army", tags: ["critical", "catalogue"], timeout: 90_000 },
-  async ({ app, screen, army }) => {
+  "CAT09 correcting incomplete kits unblocks import and preserves the exact quantities, prices and coefficients",
+  { session: "army", tags: ["critical", "catalogue", "local"], timeout: 90_000 },
+  async ({ app, screen, browser, army }) => {
+    await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "CAT09" });
     const kits = [1, 2, 3].map(index => ({ code: `${army.runPrefix}-KIT-${index}`, name: `${army.runPrefix} Ouvrage ${index}`, unit: "u" }));
     const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
     await mkdir(directory, { recursive: true });
@@ -105,7 +107,15 @@ armyTest(
     const dialog = screen.getByRole("dialog", "Importer des ouvrages depuis Excel", { exact: true });
     const preview = dialog.getByRole("region", "Aperçu de la feuille Kits", { exact: true });
     const confirm = dialog.getByRole("button", "Confirmer l'import", { exact: true });
-    async function compare(count: number) {
+    async function savedKits() {
+      const response = await apiRequest<Envelope<{ assemblies: { id: string; name: string }[] }>>(
+        browser, "GET", `/api/estimates/assemblies?search=${encodeURIComponent(army.runPrefix)}`,
+      );
+      expect(response.status).toBe(200);
+      return response.body.data.assemblies;
+    }
+
+    async function selectWorkbook(count: number) {
       const book = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
         ["Classeur fictif"], ["Version du modèle", MERGEONE_WORKBOOK_VERSION],
@@ -118,21 +128,36 @@ armyTest(
           "", code, 1, KIT_LINE_TYPES.material, "", "Coude", 1.125, "u", 1.073456, "", "", 4.5,
         ]),
       ]), MERGEONE_SHEETS.kitLines);
-      const file = path.join(directory, `ouvrages-${count}.xlsx`);
+      // The estimator corrects the same file. Selecting it starts the comparison automatically.
+      const file = path.join(directory, "ouvrages.xlsx");
       await writeFile(file, XLSX.write(book, { type: "buffer", bookType: "xlsx" }));
       await dialog.getByLabel("2. Sélectionner le fichier XLSX", { exact: true }).setInputFiles(file);
-      await dialog.getByRole("button", "Comparer au catalogue", { exact: true }).tap();
     }
 
-    await compare(1);
+    await selectWorkbook(1);
     await expect(preview.getByText("1 créé", { exact: true })).toBeVisible();
     await expect(preview.getByText("2 en erreur", { exact: true })).toBeVisible();
     await expect(preview.getByText(/Un nouvel ouvrage a besoin d’au moins une ligne/)).toHaveCount(2);
     await expect(confirm).toBeDisabled();
-    await compare(3);
+    const incomplete = await app.screenshot("cat09-ouvrages-incomplets");
+    await selectWorkbook(3);
     await expect(preview.getByText("3 créés", { exact: true })).toBeVisible();
     await expect(preview.getByText("0 en erreur", { exact: true })).toBeVisible();
     await expect(confirm).toBeEnabled();
+    expect(await savedKits()).toEqual([]);
+    const corrected = await app.screenshot("cat09-ouvrages-corriges");
+    await confirm.tap();
+    await expect(dialog.getByText(/3 ouvrages créés/)).toBeVisible();
+    const saved = await savedKits();
+    expect(saved.map(kit => kit.name).sort()).toEqual(kits.map(kit => kit.name));
+    for (const { id } of saved) {
+      const result = await apiRequest<Envelope<{ assembly: { items: unknown[] } }>>(browser, "GET", `/api/estimates/assemblies/${id}`);
+      expect(result.status).toBe(200);
+      const { items } = result.body.data.assembly;
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ title: "Coude", unit: "u", default_quantity: 1.125, unit_cost_ht_cents: 450, k_fo: 1.073456 });
+    }
+    await recordEvidence(army, "catalogue-kit-import", { incomplete, corrected, imported: saved.length });
   },
 );
 
