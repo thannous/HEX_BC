@@ -5,6 +5,7 @@ import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { extractLevelCChunkMetricsFromError } from "@/lib/takeoff/level-c-chunk-metrics";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
+import { fictionalDossier, fictionalPreparationSnapshot } from "./plan-reading.test-fixtures";
 import {
   finishPlanReading,
   posteVectorReadings,
@@ -33,6 +34,112 @@ async function plan(pages: number) {
   const bytes = await pdf.save();
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
+
+describe("reading a mixed sheet with reviewed frames", () => {
+  const localProof = (view: number, ratio: number, y: number) => ({
+    view_id: `V1-${view}`, x0: 0.1, y0: y, x1: 0.7, y1: y, text: `Tube repéré en plan au 1/${ratio}`,
+  });
+  const zone = (ratio: number, y: number, include = true) => ({
+    ratio, include, bounds: { x0: 10, x1: 550, y0: y, y1: y + 180 },
+    reference: { from: { x: 24, y: y + 50 }, to: { x: 204, y: y + 50 }, metres: 180 / 72 * 0.0254 * ratio },
+  });
+  async function mixedPlan(page = 1, bytes = plan(1), lastRatio = 10) {
+    const original = await bytes;
+    const { sources, planFile } = fictionalDossier({ tenantId: JOB.tenant_id, projectId: JOB.id, planSetId: EF.id },
+      { plan: Buffer.from(original), pieces: [] });
+    const source = sources[0];
+    source.drawing_view = { kind: "mixte", scaleSheets: { sha256: source.content_hash!, sheets: [{
+      page, width: 595, height: 842, zones: [zone(50, 20), zone(20, 230), zone(lastRatio, 440), zone(5, 650, false)],
+    }] } };
+    const preparation = fictionalPreparationSnapshot(sources, { adjust: p => { p.conventions.measurement_basis = "dimensioned"; } });
+    return { preparation, planFileId: planFile.id, pdf: { bytes: original, fileName: "Plan fictif.pdf" } };
+  }
+  const input = { job: JOB, listRevision: 5, model: "controlled", config: CONFIG, pageScale: () => 100 };
+  type Proof = ReturnType<typeof localProof> | string;
+  async function run(proofs: Proof[][], lastRatio = 10) {
+    const items = proofs.map((_, i) => poste(i + 10, `Réseau ${i + 1}`, "m"));
+    const call = controlledPosteCall(({ key, owned }) => ({
+      post_id: key, outcome: "measured", searched_pages: owned, reason_code: null, reason_text: null,
+      observations: proofs[Number(key.slice(1)) - 1].map(evidence => ({ page: 1, evidence, quantity: 3.5, unit: "m",
+        method: "scaled_measure", measurement_basis: "axe", confidence: 0.95, basis_as_requested: true, counts_as: "distinct" })),
+    }));
+    const setup = await mixedPlan(1, plan(1), lastRatio);
+    const reading = await readPlanAgainstItemList({ ...input, ...setup, call, items });
+    const prompt = call.received[0].prompt;
+    expect(prompt).not.toContain(setup.planFileId);
+    expect(prompt).not.toContain(setup.preparation.preparation.sources[0].content_hash);
+    expect(prompt).not.toContain("9876");
+    return { manifest: readPosteManifest(prompt), answers: finishPlanReading(reading, items, []).answers };
+  }
+
+  it.each([10, 20])("measures three runs using only their own scales, including a third view at 1/%i", async last => {
+    const { manifest, answers } = await run([[localProof(1, 50, 0.1)], [localProof(2, 20, 0.4)], [localProof(3, last, 0.6)]], last);
+    expect(manifest.page_scales).toEqual([]);
+    expect(manifest.view_scales?.map(view => [view.page, view.view_id, view.scale])).toEqual([
+      [1, "V1-1", "1/50"], [1, "V1-2", "1/20"], [1, "V1-3", `1/${last}`],
+    ]);
+    expect(manifest.view_scales?.[0].x0).toBeCloseTo(10 / 595, 5);
+    expect(manifest.view_scales?.[0].y1).toBeCloseTo(200 / 842, 5);
+    answers.forEach((answer, index) => {
+      expect(answer).toMatchObject({ outcome: "measured", quantity: { value: 3.5, unit: "ml" } });
+      expect(answer.reasons.map(reason => reason.code)).toContain("SCALE_UNCORROBORATED");
+      expect(answer.observations[0].evidence).toContain(`Vue ${index + 1} · Tube repéré en plan au 1/${[50, 20, last][index]}`);
+    });
+  });
+
+  it("keeps crossing, wrong-scale, unlocated, point-like and excluded runs out of both totals and candidates", async () => {
+    const ok = localProof(1, 50, 0.1);
+    const { answers } = await run([
+      [{ ...ok, y1: 0.4 }], [localProof(1, 20, 0.1)], [localProof(2, 20, 0.1)], [ok.text], [localProof(4, 5, 0.9)],
+      [{ ...ok, x1: ok.x0 }], [{ ...ok, text: "Tube au 1/50 ou au 1/20" }], [{ ...ok, text: "Tube seul" }],
+      [{ ...ok, view_id: "V9-1" }], [localProof(2, 20, 0.6)],
+    ], 20);
+    for (const answer of answers) {
+      expect(answer).toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+      expect(answer.observations[0].quantity).toBeNull();
+      expect(answer.reasons[0].code).toBe("SCALE_UNKNOWN");
+    }
+  });
+
+  it("never adds two views of a pipe or hides an ambiguous second run behind a measured one", async () => {
+    const main = localProof(1, 50, 0.1);
+    const { answers: [both, partial] } = await run([[main, localProof(2, 20, 0.4)], [main, { ...main, y1: 0.6 }]]);
+    expect(both).toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+    expect(both.observations.map(row => row.quantity)).toEqual([3.5, 3.5]);
+    expect(partial).toMatchObject({ outcome: "uncertain", quantity: null });
+    expect(partial.observations.map(row => row.quantity)).toEqual([3.5, null]);
+  });
+
+  it("maps reviewed frames to the attached page in each overlapping chunk of a retained PDF", async () => {
+    const setup = await mixedPlan(21, plan(24));
+    const call = controlledPosteCall();
+    const retained = { ...setup.pdf, originalBytes: setup.pdf.bytes, bytes: await plan(20),
+      originalPageNumbers: Array.from({ length: 20 }, (_, i) => i + 4) };
+    await readPlanAgainstItemList({ ...input, ...setup, pdf: retained, call, items: [EF] });
+    expect(call.received.map(entry => readPosteManifest(entry.prompt).view_scales?.map(row => row.page)))
+      .toEqual([undefined, [10, 10, 10], [2, 2, 2]]);
+  });
+
+  it.each(["inactive", "unconfirmed", "other copy", "hash", "dimensions", "unchecked", "overlap", "schematic"])(
+    "does not fall back to a sheet scale if frames cannot be trusted (%s)", async problem => {
+      const setup = await mixedPlan();
+      const source = setup.preparation.preparation.sources[0];
+      const sheet = source.drawing_view!.scaleSheets!.sheets[0];
+      if (problem === "inactive") source.active = false;
+      if (problem === "unconfirmed") source.confirmed = false;
+      if (problem === "other copy") setup.pdf.bytes = await plan(2);
+      if (problem === "hash") source.content_hash = "e".repeat(64);
+      if (problem === "dimensions") sheet.width += 10;
+      if (problem === "unchecked") sheet.zones[1].reference!.metres *= 2;
+      if (problem === "overlap") sheet.zones[1].bounds.y0 = 150;
+      if (problem === "schematic") source.drawing_view!.kind = "synoptique";
+      const call = controlledPosteCall();
+      await readPlanAgainstItemList({ ...input, ...setup, call, items: [EF] });
+      const manifest = readPosteManifest(call.received[0].prompt);
+      expect(manifest.view_scales).toBeUndefined();
+      expect(manifest.page_scales.some(row => row.page === 1)).toBe(false);
+    });
+});
 
 const DPGF_ROWS = "Lavabo;9876,5;u;120,00 €";
 const CCTP_PASSAGE = "Lavabos en porcelaine posés sur consoles.";

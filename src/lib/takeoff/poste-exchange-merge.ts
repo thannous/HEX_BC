@@ -1,6 +1,7 @@
 import { isSupportingView, type DrawingKind } from "./drawing-view";
 import { isTakeoffCountUnit } from "./units";
 import {
+  locatedScale,
   PosteExchangeRefusal,
   posteStoredConfidence,
   posteStoredQuantity,
@@ -93,6 +94,8 @@ export type PosteReadingObservation = {
   chunkId: string | null;
   /** The vector reading's own reference on its page, for a vector observation. */
   vectorKey: string | null;
+  /** Resolved by the server, never trusted from the model on its own. */
+  viewId?: string;
 };
 
 export type PosteReason = { code: PosteReasonCode; by: "model" | "worker"; text: string | null; chunkId: string | null };
@@ -135,6 +138,7 @@ export type PosteFragmentReading = {
       page: number; evidence: string; method: PosteObservationMethod; confidence: number;
       quantity: number | null; quantityAsRead: number | null; unit: string | null; measurementBasis: string | null;
       countsAs: "distinct" | "same_object"; basisAsRequested: boolean;
+      viewId?: string; viewRejected?: boolean;
     }>;
   }>;
   unlistedFindings: Array<{ page: number; designation: string; evidence: string }>;
@@ -191,9 +195,18 @@ export function remapPosteFragmentReading(call: PosteExchangeCall, output: Poste
       const itemId = call.itemIdByKey.get(response.post_id);
       if (!itemId) throw new PosteExchangeRefusal("FOREIGN_ITEM", { chunkId: call.manifest.chunk_id, keys: [response.post_id] });
       const observations = response.observations.map((entry) => {
-        const figure = entry.unit !== null ? entry.quantity : null;
+        const proof = typeof entry.evidence === "string" ? null : entry.evidence;
+        const frames = call.manifest.view_scales ?? [];
+        const frame = proof && locatedScale(frames, entry.page, proof);
+        const local = proof !== null || (entry.method === "scaled_measure" && frames.some(row => row.page === entry.page));
+        const valid = frame && proof && entry.method === "scaled_measure" && TOLERANT_UNITS.has(unitCode(entry.unit) ?? "")
+          && citesOnlyRatio(proof.text, frame.scale);
+        const figure = entry.unit !== null && (!local || valid) ? entry.quantity : null;
+        const text = typeof entry.evidence === "string" ? entry.evidence : entry.evidence.text;
         return {
-          page: original(entry.page), evidence: entry.evidence, method: entry.method, confidence: posteStoredConfidence(entry.confidence),
+          page: original(entry.page), evidence: valid ? `Vue ${frame.view_id.split("-")[1]} · ${text}` : text,
+          ...(valid ? { viewId: frame.view_id } : local ? { viewRejected: true } : {}),
+          method: entry.method, confidence: posteStoredConfidence(entry.confidence),
           quantity: figure === null ? null : posteStoredQuantity(figure), quantityAsRead: figure,
           unit: figure === null ? null : entry.unit, measurementBasis: entry.measurement_basis,
           countsAs: entry.counts_as, basisAsRequested: entry.basis_as_requested,
@@ -318,6 +331,10 @@ type Draft = {
 
 /** A ratio an evidence cites (« 1/50 », « 1 : 100 », « 1/49,87 »): its denominator. A smaller one is no drawing's scale (« 1/2" »). */
 const CITED_RATIO = /(?<![\d.,])1\s*[/:]\s*(\d+(?:[.,]\d+)?)(?!\d)/gu;
+function citesOnlyRatio(evidence: string, scale: string) {
+  const ratios = [...evidence.matchAll(CITED_RATIO)];
+  return ratios.length > 0 && ratios.every(match => Number(match[1].replace(",", ".")) === Number(scale.slice(2)));
+}
 const citedRatios = (evidence: string) => [...evidence.matchAll(CITED_RATIO)]
   .map((match) => Number(match[1].replace(",", "."))).filter((denominator) => denominator >= 5);
 
@@ -378,9 +395,16 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
   let uncertain = false;
   // A second view of a run is useful evidence but not a second run. Keep the primary
   // measurement on a mixed PDF, even if a model counted the symbols on both pages.
-  const primary = (page: number) => !isSupportingView(views?.get(page));
+  const ownedObservations = fragments.flatMap(fragment => fragment.answers.find(row => row.itemId === item.id)?.observations
+    .filter(entry => fragment.ownedPages.includes(entry.page)) ?? []);
+  const onPlan = ownedObservations.some(entry => !entry.viewRejected && !isSupportingView(views?.get(entry.page)));
+  // Two distinct frames may show the same pipe. Keep both readings separate for review, never suggest their sum.
+  const differentViews = new Set(ownedObservations.flatMap(entry =>
+    entry.viewId && entry.countsAs === "distinct" ? [entry.viewId] : [])).size > 1;
+  const primary = (entry: { page: number; viewId?: string; viewRejected?: boolean }) => !entry.viewRejected &&
+    (entry.viewId ? !onPlan && !differentViews : !isSupportingView(views?.get(entry.page)));
   const hasPrimary = fragments.some(fragment => fragment.answers.find(row => row.itemId === item.id)?.observations
-    .some(entry => fragment.ownedPages.includes(entry.page) && primary(entry.page)));
+    .some(entry => fragment.ownedPages.includes(entry.page) && primary(entry)));
   for (const fragment of fragments) {
     const answer = fragment.answers.find((entry) => entry.itemId === item.id);
     if (!answer) throw mergedRefusal("MISSING_ANSWER", { keys: [item.id] });
@@ -389,8 +413,13 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     fragment.unreadablePages.filter((value) => owned.has(value)).forEach((value) => draft.unreadable.add(value));
     if (answer.outcome === "uncertain") uncertain = true;
     if (answer.unusableFigure) flag(draft, "FIGURE_UNUSABLE", fragment.chunkId);
-    const reference = answer.observations.find(row => owned.has(row.page) && !primary(row.page));
-    if (reference && !hasPrimary && (answer.outcome === "measured" || answer.reasonCode === "OTHER")) {
+    const reference = answer.observations.find(row => owned.has(row.page) && !primary(row));
+    const rejected = answer.observations.some(row => owned.has(row.page) && row.viewRejected && row.countsAs === "distinct");
+    if (answer.outcome === "measured" && rejected) {
+      uncertain = true;
+      addModelReason(draft, { code: "SCALE_UNKNOWN", by: "worker", chunkId: fragment.chunkId,
+        text: "La mesure ne correspond pas à une seule vue vérifiée et à son échelle." });
+    } else if (reference && !hasPrimary && (answer.outcome === "measured" || answer.reasonCode === "OTHER")) {
       // One reason per fragment, in place of its measurement or generic qualification.
       uncertain = true;
       const view = views?.get(reference.page);
@@ -401,7 +430,8 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     }
     // A measure at a scale that is not its page's retained one, or that does not cite it: the answer is as the model's
     // SCALE_UNKNOWN, given in the place of this fragment's reason (a measured answer gives none).
-    if (answer.outcome === "measured" && answer.observations.some((entry) => owned.has(entry.page) && primary(entry.page) && entry.countsAs === "distinct"
+    if (answer.outcome === "measured" && !rejected && answer.observations.some((entry) => owned.has(entry.page)
+      && !entry.viewId && primary(entry) && entry.countsAs === "distinct"
       && entry.method === "scaled_measure" && !COUNT_UNITS.has(unitCode(entry.unit) ?? "")
       && !scaledMeasureCitesItsScale(entry, draft.scales))) {
       uncertain = true;
@@ -410,12 +440,12 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     for (const entry of answer.observations) {
       // Only a distinct object of a measured reading, on a page its fragment owns, counts; another reading of an object
       // already observed, or of an overlap page, is an alternative.
-      if (!primary(entry.page)) {
-        const keepFigure = entry.method !== "scaled_measure" && (isTakeoffCountUnit(entry.unit)
+      if (!primary(entry)) {
+        const keepFigure = entry.viewId || entry.method !== "scaled_measure" && (isTakeoffCountUnit(entry.unit)
           || entry.method === "annotation" || entry.method === "table_reading");
         draft.observations.push({ ...entry,
           ...(!keepFigure && { quantity: null, quantityAsRead: null, unit: null }),
-          role: !owned.has(entry.page) || hasPrimary ? "alternative" : "candidate",
+          role: !owned.has(entry.page) || hasPrimary || (entry.viewId && differentViews) ? "alternative" : "candidate",
           source: "model", chunkId: fragment.chunkId, vectorKey: null });
         continue;
       }
@@ -432,7 +462,7 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     for (const entry of draft.observations) entry.role = "alternative";
   }
   // A reading declared of an object already observed repeats exactly one distinct reading of its page, and agrees with it.
-  for (const repeat of draft.observations.filter((entry) => primary(entry.page) && entry.countsAs === "same_object" && entry.role === "alternative"
+  for (const repeat of draft.observations.filter((entry) => primary(entry) && entry.countsAs === "same_object" && entry.role === "alternative"
     && ownerOf.get(entry.page) === entry.chunkId)) {
     const repeated = draft.observations.filter((entry) => entry.role === "contribution" && entry.page === repeat.page
       && entry.chunkId === repeat.chunkId);
@@ -731,7 +761,7 @@ function finalize(draft: Draft, sharedVectorReadings: ReadonlySet<string>): Post
   // A measure at the page's retained scale, read on a picture of the sheet: kept measured, with a remark that makes it an
   // alert to settle in review, unless a vector reading of its page corroborates it.
   if (draft.outcome === "measured" && contributions.some((entry) => entry.source === "model" && entry.method === "scaled_measure"
-    && isMeasure(entry) && draft.scales.has(entry.page) && !draft.corroborated.has(entry.page))) flag(draft, "SCALE_UNCORROBORATED");
+    && isMeasure(entry) && (entry.viewId || draft.scales.has(entry.page)) && !draft.corroborated.has(entry.page))) flag(draft, "SCALE_UNCORROBORATED");
   // Only a measured answer counts: the positive readings of any other answer are candidates, never contributions.
   if (draft.outcome !== "measured") {
     draft.observations = draft.observations.map((entry) => entry.role === "contribution" ? { ...entry, role: "candidate" } : entry);
