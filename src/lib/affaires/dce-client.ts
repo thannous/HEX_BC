@@ -13,7 +13,7 @@ export type SavedChoice = Selection & {
 export type Dossier = { id: string; files: DceFile[]; signals: Signal[]; choice?: SavedChoice };
 
 export function endpoint(project: string) {
-  return "/api/affaires/" + project + "/intake/dce";
+  return `/api/affaires/${project}/intake/dce`;
 }
 
 export async function callDce<T>(project: string, cmd: object, part?: Uint8Array<ArrayBuffer>): Promise<T> {
