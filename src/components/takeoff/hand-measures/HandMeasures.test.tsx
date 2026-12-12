@@ -31,6 +31,44 @@ import {
 setUpHandMeasuresTests();
 
 describe("tracing a length", () => {
+  function Pause() {
+    const hand = useHandMeasures()!;
+    return <button onClick={() => hand.setTool(null, "annotations")}>Annoter</button>;
+  }
+
+  it("suspends for an annotation and resumes the same vertices, without saving a partial length", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { children: <Pause /> });
+    const trace = await screen.findByRole("button", { name: "Tracer une longueur" });
+    fireEvent.click(trace);
+    tap(100, 100);
+    tap(300, 100, "pen");
+    fireEvent.click(screen.getByRole("button", { name: "Annoter" }));
+    expect(trace).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByTestId("mesures-main-trait")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "l" });
+    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    expect(state.commands).toHaveLength(0);
+    tap(400, 100);
+    expect(card()).toHaveTextContent("3 points");
+    fireEvent.click(within(card()).getByRole("button", { name: "Annuler le tracé" }));
+    fireEvent.click(screen.getByRole("button", { name: "Annoter" }));
+    fireEvent.click(trace);
+    expect(card()).toHaveTextContent("poser chaque point");
+  });
+
+  it("drops suspended points on a page switch even when returning to the original page", async () => {
+    const { client } = double({ pages: [page()] });
+    const { update } = mount(client, { children: <Pause /> });
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    fireEvent.click(screen.getByRole("button", { name: "Annoter" }));
+    update({ page: 2, frame: frame({ page: 2 }) });
+    update({ page: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    expect(card()).toHaveTextContent("poser chaque point");
+  });
+
   it("lays a vertex per tap, shows the stroke's value, and saves it at once when ended; the tool stays on", async () => {
     const { state, client } = double({ pages: [page()] });
     mount(client);

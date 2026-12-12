@@ -175,7 +175,9 @@ export type HandMeasuresContextValue = {
   /** The page shown is not the one the tracés were laid on, or its geometry is unknown: they are consulted only. */
   pointingBlocked: string | null;
   tool: HandTool | null;
-  setTool: (tool: HandTool | null) => void;
+  setTool: (tool: HandTool | null, leavingFor?: "annotations") => void;
+  /** Unfinished vertices suspended by « Annoter », scoped like the live draft. */
+  pausedTrace: "trace" | "pick" | null;
   /** Only the vertices laid. The moving tip belongs to the layer and its card (useHandTip). */
   draft: readonly PlanTracePoint[];
   /** The vertices laid so far (the hovering tip is not one). */

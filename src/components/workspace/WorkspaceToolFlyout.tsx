@@ -26,8 +26,10 @@ const POINTER_CLEARANCE = 14;
  * Only the placement changes: its children keep their roles, names and keys. The bars a tool opens wrap themselves in it
  * (WorkspaceCanvasBar, a card of the tool); what no tool opens stays at the bottom.
  */
-export function WorkspaceToolFlyout({ anchor, on = true, className, children }: Readonly<{
+export function WorkspaceToolFlyout({ anchor, on = true, avoid, className, children }: Readonly<{
   anchor: WorkspaceToolFlyoutAnchor;
+  /** Selector within the workspace of a selection to keep clear of the tool's bar. */
+  avoid?: string;
   /** Whether the bar belongs to its tool now (a slot it shares with a bar no tool opens: false while that one holds it). */
   on?: boolean;
   className?: string;
@@ -36,7 +38,9 @@ export function WorkspaceToolFlyout({ anchor, on = true, className, children }: 
   const narrow = useWorkspaceNarrow();
   const ref = React.useRef<HTMLDivElement>(null);
   const latest = React.useRef(anchor);
+  const reflow = React.useRef<(() => void) | null>(null);
   React.useLayoutEffect(() => { latest.current = anchor; });
+  React.useLayoutEffect(() => { if (avoid) reflow.current?.(); });
   const active = on && !narrow;
   React.useLayoutEffect(() => {
     const box = ref.current;
@@ -44,6 +48,7 @@ export function WorkspaceToolFlyout({ anchor, on = true, className, children }: 
     const clear = () => {
       if (!box.hasAttribute("data-placed")) return;
       box.removeAttribute("data-placed");
+      box.removeAttribute("data-shifted");
       for (const property of ["left", "top", "max-inline-size", "--workspace-flyout-pointer"]) box.style.removeProperty(property);
     };
     const root = box.closest<HTMLElement>("[data-workspace]");
@@ -71,8 +76,17 @@ export function WorkspaceToolFlyout({ anchor, on = true, className, children }: 
       const area = host.getBoundingClientRect();
       const target = button.getBoundingClientRect();
       const centre = target.top + target.height / 2;
-      const top = Math.max(area.top + EDGE, Math.min(centre - height / 2, area.bottom - EDGE - height));
-      const left = target.right + GAP;
+      let top = Math.max(area.top + EDGE, Math.min(centre - height / 2, area.bottom - EDGE - height));
+      let left = target.right + GAP;
+      const selected = avoid ? root.querySelector(avoid)?.getBoundingClientRect() : null;
+      if (selected && left < selected.right + EDGE && left + box.offsetWidth > selected.left - EDGE &&
+        top < selected.bottom + EDGE && top + height > selected.top - EDGE) {
+        const above = selected.top - height - GAP, below = selected.bottom + GAP;
+        if (above >= area.top + EDGE && (below + height > area.bottom - EDGE || top - above < below - top)) top = above;
+        else if (below + height <= area.bottom - EDGE) top = below;
+        else if (selected.right + GAP + box.offsetWidth <= area.right - EDGE) left = selected.right + GAP;
+      }
+      box.toggleAttribute("data-shifted", left !== target.right + GAP || centre < top || centre > top + height);
       box.style.left = `${left - area.left}px`;
       box.style.top = `${top - area.top}px`;
       box.style.maxInlineSize = `${Math.max(0, area.right - EDGE - left)}px`;
@@ -82,6 +96,7 @@ export function WorkspaceToolFlyout({ anchor, on = true, className, children }: 
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(place);
     };
+    reflow.current = schedule;
     place();
     // The bar's own size, the workspace's and the rail's; a tool pressed or released, a button come or gone; what the
     // bar shows coming and going (it may lay out as nothing meanwhile, and then has no size to observe).
@@ -93,11 +108,12 @@ export function WorkspaceToolFlyout({ anchor, on = true, className, children }: 
     changes.observe(rail, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "hidden", "disabled"] });
     changes.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
     return () => {
+      reflow.current = null;
       cancelAnimationFrame(frame);
       sizes?.disconnect();
       changes.disconnect();
       clear();
     };
-  }, [active]);
+  }, [active, avoid]);
   return <div ref={ref} className={cn(styles.toolFlyout, className)} data-workspace-flyout="">{children}</div>;
 }

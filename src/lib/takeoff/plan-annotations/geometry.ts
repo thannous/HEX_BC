@@ -21,6 +21,22 @@ const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const clamp = (n: number) => Math.min(1, Math.max(0, round(n)));
 export const onSheet = (x: number, y: number) => ({ x: clamp(x), y: clamp(y) });
 export const anchorOf = (mark: Annotation) => "at" in mark ? mark.at : mark.points[0];
+/** Fit the entire rotated label on the paper. Keep its saved anchor independent of the
+ * browser's font metrics, including for annotations written before the edge correction. */
+export function placeAnnotationLabel(anchor: Point, angle: number, paper: SheetSize, label: SheetSize) {
+  const radians = angle * Math.PI / 180;
+  const cos = Math.abs(Math.cos(radians)), sin = Math.abs(Math.sin(radians));
+  const width = cos * label.width + sin * label.height;
+  const height = sin * label.width + cos * label.height;
+  const inset = Math.min(4, paper.width / 10, paper.height / 10);
+  const scale = Math.min(1, (paper.width - 2 * inset) / Math.max(1, width), (paper.height - 2 * inset) / Math.max(1, height));
+  const inside = (position: number, length: number, extent: number) => {
+    const half = extent * scale / 2 + inset;
+    return Math.max(half, Math.min(position * length, length - half));
+  };
+  return { x: inside(anchor.x, paper.width, width), y: inside(anchor.y, paper.height, height), scale };
+}
+
 export const annotationSize = (size: number) => Math.max(0.01, Math.min(1000, round(size)));
 export function newAnnotation(kind: Annotation["kind"], at: Point, color: AnnotationColor, weight: number,
   scale: number, background: boolean): Annotation {

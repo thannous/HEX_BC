@@ -673,7 +673,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     tapPress.current = null;
     if (!started?.idle || suppressClick.current || event.defaultPrevented) return false;
     const control = event.target instanceof Element ? event.target.closest(NOT_THE_PLAN) : null;
-    if (control && event.currentTarget.contains(control)) return false;
+    // A directed A/B pick owns the point even if a personal note covers it.
+    if (control && event.currentTarget.contains(control) && !(directedTap.current && control.hasAttribute("data-plan-note"))) return false;
     tapAt({ x: event.clientX, y: event.clientY }, started.pointer);
     return true;
   }

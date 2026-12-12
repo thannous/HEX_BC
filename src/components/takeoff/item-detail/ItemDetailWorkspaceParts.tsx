@@ -15,10 +15,11 @@ import {
 } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { useSharedBands } from "@/components/takeoff/shared-bands/sharedBandsContext";
 import { useAnnotations } from "@/components/takeoff/plan-annotations/AnnotationScope";
+import { AnnotationLayer } from "@/components/takeoff/plan-annotations/AnnotationLayer";
 import { AnnotationButton, AnnotationPalette } from "@/components/takeoff/plan-annotations/AnnotationTools";
 import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
 import { PlanShapesCard, PlanShapesToolButton } from "@/components/takeoff/plan-shapes/PlanShapesTools";
-import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPageFrame, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { AlreadyTakenToggle } from "@/components/takeoff/item-detail/AlreadyTakenLayer";
 import { PosteHighlightToggle } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
@@ -303,6 +304,7 @@ export function ItemDetailPlanToolbar({
   onDisabledTool?: (reason: string) => void;
 }) {
   const narrow = useWorkspaceNarrow();
+  const annotations = useAnnotations();
   return (
     <div className={styles.stack}>
       {/* One slot at the bottom of the plan: « Surbrillance du poste »'s bar, or « Symboles identiques »'s while that tool
@@ -324,7 +326,8 @@ export function ItemDetailPlanToolbar({
       <WorkspaceToolFlyout anchor={shapeToolButton}>
         <PlanShapesCard className={cn(styles.floating, styles.handCard)} />
       </WorkspaceToolFlyout>
-      <WorkspaceToolFlyout anchor={rail => rail.querySelector<HTMLElement>("[data-annotation-tool] + button")}>
+      <WorkspaceToolFlyout anchor={rail => rail.querySelector<HTMLElement>("[data-annotation-tool] + button")}
+        avoid={annotations?.selected ? "[data-annotation-selected]" : undefined}>
         <AnnotationPalette sheetWidth={(plan.pageFrame?.size.width ?? 1) * (plan.pageFrame?.scale ?? 1)} />
       </WorkspaceToolFlyout>
       {narrow ? (
@@ -431,11 +434,16 @@ function PlanPointerTools({ plan, narrow = false }: { plan: ItemDetailPlan; narr
   );
 }
 
+export function PlanAnnotationLayer({ plan, frame }: { plan: ItemDetailPlan; frame: ItemDetailPageFrame }) {
+  const { otherTool } = usePlanTools(plan);
+  return <AnnotationLayer frame={frame} navigating={!otherTool && !plan.selecting} />;
+}
+
 function PlanAnnotationTool({ plan, narrow = false, unavailable, inform }: {
   plan: ItemDetailPlan; narrow?: boolean; unavailable: HandMeasuresUnavailable | null; inform?: (reason: string) => void;
 }) {
   const { otherTool, leave, clear } = usePlanTools(plan);
-  return <AnnotationButton rail={!narrow} otherTool={otherTool} leave={() => { leave(); clear(); plan.setSelecting(false); }}
+  return <AnnotationButton rail={!narrow} otherTool={otherTool} leave={() => { leave("annotations"); clear(); plan.setSelecting(false); }}
     unavailable={unavailable?.pick ?? unavailable?.reason} inform={inform} />;
 }
 
@@ -467,10 +475,11 @@ function usePlanTools(plan: ItemDetailPlan) {
       if (marks?.activeId && keep !== "mark") marks.select(null);
       if (bands?.selectedId && keep !== "band") bands.select(null);
     },
-    leave(next?: "select") {
+    leave(next?: "select" | "annotations") {
       if (annotations?.open) annotations.close();
       if (bands?.drawing) bands.cancel();
-      if (drawing) hand?.setTool(null);
+      if (drawing && next === "annotations") hand?.setTool(null, "annotations");
+      else if (drawing) hand?.setTool(null);
       if (shaping) shapes?.setTool(false);
       if (pointing) marks?.cancelMode();
       if (framing) search?.cancel();

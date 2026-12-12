@@ -1,10 +1,11 @@
 "use client";
 
 import { MessageSquareText } from "lucide-react";
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import type { Annotation } from "@/lib/takeoff/plan-annotations/contracts";
-import { annotationArrow, type Lettering, type SheetSize } from "@/lib/takeoff/plan-annotations/geometry";
+import { annotationArrow, placeAnnotationLabel, type Lettering, type SheetSize } from "@/lib/takeoff/plan-annotations/geometry";
 import { toPagePoint } from "@/lib/takeoff/plan-traces/geometry";
 import { HAND_STROKE_COLOR_TOKENS } from "@/lib/takeoff/plan-traces/hand-stroke-style";
 
@@ -30,7 +31,7 @@ export const DrawnAnnotation = memo(function DrawnAnnotation({ mark, sheet, scal
   if ("at" in mark) return null;
   const path = pathOf(mark, sheet);
   const color = colors[mark.color];
-  return <g data-annotation={mark.id} data-kind={mark.kind} opacity={erasing ? 0.15 : 1}
+  return <g data-annotation={mark.id} data-kind={mark.kind} data-annotation-selected={selected || undefined} opacity={erasing ? 0.15 : 1}
     strokeLinejoin="round" strokeLinecap="round" fill="none">
     {selected && <g stroke="var(--trace-selection)" strokeWidth={mark.size + 7 / scale} strokeDasharray={5 / scale} opacity={0.65}>{path}</g>}
     <g stroke={color} strokeWidth={mark.size} opacity={mark.kind === "highlight" ? 0.32 : 1}>{path}</g>
@@ -38,17 +39,46 @@ export const DrawnAnnotation = memo(function DrawnAnnotation({ mark, sheet, scal
   </g>;
 });
 
-export const AnnotationLabel = memo(function AnnotationLabel({ mark, sheet, scale, selected, interactive, erasing }: Props) {
-  if (!("at" in mark)) return null;
+export const AnnotationLabel = memo(function AnnotationLabel({ mark, sheet, scale, selected, interactive, erasing, readable }:
+  Props & { mark: Lettering; readable: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
   const size = mark.size * scale;
   const note = mark.kind === "note";
   const color = colors[mark.color];
-  return <div data-annotation={mark.id} data-kind={mark.kind} className="absolute w-max select-none rounded-tag font-semibold"
-    style={{ left: mark.at.x * sheet.width * scale, top: mark.at.y * sheet.height * scale,
-      transform: `translate(-50%, -50%) rotate(${note ? 0 : mark.angle}deg)`, color, opacity: erasing ? 0.15 : 1,
+  const angle = note ? 0 : mark.angle;
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const place = () => {
+      const { x, y, scale: fit } = placeAnnotationLabel(mark.at, angle,
+        { width: sheet.width * scale, height: sheet.height * scale },
+        { width: element.offsetWidth, height: element.offsetHeight });
+      element.style.left = `${x}px`;
+      element.style.top = `${y}px`;
+      element.style.transform = `translate(-50%, -50%) rotate(${angle}deg) scale(${fit})`;
+    };
+    place();
+    // Measure the border box before transforms, including wraps and late font loads.
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [angle, mark, scale, sheet.width, sheet.height]);
+  return <div ref={ref} data-annotation={mark.id} data-kind={mark.kind} data-annotation-selected={selected || undefined}
+    className="absolute w-max select-none rounded-tag font-semibold"
+    style={{ color, opacity: erasing ? 0.15 : 1,
       pointerEvents: interactive ? "auto" : "none", background: note || mark.background ? "var(--trace-halo)" : "transparent",
       fontSize: size, lineHeight: 1.24, maxWidth: Math.min(20 * size, sheet.width * scale), padding: "0.12em 0.3em",
       whiteSpace: "pre-wrap", overflowWrap: "anywhere", outline: selected ? "2px dashed var(--trace-selection)" : undefined }}>
-    {note ? <MessageSquareText aria-label={mark.text} width="1.3em" height="1.3em" /> : mark.text}
+    {!note ? mark.text : readable ? <Popover>
+      <PopoverTrigger type="button" data-plan-note="" aria-label={`Lire la note · ${mark.text}`}
+        className="pointer-events-auto relative block cursor-pointer rounded-tag after:absolute after:-inset-1.5 focus-visible:outline-2">
+        <MessageSquareText aria-hidden="true" width="1.3em" height="1.3em" />
+      </PopoverTrigger>
+      <PopoverContent className="max-h-[45dvh] w-72 max-w-[90vw] overflow-y-auto">
+        <PopoverTitle>Note personnelle</PopoverTitle>
+        <p className="whitespace-pre-wrap wrap-anywhere">{mark.text}</p>
+      </PopoverContent>
+    </Popover> : <MessageSquareText aria-label={mark.text} width="1.3em" height="1.3em" />}
   </div>;
 });
