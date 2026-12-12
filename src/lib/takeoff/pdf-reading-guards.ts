@@ -25,6 +25,7 @@ export function assertPdfResultIsInterpretable(input: {
   tablesCount: number;
   itemsCount: number;
   hasUnmeasuredQuantities?: boolean;
+  hasDrawingChecks?: boolean;
   providerMeta?: Record<string, unknown>;
 }) {
   const isInterpretable =
@@ -32,7 +33,8 @@ export function assertPdfResultIsInterpretable(input: {
       ? input.itemsCount > 0 || (canReviewUnmeasuredPlanQuantities(input.sourceFile) && input.hasUnmeasuredQuantities === true)
       : input.tablesCount > 0 && input.itemsCount > 0;
 
-  if (isInterpretable) {
+  // A supporting view can produce only located checks, deliberately no billable rows.
+  if (isInterpretable || input.hasDrawingChecks) {
     return;
   }
 

@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import { reviewBriefSections } from "../critical/brief-review-support";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -197,4 +198,57 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
     afterPlanDeletion: { deletedDocumentId: plan.id, plansGap: await plansGap(), brief: reopened },
     afterPrimaryCctpDeletion: { deletedDocumentId: ambiguous.id, primaryCctp },
     uploadedBytesVerified: true, emptyFileRejected: true, boundary: "Real upload, Storage, heuristic fallback, manual classification/primary, brief confirmation, last-plan and principal-CCTP deletion. External AI disabled by owned campaign." });
+});
+
+armyTest("INTV01 preanalysis distinguishes layout schematic section and shows the conflicting source pages", {
+  session: "army", trace: "off", tags: ["critical", "intake-dossier", "local"], timeout: 180_000,
+}, async ({ app, screen, browser, army }) => {
+  const ids = await createEstimateViaWizard({ app, screen, browser },
+    { projectName: `${army.runPrefix}-INTV01`, title: "Comparaison des vues" }, army);
+  const { client } = await localClient();
+  const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
+  await mkdir(directory, { recursive: true });
+  const fixtures = [
+    { name: "Implantation.pdf", title: "Plan d'implantation", kind: "implantation", label: "Vanne V-01 EFS DN 50" },
+    { name: "Synoptique.pdf", title: "Schema de principe", kind: "synoptique", label: "Vanne V-01 EFS DN 40" },
+    { name: "Coupe.pdf", title: "Coupe A-A", kind: "coupe", label: "Pompe P-02" },
+  ];
+  for (const file of fixtures) {
+    const pdf = await PDFDocument.create();
+    if (file.kind === "synoptique") pdf.addPage().drawText("Synoptique");
+    const page = pdf.addPage();
+    page.drawText(file.title, { x: 30, y: 680 });
+    page.drawText(file.label, { x: 30, y: 620 });
+    await writeFile(path.join(directory, file.name), await pdf.save());
+  }
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
+  await waitForHydration(browser);
+  await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first()
+    .setInputFiles(fixtures.map(file => path.join(directory, file.name)));
+  const documents = async () => {
+    const result = await client.from("affaire_intake_documents").select("file_name,classification_status,extracted_metadata").eq("project_id", ids.projectId);
+    if (result.error) throw new Error(result.error.code);
+    return result.data;
+  };
+  await expect.poll(async () => (await documents()).filter(doc => doc.classification_status === "awaiting_launch").length).toBe(3);
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
+  const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
+  await drawer.getByRole("button", /^Tous\s*3$/).click();
+  for (const file of fixtures) await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();
+  await drawer.getByRole("button", "Analyser la sélection (3)", { exact: true }).click();
+  await screen.getByRole("dialog", "Analyser les pièces", { exact: true })
+    .getByRole("button", "Lancer l’analyse", { exact: true }).click();
+  for (const file of fixtures) {
+    await expect(drawer.getByLabel(`Type de vue de ${file.name}`, { exact: true })).toHaveValue(file.kind, { timeout: 30_000 });
+  }
+  await drawer.getByText(/1 écart possible/).click();
+  await expect(drawer.getByText(/DN · (40 \/ 50|50 \/ 40)/)).toBeVisible();
+  await drawer.getByRole("button", "Synoptique · Synoptique.pdf · p. 2", { exact: true }).click();
+  await expect(drawer.getByText("2 / 2", { exact: true })).toBeVisible();
+  const comparison = await app.screenshot("intake-drawing-views");
+  await drawer.getByLabel("Type de vue de Coupe.pdf", { exact: true }).selectOption({ value: "synoptique" });
+  await drawer.getByRole("row").filter({ hasText: "Coupe.pdf" }).getByRole("button", /^(Valider|Enregistrer)$/).click();
+  await expect.poll(async () => (await documents()).find(doc => doc.file_name === "Coupe.pdf")?.extracted_metadata)
+    .toMatchObject({ drawingView: { kind: "synoptique", manual: true } });
+  await recordEvidence(army, "INTV01-vues", { ids, comparison });
 });

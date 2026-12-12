@@ -130,7 +130,10 @@ describe("proposal rule", () => {
   const ok = { callStatus: "available" as const, thumbnail: true };
 
   it("proposes an exclusion only for an answered excluded type at or above the threshold", () => {
-    expect(decideTakeoffPageTriage({ ...ok, type: typeAnswer("coupe", TAKEOFF_PAGE_TRIAGE_CONFIDENCE_THRESHOLD) })).toEqual({ proposal: "exclude", reason: null });
+    expect(decideTakeoffPageTriage({ ...ok, type: typeAnswer("facade", TAKEOFF_PAGE_TRIAGE_CONFIDENCE_THRESHOLD) })).toEqual({ proposal: "exclude", reason: null });
+    for (const kind of ["coupe", "schema"] as const) {
+      expect(decideTakeoffPageTriage({ ...ok, type: typeAnswer(kind, 0.96) })).toEqual({ proposal: "keep", reason: null });
+    }
     expect(decideTakeoffPageTriage({ ...ok, type: typeAnswer("facade", 0.79) })).toEqual({ proposal: "review", reason: "low_confidence" });
     expect(decideTakeoffPageTriage({ ...ok, type: typeAnswer("facade", null) })).toEqual({ proposal: "review", reason: "low_confidence" });
     expect(decideTakeoffPageTriage({ ...ok, type: typeAnswer("toiture", 0.99, "refused") })).toEqual({ proposal: "review", reason: "not_answered" });

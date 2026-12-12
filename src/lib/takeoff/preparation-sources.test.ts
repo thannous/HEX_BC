@@ -13,6 +13,15 @@ const file: PreparationPlanFile = {
 };
 
 describe("preparation source identities", () => {
+  it("asks for confirmation after a change of view, preserving page choices", () => {
+    const prep = confirmedPreparationFixture().preparation;
+    prep.sources = [{ ...toPreparationPlanSource(file), active: true, pages: [2], confirmed: true }];
+    const next = toPreparationPlanSource({ ...file, drawingView: { kind: "coupe", manual: true } });
+    const changed = reconcilePreparationSources(prep, [next]);
+    expect(changed.changedSourceIds).toEqual([file.id]);
+    expect(changed.draft.sources[0]).toMatchObject({ confirmed: false, active: true, pages: [2], drawing_view: { kind: "coupe" } });
+  });
+
   it("binds object identity, hash, size and revision metadata rather than only the date", () => {
     const initial = getPreparationPlanSourceVersion(file);
     expect(getPreparationPlanSourceVersion({ ...file, file_path: "new-path.pdf" })).not.toBe(initial);

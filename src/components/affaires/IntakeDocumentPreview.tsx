@@ -87,12 +87,14 @@ function DriveVersionNotice({ projectId, documentId }: { projectId: string; docu
 }
 
 export function IntakeDocumentPreview({
+  target,
   projectId,
   document,
   canManage = false,
 }: {
   projectId: string;
   document: DossierDocument;
+  target?: { page: number };
   /** Whether the reader may add a file to the dossier, such as the plotted PDF of a drawing. */
   canManage?: boolean;
 }) {
@@ -192,7 +194,7 @@ export function IntakeDocumentPreview({
         </div>
       );
     if (resource.format === "pdf")
-      return <IntakePdfPreview url={resource.url} name={document.fileName} />;
+      return <IntakePdfPreview url={resource.url} name={document.fileName} target={target} />;
     if (resource.format === "image") {
       // A private object URL is deliberately rendered without the public image optimizer.
       return (

@@ -1,3 +1,4 @@
+import { drawingKindSchema } from "./drawing-view";
 import { takeoffPaymentChoiceSchema } from "./payment-choice";
 import { markCoverageSchema, countMarkScheduleSchema } from "./count-mark-schedule";
 import { z } from "zod";
@@ -88,6 +89,7 @@ const observationSchema = z.object({
 }).strict();
 
 const answerSchema = z.object({
+  drawingPages: z.array(z.object({ page, kind: drawingKindSchema }).strict()).optional(),
   answerId: uuid,
   revision: z.string().min(1).max(128).describe("Empreinte de la réponse lue ; une commande nomme la réponse par son identifiant."),
   jobId: z.string().min(1),

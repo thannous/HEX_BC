@@ -10,6 +10,7 @@ import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import { createDecisionsTokenBudget, type DecisionsTokenBudget } from "@/lib/ai/decisions-budget";
 import { getPdfPageCount } from "@/lib/takeoff/chunking";
 import { TakeoffError } from "@/lib/takeoff/errors";
+import { drawingPageKind, isSupportingView } from "../drawing-view";
 import { takeoffScopeFreeLevels } from "@/lib/takeoff/page-triage";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
@@ -207,6 +208,7 @@ export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | un
   const conventions = snapshot?.preparation.conventions;
   const calibration = conventions?.calibration;
   const plan = snapshot?.preparation.sources.find(entry=>entry.active && entry.confirmed && entry.document_id===documentId);
+  if (plan && isSupportingView(drawingPageKind(plan, page))) return null;
   if ((conventions?.measurement_basis==="dimensioned" || conventions?.measurement_basis==="calibrated") &&
     plan?.sheet_scales && plan.sheet_scales.sha256===plan.content_hash &&
     !(conventions.measurement_basis==="calibrated" && calibration?.document_id===documentId && calibration.page===page)) {
@@ -445,6 +447,7 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     // Hashed once per file, and only when a preparation may name it.
     const documentId = source.preparationSnapshot ? preparationDocumentId(original.document, original.bytes) : null;
     const pages = original.pages.length ? original.pages : Array.from({ length: await getPdfPageCount(original.bytes) }, (_, index) => index + 1);
+    const plan = source.preparationSnapshot?.preparation.sources.find(entry => entry.document_id === documentId);
     const location = locationFromFileName(original.fileName, freeLevels);
     // This document's Decisions calls (or, in a local job, the plan's requests) left for the run, over its pages.
     const allowance = { batch: run?.hook.local ? TAKEOFF_VECTOR_LOCAL_LIMITS.requestsPerDocument : TAKEOFF_VECTOR_DECISIONS_LIMITS.batchCalls };
@@ -455,6 +458,8 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
     try {
       for (const page of pages) {
         if (outcomes.length >= maxPages) break read;
+        // A drawn connection or riser is evidence, not a horizontal length or a floor area.
+        if (isSupportingView(drawingPageKind(plan ?? { document_name: original.fileName }, page))) continue;
         // The lease renewal is the job's own: its failure stops the job, as everywhere else.
         await options.onPage?.();
         // The page's drawing, until the classification takes it: ended here on any other way out.

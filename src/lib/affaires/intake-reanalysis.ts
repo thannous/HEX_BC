@@ -24,6 +24,17 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
 }) {
   const { document, classification, preserveManualClassification } = input;
   const analysisSucceeded = classification.analysisSucceeded ?? classification.source === "ai";
+  const previous = document.extracted_metadata;
+  const reading = classification.result.extractedMetadata;
+  const preserveView = previous.drawingView?.manual && !reading.drawingView;
+  const preserveEvidence = previous.drawingView && (preserveView ||
+    (reading.drawingPartial && !reading.drawingNotes?.length && !reading.drawingView?.pages?.length));
+  const drawing = preserveEvidence ? {
+    drawingView: previous.drawingView, drawingNotes: previous.drawingNotes, drawingPartial: true,
+  } : reading.drawingView ? {
+    drawingView: previous.drawingView?.manual ? { ...reading.drawingView, manual: true as const, kind: previous.drawingView.kind } : reading.drawingView,
+    drawingNotes: reading.drawingNotes, drawingPartial: reading.drawingPartial,
+  } : {};
   const resultIssues = classification.result.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE);
   const status = preserveManualClassification && document.document_kind !== "a_classer" ? "classified" : "ambiguous";
   const issues = preserveManualClassification
@@ -42,8 +53,8 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
       } : {}),
       issues,
       extracted_metadata: analysisSucceeded ? { ...withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata,
-        ...intakeDocumentSourceMetadata(document.extracted_metadata) }
-        : document.extracted_metadata,
+        ...intakeDocumentSourceMetadata(document.extracted_metadata), ...drawing }
+        : { ...previous, ...drawing },
     },
   };
 }

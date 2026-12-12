@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { drawingNotesSchema } from "./drawing-evidence.ts";
+import { drawingViewSchema } from "../takeoff/drawing-view.ts";
 // TesterArmy also loads the canonical intake contract directly in Node.
 import { planIdentitySchema } from "../takeoff/plan-revision-identity.ts";
 import { planExportOriginSchema } from "./plan-export-origin.ts";
@@ -181,6 +183,7 @@ const affaireIntakeAiMetadataSchema = z
     ),
     detectedLots: z.array(z.string().trim().min(1).max(160)).max(20),
     detectedVariants: z.array(z.string().trim().min(1).max(160)).max(20),
+    drawingNotes: drawingNotesSchema.optional(),
     documentNature: z.string().trim().min(1).max(160).nullable().optional(),
   })
   .strict();
@@ -205,6 +208,8 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
     id: z.string().regex(/^[a-f0-9]{64}$/), receipt: z.string().regex(/^[a-f0-9]{64}$/),
     date: z.string().datetime(), lots: z.array(z.string().max(160)).max(20),
   })).optional(),
+  drawingView: drawingViewSchema.optional(),
+  drawingPartial: z.boolean().optional(),
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
   planRevisionProof: intakePlanRevisionProofSchema.optional(),
   planOrigin: planExportOriginSchema.optional(),
@@ -501,6 +506,9 @@ const DOCUMENT_KIND_HINTS: Array<{
     patterns: [
       /\bplans?\b/i,
       /\bcoupes?\b/i,
+      /\bsynoptiques?\b/i,
+      /\bschemas?\b/i,
+      /\bimplantations?\b/i,
       /\bfaçade\b/i,
       /\bfacades?\b/i,
       /\belevations?\b/i,

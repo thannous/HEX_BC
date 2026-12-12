@@ -122,6 +122,9 @@ const REASON_TEXTS: Record<PosteReasonCode, string> = {
   NOT_OBSERVABLE: "Quantité non lisible sur un plan (support, soudure…) : à saisir avec sa justification.",
   QUANTITY_OUT_OF_RANGE: "Quantité lue hors de toute mesure possible : à vérifier sur le plan.",
   VECTOR_READINGS_UNATTACHED: "Trop de lectures vectorielles pour ce poste : elles restent dans le résultat, à vérifier.",
+  SCHEMATIC_REFERENCE: "Synoptique · contrôler les repères et les DN avec l’implantation. Quantité non cumulée.",
+  SECTION_REFERENCE: "Coupe · contrôler la hauteur et le raccordement. Quantité non cumulée.",
+  MIXED_VIEWS: "Vues multiples · identifier les occurrences communes avant de retenir la quantité.",
   SCALE_UNCORROBORATED: "Mesuré à l’échelle par la lecture, non recoupé par le tracé : à vérifier sur le plan.",
 };
 

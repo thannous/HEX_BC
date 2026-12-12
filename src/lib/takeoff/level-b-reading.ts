@@ -19,6 +19,7 @@ import {
 } from "@/lib/takeoff/exchange-normalization";
 import { getTakeoffChunkingConfigForTenant } from "@/lib/takeoff/feature-flags";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
+import { fragmentViews, guardDrawingQuantities, hasLocatedDrawingCheck, viewInstructions } from "./drawing-reading";
 import { isPdfMimeType } from "@/lib/takeoff/pdf-reading-guards";
 import { inspectTakeoffPdfBytes } from "@/lib/takeoff/pdf-validation";
 import { persistDetectedPlanFilePageCounts } from "@/lib/takeoff/plan-file-page-counts";
@@ -80,6 +81,7 @@ function dedupeLevelBTables(tables: TakeoffExchange["tables"]) {
 
 type ProcessLevelBAggregate = {
   normalizedExchange: TakeoffExchange;
+  hasDrawingChecks: boolean;
   itemsForInsert: NormalizedTakeoffItemForInsert[];
   tokenCount: number;
   tokenUsage: TokenUsage;
@@ -189,6 +191,7 @@ export async function processLevelBChunks(input: {
   let costCents = 0;
   let durationMs = 0;
 
+  let hasDrawingChecks = false;
   for (const chunk of chunks) {
     const sourceHint =
       pageCount !== null
@@ -198,7 +201,8 @@ export async function processLevelBChunks(input: {
             totalChunks: chunks.length,
           })
         : input.sourceFile.fileName;
-    const prompt = getTakeoffPrompt(TAKEOFF_LEVEL_B, {
+    const views = pageCount === null ? [] : fragmentViews(input.sourceFile, chunk);
+    const prompt = viewInstructions(views) + getTakeoffPrompt(TAKEOFF_LEVEL_B, {
       preparation: input.sourceFile.preparationSnapshot,
       references: input.sourceFile.readingReferences,
       fileType: input.sourceFile.mimeType,
@@ -231,7 +235,9 @@ export async function processLevelBChunks(input: {
       },
     });
 
-    const parsedExchange = TakeoffChunkExchangeSchema.parse(result.data);
+    const raw = TakeoffChunkExchangeSchema.parse(result.data);
+    const parsedExchange = guardDrawingQuantities(raw, views);
+    hasDrawingChecks ||= hasLocatedDrawingCheck(parsedExchange, views, chunk);
     chunkExchanges.push({
       chunk,
       exchange:
@@ -239,6 +245,7 @@ export async function processLevelBChunks(input: {
           ? remapChunkLocalPagesToAbsolute({
               chunk,
               exchange: parsedExchange,
+              source: input.sourceFile,
             })
           : parsedExchange,
     });
@@ -291,6 +298,7 @@ export async function processLevelBChunks(input: {
 
   return {
     normalizedExchange: normalized.exchange,
+    hasDrawingChecks,
     itemsForInsert: normalized.itemsForInsert,
     tokenCount: tokenUsage.totalTokens,
     tokenUsage,

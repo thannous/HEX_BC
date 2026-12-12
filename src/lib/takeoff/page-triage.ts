@@ -21,7 +21,7 @@ export const TAKEOFF_PAGE_TYPE_LABELS: Record<TakeoffPageType, string> = {
   toiture: "Plan de toiture",
   masse: "Plan de masse",
   coupe: "Coupe",
-  schema: "Schéma",
+  schema: "Synoptique",
   facade: "Façade",
   detail: "Détail",
   piece_ecrite: "Pièce écrite",
@@ -29,7 +29,7 @@ export const TAKEOFF_PAGE_TYPE_LABELS: Record<TakeoffPageType, string> = {
 };
 
 /** Types proposed for exclusion when the answer is confident enough. */
-export const TAKEOFF_PAGE_TRIAGE_EXCLUDED_TYPES: readonly TakeoffPageType[] = ["coupe", "facade", "toiture", "masse", "piece_ecrite"];
+export const TAKEOFF_PAGE_TRIAGE_EXCLUDED_TYPES: readonly TakeoffPageType[] = ["facade", "toiture", "masse", "piece_ecrite"];
 
 /**
  * Minimum Decisions confidence to propose an exclusion. Started at 0.8 (as

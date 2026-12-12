@@ -25,6 +25,7 @@ import {
   type AffaireIntakeExtractedMetadata,
 } from "@/lib/affaires/intake";
 import { addIssue } from "@/lib/affaires/intake-rows";
+import { inspectDrawing } from "./drawing-evidence";
 
 export function getSafeProviderErrorCode(error: unknown) {
   if (error instanceof StructuredAiError || isApiKeyError(error)) return error.code;
@@ -33,7 +34,7 @@ export function getSafeProviderErrorCode(error: unknown) {
     : "PROVIDER_ERROR";
 }
 
-export async function classifyAffaireIntakeDocument(input: {
+type ClassificationInput = {
   fileName: string;
   mimeType: string;
   bytes: ArrayBuffer;
@@ -43,7 +44,36 @@ export async function classifyAffaireIntakeDocument(input: {
   ai?: IntakeAiRunner;
   decisionsContext?: { owner: ChatGptOwner; projectId: string; documentId: string; sourceVersion: string };
   existingMetadata?: AffaireIntakeExtractedMetadata;
-}): Promise<{
+};
+
+export async function classifyAffaireIntakeDocument(input: ClassificationInput) {
+  const classification = await classifyDocument(input);
+  const { result } = classification;
+  const weakFallback = classification.source === "heuristic" && result.documentKind === "annexes" && result.confidence < 0.5;
+  if (input.mimeType !== "application/pdf" || (result.documentKind !== "plans" && !weakFallback)) return classification;
+
+  // Local text only. Keep the category even for a scan or an unreadable PDF.
+  const { renderPdfPages } = await import("@/lib/pdf/page-render-server");
+  const sample = await renderPdfPages(input.bytes, {
+    pages: Array.from({ length: 12 }, (_, i) => i + 1), maxTextCharsPerPage: 32000, maxTotalTextChars: 128000, image: null,
+  }).catch(() => null);
+  const drawing = inspectDrawing({
+    fileName: input.fileName, nature: result.extractedMetadata.documentNature,
+    pages: sample?.pages ?? [], pageCount: sample?.pageCount,
+    notes: classification.analysisSucceeded ? result.extractedMetadata.drawingNotes : undefined,
+    manual: input.existingMetadata?.drawingView,
+  });
+  if (weakFallback) {
+    if (!drawing.drawingView.pages?.length) return classification;
+    result.documentKind = "plans";
+    result.confidence = 0.6;
+    result.issues = ["Titre de plan repéré dans le PDF. Vérifiez le type de vue."];
+  }
+  result.extractedMetadata = { ...result.extractedMetadata, ...drawing };
+  return classification;
+}
+
+async function classifyDocument(input: ClassificationInput): Promise<{
   result: AffaireIntakeClassificationResult;
   source: AffaireIntakeClassificationSource;
   analysisSucceeded?: boolean;

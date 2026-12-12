@@ -24,7 +24,7 @@ const FITTED_VIEW: {
 } = { zoom: 1, anchor: null };
 
 /** Canvas rendering also works in browsers that do not provide a native PDF plugin. */
-export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
+export function IntakePdfPreview({ url, name, target }: { url: string; name: string; target?: { page: number } }) {
   const instructionsId = useId();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
@@ -117,6 +117,12 @@ export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
       void task?.destroy().catch(() => undefined);
     };
   }, [url]);
+  useEffect(() => {
+    if (pdf && target && target.page >= 1 && target.page <= pdf.numPages) {
+      setPage(target.page);
+      setView(FITTED_VIEW);
+    }
+  }, [pdf, target]);
   useEffect(() => {
     if (!pdf) return;
     let active = true;

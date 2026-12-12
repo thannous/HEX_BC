@@ -1,4 +1,6 @@
 import "server-only";
+import { drawingPageKind } from "./drawing-view";
+import { takeoffPreparationSourceSchema, type TakeoffPreparationSource } from "./preparation";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { entryPlans, entryFacts } from "./item-entry-choice";
 
@@ -155,8 +157,27 @@ function uncertaintyOf(answer: TakeoffItemAnswer, planReadable: boolean): ItemAn
   return { partial, reasons };
 }
 
+/** Bind the comparison to the exact PDF revision and method that produced each reading.
+ * Fetch sources once per job with the member's session. Only page roles leave the server. */
+async function drawingSources(client: Client, tenant: string, project: string, jobs: Set<string>) {
+  const sources = new Map<string, TakeoffPreparationSource>();
+  if (jobs.size === 0) return sources;
+  const { data, error } = await selectInChunks([...jobs], ids => client.from("takeoff_jobs")
+    .select("id,sources:preparation_snapshot->preparation->sources")
+    .eq("tenant_id", tenant).eq("project_id", project).in("id", ids));
+  if (error) readFailure(error);
+  for (const row of data) {
+    if (!Array.isArray(row.sources)) continue;
+    for (const value of row.sources) {
+      const plan = takeoffPreparationSourceSchema.safeParse(value);
+      if (plan.success && plan.data.active && plan.data.kind === "plan") sources.set(row.id + "/" + plan.data.document_id, plan.data);
+    }
+  }
+  return sources;
+}
+
 function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemContributionRow>, context: {
-  expectedUnit: string | null; lowConfidenceThreshold: number; planReadable: boolean;
+  expectedUnit: string | null; lowConfidenceThreshold: number; planReadable: boolean; drawing?: TakeoffPreparationSource;
 }): ItemAnswerView {
   const evidenceReadable = answer.outcome !== "uncertain" || context.planReadable;
   const observations = evidenceReadable ? answer.observations.flatMap((observation) => observation.quantity !== null && observation.unit ? [{
@@ -178,7 +199,13 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
         isExcluded: reviewed.isExcluded } : null;
     })(),
   }] : []) : [];
+  const drawing = context.planReadable ? context.drawing : undefined;
+  const drawingPages = drawing ? [...new Set([...answer.searchedPages, ...observations.flatMap(row => row.page ?? [])])].flatMap(page => {
+    const kind = drawingPageKind(drawing, page);
+    return kind && kind !== "autre" ? [{ page, kind }] : [];
+  }) : [];
   const view: Omit<ItemAnswerView, "anomalies"> = {
+    ...(drawingPages.length && { drawingPages }),
     answerId: answer.answerId,
     revision: answer.revision,
     jobId: answer.jobId,
@@ -364,14 +391,24 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
     const attempt = isTakeoffUnitState(reading.unit_state) ? laterAttempt(reading, answerJobId, reading.unit_state) : null;
     return attempt && (attempt.unit === "failed" || attempt.unit === "canceled") ? [attempt.jobId] : [];
   }));
-  const uncertainPlanFiles = [...answers.values()].flatMap(({ outcome, plan }) => outcome === "uncertain" ? [plan.fileId] : []);
-  const [contributions, lowConfidenceThreshold, marksRevisions, attemptReasons, visible, parts] = await Promise.all([
+  const comparisonJobs = new Set<string>();
+  for (const row of rows) {
+    const answered = rawReadings(row).filter(reading => reading.answer);
+    for (const reading of answered) {
+      const answer = answers.get(String(asRecord(reading.answer)?.answer_id));
+      if (answer && (answered.length > 1 || answer.searchedPages.length > 1)) comparisonJobs.add(answer.jobId);
+    }
+  }
+  const planFiles = [...answers.values()].flatMap(({ outcome, plan, jobId }) =>
+    outcome === "uncertain" || comparisonJobs.has(jobId) ? [plan.fileId] : []);
+  const [drawings, contributions, lowConfidenceThreshold, marksRevisions, attemptReasons, visible, parts] = await Promise.all([
+    drawingSources(client, access.context.tenantId, access.project.id, comparisonJobs),
     contributionIds.length ? contributionRows(client, access.context.tenantId, contributionIds) : new Map<string, ItemContributionRow>(),
     answers.size ? getTakeoffLowConfidenceThresholdForTenant(access.context.tenantId) : Promise.resolve(0),
     answers.size ? countMarksRevisions(client, [...answers.keys()]) : new Map<string, number>(),
     endedAttempts.length ? endedAttemptReasons(client, access.context.tenantId, [...new Set(endedAttempts)]) : new Map<string, string>(),
     readTakeoffVisibleSources({ supabase: access.context.supabase, tenantId: access.context.tenantId, projectId: access.project.id,
-      ids: uncertainPlanFiles }),
+      ids: planFiles }),
     scope.kind === "affaire" ? verticalParts(access, rows.map(({ item_id }) => item_id)) : new Map<string, ItemVerticalPart>(),
   ]);
   const sources = await markedQuantities(access, marksRevisions, answers, scope.kind === "plan" ? rows.map(row => row.item_id) : null);
@@ -391,6 +428,7 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
         unit,
         reading: reading.reading === "answered" || reading.reading === "in_flight" ? reading.reading : "ended",
         answer: answer ? answerView(answer, contributions, { expectedUnit: row.expected_unit, lowConfidenceThreshold,
+          drawing: drawings.get(answer.jobId + "/" + answer.plan.fileId),
           planReadable: visible === "all" || visible.planFiles.has(answer.plan.fileId.toLowerCase()) }) : null,
         decision: decisionOf(reading.decision),
         decisionRevision: asFiniteNumber(reading.decision_revision) ?? 0,

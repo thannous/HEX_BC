@@ -1,6 +1,6 @@
 import "server-only";
 
-export const AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION = "affaire_intake_word_nature_v2";
+export const AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION = "affaire_intake_drawing_v3";
 
 export function buildClassificationPrompt(input: { fileName: string; mimeType: string }) {
   return [
@@ -25,6 +25,8 @@ export function buildClassificationPrompt(input: { fileName: string; mimeType: s
     "- detectedLots: lots explicitement cites",
     "- detectedVariants: variantes explicitement citees",
     "- documentNature: nature précise visible, par exemple vue isométrique, plan de niveau, courrier ou notice ; sinon null",
+    "- Pour les plans, renseigner documentNature avec Plan d’implantation (vue en plan), Synoptique (schéma de principe), Coupe (vue verticale) ou Vues multiples selon le cartouche et le dessin.",
+    "- drawingNotes contient au plus 80 mentions courtes visibles sur les plans. Pour chaque repère, recopier dans text le repère avec son équipement, réseau, DN, quantité ou raccordement explicitement associé et donner le numéro de page PDF dans page. Ne jamais calculer ni déduire une valeur. Sans repère lisible, retourner un tableau vide.",
     "- Une vue isométrique de réseaux appartient à plans ; préciser sa nature dans documentNature, sans créer une catégorie supplémentaire.",
     "",
     "RÈGLES",

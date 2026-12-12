@@ -57,6 +57,17 @@ export async function getIntakeAnalysisAvailability(
   };
 }
 
+const viewQuestion = {
+  type: "choice" as const, name: "drawing_view",
+  instructions: "Pour un plan, identifier la vue d’après le dessin et le cartouche. Choisir autre hors plan ou en cas de doute.",
+  choices: [
+    { value: "implantation", description: "Vue en plan, tracé des réseaux ou implantation" },
+    { value: "synoptique", description: "Schéma de principe ou schéma hydraulique" },
+    { value: "coupe", description: "Vue verticale en coupe" },
+    { value: "mixte", description: "Vues multiples" }, { value: "autre", description: "Autre ou indéterminé" },
+  ],
+};
+
 type CategoryProposalInput = {
   owner: ChatGptOwner;
   projectId: string;
@@ -109,6 +120,7 @@ async function requestCategory(input: CategoryProposalInput): Promise<{
           description: AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[kind],
         })),
       },
+      ...(input.mimeType === "application/pdf" ? [viewQuestion] : []),
     ],
   });
   if (decision.status === "failed" || decision.status === "unavailable")
@@ -125,6 +137,8 @@ async function requestCategory(input: CategoryProposalInput): Promise<{
         ],
       },
     };
+  const view = decision.answers.find(row => row.name === "drawing_view" && row.status === "answered");
+  const nature = viewQuestion.choices.find(choice => choice.value === view?.value && choice.value !== "autre");
   const answer = decision.answers.find(
     (item) => item.name === "document_category",
   );
@@ -138,6 +152,9 @@ async function requestCategory(input: CategoryProposalInput): Promise<{
       ...input.extracted,
       // Keep confidence below the existing auto-classification threshold until human review.
       documentKind: proposal ?? "a_classer",
+      ...(proposal === "plans" && nature && { extractedMetadata: {
+        ...input.extracted.extractedMetadata, documentNature: nature.value === "mixte" ? "Vues multiples" : nature.value,
+      } }),
       confidence: Math.min(
         answer?.confidence ?? input.extracted.confidence,
         0.64,
