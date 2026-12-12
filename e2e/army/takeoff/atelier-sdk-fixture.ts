@@ -26,7 +26,7 @@ export async function reviseAtelierSdk(projectId: string, resolvedItemId: string
     commit;`);
 }
 
-export async function seedAtelierSdk(owner: DedicatedOwner, name: string) {
+export async function seedAtelierSdk(owner: DedicatedOwner, name: string, options: { unreadablePlan?: boolean } = {}) {
   const sheet = await pipeFixture();
   const labels = [SDK_BOUNDARY, SDK_UNRESOLVED, SDK_RESOLVED];
   await querySql(`update public.profiles set full_name = 'Témoin Atelier' where id = '${owner.userId}';
@@ -35,7 +35,7 @@ export async function seedAtelierSdk(owner: DedicatedOwner, name: string) {
     name, labels, unit: "m", dpgfLabels: labels,
     referenceQuantities: { [SDK_BOUNDARY]: 100, [SDK_UNRESOLVED]: 100, [SDK_RESOLVED]: 105 },
     sectionPaths: Object.fromEntries(labels.map(label => [label, [SDK_LOT]])),
-    plans: [{ name: PIPE_SHEET.name, pdf: sheet.pdf, revision: PIPE_SHEET.revision,
+    plans: [{ name: PIPE_SHEET.name, pdf: options.unreadablePlan ? Buffer.from("%PDF-1.7\ntruncated") : sheet.pdf, revision: PIPE_SHEET.revision,
       measures: { [SDK_BOUNDARY]: { quantity: 101, page: 7 }, [SDK_UNRESOLVED]: { quantity: 105, page: 2 }, [SDK_RESOLVED]: { quantity: 105, page: 2 } },
       vectorSurfaces: sheet.vectors.filter(row => row.record.geometry.kind === "network").map(row => ({ ...row, itemLabel: SDK_UNRESOLVED })) }],
   }).catch((error: unknown) => { throw new Error("Atelier fixture: initial reading", { cause: error }); });
