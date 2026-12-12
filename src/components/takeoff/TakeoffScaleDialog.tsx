@@ -173,7 +173,7 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
       </DialogHeader>
       {reading ? <div className="shrink-0 space-y-1">
         {measuredSpan !== null && (!reading.pending || result) && <div role="status" aria-label="Mesure de la vue" aria-atomic="true"
-          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-control bg-surface-subtle px-3 py-2">
+          className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-control bg-surface-subtle px-4 py-2">
           <span className="wrap-anywhere font-semibold">{proposal?.title ?? "Vue à vérifier"}</span>
           {distance ? <>
             <strong className="text-lg tabular-nums">{distance}</strong>

@@ -225,7 +225,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
         onClick={() => place({ x: +coordinates.x / 100, y: +coordinates.y / 100 })}>Placer le repère</Button>
     </fieldset>}
     {shown === "diff" && <>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <p role="status">{error ? null : result ? result.zones.length ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution." : "Comparaison en cours…"}</p>
         {transformed && <span className="text-muted-foreground">
           {registrationNumber.format(Math.atan2(matrix[1], matrix[0]) * 180 / Math.PI)}° · {registrationNumber.format(Math.hypot(matrix[0], matrix[1]) * 100)} % · {raw ? "Écarts bruts" : "Bords atténués"}
