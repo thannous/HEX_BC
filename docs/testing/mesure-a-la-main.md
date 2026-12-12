@@ -15,6 +15,24 @@ compte séparément deux parcours symétriques et une seule fois un trait
 repassé. Si la lecture atteint sa limite avant la fin d’un parcours,
 elle refuse la sélection. Tracer alors les portions à la main.
 
+**Vérifier la continuité d’une conduite** dans la sélection et dans les
+justificatifs d’une lecture automatique. Le total inclut les portions déduites.
+La sélection montre leur emplacement en couleur et en indique le nombre par
+nature. La fiche de la lecture conserve ce décompte pour chaque ligne.
+
+- Un croisement peut expliquer une interruption alignée de 6 points au plus.
+  L’autre réseau doit réellement traverser le vide et se prolonger des deux
+  côtés. Un té, deux bouts simplement alignés ou des diamètres incompatibles
+  restent séparés.
+- Au-delà de 6 points et jusqu’à 64 points, seule une étiquette de conduite
+  centrée dans le vide explique l’interruption. Vérifier le sens du texte
+  et la correspondance du réseau. Un nom de pièce ne suffit pas.
+- Trois tirets établissent un rythme. Au coude, si le rythme concorde de
+  chaque côté, la longueur suit les deux branches jusqu’à l’angle droit.
+
+Au clic, l’absence d’étiquette lisible peut laisser les morceaux séparés.
+En cas de doute, garder les tronçons visibles et les mesurer un par un.
+
 Avec **Annoter** (**B**), écrire au stylet ou choisir **Texte** et toucher
 le plan. **Entrée** valide, **Maj + Entrée** ajoute une ligne. Retrouver
 ses annotations sur la même page du même plan, quel que soit le poste.

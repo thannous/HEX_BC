@@ -1,3 +1,6 @@
+import type { LabelBlock } from "../vectors/labels";
+import type { PipeBridge } from "../vectors/pipe-gaps";
+import { createGapReader } from "./drawn-gaps";
 import { PLAN_TRACE_LIMITS, type PlanTracePoint, type PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnStrokeStyle, DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import { clamp01, fromPagePoint, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
@@ -34,6 +37,7 @@ import { PLAN_STROKE_LENGTH_BUDGET, simplifyStroke } from "@/lib/takeoff/plan-tr
  *   - it goes on in line: the next dash starts within `bridge.angleDeg` of the run's direction, at most
  *     `bridge.lateralPt` off its line, and runs the same way (a parallel pipe 1.7 pt beside, the edge of an insulation,
  *     is not taken);
+ *   - two blanks are needed to establish a pitch. Isolated pairs of short pipes stay separate;
  *   - it keeps the pitch: after a first blank of the run, every later one is within `bridge.pitchTolerance` of it
  *     (plus `bridge.pitchSlackPt`): two dashed pipes end to end, a wider blank between them, are two runs;
  *   and the dash reached is a free end itself. A bridge whose next stretch turns out longer than a dash is undone.
@@ -49,7 +53,7 @@ import { PLAN_STROKE_LENGTH_BUDGET, simplifyStroke } from "@/lib/takeoff/plan-tr
  * Not handled: a pipe drawn as two parallel edges (its run is one edge; drawn-axis.ts reads the axis); a dashed arc of
  * tight radius (consecutive dashes turn more than the angle: the run stops, the next click adds the rest); two collinear
  * segments of a style overlapping in part (their ends may read as a tee); an elbow drawn with its two ends apart by more
- * than the snap; and the clip of the page's drawing (drawn-strokes.ts).
+ * than the snap except where two regular series give the missing corner. A clipped end never starts a bridge.
  */
 
 export const DRAWN_RUN_RULES = {
@@ -77,7 +81,9 @@ export type DrawnRun = {
   /** Why each end stopped; `start` is the first point's. */
   ends: { start: DrawnRunEnd; end: DrawnRunEnd };
   closed: boolean;
-  /** Blanks bridged between dashes drawn one by one. */
+  /** Proven interruptions, before straightening or simplifying the selected line. */
+  joins?: PipeBridge[];
+  /** Number of blanks bridged. */
   bridges: number;
   /** The strokes' segments the run follows, in drawn-strokes order (for highlighting what is taken). */
   segments: number[];
@@ -155,11 +161,11 @@ type Side = {
 
 const cos = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
 
-export function createDrawnRunIndex(strokes: DrawnStrokes): DrawnRunIndex {
-  return createDrawnRunCore(strokes).index;
+export function createDrawnRunIndex(strokes: DrawnStrokes, labels?: readonly LabelBlock[]): DrawnRunIndex {
+  return createDrawnRunCore(strokes, labels).index;
 }
 
-export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
+export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly LabelBlock[] = []): DrawnRunCore {
   const { segments: xy, styleOf, count, styles } = strokes;
   const { width, height } = strokes.pageSize;
   const rules = DRAWN_RUN_RULES;
@@ -377,6 +383,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     return hit ? runFrom(hit) : null;
   };
 
+  const gapBeyond = createGapReader(strokes, labels, forEachNear);
   const runFrom = (hit: Hit): DrawnRun => {
     run += 1;
     const start = hit.segment;
@@ -396,7 +403,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     })) as [Side, Side];
     let closed = false;
     let pitch: number | null = null;
-    let bridges = 0;
+    const joins: PipeBridge[] = [];
     const lastPoint = (side: Side) => [side.points[side.points.length - 2], side.points[side.points.length - 1]] as const;
     const lay = (side: Side, x: number, y: number) => {
       const [px, py] = lastPoint(side);
@@ -436,9 +443,9 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
       entered = trail.length;
       side.checkpoint = null;
       side.blocked = true;
-      bridges -= 1;
+      joins.pop();
       // The blank undone set no pitch.
-      if (bridges === 0) pitch = null;
+      if (joins.length === 0) pitch = null;
       return "free" as const;
     };
 
@@ -471,7 +478,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     };
 
     /** The next dash past the blank at a free end, under the rules of the module comment; or null. */
-    const nextDash = (side: Side): Continuation & { gap: number } | null => {
+    const nextDash = (side: Side, expected = pitch): Continuation & { gap: number } | null => {
       const b = rules.bridge;
       const s = side.segment;
       // The dash this end belongs to, whole: a tee on it cuts the stretch walked, not the dash drawn.
@@ -498,7 +505,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
           if ((gx * ux + gy * uy) / gap < cos(b.angleDeg) || Math.abs(gx * uy - gy * ux) > b.lateralPt) continue;
           const other = (1 - end) as 0 | 1;
           if (((ex(segment, other) - ex(segment, end)) * ux + (ey(segment, other) - ey(segment, end)) * uy) / dash < cos(b.angleDeg)) continue;
-          if (pitch !== null && Math.abs(gap - pitch) > b.pitchTolerance * pitch + b.pitchSlackPt) continue;
+          if (expected !== null && Math.abs(gap - expected) > b.pitchTolerance * expected + b.pitchSlackPt) continue;
           const closing = closes(side, segment, end);
           if (visited[segment] === run && !closing) continue;
           if (!closing) {
@@ -509,14 +516,28 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
           if (!best || score < best.score) best = { segment, end, gap, score };
         }
       }
+      if (best && expected === null) {
+        // Look once beyond the candidate or behind the dash we started on. A single blank is no pitch.
+        const { segment, end, gap } = best;
+        const to = (1 - end) as 0 | 1;
+        const beyond: Side = { ...side, segment, to, stretch: lengthOf(segment), points: [ex(segment, to), ey(segment, to)] };
+        const other = otherSide(side);
+        if (!nextDash(beyond, gap) && !(other.end === "free" && nextDash(other, gap))) return null;
+      }
       return best;
     };
 
     const bridge = (side: Side): boolean => {
-      const next = nextDash(side);
-      if (!next) return false;
-      pitch ??= next.gap;
-      bridges += 1;
+      if (side.blocked || cut(side.segment, side.to)) return false;
+      const dash = nextDash(side);
+      const extra = !dash && !joins.some(b => b.kind !== "dash" || b.via) ? gapBeyond(side.segment, side.to, pitch !== null) : null;
+      const next = dash ?? extra;
+      if (!next || (extra && visited[next.segment] === run)) return false;
+      const [x, y] = lastPoint(side);
+      const join: PipeBridge = extra?.join ?? { kind: "dash", from: { x, y },
+        to: { x: ex(next.segment, next.end), y: ey(next.segment, next.end) } };
+      if (dash) pitch ??= dash.gap;
+      joins.push(join);
       if (closes(side, next.segment, next.end)) {
         closed = true;
         side.end = "loop";
@@ -526,8 +547,9 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
         side.end = "bound";
         return true;
       }
-      side.checkpoint = { points: side.points.length, length: side.length, segment: side.segment, t: side.t, to: side.to, visited: trail.length, stretch: side.stretch };
-      lay(side, ex(next.segment, next.end), ey(next.segment, next.end));
+      if (dash) side.checkpoint = { points: side.points.length, length: side.length, segment: side.segment, t: side.t, to: side.to, visited: trail.length, stretch: side.stretch };
+      if (join.via) lay(side, join.via.x, join.via.y);
+      lay(side, join.to.x, join.to.y);
       side.stretch = 0;
       enter(side, next.segment, next.end);
       side.end = null;
@@ -546,11 +568,11 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
       }
     }
 
-    return finish({ sides, closed, style, bridges, trail, hit });
+    return finish({ sides, closed, style, joins, trail, hit });
   };
 
-  const finish = ({ sides, closed, style, bridges, trail, hit }:
-    { sides: [Side, Side]; closed: boolean; style: number; bridges: number; trail: number[]; hit: Hit }): DrawnRun => {
+  const finish = ({ sides, closed, style, joins, trail, hit }:
+    { sides: [Side, Side]; closed: boolean; style: number; joins: PipeBridge[]; trail: number[]; hit: Hit }): DrawnRun => {
     const [forward, backward] = sides;
     const flat: number[] = [];
     for (let k = backward.points.length - 2; k >= 2; k -= 2) flat.push(backward.points[k], backward.points[k + 1]);
@@ -574,7 +596,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     const ends: DrawnRun["ends"] = closed ? { start: "loop", end: "loop" } : { start: backward.end ?? "free", end: forward.end ?? "free" };
     return {
       points, length: polylineLength(points), styleIndex: style, style: styles[style],
-      ends, closed, bridges, segments: [...new Set(trail)].sort((a, b) => a - b),
+      ends, closed, bridges: joins.length, ...(joins.length && { joins }), segments: [...new Set(trail)].sort((a, b) => a - b),
       picked: { segment: hit.segment, point: { x: hit.x, y: hit.y }, distance: hit.distance }, simplified, unfit: unfit || walkIncomplete(ends),
     };
   };

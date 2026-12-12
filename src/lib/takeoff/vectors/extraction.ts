@@ -76,7 +76,8 @@ import {
 
 // 6 (TI-751): a closed stroke drawn over its own fill is flagged (closed value 2, VectorPath.filled).
 // 7: the texts of a font embedded without its character table are given back their characters (glyph-index-text.ts).
-export const VECTOR_EXTRACTION_VERSION = 7;
+// 8: mark a subpath cut by the clip, so a gap there is never mistaken for a pipe crossing.
+export const VECTOR_EXTRACTION_VERSION = 8;
 export const VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE = 15_000;
 /** V8 heap of the extraction process, measured on the heaviest plans of the bench (TI-662 load criterion). */
 export const VECTOR_EXTRACTION_HEAP_MB = 1536;
@@ -463,7 +464,7 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
             const strokeWidth = Math.round(state.width * scale * 100) / 100;
             const strokeColor = state.pattern ? "pattern" : state.color;
             // The stroke and either paint of a small compound fill use independent groups.
-            // closed: 0 open, 1 closed, 2 closed and drawn over its own fill.
+            // closed: 0 open, 1 closed, 2 closed and drawn over its own fill, 3 open after clipping.
             const emit = (coords, closed, isFill = false, knockout = false, ambiguousFill = false, compoundFill = null, fillRule = null) => {
               if (coords.length < 4) return;
               const width = isFill ? 0 : strokeWidth;
@@ -478,7 +479,7 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
               }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
-              paths.push(group, begin, used / 2 - begin, closed === 2 ? 2 : closed ? 1 : 0);
+              paths.push(group, begin, used / 2 - begin, Number(closed));
             };
             // The fill of this paint lies under its own stroke; a fill-only paint before it under a stroke of its ring.
             const ownFill = FILL.has(paint) && state.fillAlpha > 0;
@@ -687,13 +688,13 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
               let piece = null, whole = true;
               for (let k = 2; k < sub.coords.length; k += 2) {
                 const part = clipSegment(sub.coords[k - 2], sub.coords[k - 1], sub.coords[k], sub.coords[k + 1], box);
-                if (part === null) { whole = false; if (piece) emit(piece, false); piece = null; continue; }
-                if (part[4]) { whole = false; if (piece) emit(piece, false); piece = null; }
+                if (part === null) { whole = false; if (piece) emit(piece, 3); piece = null; continue; }
+                if (part[4]) { whole = false; if (piece) emit(piece, 3); piece = null; }
                 if (!piece) piece = [part[0], part[1]];
                 piece.push(part[2], part[3]);
-                if (part[5]) { whole = false; emit(piece, false); piece = null; }
+                if (part[5]) { whole = false; emit(piece, 3); piece = null; }
               }
-              if (piece) emit(piece, whole ? closedFlag(sub) : 0);
+              if (piece) emit(piece, whole ? closedFlag(sub) : 3);
             }
           }
           if (clipping) {
@@ -844,7 +845,7 @@ export type VectorText = z.infer<typeof TextSchema>;
 /** One stroked subpath: points[start .. start + count) of the page's point buffer, as x, y pairs. */
 export type VectorPath = { group: number; start: number; count: number; closed: boolean;
   /** Closed and drawn over its own fill (TI-751): a pipe exported as a filled polygon and its outline. */
-  filled?: boolean };
+  filled?: boolean; clipped?: true };
 
 export type VectorPageExtraction = {
   page: number;
@@ -881,10 +882,10 @@ function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: numbe
   const paths: VectorPath[] = [];
   for (let index = 0; index < raw.paths.length; index += 4) {
     const [group, start, count, closed] = raw.paths.slice(index, index + 4);
-    if (group >= raw.groups.length || (start + count) * 2 > points.length || count < 2 || closed > 2) {
+    if (group >= raw.groups.length || (start + count) * 2 > points.length || count < 2 || closed > 3) {
       throw new VectorExtractionError("invalid_output", "Tracé hors du tampon de points.");
     }
-    paths.push({ group, start, count, closed: closed >= 1, ...(closed === 2 ? { filled: true } : {}) });
+    paths.push({ group, start, count, closed: closed === 1 || closed === 2, ...(closed === 2 && { filled: true }), ...(closed === 3 && { clipped: true }) });
   }
   return {
     page: raw.page, pages: raw.pages, width: raw.width, height: raw.height, userUnit: raw.userUnit, rotate: raw.rotate,

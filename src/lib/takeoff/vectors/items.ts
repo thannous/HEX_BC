@@ -2,6 +2,7 @@ import { hasRetainedDoubt, type ConfidenceDoubtCode } from "@/lib/takeoff/confid
 import { isAirNetwork, NETWORKS } from "@/lib/takeoff/trade-keys";
 import { AIR_DUCT_CATEGORY } from "@/lib/takeoff/vectors/alternatives";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
+import { bridgeSummary } from "./pipe-gaps";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
@@ -61,6 +62,10 @@ const MATERIAL_LABELS: Record<string, string> = {
  * vision pass (TI-664), which rewrites a line it corrected.
  */
 export const UNRESOLVED_EXTENT = "Tracé hors des faces mesurées, à vérifier";
+export function bridgeEvidence(runs: readonly NetworkRun[]) {
+  const summary = bridgeSummary(runs.flatMap(run => run.bridges ?? []));
+  return summary ? ` Raccords déduits à vérifier — ${summary}.` : "";
+}
 export function materialLegendEvidence(source?: string) {
   return source ? ` Matière indiquée en légende « ${source} ».` : "";
 }
@@ -122,14 +127,14 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     items.push({
       designation, quantity: round(total.length_m, 2), unit: "ml", category: isAirNetwork(total.network) ? AIR_DUCT_CATEGORY : VECTOR_NETWORK_CATEGORY, source_page: reading.page,
       source_file: sourceFile, confidence,
-      evidence: `Lecture vectorielle : ${total.runs} tronçon${total.runs > 1 ? "s" : ""} d’axe, échelle ${scale}.${materialLegendEvidence(total.materialLegend)}${inheritedBranchEvidence(runs, denominator)}`,
+      evidence: `Lecture vectorielle : ${total.runs} tronçon${total.runs > 1 ? "s" : ""} d’axe, échelle ${scale}.${materialLegendEvidence(total.materialLegend)}${inheritedBranchEvidence(runs, denominator)}${bridgeEvidence(runs)}`,
     });
     if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null && !isAirNetwork(total.network)) {
       doubts.push([...totalDoubts]);
       items.push({
         designation: `${code} calorifuge ${size}`, quantity: round(total.insulated_m, 2), unit: "ml", category: VECTOR_INSULATION_CATEGORY,
         source_page: reading.page, source_file: sourceFile, confidence,
-        evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge, échelle ${scale}.${inheritedBranchEvidence(runs.filter((run) => run.insulated), denominator)}`,
+        evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge, échelle ${scale}.${inheritedBranchEvidence(runs.filter((run) => run.insulated), denominator)}${bridgeEvidence(runs.filter(run => run.insulated))}`,
       });
     }
   }

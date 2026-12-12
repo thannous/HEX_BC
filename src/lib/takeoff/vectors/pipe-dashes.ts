@@ -197,7 +197,7 @@ function drawsAnother(dashed: Run, pipes: readonly Run[], series: ReadonlySet<nu
  */
 export function joinDashSeries(runs: readonly Run[], width: number, { band, edge, gap }: { band: number; edge: number; gap: number }): Run[] {
   const dashes = runs.flatMap((run, id) => (run.styles.length === 1 && run.profileWidth === undefined && run.b - run.a > 0
-    && run.b - run.a <= DASH_MAX_PT ? [id] : []));
+    && run.b - run.a <= DASH_MAX_PT && !run.printed.some(stroke => stroke.clipped) ? [id] : []));
   if (dashes.length < MIN_DASHES) return [...runs];
   const keys = new Map(dashes.map((id) => [id, JSON.stringify([runs[id].network, [...runs[id].candidates].sort(), runs[id].styles[0]])]));
   const segments = runs.map(runSegment);
@@ -248,6 +248,7 @@ export function joinDashSeries(runs: readonly Run[], width: number, { band, edge
         network: reference.network, candidates: [...new Set(members.flatMap((member) => member.candidates))],
         styles: [...new Set(members.flatMap((member) => member.styles))], printed: members.flatMap((member) => member.printed),
         labelRails: members.flatMap(member => member.labelRails ?? []),
+        dashGaps: series.slice(1).map(({ lo }, i) => ({ lo: series[i].hi, hi: lo })),
         // A size may change at the end of any dash, as at the end of any stroke.
         breaks: series.flatMap(({ lo, hi }) => [lo, hi]).filter((value) => value > a && value < b),
       };

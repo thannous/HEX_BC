@@ -8,7 +8,7 @@ import type { PlanPagePoint } from "./geometry";
 type Preview = { type: "preview"; point: PlanPagePoint; tolerance: number };
 type Path = { type: "path"; from: PlanPagePoint; point: PlanPagePoint; tolerance: number };
 export type FollowQuery = Preview | Path;
-export type FollowRequest = { type: "page"; strokes: DrawnStrokes } | (FollowQuery & { id: number });
+export type FollowRequest = { type: "page"; strokes: DrawnStrokes; labels?: DrawnSelectionIndex["labels"] } | (FollowQuery & { id: number });
 export type FollowAnswer = { type: "preview"; points: PlanTracePoint[] | null } | { type: "path"; result: DrawnPathResult };
 export type FollowResponse = FollowAnswer & { id: number };
 

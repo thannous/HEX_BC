@@ -19,6 +19,7 @@ import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/t
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
 import { Workspace, WorkspaceToolbar } from "@/components/workspace";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
+import { readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 import { planTraceCommandSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { DrawnStrokes, DrawnStrokesReading } from "@/lib/takeoff/plan-traces/drawn-strokes";
 
@@ -375,6 +376,21 @@ describe("the probe of a page with no tracé yet", () => {
 });
 
 describe("following a printed line", () => {
+  it("montre le raccord sous l’étiquette avant de prendre la longueur", async () => {
+    const { state, client } = double({ pages: [page()] });
+    const ink = { ...strokes(), segments: new Float32Array([100, 100, 232, 100, 268, 100, 400, 100]) };
+    const labels = readLabelBlocks([{ x: 230, y: 103, angle: 0, height: 8, width: 40, str: "EF DN 22" }]);
+    mount(client, { frame: frame({ printedLabels: async () => ({ status: "read", labels, lines: ["EF DN 22"] }) },
+      { status: "read", strokes: ink }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    tap(151, 100, "touch");
+    expect(card()).toHaveTextContent("5,29 m");
+    expect(card()).toHaveTextContent("1 passage sous texte");
+    expect(screen.getByTestId("mesures-main-raccord")).toBeInTheDocument();
+    expect(state.commands).toEqual([]);
+  });
+
   it("selects the run under a tap, takes it on a second tap there, with an « Annuler » that removes it", async () => {
     const { state, client } = double({ pages: [page()] });
     mount(client);

@@ -15,6 +15,8 @@ import {
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, completeLegendMaterials, type PageLegend } from "@/lib/takeoff/vectors/legend";
+import { connectPipeRuns } from "./pipe-continuity";
+import type { PipeBridge } from "./pipe-gaps";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
 import { spreadSizes, type SizeSeed } from "@/lib/takeoff/vectors/size-spread";
 import { hasPipeSpecification, railCallouts, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
@@ -146,9 +148,12 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // 24 (air ducts, lot 1): an air duct's strokes are bundled in a band as wide as the widest duct its page prints
 // (air-ducts.ts airDuctBand), its joints dropped as a pipe's caps; ducts meeting at an elbow or a tee end at the crossing
 // of their axes (joinDuctEnds); a duct takes an air label or a size printed alone (« 400x200 », « Ø 200 »), a pipe neither.
-export const MEASURE_RULE_VERSION = 24;
+// 25: record the blanks between dashes. Rejoin isolated, compatible ends only across a proven interruption.
+export const MEASURE_RULE_VERSION = 25;
 
 export type NetworkRun = {
+  /** Portions inferred between printed ends, in sheet points. */
+  bridges?: PipeBridge[];
   materialLegend?: string;
   scale_zone?: number;
   reviewExtent?: true;
@@ -254,11 +259,18 @@ export function measureNetworks(input: {
     for (const [id, side] of closedOutlineBands(model, new Set(ductOutlined), { angle: ANGLE_SPAN, width: ductBand.width })) outlines.set(id, side);
   }
   const straight = straightPathIds(model);
+  const clipped = new Set<number>();
+  model.extraction.paths.forEach((path, id) => {
+    const start = model.pathSegment[id];
+    if (!path.clipped || start < 0) return;
+    clipped.add(start);
+    clipped.add(start + path.count - 2);
+  });
   const raw = read.map((id): RawSegment => {
     const entry = classes[model.segmentGroup[id]];
     const side = outlines.get(id);
     return { segment: side?.segment ?? model.segments[id], network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates,
-      style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(retained.has(id) && { retained: true }) };
+      style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(clipped.has(id) && { clipped: true }), ...(retained.has(id) && { retained: true }) };
   });
   // Networks are bundled apart: two pipes of different networks side by side never make one run.
   const byNetwork = new Map<string, RawSegment[]>();
@@ -452,7 +464,7 @@ export function measureNetworks(input: {
     }
   }
   const edits = measureBranchesAtFaces(runs, result, neighbours, terminals, raw, model.extraction.groups, JOIN_PT, trimmed);
-  const measuredRuns = edits.size ? result.flatMap((row, id) => edits.get(id) ?? [row]) : result;
+  const measuredRuns = connectPipeRuns({ runs, result, edits, index: runIndex, labels: readLabels, excludedBoxes });
   const totals = new Map<string, MeasuredNetwork>();
   const spellings = new Map<string, Map<string, number>>();
   for (const run of measuredRuns) {

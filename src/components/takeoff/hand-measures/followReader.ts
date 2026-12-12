@@ -58,7 +58,7 @@ export function createFollowReader(index: DrawnSelectionIndex) {
     worker = created;
     created.onmessage = receive;
     created.onerror = created.onmessageerror = () => { if (worker === created) fallback(); };
-    created.postMessage({ type: "page", strokes: index.strokes } satisfies FollowRequest);
+    created.postMessage({ type: "page", strokes: index.strokes, ...(index.labels && { labels: index.labels }) } satisfies FollowRequest);
     return created;
   }
 

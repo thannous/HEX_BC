@@ -18,12 +18,14 @@ import { clipToRun, runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 
 export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
   /** The band of a filled closed outline this stroke is a side of (pipe-outlines.ts): its sides and the strokes between them are one band. */
-  band?: number; straight?: number; retained?: true };
+  band?: number; straight?: number; retained?: true; clipped?: true };
 
 export type Run = {
   a: number; b: number; offset: number; width: number; u: Point; n: Point; network: NetworkCode | null; candidates: NetworkCode[];
   /** Ends, along u, of the strokes the run is made of: where its sections may change DN. */
   breaks: number[];
+  /** Successive blanks of a proven dash series, along u. */
+  dashGaps?: { lo: number; hi: number }[];
   /** Present when paired outlines change width along this pipe; null inside the intervening fitting. */
   profileWidth?: number | null;
   /** The original, bounded rails on which a leader can land after they collapse onto this axis. */

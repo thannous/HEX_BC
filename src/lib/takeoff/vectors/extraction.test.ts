@@ -801,6 +801,7 @@ describe("the visible page (fourth Codex round of PR #145)", () => {
       const lengths = extraction.paths.map((path) => Math.round(polylineLength(extraction.points, path.start, path.count) * 100) / 100)
         .sort((a, b) => a - b);
       expect(lengths).toEqual([100, 160]);
+      expect(extraction.paths.map(path => !!path.clipped)).toEqual([true, false]);
       expect(extraction.paths.filter((path) => path.closed)).toHaveLength(1);
       expect(buildPageModel(extraction).groups.map((group) => group.colors[0]).sort()).toEqual(["#000000", "#0000ff"]);
       for (const path of subpaths(extraction)) {

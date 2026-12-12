@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PaintBucket, PenLine, Ruler, Spline, SquarePen } from "lucide-react";
 
+import { bridgeSummary } from "@/lib/takeoff/vectors/pipe-gaps";
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -239,7 +240,8 @@ function instruction(hand: HandMeasuresContextValue, tip: HandTip, uiText: Trans
         : shown.kind === "axis" ? uiText("Axe d’un tuyau à deux bords")
           : shown.candidates > 1 ? uiFill(uiText("Trait sélectionné ({index} sur {count} sous ce point)"), counted) : uiText("Trait sélectionné");
     // A short state: how to go on is said by the way in (HandMeasuresStart) and to assistive tech, the card keeps one row.
-    return facts(what, valueWords(follow.value, uiText));
+    return facts(what, valueWords(follow.value, uiText), shown.joins.length > 0
+      && `${uiText("Raccords déduits à vérifier")} — ${bridgeSummary(shown.joins)}`);
   }
   if (tool === "fill") {
     if (strokes.status === "reading" || strokes.status === "idle") return uiText(SAY.readingStrokes);

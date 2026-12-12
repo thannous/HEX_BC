@@ -535,7 +535,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
 
   // The printed strokes, read once per page, when a tool first needs them.
   const needsStrokes = tool === "follow" || tool === "fill" || ((tool === "trace" || tool === "pick" || tool === "scale") && snap);
-  const { strokes: pageStrokes, retry: retryStrokes } = useHandStrokes(shownFrame?.drawnStrokes ?? null, needsStrokes);
+  const { strokes: pageStrokes, retry: retryStrokes } = useHandStrokes(shownFrame?.drawnStrokes ?? null, needsStrokes,
+    tool === "follow" ? shownFrame?.printedLabels : undefined);
   const index = pageStrokes.status === "read" ? pageStrokes.index : null;
   // « Remplir une zone » finds the zone in the page's strokes: not offered where they are known not to be read.
   const fillRefusal = gestures.includes("fill") ? handFillRefusal(pageStrokes) : null;
