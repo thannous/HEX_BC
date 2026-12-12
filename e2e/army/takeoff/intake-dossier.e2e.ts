@@ -286,6 +286,21 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await second.click();
   await second.press("Shift+ArrowLeft");
   await second.press("ArrowRight");
+  // Leave room on the left, then drag the selected frame inside the visible part of the sheet.
+  for (let i = 0; i < 10; i++) await second.press("Alt+ArrowRight");
+  const framePosition = () => browser.evaluate(() => {
+    const rect = document.querySelector(".affaire-documents-drawer .plan-zone-box[data-active=true]")!.getBoundingClientRect();
+    const clip = document.querySelector(".affaire-documents-drawer .document-pdf-pages")!.getBoundingClientRect();
+    return { x: rect.x + rect.width / 2, y: (Math.max(clip.top, rect.top) + Math.min(clip.bottom, rect.bottom)) / 2,
+      width: rect.width, left: rect.left };
+  });
+  const start = await framePosition();
+  await browser.mouse.move(start.x, start.y);
+  await browser.mouse.down();
+  await browser.mouse.move(start.x - 6, start.y);
+  await browser.mouse.up();
+  await expect.poll(async () => Math.round(start.left - (await framePosition()).left)).toBe(6);
+  expect(Math.round((await framePosition()).width)).toBe(Math.round(start.width));
   await controls.getByLabel("Dénominateur de l’échelle").fill("25");
   const frames = await app.screenshot("intake-cadres");
   await controls.getByRole("button", "Enregistrer les cadres").click();

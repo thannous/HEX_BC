@@ -81,10 +81,11 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
     });
     return () => controller.abort();
   }, [canvas, page, pdf, saved, stored, drafts, documentId, number]);
-  const summary = zones && (zones.length ? scaleSummary(zones) + " · " + plural(zones.length) : "Échelle non repérée");
+  const badge = zones && (zones.length ? scaleSummary(zones) : "Échelle non repérée");
+  const summary = zones?.length ? badge + " · " + plural(zones.length) : badge;
   useEffect(() => {
-    if (summary) onSummary((pdf.numPages > 1 ? "p. " + number + " · " : "") + summary);
-  }, [summary, pdf.numPages, number, onSummary]);
+    if (badge) onSummary((pdf.numPages > 1 ? "p. " + number + " · " : "") + badge);
+  }, [badge, pdf.numPages, number, onSummary]);
   if (!zones) return <div className="plan-zone-tools" role="status">Repérage des échelles…</div>;
   const dirty = drafts.has(key);
   const status = dirty ? "Modifications à enregistrer" : (stored && !stale) || retained ? "Cadres enregistrés" : zones.length ? "Cadres proposés" : "";

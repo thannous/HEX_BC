@@ -736,7 +736,8 @@ export function AffaireDocumentDesk({
                           <small className="document-desk-file-size">
                             {formatFileSize(document.sizeBytes)}
                             {plan && /\.pdf$/i.test(document.fileName) && <> · <Button type="button" variant="link" size="xs"
-                              className="font-medium text-primary hover:underline" aria-label={`Voir les échelles de ${document.fileName}`}
+                              className="max-w-full text-left text-xs font-medium whitespace-normal text-primary hover:underline" title={scaleLabel}
+                              aria-label={`Voir les échelles de ${document.fileName}`}
                               onClick={() => setActiveId(document.documentId)}>{scaleLabel}</Button></>}
                           </small>
                         )}
