@@ -181,8 +181,8 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
     if (!size || !node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
       const width = Math.floor(entry.contentRect.width);
-      const height = Number.parseFloat(getComputedStyle(node).maxHeight);
-      if (width > 0) setFittedScale(Math.min(width / size.width, height > 2 ? (height - 2) / size.height : Infinity));
+      const height = Math.floor(entry.contentRect.height);
+      if (width > 0 && height > 0) setFittedScale(Math.min(width / size.width, height / size.height));
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -251,7 +251,7 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
       setProposing(false);
     }
   }
-  return <div className="space-y-4">
+  return <div className="flex min-h-0 flex-col gap-4">
     <p id={helpId} className="text-sm text-muted-foreground">
       {navigation.hand ? "Faites glisser le plan. Désactivez Déplacer pour reprendre le tracé."
         : "Cliquez pour placer un sommet ou faites glisser le plan pour vous déplacer. Au clavier, utilisez les flèches puis Entrée."}
@@ -265,7 +265,7 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
         onClick={() => void propose()}>{proposing ? "Recherche du contour…" : "Demander un contour à ChatGPT"}</Button>
     </div>
     <div ref={frame} {...navigation.viewport} aria-label="Vue du périmètre" role="region" aria-describedby={helpId}
-      className={planViewportClass + " max-h-[72dvh] rounded-control border border-border bg-surface-subtle"}
+      className={planViewportClass + " h-[72dvh] min-h-56 rounded-control border border-border bg-surface-subtle"}
       onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
       <div className="relative mx-auto w-max">
         <Button type="button" variant="ghost" aria-label={`Pointer sur le plan, page ${page}`} aria-describedby={helpId} disabled={!painted || !sourceHash || saving || proposing}
