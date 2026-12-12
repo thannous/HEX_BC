@@ -38,21 +38,28 @@ export function DceSummary({
   lots,
   total,
   proposed,
+  saved,
   open,
 }: {
   stats: ReturnType<typeof counts>;
   lots: string[];
   total: number;
   proposed: boolean;
+  saved?: "added" | "interrupted";
   open: () => void;
 }) {
   return (
     <div className="space-y-4 pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Dossier de consultation</h2>
-        <span className="flex items-center gap-1 font-medium text-success">
-          <Check aria-hidden className="size-4" /> Prétri terminé
-        </span>
+        {saved === "interrupted" ? (
+          <span className="font-medium text-warning">Ajout interrompu</span>
+        ) : (
+          <span className="flex items-center gap-1 font-medium text-success">
+            <Check aria-hidden className="size-4" />{" "}
+            {saved === "added" ? "Sélection ajoutée" : "Prétri terminé"}
+          </span>
+        )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 flex-1 basis-64">
@@ -63,7 +70,13 @@ export function DceSummary({
                 ? stats.review + (stats.review === 1 ? " pièce à vérifier" : " pièces à vérifier")
                 : proposed
                   ? "Lots à confirmer"
-                  : "Toutes les pièces sont classées"}
+                  : saved === "interrupted"
+                    ? "Ajout à reprendre"
+                    : saved === "added"
+                      ? "Toutes les pièces sont classées"
+                      : stats.keep
+                        ? "Sélection à ajouter au dossier de travail"
+                        : "Aucune pièce retenue"}
           </p>
           <p className="mt-1 wrap-anywhere text-muted-foreground">
             {lots.length > 0 && (
@@ -76,7 +89,13 @@ export function DceSummary({
           </p>
         </div>
         <Button type="button" onClick={open}>
-          {proposed ? "Vérifier les lots" : stats.review ? "Vérifier les pièces" : "Revoir la sélection"}
+          {saved === "interrupted"
+            ? "Reprendre l’ajout"
+            : proposed
+              ? "Vérifier les lots"
+              : stats.review
+                ? "Vérifier les pièces"
+                : "Revoir la sélection"}
           <ArrowRight aria-hidden />
         </Button>
       </div>

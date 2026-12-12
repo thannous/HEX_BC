@@ -117,6 +117,14 @@ export async function openDce(
   return { id, files, signals, choice };
 }
 
+export function sameSelection(selection: Selection, previous: Selection) {
+  return (
+    JSON.stringify(selection.lots) === JSON.stringify(previous.lots) &&
+    selection.decisions.length === previous.decisions.length &&
+    selection.decisions.every((v, i) => v === previous.decisions[i])
+  );
+}
+
 export async function applyDce(
   project: string,
   { id, choice }: Dossier,
@@ -124,11 +132,7 @@ export async function applyDce(
   report: Progress,
 ) {
   const keep = selection.decisions.flatMap((v, i) => (v === "keep" ? [i] : []));
-  const resume =
-    choice &&
-    !choice.finished &&
-    JSON.stringify(selection.lots) === JSON.stringify(choice.lots) &&
-    selection.decisions.every((v, i) => v === choice.decisions[i]);
+  const resume = choice && !choice.finished && sameSelection(selection, choice);
   const { receipt } = resume
     ? choice
     : await callDce<{ receipt: string }>(project, {

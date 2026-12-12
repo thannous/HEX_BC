@@ -1004,7 +1004,7 @@
           }
         ],
         "requestBody": {
-          "description": "Commande JSON. Utiliser list pour les dépôts, begin pour un inventaire court ou stage par groupes de 500 fichiers puis assemble avec leurs empreintes ordonnées. Joindre un fragment binaire à part. open renvoie le nombre de fichiers, read les fichiers et leurs indices de classement par groupes de cinq. Valider avec approve, copy et finish.",
+          "description": "Commande JSON. Utiliser list pour les dépôts, begin pour un inventaire court ou stage par groupes de 500 fichiers puis assemble avec leurs empreintes ordonnées. Joindre un fragment binaire à part. open renvoie le nombre de fichiers, read les fichiers et leurs indices de classement par groupes de cinq. Avec cached à vrai, pages permet de lire de 1 à 10 groupes déjà analysés dans une requête (1 par défaut). Valider avec approve, copy et finish.",
           "required": true,
           "content": {
             "multipart/form-data": {

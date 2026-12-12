@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
-import { endpoint, type Dossier, type Selection } from "@/lib/affaires/dce-client";
+import { endpoint, sameSelection, type Dossier, type Selection } from "@/lib/affaires/dce-client";
 import { buildTriage, type Decision } from "@/lib/affaires/dce-triage";
 import { counts, presentRow } from "./dce-presentation";
 import { DceMethod, DceSummary } from "./DceSummary";
@@ -55,6 +55,7 @@ export function DceSelection({
   const mismatch = selection && JSON.stringify(selection.lots) !== JSON.stringify(active);
   const volume = files.reduce((sum, f) => sum + f.size, 0) / 1024 ** 2;
   const overview = view === "overview";
+  const saved = choice && selection && sameSelection(selection, choice) ? choice : undefined;
   const panel = useRef<HTMLFieldSetElement>(null);
   const step = overview ? "summary" : editing ? "lots" : "review";
   const previous = useRef(step);
@@ -92,6 +93,7 @@ export function DceSelection({
           lots={scope}
           total={files.length}
           proposed={!selection}
+          saved={saved ? (saved.finished ? "added" : "interrupted") : undefined}
           open={() => {
             if (selection) setEditing(false);
             navigate("dossier");
@@ -103,7 +105,7 @@ export function DceSelection({
             <ArrowLeft aria-hidden />
             Vue d’ensemble
           </Button>
-          {choice && !choice.finished && (
+          {saved && !saved.finished && (
             <p className="mb-3 text-warning" role="status">
               Ajout interrompu. Validez la même sélection pour reprendre.
             </p>

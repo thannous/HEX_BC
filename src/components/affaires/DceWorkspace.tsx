@@ -145,7 +145,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate }: Props) {
     >
       {current && (
         <DceSelection
-          key={current.id}
+          key={current.id + ":" + (current.choice?.receipt ?? "")}
           project={projectId}
           dossier={current}
           disabled={!!progress}

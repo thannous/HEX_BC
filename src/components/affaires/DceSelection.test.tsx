@@ -6,6 +6,8 @@ import type { Dossier } from "@/lib/affaires/dce-client";
 import { identify } from "@/lib/affaires/dce-triage";
 import { fileTitle } from "./dce-presentation";
 import { DceSelection } from "./DceSelection";
+import { DceWorkspace } from "./DceWorkspace";
+import * as client from "@/lib/affaires/dce-client";
 
 const paths = [
   "Lot 21 Plomberie/CCTP.txt",
@@ -33,6 +35,60 @@ function Example({ submit, source = dossier }: { submit: () => void; source?: Do
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Dossier de consultation", () => {
+  it("reopens the latest receipt when another tab changed the selection on the same deposit", async () => {
+    const user = userEvent.setup();
+    const initial: Dossier = {
+      ...dossier,
+      choice: {
+        lots: [lot],
+        decisions: ["keep", "reference", "skip", "reference"],
+        operation: "first",
+        receipt: "r1",
+        done: [],
+        finished: false,
+      },
+    };
+    const latest: Dossier = {
+      ...dossier,
+      choice: {
+        lots: [lot],
+        decisions: ["keep", "keep", "skip", "reference"],
+        operation: "second",
+        receipt: "r2",
+        done: [],
+        finished: false,
+      },
+    };
+    const listing = vi.spyOn(client, "callDce").mockResolvedValue({ ids: [dossier.id] });
+    const open = vi.spyOn(client, "openDce").mockResolvedValueOnce(initial).mockResolvedValueOnce(latest);
+    const apply = vi
+      .spyOn(client, "applyDce")
+      .mockRejectedValueOnce(new Error("Sélection modifiée"))
+      .mockResolvedValueOnce(2);
+    try {
+      const navigate = vi.fn();
+      const props = { projectId: "demo", onReload: vi.fn().mockResolvedValue(null), navigate };
+      const { rerender } = render(<DceWorkspace {...props} view="overview" />);
+      expect(await screen.findByText("Ajout interrompu")).toBeVisible();
+      await user.click(button("Reprendre l’ajout"));
+      expect(navigate).toHaveBeenCalledWith("dossier");
+      rerender(<DceWorkspace {...props} view="dossier" />);
+      await user.click(button("Ajouter la sélection (1)"));
+      await screen.findByText("Sélection modifiée");
+      await user.click(button("Ajouter la sélection (2)"));
+      expect(apply).toHaveBeenLastCalledWith(
+        "demo",
+        latest,
+        { lots: [lot], decisions: latest.choice!.decisions },
+        expect.any(Function),
+      );
+    } finally {
+      listing.mockRestore();
+      open.mockRestore();
+      apply.mockRestore();
+    }
+  });
+
   it("keeps the original base name and revision even when a short label is available", () => {
     expect(fileTitle(paths[1])).toMatchObject({
       name: "PLB-DET-019_Planning-general_Rev02.txt",
