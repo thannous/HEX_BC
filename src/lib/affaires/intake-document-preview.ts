@@ -25,7 +25,7 @@ const INLINE_TYPES = new Set([
 ]);
 
 /** Reads the active dossier piece with the same tenant/project boundary as its listing. */
-export async function readAffaireDocumentPreview(
+export async function readAffaireDocumentSource(
   projectId: string,
   documentId: string,
   download: boolean,
@@ -62,7 +62,7 @@ export async function readAffaireDocumentPreview(
     throw badRequest(
       "L’aperçu de ce format n’est pas disponible. Téléchargez le document pour l’ouvrir.",
     );
-  let bytes: Uint8Array;
+  let content: Blob | Uint8Array;
   if (data.storage_path) {
     const stored = await context.supabase.storage
       .from(AFFAIRE_INTAKE_BUCKET)
@@ -73,10 +73,10 @@ export async function readAffaireDocumentPreview(
       );
     if (stored.data.size > MAX_BYTES)
       throw badRequest("Le document dépasse la taille autorisée.");
-    bytes = new Uint8Array(await stored.data.arrayBuffer());
+    content = stored.data;
   } else {
     try {
-      bytes = (await readLinkedDriveDocument(data, signal)).bytes;
+      content = (await readLinkedDriveDocument(data, signal)).bytes;
     } catch (cause) {
       if (cause instanceof DriveError)
         throw new ApiError({
@@ -87,10 +87,12 @@ export async function readAffaireDocumentPreview(
       throw cause;
     }
   }
-  if (!bytes.byteLength || bytes.byteLength > MAX_BYTES)
+  const byteLength = content instanceof Blob ? content.size : content.byteLength;
+  if (!byteLength || byteLength > MAX_BYTES)
     throw badRequest("Le document est vide ou dépasse la taille autorisée.");
   return {
-    bytes,
+    content,
+    byteLength,
     fileName: data.file_name,
     mimeType: download
       ? "application/octet-stream"
@@ -98,4 +100,11 @@ export async function readAffaireDocumentPreview(
         ? "text/plain; charset=utf-8"
         : mimeType,
   };
+}
+
+/** Only parsers that need random access should materialize the full byte array. */
+export async function readAffaireDocumentPreview(...args: Parameters<typeof readAffaireDocumentSource>) {
+  const { content, fileName, mimeType } = await readAffaireDocumentSource(...args);
+  const bytes = content instanceof Blob ? new Uint8Array(await content.arrayBuffer()) : content;
+  return { bytes, fileName, mimeType };
 }

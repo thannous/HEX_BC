@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { driveIdSchema } from "@/lib/affaires/google-drive/contracts";
 import { readOwnDriveFile } from "@/lib/affaires/google-drive/server";
+import { ownedByteStream } from "@/lib/http/response";
 import { toErrorResponse } from "@/lib/http/api-response";
 
 export const runtime = "nodejs";
@@ -22,7 +23,7 @@ export async function GET(
     const fallback = name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 180) || "document";
     const encoded = encodeURIComponent(name).replace(/['()*]/g,
       (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
-    return new Response(new Blob([new Uint8Array(bytes)]).stream(), {
+    return new Response(ownedByteStream(bytes), {
       headers: {
         "Content-Type": mimeType,
         "Content-Disposition": `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`,

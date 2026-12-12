@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DRIVE_MAX_FILE_BYTES, driveFileRejection, type DriveFile } from "./contracts";
 import { GoogleDriveReader } from "./provider";
@@ -29,6 +30,21 @@ describe("Drive read-only provider boundaries", () => {
   it("bounds actual streamed bytes independently of declared metadata", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("too many bytes")));
     await expect(reader().download(file)).rejects.toThrow("Taille réelle");
+  });
+  it("writes disjoint byte ranges into a single checked media file and verifies its checksum", async () => {
+    const bytes = new TextEncoder().encode("_plans_");
+    const stream = () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.subarray(1, 3));
+        controller.enqueue(bytes.subarray(3, 6));
+        controller.close();
+      },
+    }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(stream()).mockResolvedValueOnce(Response.json(file))
+      .mockResolvedValueOnce(stream()).mockResolvedValueOnce(Response.json(file)));
+    const md5Checksum = createHash("md5").update("plans").digest("hex");
+    expect(await reader().download({ ...file, md5Checksum })).toEqual(Buffer.from("plans"));
+    await expect(reader().download({ ...file, md5Checksum: "0".repeat(32) })).rejects.toMatchObject({ code: "DRIVE_CHANGED" });
   });
   it("rejects an incomplete read", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("bad")));

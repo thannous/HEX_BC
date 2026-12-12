@@ -1,6 +1,6 @@
 import { readAllRows } from "@/lib/supabase/read-all";
 import { conflict } from "@/lib/http/api-response";
-import { createHash } from "node:crypto";
+import { hashIntakeContent } from "@/lib/affaires/intake-content-identity";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -411,8 +411,7 @@ async function createSyncedPlanFile(input: {
     // Another producer may have uploaded the same bytes after the reservation.
     const { data: stored, error: readError } = await storage.download(filePath);
     if (readError || !stored) throw uploadError;
-    const digest = (buffer: ArrayBuffer) => createHash("sha256").update(Buffer.from(buffer)).digest("hex");
-    if (digest(await stored.arrayBuffer()) !== digest(await sourceBlob.arrayBuffer())) {
+    if (stored.size !== sourceBlob.size || await hashIntakeContent(stored) !== await hashIntakeContent(sourceBlob)) {
       throw new IntakePlanCopyRequiresReimport();
     }
   }

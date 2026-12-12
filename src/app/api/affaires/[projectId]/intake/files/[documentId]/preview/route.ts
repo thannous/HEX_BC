@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { readAffaireDocumentPreview } from "@/lib/affaires/intake-document-preview";
+import { readAffaireDocumentSource } from "@/lib/affaires/intake-document-preview";
 import { toErrorResponse } from "@/lib/http/api-response";
-import { withPrivateNoStore } from "@/lib/http/response";
+import { ownedByteStream, withPrivateNoStore } from "@/lib/http/response";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -17,10 +17,11 @@ export async function GET(
   try {
     const { projectId, documentId } = paramsSchema.parse(await params);
     const download = new URL(request.url).searchParams.get("download") === "1";
-    const document = await readAffaireDocumentPreview(
+    const document = await readAffaireDocumentSource(
       projectId,
       documentId,
       download,
+      request.signal,
     );
     const filename =
       document.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 180) ||
@@ -29,10 +30,14 @@ export async function GET(
       /['()*]/g,
       (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
     );
-    return new Response(new Uint8Array(document.bytes), {
+    const { content } = document;
+    // Storage already returned a bounded, immutable Blob. Avoid keeping extra
+    // document-sized copies while the browser is still reading the response.
+    const body = content instanceof Blob ? content : ownedByteStream(content);
+    return new Response(body, {
       headers: {
         "Content-Type": document.mimeType,
-        "Content-Length": String(document.bytes.byteLength),
+        "Content-Length": String(document.byteLength),
         "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${filename}"; filename*=UTF-8''${encoded}`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",

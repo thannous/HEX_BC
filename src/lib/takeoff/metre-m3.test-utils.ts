@@ -47,6 +47,15 @@ export type FakeStorageHandler = (
   call: FakeStorageCall & { body?: unknown }
 ) => FakeQueryResult | Promise<FakeQueryResult>;
 
+export function fakeDownload(pending: Promise<FakeQueryResult>) {
+  return Object.assign(pending, {
+    asStream: async () => {
+      const result = await pending;
+      return { ...result, data: result.data instanceof Blob ? result.data.stream() : result.data };
+    },
+  });
+}
+
 type QueryBuilder = {
   select: (columns?: string, options?: { count?: string }) => QueryBuilder;
   eq: (column: string, value: unknown) => QueryBuilder;
@@ -205,7 +214,7 @@ export function createSupabaseFake(input: {
     };
     return {
       upload: (path: string, body: unknown) => call("upload", [path], body),
-      download: (path: string) => call("download", [path]),
+      download: (path: string) => fakeDownload(call("download", [path])),
       remove: (paths: string[]) => call("remove", paths),
       info: (path: string) => call("info", [path]),
       createSignedUploadUrl: (path: string) => call("createSignedUploadUrl", [path]),

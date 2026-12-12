@@ -29,7 +29,7 @@ import { orderSensitivePosteList } from "@/lib/takeoff/poste-reading.test-fixtur
 import { persistTakeoffDispatchOutcome } from "@/lib/takeoff/dispatch-state";
 import { runLocalTakeoffAttempts } from "@/lib/takeoff/local-dispatch";
 import type { AnyTakeoffLaunchManifest } from "@/lib/takeoff/launch-request";
-import { createSupabaseFake, filterValue, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
+import { createSupabaseFake, fakeDownload, filterValue, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
 import { loadPlanReadingReferences } from "@/lib/takeoff/preparation-reference-loader";
 import { createTakeoffPreparationSnapshot, takeoffPreparationSourceSchema } from "@/lib/takeoff/preparation";
 import { fictionalPlanPdf } from "@/lib/takeoff/preparation.test-utils";
@@ -632,7 +632,8 @@ describe("the automatic seal of the dossier's pieces", () => {
     const bytesOf = (path: string) => (path === brokenPath ? corrupt : BYTES);
     const plans = fake.client.storage.from(PLAN_FILES_BUCKET);
     vi.spyOn(plans, "info").mockImplementation(async (path: string) => ({ data: { size: bytesOf(path).byteLength }, error: null }) as never);
-    vi.spyOn(plans, "download").mockImplementation(async (path: string) => ({ data: new Blob([Uint8Array.from(bytesOf(path))]), error: null }) as never);
+    vi.spyOn(plans, "download").mockImplementation((path: string) =>
+      fakeDownload(Promise.resolve({ data: new Blob([Uint8Array.from(bytesOf(path))]), error: null })));
     vi.mocked(fake.client.storage.from).mockReturnValue(plans as never);
     const [result] = await evaluateTakeoffLaunchRequests();
     expect(result).toMatchObject({ outcome: "admitted" });
