@@ -1,0 +1,179 @@
+import { useState } from "react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { Dossier } from "@/lib/affaires/dce-client";
+import { identify } from "@/lib/affaires/dce-triage";
+import { fileTitle } from "./dce-presentation";
+import { DceSelection } from "./DceSelection";
+import { DceWorkspace } from "./DceWorkspace";
+import * as client from "@/lib/affaires/dce-client";
+
+const paths = [
+  "Lot 21 Plomberie/CCTP.txt",
+  "Lot 21 Plomberie/PLB-DET-019_Planning-general_Rev02.txt",
+  "Plans/copie.txt",
+  "Plans/maquette.nwd",
+];
+const files = paths.map((path, i) => ({ path, parts: [String(i === 2 ? 0 : i).repeat(64)], size: 10 }));
+const dossier: Dossier = { id: "a".repeat(64), files, signals: files.map((f) => identify(f.path)) };
+const lot = "Lot 21 · Plomberie";
+
+function Example({ submit, source = dossier }: { submit: () => void; source?: Dossier }) {
+  const [view, setView] = useState<"overview" | "dossier">("overview");
+  return (
+    <DceSelection
+      project="demo"
+      dossier={source}
+      view={view}
+      navigate={setView}
+      disabled={false}
+      submit={submit}
+    />
+  );
+}
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+
+describe("Dossier de consultation", () => {
+  it("reopens the latest receipt when another tab changed the selection on the same deposit", async () => {
+    const user = userEvent.setup();
+    const initial: Dossier = {
+      ...dossier,
+      choice: {
+        lots: [lot],
+        decisions: ["keep", "reference", "skip", "reference"],
+        operation: "first",
+        receipt: "r1",
+        done: [],
+        finished: false,
+      },
+    };
+    const latest: Dossier = {
+      ...dossier,
+      choice: {
+        lots: [lot],
+        decisions: ["keep", "keep", "skip", "reference"],
+        operation: "second",
+        receipt: "r2",
+        done: [],
+        finished: false,
+      },
+    };
+    const listing = vi.spyOn(client, "previewDce").mockResolvedValue({ ids: [dossier.id] });
+    const open = vi.spyOn(client, "openDce").mockResolvedValueOnce(initial).mockResolvedValueOnce(latest);
+    const apply = vi
+      .spyOn(client, "applyDce")
+      .mockRejectedValueOnce(new Error("Sélection modifiée"))
+      .mockResolvedValueOnce(2);
+    try {
+      const navigate = vi.fn();
+      const props = { projectId: "demo", onReload: vi.fn().mockResolvedValue(null), navigate };
+      const { rerender } = render(<DceWorkspace {...props} view="overview" />);
+      expect(await screen.findByText("Ajout interrompu")).toBeVisible();
+      await user.click(button("Reprendre l’ajout"));
+      expect(navigate).toHaveBeenCalledWith("dossier");
+      rerender(<DceWorkspace {...props} view="dossier" />);
+      await user.click(button("Ajouter la sélection (1)"));
+      await screen.findByText("Sélection modifiée");
+      await user.click(button("Ajouter la sélection (2)"));
+      expect(apply).toHaveBeenLastCalledWith(
+        "demo",
+        latest,
+        { lots: [lot], decisions: latest.choice!.decisions },
+        expect.any(Function),
+      );
+    } finally {
+      listing.mockRestore();
+      open.mockRestore();
+      apply.mockRestore();
+    }
+  });
+
+  it("keeps the original base name and revision even when a short label is available", () => {
+    expect(fileTitle(paths[1])).toMatchObject({
+      name: "PLB-DET-019_Planning-general_Rev02.txt",
+      title: "Planning general",
+      folder: "Lot 21 Plomberie",
+      suffix: "_Rev02.txt",
+    });
+    for (const path of [
+      ".cache",
+      "réseau",
+      "lot/Plan.indC.pdf",
+      "révision/Été.2026.xlsx",
+      "A/PRO-ZZ-DR-A-01234-FIRE STRATEGY - LEVEL 1.pdf",
+    ]) {
+      const { name, stem, suffix } = fileTitle(path);
+      expect(stem + suffix).toBe(name);
+      expect(name).toBe(path.split("/").at(-1));
+    }
+    expect(fileTitle("PRO-ZZ-DR-A-01234-FIRE STRATEGY - LEVEL 1.pdf").title).toBe(
+      "Stratégie incendie Niveau 1",
+    );
+  });
+  it("shows a proposed scope, then allows a reversible review without touching the imported files", async () => {
+    const user = userEvent.setup(),
+      submit = vi.fn();
+    render(<Example submit={submit} />);
+    expect(screen.getByText("2 pièces à vérifier")).toBeVisible();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await user.click(button("Vérifier les lots"));
+    await user.click(button("Valider les lots"));
+    expect(button("Ajouter la sélection (1)")).toBeDisabled();
+    const query = screen.getByRole("searchbox");
+    await user.type(query, "019");
+    const piece = button(/Planning general.*Nom d’origine/);
+    expect(piece.textContent).toContain("PLB-DET-019_Planning-general_Rev02.txt");
+    await user.click(piece);
+    expect(screen.getByRole("link", { name: /Télécharger l’original/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("&index=1"),
+    );
+    await user.click(button("Sélectionner ce groupe (1)"));
+    await user.click(button("Mettre en référence"));
+    await user.click(button("Vue d’ensemble"));
+    expect(screen.getByText("1 pièce à vérifier")).toBeVisible();
+    await user.click(button("Vérifier les pièces"));
+    await user.click(button("Annuler le dernier tri"));
+    expect(button("À vérifier (2)")).toHaveAttribute("aria-pressed", "true");
+    await user.clear(query);
+    await user.click(button("Sélectionner les 2 pièces"));
+    await user.click(button("Écarter"));
+    expect(submit).not.toHaveBeenCalled();
+    await user.click(button("Ajouter la sélection (1)"));
+    expect(submit).toHaveBeenCalledWith({ lots: [lot], decisions: ["keep", "skip", "skip", "reference"] });
+  });
+  it("restores the saved choice and never enables copying an unsupported original", async () => {
+    const user = userEvent.setup(),
+      submit = vi.fn();
+    render(
+      <Example
+        submit={submit}
+        source={{
+          ...dossier,
+          choice: {
+            lots: [lot],
+            decisions: ["keep", "reference", "skip", "reference"],
+            operation: "demo",
+            done: [],
+            receipt: "r",
+            finished: true,
+          },
+        }}
+      />,
+    );
+    await user.click(button("Revoir la sélection"));
+    await user.click(button("En référence (2)"));
+    await user.type(screen.getByRole("searchbox"), "maquette");
+    expect(within(screen.getByRole("combobox")).getByRole("option", { name: "Retenir" })).toBeDisabled();
+    await user.click(button("Sélectionner la pièce"));
+    expect(button(/Retenir/)).toBeDisabled();
+    await user.click(button("Revoir les lots"));
+    await user.click(button("Valider les lots"));
+    await user.click(button("Ajouter la sélection (1)"));
+    expect(submit).toHaveBeenCalledWith({
+      lots: [lot],
+      decisions: ["keep", "reference", "skip", "reference"],
+    });
+  });
+});

@@ -722,8 +722,8 @@ const administrationContracts: RouteContract[] = [
   },
   {
     id: "download-affaire-dce", method: "get", path: "/api/affaires/{projectId}/intake/dce",
-    summary: "Télécharger un original du dossier de consultation",
-    description: "Accès en écriture à l’affaire requis. Paramètres id (empreinte SHA-256 du dépôt) et index (position de la pièce à partir de zéro). Réponse binaire en pièce jointe.",
+    summary: "Consulter le prétri ou télécharger un original du dossier de consultation",
+    description: "Accès en écriture à l’affaire requis. Sans preview, id (empreinte SHA-256 du dépôt) et index (position de la pièce à partir de zéro) renvoient le fichier en pièce jointe. Pour une consultation JSON avec X-MergeOne-DCE: 1, utiliser preview=list pour les dépôts, preview=open avec id pour le dernier choix et les groupes disponibles, preview=read avec id, index et pages (1 à 10, 1 par défaut) pour les groupes de cinq pièces déjà analysés. Aucune extraction ni écriture.",
     tags: ["Affaires"], pathParameters: [projectIdParameter],
   },
   {
@@ -732,7 +732,7 @@ const administrationContracts: RouteContract[] = [
     description: "En-tête X-MergeOne-DCE: 1 requis. Inventaire de 4 000 fichiers au plus. Fragments de 3 Mio vérifiés par SHA-256. Seules les pièces exploitables retenues lors de la validation peuvent rejoindre le dossier de travail.",
     tags: ["Affaires"], pathParameters: [projectIdParameter],
     body: { contentType: "multipart/form-data", schema: z.object({ command: z.string(), part: z.any().optional() }),
-      description: "Commande JSON. Utiliser list pour les dépôts, begin pour un inventaire court ou stage par groupes de 500 fichiers puis assemble avec leurs empreintes ordonnées. Joindre un fragment binaire à part. open renvoie le nombre de fichiers, read les fichiers et leurs indices de classement par groupes de cinq. Valider avec approve, copy et finish." },
+      description: "Commande JSON. Utiliser list pour les dépôts, begin pour un inventaire court ou stage par groupes de 500 fichiers puis assemble avec leurs empreintes ordonnées. Joindre un fragment binaire à part. open renvoie le nombre de fichiers, read les fichiers et leurs indices de classement par groupes de cinq. Avec cached à vrai, pages permet de lire de 1 à 10 groupes déjà analysés dans une requête (1 par défaut). Valider avec approve, copy et finish." },
   },
   {
     id: "create-affaire-intake-files",

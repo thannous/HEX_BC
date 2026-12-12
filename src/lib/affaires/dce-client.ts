@@ -21,6 +21,24 @@ export async function callDce<T>(project: string, cmd: object, part?: Uint8Array
   body.append("command", JSON.stringify(cmd));
   if (part) body.append("part", new Blob([part]));
   const res = await fetch(endpoint(project), { method: "POST", headers: { "X-MergeOne-DCE": "1" }, body });
+  return readResponse<T>(res);
+}
+
+export async function previewDce<T>(
+  project: string,
+  query: { preview: "list" } | { preview: "open"; id: string } | { preview: "read"; id: string; index: string; pages: string },
+  signal?: AbortSignal,
+): Promise<T> {
+  const res = await fetch(endpoint(project) + "?" + new URLSearchParams(query), {
+    method: "GET",
+    headers: { "X-MergeOne-DCE": "1" },
+    cache: "no-store",
+    signal,
+  });
+  return readResponse<T>(res);
+}
+
+async function readResponse<T>(res: Response): Promise<T> {
   const payload = await res.json().catch(() => null);
   if (!res.ok || !payload?.ok)
     throw new Error(payload?.error?.message ?? "Le dépôt est indisponible. Réessayez.");
@@ -70,25 +88,56 @@ export async function transfer(project: string, sources: Source[], report: Progr
   return result.id;
 }
 
-export async function openDce(project: string, id: string, report: Progress): Promise<Dossier> {
-  const { count, choice, cached } = await callDce<{ count: number; choice?: SavedChoice; cached: string[] }>(
+// The automatic preview may only reopen a complete, already analysed deposit.
+export function openDce(project: string, id: string, report: Progress): Promise<Dossier>;
+export function openDce(
+  project: string,
+  id: string,
+  report?: undefined,
+  signal?: AbortSignal,
+): Promise<Dossier | null>;
+export async function openDce(
+  project: string,
+  id: string,
+  report?: Progress,
+  signal?: AbortSignal,
+): Promise<Dossier | null> {
+  const { count, choice, cached } = await previewDce<{ count: number; choice?: SavedChoice; cached: string[] }>(
     project,
-    { action: "open", id },
+    { preview: "open", id },
+    signal,
   );
+  const ready = new Set(cached);
+  if (!report) {
+    for (let i = 0; i < count; i += 5) if (!ready.has(String(i))) return null;
+  }
   const signals: Signal[] = [];
   const files: DceFile[] = [];
-  for (let index = 0; index < count; index += 5) {
-    report("Préanalyse des pièces", index, count);
-    const batch = await callDce<{ files: DceFile[]; signals: Signal[] }>(project, {
-      action: "read",
-      id,
-      index,
-      cached: cached.includes(String(index)),
-    });
+  for (let index = 0; index < count;) {
+    signal?.throwIfAborted();
+    const available = ready.has(String(index));
+    let pages = 1;
+    while (available && pages < 10 && index + pages * 5 < count && ready.has(String(index + pages * 5)))
+      pages++;
+    report?.("Préanalyse des pièces", index, count);
+    const batch: { files: DceFile[]; signals: Signal[] } = available
+      ? await previewDce(project, { preview: "read", id, index: String(index), pages: String(pages) }, signal)
+      : await callDce(project, { action: "read", id, index, cached: false });
+    if (batch.signals.length !== batch.files.length || !batch.files.length)
+      throw new Error("Préanalyse incomplète.");
+    index += batch.files.length;
     files.push(...batch.files);
     signals.push(...batch.signals);
   }
   return { id, files, signals, choice };
+}
+
+export function sameSelection(selection: Selection, previous: Selection) {
+  return (
+    JSON.stringify(selection.lots) === JSON.stringify(previous.lots) &&
+    selection.decisions.length === previous.decisions.length &&
+    selection.decisions.every((v, i) => v === previous.decisions[i])
+  );
 }
 
 export async function applyDce(
@@ -98,11 +147,7 @@ export async function applyDce(
   report: Progress,
 ) {
   const keep = selection.decisions.flatMap((v, i) => (v === "keep" ? [i] : []));
-  const resume =
-    choice &&
-    !choice.finished &&
-    JSON.stringify(selection.lots) === JSON.stringify(choice.lots) &&
-    selection.decisions.every((v, i) => v === choice.decisions[i]);
+  const resume = choice && !choice.finished && sameSelection(selection, choice);
   const { receipt } = resume
     ? choice
     : await callDce<{ receipt: string }>(project, {

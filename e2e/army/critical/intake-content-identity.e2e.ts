@@ -23,10 +23,25 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.app.open("/dashboard/affaires/"+projectId+"?view=dossier");
   await waitForHydration(page.browser);
   await page.getByRole("button",{name:"Dossier complet · 2 Gio"}).click();
-  const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),"Lot 18_Ventilation/plan.txt":Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original")});
+  const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),"Lot 18_Ventilation/plan.txt":Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original"),
+    "Lot 12_Plumbing/PLB-DET-019_Planning-general_Rev02.txt":Buffer.from("Planification des travaux")});
   await page.getByLabel("Archive du dossier").setInputFiles({name:"dossier.zip",mimeType:"application/zip",buffer:Buffer.from(zip)});
   await page.getByRole("checkbox",{name:/Lot 18 · Ventilation/}).uncheck();
   await page.getByRole("button",{name:"Valider les lots"}).click();
+  await expect(page.getByRole("button",{name:"Ajouter la sélection (1)"})).toBeDisabled();
+  await page.getByRole("button",{name:"Vue d’ensemble",exact:true}).click();
+  await expect(page.getByText("1 pièce à vérifier",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Vérifier les pièces",exact:true}).click();
+  const search = page.getByRole("searchbox",{name:"Rechercher une pièce"});
+  await search.fill("PLB-DET-019");
+  await expect(page.getByText("Planning general",{exact:true})).toBeVisible();
+  await search.fill("planning general");
+  await page.getByRole("button",{name:/Planning general.*Nom d’origine.*PLB-DET-019/}).click();
+  await expect(page.getByRole("link",{name:/Télécharger l’original.*Rev02/})).toBeVisible();
+  await page.getByRole("button",{name:"Sélectionner ce groupe (1)"}).click();
+  await page.getByRole("button",{name:"Mettre en référence"}).click();
+  await page.getByRole("button",{name:"Annuler le dernier tri"}).click();
+  await page.getByRole("combobox",{name:/Décision pour .*PLB-DET-019/}).selectOption({value:"reference"});
   const {client}=await localClient();
   const documents=async()=>client.from("affaire_intake_documents").select("file_name").eq("project_id",projectId);
   expect((await documents()).data).toEqual([]);
@@ -34,7 +49,8 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await expect(page.getByText(/contenu.*traité.*déjà présentes/)).toBeVisible({timeout:30000});
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
   await page.getByRole("button",{name:/Ouvrir le dépôt/}).click();
-  await page.getByRole("button", { name: "Originaux 3" }).click();
+  await page.getByRole("button", { name: "Revoir les lots" }).click();
+  await page.getByRole("button", { name: "Originaux 4" }).click();
   await expect(page.getByRole("link",{name:/maquette.nwd/})).toBeVisible();
   const directory = path.resolve(".e2e/army/critical/artifacts/dossier-complet", page.army.runPrefix);
   for (const lot of ["Lot 01.01", "Lot 01.02"]) {
@@ -42,13 +58,14 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
     await mkdir(subdirectory, { recursive: true });
     await writeFile(path.join(subdirectory, "notice.txt"), lot);
   }
+  await page.getByRole("button", { name: "Gérer les dépôts" }).click();
   await page.getByLabel("Dossier de consultation complet").setInputFiles(directory);
   await expect(page.getByRole("checkbox", { name: /Lot 01\.01/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Lot 01\.02/ })).toBeChecked();
   await page.getByRole("button", { name: "Originaux 2" }).click();
   await expect(page.getByRole("link", { name: /Lot 01\.02\/notice\.txt/ })).toBeVisible();
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
-  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:3,folderOriginals:2,working:1});
+  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:2,working:1});
 });
 
 test("Intake content identity prevents batch, repeated, legacy and concurrent duplicates", {

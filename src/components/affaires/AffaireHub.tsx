@@ -1287,9 +1287,10 @@ export function AffaireHub({
 
       <IntakeUploadFeedback feedback={uploadFeedback} />
       <AffaireWorkbench>
-        {!isReadOnlyReview && intakeWorkspace?.canManageDocuments && !showImportFlow &&
+        {addressRead && !isReadOnlyReview && intakeWorkspace?.canManageDocuments && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
-          <DceWorkspace key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload} />}
+          <DceWorkspace key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
+            view={activeSection} navigate={selectGuardedSection} />}
         {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {activeSection === "takeoff" && !takeoffOptionsRequested ? (
           // The zone, when this section shows it too, holds the gesture of a request that waits: said once on the page.

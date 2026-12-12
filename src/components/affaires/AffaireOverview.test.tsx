@@ -938,7 +938,7 @@ describe("an affaire without any piece, on its overview", () => {
     expect(within(card).getByText("Étape 1 sur 7")).toBeVisible();
     const [pieces, ...later] = steps();
     expect(isCurrent(pieces)).toBe(true);
-    expect(pieces).toHaveTextContent("Aucune pièce reçue");
+    expect(pieces).toHaveTextContent("Aucune pièce dans le dossier de travail");
     for (const step of later) {
       expect(isCurrent(step)).toBe(false);
       expect(within(step).getByText("à venir")).toBeVisible();

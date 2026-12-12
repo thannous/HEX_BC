@@ -344,7 +344,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     step({
       id: "pieces", title: "Pièces reçues", state: stateOf("pieces", piecesDone),
       detail: input.documents === null ? "Dossier indisponible"
-        : documents.length === 0 ? "Aucune pièce reçue"
+        : documents.length === 0 ? "Aucune pièce dans le dossier de travail"
           : journey.processingCount ? AFFAIRE_INTAKE_PROCESSING_LABEL
             : journey.reviewCount ? `${plural(journey.reviewCount, "pièce", "pièces")} à vérifier` : describeKinds(documents),
       value: documents.length ? plural(documents.length, "pièce", "pièces") : null,
