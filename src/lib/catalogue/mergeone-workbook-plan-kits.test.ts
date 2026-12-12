@@ -258,13 +258,38 @@ describe("planKitSheets", () => {
     expect(empty.kits).toEqual([]);
   });
 
-  it("refuses a composition beyond 50 lines", () => {
+  it("keeps the file order and final counts when a composition invalidates an unchanged header", () => {
+    const result = plan({
+      kits: [
+        kit(2, { code: "NEW", name: "Nouveau", unit: "u" }),
+        kit(4, KIT_AS_EXPORTED),
+        kit(6, { code: "EMPTY", name: "Sans ligne", unit: "u" }),
+        kit(9, { code: "KIT-AUTRE", name: "Autre kit", unit: "u" }),
+      ],
+      kitLines: [
+        line(2, { kit_id: ID.kit, position: 1, remove: "oui" }),
+        line(3, { kit_code: "NEW", position: 1, line_type: "Fourniture", product_reference: "DEMO-TUBE", quantity: 1 }),
+      ],
+    }, snapshot({ items: [item({})], members: [] }));
+
+    expect(result.sheets[0].counts).toEqual({ created: 1, updated: 0, unchanged: 1, errors: 2 });
+    expect(result.sheets[0].rows.map(({ row, status }) => [row, status])).toEqual([[2, "create"], [4, "error"], [6, "error"]]);
+    expect(result.sheets[0].rows[1].errors).toEqual([expect.stringContaining("plus aucune ligne")]);
+    expect(result.kits.map((entry) => entry.reference_code)).toEqual(["NEW"]);
+  });
+
+  it("accepts 50 lines and keeps a composition error on the first affected line without a Kits sheet", () => {
     const many = Array.from({ length: 49 }, (_, index) => line(index + 2, {
       kit_id: ID.kit, position: index + 10, line_type: "Matériel", title: `Ligne ${index}`, quantity: 1, unit_cost: 1,
     }));
+    expect(plan({ kitLines: many.slice(0, 48) }).kits[0].items).toHaveLength(50);
     const result = plan({ kitLines: many });
     expect(result.kits).toEqual([]);
-    expect(result.sheets[0].rows.some((entry) => entry.errors.some((message) => message.includes("51 lignes : 50 au plus")))).toBe(true);
+    expect(result.sheets[0].rows.slice(0, 3)).toMatchObject([
+      { row: 2, status: "create" },
+      { row: 2, status: "error", errors: [expect.stringContaining("51 lignes : 50 au plus")] },
+      { row: 3, status: "create" },
+    ]);
   });
 });
 

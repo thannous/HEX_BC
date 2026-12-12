@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Workspace, WorkspaceToolbar } from "@/components/workspace";
 
 import DashboardAssistantWorkspace from "./DashboardAssistantWorkspace";
-import { useDashboardAssistant } from "./dock-context";
+import { useDashboardAssistant, usePageRegistration, type RegisteredPipePage } from "./dock-context";
 
 let pathname = "/dashboard/admin/takeoff/lab/stats";
 vi.mock("next/navigation", () => ({
@@ -39,6 +39,25 @@ function ToolScreen() {
 afterEach(() => {
   pathname = "/dashboard/admin/takeoff/lab/stats";
   frame.fold = undefined;
+});
+
+it("hides the old plan and keeps the new plan's tools when the old page unmounts late", () => {
+  const first = { pathname: "/dashboard/affaires/a/takeoff", sheet: "Plan A", reading: null, run: vi.fn() };
+  const second = { ...first, pathname: "/dashboard/affaires/b/takeoff", sheet: "Plan B" };
+  const { result, rerender } = renderHook(path => usePageRegistration<RegisteredPipePage>(path), { initialProps: first.pathname });
+  const register = result.current[1];
+  let releaseFirst: () => void;
+  let releaseSecond: () => void;
+  act(() => { releaseFirst = register(first); });
+  expect(result.current[0]).toBe(first);
+  rerender(second.pathname);
+  expect(result.current[0]).toBeNull();
+  expect(result.current[1]).toBe(register);
+  act(() => { releaseSecond = register(second); });
+  act(() => releaseFirst());
+  expect(result.current[0]).toBe(second);
+  act(() => releaseSecond());
+  expect(result.current[0]).toBeNull();
 });
 
 // jsdom lays nothing out: the room a page keeps for the assistant is measured in the browser (TesterArmy), not here.

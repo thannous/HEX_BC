@@ -36,7 +36,7 @@ import { materialReceiptKey, rememberedAttempt } from "./material-draft-receipt"
 import { runTakeoffWorkflow } from "./takeoff-review-state";
 import { runPricingRoundWorkflow } from "./pricing-round-state";
 import {
-  AssistantDockContext, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools,
+  AssistantDockContext, usePageRegistration, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools,
   type RegisteredCountSymbolPage, type RegisteredItemTemplatePage, type RegisteredPricingRound, type RegisteredRoomOutlinePage, type RegisteredPipePage,
   type RegisteredSurfaceDeductionPage, type RegisteredTakeoffReview, type WorkbookStatus,
 } from "./dock-context";
@@ -72,7 +72,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const [visited, setVisited] = useState(false);
   // The workbook's controls take the conversation's place while the import page asks for them.
   const [workbookShown, setWorkbookShown] = useState(false);
-  const [registration, setRegistration] = useState<Registration | null>(null);
+  const [registration, register] = usePageRegistration<Registration>(pathname);
   const [estimateSelection, setSelection] = useState<RegisteredEstimateSelection | null>(null);
   // A WebMCP read can finish after the grid reports a selection, before React renders it.
   const latestEstimateSelection = useRef<RegisteredEstimateSelection | null>(null);
@@ -88,58 +88,20 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     const current = latestEstimateSelection.current;
     return current?.pathname === pathname && current.selectedForWebMcp ? current : null;
   }, [pathname]);
-  const [estimateTools, setEstimateTools] = useState<RegisteredEstimateTools | null>(null);
-  const registerEstimateTools = useCallback((value: RegisteredEstimateTools) => {
-    setEstimateTools(value);
-    return () => setEstimateTools((current) => current === value ? null : current);
-  }, []);
-  const tools = estimateTools?.pathname === pathname ? estimateTools : null;
-  const [takeoffRegistration, setTakeoffReview] = useState<RegisteredTakeoffReview | null>(null);
-  const registerTakeoffReview = useCallback((value: RegisteredTakeoffReview) => {
-    setTakeoffReview(value);
-    return () => setTakeoffReview((current) => current === value ? null : current);
-  }, []);
-  const takeoffReview = takeoffRegistration?.pathname === pathname ? takeoffRegistration.controller : null;
-  const [pricingRegistration, setPricingRound] = useState<RegisteredPricingRound | null>(null);
-  const registerPricingRound = useCallback((value: RegisteredPricingRound) => {
-    setPricingRound(value);
-    return () => setPricingRound((current) => current === value ? null : current);
-  }, []);
-  const pricingRound = pricingRegistration?.pathname === pathname ? pricingRegistration.controller : null;
-  const [itemTemplateRegistration, setItemTemplatePage] = useState<RegisteredItemTemplatePage | null>(null);
-  const registerItemTemplatePage = useCallback((value: RegisteredItemTemplatePage) => {
-    setItemTemplatePage(value);
-    return () => setItemTemplatePage((current) => current === value ? null : current);
-  }, []);
-  const itemTemplatePage = itemTemplateRegistration?.pathname === pathname ? itemTemplateRegistration : null;
+  const [tools, registerEstimateTools] = usePageRegistration<RegisteredEstimateTools>(pathname);
+  const [takeoffRegistration, registerTakeoffReview] = usePageRegistration<RegisteredTakeoffReview>(pathname);
+  const [pricingRegistration, registerPricingRound] = usePageRegistration<RegisteredPricingRound>(pathname);
+  const [itemTemplatePage, registerItemTemplatePage] = usePageRegistration<RegisteredItemTemplatePage>(pathname);
+  const [pipePage, registerPipePage] = usePageRegistration<RegisteredPipePage>(pathname);
+  const [roomOutlinePage, registerRoomOutlinePage] = usePageRegistration<RegisteredRoomOutlinePage>(pathname);
+  const [surfaceDeductionPage, registerSurfaceDeductionPage] = usePageRegistration<RegisteredSurfaceDeductionPage>(pathname);
+  const [countSymbolPage, registerCountSymbolPage] = usePageRegistration<RegisteredCountSymbolPage>(pathname);
+  const takeoffReview = takeoffRegistration?.controller ?? null;
+  const pricingRound = pricingRegistration?.controller ?? null;
   const itemTemplateEditor = useCallback(() => itemTemplatePage?.editor?.(), [itemTemplatePage]);
-  const [pipeRegistration, setPipePage] = useState<RegisteredPipePage | null>(null);
-  const registerPipePage = useCallback((value: RegisteredPipePage) => {
-    setPipePage(value);
-    return () => setPipePage(current => current === value ? null : current);
-  }, []);
-  const pipePage = pipeRegistration?.pathname === pathname ? pipeRegistration : null;
   const pipeSheet = useCallback(() => pipePage?.sheet, [pipePage]);
-  const [roomOutlineRegistration, setRoomOutlinePage] = useState<RegisteredRoomOutlinePage | null>(null);
-  const registerRoomOutlinePage = useCallback((value: RegisteredRoomOutlinePage) => {
-    setRoomOutlinePage(value);
-    return () => setRoomOutlinePage((current) => current === value ? null : current);
-  }, []);
-  const roomOutlinePage = roomOutlineRegistration?.pathname === pathname ? roomOutlineRegistration : null;
   const roomOutlineSheet = useCallback(() => roomOutlinePage?.sheet(), [roomOutlinePage]);
-  const [surfaceDeductionRegistration, setSurfaceDeductionPage] = useState<RegisteredSurfaceDeductionPage | null>(null);
-  const registerSurfaceDeductionPage = useCallback((value: RegisteredSurfaceDeductionPage) => {
-    setSurfaceDeductionPage(value);
-    return () => setSurfaceDeductionPage((current) => current === value ? null : current);
-  }, []);
-  const surfaceDeductionPage = surfaceDeductionRegistration?.pathname === pathname ? surfaceDeductionRegistration : null;
   const deductionSurface = useCallback(() => surfaceDeductionPage?.surface(), [surfaceDeductionPage]);
-  const [countSymbolRegistration, setCountSymbolPage] = useState<RegisteredCountSymbolPage | null>(null);
-  const registerCountSymbolPage = useCallback((value: RegisteredCountSymbolPage) => {
-    setCountSymbolPage(value);
-    return () => setCountSymbolPage((current) => current === value ? null : current);
-  }, []);
-  const countSymbolPage = countSymbolRegistration?.pathname === pathname ? countSymbolRegistration : null;
   const countSymbolSheet = useCallback(() => countSymbolPage?.sheet(), [countSymbolPage]);
   const isMac = useIsApplePlatform();
   const hydrated = useIsHydrated();
@@ -175,7 +137,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const lastWorkbookUrl = useRef(WORKBOOK_PATH);
 
   const routeContext = useMemo(() => assistantContextForPath(pathname), [pathname]);
-  const registered = registration?.pathname === pathname ? registration.scope : null;
+  const registered = registration?.scope;
   // What the page is about: its registration (the screen and its affaire), else its address. The label narrows it.
   const context: AssistantSessionContext = useMemo(() => registered ? { kind: "project", ...registered } : routeContext,
     [registered, routeContext]);
@@ -395,11 +357,6 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     materialDraftView: materialCorrectable ? materialDraftView : undefined,
   });
   const showWorkbook = workbookShown && workbookAvailable;
-
-  const register = useCallback((value: Registration) => {
-    setRegistration(value);
-    return () => setRegistration((current) => current === value ? null : current);
-  }, []);
 
   useEffect(() => {
     if (onWorkbook) lastWorkbookUrl.current = window.location.pathname + window.location.search;

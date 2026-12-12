@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  ItemDetailQueue, chooseItemDetailPlan, itemDetailAfterRemoval, itemDetailGestureOffer, itemDetailOpeningPage, itemDetailPagesOfInterest, itemTotalPlanCount,
+  ItemDetailQueue, chooseItemDetailPlan, itemDetailAfterRemoval, itemDetailGestureOffer, itemDetailNavigation, itemDetailOpeningPage, itemDetailPagesOfInterest, itemTotalPlanCount,
   type ItemDetailQueuePage,
 } from "@/lib/takeoff/item-detail";
 import { ItemDetailPlanError, createItemDetailReader, isPassingPlanFailure } from "@/lib/takeoff/item-detail-client";
@@ -165,6 +165,18 @@ describe("ItemDetailQueue", () => {
     it("goes back to the list when the poste removed was the last one", async () => {
       await expect(itemDetailAfterRemoval({ index: 0, limit: 2, removedItemId: "a", ...reader([]) })).resolves.toBeNull();
     });
+  });
+
+  it("keeps the review boundary across pages and distinguishes zero matches from an unknown count", () => {
+    const queue = new ItemDetailQueue();
+    const initial = page(2, ["c", "d"], 5);
+    queue.add(initial);
+    const review = { page: initial.page, notFoundCount: 2 };
+    expect(itemDetailNavigation(queue.position("c"), review, false)).toMatchObject({ index: 2, total: 3, previous: true, next: false });
+    expect(itemDetailNavigation(queue.position("d"), review, false)).toMatchObject({ index: null, hidden: true, notFound: true });
+    expect(itemDetailNavigation(queue.position("d"), review, true)).toMatchObject({ index: 3, total: 5, previous: true, next: true });
+    expect(itemDetailNavigation(null, { ...review, notFoundCount: 5 }, false).listTotal).toBe(0);
+    expect(itemDetailNavigation(null, undefined, false).listTotal).toBeNull();
   });
 
   it("finds the neighbours across a page boundary, asking for the page to read first", () => {

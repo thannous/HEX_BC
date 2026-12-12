@@ -38,7 +38,7 @@ import { Input } from "@/components/ui/input";
 import { isTakeoffApiError, TakeoffApiError } from "@/lib/takeoff/client-http";
 import { ITEM_TABLE_PARAM_PREFIX, itemDetailCountProofKey, itemTableReturnHref, readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import { ItemDetailPlanError, createItemDetailReader, itemTableDetailSource, type ItemDetailQueueRequest } from "@/lib/takeoff/item-detail-client";
-import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
+import { reviewFoundCount, type ItemDetailLine } from "@/lib/takeoff/item-detail";
 import { ITEM_SET_ASIDE_REASONS, type ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import { itemReviewStaleLines, sendItemReviewCommand } from "@/lib/takeoff/item-table-client";
 import { ITEM_REVIEW_COMMAND_VERSION, type ItemReviewCommand, type ItemReviewResult } from "@/lib/takeoff/item-table-contracts";
@@ -361,7 +361,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   const requestedItem = searchParams.get(TAKEOFF_ITEM_DETAIL_PARAMS.itemId)?.toLowerCase() ?? resumedItem;
   const initialPosition = analysis?.initial.page.lines.findIndex((line) => line.itemId === requestedItem) ?? -1;
   const openNonFound = Boolean(analysis && initialPosition >= 0
-    && analysis.initial.page.offset + initialPosition >= analysis.initial.page.total - analysis.initial.notFoundCount);
+    && analysis.initial.page.offset + initialPosition >= reviewFoundCount(analysis.initial));
   const query = useMemo(() => {
     if (!analysis) return searchParams.toString();
     // The analysis perimeter, on the takeoff page's one address: the list of the postes this analysis read on its plan.

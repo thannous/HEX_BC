@@ -6,6 +6,8 @@ import * as XLSX from "xlsx";
 import { expect, type Screen } from "e2e";
 
 import { COSTING_WORKBOOK_SHEET } from "@/lib/catalogue/costing-workbook";
+import { writeMergeOneWorkbook } from "@/lib/catalogue/mergeone-workbook-write";
+import { sampleWorkbookContent } from "@/lib/catalogue/mergeone-workbook.test-fixtures";
 
 import { readWidthThreshold } from "../stylesheet-threshold-support";
 import type { CostingWorkbookImportReport, CostingWorkbookSupplierReferenceReport } from "@/lib/catalogue/costing-workbook-contract";
@@ -90,6 +92,41 @@ async function confirmImport(screen: Screen, scope: Scope, label: string, timeou
   await recap.getByRole("button", label, { exact: true }).tap();
   await expect(recap).toBeHidden();
 }
+
+armyTest(
+  "CAT09 the kit preview counts incomplete compositions and only offers import after correction",
+  { session: "army", tags: ["critical", "catalogue"], timeout: 90_000 },
+  async ({ app, screen, army }) => {
+    const kits = [1, 2, 3].map(index => ({ code: `${army.runPrefix}-KIT-${index}`, name: `${army.runPrefix} Ouvrage ${index}`, unit: "u" }));
+    const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
+    await mkdir(directory, { recursive: true });
+    await app.open("/dashboard/estimates/assemblies");
+    await screen.getByRole("button", "Ouvrir les actions des ouvrages", { exact: true }).tap();
+    await screen.getByRole("menuitem", "Importer depuis Excel", { exact: true }).tap();
+    const dialog = screen.getByRole("dialog", "Importer des ouvrages depuis Excel", { exact: true });
+    const preview = dialog.getByRole("region", "Aperçu de la feuille Kits", { exact: true });
+    const confirm = dialog.getByRole("button", "Confirmer l'import", { exact: true });
+    async function compare(count: number) {
+      const kitLines = kits.slice(0, count).map(kit => ({
+        kit_code: kit.code, position: 1, line_type: "Matériel", title: "Coude", quantity: 1.125, k_fo: 1.073456, unit_cost: 450,
+      }));
+      const file = path.join(directory, `ouvrages-${count}.xlsx`);
+      await writeFile(file, await writeMergeOneWorkbook({ ...sampleWorkbookContent(), rows: { kits, kitLines } }));
+      await dialog.getByLabel("2. Sélectionner le fichier XLSX", { exact: true }).setInputFiles(file);
+      await dialog.getByRole("button", "Comparer au catalogue", { exact: true }).tap();
+    }
+
+    await compare(1);
+    await expect(preview.getByText("1 créé", { exact: true })).toBeVisible();
+    await expect(preview.getByText("2 en erreur", { exact: true })).toBeVisible();
+    await expect(preview.getByText(/Un nouvel ouvrage a besoin d’au moins une ligne/)).toHaveCount(2);
+    await expect(confirm).toBeDisabled();
+    await compare(3);
+    await expect(preview.getByText("3 créés", { exact: true })).toBeVisible();
+    await expect(preview.getByText("0 en erreur", { exact: true })).toBeVisible();
+    await expect(confirm).toBeEnabled();
+  },
+);
 
 armyTest(
   "CAT06 the costing workbook previews row exclusions with the personal API key and imports only the rows the user keeps",

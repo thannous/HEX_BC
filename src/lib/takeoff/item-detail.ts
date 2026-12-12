@@ -1,5 +1,5 @@
 import type { ItemListOrigin } from "./item-comparison";
-import type { AnalysisReviewEvidence } from "./analysis-review";
+import type { AnalysisReviewEvidence, AnalysisReviewPage } from "./analysis-review";
 import { canChooseEntryScope } from "@/lib/takeoff/item-entry-choice";
 import type { ItemTableLineResponse, ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
@@ -213,6 +213,27 @@ export function itemDetailOpeningPage(input: { requested: number | null; answer:
 
 /** Where a line is in the frozen queue: its index over every page, and the lines before and after it, when loaded. */
 export type ItemDetailQueuePosition = { index: number; total: number; previous: string | null; next: string | null };
+
+/** A review keeps its original order, with the items not found grouped at the end, across page boundaries. */
+export function reviewFoundCount({ page, notFoundCount }: Pick<AnalysisReviewPage, "page" | "notFoundCount">) {
+  return page.total - notFoundCount;
+}
+
+export function itemDetailNavigation(position: ItemDetailQueuePosition | null,
+  review: Pick<AnalysisReviewPage, "page" | "notFoundCount"> | undefined, showNonFound: boolean) {
+  const found = review && reviewFoundCount(review);
+  const notFound = found !== undefined && position !== null && position.index >= found;
+  const hidden = notFound && !showNonFound;
+  const index = hidden ? null : position?.index ?? null;
+  const total = found !== undefined && !showNonFound ? found : position?.total ?? 0;
+  return {
+    index, total, hidden, notFound,
+    // Outside a table filter the count is unknown. A review with no matches has a known count of zero.
+    listTotal: review || position ? total : null,
+    previous: index !== null && index > 0,
+    next: index !== null && index + 1 < total,
+  };
+}
 
 /**
  * The frozen queue of the detail: the pages of the table read so far, kept as they were read (a poll or a decision does

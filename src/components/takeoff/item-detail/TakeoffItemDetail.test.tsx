@@ -2546,6 +2546,32 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     expect(rail("Fenêtres").getByRole("button", { name: "Poste suivant · 1 sur 4" })).toBeVisible();
   });
 
+  it("uses the same review boundary for the keyboard, rail and assistant when unfolding the items not found", async () => {
+    const options = { items: DETAIL_ITEMS.slice(0, 2) };
+    const analysis = await rdcReview(options);
+    analysis.initial.notFoundCount = 1;
+    analysis.initial.firstNotFoundItemId = ITEMS.notFound;
+    const tools = createTakeoffToolViewStore();
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), options, undefined, tools, { analysis });
+    await settle();
+    const next = () => rail("Fenêtres").getByRole("button", { name: /^Poste suivant/ });
+    expect(next()).toHaveAttribute("aria-disabled", "true");
+    fireEvent.keyDown(list(), { key: "ArrowDown" });
+    await settle();
+    expect(tools.read().detail).toMatchObject({ queue: { index: 0, total: 1 } });
+    expect(next()).toHaveAccessibleName("Poste suivant · 1 sur 1");
+
+    fireEvent.click(screen.getByText("Postes non trouvés (1)"));
+    await waitFor(() => expect(next()).toHaveAccessibleName("Poste suivant · 1 sur 2"));
+    fireEvent.click(next());
+    await settle();
+    expect(tools.read().detail).toMatchObject({ queue: { index: 1, total: 2 } });
+    expect(next()).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByText("Postes non trouvés (1)"));
+    await waitFor(() => expect(next()).toHaveAccessibleName("Poste suivant · 1 sur 1"));
+    expect(tools.read().detail).toMatchObject({ queue: { index: 0, total: 1 } });
+  });
+
   it("shows under 64rem the reading under review and the poste's place in the list, which the end rail says from 64rem", async () => {
     const wide = narrowWorkspace();
     try {
