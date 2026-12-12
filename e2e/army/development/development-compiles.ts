@@ -1,6 +1,8 @@
 import type { Browser } from "@e2e-dev/web";
 import { expect } from "e2e";
 
+const takeoff = "/api/affaires/00000000-0000-4000-8000-000000000001/takeoff";
+
 /**
  * The API routes a page of the development journeys reads as soon as it mounts, compiled before the journey opens it.
  *
@@ -31,8 +33,14 @@ export const DEVELOPMENT_PAGE_READS = {
     "/api/takeoff/activity-center/marker",
     "/api/takeoff/activity-center/requests",
     "/api/takeoff/activity-center/analysis-settings",
-    "/api/affaires/00000000-0000-4000-8000-000000000001/takeoff/items",
-    "/api/affaires/00000000-0000-4000-8000-000000000001/takeoff/items/finds",
+    `${takeoff}/items`,
+    `${takeoff}/items/finds`,
+  ],
+  /** The review reads these together. A cold plan or item route can stall even the already compiled finds read. */
+  "affaire-takeoff-review": [
+    `${takeoff}/item-detail/plan`,
+    `${takeoff}/items/00000000-0000-4000-8000-000000000002`,
+    `${takeoff}/items/finds`,
   ],
 } as const satisfies Record<string, readonly string[]>;
 
