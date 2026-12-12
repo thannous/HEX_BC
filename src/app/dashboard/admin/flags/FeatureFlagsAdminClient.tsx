@@ -315,7 +315,6 @@ export function FeatureFlagsAdminClient({ tenantId }: Readonly<{ tenantId: strin
           { label: "Fonctionnalités" },
         ]}
         title="Fonctionnalités"
-        description="Activez ou désactivez les fonctionnalités disponibles pour l'organisation."
         actions={
           <Button
             variant="outline"

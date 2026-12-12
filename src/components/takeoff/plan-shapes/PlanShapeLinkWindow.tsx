@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useSWRConfig } from "swr";
 
-import { fetchItemListSnapshot } from "@/components/takeoff/AddManualPosteDialog";
+import { usePlanPostePermission, usePosteChoices } from "@/components/takeoff/trace-pick/usePosteChoices";
 import { freshAttempt, type CreationAttempt } from "@/components/takeoff/trace-pick/creation-attempt";
 import { createTracePickPoste } from "@/components/takeoff/trace-pick/createTracePickPoste";
 import { TracePickWindow } from "@/components/takeoff/trace-pick/TracePickWindow";
@@ -12,9 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { readManualPosteAllowed, refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
+import { refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
 import { MANUAL_POSTE_LABEL_MAX } from "@/lib/takeoff/manual-poste-contracts";
-import { PLAN_SHAPE_POSTE_UNITS, planShapeLinkPostes, type PlanShapeLinkPoste } from "@/lib/takeoff/plan-shapes/link";
+import { PLAN_SHAPE_POSTE_UNITS, planShapeLinkPostes } from "@/lib/takeoff/plan-shapes/link";
 import { tracePickDoneSentence } from "@/lib/takeoff/plan-traces/trace-pick";
 
 import { describePlanShape } from "./PlanShapesLayer";
@@ -29,9 +29,6 @@ import { usePlanShapes } from "./planShapesContext";
  * Linked to the poste shown counted in pieces, the shape is counted at once (PlanShapesScope.attach). Nothing is written
  * before a choice; a refusal is said here, with the command's own sentence.
  */
-
-type ListState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; postes: PlanShapeLinkPoste[] };
-
 export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
   projectId: string;
   canReview: boolean;
@@ -73,35 +70,10 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
     attempt.current = freshAttempt();
   }
 
-  // The postes of the affaire's list, read when the window opens.
-  const [list, setList] = useState<ListState>({ status: "loading" });
-  const [listAsked, setListAsked] = useState(0);
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    setList({ status: "loading" });
-    fetchItemListSnapshot(projectId).then((snapshot) => {
-      if (!live) return;
-      setList({ status: "ready", postes: (snapshot.current?.items ?? []).map((item) => ({ itemId: item.id, label: item.label,
-        sectionPath: (item.sections ?? []).map((section) => section.title), expectedUnit: item.expectedUnit ?? null })) });
-    }, (caught: unknown) => {
-      if (live) setList({ status: "error", message: caught instanceof Error ? caught.message : "La liste des postes n’a pas pu être lue." });
-    });
-    return () => { live = false; };
-  }, [listAsked, open, projectId]);
+  const { list, retryList } = usePosteChoices(projectId, open);
 
-  // Whether the plan's analysis takes a poste created here; asked when « Créer » shows, waited for, asked again after a failure.
-  const [allowed, setAllowed] = useState<{ job: string; value: boolean | "error" } | null>(null);
-  const [allowedAsked, setAllowedAsked] = useState(0);
-  useEffect(() => {
-    if (step !== "create" || !createJob) return;
-    let live = true;
-    readManualPosteAllowed(projectId, createJob).then(({ allowed: value }) => { if (live) setAllowed({ job: createJob, value }); },
-      () => { if (live) setAllowed({ job: createJob, value: "error" }); });
-    return () => { live = false; };
-  }, [allowedAsked, createJob, projectId, step]);
-  const planTakes = !createJob ? false : allowed?.job === createJob ? allowed.value : null;
-  const createReady = planTakes === true || planTakes === false || Boolean(created) || written !== null;
+  const { planTakes, retryPermission } = usePlanPostePermission(projectId, createJob, step === "create");
+  const createReady = typeof planTakes === "boolean" || Boolean(created) || written !== null;
 
   // The postes whose quantity on this plan was sent, every one the shapes' reader names (with or without shapes): no
   // shape is linked to them.
@@ -199,7 +171,7 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
                 list.status === "loading" ? <p className="text-sm text-muted-foreground">Lecture de la liste des postes…</p> : (
                   <Alert variant="warning" data-testid="formes-rattacher-liste">
                     <span className="block">{list.message}</span>
-                    <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setListAsked((count) => count + 1)}>
+                    <Button type="button" size="sm" variant="outline" className="mt-2" onClick={retryList}>
                       Relire la liste
                     </Button>
                   </Alert>
@@ -273,7 +245,7 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
               {planTakes === "error" && !created ? (
                 <Alert variant="warning" data-testid="formes-rattacher-analyse">
                   <span className="block">L’analyse du plan n’a pas pu être lue : « Créer » attend sa réponse.</span>
-                  <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setAllowedAsked((count) => count + 1)}>
+                  <Button type="button" size="sm" variant="outline" className="mt-2" onClick={retryPermission}>
                     Relire l’analyse
                   </Button>
                 </Alert>

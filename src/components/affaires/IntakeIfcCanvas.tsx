@@ -359,11 +359,13 @@ export function IntakeIfcCanvas({
   shown,
   label,
   large = false,
+  unavailableMessage = "La vue 3D n’est pas disponible dans ce navigateur. Les quantités de la maquette restent disponibles.",
 }: {
   mesh: IfcMesh;
   shown: readonly boolean[];
   label: string;
   large?: boolean;
+  unavailableMessage?: string;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const view = useRef<IfcView | null>(null);
@@ -392,7 +394,7 @@ export function IntakeIfcCanvas({
     return (
       <div className="document-cad-viewer">
         <p className="document-cad-note document-cad-unavailable" role="status">
-          La vue 3D n’est pas disponible dans ce navigateur. Les quantités de la maquette restent disponibles.
+          {unavailableMessage}
         </p>
       </div>
     );

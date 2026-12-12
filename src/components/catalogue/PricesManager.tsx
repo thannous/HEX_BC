@@ -449,9 +449,6 @@ export function PricesManager({
               <h2 id="price-csv-import-title" className="text-base font-semibold text-foreground">
                 Importer un CSV de prix
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Importez vos prix depuis un fichier CSV avec un assistant guidé en 5 étapes.
-              </p>
             </div>
             <Button variant="ghost" size="sm" leftIcon={<XIcon aria-hidden="true" />} onClick={() => setIsCsvOpen(false)}>
               Fermer
@@ -480,6 +477,7 @@ export function PricesManager({
         sortState={{ key: sort, direction }}
         filteredCount={totalItems}
         totalCount={stats.total}
+        totalInHeader
         resultCountLabel="tarifs"
         isPending={isValidating || searchInput !== querySearch}
         onSearchChange={setSearchInput}
@@ -502,12 +500,12 @@ export function PricesManager({
         )}
         aria-busy={isValidating}
       >
-        <div className="flex items-center justify-between gap-4 border-b border-border px-card py-2">
-          <p className="min-w-0 text-xs text-muted-foreground">
-            {totalItems > 0
-              ? `${pageStart}–${pageEnd} sur ${plural(totalItems, "tarif", "tarifs")}`
-              : "Tarifs, validité et référence fournisseur."}
-          </p>
+        <div className="flex items-center justify-end gap-4 border-b border-border px-card py-2">
+          {totalPages > 1 ? (
+            <p className="mr-auto min-w-0 text-xs text-muted-foreground">
+              Lignes {pageStart}–{pageEnd}
+            </p>
+          ) : null}
           <div className="flex shrink-0 items-center gap-1">
             <TableDensityControl value={density} onChange={setDensity} />
             <TableColumnsMenu definitions={PRICE_COLUMNS} columns={priceColumns} />
@@ -561,7 +559,6 @@ export function PricesManager({
             ),
           })}
           visibleColumns={priceColumns.visible}
-          onCreate={openCreateForm}
           onEdit={openEditForm}
           onDelete={setDeleteTarget}
         />

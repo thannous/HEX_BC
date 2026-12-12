@@ -13,15 +13,14 @@ function keywords(text: string) {
   return new Set(foldWords(text).split(" ").filter(word => word.length >= 3 && !stop.has(word) && !/^\d+$/.test(word)));
 }
 function related(text: string, words: Set<string>) {
-  return Array.from(keywords(text)).some(word => words.has(word));
+  return !words.isDisjointFrom(keywords(text));
 }
 function dimensions(text: string) {
   return Array.from(foldText(text).matchAll(/\b(dn)\s*(\d+)\b|\b(\d+(?:[.,]\d+)?)\s*(mm|cm|litres?|l|kw|bar)\b/g),
     match => ({ unit: match[1] || match[4].replace(/^litres?$/, "l"), value: Number((match[2] || match[3]).replace(",", ".")) }));
 }
-function differing(a: string, b: string) {
-  const provided = dimensions(b);
-  return dimensions(a).find(req => provided.some(p => p.unit === req.unit) && !provided.some(p => p.unit === req.unit && p.value === req.value));
+function differing(required: ReturnType<typeof dimensions>, provided: ReturnType<typeof dimensions>) {
+  return required.some(req => provided.some(p => p.unit === req.unit) && !provided.some(p => p.unit === req.unit && p.value === req.value));
 }
 
 export function documentReview(lines: Line[], clauses: string, requirements: Prescription[], query: ReviewQuery, money: Money): Analysis {
@@ -45,14 +44,19 @@ export function documentReview(lines: Line[], clauses: string, requirements: Pre
     if (!cards.length) cards.push({ titre: "Prestation à localiser", niveau: "controle", constat: "Aucune correspondance directe. Vérifiez s’il faut créer une ligne ou compléter les précisions.", proposition: decision });
     notes.push("Pistes par mots communs. Vérifiez chaque incidence, puis modifiez les lignes retenues et régénérez le PDF et la DPGF.");
   } else {
-    for (const r of requirements) {
-      const source = r.expectedService + " " + r.prescription;
-      if (!matches(source, query.recherche)) continue;
+    notes.push("Rapprochements indicatifs sur les exigences enregistrées et les lignes du devis, DPGF importée comprise. Les plans et les pièces non transcrites restent à confronter dans l’assistant.");
+    const selected = requirements.map(r => ({ r, source: r.expectedService + " " + r.prescription }))
+      .filter(({ source }) => matches(source, query.recherche));
+    if (!selected.length) return { cards, notes };
+    const exclusions = parts.map(text => ({ text, words: keywords(text) }));
+    const indexed = lines.map(line => ({ line, words: keywords(line.name), sizes: dimensions(line.name) }));
+    for (const { r, source } of selected) {
       const words = keywords(source);
-      const exclusion = parts.find(p => related(p, words));
-      const candidates = lines.filter(l => related(l.name, words));
-      const conflict = candidates.find(l => differing(source, l.name));
-      const out = candidates.find(l => l.status === "out_of_scope" || l.status === "not_priced");
+      const required = dimensions(source);
+      const exclusion = exclusions.find(p => !words.isDisjointFrom(p.words))?.text;
+      const candidates = indexed.filter(l => !words.isDisjointFrom(l.words));
+      const conflict = candidates.find(l => differing(required, l.sizes))?.line;
+      const out = candidates.find(({ line }) => line.status === "out_of_scope" || line.status === "not_priced")?.line;
       const target = conflict ?? out;
       const issues = [conflict && "Dimension différente à vérifier", out && "Ligne hors lot ou non chiffrée · " + out.name,
         exclusion && "Précision à confronter · " + exclusion.slice(0, 160),
@@ -61,7 +65,6 @@ export function documentReview(lines: Line[], clauses: string, requirements: Pre
       cards.push({ titre: r.expectedService, exigence: r.id, ligne: target?.id, niveau: issues.length ? "controle" : "info",
         constat: [issues.join(" · "), r.prescription.slice(0, 310), conflict?.name, "Vérifiez les citations et les plans."].filter(Boolean).join("\n") });
     }
-    notes.push("Rapprochements indicatifs sur les exigences enregistrées et les lignes du devis, DPGF importée comprise. Les plans et les pièces non transcrites restent à confronter dans l’assistant.");
   }
   return { cards: cards.sort((a,b) => Number(a.niveau === "info") - Number(b.niveau === "info")), notes };
 }

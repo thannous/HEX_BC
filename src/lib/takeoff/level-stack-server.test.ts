@@ -143,9 +143,7 @@ describe("loadTakeoffLevelStack: the links of a level", () => {
 });
 
 describe("readTakeoffLevelProposal", () => {
-  it("lists a page whose text was cut as only partly read, and keeps what it read", async () => {
-    vi.mocked(loadPreparation).mockResolvedValue({ draft: { sources: [{ kind: "plan", plan_set_id: PLAN_SET, document_id: PLAN_FILE,
-      document_name: "PLB-R+1.pdf", active: true, pages: [1], page_count: 1, page_triage: null, revision: "B" }] } } as never);
+  beforeEach(() => {
     const session = {
       from: () => query(async () => ({ data: { id: PLAN_FILE, plan_set_id: PLAN_SET, file_name: "PLB-R+1.pdf", file_path: "x", file_size_bytes: 3,
         page_count: 1, metadata: null }, error: null })),
@@ -159,7 +157,22 @@ describe("readTakeoffLevelProposal", () => {
     missingPages: [], timedOut: false } as never);
     const record = vi.fn(async () => ({ data: { id: "c7b20000-0000-4000-8000-000000000040", expires_at: "2026-12-09T12:00:00.000Z" }, error: null }));
     vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: record } as never);
+  });
 
+  it("keeps sections first under the page limit and skips schematics", async () => {
+    vi.mocked(loadPreparation).mockResolvedValue({ draft: { sources: [{ kind: "plan", plan_set_id: PLAN_SET,
+      document_id: PLAN_FILE, document_name: "PLB-R+1.pdf", active: true, pages: [], page_count: 63, revision: "B",
+      page_triage: { accepted: true, pages: [
+        { page: 63, type: "coupe" }, { page: 2, type: "schema" }, { page: 62, type: "coupe" },
+      ] },
+    }] } } as never);
+    await readTakeoffLevelProposal({ projectId: PROJECT });
+    expect(vi.mocked(renderPdfPages).mock.calls[0][1].pages).toEqual([62, 63, 1, ...Array.from({ length: 57 }, (_, i) => i + 3)]);
+  });
+
+  it("lists a page whose text was cut as only partly read, and keeps what it read", async () => {
+    vi.mocked(loadPreparation).mockResolvedValue({ draft: { sources: [{ kind: "plan", plan_set_id: PLAN_SET, document_id: PLAN_FILE,
+      document_name: "PLB-R+1.pdf", active: true, pages: [1], page_count: 1, page_triage: null, revision: "B" }] } } as never);
     const outcome = await readTakeoffLevelProposal({ projectId: PROJECT });
     expect(outcome.unread).toEqual([expect.objectContaining({ page: 1, reason: "page lue en partie : texte trop dense" })]);
     expect(outcome.levels.map((entry) => [entry.level, entry.altitude_m])).toEqual([["R+1", 34.35]]);

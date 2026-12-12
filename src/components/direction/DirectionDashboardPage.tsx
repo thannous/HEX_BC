@@ -94,16 +94,13 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
     [pathname, router, searchParams]
   );
 
-  const summaryLabel = `${data.cards.length} dossier${data.cards.length > 1 ? "s" : ""} affiché${
-    data.cards.length > 1 ? "s" : ""
-  } sur ${data.pagination.totalCards}.`;
+  const paginated = data.pagination.totalPages > 1;
+  const shown = data.cards.length;
+  const summaryLabel = `${shown} ${shown > 1 ? "dossiers affichés" : "dossier affiché"}${paginated ? ` sur ${data.pagination.totalCards}` : ""}.`;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Cockpit direction"
-        description="Priorisez les arbitrages, gardez une vue claire des affaires fragiles et renvoyez rapidement les dossiers à traiter."
-      />
+      <PageHeader title="Cockpit direction" />
 
       {/*
         UX49 : pas de région live sur les indicateurs — ils ne sont plus relus à
@@ -111,21 +108,18 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
       */}
       <StatGrid label="Synthèse du portefeuille" className="lg:grid-cols-3">
         <StatCard
-          label="Portefeuille"
+          label="Affaires actives"
           value={data.summary.totalAffaires}
-          hint={`affaire${data.summary.totalAffaires > 1 ? "s actives" : " active"}`}
         />
         <StatCard
-          label="À surveiller"
+          label="Dossiers critiques"
           tone="danger"
           value={data.summary.criticalCount}
-          hint={`dossier${data.summary.criticalCount > 1 ? "s critiques" : " critique"}`}
         />
         <StatCard
-          label="Validation"
+          label="Validations en attente"
           tone="info"
           value={data.summary.validationPendingCount}
-          hint={`arbitrage${data.summary.validationPendingCount > 1 ? "s" : ""} en attente`}
           className="col-span-2 lg:col-span-1"
         />
       </StatGrid>
@@ -245,7 +239,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className="mt-4 inline-flex items-center gap-2 text-xs text-muted-foreground"
+          className={isPending || paginated ? "mt-4 inline-flex items-center gap-2 text-xs text-muted-foreground" : "sr-only"}
         >
           {isPending ? (
             <>
@@ -274,7 +268,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
 
         <RiskPortfolioDashboard cards={data.cards} />
 
-        {data.pagination.totalPages > 1 ? (
+        {paginated ? (
           <nav
             aria-label="Pagination du portefeuille"
             data-slot="card" className="flex flex-col gap-4 rounded-card border border-border bg-surface p-card shadow-card sm:flex-row sm:items-center sm:justify-between"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -78,12 +78,29 @@ function AdditionFields({ find, sections, index }: { find: UnlistedFind; section
   </fieldset>;
 }
 
-export function UnlistedFinds({ view, projectId, planKey, onePlanShown = false, refresh, measure }: {
-  view: FindsView; projectId: string; planKey: string | null;
+type FindActions = {
+  projectId: string; planKey: string | null;
   /** The page shows one plan (its filter, or the affaire's only plan read). */
   onePlanShown?: boolean;
   refresh: (kind: FindCommand["kind"]) => Promise<unknown>;
   measure: (plan: string, name: string, items: string[]) => void;
+};
+
+// The table keys this component by member, project and scope. Only the receipt survives a gap between
+// reads of two list revisions. Never keep the previous view, its write permission or an open editor.
+export function UnlistedFinds({ view, ...actions }: FindActions & { view: FindsView | undefined }) {
+  const issued = useRef(0);
+  const [receipt, setReceipt] = useState({ order: 0, ids: [] as string[] });
+  function beginAdd() {
+    // An earlier editor can still receive its answer after a later add was confirmed.
+    const order = ++issued.current;
+    return (ids: string[]) => setReceipt(last => last.order > order ? last : { order, ids });
+  }
+  return view ? <CurrentFinds {...actions} view={view} added={receipt.ids} beginAdd={beginAdd} /> : null;
+}
+
+function CurrentFinds({ view, projectId, planKey, onePlanShown = false, refresh, measure, added, beginAdd }: FindActions & {
+  view: FindsView; added: readonly string[]; beginAdd: () => (ids: string[]) => void;
 }) {
   const inScope = (entry: { planKey: string }) => !planKey || planKey === entry.planKey;
   const finds = view.finds.filter(inScope);
@@ -94,9 +111,9 @@ export function UnlistedFinds({ view, projectId, planKey, onePlanShown = false, 
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [message,setMessage] = useState("");
-  const [added,setAdded] = useState<string[]>([]);
   const [showAll,setShowAll] = useState(false);
-  const justAdded = view.decisions.filter(d => d.itemId && added.includes(d.itemId) && inScope(d));
+  const justAdded = view.canWrite && view.revisionId
+    ? view.decisions.filter(d => d.itemId && added.includes(d.itemId) && inScope(d)) : [];
   const selectedFinds = finds.filter(find => selected.includes(coord(find)));
   function edit(kind: Editor["kind"], items: UnlistedFind[]) {
     setError("");
@@ -104,12 +121,13 @@ export function UnlistedFinds({ view, projectId, planKey, onePlanShown = false, 
     setEditor({ kind, finds: items, key: crypto.randomUUID(), revision: view.revision });
   }
   async function save(command: FindCommand) {
+    const confirmAdd = command.kind === "add" ? beginAdd() : null;
     setBusy(true);
     setError("");
     try {
       const result = await sendFindDecision(projectId,command);
-      if (command.kind === "add") {
-        setAdded(result.itemIds);
+      if (confirmAdd) {
+        confirmAdd(result.itemIds);
         setSelected([]);
         setMessage(result.itemIds.length === 1 ? "Un poste ajouté à la liste. Aucune mesure lancée."
           : `${result.itemIds.length} postes ajoutés à la liste. Aucune mesure lancée.`);
@@ -164,7 +182,7 @@ export function UnlistedFinds({ view, projectId, planKey, onePlanShown = false, 
         {view.canWrite && <Button size="sm" variant="outline" disabled={busy} onClick={() => void save({ kind: "undo", decisionId: d.id })}>Annuler la mise à l’écart</Button>}
       </li>)}</ul></details>}
     {message && <p role="status" className="text-sm">{message}</p>}
-    {view.canWrite && [...new Set(justAdded.map(d => d.planKey))].map(plan => {
+    {[...new Set(justAdded.map(d => d.planKey))].map(plan => {
       const group = justAdded.filter(d => d.planKey === plan);
       return Array.from({ length: Math.ceil(group.length / ITEM_REVIEW_LIMITS.items) }, (_,index) => {
         const start = index * ITEM_REVIEW_LIMITS.items;

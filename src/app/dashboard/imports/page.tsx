@@ -7,7 +7,7 @@ export default function DashboardImportsPage() {
     <div className="animate-fade-in">
       <PageHeader
         title="Import DPGF"
-        description="Décomposition du Prix Global et Forfaitaire — CSV, XLSX, XLS ou PDF tabulaire."
+        description="Décomposition du prix global et forfaitaire."
       />
       <DpgfStepper />
 

@@ -21,7 +21,7 @@ export default function AffairesEmptyState({ emptyVariant, createHref, colSpan }
       className={styles.empty}
       icon={firstAffaire ? <FolderIcon aria-hidden="true" /> : <SearchIcon aria-hidden="true" />}
       title={firstAffaire ? "Créez votre première affaire" : "Aucune affaire trouvée"}
-      description={firstAffaire ? "Démarrez un nouveau projet pour lancer votre premier chiffrage." : "Modifiez vos filtres ou votre recherche pour afficher des résultats."}
+      description={firstAffaire ? undefined : "Modifiez vos filtres ou votre recherche pour afficher des résultats."}
       action={firstAffaire && createHref ? (
         <NavigationLink href={createHref} className={buttonVariants({ variant: "outline", size: "lg" })}>
           <PlusIcon aria-hidden="true" />

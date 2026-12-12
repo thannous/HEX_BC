@@ -97,13 +97,7 @@ export function isWorkbookHeaderText(text: string, role: WorkbookRole): boolean 
   return headerRoles(text).some((entry) => entry.role === role);
 }
 
-export function workbookColumnLetter(index: number): string {
-  let letter = "";
-  for (let rest = index + 1; rest > 0; rest = Math.floor((rest - 1) / 26)) {
-    letter = String.fromCharCode(65 + ((rest - 1) % 26)) + letter;
-  }
-  return letter;
-}
+export { workbookColumnLetter } from "@/lib/spreadsheet-column";
 
 export function workbookColumnIndex(letter: string): number {
   return [...letter.toUpperCase()].reduce((total, char) => total * 26 + char.charCodeAt(0) - 64, 0) - 1;

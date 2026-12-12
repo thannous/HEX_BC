@@ -65,7 +65,6 @@ export function CatalogueRightsAdminClient({ initialEngineersCanEditShared }: Re
           { label: "Droits du catalogue" },
         ]}
         title="Droits du catalogue"
-        description="Ce que les ingénieurs de l'entreprise modifient parmi les fournisseurs et les articles."
       />
 
       <div className="flex max-w-3xl flex-col gap-6">

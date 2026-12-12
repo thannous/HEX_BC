@@ -30,17 +30,12 @@ export function OrdersCardList({ orders, renderActions, empty }: OrdersCardListP
       {orders.map((order) => (
         <li key={order.id} className="p-4 sm:p-6">
           <div className="flex min-w-0 items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
-                Bon de commande
-              </p>
-              <Link
-                href={`/dashboard/orders/${order.id}`}
-                className="mt-1 block break-words text-base font-semibold text-primary hover:underline"
-              >
-                {order.reference}
-              </Link>
-            </div>
+            <Link
+              href={`/dashboard/orders/${order.id}`}
+              className="min-w-0 break-words text-base font-semibold text-primary hover:underline"
+            >
+              {order.reference}
+            </Link>
             <span className={`${statusClass(order.status)} shrink-0`}>{statusLabel(order.status, order.internal_validation_revision)}</span>
           </div>
 
@@ -50,7 +45,7 @@ export function OrdersCardList({ orders, renderActions, empty }: OrdersCardListP
               <dd className="mt-1 truncate font-medium text-foreground">{relatedName(order.suppliers)}</dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Livraison</dt>
+              <dt className="text-xs text-muted-foreground">Destination</dt>
               <dd className="mt-1 truncate text-foreground-secondary">{orderDestination(order)}</dd>
             </div>
             <div>
@@ -58,7 +53,7 @@ export function OrdersCardList({ orders, renderActions, empty }: OrdersCardListP
               <dd className="mt-1 text-foreground-secondary">{formatOrderDate(order.created_at)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Livraison</dt>
+              <dt className="text-xs text-muted-foreground">Livraison prévue</dt>
               <dd className="mt-1 text-foreground-secondary">{formatOrderDate(order.expected_delivery_date)}</dd>
             </div>
             <div>

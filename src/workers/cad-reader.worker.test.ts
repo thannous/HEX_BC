@@ -122,6 +122,21 @@ describe("createCadReader", () => {
     expect((await reader({ requestId: "p9", type: "plot", options: {} })).response).toMatchObject({ ok: false, reason: "no_drawing" });
   });
 
+  it("only identifies IFC network selections for working copies, never for a deposit preview", async () => {
+    const read = createCadReader();
+    const bytes = boilerRoomIfc();
+    const request = readRequest("Chaufferie.ifc", bytes);
+    if (request.type !== "read") throw new Error("read expected");
+    const { response } = await read({ ...request, preview: "ifc" });
+    if (!response.ok || response.type !== "read" || response.original.kind !== "ifc") throw new Error("model expected");
+    expect(response.original.model.mesh?.triangles).toBeGreaterThan(0);
+    expect(response.original.identity).toBeUndefined();
+    const working = await read(readRequest("Chaufferie.ifc", bytes, "r2"));
+    expect(working.response).toMatchObject({
+      ok: true, original: { kind: "ifc", identity: { sha256: expect.stringMatching(/^[a-f0-9]{64}$/) } },
+    });
+  });
+
   it("reads an IFC model without a shape, with nothing to hand over", async () => {
     const reply = await createCadReader()(readRequest("vide.ifc", ifcFile(() => undefined)));
     expect(reply.response).toMatchObject({ ok: true, type: "read", original: { kind: "ifc", model: { elements: 0, mesh: null } } });

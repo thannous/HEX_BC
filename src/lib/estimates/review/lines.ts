@@ -11,6 +11,12 @@ export type Money = (cents: number) => string;
 export const moneyFor = (currency: SupportedEstimateCurrency): Money => cents => formatCurrency(cents, currency);
 export const figure = (value: number) => value.toLocaleString("fr-FR", { maximumFractionDigits: 4 });
 
+export function lineCadence(item: Item, split: boolean) {
+  const key = JSON.stringify([item.product_id || foldWords(item.title), item.unit_code, item.line_nature]);
+  const cadence = split ? (item.h_mo_atelier_per_unit ?? 0) + (item.h_mo_chantier_per_unit ?? 0) : item.h_mo_per_unit;
+  return { key, cadence };
+}
+
 export function reviewLines(items: Item[], breakdown: EstimateV3Breakdown) {
   const sections = new Map(items.filter(i => i.item_type === "section").map(i => [i.id, i]));
   const amounts = new Map(breakdown.lines.map(l => [l.id, l]));
@@ -25,15 +31,14 @@ export function reviewLines(items: Item[], breakdown: EstimateV3Breakdown) {
     const calculated = amounts.get(item.id);
     const priced = calculated?.pricing_status === "priced";
     const split = calculated?.labor_split ?? false;
-    const cadence = split ? (item.h_mo_atelier_per_unit ?? 0) + (item.h_mo_chantier_per_unit ?? 0) : item.h_mo_per_unit;
     const origin = readFoPriceOrigin(item.fo_price_origin);
     const source = origin?.kind === "site" ? [origin.site.supplier, origin.site.offer_reference, origin.site.offer_date].filter(Boolean).join(" · ")
       : item.selected_supplier_price_id ? "Offre fournisseur retenue" : origin?.kind === "reference" ? "Prix de référence" : "Source à justifier";
     return {
       id: item.id, name: item.title, unit: item.unit_code ?? "", qty: item.quantity, parent: item.parent_id,
-      section: section?.title, kit: !!kitRoot, kitId: kitRoot?.id, kitTitle: kitRoot?.title, status: item.pricing_status, priced, nature: item.line_nature, product: item.product_id,
-      key: JSON.stringify([item.product_id || foldWords(item.title), item.unit_code, item.line_nature]),
-      supply: item.unit_price_ht_cents, source, cadence, split, stale: false, pu: calculated?.pu_ht_cents,
+      section: section?.title, kit: !!kitRoot, kitId: kitRoot?.id, kitTitle: kitRoot?.title, status: item.pricing_status, priced, nature: item.line_nature,
+      ...lineCadence(item, split), split, supplierPriceId: item.selected_supplier_price_id,
+      supply: item.unit_price_ht_cents, source, stale: false, pu: calculated?.pu_ht_cents,
       hours: !priced ? null : split ? (Number(calculated.h_mo_atelier) + Number(calculated.h_mo_chantier)).toFixed(3) : calculated.h_mo,
       gross: priced ? calculated.gross_ht_cents : null, cost: priced ? calculated.cost_ht_cents : null, net: priced ? calculated.line_total_ht_cents : null,
       imposed: calculated?.pu_imposed ?? false, origin: item.source_file_name,
@@ -61,15 +66,22 @@ export function examineLines(lines: Line[], query: ReviewQuery, money: Money, hi
   const ranked: { card: Card; rank: number; exposure: number }[] = [];
   if (query.theme === "ensembles" && !query.ligne) {
     const kits = Map.groupBy(lines.filter(l => l.kit), l => l.kitId ?? l.parent);
+    const kitName = ([first]: Line[]) => foldWords(first.kitTitle ?? first.section ?? "");
+    const byName = Map.groupBy(kits.values(), kitName);
+    const pricedOutside = new Set(lines.filter(l => !l.kit && l.priced).map(l => l.key));
     for (const components of kits.values()) {
       const first = components[0];
       if (!components.some(l => matches(label(l), query.recherche))) continue;
       const priced = components.filter(l => l.priced);
       const total = priced.reduce((sum,l) => sum + (l.gross ?? 0), 0);
       const missing = components.filter(l => l.status === "not_priced" || (l.priced && !l.pu));
-      const outside = components.filter(l => l.priced && groups.get(l.key)?.some(o => !o.kit && o.priced));
-      const peers = [...kits.values()].filter(parts => parts !== components && foldWords(parts[0].kitTitle ?? parts[0].section ?? "") === foldWords(first.kitTitle ?? first.section ?? ""));
-      const absent = new Set(peers.flat().filter(o => !components.some(l => l.key === o.key)).map(o => o.name));
+      const outside = components.filter(l => l.priced && pricedOutside.has(l.key));
+      const present = new Set(components.map(l => l.key));
+      const absent = new Set<string>();
+      for (const peer of byName.get(kitName(components))!) {
+        if (peer === components) continue;
+        for (const part of peer) if (!present.has(part.key)) absent.add(part.name);
+      }
       const alerts = [
         missing.length && "Prix manquant ou nul · " + missing.map(l => l.name).join(", "),
         outside.length && "Aussi facturé hors kit · " + outside.map(l => l.name).join(", "),

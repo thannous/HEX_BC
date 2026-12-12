@@ -52,3 +52,11 @@ export function presentRow(row: Row, lots: string[]) {
   return { ...row, ...file, decision, reason, group, search: searchText(file.title + " " + row.file.path) };
 }
 export type PresentedRow = ReturnType<typeof presentRow>;
+
+// Match the original base name, including any revision, across the full deposit.
+export function matchingPdf<T extends { name: string }>(drawing: string, inventory: T[]) {
+  if (!/\.dwg$/i.test(drawing)) return;
+  const expected = drawing.normalize("NFC").toLowerCase().slice(0, -4) + ".pdf";
+  const matches = inventory.filter((item) => item.name.normalize("NFC").toLowerCase() === expected);
+  return matches.length === 1 ? matches[0] : undefined;
+}

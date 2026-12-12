@@ -251,18 +251,14 @@ function instruction(hand: HandMeasuresContextValue, tip: HandTip, uiText: Trans
     return facts(uiText(SAY.fillFound), valueWords(hand.fill.value, uiText) ?? uiText(SAY.fillValueLater),
       hand.fill.taken && uiText(HAND_FILL_TAKEN_SENTENCES[hand.fill.taken]));
   }
-  if (tool === "pick") {
-    if (hand.pick.picked) return uiText("Tracé terminé : choisissez quoi en faire.");
+  if (tool === "pick" || tool === "trace") {
+    if (tool === "pick" && hand.pick.picked) return uiText("Tracé terminé : choisissez quoi en faire.");
     const caught = tip.caught ? caughtWords(tip.caught.kind) : null;
-    return laid ? facts(uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid }), valueWords(tip.draftValue, uiText),
-      caught) : facts(uiText(TRACE_PICK_SENTENCES.help), caught);
-  }
-  if (tool === "trace") {
-    const caught = tip.caught ? caughtWords(tip.caught.kind) : null;
-    const reading = hand.snap && (strokes.status === "reading" ? uiText(SAY.readingStrokes)
+    const reading = tool === "trace" && hand.snap && (strokes.status === "reading" ? uiText(SAY.readingStrokes)
       : strokes.status === "refused" && strokes.retry ? uiText(strokes.sentence) : null);
-    return laid ? facts(uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid }), valueWords(tip.draftValue, uiText),
-      caught, reading) : facts(uiText(HAND_MEASURE_WORDS[hand.measure].traceHelp), caught, reading);
+    if (!laid) return facts(uiText(tool === "pick" ? TRACE_PICK_SENTENCES.help : HAND_MEASURE_WORDS[hand.measure].traceHelp), caught, reading);
+    const points = uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid });
+    return facts(points, valueWords(tip.draftValue, uiText), caught, reading);
   }
   return null;
 }

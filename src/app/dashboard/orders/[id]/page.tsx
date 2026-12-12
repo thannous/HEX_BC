@@ -1,4 +1,3 @@
-import { manualDeliverySite, type ManualDelivery } from "@/lib/purchase-orders/delivery";
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -14,27 +13,15 @@ import { OrderLifecycle, type OrderLifecycleLine } from "@/components/purchase-o
 import { OrderValidation } from "@/components/purchase-orders/OrderValidation";
 import { OnlineBasket } from "@/components/purchase-orders/OnlineBasket";
 import { OrderSendButton, OrderSendHistory } from "@/components/purchase-orders/OrderSend";
-import {
-  PurchaseOrderDocument,
-  type SupplierData,
-  type DeliverySiteData,
-  type OrderItemData,
-} from "@/components/PurchaseOrderDocument";
-import {
-  affaireHref,
-  deliveryModeOf,
-  orderRequestOrigin,
-  storedLineDocumentFields,
-  storedOrderAffaire,
-  type StoredOrderLineFields,
-} from "@/lib/purchase-orders/order-lines";
+import { PurchaseOrderDocument } from "@/components/PurchaseOrderDocument";
+import { affaireHref, orderRequestOrigin } from "@/lib/purchase-orders/order-lines";
 import { buttonVariants } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { COMPANY_INFO } from "@/lib/company-info";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 import { readOutgoingEmailRouting } from "@/lib/email/outgoing-routing";
 import { assertCompletePurchaseOrderSnapshot } from "@/lib/purchase-orders/access";
-import { parisToday, type OrderStatus } from "@/lib/purchase-orders/lifecycle";
+import { parisToday } from "@/lib/purchase-orders/lifecycle";
 import {
   defaultSendMessage,
   defaultSendSubject,
@@ -51,80 +38,12 @@ import { DraftTemplatePicker } from "../templates/TemplatePicker";
 import { readOrderTemplate } from "@/lib/purchase-orders/templates";
 import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
 import { formatOrderDate, statusClass, statusLabel } from "../_components/orders-model";
+import { orderDocument, type StoredOrder, type StoredOrderItem } from "../_components/order-document";
 
-type Supplier = {
-  name: string;
-  address: string | null;
-  city: string | null;
-  postal_code: string | null;
-  country: string | null;
-  email: string | null;
-  phone: string | null;
-  contact_name: string | null;
-  siret: string | null;
-  vat_number: string | null;
-  payment_terms: string | null;
-};
-
-type DeliverySite = {
-  name: string;
-  project_code: string | null;
-  address: string | null;
-  city: string | null;
-  postal_code: string | null;
-  contact_name: string | null;
-  contact_phone: string | null;
-};
-
-type UserProfile = {
-  full_name: string;
-  job_title: string | null;
-  phone: string | null;
-  work_email: string | null;
-};
-
-type PurchaseOrder = {
-  document_template: unknown;
+type PurchaseOrder = StoredOrder<StoredOrderItem & { checkout_group_id: string | null }> & {
   template_locked: boolean;
   tenant_id: string;
-  id: string;
-  edit_revision: number;
-  internal_validation_revision: number | null;
-  document_filename: string | null;
-  reference: string;
-  order_number: number;
-  status: OrderStatus;
-  order_date: string;
-  expected_delivery_date: string | null;
-  notes: string | null;
-  total_ht_cents: number;
   checkout_pending_discount_cents: number;
-  total_tax_cents: number;
-  total_ttc_cents: number;
-  currency: string;
-  suppliers: Supplier | null;
-  delivery_sites: DeliverySite | null;
-  profiles: UserProfile | null;
-  /** TI-691: the affaire of an order made from a material request, and how it is delivered without a site. */
-  project_id: string | null;
-  manual_delivery: ManualDelivery | null;
-  delivery_mode: string | null;
-  estimate_projects: { name: string; site_address: string | null } | null;
-  purchase_order_items: PurchaseOrderItem[];
-};
-
-type PurchaseOrderItem = StoredOrderLineFields & {
-  checkout_group_id: string | null;
-  id: string;
-  designation: string;
-  reference: string | null;
-  quantity: number;
-  unit: string | null;
-  price_unit: string | null;
-  unit_price_ht_cents: number;
-  tax_rate_bp: number;
-  line_total_ht_cents: number;
-  position: number;
 };
 
 /** Where the server's e-mails go, for the send dialog to say before sending; never the test mailbox itself. */
@@ -192,8 +111,6 @@ export default async function OrderPage({
   const template = readOrderTemplate(order.document_template);
   // All affaire purchases share the SQL confirmation workflow, including manually entered ones.
   const affaireOrder = order.project_id !== null;
-  const fromRequest = affaireOrder && !order.manual_delivery;
-  const affaire = storedOrderAffaire(order.estimate_projects);
   try {
     await assertCompletePurchaseOrderSnapshot(supabase, id, order.edit_revision, order.purchase_order_items.length);
   } catch (error) {
@@ -212,49 +129,10 @@ export default async function OrderPage({
 
   const devisResult = await devisPromise;
 
-  const items = [...order.purchase_order_items].sort((left, right) => left.position - right.position);
+  const { documentProps, items, fromRequest } = orderDocument(order, { onScreen: true });
+  const { supplier, affaire } = documentProps;
   const showOnlineBasket = affaireOrder && order.status === "draft" && items.some((item) => item.line_kind === "article");
 
-  const supplierDb = order.suppliers;
-  const deliverySiteDb = order.manual_delivery ? manualDeliverySite(order.manual_delivery) : order.delivery_sites;
-  const userProfile = order.profiles;
-
-  const supplier: SupplierData | null = supplierDb
-    ? {
-        name: supplierDb.name,
-        address: supplierDb.address,
-        postal_code: supplierDb.postal_code,
-        city: supplierDb.city,
-        contact_name: supplierDb.contact_name,
-        phone: supplierDb.phone,
-        email: supplierDb.email,
-      }
-    : null;
-
-  const deliverySite: DeliverySiteData | null = deliverySiteDb
-    ? {
-        name: deliverySiteDb.name,
-        project_code: deliverySiteDb.project_code,
-        address: deliverySiteDb.address,
-        postal_code: deliverySiteDb.postal_code,
-        city: deliverySiteDb.city,
-        contact_name: deliverySiteDb.contact_name,
-        contact_phone: deliverySiteDb.contact_phone,
-      }
-    : null;
-
-  const orderItems: OrderItemData[] = items.map((item) => ({
-    key: item.id,
-    designation: item.designation,
-    reference: item.reference,
-    quantity: item.quantity,
-    unit: item.unit,
-    priceUnit: item.price_unit,
-    unitPriceHtCents: item.unit_price_ht_cents,
-    taxRateBp: item.tax_rate_bp,
-    lineTotalHtCents: item.line_total_ht_cents,
-    ...storedLineDocumentFields(item, { fromRequest, onScreen: true }),
-  }));
   const canManageDevis = order.status !== "canceled";
 
   const devisRecords = devisResult.error ? [] : devisResult.data ?? [];
@@ -356,10 +234,10 @@ export default async function OrderPage({
   return (
     <div className="@container/order mx-auto max-w-[75rem] animate-fade-in print:[container-type:normal]">
       <PageHeader
-        className="no-print mb-2 gap-2 sm:mb-2 [&>div]:flex-wrap [&>div>div]:max-w-full md:[&>div>div:first-child]:flex-[1_1_16rem]"
+        className="no-print mb-2 gap-2 sm:mb-2 [&_h1]:font-mono [&>div]:flex-wrap [&>div>div]:max-w-full md:[&>div>div:first-child]:flex-[1_1_16rem]"
         breadcrumbs={breadcrumbs}
         eyebrow="Bon de commande"
-        title={<span className="font-mono">{order.reference}</span>}
+        title={order.reference}
         actions={
           <>
             {affaireOrder ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status}
@@ -449,24 +327,9 @@ export default async function OrderPage({
           label={`Bon de commande ${order.reference}`}
         >
           <PurchaseOrderDocument
+            {...documentProps}
             template={template}
-            editable={false}
-            issuerName={userProfile?.full_name ?? "Utilisateur"}
-            issuerRole={userProfile?.job_title ?? ""}
-            issuerPhone={userProfile?.phone ?? undefined}
-            issuerEmail={userProfile?.work_email ?? undefined}
-            orderDate={order.order_date}
             reference={needsValidation ? `BROUILLON · ${order.reference}` : order.reference}
-            supplier={supplier}
-            deliverySite={deliverySite}
-            affaire={affaire}
-            deliveryMode={deliveryModeOf(order.delivery_mode)}
-            expectedDeliveryDate={order.expected_delivery_date}
-            notes={order.notes}
-            items={orderItems}
-            totalHtCents={order.total_ht_cents}
-            totalTaxCents={order.total_tax_cents}
-            totalTtcCents={order.total_ttc_cents}
           />
         </OrderDocumentViewport>
 

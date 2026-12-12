@@ -117,7 +117,7 @@ function PhraseText({ phrase }: { phrase: OverviewPhrase }) {
 }
 
 /** A row's detail: its own words, or its facts joined by « · ». */
-function StepDetail({ detail }: { detail: OverviewStep["detail"] }) {
+function StepDetail({ detail }: { detail: NonNullable<OverviewStep["detail"]> }) {
   if (typeof detail === "string") return detail;
   return detail.map((phrase, index) => <Fragment key={phrase.key}>{index > 0 ? " · " : null}<PhraseText phrase={phrase} /></Fragment>);
 }
@@ -333,10 +333,11 @@ export function AffaireOverview(props: AffaireOverviewProps) {
     const reachable = (step.state !== "upcoming" || leftToDo) && step.href !== null;
     // « à venir » is for the steps after the current one; one left behind it says its own words.
     const ahead = step.state === "upcoming" && (currentIndex < 0 || index > currentIndex);
+    const sharedReason = step.state === "skipped" && steps[index - 1]?.state === "skipped" && step.detail === steps[index - 1].detail;
     return {
       id: step.id,
       title: step.title,
-      description: <StepDetail detail={step.detail} />,
+      description: step.detail && !sharedReason ? <StepDetail detail={step.detail} /> : undefined,
       state: step.state,
       href: reachable ? step.href! : undefined,
       end: step.value ? <span className="typo-data">{step.value}</span>
@@ -360,7 +361,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
       <TabsList variant="line" aria-label="Vue d’ensemble" className="affaire-overview-tabs">
         <TabsTrigger value="avancement">Avancement</TabsTrigger>
         <TabsTrigger value="activite">Activité</TabsTrigger>
-        <TabsTrigger value="versions">Versions <span className="typo-data">{props.versionsCount}</span></TabsTrigger>
+        <TabsTrigger value="versions">Versions <span className="typo-data">{props.versions?.pagination.total_count ?? props.versionsCount}</span></TabsTrigger>
       </TabsList>
       <TabsContent value="avancement" keepMounted>
         <div className="affaire-overview-grid">
@@ -374,8 +375,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
           <div className="affaire-overview-aside">
             <OverviewTotalCard version={version} lineCount={props.lineCount} marginPercent={props.marginPercent} marginAnalysis={props.marginAnalysis} />
             <OverviewPointsCard
-              fact={critical > 0 ? criticalCountLabel(critical) : registerSummary === null && points.length === 0 ? undefined
-                : plural(points.length, "ouvert", "ouverts")}
+              fact={critical > 0 ? criticalCountLabel(critical) : points.length ? plural(points.length, "ouvert", "ouverts") : undefined}
               items={points}
               unavailable={registerSummary === null && points.length === 0}
               footer={moreRegisterPoints > 0 || listed.items.length > 0

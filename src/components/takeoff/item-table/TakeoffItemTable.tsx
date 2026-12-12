@@ -197,8 +197,9 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   const pathname = usePathname();
   const address = useMemo(() => readItemTableAddress(searchParams, PREFIX), [searchParams]);
   const scopeKey = JSON.stringify(address.scope);
+  const screenKey = `${viewerKey}|${projectId}|${scopeKey}`;
   const key = ["item-table", viewerKey, projectId, address] as const;
-  const { data: result, error, isLoading, mutate } = useSWR(key, fetchTable, {
+  const { data: result, error, isLoading, isValidating: readingTable, mutate } = useSWR(key, fetchTable, {
     keepPreviousData: true, revalidateOnFocus: true, shouldRetryOnError: false,
   });
   const gapTooLarge = address.filter.gap === "review" && isTakeoffApiError(error)
@@ -214,11 +215,26 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   const showResults = !usingNewFilters || (!error && (!isLoading || sameLines));
 
   const findRead = useAffaireFinds(viewerKey, projectId, data?.list?.revisionId, signature);
-  const finds = findRead.error ? undefined : findRead.data;
+  // The two reads can finish in either order. Neither a row nor a batch can be measured against two different lists.
+  const differentLists = data?.list && findRead.data && data.list.revisionId !== findRead.data.revisionId;
+  const finds = findRead.error || differentLists ? undefined : findRead.data;
   const sourceByItem = useMemo(() => new Map(finds?.decisions.filter(d => d.itemId).map(d => [d.itemId,d])),[finds]);
-  const [measureFinds,setMeasureFinds] = useState<FindMeasureSelection | null>(null);
+  const [measureFinds, setMeasureFinds] = useState<(FindMeasureSelection & { screen: string }) | null>(null);
+  // A preview belongs to the exact read on which the member clicked. Reading the list again can
+  // restore the shortcut, but must never reopen that preview or reuse its payment intent.
+  if (measureFinds && (measureFinds.screen !== screenKey || !finds?.canWrite
+    || finds.revisionId !== measureFinds.revisionId
+    || measureFinds.items.some(id => sourceByItem.get(id)?.planKey !== measureFinds.plan))) {
+    setMeasureFinds(null);
+  }
   function measureAdded(plan: string, name: string, items: string[]) {
-    if (finds?.revisionId) setMeasureFinds({ plan, name, items, intent: newIntent(), revisionId: finds.revisionId });
+    if (finds?.canWrite && finds.revisionId) {
+      setMeasureFinds({ plan, name, items, screen: screenKey, intent: newIntent(), revisionId: finds.revisionId });
+    }
+  }
+
+  function closeFindMeasure() {
+    setMeasureFinds(current => current?.intent === measureFinds?.intent ? null : current);
   }
 
   // Each read of the table this component asks for reads the open history again with it (its version).
@@ -312,7 +328,6 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   // The table's completions (useCompletions, the detail's one rule): each is addressed to what started it — the screen (the
   // member, the affaire, the scope) and the selection held, or the selection with its filter — and changes what is shown
   // only if that is still what is shown; a selection cleared or changed meanwhile stays as the member left it.
-  const screenKey = `${viewerKey}|${projectId}|${scopeKey}`;
   const [lastBatch, setLastBatch] = useState<{ screen: string; batch: EntryBatch } | null>(null);
   const receipt = lastBatch?.screen === screenKey ? lastBatch.batch : null;
   const reconciliation = useEntryReconciliation(projectId, screenKey, address, withdrawOnRefusal, async (id, line, allowed) => {
@@ -590,8 +605,13 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
           <>
             <ItemListOriginLine originLine={finds?.originLine} listOrigin={data.listOrigin} list={data.list} href={listHref}
               hasReferences={data.hasDpgfReference ?? pageLines.some(({ reference }) => reference)} />
-            {findRead.error && <p role="alert" className="text-sm">Impossible de lire les ouvrages hors liste.{" "}
-              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void findRead.mutate()}>Réessayer</Button></p>}
+            {(findRead.error || (differentLists && !readingTable && !findRead.isValidating)) && <p role="alert" className="text-sm">
+              {differentLists ? "La liste des postes a changé. Relisez-la pour retrouver les ouvrages hors liste."
+                : "Impossible de lire les ouvrages hors liste."}{" "}
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => {
+                if (differentLists) void refresh();
+                void findRead.mutate();
+              }}>Réessayer</Button></p>}
             {finds?.notices.filter(n => listMismatchesPlan(n) && (address.scope.kind !== "plan" || address.scope.planKey === n.planKey)).map(n =>
               <p className="rounded-tag border p-2 text-sm" key={n.planKey}>{n.planName} · {n.missing} postes sur {n.total} non trouvés et {n.outside} ouvrages vus hors liste : cette liste ne correspond probablement pas à ce plan.{" "}
                 <a href="#ouvrages-hors-liste" className="underline">Voir les ouvrages hors liste</a></p>)}
@@ -707,15 +727,15 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
               </>
             )}
 
-            {finds && <UnlistedFinds key={screenKey} view={finds} projectId={projectId}
+            <UnlistedFinds key={screenKey} view={finds} projectId={projectId}
               planKey={address.scope.kind === "plan" ? address.scope.planKey : null}
               onePlanShown={address.scope.kind === "plan" || plans.length <= 1}
               refresh={async kind => {
                 if (kind === "add") router.refresh();
                 await Promise.all([findRead.mutate(), refresh()]);
-              }} measure={measureAdded} />}
+              }} measure={measureAdded} />
             {measureFinds && finds?.canWrite && <FindMeasureDialog key={measureFinds.intent} projectId={projectId} selection={measureFinds}
-              onClose={() => setMeasureFinds(null)} onSent={() => { setMeasureFinds(null); void refresh(); }} />}
+              onClose={closeFindMeasure} onSent={() => { closeFindMeasure(); void refresh(); }} />}
             {data.page.total > 0 ? (
               <nav aria-label="Pagination des postes" className="flex flex-wrap items-center gap-4 text-sm">
                 <span>

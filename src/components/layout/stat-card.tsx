@@ -45,7 +45,7 @@ export function StatCard({ label, value, hint, tone = "default", icon, href, cla
             {label}
           </Link>
         ) : (
-          <span className="min-w-0 truncate">{label}</span>
+          <span className="min-w-0 wrap-anywhere">{label}</span>
         )}
       </dt>
       <dd className={cn("mt-2 text-2xl font-bold tabular-nums tracking-tight sm:text-3xl", VALUE_TONE[tone])}>

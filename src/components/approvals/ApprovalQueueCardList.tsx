@@ -20,7 +20,7 @@ export function ApprovalQueueCardList({ items, onlyExceptions = false }: Approva
         description={
           onlyExceptions
             ? "Décochez « Exceptions seulement » pour voir toutes les affaires soumises."
-            : "Toutes les affaires soumises ont été traitées."
+            : undefined
         }
       />
     );
