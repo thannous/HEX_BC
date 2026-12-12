@@ -450,6 +450,64 @@ describe("following a printed line", () => {
     expect(await screen.findByText("8,82 m")).toBeInTheDocument();
   });
 
+  it("keeps a single preview for the same geometry and clears it when the pointer leaves", async () => {
+    const { client } = double({ pages: [page()] });
+    const renders: Array<string | undefined> = [];
+    let move: ReturnType<typeof useHandTip>["hover"] | undefined;
+    const Probe = () => {
+      const tip = useHandTip();
+      move = tip.hover;
+      renders.push(tip.preview ? JSON.stringify(tip.preview.points) : undefined);
+      return null;
+    };
+    mount(client, { children: <Probe /> });
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    act(() => move!(at(240, 100)));
+    expect(renders.at(-1)).toBeTruthy();
+    renders.length = 0;
+    for (const x of [241, 245, 248, 250]) act(() => move!(at(x, 100)));
+    expect(renders).toEqual([]);
+    act(() => move!(null));
+    expect(renders).toEqual([undefined]);
+  });
+
+  it.each([false, true])("honours the last pointer while reading the strokes, leave=%s", async left => {
+    const { client } = double({ pages: [page()] });
+    const data = Promise.withResolvers<DrawnStrokesReading>();
+    let move: ReturnType<typeof useHandTip>["hover"] | undefined;
+    const Probe = () => {
+      move = useHandTip().hover;
+      return null;
+    };
+    mount(client, { frame: frame({ drawnStrokes: () => data.promise }), children: <Probe /> });
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    act(() => move!(at(240, 100)));
+    if (left) act(() => move!(null));
+    await act(async () => data.resolve({ status: "read", strokes: strokes() }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    if (left) expect(screen.queryByText("8,82 m")).toBeNull();
+    else expect(await screen.findByText("8,82 m")).toBeVisible();
+  });
+
+  it("uses the current reader if the first mouse frame runs after the index arrives", async () => {
+    const { client } = double({ pages: [page()] });
+    const data = Promise.withResolvers<DrawnStrokesReading>();
+    let move: ReturnType<typeof useHandTip>["hover"] | undefined;
+    const Probe = () => {
+      move = useHandTip().hover;
+      return null;
+    };
+    mount(client, { frame: frame({ drawnStrokes: () => data.promise }), children: <Probe /> });
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    const queued = move!;
+    await act(async () => data.resolve({ status: "read", strokes: strokes() }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    expect(move).toBe(queued);
+    act(() => queued(at(240, 100)));
+    expect(await screen.findByText("8,82 m")).toBeVisible();
+  });
+
   it("uses the current zoom for both the follow preview and the tap", async () => {
     const { state, client } = double({ pages: [page()] });
     const sheet = frame();

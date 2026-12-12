@@ -25,6 +25,8 @@ export function recordedOperationBounds(page: PDFPageProxy): PdfOperationBounds 
 /** The sharp tile of the part of a page a frame shows, ready to be drawn. */
 export type PdfDetail = {
   scale: number;
+  /** Requested backing pixels per CSS pixel, after applying the tile cap. */
+  density: number;
   /** What the frame shows of the page. */
   visible: PdfDetailArea;
   /** What the tile covers: the part shown and a margin around it, within the tile's pixel budget. */
@@ -80,6 +82,7 @@ export function preparePdfDetail(page: PDFPageProxy, scale: number, frame: { wid
 
   return {
     scale,
+    density: ratio,
     visible,
     area,
     bytes: 4 * pixelsX * pixelsY,

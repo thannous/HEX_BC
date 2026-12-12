@@ -9,6 +9,7 @@ import {
   pdfCanvasPixels,
   pdfCanvasScale,
   PDF_MAX_DEVICE_PIXEL_RATIO,
+  PDF_MAX_CANVAS_PIXELS,
   type PdfPageFailure,
   type PdfPageRotation,
   type PdfPageSize,
@@ -542,7 +543,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       tileJob.current = null;
       tiles.current?.clear();
       const surfaces = [now.tile, now.spareTile].filter((surface): surface is HTMLCanvasElement => !!surface);
-      tiles.current = surfaces.length ? new PdfDetailTiles(surfaces) : null;
+      tiles.current = surfaces.length ? new PdfDetailTiles(surfaces, maxPixels === PDF_MAX_CANVAS_PIXELS) : null;
       setTilesBound((count) => count + 1);
     }
     if (now.frame !== was.frame) {
@@ -611,21 +612,25 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       resume();
       return;
     }
-    if (set.covers(current.page, detail)) {
+    if (set.restore(current.page, detail)) {
       tileJob.current?.cancel();
       tileJob.current = null;
       resume();
       return;
     }
     // The tile being drawn still covers what is shown now: it goes on.
-    if (job && job.page === current.page && pdfDetailCovers(job.detail, detail)) return;
+    if (job && job.page === current.page && job.detail.density + 1e-9 >= detail.density && pdfDetailCovers(job.detail, detail)) return;
     job?.cancel();
-    previews.pause(baseBytes() + set.bytes + detail.bytes);
-    const target = set.target();
+    previews.pause(baseBytes() + set.bytes);
+    // Keep the spare intact if the gesture is reversed before any drawing starts.
+    let drawing: HTMLCanvasElement | null = null;
     let task: RenderTask | undefined;
     let cancelled = false;
     let forgetStart: () => void = () => undefined;
     const start = () => {
+      const target = set.target();
+      drawing = target;
+      previews.pause(baseBytes() + set.bytes + detail.bytes);
       task = detail.render(target);
       task.promise.then(() => {
         if (cancelled) return;
@@ -648,7 +653,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
         clearTimeout(timer);
         forgetStart();
         task?.cancel();
-        clear(target);
+        clear(drawing);
       },
     };
   }, [canvas, frame, frameSize, key, loaded, maxPixels, page, painted, scale, shown, tilesBound, whenFree, x, y]);

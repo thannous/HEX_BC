@@ -8,7 +8,7 @@ function release(canvas: HTMLCanvasElement) {
 }
 
 /** `area`: what its pixels cover at the scale they were drawn for (`drawnAt`); `scale`: the scale it is laid at now. */
-type ShownTile = { canvas: HTMLCanvasElement; page: PDFPageProxy; drawnAt: number; area: PdfDetailArea; scale: number };
+type ShownTile = { canvas: HTMLCanvasElement; page: PDFPageProxy; drawnAt: number; density: number; area: PdfDetailArea; scale: number };
 
 /**
  * The sharp tile of a magnified page (pdf-visible-detail.ts) on its canvases: with a second canvas, the next tile is
@@ -19,39 +19,55 @@ type ShownTile = { canvas: HTMLCanvasElement; page: PDFPageProxy; drawnAt: numbe
 export class PdfDetailTiles {
   #shown: ShownTile | null = null;
 
-  constructor(private readonly canvases: readonly HTMLCanvasElement[]) {
+  #previous: ShownTile | null = null;
+
+  constructor(private readonly canvases: readonly HTMLCanvasElement[], private readonly keepPrevious: boolean) {
     for (const canvas of canvases) canvas.hidden = true;
   }
 
-  /** Bytes of the tile shown. */
+  /** Charge the backing stores of both finished tiles against the preview budget. */
   get bytes() {
-    const canvas = this.#shown?.canvas;
-    return canvas ? canvas.width * canvas.height * 4 : 0;
+    const bytes = (tile: ShownTile | null) => tile ? tile.canvas.width * tile.canvas.height * 4 : 0;
+    return bytes(this.#shown) + bytes(this.#previous);
   }
 
-  /** Whether the tile shown already holds what `detail` would draw, on `page`: drawn at its scale, around what it shows. */
-  covers(page: PDFPageProxy, detail: PdfDetail) {
+  /** Revisit a still-sharp area before the render debounce. Swap the actual
+   * canvases, without a bitmap copy or another render of this document. */
+  restore(page: PDFPageProxy, detail: PdfDetail) {
+    const fits = (tile: ShownTile) => tile.page === page && tile.drawnAt === tile.scale
+      && tile.density + 1e-9 >= detail.density && pdfDetailCovers(tile, detail);
     const shown = this.#shown;
-    return shown?.page === page && shown.drawnAt === shown.scale && pdfDetailCovers({ scale: shown.drawnAt, area: shown.area }, detail);
+    if (shown && fits(shown)) return true;
+    const saved = this.#previous;
+    if (!shown || !saved || !fits(saved)) return false;
+    shown.canvas.hidden = true;
+    saved.canvas.hidden = false;
+    this.#shown = saved;
+    this.#previous = shown;
+    return true;
   }
 
   /** The canvas the next tile is drawn on, hidden while it draws. */
   target(): HTMLCanvasElement {
     const free = this.canvases.find((canvas) => canvas !== this.#shown?.canvas);
-    if (free) return free;
+    if (free) {
+      this.#previous = null;
+      return free;
+    }
     this.clear();
     return this.canvases[0]!;
   }
 
-  /** The tile drawn on `canvas` replaces the one shown, whose pixels are released. */
+  /** Keep a single previous area on the same page and scale until the next render needs the spare. */
   show(canvas: HTMLCanvasElement, page: PDFPageProxy, detail: PdfDetail) {
-    const previous = this.#shown?.canvas;
+    const previous = this.#shown;
     canvas.hidden = false;
-    if (previous && previous !== canvas) {
-      previous.hidden = true;
-      release(previous);
+    if (previous && previous.canvas !== canvas) {
+      previous.canvas.hidden = true;
+      if (this.keepPrevious && previous.page === page && previous.drawnAt === detail.scale) this.#previous = previous;
+      else release(previous.canvas);
     }
-    this.#shown = { canvas, page, drawnAt: detail.scale, area: detail.area, scale: detail.scale };
+    this.#shown = { canvas, page, drawnAt: detail.scale, density: detail.density, area: detail.area, scale: detail.scale };
   }
 
   /**
@@ -66,6 +82,11 @@ export class PdfDetailTiles {
       return;
     }
     if (shown.scale === scale) return;
+    // Do not retain an extra backing store during a full-page scale change.
+    if (this.#previous) {
+      release(this.#previous.canvas);
+      this.#previous = null;
+    }
     const ratio = scale / shown.drawnAt;
     Object.assign(shown.canvas.style, {
       left: `${shown.area.left * ratio}px`, top: `${shown.area.top * ratio}px`,
@@ -77,6 +98,7 @@ export class PdfDetailTiles {
   /** No tile shown, every canvas emptied. */
   clear() {
     this.#shown = null;
+    this.#previous = null;
     for (const canvas of this.canvases) {
       canvas.hidden = true;
       release(canvas);
