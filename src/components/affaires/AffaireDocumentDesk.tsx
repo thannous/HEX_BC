@@ -28,7 +28,6 @@ import {
 } from "lucide-react";
 import {
   readAffaireIntakeRetryStatus,
-  reclassifyAffaireDocument,
   retryAffaireDocumentAnalysis,
 } from "@/app/dashboard/affaires/_actions/intake";
 import {
@@ -57,6 +56,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { saveDocumentClassifications } from "./saveDocumentClassifications";
 import { IntakeDocumentPreview } from "./IntakeDocumentPreview";
 import { IntakeDocumentCard } from "./IntakeDocumentCard";
 import { IntakePlanRevision } from "./IntakePlanRevision";
@@ -297,33 +297,23 @@ export function AffaireDocumentDesk({
     setBusy(true);
     setMessage("");
     setFailures([]);
-    const failed: string[] = [];
-    const successful: string[] = [];
     try {
-      for (let index = 0; index < items.length; index++) {
-        const document = items[index];
-        if (!canClassifyDossierDocument(document)) continue;
+      const editable = items.filter(canClassifyDossierDocument);
+      const changes = editable.map(document => {
+        const { documentId } = document;
         const target = category ?? categoryFor(document);
-        setProgress(`Enregistrement ${index + 1} sur ${items.length}…`);
-        try {
-          await reclassifyAffaireDocument({
-            projectId,
-            documentId: document.documentId,
-            category: target,
-            ...(target === "plans" && viewDrafts[document.documentId] && { drawingKind: viewDrafts[document.documentId] }),
-          });
-          successful.push(document.documentId);
-          if (target === "accepted_quote") {
-            setFilter("all");
-            setSearch("");
-            setPage(Math.floor(documents.indexOf(document) / PAGE_SIZE));
-            setActiveId(document.documentId);
-          }
-        } catch (cause) {
-          failed.push(
-            `${document.fileName} : ${cause instanceof Error ? cause.message : "Enregistrement interrompu. Réessayez."}`,
-          );
-        }
+        return { documentId, category: target,
+          ...(target === "plans" && viewDrafts[documentId] && { drawingKind: viewDrafts[documentId] }) };
+      });
+      const { successful, failures } = await saveDocumentClassifications(projectId, changes, setProgress);
+      const failed = editable.filter(doc => failures[doc.documentId])
+        .map(doc => `${doc.fileName} : ${failures[doc.documentId]}`);
+      const accepted = changes.findLastIndex(change => change.category === "accepted_quote" && successful.includes(change.documentId));
+      if (accepted >= 0) {
+        setFilter("all");
+        setSearch("");
+        setPage(Math.floor(documents.indexOf(editable[accepted]) / PAGE_SIZE));
+        setActiveId(editable[accepted].documentId);
       }
       setSelection((prior) => prior.filter((id) => !successful.includes(id)));
       setDrafts((prior) =>
@@ -337,8 +327,7 @@ export function AffaireDocumentDesk({
         setMessage(
           `${successful.length} document${successful.length > 1 ? "s" : ""} enregistré${successful.length > 1 ? "s" : ""}.`,
         );
-      // Each classification re-renders the page in its own response. Only a failure, whose write
-      // may still have landed, asks for the dossier again.
+      // A failure may hide a committed write. Reconcile the dossier before any manual retry.
       if (failed.length) void onReload();
     } finally {
       running.current = false;

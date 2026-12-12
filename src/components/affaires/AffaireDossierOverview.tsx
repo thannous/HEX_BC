@@ -6,7 +6,7 @@ import { useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowRight, Check, Plus } from "lucide-react";
 import Link from "next/link";
 
-import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
+import { saveDocumentClassifications } from "./saveDocumentClassifications";
 import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -92,28 +92,14 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
     setErrors({});
     setMessage("");
     startTransition(async () => {
-      const successful: string[] = [];
-      const failures: Record<string, string> = {};
       try {
-        for (const [index, document] of items.entries()) {
-          setSubmittedId(document.documentId);
-          setProgress(`Validation ${index + 1} sur ${items.length}…`);
-          try {
-            await reclassifyAffaireDocument({
-              projectId: workspace.projectId, documentId: document.documentId,
-              category: categoryFor(document),
-            });
-            successful.push(document.documentId);
-          } catch (cause) {
-            failures[document.documentId] = cause instanceof Error ? cause.message : "Enregistrement interrompu. Réessayez.";
-          }
-        }
+        setSubmittedId(items.length === 1 ? items[0].documentId : null);
+        const { successful, failures } = await saveDocumentClassifications(workspace.projectId,
+          items.map(document => ({ documentId: document.documentId, category: categoryFor(document) })), setProgress);
         startTransition(() => {
           setDrafts((prior) => Object.fromEntries(Object.entries(prior).filter(([id]) => !successful.includes(id))));
           setSelection((prior) => prior.filter((id) => !successful.includes(id)));
           setErrors(failures);
-          // Each classification re-renders the page in its own response: a refresh after them held
-          // the saved state back until its own render had landed (TI-722).
           setMessage(successful.length === 1 ? "Classification enregistrée." : successful.length > 1 ? `${successful.length} classifications enregistrées.` : "");
         });
       } finally {

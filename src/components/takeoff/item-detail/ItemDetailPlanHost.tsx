@@ -33,12 +33,12 @@ type WorkspaceProps = {
 // A gesture settles and the PDF is repainted entirely inside the host. The list of postes and
 // their panels only need the document, page and search results, which stay the same during a zoom.
 const PlanWorkspace = memo(function PlanWorkspace({
-  view, page, pageCount, onPage, bringOn, shown, trail, onBack, children, planAreasVerified, planAreasWrongCopy, poste, pdfPage, optionalContent,
-}: WorkspaceProps & Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "pdfPage" | "optionalContent" | "onPage" | "bringOn" | "planAreasVerified" | "planAreasWrongCopy">) {
+  view, page, pageCount, onPage, bringOn, shown, trail, onBack, children, planAreasVerified, planAreasWrongCopy, poste, pdfPage, optionalContent, contentHash,
+}: WorkspaceProps & Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "pdfPage" | "optionalContent" | "contentHash" | "onPage" | "bringOn" | "planAreasVerified" | "planAreasWrongCopy">) {
   const sheetFacts = shown && view ? { sheet: view.plan.name, page: pagePosition(page, pageCount) } : null;
   usePageStatus(trail || sheetFacts ? { trail, ...sheetFacts } : null, onBack);
   const search = useItemDetailPlanSearch({ plan: { view, page, pageCount, onPage, bringOn }, enabled: shown,
-    target: poste && { ...poste, pdfPage, optionalContent } });
+    target: poste && { ...poste, pdfPage, optionalContent, contentHash } });
   return children({ search, pageCount, planAreasVerified, planAreasWrongCopy });
 });
 
@@ -47,7 +47,7 @@ export function ItemDetailPlanHost({ options, ...workspace }: WorkspaceProps & {
 }) {
   const plan = useItemDetailPlan(options);
   return <PlanContext.Provider value={plan}>
-    <PlanWorkspace {...workspace} view={plan.view} pdfPage={plan.pdfPage} optionalContent={plan.optionalContent} page={plan.page} pageCount={plan.pageCount}
+    <PlanWorkspace {...workspace} view={plan.view} pdfPage={plan.pdfPage} contentHash={plan.contentHash} optionalContent={plan.optionalContent} page={plan.page} pageCount={plan.pageCount}
       onPage={plan.onPage} bringOn={plan.bringOn} planAreasVerified={plan.planAreasVerified} planAreasWrongCopy={plan.planAreasWrongCopy} />
   </PlanContext.Provider>;
 }

@@ -16,13 +16,14 @@ export type TradeTarget = {
   itemId: string;
   designation: string;
   pdfPage?: PDFPageProxy | null;
+  contentHash?: PdfPageState["contentHash"];
   optionalContent?: PdfPageState["optionalContent"];
 };
 
 // Use the viewer's page. A vector index already made by free search is reusable, unless
 // the PDF hides layers whose text would still be returned by getTextContent.
 async function readSheet(page: PDFPageProxy, optionalContent: TradeTarget["optionalContent"], sheetId: string,
-  previous: PlanSearchSheetIndex | undefined, signal: AbortSignal, imageOnly: boolean): Promise<Reading> {
+  previous: PlanSearchSheetIndex | undefined, signal: AbortSignal, imageOnly: boolean, contentHash?: TradeTarget["contentHash"]): Promise<Reading> {
   const { hiddenOptionalContent } = await import("@/lib/takeoff/plan-traces/drawn-strokes-pdf");
   const config = await optionalContent?.();
   signal.throwIfAborted();
@@ -38,20 +39,28 @@ async function readSheet(page: PDFPageProxy, optionalContent: TradeTarget["optio
   }
   const { readTradeScan } = await import("@/lib/takeoff/plan-trade-ocr");
   signal.throwIfAborted();
-  return { index: await readTradeScan(page, sheetId, signal), method: "Lecture du scan" };
+  return { index: await readTradeScan(page, sheetId, signal, contentHash), method: "Lecture du scan" };
 }
 
 export function useTradeLabels(target: TradeTarget | undefined, source: string | null, page: number, open: boolean,
   previous: PlanSearchSheetIndex | undefined) {
   const [detector, setDetector] = useState<Detector | null>(null);
-  const [answer, setAnswer] = useState<{ key: string; result: Result } | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; literal: boolean; result: Result } | null>(null);
   const job = useRef<AbortController | null>(null);
   const sheetId = source && `${source}#${page}`;
   const designation = target?.designation;
   const key = JSON.stringify([sheetId, target?.itemId, designation]);
   // One small cache for this copy, across poste switches. Discard OCR buffers after
   // recognition, keep only the indexes of the four most recently visited sheets.
-  const cache = useMemo(() => source ? new Map<string, Reading>() : null, [source]);
+  const [stored, setStored] = useState<{ source: string; entries: Map<string, Reading> } | null>(null);
+  const cache = stored?.source === source ? stored.entries : undefined;
+  const scans = useMemo(() => {
+    const sheets = new Map<string, PlanSearchSheetIndex>();
+    for (const { method, index } of cache?.values() ?? []) {
+      if (method === "Lecture du scan") sheets.set(index.sheetId, index);
+    }
+    return sheets;
+  }, [cache]);
   useEffect(() => {
     if (!open || !designation || detector) return;
     let active = true;
@@ -69,27 +78,31 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
     job.current?.abort();
     setAnswer(null);
   };
-  const search = async (imageOnly = false) => {
-    if (!cache || !sheetId || !target?.pdfPage || !detector || !label || target.pdfPage.pageNumber !== page) return;
+  const search = async (imageOnly = false, literal = false) => {
+    if (!source || !sheetId || !target?.pdfPage || target.pdfPage.pageNumber !== page) return;
+    if (!literal && (!detector || !label)) return;
     job.current?.abort();
     const controller = new AbortController();
     job.current = controller;
-    setAnswer({ key, result: { status: "loading" } });
+    setAnswer({ key, literal, result: { status: "loading" } });
     try {
       const cacheKey = imageOnly ? `image:${sheetId}` : sheetId;
-      const reading = cache.get(cacheKey) ?? await readSheet(target.pdfPage, target.optionalContent, sheetId, previous, controller.signal, imageOnly);
+      const reading = cache?.get(cacheKey) ?? await readSheet(target.pdfPage, target.optionalContent, sheetId,
+        previous, controller.signal, imageOnly, target.contentHash);
       if (controller.signal.aborted) return;
-      const hits = detector.detectTradeLabels(reading.index, target.designation);
-      cache.delete(cacheKey);
-      if (cache.size >= 4) cache.delete(cache.keys().next().value!);
-      cache.set(cacheKey, reading);
-      setAnswer({ key, result: { status: "ready", imageOnly, method: reading.method, hits } });
+      const hits = literal || !detector ? [] : detector.detectTradeLabels(reading.index, target.designation);
+      const entries = new Map(cache);
+      entries.delete(cacheKey);
+      if (entries.size >= 4) entries.delete(entries.keys().next().value!);
+      entries.set(cacheKey, reading);
+      setStored({ source, entries });
+      setAnswer({ key, literal, result: { status: "ready", imageOnly, method: reading.method, hits } });
     } catch {
-      if (!controller.signal.aborted) setAnswer({ key, result: { status: "failed", imageOnly } });
+      if (!controller.signal.aborted) setAnswer({ key, literal, result: { status: "failed", imageOnly } });
     }
   };
   const result = answer?.key === key ? answer.result : null;
-  return { label, result, reset, search, available: target?.pdfPage?.pageNumber === page };
+  return { label, result, reset, search, scans, literal: answer?.key === key && answer.literal, available: target?.pdfPage?.pageNumber === page };
 }
 
 export function TradeLabelSearch({ label, page, result, available, search, reset, go, current, step }: {

@@ -1,5 +1,6 @@
 import type { PDFPageProxy } from "pdfjs-dist";
 
+import { readSheetOcr } from "./plan-sheet-ocr";
 import { compactSearchText, indexPlanSheet, type PlanSearchSheetIndex } from "./plan-search";
 
 // As for printed scales, a clipped or uncertain word cannot identify the item.
@@ -11,11 +12,8 @@ export type TradeScanIndex = PlanSearchSheetIndex & { uncertain: ReadonlySet<num
  * cropped and rotated by PDF.js. Map its boxes back with the actual rendering scale, since
  * dividing by the rounded canvas dimensions would shift labels at the far edge of the sheet.
  */
-export async function readTradeScan(page: PDFPageProxy, sheetId: string, signal: AbortSignal): Promise<TradeScanIndex> {
-  signal.throwIfAborted();
-  const { readPlanSheetImage } = await import("@/lib/imports/pdf-zone-reader-ocr");
-  signal.throwIfAborted();
-  const image = await readPlanSheetImage(page, signal);
+export async function readTradeScan(page: PDFPageProxy, sheetId: string, signal: AbortSignal, contentHash?: () => Promise<string>): Promise<TradeScanIndex> {
+  const image = await readSheetOcr(page, signal, contentHash);
   signal.throwIfAborted();
   const { width, height } = page.getViewport({ scale: 1 });
   const { zoom } = image;

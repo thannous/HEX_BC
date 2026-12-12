@@ -40,6 +40,7 @@ import {
   retryAffaireDocumentAnalysis as retryAffaireDocumentAnalysisServer,
 } from "@/lib/affaires/intake-analysis-server";
 
+import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
 import { drawingKindSchema } from "@/lib/takeoff/drawing-view";
 
 const reclassifyAffaireDocumentInputSchema = z.object({
@@ -47,6 +48,13 @@ const reclassifyAffaireDocumentInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
   documentId: z.string().uuid("documentId invalide."),
   category: affaireIntakeDocumentKindSchema,
+});
+const classificationBatchSchema = z.strictObject({
+  projectId: reclassifyAffaireDocumentInputSchema.shape.projectId,
+  documents: z.array(reclassifyAffaireDocumentInputSchema.omit({ projectId: true }).strict()
+    .refine((item) => item.category !== "a_classer" && (!item.drawingKind || item.category === "plans")))
+    .min(1).max(CLASSIFICATION_BATCH_SIZE)
+    .refine((items) => new Set(items.map(item => item.documentId.toLowerCase())).size === items.length),
 });
 const affaireDocumentIdSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
@@ -181,6 +189,37 @@ export async function reclassifyAffaireDocument(
   revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
 
   return result;
+}
+
+/** One response for the selection. Each item keeps its access check, concurrency guard
+ * and audit event. The order matters when two documents could both become primary. */
+export async function reclassifyAffaireDocuments(input: z.infer<typeof classificationBatchSchema>) {
+  const { projectId, documents } = classificationBatchSchema.parse(input);
+  const results: { documentId: string; error: string | null }[] = [];
+  // The deferred reconciliation reads all active plans for this one project after
+  // the response. A second callback could copy the same Drive file concurrently.
+  let scheduled = false;
+  function schedulePlanSync(task: () => Promise<void>) {
+    if (scheduled) return;
+    after(task);
+    scheduled = true;
+  }
+  for (const document of documents) {
+    try {
+      await reclassifyAffaireDocumentServer({ ...document, projectId }, schedulePlanSync);
+      results.push({ documentId: document.documentId, error: null });
+    } catch (cause) {
+      const error = cause instanceof ApiError && cause.status < 500
+        ? cause.message : "Validation non confirmée. Vérifiez le dossier avant de réessayer.";
+      results.push({ documentId: document.documentId, error });
+    }
+  }
+  // A denied or wholly unsuccessful selection must not invalidate another project's cache.
+  if (results.some(result => result.error === null)) {
+    revalidatePath("/dashboard/affaires");
+    revalidatePath(`/dashboard/affaires/${projectId}`);
+  }
+  return results;
 }
 
 export async function readAffaireIntakeRetryStatus(projectId: string, batchId: string) {
