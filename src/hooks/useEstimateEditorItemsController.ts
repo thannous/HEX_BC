@@ -703,6 +703,7 @@ export function useEstimateEditorItemsController({
           const reconciled = reconcileCreatedItemWithLocalDraft(
             created, buildItemUpdatePayload(item), queuedPatch, item._clientKey ?? tempId
           ) as EditorEstimateItem;
+          if (item.selected_reference_price) reconciled.selected_reference_price = item.selected_reference_price;
           // Keep the provision derived from the FO type edited during creation.
           return v3Writer && supplyTypeChanged(created.supply_type_id, reconciled.supply_type_id)
             ? { ...reconciled, fo_provision: item.fo_provision, k_fo: item.k_fo, k_fo_manual: item.k_fo_manual }

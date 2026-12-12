@@ -780,7 +780,7 @@ armyTest("V3E25 le prix de référence validé pour 800 m reste consultatif à 3
     await expect(warning).toBeVisible();
     const check = async (quantity: number) => {
       const current = await waitForAutoSave(ui, draft.versionId,
-        state => state.items.some(item => item.id === line.id && item.product_id === productId && Number(item.quantity) === quantity), army);
+        state => state.items.some(item => item.id === line.id && item.product_id === productId && Number(item.quantity) === quantity), army, { flush: true });
       const saved = current.items.find(item => item.id === line.id)!;
       expect([Number(saved.unit_price_ht_cents), saved.selected_supplier_price_id, saved.unit_code]).toEqual([1250, null, "ml"]);
     };

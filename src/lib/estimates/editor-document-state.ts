@@ -875,6 +875,22 @@ export class EstimateEditorDocument {
     return changed;
   };
 
+  /** This display-only field never goes through the price write. Retire it on a fresh read, except when
+   * it still belongs to a local selection the server has yet to confirm. Leave all other previews intact. */
+  private refreshReferenceVolumes() {
+    if (!this.previews.size) return;
+    const changesPrice = (updates: EstimateItemUpdatePayload) =>
+      "product_id" in updates || "selected_supplier_price_id" in updates || "unit_price_ht_cents" in updates || "fo_price_origin" in updates;
+    const unsaved = this.getUnsavedUpdates();
+    for (const [id, preview] of this.previews) {
+      if (!("selected_reference_price" in preview) || changesPrice(unsaved.get(id) ?? {})) continue;
+      const next = { ...preview };
+      delete next.selected_reference_price;
+      if (Object.keys(next).length) this.previews.set(id, next);
+      else this.previews.delete(id);
+    }
+  }
+
   acceptItems = (
     serverItems: readonly EditorEstimateItem[], derive?: BufferedItemDerivation<EditorEstimateItem>,
     scope?: EstimateEditorDocumentScopeToken
@@ -886,6 +902,7 @@ export class EstimateEditorDocument {
     ids.forEach((id) => { this.optimisticRows.delete(id); this.confirmedDeletedIds.delete(id); });
     this.snapshot = { ...this.snapshot, confirmedItems: serverItems.map((item) => ({ ...item })) };
     this.prune();
+    this.refreshReferenceVolumes();
     this.update({ items: this.displayedItems() });
     return this.snapshot.items;
   };
@@ -983,6 +1000,7 @@ export class EstimateEditorDocument {
         v3Settings: resyncEstimateDocumentV3Settings(this.snapshot.v3Settings,
           readEstimateDocumentV3SettingsBaseline(version)) };
       this.prune();
+      this.refreshReferenceVolumes();
       this.update({ items: this.displayedItems() });
     });
     return true;

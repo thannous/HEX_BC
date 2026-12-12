@@ -351,6 +351,30 @@ describe("useEstimateEditorItemsController", () => {
       }
     });
 
+    it("keeps a price selected before the line creation returned, with its advisory quantity", async () => {
+      const deferred = createDeferred<EstimateItem>();
+      mocks.createEstimateItem.mockImplementationOnce(() => deferred.promise);
+      const { result, dependencies } = renderController({
+        version: createVersion({ calc_engine_version: 3 }), initialItems: [], v3Writer: createV3Writer(),
+      });
+      let request!: Promise<void | boolean>;
+      act(() => { request = result.current.actions.addLine(null); });
+      const id = findTempItem(result.current.items)!.id;
+      const referencePrice = { product_id: TUBE, unit: "m", unit_price_cents: 1250, reference_quantity: 800 };
+      await act(async () => {
+        await result.current.actions.patchItem(id, { product_id: TUBE, unit_price_ht_cents: 1250 },
+          { persist: true, referencePrice });
+      });
+      await act(async () => {
+        deferred.resolve(createItem("line-real"));
+        await request;
+      });
+      expect(result.current.items[0]).toMatchObject({
+        id: "line-real", product_id: TUBE, unit_price_ht_cents: 1250, selected_reference_price: referencePrice,
+      });
+      expect(dependencies.enqueueItemUpdate.mock.calls.at(-1)?.[1]).not.toHaveProperty("selected_reference_price");
+    });
+
     it("starts at one unified K FO and keeps a family chosen before confirmation", async () => {
       const deferred = createDeferred<EstimateItem>();
       mocks.createEstimateItem.mockImplementationOnce(() => deferred.promise);
