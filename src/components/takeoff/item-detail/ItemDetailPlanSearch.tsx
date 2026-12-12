@@ -153,7 +153,7 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
       {sheets.length === 0
         ? <p className="p-4 text-sm text-muted-foreground" role="status">Ouverture du plan…</p>
         : byPoste && trade.label ? <TradeLabelSearch {...trade} label={trade.label} page={plan.page} current={current} go={go} step={step}
-          search={(imageOnly) => { setCurrentId(null); void trade.search(imageOnly); }}
+          search={(imageOnly) => { setCurrentId(null); input.current?.focus(); void trade.search(imageOnly); }}
           reset={() => { trade.reset(); setCurrentId(null); input.current?.focus(); }} />
         : target && !query ? <p className="p-3 text-xs text-muted-foreground">Saisissez un repère, un réseau ou un diamètre.</p>
         : <PlanSearchPanel field={false} inputRef={input} query={query} setQuery={setQuery} groups={groups} hits={hits} current={current}

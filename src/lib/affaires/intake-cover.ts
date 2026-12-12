@@ -18,13 +18,28 @@ const headings: [IntakeCoverHint, RegExp][] = [
   ["plans", /^(?:plan |vue en plan|synoptique\b|schema |coupe )/],
 ];
 
+// PDF.js can mark the line break on an empty item. The spatial excerpt skips such
+// items. Restore only breaks from a unique, complete sequence of lines on this page.
+function coverLines(page: string, region: string) {
+  const local = region.split(/[\n\r]+/).map(normalize).filter(Boolean);
+  if (!local.length) return [];
+  const excerpt = local.join(" ");
+  const flat = page.replaceAll("\n", " ");
+  const start = flat.indexOf(excerpt);
+  const end = start + excerpt.length;
+  if (start < 0 || flat.lastIndexOf(excerpt) !== start ||
+      (start && page[start - 1] !== "\n") || (end < page.length && page[end] !== "\n")) return local;
+  return page.slice(start, end).split("\n");
+}
+
 /** Use the two excerpts already read for the cartouche. Store a bounded hint, never a copy of the page. */
 export function readIntakeCover(first: FirstPage, pageCount: number | null, numberedDrawing: boolean): IntakeCoverHint | undefined {
   if (first.failed || first.textTruncated || !first.text.trim()) return;
   if (hasCommercialQuoteCover(first.text)) return "commercial_quote";
   const upper = first.alternateRegionText ?? "";
   const drawing = numberedDrawing ? first.regionText ?? "" : "";
-  const lines = (upper + "\n" + drawing).split(/[\n\r]+/).map(normalize).filter(Boolean);
+  const page = first.text.split(/[\n\r]+/).map(normalize).filter(Boolean).join("\n");
+  const lines = [...coverLines(page, upper), ...coverLines(page, drawing)];
   if (/\b(?:sommaire|liste des pieces|pieces (?:a fournir|constitutives)|reglement de (?:la )?consultation|demande de (?:prix|devis)|offre commerciale|proposition commerciale)\b/.test(lines.join(" "))) return;
   const found = new Set<IntakeCoverHint>();
   for (const line of lines) {
@@ -40,7 +55,7 @@ export function readIntakeCover(first: FirstPage, pageCount: number | null, numb
   }
   if (found.size !== 1) return;
   const [kind] = found;
-  const content = normalize(first.text);
+  const content = page.replaceAll("\n", " ");
   const scale = /\bechelle\s*:?\s*1\s*[/:]\s*\d+/.test(content);
   if (kind === "plans") return pageCount === 1 && (numberedDrawing || scale) ? kind : undefined;
   if (numberedDrawing || scale) return;

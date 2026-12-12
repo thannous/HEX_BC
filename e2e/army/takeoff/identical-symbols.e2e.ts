@@ -1,4 +1,4 @@
-import { createCanvas } from "@napi-rs/canvas";
+import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import { PDFDocument, rgb } from "pdf-lib";
 import { randomUUID } from "node:crypto";
 
@@ -267,7 +267,10 @@ async function tradeSheets() {
   pen.fillStyle = "white";
   pen.fillRect(0, 0, width, height);
   pen.fillStyle = "black";
-  pen.font = "17px sans-serif";
+  // Same glyphs and boxes on Linux and macOS, using the font shipped with the PDF reader.
+  const font = GlobalFonts.registerFromPath("node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf", "ArmyPlan");
+  if (!font) throw new Error("Police du plan fictif indisponible.");
+  pen.font = "17px ArmyPlan";
   const label = (text: string, x: number, y: number) => {
     vector.drawText(text, { x, y: height - y, size: 17 });
     pen.fillText(text, x, y);

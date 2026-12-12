@@ -45,6 +45,15 @@ describe("local PDF proposals before dossier analysis", () => {
     expect(hint(title)).toBeUndefined();
   });
 
+  it("recovers a line break lost in the excerpt without including neighbouring body lines", () => {
+    const title = "Bordereau des prix unitaires";
+    const columns = "Article Désignation Unité Prix";
+    const first = { ...page(title, columns + "\nSuivant CCTP"), alternateRegionText: title + " " + columns };
+    expect(readIntakeCover(first, 1, false)).toBe("bpu_dqe");
+    expect(readIntakeCover({ ...first, text: "Voir " + first.text }, 1, false)).toBeUndefined();
+    expect(readIntakeCover({ ...first, text: "CCTP\nDPGF", alternateRegionText: "CCTP DPGF" }, 1, false)).toBeUndefined();
+  });
+
   it("uses a drawing title and scale or cartouche together, never a body reference or a partial read", () => {
     const drawing = page(layout, "Échelle 1/100");
     expect(readIntakeCover(drawing, 1, false)).toBe("plans");
@@ -69,7 +78,9 @@ describe("local PDF proposals before dossier analysis", () => {
   it("keeps a renamed schedule out of the drawings even under rules alone, and retains a manual override", { timeout: 30_000 }, async () => {
     vi.stubEnv("MERGEONE_INTAKE_DECISIONS", "0");
     const pdf = await PDFDocument.create();
-    pdf.addPage([600, 450]).drawText(schedule, { x: 25, y: 408, size: 12, lineHeight: 16 });
+    const sheet = pdf.addPage([600, 450]);
+    sheet.drawText("NOMENCLATURE DES PORTES", { x: 25, y: 408, size: 17 });
+    sheet.drawText("Repère   Désignation   Quantité", { x: 25, y: 375, size: 12 });
     const blob = new File([new Uint8Array(await pdf.save())], "plan-rdc.pdf", { type: "application/pdf" });
     const deposit = await readIntakePdfDeposit(blob, 10_000);
     expect(deposit).toEqual({ coverHint: "nomenclature", planRevisionProof: null });

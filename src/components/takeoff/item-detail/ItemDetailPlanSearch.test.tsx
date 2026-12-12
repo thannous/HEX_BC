@@ -234,10 +234,10 @@ const targetFor = (page: number, designation = "Vanne EF DN 20"): TradeTarget =>
   itemId: designation, designation, pdfPage: { pageNumber: page, page } as unknown as TradeTarget["pdfPage"],
 });
 const locate = async () => fireEvent.click(await screen.findByRole("button", { name: "Repérer ce poste" }));
-const sampleScan = (id: string) => indexPlanSheet(id, [
+const sampleScan = (id: string) => ({ ...indexPlanSheet(id, [
   { str: "VANNE EF DN20", x: 25, y: 70, width: 76, height: 9, angle: 0 },
   { str: "VANNE ECS DN20", x: 25, y: 90, width: 76, height: 9, angle: 0 },
-], { width: 1000, height: 500 });
+], { width: 1000, height: 500 }), uncertain: new Set<number>() });
 
 describe("repérage du poste", () => {
   it("uses the current drawing only, marks a compatible label, then restores literal search when typing", async () => {
@@ -285,7 +285,27 @@ describe("repérage du poste", () => {
     expect(readTradeScan).toHaveBeenCalledTimes(3);
   });
 
-  it("offers image reading for a mixed sheet only after a miss and lets a failed reading be retried", async () => {
+  it("switches between text and image on mixed sheets without adding their results together", async () => {
+    pageTexts.set(1, [{ str: "ROBINET D'ARRET EF DN20", x: 50, y: 60 }]);
+    vi.mocked(readTradeScan).mockImplementation(async (_, id) => sampleScan(id));
+    render(<Review plan={fakePlan()} target={targetFor(1)} />);
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.pointerDown(field);
+    await locate();
+    const text = "ROBINET D'ARRET EF DN20";
+    fireEvent.click(await screen.findByRole("button", { name: text }));
+    expect(readTradeScan).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Lire l’image de la page" }));
+    expect(await screen.findByText(/1 mention à vérifier · Lecture du scan/)).toBeVisible();
+    expect(field).toHaveFocus();
+    expect(document.querySelector("[data-plan-search-hit]")).toBeNull();
+    expect(screen.queryByRole("button", { name: text })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Revenir au texte PDF" }));
+    expect(await screen.findByRole("button", { name: text })).toBeVisible();
+    expect(readTradeScan).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers image reading for a mixed sheet after a miss and lets a failed reading be retried", async () => {
     const plan = fakePlan();
     pageTexts.set(1, [{ str: "Titre", x: 50, y: 40 }]);
     vi.mocked(readTradeScan).mockRejectedValueOnce(Error("worker")).mockImplementation(async (_, id) => sampleScan(id));

@@ -10,7 +10,7 @@ import type { PdfPageState } from "@/components/takeoff/review/usePdfPage";
 
 type Detector = typeof import("@/lib/takeoff/plan-trade-detection");
 type Reading = { index: PlanSearchSheetIndex; method: "Texte PDF" | "Lecture du scan" };
-type Result = { status: "loading" } | { status: "failed"; imageOnly: boolean } | { status: "ready"; method: Reading["method"]; hits: PlanSearchHit[] };
+type Result = { status: "loading" } | { status: "failed"; imageOnly: boolean } | { status: "ready"; imageOnly: boolean; method: Reading["method"]; hits: PlanSearchHit[] };
 
 export type TradeTarget = {
   itemId: string;
@@ -83,7 +83,7 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
       cache.delete(cacheKey);
       if (cache.size >= 4) cache.delete(cache.keys().next().value!);
       cache.set(cacheKey, reading);
-      setAnswer({ key, result: { status: "ready", method: reading.method, hits } });
+      setAnswer({ key, result: { status: "ready", imageOnly, method: reading.method, hits } });
     } catch {
       if (!controller.signal.aborted) setAnswer({ key, result: { status: "failed", imageOnly } });
     }
@@ -127,8 +127,6 @@ export function TradeLabelSearch({ label, page, result, available, search, reset
         <Button size="icon-xs" variant="outline" aria-label="Mention suivante" onClick={() => step(1)}><ChevronDown aria-hidden="true" /></Button>
       </div>}
     </div>
-    {result?.status === "ready" && result.method === "Texte PDF" && !hits.length &&
-      <Button size="xs" variant="outline" disabled={!available} onClick={() => search(true)}>Lire l’image de la page</Button>}
     {hits.length > 0 && <ul aria-label="Mentions du poste">
       {hits.slice(0, 40).map(hit => <li key={hit.id}>
         <Button size="sm" variant="ghost" aria-current={hit === current || undefined} onClick={() => go(hit)}
@@ -138,5 +136,8 @@ export function TradeLabelSearch({ label, page, result, available, search, reset
       </li>)}
     </ul>}
     {hits.length > 40 && <p className="text-xs text-muted-foreground">40 premières mentions affichées. Parcourez les autres avec les flèches.</p>}
+    {result?.status === "ready" && result.method === "Texte PDF" &&
+      <Button size="xs" variant={hits.length ? "ghost" : "outline"} disabled={!available} onClick={() => search(true)}>Lire l’image de la page</Button>}
+    {result && result.status !== "loading" && result.imageOnly && <Button size="xs" variant="ghost" disabled={!available} onClick={() => search()}>Revenir au texte PDF</Button>}
   </div>;
 }
