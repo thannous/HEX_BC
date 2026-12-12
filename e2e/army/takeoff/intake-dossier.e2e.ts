@@ -267,7 +267,13 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await first.click();
   const point = async (x: number) => {
     const pos = await browser.evaluate(left => {
-      const rect = document.querySelector(".affaire-documents-drawer .plan-zone-layer")!.getBoundingClientRect();
+      const layer = document.querySelector(".affaire-documents-drawer .plan-zone-layer")!;
+      const viewport = layer.closest(".document-pdf-pages")!;
+      // The toolbar wraps at narrower widths. Bring the labelled test line back into the scrollport.
+      const clip = viewport.getBoundingClientRect();
+      const bounds = layer.getBoundingClientRect();
+      viewport.scrollTop += bounds.y + bounds.height * .4 - (clip.y + clip.height / 2);
+      const rect = layer.getBoundingClientRect();
       return { x: rect.x + rect.width * left, y: rect.y + rect.height * .4 };
     }, x);
     await browser.mouse.move(pos.x, pos.y);
