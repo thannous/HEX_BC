@@ -148,7 +148,7 @@ export function useHandFollow({ index, size, active, page }: {
     const picked = index.pickAxis(point, tolerance);
     const axis = isDrawnAxis(picked) ? picked : listed[0] ? index.axisOf(listed[0]) : null;
     // What the tap takes first, too detailed to be kept within the length budget: refused, never another in its place.
-    const first = axis ?? listed[0];
+    const first = axis ?? listed[0] ?? picked;
     if (first?.unfit) return { kind: "said", sentence: walkIncomplete(first.ends) ? DRAWN_SELECTION_REFUSALS.incomplete : DRAWN_SELECTION_REFUSALS.tooDetailed };
     const candidates = listed.filter((run) => !run.unfit);
     if (!candidates.length && !axis) return { kind: "said", sentence: SAY.noStrokeHere };

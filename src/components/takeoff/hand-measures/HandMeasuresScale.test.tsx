@@ -120,6 +120,24 @@ describe("a detail beside a verified main view", () => {
     expect(panel().getByRole("table")).toHaveTextContent("hors du métré");
   });
 
+  it("allows picking inside an off-centre reviewed frame when the paper at the centre is excluded", async () => {
+    const reviewed: VectorPageRecord["scale"] = { ...scale, zones: [
+      { title: "Hors des cadres", bounds_pt: null, denominator: 1, status: "no_dimension", cotes: [] },
+      { ...scale.zones![0], title: "Zone 1", bounds_pt: { x0: 50, y0: 50, x1: 400, y1: 450 } },
+      { ...scale.zones![1], title: "Zone 2 · hors métré" },
+    ] };
+    mount(double({ pages: [page({ scale: reviewed })] }).client);
+    await openPanel();
+    const pick = await toolbar().findByRole("button", { name: "Tracer puis choisir" });
+    fireEvent.click(pick);
+    expect(pick).toHaveAttribute("aria-pressed", "true");
+    tap(100, 100);
+    tap(300, 100);
+    expect(card()).toHaveTextContent("3,53 m");
+    expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Zone 1");
+    expect(panel().queryByRole("button", { name: /Poser l’échelle/ })).toBeNull();
+  });
+
   it("explains the missing scale but offers no change on a page already used by a sent poste", async () => {
     mount(double({ pages: [page({ scale, traces: [detail, { ...main, itemId: OTHER_ITEM }] })], sent: [OTHER_ITEM] }).client);
     await openPanel();

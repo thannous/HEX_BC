@@ -1,5 +1,6 @@
 import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
 import { entryPlans } from "@/lib/takeoff/item-entry-choice";
+import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
 import type { PlanTraceCommand, PlanTraceCommandPage, PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { ItemTableLine } from "@/lib/takeoff/item-table";
 import type { PlanTraceHandScale, PlanTracePoint, PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
@@ -393,14 +394,28 @@ export function handScaleOffer(input: { registered: boolean; scale: PageScale | 
   size: PlanPageSize; measure: HandMeasure }): HandScaleOffer {
   const { scale, hand, size } = input;
   if (!input.registered) return { kind: "unknown" };
-  const offer = centreScaleOffer(input);
+  let offer = centreScaleOffer(input);
   if (scale?.status !== "zoned" || !scale.zones) return offer;
-  const targets = scale.zones.flatMap((zone, index) => zone.status === "verified" || excludedScaleView(scale.zones, index)
+  const zones = scale.zones;
+  const targets = zones.flatMap((zone, index) => zone.status === "verified" || excludedScaleView(zones, index)
     ? [] : [{ index, title: zone.title }]);
   const posedIndex = hand ? planTraceView(scale, size, { kind: "length", points: [hand.from, hand.to] }) : -1;
+  const posed = targets.find((view) => view.index === posedIndex) ?? null;
+  if (offer.kind === "none") {
+    // The paper at the centre may be outside all reviewed frames. Keep the tools available in a named
+    // verified view or on a dimension already posed. planTraceScale still checks the entire actual shape.
+    const verified = zones.find((zone, index) => zone.status === "verified" && !excludedScaleView(zones, index));
+    if (verified && pipeTraceScaleUsable(scale)) {
+      offer = { kind: "own", label: planTraceScaleLabel({ usable: true, denominator: verified.denominator,
+        provenance: { kind: "zone", title: verified.title } }) };
+    } else if (posed && hand) {
+      const onDimension = planTraceScale({ scale, hand, size, shape: { kind: "length", points: [hand.from, hand.to] } });
+      if (onDimension.usable) offer = { kind: "hand", label: planTraceScaleLabel(onDimension), reason: offer.reason };
+    }
+  }
   return { ...offer, views: {
     missing: targets.filter((view) => view.index !== posedIndex),
-    posed: targets.find((view) => view.index === posedIndex) ?? null,
+    posed,
   } };
 }
 
