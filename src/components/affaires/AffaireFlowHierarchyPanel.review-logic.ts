@@ -96,6 +96,10 @@ export function getReviewProbableCategories(
     return ["plans", "cctp", "annexes"];
   }
 
+  if (document.detectedCategory === "commercial_quote") {
+    return ["commercial_quote", "accepted_quote", "dpgf", "annexes"];
+  }
+
   const extension = getFileExtension(document.fileName);
 
   if (SPREADSHEET_EXTENSIONS.has(extension)) {
@@ -189,7 +193,7 @@ export function getReviewEvidenceHints(
             : "Pièce reçue";
 
   const missingKinds = getMissingReviewKinds(missingPieces);
-  const liftedBlockingHint = getReviewProbableCategories(document).find(
+  const liftedBlockingHint = document.detectedCategory !== "commercial_quote" && getReviewProbableCategories(document).find(
     (category) => missingKinds.has(category),
   );
   const liftHint =

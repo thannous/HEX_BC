@@ -32,6 +32,24 @@ it("keeps a refused category unresolved without inventing a replacement", async 
   expect(result.extractedMetadata).toEqual(extracted.extractedMetadata);
 });
 
+it("does not mistake the previous extraction for the nature of the current revision", async () => {
+  const { classifyAffaireIntakeDocument } = await import("./intake-classification");
+  vi.stubEnv("MERGEONE_INTAKE_DECISIONS", "1");
+  try {
+    vi.mocked(callOpenAiDecisions).mockResolvedValue({ status: "available",
+      answers: [{ name: "document_category", status: "answered", value: "dpgf" }],
+      provenance: { model: "fixture", request_fingerprint: "request-sha" } } as never);
+    const result = await classifyAffaireIntakeDocument({
+      fileName: "nouvelle-revision.txt", mimeType: "text/plain", bytes: new TextEncoder().encode("Qté PU HT").buffer,
+      existingMetadata: { ...extracted.extractedMetadata, documentNature: "Devis" },
+      decisionsContext: { owner: input.owner, projectId: input.projectId, documentId: input.documentId, sourceVersion: "sha-b" },
+    });
+    expect(result).toMatchObject({ source: "ai", result: { documentKind: "dpgf" } });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("keeps classification on Decisions even when a personal key was selected for the rest of the batch", async () => {
   const { classifyAffaireIntakeDocument } = await import("./intake-classification");
   const run = vi.fn();

@@ -39,9 +39,11 @@ it.each([true, false])("prefers the commercial cover over an 86%% DPGF guess and
   for (const preserveManualClassification of [true, false]) {
     const { values } = buildAffaireIntakeReanalysisUpdate({
       classification, preserveManualClassification, now: "2026-01-02T00:00:00Z",
-      document: { document_kind: "accepted_quote", extracted_metadata: facts },
+      document: { document_kind: preserveManualClassification ? "accepted_quote" : "dpgf", extracted_metadata: facts },
     });
     expect(values.document_kind).toBe(preserveManualClassification ? undefined : "commercial_quote");
+    expect(values.document_priority).toBe(preserveManualClassification ? undefined : "secondary");
+    if (preserveManualClassification) expect(values.issues[0]).toContain("Vérification locale");
     expect(values.extracted_metadata.aiCategoryProposal).toBeUndefined();
   }
 });
@@ -73,6 +75,8 @@ it.each([
   ["BPU - fournir une offre commerciale avec la référence du devis", false],
   ["Devis quantitatif estimatif - Informations de l'offre - client", false],
   ["Joindre une proposition commerciale", false],
+  ["Règlement de consultation - joindre une proposition commerciale avec durée de validité", false],
+  ["Fournir une offre de prix avec une référence devis", false],
   ["Référence devis du sous-traitant", false],
 ])("checks independent cover clues for %s", (text, expected) => {
   expect(hasCommercialQuoteCover(text)).toBe(expected);

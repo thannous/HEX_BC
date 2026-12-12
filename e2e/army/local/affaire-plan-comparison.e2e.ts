@@ -338,7 +338,7 @@ armyTest("TKPC03 reconnaître une offre classée DPGF sans présumer la vente", 
   await expect.poll(async () => (await stored())?.upload_status).toBe("uploaded");
   expect((await setup.from("affaire_intake_documents").update({
     classification_status: "classified", classification_source: "ai", document_kind: "dpgf",
-    confidence: 0.86, classified_at: new Date().toISOString(),
+    confidence: 0.86, document_priority: "primary", classified_at: new Date().toISOString(),
   }).eq("project_id", projectId).eq("file_name", "Lot_42.pdf")).error).toBeNull();
 
   await app.open(page + "#intake");

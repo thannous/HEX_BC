@@ -25,7 +25,7 @@ import {
   type AffaireIntakeExtractedMetadata,
 } from "@/lib/affaires/intake";
 import { addIssue } from "@/lib/affaires/intake-rows";
-import { canBeCommercialQuote, hasCommercialQuoteCover, isPriceScheduleCover, namesCommercialQuote } from "./intake-commercial-quote";
+import { canBeCommercialQuote, conflictsWithQuoteNature, hasCommercialQuoteCover, namesCommercialQuote } from "./intake-commercial-quote";
 
 export function getSafeProviderErrorCode(error: unknown) {
   if (error instanceof StructuredAiError || isApiKeyError(error)) return error.code;
@@ -73,7 +73,9 @@ export async function classifyAffaireIntakeDocument(input: ClassificationInput):
   }
   const fromCover = hasCommercialQuoteCover(cover ?? "");
   const nature = result.extractedMetadata.documentNature;
-  const fromNature = classified.source === "ai" && nature && namesCommercialQuote(nature) && !isPriceScheduleCover(cover ?? "");
+  // Decisions returns the previous extraction, possibly from an older revision.
+  const fromNature = classified.source === "ai" && classified.receipt?.source !== "decisions" &&
+    nature && namesCommercialQuote(nature) && !conflictsWithQuoteNature(cover ?? "");
   if (!fromCover && !fromNature) return classified;
 
   // Don't transfer a provider's DPGF confidence or proposal to a local correction.
