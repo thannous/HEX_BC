@@ -216,6 +216,16 @@ export function itemDetailTag(line: ItemDetailLine, { earlierOutcome, showPosteD
   return { label, variant };
 }
 
+// The reading method says how the figure was obtained. It alone never attests to coordinates on the PDF.
+function proofSource(observation: ItemDetailObservation) {
+  if (observation.method === "annotation") return "Annotation du plan";
+  if (observation.method === "table_reading") return "Lecture d’un tableau";
+  if (observation.method === "symbol_count") return "Comptage de symboles";
+  if (observation.method === "scaled_measure") return "Mesure à l’échelle";
+  if (observation.vectorItemId) return "Géométrie du plan";
+  return null;
+}
+
 const levelsOf = (fact: string | null | undefined) => (fact ?? "").split("/").map((level) => level.trim()).filter(Boolean);
 
 /**
@@ -365,6 +375,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
     : line.retained ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}`
       : retainedScope === "current" && line.decision === "pending" ? COMPARED.toDecide : "—";
   const sourcePage = proofObservation?.page ?? proofPage?.page ?? null;
+  const source = !earlier && !unavailable && proofObservation ? proofSource(proofObservation) : null;
   const shownPlanName = plan?.plan.name ?? (choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null);
   const path = itemDetailPath(line, shown.unit);
   const tag = itemDetailTag(line, { showPosteDecision,
@@ -458,6 +469,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         </div>
       </header>
 
+      {source && <p className="text-xs font-medium text-foreground-secondary">{source} · page {sourcePage}</p>}
       {lecture ? (
         <p className="flex min-w-0 items-baseline gap-2 text-xs text-foreground-secondary" data-testid="poste-detail-lecture">
           <span className="min-w-0 flex-1 truncate" title={lectureWords ?? undefined}>Lecture : {lecture}</span>

@@ -38,6 +38,7 @@ export type PlanSheetRow = {
   id: string;
   key: string;
   name: string;
+  location?: string | null;
   pages: number[];
   pageCount: number | null;
   confirmed: boolean;
@@ -55,6 +56,8 @@ export type PlanSheet = {
   predecessor: string | null;
   items: { id: string; label: string }[];
   listRevisionId: string | null;
+  /** Existing readings remain reviewable even when ordering another reading on a list is disabled. */
+  reviewList?: { revisionId: string; items: { id: string; label: string }[] };
   rows: PlanSheetRow[];
   marker: string | null;
   tokenCeiling: number;
@@ -81,13 +84,31 @@ export function planReadingState(attempts: readonly PlanAttempt[]) {
   };
 }
 
+function fileZones(name: string) {
+  return Array.from(name.matchAll(/(?:^|[^\p{L}\d])Z(?:one)?[\s_-]*(\d+)/giu), (match) => match[1]);
+}
+
 export function planSheetOrder(name: string, level: string | null | undefined, zone?: string | null) {
   const label = readLevelLabels(level ?? "")[0] ?? readLevelLabels(name.replaceAll("_", " "))[0];
-  const value = zone?.trim() || /(?:^|[^\p{L}\d])Z(?:one)?[\s_-]*(\d+)/iu.exec(name)?.[1];
+  const value = zone?.trim() || fileZones(name)[0];
   return {
     rank: label ? takeoffLevelLabelRank(label.level) : null,
     zone: value ? (/^(?:z(?:one)?[\s_-]*)?(\d+)$/iu.exec(value)?.[1] ?? value) : null,
   };
+}
+
+/** A file covering several floors or zones cannot be identified by the first of them. */
+export function planSheetLocation(name: string, assignments: { building: string; level: string; zone: string | null }[],
+  identity?: { building: string | null; level: string | null } | null) {
+  const [first] = assignments;
+  if (assignments.some((a) => a.level !== first.level || a.building !== first.building || a.zone !== first.zone)) return null;
+  const levels = readLevelLabels(name.replaceAll("_", " "));
+  const level = first?.level.trim() || identity?.level?.trim() || (levels.length === 1 ? levels[0].level : null);
+  if (!level) return null;
+  const zones = fileZones(name);
+  const zone = first?.zone?.trim() || (zones.length === 1 ? zones[0] : null);
+  const number = zone && /^(?:z(?:one)?[\s_-]*)?(\d+)$/iu.exec(zone)?.[1];
+  return [(first?.building ?? identity?.building)?.trim(), level, number ? `Zone ${number}` : zone].filter(Boolean).join(" · ");
 }
 
 export function comparePlanOrder(a: { rank: number; zone: string | null; index: number }, b: typeof a) {

@@ -8,6 +8,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { READING_ITEM_STATE, UNKNOWN_ITEM_STATE, useTakeoffToolView, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
 import useSWR from "swr";
+import { useAffaireFinds } from "./useAffaireFinds";
 import { UnlistedFinds } from "./UnlistedFinds";
 import { FindMeasureDialog, type FindMeasureSelection } from "./FindMeasureDialog";
 import { listMismatchesPlan } from "@/lib/takeoff/unlisted-finds";
@@ -21,7 +22,6 @@ import { type ItemSetAsideReason, type ItemTableScope } from "@/lib/takeoff/item
 import {
   fetchFrozenItemSelection,
   fetchItemTable,
-  fetchUnlistedFinds,
   itemReviewStaleLines,
   previewItemRemeasure,
   sendItemRemeasure,
@@ -213,17 +213,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   const sameLines = result?.readFor === linesAsked(address);
   const showResults = !usingNewFilters || (!error && (!isLoading || sameLines));
 
-  const findRead = useSWR(data?.list ? ["unlisted-finds",viewerKey,projectId] : null,
-    () => fetchUnlistedFinds(projectId), { shouldRetryOnError: false });
-  const findVersion = `${data?.list?.revisionId ?? ""}|${signature ?? ""}`;
-  const previousFindVersion = useRef(data?.list ? findVersion : null);
-  const refreshFinds = findRead.mutate;
-  useEffect(() => {
-    if (!data?.list) return;
-    const previous = previousFindVersion.current;
-    previousFindVersion.current = findVersion;
-    if (previous !== null && previous !== findVersion) void refreshFinds();
-  }, [findVersion,refreshFinds,data?.list]);
+  const findRead = useAffaireFinds(viewerKey, projectId, data?.list?.revisionId, signature);
   const finds = findRead.error ? undefined : findRead.data;
   const sourceByItem = useMemo(() => new Map(finds?.decisions.filter(d => d.itemId).map(d => [d.itemId,d])),[finds]);
   const [measureFinds,setMeasureFinds] = useState<FindMeasureSelection | null>(null);
