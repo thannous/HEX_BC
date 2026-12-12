@@ -1,12 +1,10 @@
 # Vérifier les mesures à la main
 
-Dans le détail d’un poste, ouvrir **Mesures à la main**. Une échelle
-vérifiée ne sert que dans sa vue. Pour un détail sans échelle, choisir
-**Poser l’échelle** près de son nom ou sous le tracé concerné. Le message
-affiché après le tracé donne aussi accès à cette action sur le plan. Pointer les
-deux extrémités d’une cote dans ce détail et saisir sa longueur réelle.
-Le total peut alors être retenu pour le poste. Une seule cote manuelle
-est conservée par page. La poser dans une autre vue remplace la précédente.
+Dans le détail du poste, ouvrir **Mesures à la main**. Choisir **Poser
+l’échelle** près du nom de la vue ou sous le tracé. Pointer les bouts
+d’une cote puis saisir sa longueur réelle pour retenir le total. L’échelle
+vérifiée vaut pour cette vue seule. Poser une cote manuelle dans une autre
+vue remplace la précédente sur la page.
 
 Un tracé qui traverse deux vues doit être découpé. Les cadres exclus
 du métré le restent. Sur une page où un poste déjà envoyé comporte
@@ -17,10 +15,15 @@ compte séparément deux parcours symétriques et une seule fois un trait
 repassé. Si la lecture atteint sa limite avant la fin d’un parcours,
 elle refuse la sélection. Tracer alors les portions à la main.
 
-Le parcours `MAIN05` vérifie, sur une feuille fictive, les boutons en
-portrait et paysage, la cote au stylet et la saisie des 7 m du détail.
+Avec **Annoter** (**B**), écrire au stylet ou choisir **Texte** et toucher
+le plan. **Entrée** valide, **Maj + Entrée** ajoute une ligne. Retrouver
+ses annotations sur la même page du même plan, quel que soit le poste.
+Elles sont privées et sans effet sur le métré.
+
+`MAIN05` vérifie la cote au stylet en portrait et paysage, `MAIN06`
+les annotations.
 Lancer sur une [pile locale jetable](tester-army-local-development.md).
 
 ```sh
-node --import tsx scripts/run-tester-army-ci.ts full --app-port 3001 --grep MAIN05
+node --import tsx scripts/run-tester-army-ci.ts full --app-port 3001 --grep 'MAIN05|MAIN06'
 ```

@@ -56,6 +56,7 @@ import {
   manualPosteResultSchema,
 } from "@/lib/takeoff/manual-poste-contracts";
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
+import { annotationCommandSchema, annotationRevisionSchema, annotationSheetSchema, annotationViewSchema } from "@/lib/takeoff/plan-annotations/contracts";
 import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
 import { planShapeCommandSchema, planShapeEditResultSchema, planShapesViewSchema } from "@/lib/takeoff/plan-shapes/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
@@ -973,6 +974,42 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée et que sa préparation confirmée ne nomme pas (ou copie remplacée depuis dans le dossier), poste ou tracé introuvable." },
       { status: "409", description: "Plan déjà envoyé au devis pour ce poste, poste supprimé de la liste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu, surface (prise au dessin ou tracée à la main) sur une surface déjà mesurée pour son poste : rien n’est écrit." },
       { status: "422", description: "Commande illisible, forme refusée ou échelle à la main non plausible, avec sa phrase." },
+    ],
+  },
+  {
+    id: "get-affaire-takeoff-plan-annotations",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/plan-annotations",
+    summary: "Lire mes annotations personnelles sur une feuille",
+    description: "Module Métré actif. Seul l’auteur peut consulter son calque sur une page de la copie lue ou confirmée de cette affaire. Les positions sont relatives à la page affichée, indépendantes du zoom et du poste.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [
+      { name: "plan", schema: uuidSchema, description: "Identité logique du plan.", required: true },
+      { name: "file", schema: uuidSchema, description: "Fichier de la copie.", required: true },
+      { name: "digest", schema: annotationSheetSchema.shape.digest, description: "Empreinte SHA-256 du PDF.", required: true },
+      { name: "generation", schema: z.string().min(1).max(200), description: "Génération du fichier." },
+      { name: "page", schema: annotationSheetSchema.shape.page, description: "Numéro de page à partir de 1.", required: true },
+    ],
+    success: [{ status: "200", description: "Calque personnel et droit de modification.", schema: {
+      schemaName: "ApiTakeoffPlanAnnotationsResponse", schema: z.object({ ok: z.literal(true), data: annotationViewSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "edit-affaire-takeoff-plan-annotations",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/plan-annotations",
+    summary: "Enregistrer mes annotations sur une feuille",
+    description: "Même origine, opérateur du métré et module actif. Enregistre le calque personnel sous la révision lue et l’identité de session vérifiée. Le PDF, les mesures et le devis restent inchangés. Limite de 1 000 annotations et 20 000 points par page.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: annotationCommandSchema, description: "Page, membre, révision et annotations du calque personnel." },
+    success: [{ status: "200", description: "Révision enregistrée.", schema: {
+      schemaName: "ApiTakeoffPlanAnnotationsEditResponse", schema: z.object({ ok: z.literal(true), data: annotationRevisionSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "409", description: "Calque modifié depuis la dernière lecture." },
+      { status: "413", description: "Corps de requête trop volumineux." },
     ],
   },
   {

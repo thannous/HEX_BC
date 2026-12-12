@@ -1,5 +1,6 @@
 "use client";
 
+import { useAnnotations } from "@/components/takeoff/plan-annotations/AnnotationScope";
 import { CheckCheck } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -120,7 +121,7 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
   const marksScope = useCountMarks();
   const search = useCountSymbolSearch();
   const hand = useHandMeasures();
-  const inert = anotherPlanToolActive(marksScope, search, hand);
+  const inert = Boolean(useAnnotations()?.active) || anotherPlanToolActive(marksScope, search, hand);
   const data = layers?.data ?? null;
   const prefs = layers?.prefs;
   const hiddenSet = layers?.hiddenSet;

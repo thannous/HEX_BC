@@ -126,6 +126,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://app.test");
     plansAsked.push(`${url.pathname}${url.search}`);
+    if (url.pathname.endsWith("/plan-annotations")) return Response.json({ ok: true,
+      data: { viewer: "92111111-1111-4111-8111-111111111111", editable: true, revision: 0, marks: [] } });
     if (url.pathname.endsWith("/items/remeasure")) return Response.json({ ok: true, data: null });
     if (url.pathname.includes("/items/measures/")) return Response.json({ ok: true,
       data: fixtureMeasureReview(url.pathname.split("/").at(-1)!, scenario.readings) });
@@ -591,11 +593,12 @@ describe("TakeoffItemDetailScreen, the way back", () => {
     expect(push).not.toHaveBeenCalled();
     expect(replace).toHaveBeenCalledWith(table, { scroll: false });
     // Navigation reads only the plan, its marks, what other postes took on its page (« Déjà pris »), the shapes laid on
-    // its copy and this member’s latest measure on that plan.
+    // its copy, personal annotations and this member’s latest measure on that plan.
     expect(plansAsked.every((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/count-marks?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/plan-layers?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/plan-shapes?`)
+      || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/plan-annotations?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/items/remeasure?`))).toBe(true);
     expect(plansAsked.some((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`))).toBe(true);
   });

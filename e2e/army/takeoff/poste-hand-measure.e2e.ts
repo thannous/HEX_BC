@@ -821,3 +821,93 @@ describe("Mesure à la main d’un poste en surface", () => {
       await recordEvidence(army, "MAIN04", { projectId: seeded.projectId, itemId, plan: plan.fileId, screenshots: [leaked, found, saved] });
     });
 });
+
+describe("Annotations personnelles du plan", () => {
+  test("MAIN06 retrouve l’écriture au stylet et au clavier après rechargement sans créer de quantité",
+    { session: "army", trace: "off", tags: ["critical", "local"], timeout: 180_000 }, async ({ ui }) => {
+      const { app, army } = ui;
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "ANNOT" });
+      const label = "Zone technique";
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-ANNOT`, labels: [label], unit: "m",
+        plans: [{ name: "schema-fictif.pdf", pdf: await handMeasurePlanPdf(),
+          measures: { [label]: { quantity: null, page: null, outcome: "uncertain" } } }] });
+      const plan = seeded.plans[0];
+      const url = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[label]}`
+        + `&plan=${plan.fileId}&lecture=${plan.jobId}`;
+      await ui.browser.setViewport({ width: 1500, height: 960 });
+      await app.open(url);
+      await waitForHydration(ui.browser);
+      const detail = ui.getByTestId("poste-detail");
+      const layer = ui.getByTestId("annotations-feuille");
+      const palette = ui.getByTestId("annotations-palette");
+      const control = (name: string) => palette.getByRole("button", name, exact);
+      const toggle = detail.getByRole("button", "Annoter", exact);
+      const marks = ui.locator("[data-annotation]");
+      await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
+      await toggle.click();
+      await expect(layer).toHaveAttribute("data-tool", "ink");
+      const before = await sheetPlace(ui);
+      // One continuous handwritten loop around the elbow, in PDF points.
+      const loop = [[313, 641], [299, 636], [294, 626], [295, 615], [303, 606], [322, 601],
+        [342, 603], [354, 611], [358, 624], [352, 635], [340, 641], [322, 643], [309, 639]];
+      await onSheet(ui, loop.map(([x, y], i) => ({
+        type: !i ? "pointerdown" : i === loop.length - 1 ? "pointerup" : "pointermove",
+        x, y, pointerType: "pen", pointerId: 7, buttons: i === loop.length - 1 ? 0 : 1,
+      })), { captured: true });
+      await expect(marks).toHaveCount(1);
+      expect(await sheetPlace(ui)).toBe(before);
+      await control("Texte").click();
+      await control("Bleu").click();
+      await tapSheet(ui, 437, 524);
+      const input = ui.getByLabel("Texte sur le plan");
+      await input.fill("DN54 à confirmer");
+      await ui.keyboard.press("Enter");
+      await expect(marks).toHaveCount(2);
+      await control("Dupliquer").click();
+      await expect(marks).toHaveCount(3);
+      await control("Annuler l’annotation").click();
+      await expect(marks).toHaveCount(2);
+      await control("Rétablir l’annotation").click();
+      await expect(marks).toHaveCount(3);
+      await control("Supprimer l’annotation").click();
+      await control("Flèche").click();
+      await penOnSheet(ui, { x: 419, y: 544 }, { x: 353, y: 599 });
+      await control("Encadré").click();
+      await penOnSheet(ui, { x: 218, y: 279 }, { x: 268, y: 240 });
+      await control("Surligneur").click();
+      await penOnSheet(ui, { x: 280, y: 250 }, { x: 380, y: 250 });
+      await expect(marks).toHaveCount(5);
+      await control("Gomme").click();
+      await tapSheet(ui, 330, 250);
+      await expect(marks).toHaveCount(4);
+      await control("Calques personnels").click();
+      await control("Tout masquer").click();
+      await expect(marks).toHaveCount(0);
+      await control("Tout afficher").click();
+      await expect(marks).toHaveCount(4);
+      await control("Calques personnels").click();
+      await control("Note").click();
+      await control("Vert").click();
+      await tapSheet(ui, 292, 261);
+      await ui.getByLabel("Contenu de la note").fill("Échelle vérifiée sur la cote de 5 m ?");
+      await ui.keyboard.press("Enter");
+      await expect(marks).toHaveCount(5);
+      await expect(palette).toContainText("Échelle vérifiée");
+      await expect(ui.getByTestId("annotations-etat")).toContainText("Enregistré");
+      const desktop = await app.screenshot("annotations-personnelles");
+      await ui.browser.setViewport({ width: 820, height: 1180 });
+      await app.open(url);
+      await waitForHydration(ui.browser);
+
+      await expect(marks).toHaveCount(5, { timeout: 60_000 });
+      await expect(layer).toContainText("DN54 à confirmer");
+      await toggle.click();
+      await expect(control("Texte")).toBeVisible();
+      const tablet = await app.screenshot("annotations-portrait");
+      await control("Sélection d’annotations").click();
+      await tapSheet(ui, 292, 261);
+      await expect(palette).toContainText("Échelle vérifiée sur la cote de 5 m ?");
+      expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
+      await recordEvidence(army, "MAIN06", { projectId: seeded.projectId, screenshots: [desktop, tablet] });
+    });
+});

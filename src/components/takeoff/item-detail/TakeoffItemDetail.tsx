@@ -32,6 +32,8 @@ import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { PipeProposalLayer } from "./PipeProposalLayer";
+import { AnnotationLayer } from "@/components/takeoff/plan-annotations/AnnotationLayer";
+import { AnnotationScope } from "@/components/takeoff/plan-annotations/AnnotationScope";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { PlanPickWindows, PlanShapesLayer, PlanShapesScope } from "@/components/takeoff/plan-shapes";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
@@ -1458,6 +1460,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             <HandMeasuresScope projectId={projectId} target={scopedHandTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
               planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried} showPage={(next) => go({ page: next, observationId: null })}>
               <PlanShapesScope projectId={projectId} target={shapeTarget} unverified={hasPlanAreas && !planAreasVerified} page={opening.page} unavailable={handUnavailable} onRefused={onRefused}>
+              <AnnotationScope projectId={projectId} page={opening.page} canReview={canReview}
+                plan={hasPlanAreas && !planAreasVerified ? null : shapeTarget?.plan ?? null}>
               <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={layersOpen}
                 alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
               <WithItemPlan>{(plan) => <>
@@ -1502,6 +1506,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                         {readingLength.layer(frame)}
                         <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
                       </Fragment>
+                      <AnnotationLayer frame={frame} />
                     </>
                   )} />}</WithItemPlan>
                   {card ? <div key={`${itemId}:card`} className={styles.stateCard}>{card}</div> : null}
@@ -1571,7 +1576,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={<ItemDetailActionsMenu shown roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />} />}</WithItemPlan> : null} />
             </ItemDetailWindowTabsScope>
             </CountSymbolReviewReader>
-              </PlanLayersScope>
+              </PlanLayersScope></AnnotationScope>
               {showItem ? <PlanPickWindows trace={!hasPlanAreas} projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
                 canReview={canReview} createJob={canReview && !olderReading && !sentJob && address.marksRevision === undefined
                   ? view?.reading?.jobId ?? null : null} onNotice={setNotice} /> : null}
