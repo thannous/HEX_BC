@@ -1,5 +1,6 @@
 "use client";
 
+import { CreationCode } from "@/components/CreationCode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { BriefcaseIcon, PencilIcon, PlusIcon, RotateCwIcon, SearchIcon, TrashIcon } from "lucide-react";
@@ -330,6 +331,7 @@ export default function SuppliersPage() {
                 value={formState.name}
                 onChange={(event) => updateField("name", event.target.value)}
               />
+              {!editingId && <CreationCode kind="supplier" name={formState.name} />}
               <ReferentielFormField
                 id="supplier-contact"
                 label="Contact"

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { saveNaming } from "./actions";
 import {
-  annualCapacity, codePattern, defaults, documentLabels, groups, preview, suggestCode,
+  annualCapacity, codePattern, codeSuggestions, defaultRules, defaults, documentLabels, groups, preview,
   type DocumentKind, type Entity, type Naming, type Settings,
 } from "./model";
 import styles from "./nomenclature.module.css";
@@ -78,6 +78,14 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
   const family = kind === "amendment" ? "quote" : kind;
   const Icon = icons[family];
   const fields = draft.options[kind];
+  const rules = draft.options.codeRules ?? { ...defaultRules, automatic: !saved.revision };
+  const { counts, suggestions } = tab === 1 ? codeSuggestions(entities, group, draft.codes, rules, saved.codes)
+    : { counts: new Map<string, number>(), suggestions: new Map<string, string>() };
+  function editRules(change: Partial<typeof defaultRules>) {
+    const updated = { ...rules, ...change };
+    updated.target = Math.min(updated.target, updated.maximum);
+    edit({ options: { ...draft.options, codeRules: updated } });
+  }
   const matches = entities.filter(entity => entity.kind === group &&
     [entity.name, draft.codes[group + ":" + entity.id], entity.reference].some(
       value => value?.toLocaleLowerCase("fr").includes(search.trim().toLocaleLowerCase("fr")),
@@ -102,9 +110,11 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
         continue;
       }
       const unique = type + ":" + code;
-      if (!codePattern.test(code) || code.length > 10 || code === "FG" || seen.has(unique)) {
+      const tooLong = code !== saved.codes[key] && code.length > rules.maximum;
+      if (!codePattern.test(code) || tooLong || code === "FG" || seen.has(unique)) {
         const name = entities.find(e => type + ":" + e.id === key)?.name ?? groups[type];
-        setError(seen.has(unique) ? "Le code " + code + " est en double dans " + groups[type] + "."
+        setError(tooLong ? "Le code de " + name + " dépasse la limite de " + rules.maximum + " caractères."
+          : seen.has(unique) ? "Le code " + code + " est en double dans " + groups[type] + "."
           : "Choisissez un code valide pour " + name + ". FG est réservé aux frais généraux.");
         setGroup(type);
         setTab(1);
@@ -119,9 +129,10 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
       try {
         const amendments = Object.fromEntries(Object.entries(draft.amendments)
           .filter(([id, value]) => value !== (saved.amendments[id] ?? 0)));
-        const result = await saveNaming({ ...draft, codes: changes, amendments });
+        const options = { ...draft.options, codeRules: rules };
+        const result = await saveNaming({ ...draft, options, codes: changes, amendments });
         if (result.revision == null) { setError(result.error); return; }
-        const updated = { ...draft, revision: result.revision };
+        const updated = { ...draft, options, revision: result.revision };
         setSaved(updated);
         setDraft(updated);
         setError("");
@@ -281,21 +292,47 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
                 onClick={() => { setGroup(key); setLimit(40); setSearch(""); }}>{groups[key]}</Button>)}
             </div>
           </div>
-          <p className="my-4 text-sm text-muted-foreground">1 à 10 caractères par code. Lettres, chiffres et tirets. FG est réservé aux frais généraux.
+          <fieldset className="my-4 rounded-control border border-border p-4">
+            <legend className="px-2 text-sm font-semibold">Règles communes aux trois catégories</legend>
+            <div className="flex flex-wrap gap-4">
+              <label className="text-sm">Longueur visée
+                <NativeSelect value={rules.target} onChange={event => editRules({ target: Number(event.target.value) })}>
+                  {Array.from({ length: rules.maximum - 2 }, (_, index) => <option key={index} value={index+3}>{index+3} caractères</option>)}
+                </NativeSelect>
+              </label>
+              <label className="text-sm">Longueur maximale
+                <NativeSelect value={rules.maximum} onChange={event => editRules({ maximum: Number(event.target.value) })}>
+                  {Array.from({ length: 8 }, (_, index) => <option key={index} value={index+3}>{index+3} caractères</option>)}
+                </NativeSelect>
+              </label>
+            </div>
+            <label className="mt-4 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={rules.automatic} onChange={event => editRules({ automatic: event.target.checked })} />
+              Attribuer automatiquement un code à la création
+            </label>
+            <p className="mt-2 text-sm text-muted-foreground">Après enregistrement, les nouvelles fiches suivent ces règles.
+              Les codes existants restent inchangés et modifiables ici. Chaque code est unique dans sa catégorie.
+              En cas de doublon, la suggestion inclut un numéro.</p>
+          </fieldset>
+          <p className="mb-4 text-sm text-muted-foreground">Lettres majuscules, chiffres et tirets. FG est réservé aux frais généraux.
             Sans code, le nom de fichier reprend les 10 premiers caractères de la référence ou du nom.</p>
           <div role="search"><Input name="search" type="search" aria-label="Rechercher une fiche" placeholder="Nom, référence ou code"
             value={search} onChange={event => { setSearch(event.target.value); setLimit(40); }} /></div>
           <div className={styles.head}><span>Nom complet</span><span>Code court</span><span>Suggestion</span></div>
           {matches.slice(0, limit).map(entity => {
             const key = group + ":" + entity.id;
-            const suggestion = suggestCode(entity.reference?.trim() || entity.name);
+            const suggestion = suggestions.get(key) ?? "";
+            const value = draft.codes[key] ?? "";
+            const duplicate = (counts.get(value) ?? 0) > 1;
             const changeCode = (code: string) => edit({ codes: { ...draft.codes, [key]: code.toUpperCase() } });
             return <div key={key} className={styles.entry}>
-              <label htmlFor={key}>{entity.name}</label>
-              <Input id={key} name={key} maxLength={10} value={draft.codes[key] ?? ""} autoComplete="off"
+              <label htmlFor={key}>{entity.name}
+                {duplicate && <span className="block text-xs text-danger">Code déjà utilisé</span>}
+              </label>
+              <Input id={key} name={key} maxLength={rules.maximum} value={value} aria-invalid={duplicate} autoComplete="off"
                 spellCheck={false} autoCorrect="off" className="font-mono" onChange={e => changeCode(e.target.value)} />
-              <code>{suggestion}</code>
-              <Button type="button" variant="outline" disabled={!suggestion || suggestion === "FG" || draft.codes[key] === suggestion}
+              <code>{suggestion || "À saisir"}</code>
+              <Button type="button" variant="outline" disabled={!suggestion || value === suggestion}
                 aria-label={"Appliquer la suggestion pour " + entity.name} onClick={() => changeCode(suggestion)}>Appliquer</Button>
             </div>;
           })}
@@ -328,7 +365,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
         <h3 className="mt-4 font-semibold">Quelle longueur prévoir ?</h3>
         <p className="mt-2 text-sm">Prévoyez 20 caractères pour la référence, tirets compris. Avec un code entreprise de 3 caractères, 18 suffisent.</p>
         <p className="mt-2 text-sm">Pour garder des noms de fichiers lisibles, visez 80 caractères maximum, extension comprise.
-          Préférez des codes de 3 à 6 caractères pour les affaires, clients et fournisseurs (10 maximum) et un objet de 20 caractères (35 maximum).</p>
+          Préférez des codes courts pour les affaires, clients et fournisseurs ({rules.maximum} caractères maximum) et un objet de 20 caractères (35 maximum).</p>
       </section>}
     </fieldset>
   </form>;

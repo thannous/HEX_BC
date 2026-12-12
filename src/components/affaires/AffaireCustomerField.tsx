@@ -1,5 +1,6 @@
 "use client";
 
+import { CreationCode } from "@/components/CreationCode";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContactRound } from "lucide-react";
 
@@ -304,7 +305,7 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
           // As the server searches and as the base keeps names unique: « scilespins » finds « SCI Les Pins », and is it.
           ignoreSpaces
           onCreate={(name) => void create(name)}
-          createLabel={(name) => `Créer la fiche « ${name} »`}
+          createLabel={(name) => <>{`Créer la fiche « ${name} »`}<CreationCode kind="customer" name={name} /></>}
           placeholder="Rechercher ou créer une fiche"
           emptyMessage="Aucune fiche client"
           loadingMessage={creating ? "Création de la fiche…" : "Recherche…"}

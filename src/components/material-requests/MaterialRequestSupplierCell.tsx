@@ -1,5 +1,6 @@
 "use client";
 
+import { CreationCode } from "@/components/CreationCode";
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, ExternalLink } from "lucide-react";
@@ -180,7 +181,7 @@ export function MaterialRequestSupplierCell({
   );
   const creation = useMemo(
     () => ({
-      label: (name: string) => `Créer le fournisseur « ${name} »`,
+      label: (name: string) => <>{`Créer le fournisseur « ${name} »`}<CreationCode kind="supplier" name={name} /></>,
       run: async (name: string) => {
         const result = await onCreateSupplier(name);
         if (!result.ok) return result;

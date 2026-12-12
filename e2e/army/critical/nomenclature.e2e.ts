@@ -26,7 +26,11 @@ armyTest("NOM01 the admin previews document numbers, short codes and the annual 
   await screen.getByRole("button", "Code entreprise", { exact: true }).click();
   await expect(screen.getByLabel("Code entreprise")).toHaveValue("XYZ");
   await screen.getByLabel("Code entreprise").fill("abc");
+  await screen.getByLabel("Longueur maximale", { exact: true }).selectOption({ value: "4" });
+  await expect(screen.getByLabel("Longueur visée", { exact: true })).toHaveValue("4");
+  await screen.getByRole("checkbox", "Attribuer automatiquement un code à la création").click();
   await screen.getByRole("button", "Fournisseurs").click();
+  await expect(screen.getByLabel("Longueur maximale", { exact: true })).toHaveValue("4");
   await expect(screen.getByLabel("Rechercher une fiche")).toBeVisible();
   await screen.getByRole("button", "Numérotation").click();
   await screen.getByRole("button", "Simuler janvier prochain").click();

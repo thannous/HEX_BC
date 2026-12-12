@@ -6,7 +6,11 @@ export const groups = { project: "Affaires", customer: "Clients", supplier: "Fou
 export type Entity = { id: string; name: string; kind: keyof typeof groups; reference?: string | null; estimate_reference?: string | null };
 export const codePattern = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 const fields = z.object({ recipient: z.boolean(), subject: z.boolean(), version: z.boolean() });
-const options = z.object({ quote: fields, order: fields, amendment: fields });
+const lengthRule = z.number().int().min(3).max(10);
+const codeRules = z.object({ automatic: z.boolean(), target: lengthRule, maximum: lengthRule })
+  .refine(rule => rule.target <= rule.maximum);
+export const defaultRules = { automatic: true, target: 6, maximum: 10 };
+const options = z.object({ quote: fields, order: fields, amendment: fields, codeRules: codeRules.optional() });
 export const defaults = {
   quote: { recipient: true, subject: true, version: true },
   order: { recipient: true, subject: false, version: false },
@@ -28,12 +32,43 @@ export const namingInput = z.object({
 export type Naming = z.infer<typeof storedNaming>;
 export type Settings = z.infer<typeof namingInput>;
 
-export function suggestCode(name: string, limit = 10) {
-  const words = name.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().match(/[A-Z0-9]+/g) ?? [];
-  if (words.join("-").length <= limit) return words.join("-");
+export function suggestCode(name: string, limit = defaultRules.target) {
+  const words = name.normalize("NFD").replace(/[\u0300-\u036f]/gu, "").toUpperCase().match(/[A-Z0-9]+/g) ?? [];
+
   const core = words.filter(word => !["DE", "DES", "LA", "LE", "ET", "DU", "SAS", "SARL", "SA"].includes(word));
   const short = core.length > 1 ? core.map(word => /^\d/.test(word) ? word : word[0]).join("") : core[0];
-  return (short || words.join("")).slice(0, limit);
+  return (short || words.join("") || "CODE").slice(0, limit);
+}
+
+// Reserve proposed codes in display order, including rows hidden by search or pagination.
+export function codeSuggestions(entities: Entity[], group: Entity["kind"], codes: Settings["codes"], rules: typeof defaultRules, saved: Settings["codes"] = {}) {
+  const counts = new Map<string, number>();
+  for (const [key, code] of Object.entries(codes)) {
+    if (key.startsWith(group + ":") && code) counts.set(code, (counts.get(code) ?? 0) + 1);
+  }
+  const reserved = new Set<string>(["FG"]);
+  const suggestions = new Map<string, string>();
+  const next = new Map<string, number>();
+  for (const entity of entities) {
+    if (entity.kind !== group) continue;
+    const key = group + ":" + entity.id;
+    const stem = suggestCode(entity.reference?.trim() || entity.name, rules.target);
+    if (codes[key] === stem && saved[key] === stem) {
+      suggestions.set(key, stem);
+      continue;
+    }
+    let value = stem;
+    let attempt = next.get(stem) ?? 1;
+    while (reserved.has(value) || (counts.get(value) ?? 0) > Number(codes[key] === value)) {
+      const suffix = String(++attempt);
+      if (suffix.length > rules.maximum) { value = ""; break; }
+      value = stem.slice(0, rules.maximum - suffix.length) + suffix;
+    }
+    next.set(stem, attempt);
+    reserved.add(value);
+    suggestions.set(key, value);
+  }
+  return { counts, suggestions };
 }
 
 // Mirrors the yearly limit in private.document_counters.
