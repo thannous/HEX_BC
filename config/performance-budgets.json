@@ -22,8 +22,20 @@
     {
       "name": "takeoff-review",
       "manifest": "server/app/dashboard/affaires/[projectId]/takeoff/[jobId]/review/page_client-reference-manifest.js",
-      "maxRawBytes": 2700000,
-      "maxGzipBytes": 750000
+      "maxRawBytes": 1110000,
+      "maxGzipBytes": 390000
+    },
+    {
+      "name": "takeoff-list",
+      "manifest": "server/app/dashboard/affaires/[projectId]/takeoff/page_client-reference-manifest.js",
+      "maxRawBytes": 820000,
+      "maxGzipBytes": 290000
+    },
+    {
+      "name": "dossier",
+      "manifest": "server/app/dashboard/affaires/[projectId]/page_client-reference-manifest.js",
+      "maxRawBytes": 820000,
+      "maxGzipBytes": 290000
     }
   ]
 }
