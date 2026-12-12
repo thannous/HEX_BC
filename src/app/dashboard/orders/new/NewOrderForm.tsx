@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import useSWR from "swr";
+import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { PlusIcon } from "lucide-react";
 
 import {
@@ -120,7 +121,9 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
   const owner = userProfile?.tenant_role === "admin" ? null : userProfile?.id;
   const { data: projects = [], error: projectsError, isLoading: isProjectsLoading } = useSWR(
     tenantId && owner !== undefined ? ["po-projects", tenantId, owner] as const : null,
-    ([, company, user]) => readOrderProjects(supabase, company, user)
+    ([, company, user]) => readOrderProjects(supabase, company, user),
+    // The site editor opens in another tab. Refresh the choices on return, never the order's own fields.
+    { revalidateOnFocus: true, focusThrottleInterval: 0, dedupingInterval: 0 }
   );
 
   const loadError = suppliersError ?? sitesError ?? projectsError;
@@ -363,7 +366,8 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
             isSupplierCreateDisabled={creating || isLoading}
             deliverySite={null}
             deliveryEditor={<OrderDeliveryFields
-              assignment={{ value: assignment, change: (id) => { setAssignment(id); setFormError(null); }, projects }}
+              assignment={{ value: assignment, change: (id) => { setAssignment(id); setFormError(null); }, projects,
+                canEditProject: canWriteEstimateWorkflows(userProfile?.tenant_role) }}
               value={delivery} change={setDelivery} sites={sites}
               addSite={() => setIsDeliverySiteModalOpen(true)}
             />}

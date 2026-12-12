@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/dashboard/affaires/_actions/project", () => ({ updateAffaireProjectMetadataAction: vi.fn() }));
@@ -49,6 +50,30 @@ function trail() {
 }
 
 describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyReview) => {
+  it("opens the linked site editor once and only when editing is allowed", () => {
+    const previousUrl = window.location.href;
+    const portal = document.body.appendChild(document.createElement("div"));
+    function Hub() {
+      const [editing, setEditing] = useState(false);
+      return <AffaireHubHeader projectId="project-1" section="overview" values={{ ...KNOWN, siteContacts: [] }} stage="Étude"
+        currentVersion={{ versionNumber: 1, status: "draft" }} readOnlyReview={readOnlyReview} editing={editing}
+        onEditingChange={setEditing} editPortalTarget={portal} overview={OVERVIEW} interlocutor={null} />;
+    }
+    try {
+      window.history.replaceState(null, "", "?view=overview#details-site-address");
+      render(<Hub />);
+      if (!readOnlyReview) {
+        expect(within(portal).getByLabelText("Adresse du chantier")).toHaveFocus();
+        expect(within(portal).getByRole("button", { name: "Ajouter un contact" })).toBeVisible();
+        fireEvent.click(within(portal).getByRole("button", { name: "Annuler" }));
+      }
+      expect(portal).toBeEmptyDOMElement();
+    } finally {
+      window.history.replaceState(null, "", previousUrl);
+      portal.remove();
+    }
+  });
+
   // The overview's trail ends on the affaire's name, its h1: the name is said once.
   it("ends the overview's trail on the affaire's name, with its status, the interlocutor and its known facts under it", () => {
     const { container } = heading({ section: "overview", readOnlyReview, interlocutor: "Léa Fictive" });

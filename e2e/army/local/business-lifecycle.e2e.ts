@@ -222,6 +222,12 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
   await expect(screen.getByLabel("Adresse de livraison", { exact: true })).toHaveValue("9 rue des Fleurs");
   await expect(screen.getByLabel("Contact", { exact: true })).toHaveValue("Camille Test");
   await expect(screen.getByLabel("Téléphone", { exact: true })).toHaveValue("0102030405");
+  const siteLink = screen.getByRole("link", "Modifier la fiche chantier", { exact: true });
+  await expect(siteLink).toHaveAttribute("href", `/dashboard/affaires/${scenario.projectId}?view=overview#details-site-address`);
+  await expect(siteLink).toHaveAttribute("target", "_blank");
+  await screen.getByLabel("Contact", { exact: true }).fill("Autre contact");
+  await screen.getByRole("button", "Reprendre le contact du chantier", { exact: true }).tap();
+  await expect(screen.getByLabel("Contact", { exact: true })).toHaveValue("Camille Test");
   await assignment.selectOption({ value: "overhead" });
   await expect(screen.getByLabel("Contact", { exact: true })).toHaveValue("");
   await screen.getByRole("button", "Retrait comptoir", { exact: true }).tap();

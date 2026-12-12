@@ -58,6 +58,11 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   }).toEqual({ railTop, editorBesideRail: true });
   await screen.getByRole("button", "Annuler", { exact: true }).click();
   await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible();
+  await app.open(`/dashboard/affaires/${projectId}?view=overview#details-site-address`);
+  await expect(screen.getByLabel("Adresse du chantier", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", "Ajouter un contact", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible();
   await navigation.getByRole("link", "Dossier", { exact: true }).click();
   await expect(screen.getByRole("heading", "Pièces du dossier", { exact: true })).toBeVisible();
   const documentButton = screen.getByRole("button", "ARMY-CCTP-reference.txt", { exact: true });
