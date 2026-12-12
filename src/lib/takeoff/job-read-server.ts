@@ -13,6 +13,7 @@ import { TakeoffRuleResultsSchema } from "@/lib/takeoff/rules/contracts";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { readAllRows } from "@/lib/supabase/read-all";
 
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 
@@ -559,6 +560,25 @@ export function readTakeoffApplyItems(input: {
     p_tenant_id: input.tenantId,
     p_job_id: input.jobId,
   }, { count: "exact" });
+}
+
+/** Both revision and DPGF comparisons need the complete job in chronological
+ * order. The authenticated reader checks this job's scope once per statement
+ * and each item's result membership (like the takeoff_items select policy). */
+export async function readComparisonItems(input: Parameters<typeof readTakeoffApplyItems>[0]) {
+  // readAllRows appends id as the tie-breaker and checks exact counts and unique IDs.
+  const { data, error } = await readAllRows(
+    () => readTakeoffApplyItems(input).select(TAKEOFF_ITEMS_SELECT).order("created_at", { ascending: true }),
+    { pageSize: 1000 }
+  );
+  if (error) {
+    throw toTakeoffError(mapSupabaseError(error, "Impossible de charger les items du job takeoff."), {
+      fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
+      retryable: false,
+      jobId: input.jobId,
+    });
+  }
+  return (data ?? []).map(normalizeTakeoffItemRow);
 }
 
 export async function listTakeoffItemsByJobId(input: {

@@ -79,18 +79,20 @@ export async function syncAndHydrateTakeoffLineProofs(input: {
     return input.rows;
   }
 
-  await syncTakeoffLineEvidences({
+  const source = input.evidenceRows ?? input.rows;
+  const unchanged = await syncTakeoffLineEvidences({
     supabase: input.supabase as never,
     tenantId: input.tenantId,
     userId: input.userId,
     projectId: input.projectId,
     versionId: input.versionId,
     jobId: input.jobId,
-    rows: input.evidenceRows ?? input.rows,
+    rows: source,
     supplierPriceByEstimateItemId: input.supplierPriceByEstimateItemId,
   });
 
-  const evidenceRows = await listTakeoffLineEvidenceRows({
+  const sameLines = source.length === input.rows.length && source.every((row, i) => row.line_id === input.rows[i].line_id);
+  const evidenceRows = (sameLines && unchanged) || await listTakeoffLineEvidenceRows({
     supabase: input.supabase as never,
     tenantId: input.tenantId,
     versionId: input.versionId,

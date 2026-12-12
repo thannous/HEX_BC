@@ -135,7 +135,7 @@ export async function fetchAllTakeoffDpgfComparisonRows(input: {
   }
 
   // Hydrate disjoint pages with a request-wide bound, keeping each page's SQL
-  // batches unchanged. Reads inside a page stay sequential: no nested fan-out.
+  // batches unchanged. The chunked reader can split one page across queries.
   // Validate every cursor before starting effects, and drain a failed batch
   // before throwing so it cannot leave detached proof writes behind.
   const hydratedPages: TakeoffDpgfComparisonResponse[] = [];

@@ -38,6 +38,15 @@ export async function syncTakeoffLineEvidences(
     existingRows,
     now: new Date().toISOString(),
   });
+  // No write means these active proofs are already the desired snapshot.
+  // Match the history reader's ordering (created_at DESC, then id ASC).
+  // After any write the caller must read back the actual persisted IDs.
+  if (!plan.inserts.length && !plan.invalidateIds.length) {
+    return existingRows.sort((a, b) => {
+      if (a.created_at !== b.created_at) return a.created_at < b.created_at ? 1 : -1;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
+  }
   await applyTakeoffLineEvidenceSyncPlan({
     supabase: input.supabase,
     tenantId: input.tenantId,

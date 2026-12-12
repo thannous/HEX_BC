@@ -101,6 +101,14 @@ export async function listSupplierPriceEvidenceRows(input: {
   return new Map(normalizedRows.map((row) => [row.id, row] as const));
 }
 
+// Synchronization compares persisted fingerprints. Only the history panel
+// needs the underlying JSON, file location, authors and invalidation details.
+const ACTIVE_EVIDENCE_COLUMNS =
+  "id, created_at, tenant_id, project_id, version_id, takeoff_job_id, estimate_item_id, fingerprint, " +
+  "evidence_type, evidence_kind, label, source_label, confidence_score, note, source_record_table, source_record_id, invalidated_at";
+const FULL_EVIDENCE_COLUMNS = ACTIVE_EVIDENCE_COLUMNS +
+  ", source_file_name, source_page, payload, author_user_id, invalidated_by, invalidation_reason, supersedes_evidence_id";
+
 export async function listActiveTakeoffLineEvidenceRows(input: {
   supabase: EvidenceSupabaseClient;
   tenantId: string;
@@ -116,7 +124,7 @@ export async function listActiveTakeoffLineEvidenceRows(input: {
   const { data, error } = await readAllRowsInChunks(lineIds, (pageIds) => input.supabase
     .from("estimate_line_evidences")
     .select(
-      "id, created_at, tenant_id, project_id, version_id, takeoff_job_id, estimate_item_id, fingerprint, evidence_type, evidence_kind, label, source_label, source_file_name, source_page, confidence_score, note, source_record_table, source_record_id, payload, author_user_id, invalidated_at, invalidated_by, invalidation_reason, supersedes_evidence_id",
+      ACTIVE_EVIDENCE_COLUMNS,
       { count: "exact" }
     )
     .eq("tenant_id", input.tenantId)
@@ -199,7 +207,7 @@ export async function listTakeoffLineEvidenceRows(input: {
     let query = input.supabase
       .from("estimate_line_evidences")
       .select(
-        "id, created_at, tenant_id, project_id, version_id, takeoff_job_id, estimate_item_id, fingerprint, evidence_type, evidence_kind, label, source_label, source_file_name, source_page, confidence_score, note, source_record_table, source_record_id, payload, author_user_id, invalidated_at, invalidated_by, invalidation_reason, supersedes_evidence_id",
+        input.includeHistory ? FULL_EVIDENCE_COLUMNS : ACTIVE_EVIDENCE_COLUMNS,
         { count: "exact" }
       )
       .eq("tenant_id", input.tenantId)

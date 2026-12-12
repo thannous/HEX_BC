@@ -253,6 +253,7 @@ function createSupabaseMock() {
     takeoffItems: StoredTakeoffItem[];
     estimateItems: StoredEstimateItem[];
     estimateItemSelects: string[];
+    evidenceSelects: string[];
     riskAlerts: Record<string, unknown>[];
     links: StoredLink[];
     reviewDecisions: StoredDecision[];
@@ -329,6 +330,7 @@ function createSupabaseMock() {
       },
     ],
     estimateItemSelects: [],
+    evidenceSelects: [],
     riskAlerts: [],
     links: [],
     reviewDecisions: [],
@@ -688,7 +690,9 @@ function createSupabaseMock() {
 
       if (table === "estimate_line_evidences") {
         return {
-          select: vi.fn(() => {
+          select: vi.fn((columns: string) => {
+            state.evidenceSelects.push(columns);
+            const fields = columns.split(",").map(key => key.trim() as keyof StoredEvidence);
             const filters: Record<string, string> = {};
             const inFilters: Record<string, string[]> = {};
             const nullFilters = new Map<string, unknown>();
@@ -711,7 +715,7 @@ function createSupabaseMock() {
                   if (expected === null && evidence.invalidated_at !== null) return false;
                 }
                 return true;
-              });
+              }).map(evidence => Object.fromEntries(fields.map(key => [key, evidence[key]])));
             const builder = buildThenableSelectBuilder(getRows);
             builder.eq.mockImplementation((column: unknown, value: unknown) => {
               filters[String(column)] = String(value);
@@ -920,6 +924,12 @@ function createSupabaseMock() {
           select: (columns?: string) => ReturnType<typeof buildThenableSelectBuilder>;
         }).select(columns).eq("tenant_id", args.p_tenant_id).eq("version_id", args.p_version_id)
           .eq("takeoff_job_id", args.p_job_id),
+      }
+      : fn === "read_takeoff_apply_items"
+      ? {
+        select: () => buildThenableSelectBuilder(() => state.takeoffItems.filter(
+          item => item.tenant_id === args.p_tenant_id && item.job_id === args.p_job_id
+        )),
       }
       : fn === "read_estimate_version_items"
       // The version's items: served by the estimate_items reads above, under the function's tenant and version.
@@ -1193,7 +1203,12 @@ describe("takeoff DPGF comparison server helpers", () => {
     const radar = await fetchTakeoffRiskRadar(JOB_ID, { version_id: VERSION_ID });
 
     expect(listAccessibleTakeoffJobsForVersion).toHaveBeenCalledTimes(1);
-    for (const table of ["takeoff_items", "dpgf_imports", "dpgf_rows_mapped", "takeoff_dpgf_links", "takeoff_dpgf_review_decisions"]) {
+    expect(mock.rpcMock.mock.calls.filter(([name]) => name === "read_takeoff_apply_items")).toHaveLength(1);
+    expect(mock.rpcMock).toHaveBeenCalledWith(
+      "read_takeoff_apply_items", { p_tenant_id: TENANT_ID, p_job_id: JOB_ID }, { count: "exact" }
+    );
+    expect(mock.fromMock).not.toHaveBeenCalledWith("takeoff_items");
+    for (const table of ["dpgf_imports", "dpgf_rows_mapped", "takeoff_dpgf_links", "takeoff_dpgf_review_decisions"]) {
       expect(mock.fromMock.mock.calls.filter(([name]) => name === table)).toHaveLength(1);
     }
 
@@ -1247,6 +1262,36 @@ describe("takeoff DPGF comparison server helpers", () => {
       tenantId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", versionId: VERSION_ID,
     }));
     expect(mock.state.estimateItemSelects.filter((select) => !select.includes("pricing_status"))).toHaveLength(3);
+  });
+
+  it("uses a single active snapshot for unchanged proofs and reads back new persisted IDs after edits", async () => {
+    const mock = createSupabaseMock();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      supabase: mock.supabase, tenantId: TENANT_ID, userId: USER_ID, tenantRole: "admin",
+    } as never);
+    const read = () => fetchDpgfTakeoffComparison(JOB_ID, {
+      version_id: VERSION_ID, view: "all", page_size: 200,
+    });
+    const first = await read();
+    expect(first.rows[0].proofs.length).toBeGreaterThan(1);
+    const savedCount = mock.state.evidences.length;
+    expect(mock.state.evidenceSelects).toHaveLength(2);
+    expect(mock.state.evidenceSelects.every(columns => !columns.includes("payload"))).toBe(true);
+    mock.state.evidences.reverse();
+    mock.fromMock.mockClear();
+    const same = await read();
+    expect(same.rows.map(row => row.proofs)).toEqual(first.rows.map(row => row.proofs));
+    expect(mock.state.evidences).toHaveLength(savedCount);
+    expect(mock.fromMock.mock.calls.filter(([name]) => name === "estimate_line_evidences")).toHaveLength(1);
+
+    mock.state.estimateItems[0].source_file_name = "modification.xlsx";
+    const updated = await read();
+    const replacement = updated.rows[0].proofs.find(proof => proof.type === "dpgf")!;
+    expect(replacement.source).toBe("DPGF modification.xlsx");
+    expect(mock.state.evidences.find(row => row.id === replacement.proof_id)).toMatchObject({
+      invalidated_at: null, source_file_name: "modification.xlsx",
+    });
+    expect(first.rows[0].proofs.some(proof => proof.proof_id === replacement.proof_id)).toBe(false);
   });
 
   it("recomputes lines_without_proof from hydrated persisted evidence", async () => {
@@ -1341,7 +1386,9 @@ describe("takeoff DPGF comparison server helpers", () => {
     });
 
     const activeComment = panel.evidences.find((evidence) => evidence.type === "comment");
+    expect(mock.state.evidenceSelects.at(-1)).toContain("supersedes_evidence_id");
     expect(activeComment).toMatchObject({
+      author_name: "Nadia Review",
       note: "Hypothese mise a jour.",
       supersedes_evidence_id: "99999999-9999-4999-8999-999999999999",
     });
@@ -1349,6 +1396,8 @@ describe("takeoff DPGF comparison server helpers", () => {
       expect.objectContaining({
         evidence_id: "99999999-9999-4999-8999-999999999999",
         status: "replaced",
+        author_name: "Nadia Review",
+        note: "Ancienne hypothese.",
         replaced_by_evidence_id: activeComment?.evidence_id ?? null,
       })
     );

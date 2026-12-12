@@ -1,16 +1,12 @@
 import "server-only";
 
-import { mapSupabaseError } from "@/lib/http/api-response";
-import { readAllRows } from "@/lib/supabase/read-all";
 import { takeoffCompareDocumentKey } from "@/lib/takeoff/compare-document";
 import { TAKEOFF_COMPARE_DEFAULT_THRESHOLD, buildTakeoffDiff } from "@/lib/takeoff/diff";
-import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import {
   getAuthenticatedTakeoffContext,
   getTakeoffJobDetailByIdOrThrow,
-  normalizeTakeoffItemRow,
-  readTakeoffApplyItems,
-  TAKEOFF_ITEMS_SELECT,
+  readComparisonItems,
 } from "@/lib/takeoff/job-read-server";
 import {
   takeoffJobIdSchema,
@@ -18,22 +14,6 @@ import {
 } from "@/lib/takeoff/schemas";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
 import type { TakeoffJobCompareResponse } from "@/lib/takeoff/types";
-
-async function readComparisonItems(input: Parameters<typeof readTakeoffApplyItems>[0]) {
-  // readAllRows appends id as the tie-breaker, preserving the comparison's chronological input order.
-  const { data, error } = await readAllRows(
-    () => readTakeoffApplyItems(input).select(TAKEOFF_ITEMS_SELECT).order("created_at", { ascending: true }),
-    { pageSize: 1000 }
-  );
-  if (error) {
-    throw toTakeoffError(mapSupabaseError(error, "Impossible de charger les items du job takeoff."), {
-      fallbackCode: TakeoffErrorCode.INTERNAL_ERROR,
-      retryable: false,
-      jobId: input.jobId,
-    });
-  }
-  return (data ?? []).map(normalizeTakeoffItemRow);
-}
 
 export async function compareTakeoffJobs(
   baseJobId: string,
