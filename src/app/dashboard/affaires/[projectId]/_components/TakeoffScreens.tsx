@@ -11,3 +11,23 @@ export const AffaireQuantityReview = dynamic(() =>
 export const TakeoffItemDetailScreen = dynamic(() =>
   import("@/components/takeoff/item-detail/TakeoffItemDetailScreen").then(module => module.TakeoffItemDetailScreen)
 );
+
+// The overview also lives inside the dossier. Opening an individual item
+// or a document needs neither the measurement table nor launch tracking.
+export const TakeoffActivityCenter = dynamic(() => import("@/components/takeoff/TakeoffActivityCenter"));
+
+export const PlanSheetItemsLink = dynamic(() =>
+  import("@/components/takeoff/TakeoffPlanSheet").then(module => module.PlanSheetItemsLink)
+);
+
+export const TakeoffPlanSheet = dynamic(() =>
+  import("@/components/takeoff/TakeoffPlanSheet").then(module => module.TakeoffPlanSheet)
+);
+
+export const TakeoffItemTable = dynamic(() =>
+  import("@/components/takeoff/item-table/TakeoffItemTable").then(module => module.TakeoffItemTable)
+);
+
+export const ModelCheckButton = dynamic(() =>
+  import("@/components/takeoff/model-check/ModelCheckButton").then(module => module.ModelCheckButton)
+);
