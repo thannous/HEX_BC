@@ -1,4 +1,6 @@
-import { PDFDocument, PDFName, PDFNumber, degrees, drawObject, popGraphicsState, pushGraphicsState } from "pdf-lib";
+import { PDFDocument, PDFName, PDFNumber, clip, degrees, drawObject, endPath, lineTo, moveTo, popGraphicsState,
+  pushGraphicsState, rectangle, stroke as paintStroke } from "pdf-lib";
+import { createDrawnRunIndex } from "./drawn-run";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -188,6 +190,64 @@ describe("what the walk keeps of a stroke", () => {
   it("cuts a stroke at the edge of the page and drops one wholly outside it", () => {
     const strokes = read([stroke(m(-100, 100), l(100, 100)), stroke(m(-100, 200), l(-10, 200)), stroke(m(500, 900), l(700, 900))]);
     expect(segmentsOf(strokes).map(({ at }) => at)).toEqual([[0, 742, 100, 742]]);
+  });
+});
+
+describe("what a PDF clip path leaves selectable", () => {
+  const box = (x: number, x1: number, paint = Number(OPS.endPath)) =>
+    path(paint, m(x, 100), l(x1, 100), l(x1, 300), l(x, 300), h());
+  const across = (y: number) => stroke(m(0, y), l(450, y));
+
+  it.each([OPS.clip, OPS.eoClip])("cuts at a saved window and leaves no line outside it (%i)", mode => {
+    const strokes = read([op(OPS.save), op(mode), box(100, 300), across(200), across(350), op(OPS.restore), across(400)]);
+    expect(segmentsOf(strokes).map(s => s.at)).toEqual([[100, 642, 300, 642], [0, 442, 450, 442]]);
+    expect(createDrawnRunIndex(strokes).pick({ x: 340, y: 642 }, 1)).toBeNull();
+  });
+
+  it("uses the previous clip to paint a new clipping path, and the transformed bounds thereafter", () => {
+    const strokes = read([op(OPS.save), op(OPS.transform, 1, 0, 0, 1, 40, 0), op(OPS.clip),
+      path(OPS.stroke, m(50, 100), l(250, 100), l(150, 300), h()), across(190), op(OPS.restore), across(410)]);
+    expect(segmentsOf(strokes).map(s => s.at)).toEqual([
+      [90, 742, 290, 742], [290, 742, 190, 542], [190, 542, 90, 742],
+      [90, 652, 290, 652], [0, 432, 450, 432],
+    ]);
+  });
+
+  it("intersects nested windows and splits a path which leaves the window before returning", () => {
+    const strokes = read([op(OPS.clip), box(100, 300), op(OPS.save), op(OPS.eoClip), box(50, 200),
+      stroke(m(120, 200), l(310, 200), l(310, 210), l(120, 210)), op(OPS.restore), across(280)]);
+    const parts = segmentsOf(strokes);
+    expect(parts.map(s => s.at)).toEqual([[120, 642, 200, 642], [200, 632, 120, 632], [100, 562, 300, 562]]);
+    expect(parts[0].subpath).not.toBe(parts[1].subpath);
+  });
+
+  it.each([true, false])("does not bridge three clipped intervals, including at a printed vertex (%s)", vertex => {
+    const strokes = read([100, 124, 148].flatMap(x => [
+      op(OPS.save), op(OPS.clip), box(x, x + 20),
+      vertex ? stroke(m(5, 200), l(x, 200), l(x + 20, 200), l(530, 200)) : across(200), op(OPS.restore),
+    ]));
+    expect(Array.from(strokes.clippedEnds ?? []).slice(0, 3)).toEqual([3, 3, 3]);
+    const index = createDrawnRunIndex(strokes);
+    for (const x of [110, 134, 158]) expect(index.pick({ x, y: 642 }, 1)).toMatchObject({ length: 20, bridges: 0 });
+  });
+
+  it("keeps exactly the visible part of a 400 pt stroke on a real PDF, including a fully masked line", async () => {
+    const document = await PDFDocument.create();
+    const page = document.addPage([A4.width, A4.height]);
+    page.pushOperators(pushGraphicsState(), rectangle(100, 350, 200, 100), clip(), endPath(),
+      moveTo(50, 400), lineTo(450, 400), paintStroke(), moveTo(50, 500), lineTo(450, 500), paintStroke(), popGraphicsState());
+    const task = getDocument({ data: await document.save(), verbosity: 0 });
+    try {
+      const sheet = await (await task.promise).getPage(1);
+      const list = await sheet.getOperatorList();
+      const result = readDrawnStrokesNow({ ...input([]), fnArray: list.fnArray, argsArray: list.argsArray });
+      if (result.status !== "read") throw new Error("Page refusée");
+      const index = createDrawnRunIndex(result.strokes);
+      expect(index.pick({ x: 200, y: 442 }, 1)?.length).toBe(200);
+      expect(index.pick({ x: 200, y: 342 }, 1)).toBeNull();
+    } finally {
+      await task.destroy();
+    }
   });
 });
 

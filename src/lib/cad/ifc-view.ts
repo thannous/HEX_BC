@@ -3,7 +3,7 @@
 // Nothing here draws: the canvas does, with the matrix computed here.
 
 import type { IfcMesh, IfcPoint } from "./ifc";
-import type { IfcFilter } from "./ifc-quantities";
+import { keptIfcGroup, type IfcFilter } from "./ifc-quantities";
 
 export type IfcBounds = { min: IfcPoint; max: IfcPoint };
 
@@ -25,7 +25,7 @@ const DEPTH_RATIO = 4000;
 
 /** Whether each group of the mesh is shown: on the storey kept, and of a class that is not hidden. */
 export function ifcShownGroups(mesh: IfcMesh, filter: IfcFilter): boolean[] {
-  return mesh.groups.map((group) => (filter.storey === null || group.storey === filter.storey) && filter.shown[group.cls] !== false);
+  return mesh.groups.map((group) => keptIfcGroup(filter, group) && filter.shown[group.cls] !== false);
 }
 
 /** The box around the groups shown; null when none is. */

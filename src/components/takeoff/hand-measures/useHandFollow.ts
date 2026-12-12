@@ -44,6 +44,9 @@ export type FollowShown = {
   kind: "run" | "axis" | "path" | "style";
   /** The polylines « Prendre » lays, normalised to the page. */
   polylines: PlanTracePoint[][];
+  /** Provenance and the corresponding strokes on the selected portion only. */
+  joins: NonNullable<DrawnRun["joins"]>;
+  inferred: PlanTracePoint[][];
   /** Runs under the first tap, when more than one: « Trait suivant » steps through them. */
   candidates: number;
   candidate: number;
@@ -276,10 +279,15 @@ export function useHandFollow({ index, size, active, page }: {
     const polylines = searching ? [] : polylinesOf(selection).map(toTrace);
     const base = selection.kind === "run" ? selection : selection.base;
     const axisTaken = selection.kind === "run" && selection.axis !== null && selection.useAxis;
+    const joins = (searching || axisTaken ? [] : selection.kind === "style"
+      ? selection.status === "ready" ? selection.runs.flatMap(run => run.joins ?? []) : []
+      : selection.kind === "path" ? selection.paths[selection.index]?.joins : base.candidates[base.index]?.joins) ?? [];
     const pageSize = index?.strokes.pageSize;
     return {
       kind: selection.kind === "style" ? "style" : selection.kind === "path" ? "path" : axisTaken ? "axis" : "run",
-      polylines,
+      polylines, joins,
+      // One overlay per gap up to the preview budget. Still count every gap in the caption.
+      inferred: joins.slice(0, 256).map(b => toTrace(b.via ? [b.from, b.via, b.to] : [b.from, b.to])),
       candidates: base.candidates.length,
       candidate: base.index,
       axis: selection.kind === "run" && selection.axis ? { taken: selection.useAxis, widthPt: selection.axis.width } : null,

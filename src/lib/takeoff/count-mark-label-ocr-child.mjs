@@ -24,13 +24,14 @@
  *
  * @param {ArrayLike<number>} fnArray
  * @param {ArrayLike<unknown>} argsArray
- * @param {Record<"save" | "restore" | "transform" | "paintFormXObjectBegin" | "paintFormXObjectEnd" | "paintImageXObject" | "paintInlineImageXObject" | "clip" | "eoClip" | "constructPath" | "beginGroup" | "endGroup" | "setGState", number>} ops
+ * @param {Record<"save" | "restore" | "transform" | "paintFormXObjectBegin" | "paintFormXObjectEnd" | "paintImageXObject" | "paintImageXObjectRepeat" | "paintInlineImageXObject" | "clip" | "eoClip" | "constructPath" | "beginGroup" | "endGroup" | "setGState", number>} ops
  * @param {readonly number[]} viewportTransform
  * @param {{ width: number, height: number }} page
  * @param {{ minSidePt: number, maxPageShare: number, minSourceDpi: number, maxImages: number, minVisibleShare: number }} limits
- * @returns {Array<{ op: number, x0: number, y0: number, x1: number, y1: number, pixelWidth: number, pixelHeight: number, sourceDpi: number, matrix: number[], image: unknown }>}
+ * @param {(id: unknown) => {width: number, height: number} | null} [decoded]
+ * @returns {{complete: boolean, placements: Array<{ op: number, x0: number, y0: number, x1: number, y1: number, pixelWidth: number, pixelHeight: number, sourceDpi: number, matrix: number[], image: unknown }>}}
  */
-export function ocrImagePlacements(fnArray, argsArray, ops, viewportTransform, page, limits) {
+export function ocrImagePlacements(fnArray, argsArray, ops, viewportTransform, page, limits, decoded = () => null) {
   const multiply = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
     m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
   const EPSILON = 1e-3;
@@ -78,6 +79,33 @@ export function ocrImagePlacements(fnArray, argsArray, ops, viewportTransform, p
     state = { ...state, clip: intersect(state.clip, cut.box), exact: state.exact && cut.exact };
   };
   const found = [];
+  let complete = true;
+  const rank = (left, right) => right.sourceDpi - left.sourceDpi
+    || (right.x1 - right.x0) * (right.y1 - right.y0) - (left.x1 - left.x0) * (left.y1 - left.y0);
+  const place = (op, image, pixelWidth, pixelHeight, ctm) => {
+    if (!state.exact || state.clear || !(state.fillAlpha >= 1 / 255)) return;
+    if (!(pixelWidth > 0) || !(pixelHeight > 0) || !ctm.every(Number.isFinite)) {
+      complete = false;
+      return;
+    }
+    const m = multiply(viewportTransform, ctm);
+    const whole = boxOf(through(m, [[0, 0], [1, 0], [0, 1], [1, 1]]));
+    const [x0, y0, x1, y1] = intersect(whole, state.clip);
+    const width = x1 - x0, height = y1 - y0;
+    if (!(width > 0) || !(height > 0) || area([x0, y0, x1, y1]) < limits.minVisibleShare * area(whole)) return;
+    if (!(Math.min(width, height) >= limits.minSidePt) || width * height >= limits.maxPageShare * page.width * page.height) return;
+    // The image's own sides on the page (a turned image keeps its pixel rows along its own side).
+    const side = (dx, dy) => Math.hypot(dx, dy);
+    const sourceDpi = Math.min(pixelWidth / (side(m[0], m[1]) / 72), pixelHeight / (side(m[2], m[3]) / 72));
+    if (!(sourceDpi >= limits.minSourceDpi)) return;
+    // matrix: the image's unit square to visible-page points; image: its pdf.js object id, or the inline image itself.
+    found.push({ op, x0, y0, x1, y1, pixelWidth, pixelHeight, sourceDpi, matrix: m, image });
+    // Keep at most the page budget even for long repeat lists. Later, sharper images can displace earlier ones.
+    if (found.length > limits.maxImages) {
+      complete = false;
+      found.sort(rank).pop();
+    }
+  };
   for (let index = 0; index < fnArray.length; index += 1) {
     const fn = fnArray[index];
     const args = argsArray[index];
@@ -114,27 +142,26 @@ export function ocrImagePlacements(fnArray, argsArray, ops, viewportTransform, p
         narrow(buffer ? pathClip(multiply(viewportTransform, state.ctm), buffer) : { box: [0, 0, 0, 0], exact: true });
       }
       pendingClip = false;
+    } else if (fn === ops.paintImageXObjectRepeat) {
+      // The optimizer replaces q/cm/Do/Q sequences. The scale and translations are local to the current transform;
+      // the original pixel dimensions are only on the decoded object, never in the scale arguments.
+      const [image, sx, sy, positions] = args ?? [];
+      const pixels = decoded(image);
+      if (!pixels || !positions?.length || positions.length % 2 !== 0 || !Number.isFinite(sx) || !Number.isFinite(sy)) {
+        complete = false;
+        continue;
+      }
+      for (let i = 0; i < positions.length; i += 2) {
+        place(index, image, pixels.width, pixels.height, multiply(state.ctm, [sx, 0, 0, sy, positions[i], positions[i + 1]]));
+      }
     } else if ((fn === ops.paintImageXObject || fn === ops.paintInlineImageXObject) && args) {
       const image = args[0];
       const pixelWidth = Number(typeof image === "object" && image ? image.width : args[1]);
       const pixelHeight = Number(typeof image === "object" && image ? image.height : args[2]);
-      if (!(pixelWidth > 0) || !(pixelHeight > 0) || !state.exact || state.clear || !(state.fillAlpha >= 1 / 255)) continue;
-      const m = multiply(viewportTransform, state.ctm);
-      const whole = boxOf(through(m, [[0, 0], [1, 0], [0, 1], [1, 1]]));
-      const [x0, y0, x1, y1] = intersect(whole, state.clip);
-      const width = x1 - x0, height = y1 - y0;
-      if (!(width > 0) || !(height > 0) || area([x0, y0, x1, y1]) < limits.minVisibleShare * area(whole)) continue;
-      if (!(Math.min(width, height) >= limits.minSidePt) || width * height >= limits.maxPageShare * page.width * page.height) continue;
-      // The image's own sides on the page (a turned image keeps its pixel rows along its own side).
-      const side = (dx, dy) => Math.hypot(dx, dy);
-      const sourceDpi = Math.min(pixelWidth / (side(m[0], m[1]) / 72), pixelHeight / (side(m[2], m[3]) / 72));
-      if (!(sourceDpi >= limits.minSourceDpi)) continue;
-      // matrix: the image's unit square to visible-page points; image: its pdf.js object id, or the inline image itself.
-      found.push({ op: index, x0, y0, x1, y1, pixelWidth, pixelHeight, sourceDpi, matrix: m, image });
+      place(index, image, pixelWidth, pixelHeight, state.ctm);
     }
   }
-  return found.sort((left, right) => right.sourceDpi - left.sourceDpi
-    || (right.x1 - right.x0) * (right.y1 - right.y0) - (left.x1 - left.x0) * (left.y1 - left.y0)).slice(0, limits.maxImages);
+  return { placements: found.sort(rank), complete };
 }
 
 /**
@@ -348,34 +375,34 @@ async function cropMain(input, write) {
     if (input.page < 1 || input.page > pdf.numPages) throw new Error("page " + input.page + " out of 1.." + pdf.numPages);
     const page = await pdf.getPage(input.page);
     const viewport = page.getViewport({ scale: 1 });
-    // The operator list of a render that paints nothing (no page operator runs: a dense drawing would cost far more than
-    // its pictures).
+    // Resolve only the dependencies (including repeat image dimensions). Never paint the page's drawing.
+    const O = pdfjs.OPS;
     let list = null;
     const probe = canvasModule.createCanvas(1, 1);
     await page.render({ canvasContext: probe.getContext("2d"), canvas: probe, viewport: page.getViewport({ scale: 0.001 }),
-      operationsFilter: (index, operatorList) => { list = operatorList; return false; } }).promise;
-    // A page that paints nothing hands no list over: it has no image.
+      operationsFilter: (index, operatorList) => { list = operatorList; return operatorList.fnArray[index] === O.dependency; } }).promise;
     if (!list) return write({ kind: "done", complete: true });
-    const O = pdfjs.OPS;
-    const placements = ocrImagePlacements(list.fnArray, list.argsArray, { save: O.save, restore: O.restore, transform: O.transform,
-      paintFormXObjectBegin: O.paintFormXObjectBegin, paintFormXObjectEnd: O.paintFormXObjectEnd,
-      paintImageXObject: O.paintImageXObject, paintInlineImageXObject: O.paintInlineImageXObject, clip: O.clip, eoClip: O.eoClip,
-      constructPath: O.constructPath, beginGroup: O.beginGroup, endGroup: O.endGroup, setGState: O.setGState },
-      viewport.transform, { width: viewport.width, height: viewport.height }, input.limits);
-    // An image's decoded pixels, as pdf.js sent them with the operator list (an id of the page, or of the document when it
-    // starts with « g_ »); an inline image carries its own.
-    const decoded = (image) => typeof image === "string"
-      ? new Promise((resolve) => (image.startsWith("g_") ? page.commonObjs : page.objs).get(image, resolve))
-      : Promise.resolve(image);
+    const decoded = (image) => {
+      if (typeof image !== "string") return image;
+      const objects = image.startsWith("g_") ? page.commonObjs : page.objs;
+      return objects.has(image) ? objects.get(image) : null;
+    };
+    const selection = ocrImagePlacements(list.fnArray, list.argsArray, O, viewport.transform,
+      { width: viewport.width, height: viewport.height }, input.limits, decoded);
+    const { placements } = selection;
+    let complete = selection.complete;
     // How many selected placements still draw each image: one image painted at several places of the page keeps its
     // pixels until its last placement is drawn.
     const remaining = new Map();
     for (const { image } of placements) remaining.set(image, (remaining.get(image) ?? 0) + 1);
     for (const placement of placements) {
       const scale = ocrRenderScale(placement, input.dpi, input.maxSidePx, input.maxPixels);
-      const image = await decoded(placement.image);
+      const image = decoded(placement.image);
       const rgba = image && imageRgba(image);
-      if (!rgba) continue;
+      if (!rgba) {
+        complete = false;
+        continue;
+      }
       // Only the image itself is drawn (no other picture, stroke or text of the page), through its own matrix moved to the
       // crop's corner, as pdf.js paints it (its first row at the top of its unit square).
       const source = canvasModule.createCanvas(image.width, image.height);
@@ -402,7 +429,7 @@ async function cropMain(input, write) {
         pixels: placement.pixelWidth * placement.pixelHeight, scale, sourceDpi: placement.sourceDpi,
         png: canvas.toBuffer("image/png").toString("base64") } });
     }
-    write({ kind: "done", complete: true });
+    write({ kind: "done", complete });
   } finally {
     await task.destroy().catch(() => {});
   }

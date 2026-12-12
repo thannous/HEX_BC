@@ -1,5 +1,7 @@
 "use client";
 
+import { PdfNavigation } from "@/components/plan-traces/PdfNavigation";
+
 import { useEffect, useRef, useState } from "react";
 
 import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
@@ -33,8 +35,10 @@ function CitationPdf({ versionId, citation }: { versionId: string; citation: Ass
   if ("error" in preview) return <p role="alert" className="text-destructive">{preview.error}</p>;
   const title = `${preview.name} · page PDF ${citation.page}`;
   return (
-    <iframe title={title} src={`${preview.url}#page=${citation.page}`}
-      className="h-[50vh] min-h-64 w-full rounded-control border" />
+    <PdfNavigation url={preview.url} name={preview.name} page={citation.page}>
+      <iframe title={title} src={`${preview.url}#page=${citation.page}`}
+        className="h-[50vh] min-h-64 w-full rounded-control border" />
+    </PdfNavigation>
   );
 }
 

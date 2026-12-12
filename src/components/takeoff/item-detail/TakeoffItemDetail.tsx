@@ -32,7 +32,6 @@ import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { PipeProposalLayer } from "./PipeProposalLayer";
-import { AnnotationLayer } from "@/components/takeoff/plan-annotations/AnnotationLayer";
 import { AnnotationScope } from "@/components/takeoff/plan-annotations/AnnotationScope";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { PlanPickWindows, PlanShapesLayer, PlanShapesScope } from "@/components/takeoff/plan-shapes";
@@ -73,7 +72,7 @@ import {
 import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
-  ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail,
+  ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail, PlanAnnotationLayer,
   PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { ReviewFindingsWindowContext, useReviewFindingsWindowValue } from "@/components/takeoff/item-detail/reviewFindingsWindow";
@@ -1512,7 +1511,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                         {readingLength.layer(frame)}
                         <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
                       </Fragment>
-                      <AnnotationLayer frame={frame} />
+                      <PlanAnnotationLayer frame={frame} plan={plan} />
                     </>
                   )} />}</WithItemPlan>
                   {card ? <div key={`${itemId}:card`} className={styles.stateCard}>{card}</div> : null}

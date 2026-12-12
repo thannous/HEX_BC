@@ -1,5 +1,7 @@
 "use client";
 
+import { PdfNavigation } from "@/components/plan-traces/PdfNavigation";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
@@ -153,7 +155,9 @@ export function SourceCoverageWorkspace({ scope, initialWorkspace, proposal = nu
     {controller.viewer ? <section aria-label="Consultation du passage cité" className={reading.reviewPanel}>
       <div className="flex flex-wrap items-start justify-between gap-4"><h2 ref={viewerHeading} tabIndex={-1} className={reading.panelTitle}>Consultation du passage cité</h2><Button variant="ghost" onClick={controller.closeViewer}>Fermer la consultation</Button></div>
       <p className="mt-2 text-sm">{controller.viewer.fileName} · page physique {controller.viewer.page} · empreinte vérifiée {controller.viewer.sha256.slice(0, 12)}…</p>
-      <iframe title="Copie conservée du CCTP" src={`${controller.viewer.url}#page=${controller.viewer.page}`} className="my-4 h-[65vh] w-full rounded-control border border-border" />
+      <PdfNavigation url={controller.viewer.url} name={controller.viewer.fileName} page={controller.viewer.page}>
+        <iframe title="Copie conservée du CCTP" src={`${controller.viewer.url}#page=${controller.viewer.page}`} className="my-4 h-[65vh] w-full rounded-control border border-border" />
+      </PdfNavigation>
       <a className="text-sm underline" href={`${controller.viewer.url}#page=${controller.viewer.page}`} target="_blank" rel="noopener noreferrer">Ouvrir cette copie dans un nouvel onglet</a>
       <p className="mt-4 text-sm text-muted-foreground">Le chargement vérifie les octets du document. Il ne confirme pas que vous avez examiné le passage.</p>
       <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" disabled={disabled || dirty || controller.viewer.copyId !== workspace.activeCopyId} checked={controller.humanVerified} onChange={(event) => controller.setHumanVerified(event.target.checked)} /><span>J’ai vérifié ce passage dans cette copie</span></label>

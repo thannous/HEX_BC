@@ -34,6 +34,7 @@ import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
 import { viewInstructions } from "./drawing-reading";
 import { drawingPageKind, isSupportingView, type DrawingKind } from "./drawing-view";
+import { posteViewScales } from "./poste-view-scales";
 import { getTakeoffItemReadingPrompt } from "@/lib/takeoff/prompts";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
 import { isAirNetwork } from "@/lib/takeoff/trade-keys";
@@ -95,7 +96,7 @@ export async function readPlanAgainstItemList(input: {
   config: { thresholdPages: number; chunkSizePages: number; overlapPages: number; timeoutMs: number; maxTotalTokens: number;
     maxCostCents: number };
   /** The plan's PDF as the job reads it (its retained pages), and the original page of each of its pages. */
-  pdf: { fileName: string; bytes: ArrayBuffer; originalPageNumbers?: number[] };
+  pdf: { fileName: string; bytes: ArrayBuffer; originalPageNumbers?: number[]; originalBytes?: ArrayBuffer };
   /** The references the reading rule admitted for the job (`plan-reading-inputs.ts`): the written technical pieces. */
   references?: readonly PlanReadingReference[];
   preparation?: TakeoffPreparationSnapshot | null;
@@ -117,7 +118,7 @@ export async function readPlanAgainstItemList(input: {
     return denominator === null ? [] : [[index + 1, denominator] as const];
   }));
   const calls = planPosteExchangeCalls({ listRevision: input.listRevision, items: input.items, fragments: chunks,
-    ownedPages: ownedChunkPages(chunks), pageScales });
+    ownedPages: ownedChunkPages(chunks), pageScales, viewScales: await posteViewScales(source, input.pdf, planPages) });
   const referenceFiles = planReadingReferenceFiles(input.references);
   const fragments: PosteFragmentReading[] = [];
   const metrics: LevelCChunkMetric[] = [];

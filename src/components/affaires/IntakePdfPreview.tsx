@@ -1,9 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { usePlanNavigation, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 import {
   ChevronLeft,
   ChevronRight,
+  Hand,
   LoaderCircle,
   Minus,
   Plus,
@@ -23,18 +26,13 @@ import type { PlanScaleSource } from "./PlanZoneEditor";
 const PlanZoneEditor = dynamic(() => import("./PlanZoneEditor"), { ssr: false });
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
-const FITTED_VIEW: {
-  zoom: number;
-  anchor: { x: number; y: number; clientX: number; clientY: number } | null;
-} = { zoom: 1, anchor: null };
 
 /** Canvas rendering also works in browsers that do not provide a native PDF plugin. */
 export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { scales?: PlanScaleSource; url: string; name: string; target?: { page: number }; onQuoteCover?: () => void }) {
   const instructionsId = useId();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
-  const [view, setView] = useState(FITTED_VIEW);
-  const { zoom } = view;
+  const [zoom, setZoom] = useState(1);
   const [width, setWidth] = useState(0);
   const [loadedPage, setLoadedPage] = useState<{
     pdf: PDFDocumentProxy; number: number; source: PDFPageProxy; size: PdfPageSize;
@@ -69,28 +67,9 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
     return () => { active = false; void reader.cancel().catch(() => undefined); };
   }, [onQuoteCover, page, ready, paintedPage]);
 
-  const changeZoom = useCallback((update: (zoom: number) => number, point?: { clientX: number; clientY: number }) => {
-    const rect = point ? canvas.current?.getBoundingClientRect() : undefined;
-    const anchor = point && rect && rect.width > 0 && rect.height > 0 ? {
-      x: (point.clientX - rect.left) / rect.width,
-      y: (point.clientY - rect.top) / rect.height,
-      clientX: point.clientX,
-      clientY: point.clientY,
-    } : null;
-    setView(prior => {
-      const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, update(prior.zoom)));
-      return zoom === prior.zoom ? prior : { zoom, anchor };
-    });
-  }, []);
-
-  useLayoutEffect(() => {
-    const viewport = container.current;
-    const rect = canvas.current?.getBoundingClientRect();
-    const { anchor } = view;
-    if (!viewport || !rect || !anchor) return;
-    viewport.scrollLeft += rect.left + rect.width * anchor.x - anchor.clientX;
-    viewport.scrollTop += rect.top + rect.height * anchor.y - anchor.clientY;
-  }, [view]);
+  const navigation = usePlanNavigation({
+    frame: container, sheet: canvas, zoom, setZoom, min: MIN_ZOOM, max: MAX_ZOOM, disabled: !ready,
+  });
 
   useEffect(() => {
     const element = container.current;
@@ -106,7 +85,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
     let task: PDFDocumentLoadingTask | undefined;
     setPdf(null);
     setPage(1);
-    setView(FITTED_VIEW);
+    setZoom(1);
     setLoadedPage(null);
     setPaintedPage(null);
     setError("");
@@ -146,7 +125,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
   useEffect(() => {
     if (pdf && target && target.page >= 1 && target.page <= pdf.numPages) {
       setPage(target.page);
-      setView(FITTED_VIEW);
+      setZoom(1);
     }
   }, [pdf, target]);
   useEffect(() => {
@@ -210,89 +189,6 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
     };
   }, [currentPage, scale]);
 
-  useEffect(() => {
-    const viewport = container.current;
-    if (!viewport || !ready) return;
-    let drag: { pointerId: number; x: number; y: number; left: number; top: number } | null = null;
-    const stopDrag = () => {
-      const pointerId = drag?.pointerId;
-      drag = null;
-      delete viewport.dataset.dragging;
-      if (pointerId !== undefined && viewport.hasPointerCapture(pointerId)) viewport.releasePointerCapture(pointerId);
-    };
-    const releaseHand = () => {
-      delete viewport.dataset.hand;
-      stopDrag();
-    };
-    const onWheel = (event: WheelEvent) => {
-      // Even a horizontal trackpad swipe usually contains a small vertical delta.
-      // Let the viewport scroll natively on both axes. Chromium sends pinches as Ctrl+wheel.
-      if ((!event.ctrlKey && !event.metaKey) || !event.deltaY || event.shiftKey) return;
-      event.preventDefault();
-      if (drag) return;
-      viewport.focus({ preventScroll: true });
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? viewport.clientHeight : 1;
-      const factor = Math.exp(Math.max(-0.3, Math.min(0.3, -event.deltaY * unit * 0.01)));
-      changeZoom(value => value * factor, event);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" && event.key !== " ") return;
-      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.target !== viewport) {
-        if (!viewport.matches(":hover")) return;
-        // A click on + or a frame leaves that button focused. Arm panning without
-        // cancelling its keyboard activation: only an actual drag moves focus.
-        if (event.target instanceof HTMLButtonElement && viewport.closest(".document-pdf-viewer")?.contains(event.target)) {
-          viewport.dataset.hand = "true";
-          return;
-        }
-        if (event.target instanceof Element && event.target.closest(
-          "button, a[href], input, textarea, select, [role='button'], [contenteditable]:not([contenteditable='false'])",
-        )) return;
-      }
-      event.preventDefault();
-      viewport.dataset.hand = "true";
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === "Space" || event.key === " ") releaseHand();
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      if (drag || event.pointerType !== "mouse") return;
-      if (event.button !== 1 && !(event.button === 0 && viewport.dataset.hand)) return;
-      event.preventDefault();
-      viewport.focus({ preventScroll: true });
-      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
-        left: viewport.scrollLeft, top: viewport.scrollTop };
-      viewport.setPointerCapture(event.pointerId);
-      viewport.dataset.dragging = "true";
-    };
-    const onPointerMove = (event: PointerEvent) => {
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      viewport.scrollLeft = drag.left - (event.clientX - drag.x);
-      viewport.scrollTop = drag.top - (event.clientY - drag.y);
-    };
-    const onPointerEnd = (event: PointerEvent) => {
-      if (drag?.pointerId === event.pointerId) stopDrag();
-    };
-
-    const controller = new AbortController();
-    const { signal } = controller;
-    viewport.addEventListener("wheel", onWheel, { passive: false, signal });
-    viewport.addEventListener("pointerdown", onPointerDown, { signal });
-    viewport.addEventListener("pointermove", onPointerMove, { signal });
-    viewport.addEventListener("pointerup", onPointerEnd, { signal });
-    viewport.addEventListener("pointercancel", onPointerEnd, { signal });
-    viewport.addEventListener("lostpointercapture", onPointerEnd, { signal });
-    window.addEventListener("keydown", onKeyDown, { signal });
-    window.addEventListener("keyup", onKeyUp, { signal });
-    window.addEventListener("blur", releaseHand, { signal });
-    return () => {
-      controller.abort();
-      releaseHand();
-    };
-  }, [ready, changeZoom]);
-
   return (
     <div className="document-pdf-viewer">
       <div className="document-pdf-toolbar">
@@ -319,17 +215,21 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
         </div>
         <span className="document-pdf-hint" aria-hidden="true">Espace + glisser pour déplacer · Ctrl ou ⌘ + molette pour zoomer</span>
         <div>
+          <Button type="button" size="icon-xs" variant="ghost" aria-label="Déplacer le PDF"
+            title="Déplacer le PDF · Espace + glisser" aria-pressed={navigation.hand}
+            className="aria-pressed:bg-primary aria-pressed:text-primary-foreground" disabled={!ready}
+            onClick={() => navigation.setHand(!navigation.hand)}><Hand /></Button>
           <button
             className="document-desk-icon"
             disabled={!pdf || zoom <= MIN_ZOOM}
             aria-label="Réduire le PDF"
-            onClick={() => changeZoom(prior => prior - 0.25)}
+            onClick={() => setZoom(value => Math.max(MIN_ZOOM, value - 0.25))}
           >
             <Minus size={14} />
           </button>
           <button
             className="document-desk-text"
-            onClick={() => changeZoom(() => 1)}
+            onClick={navigation.reset}
             title="Ajuster à la largeur"
           >
             {Math.round(zoom * 100)} %
@@ -338,7 +238,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
             className="document-desk-icon"
             disabled={!pdf || zoom >= MAX_ZOOM}
             aria-label="Agrandir le PDF"
-            onClick={() => changeZoom(prior => prior + 0.25)}
+            onClick={() => setZoom(value => Math.min(MAX_ZOOM, value + 0.25))}
           >
             <Plus size={14} />
           </button>
@@ -346,8 +246,8 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
       </div>
       {scales && ready && paintedPage && pdf && <PlanZoneEditor key={page + "/" + scales.updatedAt}
         source={scales} canvas={canvas} pdf={pdf} page={paintedPage} />}
-      <span className="sr-only" id={instructionsId}>Défilez pour déplacer le PDF ou faites-le glisser avec Espace ou le bouton central. Pincez ou utilisez Ctrl ou Commande avec la molette pour zoomer.</span>
-      <div className="document-pdf-pages" ref={container} tabIndex={ready ? 0 : -1} role="region" aria-label="Aperçu PDF"
+      <span className="sr-only" id={instructionsId}>Glissez pour déplacer le PDF. Sur un repère, maintenez Espace ou le bouton central. Pincez ou utilisez Ctrl ou Commande avec la molette pour zoomer.</span>
+      <div {...navigation.viewport} className={planViewportClass + " document-pdf-pages"} ref={container} tabIndex={ready ? 0 : -1} role="region" aria-label="Aperçu PDF"
         aria-describedby={instructionsId}>
         {!ready && !error && (
           <div className="document-pdf-loading" role="status">

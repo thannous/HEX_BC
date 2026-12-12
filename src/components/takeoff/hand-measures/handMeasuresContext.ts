@@ -129,6 +129,8 @@ export type HandNotice = {
   manual?: boolean;
   /** « Annuler » the runs just added (removes them). */
   undo?: string[];
+  /** Confirmed removals before this remaining part of the take. */
+  undoRemoved?: number;
   /** « Rétablir » a tracé just removed (lays it again, of the kind it was). */
   restore?: { kind: HandMeasure; origin: "hand" | "drawing"; points: PlanTracePoint[] };
   /** « Réessayer » the command that met a network failure, with the same intention key. */
@@ -173,7 +175,9 @@ export type HandMeasuresContextValue = {
   /** The page shown is not the one the tracés were laid on, or its geometry is unknown: they are consulted only. */
   pointingBlocked: string | null;
   tool: HandTool | null;
-  setTool: (tool: HandTool | null) => void;
+  setTool: (tool: HandTool | null, leavingFor?: "annotations") => void;
+  /** Unfinished vertices suspended by « Annoter », scoped like the live draft. */
+  pausedTrace: "trace" | "pick" | null;
   /** Only the vertices laid. The moving tip belongs to the layer and its card (useHandTip). */
   draft: readonly PlanTracePoint[];
   /** The vertices laid so far (the hovering tip is not one). */

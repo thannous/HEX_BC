@@ -1,6 +1,7 @@
 import { SegmentIndex, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import type { Run } from "@/lib/takeoff/vectors/measure";
+import { acceptsDashLabels, regularBlank, type NearbyLabels } from "./pipe-gaps";
 import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 
 // A pipe drawn as dashes one by one (TI-752): the drawing tool exports a hidden or dashed line as one stroke per dash,
@@ -17,7 +18,7 @@ import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 // - A series lies on one line: the ends of all its dashes lie within ALIGN_PT of the line from the start of its first
 //   dash to the end of its last, and its run follows that line. Where the dashes leave it (a curve), the series ends,
 //   and the dashes beyond start another.
-// - A series is MIN_DASHES dashes at least, its blanks within REGULAR of its first blank, its dashes INK times its
+// - A series is MIN_DASHES dashes at least, its blanks matching its first blank (regularBlank), its dashes INK times its
 //   blanks on average. A blank that breaks that pitch ends the series: what lies beyond it is another pipe. The
 //   dashes need not be equal: a drawing tool cuts the pattern at the ends of a line and fits it to each segment.
 //   Two lone strokes, however near, are no series.
@@ -51,10 +52,6 @@ const MIN_DASHES = 3;
  * than paper (hidden lines 2, ISO dashed lines 4, centre lines more). Dashes as long as their blanks edge a zone.
  */
 const INK = 1.5;
-/** Two blanks of one series: equal within 20 %, or 0.5 pt for the shortest. */
-const REGULAR = { share: 0.2, points: 0.5 } as const;
-
-const regular = (value: number, reference: number) => Math.abs(value - reference) <= Math.max(REGULAR.points, REGULAR.share * reference);
 
 type Placed = { id: number; lo: number; hi: number };
 type Axis = Pick<Run, "u" | "n" | "offset">;
@@ -100,7 +97,7 @@ function straightPieces(chain: readonly number[], segments: readonly Segment[], 
   return pieces;
 }
 
-/** The series of a line of dashes, in order along it: MIN_DASHES dashes at least, each blank within REGULAR of the first, INK. */
+/** The series of a line of dashes, in order along it: MIN_DASHES dashes at least, each blank matching the first, INK. */
 function regularSeries(line: readonly Placed[]): Placed[][] {
   const series: Placed[][] = [];
   const blank = (index: number) => line[index + 1].lo - line[index].hi;
@@ -108,7 +105,7 @@ function regularSeries(line: readonly Placed[]): Placed[][] {
   while (start + MIN_DASHES <= line.length) {
     const pitch = blank(start);
     let end = start + 1;
-    while (end < line.length - 1 && regular(blank(end), pitch)) end += 1;
+    while (end < line.length - 1 && regularBlank(blank(end), pitch)) end += 1;
     // line[start..end]; the blank after it breaks the pitch, and is no part of the pipe.
     const count = end - start + 1;
     let drawn = 0, blanks = 0;
@@ -195,9 +192,10 @@ function drawsAnother(dashed: Run, pipes: readonly Run[], series: ReadonlySet<nu
  * The runs of a page, each series of dashes made one run. `gap` is the widest gap a run bridges by itself, `band` the
  * widest band, `edge` the widest gap across which a band takes a stroke.
  */
-export function joinDashSeries(runs: readonly Run[], width: number, { band, edge, gap }: { band: number; edge: number; gap: number }): Run[] {
+export function joinDashSeries(runs: readonly Run[], width: number, { band, edge, gap }: { band: number; edge: number; gap: number },
+  near?: NearbyLabels): Run[] {
   const dashes = runs.flatMap((run, id) => (run.styles.length === 1 && run.profileWidth === undefined && run.b - run.a > 0
-    && run.b - run.a <= DASH_MAX_PT ? [id] : []));
+    && run.b - run.a <= DASH_MAX_PT && !run.printed.some(stroke => stroke.clipped) ? [id] : []));
   if (dashes.length < MIN_DASHES) return [...runs];
   const keys = new Map(dashes.map((id) => [id, JSON.stringify([runs[id].network, [...runs[id].candidates].sort(), runs[id].styles[0]])]));
   const segments = runs.map(runSegment);
@@ -248,9 +246,14 @@ export function joinDashSeries(runs: readonly Run[], width: number, { band, edge
         network: reference.network, candidates: [...new Set(members.flatMap((member) => member.candidates))],
         styles: [...new Set(members.flatMap((member) => member.styles))], printed: members.flatMap((member) => member.printed),
         labelRails: members.flatMap(member => member.labelRails ?? []),
+        dashGaps: series.slice(1).map(({ lo }, i) => ({ lo: series[i].hi, hi: lo })),
         // A size may change at the end of any dash, as at the end of any stroke.
         breaks: series.flatMap(({ lo, hi }) => [lo, hi]).filter((value) => value > a && value < b),
       };
+      if (near) {
+        const { x0, y0, x1, y1 } = runSegment(pipe);
+        if (!acceptsDashLabels([{ x: x0, y: y0 }, { x: x1, y: y1 }], near, pipe.network)) continue;
+      }
       found.push({ ids: series.map(({ id }) => id), pipe });
     }
   }

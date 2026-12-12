@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import type { ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
 import type { ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
 import type { DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import { createDrawnSelectionIndex, type DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
@@ -16,50 +17,54 @@ import type { HandStrokes } from "./handMeasuresContext";
  * tool turned on again, or « Réessayer », reads the page again. Tracing never waits for it.
  */
 
-type Strokes = Promise<HandStrokes>;
-const indexes = new WeakMap<DrawnStrokes, DrawnSelectionIndex>();
-const strokesRead = new WeakMap<ReadShownPageStrokes, Strokes>();
+type Source = { reader: ReadShownPageStrokes; printed?: ReadShownPageLabels };
+const indexes = new WeakMap<DrawnStrokes, { printed?: ReadShownPageLabels; index: DrawnSelectionIndex }>();
+const strokesRead = new WeakMap<ReadShownPageStrokes, ReturnType<ReadShownPageStrokes>>();
 
-function readStrokes(reader: ReadShownPageStrokes): Strokes {
-  const known = strokesRead.get(reader);
-  if (known) return known;
-  const reading: Strokes = reader(new AbortController().signal).then((read): HandStrokes => {
+async function readStrokes({ reader, printed }: Source): Promise<HandStrokes> {
+  try {
+    let reading = strokesRead.get(reader);
+    if (!reading) {
+      reading = reader(new AbortController().signal);
+      strokesRead.set(reader, reading);
+    }
+    const read = await reading;
     if (read.status === "too_dense") return { status: "refused", sentence: read.refusal, reason: "too_dense" };
     if (read.strokes.count === 0) return { status: "refused", sentence: SAY.noStrokes, reason: "no_strokes" };
-    let index = indexes.get(read.strokes);
-    if (!index) {
-      index = createDrawnSelectionIndex(read.strokes);
-      indexes.set(read.strokes, index);
-    }
+    const stored = indexes.get(read.strokes);
+    if (stored && stored.printed === printed) return { status: "read", index: stored.index };
+    // Only the follow tool needs labels. If text is hidden or unreadable the printed ink is still usable.
+    const page = await printed?.().catch(() => null);
+    const index = createDrawnSelectionIndex(read.strokes, page?.status === "read" ? page.labels : undefined);
+    if (page !== null) indexes.set(read.strokes, { printed, index });
     return { status: "read", index };
-  }).catch((): HandStrokes => {
+  } catch {
     strokesRead.delete(reader);
     return { status: "refused", sentence: SAY.strokesFailed, reason: "failed", retry: true };
-  });
-  strokesRead.set(reader, reading);
-  return reading;
+  }
 }
 
-export function useHandStrokes(reader: ReadShownPageStrokes | null, needed: boolean) {
-  const [strokes, setStrokes] = useState<{ reader: ReadShownPageStrokes | null; state: HandStrokes }>({ reader: null, state: { status: "idle" } });
+export function useHandStrokes(reader: ReadShownPageStrokes | null, needed: boolean, printed?: ReadShownPageLabels) {
+  const source = useMemo(() => reader ? { reader, printed } : null, [reader, printed]);
+  const [strokes, setStrokes] = useState<{ source: Source | null; state: HandStrokes }>({ source: null, state: { status: "idle" } });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!needed) return;
-    if (!reader) {
-      setStrokes({ reader: null, state: { status: "refused", sentence: SAY.strokesFailed, reason: "failed" } });
+    if (!source) {
+      setStrokes({ source: null, state: { status: "refused", sentence: SAY.strokesFailed, reason: "failed" } });
       return;
     }
     let active = true;
     // A page read stays read; a reading that failed is read again.
-    setStrokes((current) => (current.reader === reader && (current.state.status === "read"
-      || (current.state.status === "refused" && !current.state.retry)) ? current : { reader, state: { status: "reading" } }));
-    void readStrokes(reader).then((state) => {
-      if (active) setStrokes({ reader, state });
+    setStrokes((current) => (current.source === source && (current.state.status === "read"
+      || (current.state.status === "refused" && !current.state.retry)) ? current : { source, state: { status: "reading" } }));
+    void readStrokes(source).then((state) => {
+      if (active) setStrokes({ source, state });
     });
     return () => {
       active = false;
     };
-  }, [needed, reader, attempt]);
-  const state = useMemo<HandStrokes>(() => (strokes.reader === reader ? strokes.state : { status: "idle" }), [strokes, reader]);
+  }, [needed, source, attempt]);
+  const state = useMemo<HandStrokes>(() => (strokes.source === source ? strokes.state : { status: "idle" }), [strokes, source]);
   return { strokes: state, retry: () => setAttempt((count) => count + 1) };
 }

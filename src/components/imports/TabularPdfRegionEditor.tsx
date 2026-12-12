@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, ScanLine } from "lucide-react";
 
@@ -202,8 +204,6 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
   function startSelection(event: PointerEvent<HTMLDivElement>) {
     if (!currentPage || disabled || event.button !== 0 || !event.isPrimary) return;
     const anchor = relativePoint(event);
-    clearReading();
-    setBounds(emptyBounds);
     pointer.current = { id: event.pointerId, anchor };
     event.currentTarget.setPointerCapture(event.pointerId);
     setDraft(between(anchor, anchor));
@@ -221,6 +221,7 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
     setDraft(null);
     const rect = event.currentTarget.getBoundingClientRect();
     if (selected.width * rect.width >= 4 && selected.height * rect.height >= 4) {
+      clearReading();
       setBounds(boundsFromBox(selected));
     }
   }
@@ -281,20 +282,22 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
       <div hidden={reviewing || !currentPage}>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]">
           <div className="min-w-0 rounded-control border border-border bg-surface-subtle p-2">
-            <div className="relative mx-auto max-w-full touch-none cursor-crosshair select-none overflow-hidden bg-paper"
-              data-testid="dpgf-zone-selection" style={currentPage ? {
-                width: currentPage.displayWidth, aspectRatio: `${currentPage.width} / ${currentPage.height}`,
-              } : undefined}
-              onPointerDown={startSelection} onPointerMove={moveSelection} onPointerUp={endSelection}
-              onPointerCancel={cancelSelection} onLostPointerCapture={cancelSelection}>
-              <canvas ref={canvas} role="img" aria-label={`Page ${pageNumber} du PDF`}
-                className="pointer-events-none absolute inset-0 size-full" />
-              {shownBox && <div aria-hidden="true" className="pointer-events-none absolute border-2 border-primary bg-primary/15"
-                style={{
-                  left: `${shownBox.x * 100}%`, top: `${shownBox.y * 100}%`,
-                  width: `${shownBox.width * 100}%`, height: `${shownBox.height * 100}%`,
-                }} />}
-            </div>
+            <PlanViewport label="Sélection dans le PDF" dragTool cancelTool={() => { pointer.current = null; setDraft(null); }}>
+              <div className="relative mx-auto max-w-full touch-none cursor-crosshair select-none overflow-hidden bg-paper"
+                data-testid="dpgf-zone-selection" style={currentPage ? {
+                  width: "100%", aspectRatio: `${currentPage.width} / ${currentPage.height}`,
+                } : undefined}
+                onPointerDown={startSelection} onPointerMove={moveSelection} onPointerUp={endSelection}
+                onPointerCancel={cancelSelection} onLostPointerCapture={cancelSelection}>
+                <canvas ref={canvas} role="img" aria-label={`Page ${pageNumber} du PDF`}
+                  className="pointer-events-none absolute inset-0 size-full" />
+                {shownBox && <div aria-hidden="true" className="pointer-events-none absolute border-2 border-primary bg-primary/15"
+                  style={{
+                    left: `${shownBox.x * 100}%`, top: `${shownBox.y * 100}%`,
+                    width: `${shownBox.width * 100}%`, height: `${shownBox.height * 100}%`,
+                  }} />}
+              </div>
+            </PlanViewport>
           </div>
           <FieldSet className="gap-4 rounded-control border border-border p-4" disabled={disabled}>
             <FieldLegend>Limites de la zone</FieldLegend>

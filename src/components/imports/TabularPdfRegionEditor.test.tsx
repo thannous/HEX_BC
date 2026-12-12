@@ -132,6 +132,14 @@ it("normalizes a backward pointer drag and surfaces the reader’s size limit", 
   point("pointerdown", 400, 200);
   point("pointermove", 300, 150);
   point("pointerup", 200, 100);
+
+  // The next contact becomes a pinch. Keep the rectangle drawn before that gesture.
+  const finger = { pointerType: "touch", pointerId: 2, isPrimary: true, clientX: 300, clientY: 140, button: 0 };
+  fireEvent.pointerDown(surface, finger);
+  fireEvent.pointerDown(surface, { ...finger, pointerId: 3, isPrimary: false, clientX: 340 });
+  fireEvent.pointerMove(surface, { ...finger, pointerId: 3, isPrimary: false, clientX: 380 });
+  fireEvent.pointerUp(surface, finger);
+  fireEvent.pointerUp(surface, { ...finger, pointerId: 3, isPrimary: false });
   await user.click(screen.getByRole("button", { name: "Lire la zone" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Cadrez une zone plus petite pour la lecture d’image.");
   expect(readDpgfZone).toHaveBeenCalledWith(

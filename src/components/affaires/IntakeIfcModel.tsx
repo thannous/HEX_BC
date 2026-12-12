@@ -1,14 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Box, Download } from "lucide-react";
+import { Box, Copy, Download } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { downloadBlob } from "@/lib/browser-download";
 import type { IfcModel } from "@/lib/cad/ifc";
-import { ifcLengthLabel, ifcModelSummary, ifcQuantities, ifcQuantitiesCsv, ifcSectionLabel, ifcStoreyLabel, type IfcFilter, type IfcQuantityRow } from "@/lib/cad/ifc-quantities";
+import { ifcLengthLabel, ifcModelSummary, ifcQuantities, ifcQuantitiesCsv, ifcSectionLabel, ifcStoreyLabel, keptIfcGroup, type IfcFilter, type IfcQuantityRow } from "@/lib/cad/ifc-quantities";
 import { ifcShownGroups } from "@/lib/cad/ifc-view";
 import { cadQuantitiesFileName, formatCadQuantity } from "@/lib/cad/messages";
+import { ITEM_TEMPLATE_FILE_MAX_BYTES, ITEM_TEMPLATE_SHEET_ROWS } from "@/lib/takeoff/item-template-ids";
+import { IntakeIfcNetworks, useIfcChoice, type IfcDocument } from "./IntakeIfcNetworks";
 import { IntakeIfcCanvas } from "./IntakeIfcCanvas";
 
 /** Rows listed on the screen at most: the export has them all. */
@@ -41,18 +44,22 @@ function rowDetail(row: IfcQuantityRow): string {
  */
 export function IntakeIfcModel({
   model,
+  document,
   fileName,
   expanded,
   onExpandedChange,
 }: {
   model: IfcModel;
+  document?: IfcDocument;
   fileName: string;
   expanded: boolean;
   onExpandedChange(expanded: boolean): void;
 }) {
   const [storey, setStorey] = useState(EVERY_STOREY);
   const [shown, setShown] = useState<boolean[]>(() => model.classes.map(() => true));
-  const filter = useMemo<IfcFilter>(() => ({ storey: storey === EVERY_STOREY ? null : Number(storey), shown }), [storey, shown]);
+  const choice = useIfcChoice(model, document);
+  const filter = useMemo<IfcFilter>(() => ({ storey: storey === EVERY_STOREY ? null : Number(storey), shown, networks: choice.kept }), [storey, shown, choice.kept]);
+  const [copy, setCopy] = useState<{ filter: IfcFilter; message: string }>();
   const quantities = useMemo(() => ifcQuantities(model, filter), [model, filter]);
   const mesh = model.mesh && model.mesh.triangles > 0 ? model.mesh : null;
   // A mesh without a triangle is that of a model whose first shape already passes what is drawn.
@@ -76,6 +83,24 @@ export function IntakeIfcModel({
 
   const exportQuantities = () => downloadBlob(new Blob([ifcQuantitiesCsv(model, filter)], { type: "text/csv;charset=utf-8" }), cadQuantitiesFileName(fileName));
 
+  const copyQuantities = async () => {
+    try {
+      let lines = 1; // header
+      const overflow = model.rows.some(row => keptIfcGroup(filter, row) && filter.shown[row.cls] !== false && ++lines > ITEM_TEMPLATE_SHEET_ROWS);
+      const csv = overflow ? "" : ifcQuantitiesCsv(model, filter).slice(1);
+      if (overflow || new Blob([csv]).size > ITEM_TEMPLATE_FILE_MAX_BYTES) {
+        setCopy({ filter, message: "Relevé trop volumineux pour la copie BIM. Réduisez les réseaux, les classes ou les niveaux sélectionnés. L’export CSV complet reste disponible." });
+        return;
+      }
+      await navigator.clipboard.writeText(csv);
+      setCopy({ filter, message: "Relevé copié. Collez-le dans le relevé BIM du poste à mesurer." });
+    } catch {
+      setCopy({ filter, message: "Copie impossible. Exportez le CSV et ouvrez-le dans le relevé BIM du poste." });
+    }
+  };
+  const noSelection = choice.kept && !choice.kept.some(Boolean);
+  const noExport = !quantities.rows.length || choice.waiting || choice.conflict || choice.saving;
+
   if (model.elements === 0) {
     return (
       <div className="document-cad-preview">
@@ -94,7 +119,7 @@ export function IntakeIfcModel({
       {mesh ? !expanded && <IntakeIfcCanvas mesh={mesh} shown={groups} label={label} /> : <div className="document-cad-summary"><Box size={30} /><p>{undrawn}</p></div>}
       {mesh && expanded && <div className="document-cad-viewer" aria-hidden="true" />}
       <div className="document-cad-line">
-        <p>{summary}</p>
+        <p>{summary}{choice.kept && !choice.waiting && choice.kept.includes(false) && ` · ${elements(quantities.totals.elements)} à l’écran`}</p>
         <button type="button" className="document-desk-text" onClick={() => onExpandedChange(true)}>
           <Box size={13} />
           Vue 3D et quantités
@@ -122,6 +147,7 @@ export function IntakeIfcModel({
                 </div>
               )}
 
+              <IntakeIfcNetworks model={model} choice={choice} />
               <section aria-labelledby="ifc-quantities-title">
                 <header>
                   <h3 id="ifc-quantities-title">Quantités lues</h3>
@@ -137,10 +163,17 @@ export function IntakeIfcModel({
                 <p className="document-cad-hint">
                   Une longueur est celle que la maquette déclare, sinon celle de la forme extrudée de l’élément ; « ≈ » marque une longueur mesurée sur sa forme dessinée. Surfaces et volumes ne sont repris que là où la maquette les déclare.
                 </p>
-                <button type="button" className="document-desk-button" onClick={exportQuantities}>
-                  <Download size={14} />
-                  Exporter les quantités (CSV)
-                </button>
+                <div className="document-ifc-actions">
+                  <button type="button" className="document-desk-button" disabled={noExport} onClick={exportQuantities}>
+                    <Download size={14} />
+                    Exporter les quantités (CSV)
+                  </button>
+                  <Button type="button" size="sm" variant="outline" disabled={noExport} onClick={() => void copyQuantities()}>
+                    <Copy size={14} />
+                    Copier le relevé BIM
+                  </Button>
+                </div>
+                {copy?.filter === filter && <p className="document-cad-hint" role="status">{copy.message}</p>}
               </section>
 
               <section aria-labelledby="ifc-classes-title">
@@ -175,7 +208,7 @@ export function IntakeIfcModel({
                   <h3 id="ifc-types-title">Quantités par type</h3>
                 </header>
                 {listed.length === 0 ? (
-                  <p className="document-cad-hint">{classes.length === 0 ? "Aucun élément sur ce niveau." : "Aucune classe n’est affichée."}</p>
+                  <p className="document-cad-hint">{noSelection ? "Aucun réseau retenu." : classes.length === 0 ? "Aucun élément sur ce niveau." : "Aucune classe n’est affichée."}</p>
                 ) : (
                   <table aria-label="Quantités par type" className="sheet-table document-ifc-types">
                     <thead>

@@ -1,6 +1,6 @@
 import Image from "next/image";
-import { useEffect, useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { OfficePreview, SheetPreview } from "@/lib/affaires/dce-preview";
@@ -28,6 +28,9 @@ export function ImageView({ url, name }: { url: string; name: string }) {
   const [zoom, setZoom] = useState(1);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const navigation = usePlanNavigation({ frame, sheet, zoom, setZoom, max: 5, disabled: !ready || failed });
   if (failed)
     return (
       <Failure
@@ -41,53 +44,27 @@ export function ImageView({ url, name }: { url: string; name: string }) {
   return (
     <>
       <div className="flex items-center justify-center gap-2 border-b border-border bg-surface py-1">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label="Réduire l’image"
-          disabled={!ready || zoom <= 0.5}
-          onClick={() => setZoom(zoom - 0.5)}
-        >
-          <Minus />
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          title="Ajuster à la fenêtre"
-          onClick={() => setZoom(1)}
-        >
-          {zoom * 100} %
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label="Agrandir l’image"
-          disabled={!ready || zoom >= 5}
-          onClick={() => setZoom(zoom + 0.5)}
-        >
-          <Plus />
-        </Button>
+        <PlanNavigationControls navigation={navigation} label="l’image" adjust="Ajuster à la fenêtre" />
       </div>
       <div
-        className="relative min-h-0 flex-1 overflow-auto"
+        ref={frame}
+        {...navigation.viewport}
+        className={planViewportClass + " relative min-h-0 flex-1"}
         role="region"
         aria-label="Aperçu de l’image"
-        tabIndex={0}
       >
         {!ready && (
           <div className="absolute inset-0 flex">
             <Loading />
           </div>
         )}
-        <div className="relative mx-auto" style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}>
+        <div ref={sheet} className="relative mx-auto" style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}>
           <Image
             key={url}
             alt={name}
             src={url}
             unoptimized
+            draggable={false}
             fill
             loading="eager"
             className="object-contain"

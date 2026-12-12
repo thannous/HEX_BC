@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+
 import { useEffect, useRef, useState } from "react";
 import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
 import type { CadLayout } from "@/lib/cad/dxf-layouts";
@@ -25,6 +27,8 @@ export function CadLayoutPreview({ layout, shown, plot }: {
   const plan = usePdfPage({ canvas, scale, page: url ? 1 : null, source: url ? { key: url, url: async () => url } : null });
   return <figure className="min-w-0 overflow-auto">
     {(!plan.painted || error) && <figcaption role="status">{error || (plan.currentFailure ? "Présentation illisible." : "Lecture de la présentation…")}</figcaption>}
-    <canvas ref={canvas} role="img" aria-label={"Présentation " + layout.name} className="block h-auto max-w-full" />
+    <PlanViewport label={"Présentation " + layout.name}>
+      <canvas ref={canvas} role="img" aria-label={"Présentation " + layout.name} className="block h-auto! w-full!" />
+    </PlanViewport>
   </figure>;
 }

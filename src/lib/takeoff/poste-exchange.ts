@@ -15,11 +15,12 @@ import { plural } from "@/lib/text/plural";
  * anything else reads it (`validatePosteExchangeOutput`); a missing answer, a foreign key, a page outside the fragment or
  * a page left unsearched stops the plan's analysis with an explicit error, never a silent « not found ».
  */
-export const POSTE_EXCHANGE_SCHEMA_VERSION = "v4";
+export const POSTE_EXCHANGE_SCHEMA_VERSION = "v5";
 // v7: each call's manifest carries the scale the confirmed preparation retained for each page (`page_scales`), and the rule
 // makes a length or a surface measured on such a page a measure on a verifiable scale. v8: measurement_basis repeats the
 // item's basis word for word, the description of the run goes in evidence. Earlier versions stay as stored.
-export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v9";
+// v10: a local scale belongs to one checked frame. Its observation locates the whole run on the visible page.
+export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v10";
 
 /**
  * The bounds of one call. A batch holds at most `itemsPerCall` items and `batchBytes` of their entries (an item longer than
@@ -37,6 +38,7 @@ export const POSTE_EXCHANGE_LIMITS = {
   basisChars: 120,
   unitChars: 32,
   evidenceChars: 160,
+  viewEvidenceChars: 96,
   reasonChars: 160,
   observationsPerAnswer: 16,
   observationsPerCall: 160,
@@ -115,9 +117,19 @@ const quantity = z.number().finite().refine((value) => {
  */
 const counting = { counts_as: z.enum(POSTE_OBSERVATION_COUNTS), basis_as_requested: z.boolean() };
 
+// Coordinates normalized to the whole visible page. A bounded structured proof still fits in the original evidence
+// budget (four numbers of at most 24 bytes, a short key, the JSON frame and at most 96 three-byte characters).
+const fraction = z.number().min(0).max(1);
+const locatedEvidence = z.strictObject({
+  view_id: z.string().regex(/^[A-Za-z0-9-]{1,10}$/),
+  x0: fraction, y0: fraction, x1: fraction, y1: fraction,
+  text: text(L.viewEvidenceChars),
+});
+export type PosteViewEvidence = z.infer<typeof locatedEvidence>;
+
 /** An observation of a measured answer: a page of the fragment, a positive quantity and its unit. */
 const measuredObservation = z.object({
-  page, evidence: text(L.evidenceChars), method: z.enum(POSTE_OBSERVATION_METHODS), confidence,
+  page, evidence: z.union([text(L.evidenceChars), locatedEvidence]), method: z.enum(POSTE_OBSERVATION_METHODS), confidence,
   quantity, unit: text(L.unitChars), measurement_basis: text(L.basisChars).nullable(), ...counting,
 }).strict();
 /** An indication locates an obstacle or a figure. The worker only keeps figures with both fields. */
@@ -183,6 +195,15 @@ export type PosteExchangeRequestedItem = {
  * retained for that sheet (confirmed by the member or read in the title block, or its reference calibration).
  */
 export type PosteExchangePageScale = { page: number; scale: string };
+export type PosteExchangeViewScale = Omit<PosteViewEvidence, "text"> & PosteExchangePageScale;
+
+/** The whole indicated extent must be inside precisely one frame, including a horizontal or vertical run. */
+export function locatedScale(frames: readonly PosteExchangeViewScale[], page: number, box: PosteViewEvidence) {
+  if (box.x0 > box.x1 || box.y0 > box.y1 || (box.x0 === box.x1 && box.y0 === box.y1)) return null;
+  const matches = frames.filter(frame => frame.page === page && frame.x0 <= box.x0 && frame.x1 >= box.x1
+    && frame.y0 <= box.y0 && frame.y1 >= box.y1);
+  return matches.length === 1 && matches[0].view_id === box.view_id ? matches[0] : null;
+}
 
 /** A ratio as a plan writes it: « 1/50 », a calibrated one at two decimals (« 1/49.87 »). */
 export function posteExchangeScaleText(denominator: number) {
@@ -200,6 +221,8 @@ export type PosteExchangeManifest = {
   page_scope: { pages: number[]; owned_pages: number[]; context_pages: number[] };
   /** The fragment's pages whose scale the confirmed preparation retained, each once; a page without one is left out. */
   page_scales: PosteExchangePageScale[];
+  /** Confirmed frames of mixed pages only. Keys are local to the reading, never database identifiers. */
+  view_scales?: PosteExchangeViewScale[];
   requested_posts: PosteExchangeRequestedItem[];
 };
 
@@ -297,6 +320,7 @@ export function planPosteExchangeCalls(input: {
   fragments: readonly TakeoffPdfChunk[];
   ownedPages: readonly (readonly number[])[];
   pageScales?: ReadonlyMap<number, number>;
+  viewScales?: readonly PosteExchangeViewScale[];
 }): PosteExchangeCall[] {
   if (input.items.length === 0) throw new Error("A reading against the list needs at least one item.");
   if (input.fragments.length === 0 || input.fragments.length !== input.ownedPages.length) {
@@ -310,7 +334,10 @@ export function planPosteExchangeCalls(input: {
     const local = range(1, fragment.endPage - fragment.startPage + 1);
     const owned = input.ownedPages[fragmentIndex].map((value) => value - offset);
     const ownedSet = new Set(owned);
+    const viewScales = (input.viewScales ?? []).filter(({ page }) => page > offset && page <= fragment.endPage)
+      .map(view => ({ ...view, page: view.page - offset }));
     const scales = local.flatMap((value) => {
+      if (viewScales.some(view => view.page === value)) return [];
       const denominator = input.pageScales?.get(value + offset);
       return denominator !== undefined && Number.isFinite(denominator) && denominator > 0
         ? [{ page: value, scale: posteExchangeScaleText(denominator) }] : [];
@@ -328,6 +355,7 @@ export function planPosteExchangeCalls(input: {
           chunk_id: posteExchangeChunkId(fragmentIndex, batchIndex),
           page_scope: { pages: local, owned_pages: owned, context_pages: local.filter((value) => !ownedSet.has(value)) },
           page_scales: scales.map((entry) => ({ ...entry })),
+          ...(viewScales.length ? { view_scales: viewScales } : {}),
           requested_posts: batch.map(({ key, item }) => posteExchangeRequestedItem(key, item)),
         },
       });

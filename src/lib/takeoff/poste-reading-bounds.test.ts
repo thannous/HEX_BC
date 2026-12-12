@@ -242,8 +242,8 @@ describe("the bytes of a plan's answers", () => {
     expect(Math.max(reasonsBytes, ...POSTE_PUBLICATION_REASONS.map((code) => remarkBytes + listEntryBytes(jsonbTextBytes(publishedReason({ code,
       by: "worker", text: null, chunkId: null })))))).toBeLessThanOrEqual(POSTE_WORKER_REASONS_RESERVED_BYTES);
     expect(POSTE_READING_MAX_FRAGMENTS).toBe(19);
-    expect(posteExchangeOutputMaxBytes(40, 15)).toBe(250_886);
-    expect(posteExchangeOutputMaxBytes(40, 200)).toBe(276_798);
+    expect(posteExchangeOutputMaxBytes(40, 15)).toBe(250_887);
+    expect(posteExchangeOutputMaxBytes(40, 200)).toBe(276_799);
   });
 
   const onePlan = (items: number, pages: number) => boundPosteReadingRequest({ batches: batchesOf(postes(items)), chunking: CHUNKING,

@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from "react";
+import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { boxContains, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
 import { scaleSummary, zoneCheck, type SheetZone } from "@/lib/takeoff/sheet-zones";
 
@@ -24,8 +24,16 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
   select: (i: number) => void; update: (i: number, b: Box) => void;
   pointing: Point[] | null; onPoint: (p: Point | null) => void;
 }) {
-  const drag = useRef<{ index: number; id: number; start: Point; box: Box; corner?: Corner } | null>(null);
-  const position = (e: PointerEvent) => {
+  const drag = useRef<{ index: number; id: number; start: Point; screen: Point; box: Box; corner?: Corner } | null>(null);
+  // Updating the stored bounds clears the checked scale. Preview a drag locally until
+  // release so a second finger can take the pointer for a pinch without losing the check.
+  const [preview, setPreview] = useState<{ index: number; bounds: Box } | null>(null);
+  function discard(e: PointerEvent) {
+    if (drag.current?.id !== e.pointerId) return;
+    drag.current = null;
+    setPreview(null);
+  }
+  const position = (e: MouseEvent) => {
     const rect = e.currentTarget.closest(".plan-zone-layer")!.getBoundingClientRect();
     return { x: width * (e.clientX - rect.left) / rect.width, y: height * (e.clientY - rect.top) / rect.height };
   };
@@ -33,29 +41,44 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
     if (e.button !== 0 || !e.isPrimary || e.currentTarget.closest("[data-hand]")) return;
     if (pointing || !editable || active !== index) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { index, id: e.pointerId, start: position(e), box: zones[index].bounds, corner };
+    drag.current = { index, id: e.pointerId, start: position(e), screen: { x: e.clientX, y: e.clientY }, box: zones[index].bounds, corner };
   }
   return <div className="plan-zone-layer" data-pointing={Boolean(pointing)}
     onPointerMove={e => {
       const current = drag.current;
       if (!current || current.id !== e.pointerId) return;
+      if (Math.hypot(e.clientX - current.screen.x, e.clientY - current.screen.y) < 4) {
+        setPreview(null);
+        return;
+      }
       const p = position(e);
-      update(current.index, adjustBounds(current.box, width, height, p.x - current.start.x, p.y - current.start.y, current.corner));
+      const bounds = adjustBounds(current.box, width, height, p.x - current.start.x, p.y - current.start.y, current.corner);
+      setPreview({ index: current.index, bounds });
     }}
-    onLostPointerCapture={() => { drag.current = null; }}
-    onPointerDown={e => {
+    onPointerUp={e => {
+      const current = drag.current;
+      if (!current || current.id !== e.pointerId) return;
+      discard(e);
+      if (!preview || preview.index !== active || !editable || pointing) return;
+      const { x0, x1, y0, y1 } = current.box;
+      const next = preview.bounds;
+      if (x0 !== next.x0 || x1 !== next.x1 || y0 !== next.y0 || y1 !== next.y1) update(current.index, next);
+    }}
+    onPointerCancel={discard}
+    onLostPointerCapture={discard}
+    onClick={e => {
       if (!pointing || e.button !== 0 || e.currentTarget.closest("[data-hand]")) return;
       const p = position(e);
       onPoint(boxContains(zones[active].bounds, p, -0.01) ? p : null);
     }}>
     {zones.map((zone, i) => {
-      const { x0, x1, y0, y1 } = zone.bounds;
+      const { x0, x1, y0, y1 } = preview?.index === i ? preview.bounds : zone.bounds;
       const checked = zoneCheck(zone)?.consistent;
       return <div className="plan-zone-box" key={i} data-active={i === active} data-checked={checked && zone.include}
         style={{ left: x0 / width * 100 + "%", top: y0 / height * 100 + "%",
           width: (x1 - x0) / width * 100 + "%", height: (y1 - y0) / height * 100 + "%" }}>
         {/* eslint-disable-next-line mergeone/no-raw-primitive -- A frame captures exact sheet coordinates and must never scale or shift on press. */}
-        <button type="button" className="plan-zone-target" aria-label={`Zone ${i + 1} · ${scaleSummary([zone])}`}
+        <button type="button" className="plan-zone-target" data-plan-handle={editable && i === active && !pointing ? "" : undefined} aria-label={`Zone ${i + 1} · ${scaleSummary([zone])}`}
           title="Flèches pour déplacer, Maj ou Alt et flèches pour redimensionner"
           aria-pressed={i === active} disabled={Boolean(pointing)}
           onPointerDown={e => start(e, i)} onClick={() => select(i)}
@@ -69,7 +92,7 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
           <span>{i + 1} · {zone.ratio ? scaleSummary([zone]) : "?"}</span>
         </button>
         {editable && !pointing && i === active && corners.map(corner => <span key={corner} data-corner={corner}
-          className="plan-zone-handle" onPointerDown={e => start(e, i, corner)} />)}
+          className="plan-zone-handle" data-plan-handle="" onPointerDown={e => start(e, i, corner)} />)}
       </div>;
     })}
     {active >= 0 && <svg className="pointer-events-none absolute inset-0 z-10 size-full" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">

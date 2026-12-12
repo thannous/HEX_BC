@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 
+import { usePlanNavigation, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspaceFreeArea } from "@/components/workspace";
 import { cappedScale, loadLabPdf, renderRegion } from "@/components/takeoff/lab/lab-pdf";
@@ -32,19 +33,19 @@ type Props = {
 };
 
 /**
- * The plan of a lab screen, on the whole canvas of its Workspace: pan by dragging, zoom with the wheel or + / −
+ * The plan of a lab screen, on the whole canvas of its Workspace: pan by dragging, zoom with Ctrl/Cmd + wheel or + / −
  * (and the toolbar). « Ajuster » fits the page to the part of the canvas no panel covers, centred there; zoomed
  * or panned, the page runs under the tools.
  */
 export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode = false, onBoxChange, region = null, overlay, className }: Props) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [rendered, setRendered] = useState({ width: 0, height: 0 });
+  const [rendered, setRendered] = useState({ width: 0, height: 0, scale: 0 });
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [draft, setDraft] = useState<NormalizedBox | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ x: number; y: number; left: number; top: number; startX?: number; startY?: number } | null>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
   const onDocumentRef = useRef(onDocument);
   onDocumentRef.current = onDocument;
   const free = useWorkspaceFreeArea(viewport);
@@ -53,7 +54,7 @@ export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode
     bottom: (free?.bottom ?? 0) + MARGIN, left: (free?.left ?? 0) + MARGIN,
   };
   const room = { width: size.width - inset.left - inset.right, height: size.height - inset.top - inset.bottom };
-  const { zoom, setZoom, setFit, setPages, zoomBy } = view;
+  const { zoom, setZoom, setFit, setPages } = view;
 
   useEffect(() => {
     const element = viewport.current;
@@ -123,7 +124,7 @@ export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode
       element.style.height = `${regionHeight * cssScale}px`;
       await task.promise;
       if (active) {
-        setRendered({ width: regionWidth * cssScale, height: regionHeight * cssScale });
+        setRendered({ scale: cssScale, width: regionWidth * cssScale, height: regionHeight * cssScale });
         setStatus("ready");
       }
     }).catch((error: { name?: string }) => {
@@ -135,17 +136,12 @@ export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode
     };
   }, [pdf, page, zoom, room.width, room.height, region, setFit]);
 
-  useEffect(() => {
-    const element = viewport.current;
-    if (!element) return;
-    // Wheel zooms the plan (a non-passive listener: the canvas itself must not scroll).
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      zoomBy(event.deltaY < 0 ? 1.15 : 1 / 1.15);
-    };
-    element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
-  }, [zoomBy]);
+  const navigation = usePlanNavigation({
+    frame: viewport, sheet: canvas, zoom: zoom ?? view.fit, renderedZoom: rendered.scale,
+    setZoom: value => setZoom(value === view.fit ? null : value),
+    fit: view.fit, min: 0.02, dragTool: cropMode,
+    cancelTool: () => { drag.current = null; setDraft(null); },
+  });
 
   const relative = (event: React.PointerEvent) => {
     const rect = canvas.current?.getBoundingClientRect();
@@ -157,25 +153,18 @@ export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode
   };
 
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || !viewport.current) return;
+    if (!cropMode || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    const point = cropMode ? relative(event) : null;
-    drag.current = { x: event.clientX, y: event.clientY, left: viewport.current.scrollLeft, top: viewport.current.scrollTop,
-      startX: point?.x, startY: point?.y };
+    drag.current = relative(event);
   }
 
   function onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
     const start = drag.current;
-    if (!start || !viewport.current) return;
-    if (cropMode && start.startX !== undefined && start.startY !== undefined) {
-      const point = relative(event);
-      if (!point) return;
-      setDraft({ x: Math.min(start.startX, point.x), y: Math.min(start.startY, point.y),
-        width: Math.abs(point.x - start.startX), height: Math.abs(point.y - start.startY) });
-      return;
-    }
-    viewport.current.scrollLeft = start.left - (event.clientX - start.x);
-    viewport.current.scrollTop = start.top - (event.clientY - start.y);
+    if (!cropMode || !start) return;
+    const point = relative(event);
+    if (!point) return;
+    setDraft({ x: Math.min(start.x, point.x), y: Math.min(start.y, point.y),
+      width: Math.abs(point.x - start.x), height: Math.abs(point.y - start.y) });
   }
 
   function onPointerUp() {
@@ -192,14 +181,10 @@ export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode
   return (
     // A group, not a region: the Workspace's canvas already names the plan as a region (the screen's canvasLabel); the
     // group is its view, which the keys pan and zoom.
-    <div ref={viewport} role="group" aria-label="Vue du plan" aria-keyshortcuts="+ -" tabIndex={0}
-      className={cn("relative size-full overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+    <div ref={viewport} role="group" aria-label="Vue du plan" aria-keyshortcuts="+ - 0" {...navigation.viewport}
+      className={cn("relative size-full", planViewportClass,
         cropMode ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing", className)}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
-      onKeyDown={(event) => {
-        if (event.key === "+" || event.key === "=") zoomBy(1.25);
-        if (event.key === "-") zoomBy(0.8);
-      }}>
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { drag.current = null; setDraft(null); }}>
       <div className="box-border flex min-h-full min-w-full items-center justify-center"
         style={{ paddingTop: inset.top, paddingRight: inset.right, paddingBottom: inset.bottom, paddingLeft: inset.left,
           width: rendered.width ? rendered.width + inset.left + inset.right : undefined }}>

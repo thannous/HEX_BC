@@ -13,6 +13,7 @@ import {
   itemTemplateSaveRequestSchema,
 } from "@/lib/takeoff/item-list-contracts";
 import { z, type ZodTypeAny } from "zod";
+import { ifcChoiceSchema, saveIfcChoiceSchema } from "@/lib/cad/ifc-selection";
 import { driveIdSchema,driveRequestSchema,driveConnectionRequestSchema,driveConnectionStateSchema,drivePurposeSchema } from "@/lib/affaires/google-drive/contracts";
 import { purchaseOrderItemsResponseSchema } from "@/lib/purchase-orders/schemas";
 import { createSupplyTypeSchema } from "@/lib/catalogue/supply-types";
@@ -559,6 +560,23 @@ const administrationContracts: RouteContract[] = [
     description: "Lecture privée sans cache, avec la même autorisation que l’aperçu de la pièce. Le DWG (formats AutoCAD R13 à 2018, 50 Mo au plus, et dont le DXF ne dépasse pas 50 Mo, soit un DWG d’une dizaine de Mo) est converti en DXF dans un processus séparé (par LibreDWG à partir du format 2004, d’après sa lecture du dessin pour les formats R13, R14 et 2000), sans accès au disque, au réseau ni aux secrets du serveur, arrêté après 60 s ou quand l’appelant abandonne. Le DXF n’est pas conservé. Une pièce qui n’est pas un DWG est refusée (400) ; un DWG vide, trop lourd, d’un format antérieur à R13 ou non convertible est refusé avec sa raison (422) ; un serveur qui convertit déjà quatre DWG répond 503, et la demande peut être refaite.",
     pathParameters: [projectIdParameter, { name: "documentId", schema: uuidSchema, description: "Identifiant UUID de la pièce du dossier." }],
     success: [{ status: "200", description: "Dessin au format DXF, avec Content-Disposition attachment, Cache-Control private/no-store et X-Content-Type-Options nosniff.", contents: [{ contentType: "text/plain" }] }],
+  },
+  {
+    id: "read-affaire-intake-ifc-selection", method: "get", path: "/api/affaires/{projectId}/intake/files/{documentId}/ifc-selection",
+    summary: "Lire les réseaux retenus sur une maquette IFC", tags: ["Affaires"],
+    description: "Lecture privée sans cache de la dernière sélection d’une pièce IFC active, avec les droits de lecture de l’affaire. La révision initiale vaut zéro et son choix est nul.",
+    pathParameters: [projectIdParameter, { name: "documentId", schema: uuidSchema, description: "Identifiant UUID de la pièce du dossier." }],
+    success: [{ status: "200", description: "Révision et choix des réseaux.",
+      schema: { schemaName: "AffaireIfcChoiceResponse", schema: z.object({ ok: z.literal(true), data: ifcChoiceSchema }), io: "output" } }],
+  },
+  {
+    id: "save-affaire-intake-ifc-selection", method: "patch", path: "/api/affaires/{projectId}/intake/files/{documentId}/ifc-selection",
+    summary: "Enregistrer les réseaux retenus sur la maquette IFC", tags: ["Affaires"],
+    description: "Écriture de même origine sur une pièce IFC active, avec les droits de modification de l’affaire. Un choix concurrent différent ou une pièce modifiée entraîne un conflit. Aucune modification du brief ou du devis.",
+    pathParameters: [projectIdParameter, { name: "documentId", schema: uuidSchema, description: "Identifiant UUID de la pièce du dossier." }],
+    body: { schema: saveIfcChoiceSchema, description: "Révision lue, empreintes SHA-256 du fichier et de la liste ordonnée de réseaux, un bit par ligne à garder. Corps JSON limité à 12 Kio." },
+    success: [{ status: "200", description: "Révision enregistrée avec le choix des réseaux.",
+      schema: { schemaName: "AffaireIfcSavedChoiceResponse", schema: z.object({ ok: z.literal(true), data: saveIfcChoiceSchema }), io: "output" } }],
   },
   {
     id: "read-affaire-intake-document-transcription", method: "get", path: "/api/affaires/{projectId}/intake/files/{documentId}/transcription",

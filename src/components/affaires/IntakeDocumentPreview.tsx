@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+
 import { Button } from "@/components/ui/button";
 import { formatFileSize } from "@/lib/file-validation";
 import { affaireIntakeFileUrl, isAffaireIntakeCadDocument } from "@/lib/affaires/intake";
@@ -231,12 +233,10 @@ export function IntakeDocumentPreview({
     if (resource.format === "image") {
       // A private object URL is deliberately rendered without the public image optimizer.
       return (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          className="document-preview-image"
-          src={resource.url}
-          alt={document.fileName}
-        />
+        <PlanViewport key={resource.url} label={"Aperçu de " + document.fileName}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="block h-auto w-full" src={resource.url} alt={document.fileName} draggable={false} />
+        </PlanViewport>
       );
     }
     return (
@@ -284,6 +284,7 @@ export function IntakeDocumentPreview({
             projectId={projectId}
             fileName={document.fileName}
             url={`${endpoint}?download=1`}
+            ifcSelectionUrl={affaireIntakeFileUrl(projectId, document.documentId, "ifc-selection")}
             drawingUrl={/\.dwg$/i.test(document.fileName.trim()) ? affaireIntakeFileUrl(projectId, document.documentId, "drawing") : undefined}
             canManage={canManage}
             expanded={expanded}

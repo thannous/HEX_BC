@@ -8,14 +8,14 @@ import { imageRgba, ocrImagePlacements, ocrRenderScale } from "./count-mark-labe
 
 // Fictional operator codes and lists, in the shape pdf.js gives them (fnArray, argsArray).
 const OPS = { save: 10, restore: 11, transform: 12, paintFormXObjectBegin: 74, paintFormXObjectEnd: 75, paintImageXObject: 85,
-  paintInlineImageXObject: 86, clip: 29, eoClip: 30, constructPath: 91, beginGroup: 76, endGroup: 77, setGState: 9 };
+  paintInlineImageXObject: 86, paintImageXObjectRepeat: 88, clip: 29, eoClip: 30, constructPath: 91, beginGroup: 76, endGroup: 77, setGState: 9 };
 const limits = { minSidePt: OCR_IMAGE_MIN_SIDE_PT, maxPageShare: OCR_IMAGE_MAX_PAGE_SHARE, minSourceDpi: OCR_MIN_SOURCE_DPI,
   maxImages: OCR_PAGE_MAX_IMAGES, minVisibleShare: OCR_MIN_VISIBLE_SHARE };
 type Op = [number, unknown[] | null];
 const placed = (matrix: number[], pixels: [number, number], id = "img"): Op[] =>
   [[OPS.save, null], [OPS.transform, matrix], [OPS.paintImageXObject, [id, ...pixels]], [OPS.restore, null]];
 const read = (ops: Op[], transform: number[], page: { width: number; height: number }) =>
-  ocrImagePlacements(ops.map(([fn]) => fn), ops.map(([, args]) => args), OPS, transform, page, limits);
+  ocrImagePlacements(ops.map(([fn]) => fn), ops.map(([, args]) => args), OPS, transform, page, limits).placements;
 
 // A sheet of 1200 × 800 points (y up in PDF space), seen upright: the viewport turns it so that y goes down.
 const upright = [1, 0, 0, -1, 0, 800];
@@ -25,6 +25,33 @@ const clipped = (path: number[], image: Op[]): Op[] => [[OPS.save, null], [OPS.c
 const rectangle = (x0: number, y0: number, x1: number, y1: number) => [0, x0, y0, 1, x1, y0, 1, x1, y1, 1, x0, y1, 4];
 
 describe("which images of a page are read", () => {
+  const repeated: Op = [OPS.paintImageXObjectRepeat, ["g_1", 150, 100, new Float32Array([0, 0, 160, 0, 320, 0])]];
+  const select = (ops: Op[], maxImages = 12) => ocrImagePlacements(ops.map(([fn]) => fn), ops.map(([, args]) => args),
+    OPS, upright, { width: 1200, height: 800 }, { ...limits, maxImages }, id => id === "g_1" ? { width: 900, height: 600 } : null);
+  const form: Op[] = [[OPS.paintFormXObjectBegin, [[2, 0, 0, 2, 100, 100], [40, 0, 480, 200]]], repeated, [OPS.paintFormXObjectEnd, null]];
+
+  it("composes every repeated placement with its form and clip, using the decoded pixel size", () => {
+    const selected = select(form);
+    expect(selected.complete).toBe(true);
+    expect(selected.placements.map(p => [p.x0, p.y0, p.x1, p.y1, Math.round(p.sourceDpi)])).toEqual([
+      [420, 500, 720, 700, 216], [740, 500, 1040, 700, 216], [180, 500, 400, 700, 216],
+    ]);
+    expect(select([[OPS.setGState, [[["ca", 0]]]], ...form])).toEqual({ complete: true, placements: [] });
+  });
+
+  it("ranks ordinary and repeated images together before applying the page limit", () => {
+    const selected = select([...form, ...placed([300, 0, 0, 200, 200, 450], [1200, 800], "sharp")], 2);
+    expect(selected.placements.map(p => [p.image, p.x0])).toEqual([["sharp", 200], ["g_1", 420]]);
+    expect(selected.complete).toBe(false);
+    expect(select(form, 3).complete).toBe(true);
+  });
+
+  it("does not claim completeness when the repeated image or its coordinates are missing", () => {
+    for (const args of [["missing", 300, 200, [0, 0]], ["g_1", 300, 200, [0, 0, 100]]]) {
+      expect(select([[OPS.paintImageXObjectRepeat, args]])).toEqual({ complete: false, placements: [] });
+    }
+  });
+
   it("places each image on the visible page, sharpest first, through saved matrices and forms", () => {
     const ops: Op[] = [
       ...placed([300, 0, 0, 200, 100, 500], [900, 600], "coarse"),

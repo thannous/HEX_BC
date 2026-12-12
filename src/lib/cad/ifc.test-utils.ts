@@ -44,7 +44,7 @@ export type IfcWriter = {
   element(cls: string, options: { name: string; objectType?: string; placement: string; shape?: string; more?: string[] }): string;
   contain(storey: string, elements: string[]): void;
   /** The ends an element connects by, placed from its own placement. */
-  ports(element: string, placement: string, at: [number, number, number][]): void;
+  ports(element: string, placement: string, at: [number, number, number][]): string[];
   /** A type of that class, « IFCPIPESEGMENTTYPE », given to these elements. */
   type(cls: string, name: string, elements: string[], predefined?: string): string;
   /** Base quantities of these elements: lengths in the unit of the model, areas in m², volumes in m³. */
@@ -144,6 +144,7 @@ export function ifcFile(build: (writer: IfcWriter) => void, options: IfcFileOpti
       // IFC4 nests the ports in their element; IFC2X3 connects each of them to it.
       if (schema === "IFC4") add(`IFCRELNESTS(${guid()},${owner},$,$,${element},(${ports.join(",")}))`);
       else for (const port of ports) add(`IFCRELCONNECTSPORTTOELEMENT(${guid()},${owner},$,$,${port},${element})`);
+      return ports;
     },
     type(cls, name, elements, predefined = ".NOTDEFINED.") {
       const type = add(`${cls}(${guid()},${owner},${ifcText(name)},$,$,$,$,$,$,${predefined})`);
@@ -224,6 +225,38 @@ export function boilerRoomIfc(options: IfcFileOptions = {}): Uint8Array {
 
     const collector = ifc.element(pipeClass, { name: "Collecteur:Fonte:1401", objectType: "Collecteur:Fonte", placement: ifc.placement([0, 3000, -3200], alongX), shape: ifc.shape([ifc.extrusion(ifc.circle(80), 3000)]), more });
     ifc.quantities(four ? "Qto_PipeSegmentBaseQuantities" : "BaseQuantities", [collector], { length: { Length: 3100 } });
+  }, options);
+}
+
+/** Network properties of an element or of the system itself. */
+export function ifcSystemProperties(ifc: IfcWriter, ids: string[], fields: Record<string, string>) {
+  const members = Object.entries(fields).map(([field, value]) =>
+    ifc.add(`IFCPROPERTYSINGLEVALUE(${ifcText(field)},$,IFCLABEL(${ifcText(value)}),$)`));
+  const set = ifc.add(`IFCPROPERTYSET(${ifc.guid()},${ifc.owner},'Circuits',$,(${members.join(",")}))`);
+  ifc.add(`IFCRELDEFINESBYPROPERTIES(${ifc.guid()},${ifc.owner},$,$,(${ids.join(",")}),${set})`);
+}
+
+/** Five identical pipes, with five different lengths. Only the networks tell them apart. */
+export function networksIfc(options: IfcFileOptions = {}) {
+  return ifcFile((ifc) => {
+    const four = ifc.schema === "IFC4";
+    const pipes = Array.from({ length: 5 }, (_, i) =>
+      ifc.element(four ? "IFCPIPESEGMENT" : "IFCFLOWSEGMENT", {
+        name: `Tronçon ${i + 1}`, objectType: "Tube atelier", placement: ifc.placement([500 * i, 0, 0]),
+        shape: ifc.shape([ifc.extrusion(ifc.circle(25), (i + 1) * 1000)]), more: four ? ["$"] : [],
+      }));
+    ifc.contain(ifc.storey("Galerie", 0), pipes);
+    const cold = ifc.add(`IFCSYSTEM(${ifc.guid()},${ifc.owner},'Eau froide du jardin',$,$)`);
+    const fire = ifc.add(four
+      ? `IFCDISTRIBUTIONSYSTEM(${ifc.guid()},${ifc.owner},'Sprinkler atelier',$,$,$,.FIREPROTECTION.)`
+      : `IFCSYSTEM(${ifc.guid()},${ifc.owner},'Sprinkler atelier',$,$)`);
+    const link = (group: string, ids: string[]) =>
+      ifc.add(`IFCRELASSIGNSTOGROUP(${ifc.guid()},${ifc.owner},$,$,(${ids.join(",")}),$,${group})`);
+    link(cold, [pipes[0], pipes[3]]);
+    link(cold, [pipes[0]]);
+    link(fire, [pipes[1], pipes[3]]);
+    ifcSystemProperties(ifc, [cold], { "Abréviation du système": "JAR" });
+    ifcSystemProperties(ifc, [pipes[4]], { "System Name": "Boucle test", "System Abbreviation": "BCL", "System Type": "Circuit" });
   }, options);
 }
 

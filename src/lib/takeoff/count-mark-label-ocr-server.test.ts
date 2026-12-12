@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { readPageImageWords, waitForOcrTurn } from "./count-mark-label-ocr-server";
+import { OCR_PAGE_MAX_IMAGES } from "./count-mark-label-ocr";
 
 GlobalFonts.registerFromPath(join(process.cwd(), "node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf"), "Fictive Sans");
 
@@ -55,6 +56,21 @@ async function planWithSchematic() {
   return document.save();
 }
 
+async function alignedCopies(count: number) {
+  const document = await PDFDocument.create();
+  const page = document.addPage([count * 450 + 100, 700]);
+  const image = await document.embedPng(schematicPng());
+  const name = page.node.newXObject("Im", image.ref);
+  const paint = (x: number, width: number, height: number) => page.pushOperators(pushGraphicsState(),
+    concatTransformationMatrix(width, 0, 0, height, x, 350), drawObject(name), popGraphicsState());
+  // The first use introduces a dependency. A tiny logo below the threshold leaves the next three q/cm/Do/Q sequences
+  // adjacent, so pdf.js emits a single paintImageXObjectRepeat for them (drawImage would add extra transforms).
+  paint(1, 8, 5);
+  page.drawLine({ start: { x: 1, y: 1 }, end: { x: 10, y: 10 } });
+  for (let i = 0; i < count; i++) paint(100 + i * 450, 400, 250);
+  return document.save();
+}
+
 describe("one page's OCR at a time", () => {
   it("lets a waiter whose deadline passes go at once, out of the line, and the next one in when the turn ends", async () => {
     const first = await waitForOcrTurn(performance.now() + 10_000);
@@ -77,6 +93,23 @@ describe("one page's OCR at a time", () => {
 });
 
 describe("reading the labels printed in a page's images", () => {
+  it("finds all three labels at their own positions in a repeated XObject", async () => {
+    const result = await readPageImageWords(await alignedCopies(3), 1, { timeoutMs: 30_000 });
+    expect(result.failure).toBeNull();
+    expect(result.complete).toBe(true);
+    const wc = result.texts.filter(({ text }) => text.str.trim().toUpperCase() === "WC")
+      .map(({ text }) => text.x + text.width / 2).sort((a, b) => a - b);
+    expect(wc).toHaveLength(3);
+    wc.forEach((x, i) => expect(Math.abs(x - (300 + i * 450))).toBeLessThan(3));
+  }, 60_000);
+
+  it("keeps the first twelve equal placements but reports that the page was not all read", async () => {
+    const result = await readPageImageWords(await alignedCopies(OCR_PAGE_MAX_IMAGES + 1), 1, { timeoutMs: 60_000 });
+    expect(result.complete).toBe(false);
+    expect(result.failure).toMatch(/^crop:/);
+    expect(result.schematics?.map(({ box }) => box.x0)).toEqual(Array.from({ length: OCR_PAGE_MAX_IMAGES }, (_, i) => 100 + i * 450));
+  }, 90_000);
+
   it("finds a label drawn in an embedded raster, at its place on the visible page", async () => {
     const result = await readPageImageWords(await planWithSchematic(), 1, { timeoutMs: 30_000 });
     expect(result.complete).toBe(true);

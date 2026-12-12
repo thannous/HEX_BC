@@ -3,6 +3,9 @@ import * as XLSX from "xlsx";
 
 import { bimSurveyDocumentId, bimSurveyEntryNote, bimSurveyUnitFromHeading, daluxSurveyUrl, makeBimSurveyCsv,
   readBimSurveySheet, totalBimSurvey } from "./bim-survey";
+import { readIfc } from "@/lib/cad/ifc";
+import { networksIfc } from "@/lib/cad/ifc.test-utils";
+import { ifcQuantitiesCsv } from "@/lib/cad/ifc-quantities";
 import { readItemTemplateFile } from "./item-template-file-read";
 
 async function sheetFrom(csv: string, unit: string | null, headingRow?: number) {
@@ -31,6 +34,26 @@ describe("BIM survey quantities", () => {
       headings: data.headings, rows, columns, view: "https://node1.build.dalux.com/client/fictif" });
     expect(csv).toContain(";4;Quantité;12,000001;m;https://node1.build.dalux.com/client/fictif;Tuyau;fictif.ifc;guid01;RDC;EFS;25;12,000001;m;Propriété BIM");
     expect(csv).not.toContain("Total;;;;;;");
+  });
+
+  it("only imports the quantities of the retained IFC networks, even for pipes of the same type", async () => {
+    const model = await readIfc(networksIfc());
+    const csv = ifcQuantitiesCsv(model, { storey: null, shown: [], networks: model.networks!.items.map(item => item.abbreviation === "JAR") });
+    for (const unit of ["m", "u"]) {
+      const { data, columns } = await sheetFrom(csv, unit);
+      expect(data.rows).toHaveLength(1);
+      expect(data.rows[0].cells).toContain("Eau froide du jardin");
+      expect(totalBimSurvey(data.rows, columns, unit)).toEqual({ quantity: 1, unit });
+    }
+  });
+
+  it("préserve les fractions de millimètre à l’export avant de cumuler les réseaux", async () => {
+    const model = await readIfc(networksIfc());
+    const row = model.rows[0];
+    model.rows = Array.from({ length: 40 }, () => ({ ...row, length: 1.2345 }));
+    const csv = ifcQuantitiesCsv(model, { storey: null, shown: [] });
+    const { data, columns } = await sheetFrom(csv, "m");
+    expect(totalBimSurvey(data.rows, columns, "m")).toEqual({ quantity: 49.38, unit: "m" });
   });
 
   it("takes the length column of an IFC quantity export for a line measured in metres", async () => {

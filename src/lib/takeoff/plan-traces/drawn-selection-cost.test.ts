@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { readLabelBlocks } from "../vectors/labels";
 import { createDrawnSelectionIndex, isDrawnAxis } from "@/lib/takeoff/plan-traces/drawn-selection";
 import { DRAWN_SELECTION_RULES } from "@/lib/takeoff/plan-traces/drawn-selection-rules";
 import { DRAWN_STROKES_LIMITS } from "@/lib/takeoff/plan-traces/drawn-strokes";
@@ -59,6 +60,20 @@ const time = <T>(work: () => T): [T, number] => {
 const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
 describe("the selection tools on a dense sheet", () => {
+  it("reviews each conflicting dash once when taking the same pen", () => {
+    const ink = strokesOf({ lines: Array.from({ length: 350 }, (_, i) =>
+      [[20 + 9 * i, 100], [26 + 9 * i, 100]] as const) });
+    ink.pageSize = { width: 3500, height: 500 };
+    const labels = readLabelBlocks([
+      { str: "EF DN 22", x: 32, y: 110, width: 36, height: 8, angle: 0 },
+      { str: "ECS DN 32", x: 3122, y: 110, width: 36, height: 8, angle: 0 },
+    ]);
+    const page = createDrawnSelectionIndex(ink, labels);
+    const [result, ms] = time(() => page.sameStyleNow(page.pick(p(22, 100), 0.1)!));
+    expect(result).toMatchObject({ status: "selected", length: 2100 });
+    expect(ms).toBeLessThan(BUDGET_MS.sameStyleSlice);
+  });
+
   const [index, indexMs] = time(() => createDrawnSelectionIndex(dense));
 
   it("reads a sheet of tens of thousands of segments", () => {
