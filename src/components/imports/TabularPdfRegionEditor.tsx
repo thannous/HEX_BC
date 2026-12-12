@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, ScanLine } from "lucide-react";
 
@@ -281,9 +283,10 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
       <div hidden={reviewing || !currentPage}>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]">
           <div className="min-w-0 rounded-control border border-border bg-surface-subtle p-2">
+            <PlanViewport label="Sélection dans le PDF" dragTool cancelTool={() => { pointer.current = null; setDraft(null); }}>
             <div className="relative mx-auto max-w-full touch-none cursor-crosshair select-none overflow-hidden bg-paper"
               data-testid="dpgf-zone-selection" style={currentPage ? {
-                width: currentPage.displayWidth, aspectRatio: `${currentPage.width} / ${currentPage.height}`,
+                width: "100%", aspectRatio: `${currentPage.width} / ${currentPage.height}`,
               } : undefined}
               onPointerDown={startSelection} onPointerMove={moveSelection} onPointerUp={endSelection}
               onPointerCancel={cancelSelection} onLostPointerCapture={cancelSelection}>
@@ -295,6 +298,7 @@ function PdfPageSession({ pdf, pageNumber, onCancel, onAccept, disabled, tableKi
                   width: `${shownBox.width * 100}%`, height: `${shownBox.height * 100}%`,
                 }} />}
             </div>
+            </PlanViewport>
           </div>
           <FieldSet className="gap-4 rounded-control border border-border p-4" disabled={disabled}>
             <FieldLegend>Limites de la zone</FieldLegend>

@@ -9,6 +9,7 @@ import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/
 import { MetreDxfDownload } from "./MetreDxfDownload";
 import { MeasuredPlanTools } from "./MeasuredPlanTools";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
+import { planWheelFactor, planWheelPan } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePlanPan } from "@/components/takeoff/usePlanPan";
 import { networkDisplayLabel, networkLabel, networkSources, percent, planMessage, subNetworkLengths, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
@@ -470,16 +471,28 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const element = frame.current;
     if (!element || pageId === null) return;
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
+      const zooming = event.ctrlKey || event.metaKey;
+      if (!zooming && (zoom <= 1 || event.buttons || drag.current)) return;
       event.preventDefault();
       moving.current?.cancel();
       userMovedAt.current = performance.now();
       if (contextual) releaseDrag();
-      setViews((current) => withView(current, pageId, (view) => zoomed(rebase(view), event.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      const rect = element.getBoundingClientRect();
+      const x = event.clientX - rect.left - element.clientLeft - origin.x;
+      const y = event.clientY - rect.top - element.clientTop - origin.y;
+      const delta = planWheelPan(event);
+      const factor = planWheelFactor(event);
+      setViews(current => withView(current, pageId, stored => {
+        const view = rebase(stored);
+        if (!zooming) return { ...view, offset: { x: view.offset.x + delta.x, y: view.offset.y + delta.y } };
+        const next = zoomed(view, factor);
+        const ratio = next.zoom / view.zoom;
+        return { ...next, offset: { x: x - (x - view.offset.x) * ratio, y: y - (y - view.offset.y) * ratio } };
+      }));
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [contextual, reading, pageId, rebase, releaseDrag, setViews]);
+  }, [contextual, reading, pageId, rebase, releaseDrag, setViews, zoom, origin.x, origin.y]);
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
   const selectionMode = contextual && !panMode && !trace.active && !capture && !editor.draft && !editor.pending && !roomBusy;
@@ -964,7 +977,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
       className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pan.panning ? "cursor-grabbing" : pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
       {...pan.frame} onKeyDown={onPointKey} onPointerDownCapture={(event) => { moving.current?.cancel(); pan.frame.onPointerDownCapture(event); }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-      onPointerLeave={releaseDrag} onPointerCancel={releaseDrag}
+      onPointerLeave={() => { pan.frame.onPointerLeave(); releaseDrag(); }} onPointerCancel={releaseDrag}
       onClick={(event) => {
         if (!drawMode) return;
         const point = pointAt(event);

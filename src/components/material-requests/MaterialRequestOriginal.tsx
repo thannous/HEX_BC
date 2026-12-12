@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Maximize2, Paperclip, RotateCcw, RotateCw, Scissors, Sparkles, Trash2 } from "lucide-react";
@@ -102,8 +104,9 @@ function PhotoFrame({
       {/* eslint-disable-next-line @next/next/no-img-element -- private bytes behind an object URL */}
       <img
         src={url}
+        draggable={false}
         alt={alt}
-        className="absolute inset-0 m-auto max-h-full max-w-full object-contain transition-transform duration-150 motion-reduce:transition-none"
+        className="absolute inset-0 m-auto size-full object-contain transition-transform duration-150 motion-reduce:transition-none"
         style={{ transform: `rotate(${rotation}deg)` }}
       />
     </div>
@@ -785,7 +788,11 @@ function OriginalFile({
             isPdf ? (
               <MaterialRequestPdfViewer url={photo.url} name={file.file_name} downloadUrl={downloadUrl} className="h-[78dvh] w-full" />
             ) : (
-              <PhotoFrame url={photo.url} alt={alt} rotation={file.rotation} className="w-[min(78dvh,100%)]" />
+              <div className="w-[min(65dvh,100%)]">
+                <PlanViewport label={alt}>
+                  <PhotoFrame url={photo.url} alt={alt} rotation={file.rotation} />
+                </PlanViewport>
+              </div>
             )
           ) : null}
         </DialogContent>

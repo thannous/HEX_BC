@@ -164,7 +164,38 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const drawing = contour.getByRole("button", "Pointer sur le plan, page 1", { exact: true });
   await expect(drawing).toBeEnabled({ timeout: 45_000 });
   await drawing.focus();
-  for (const key of ["Enter", "Shift+ArrowRight", "Enter", "Shift+ArrowDown", "Enter", "Shift+ArrowLeft", "Enter"]) {
+  await browser.keyboard.press("Enter");
+  await expect(contour.getByText("1 sommet", { exact: true })).toBeVisible();
+  const view = () => browser.evaluate(() => {
+    const frame = document.querySelector('[aria-label="Vue du périmètre"]')!;
+    const rect = frame.getBoundingClientRect();
+    const sheet = frame.querySelector("canvas")!.getBoundingClientRect();
+    const handle = frame.querySelector('[aria-label="Sommet 1"]')!.getBoundingClientRect();
+    return { x: rect.left + rect.width * 0.6, y: rect.top + rect.height * 0.6, width: sheet.width,
+      top: frame.scrollTop, point: (handle.x + handle.width / 2 - sheet.left) / sheet.width };
+  });
+  const start = await view();
+  await contour.getByRole("button", "Agrandir le plan", { exact: true }).click();
+  await expect.poll(async () => (await view()).width).toBeGreaterThan(start.width * 1.8);
+  const hand = contour.getByRole("button", "Déplacer", { exact: true });
+  await hand.click();
+  const enlarged = await view();
+  await browser.mouse.move(enlarged.x, enlarged.y);
+  await browser.mouse.down();
+  try {
+    await browser.mouse.move(enlarged.x - 24, enlarged.y - 44);
+  } finally {
+    await browser.mouse.up();
+  }
+  await expect.poll(async () => (await view()).top).toBeGreaterThan(enlarged.top + 30);
+  expect((await view()).point).toBeCloseTo(start.point, 2);
+  await expect(contour.getByText("1 sommet", { exact: true })).toBeVisible();
+  await hand.click();
+  await contour.getByRole("button", "Ajuster", { exact: true }).click();
+  await expect.poll(async () => (await view()).width).toBeCloseTo(start.width, 0);
+  await expect(drawing).toBeEnabled();
+  await drawing.focus();
+  for (const key of ["Shift+ArrowRight", "Enter", "Shift+ArrowDown", "Enter", "Shift+ArrowLeft", "Enter"]) {
     await browser.keyboard.press(key);
   }
   await contour.getByRole("button", "Retenir le périmètre", { exact: true }).click();

@@ -1,6 +1,7 @@
 "use client";
+import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
+
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { Button } from "@/components/ui/button";
 import { fromFrame, onPage, overlayMatrix, type Size, type Point } from "@/lib/takeoff/reperage/frame";
 import {
   pageKey,
@@ -60,12 +61,8 @@ export function RepereViewer({
   useEffect(() => {
     onReady?.(sheet.ready ? sheet.size : null);
   }, [sheet.ready, sheet.size, onReady]);
-  const pan = useRef<{
-    x: number;
-    y: number;
-    left: number;
-    top: number;
-  } | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const navigation = usePlanNavigation({ frame, sheet: sheet.canvas, zoom, setZoom, min: 0.3, max: 4, fit: 0.85 });
   const size = sheet.size;
   const labels = calage
     ? marks
@@ -105,26 +102,8 @@ export function RepereViewer({
       aria-label={manual ? "Pointage sur " + plan.document_name : "Feuille courante"}
       className="min-w-0 space-y-2"
     >
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label="Réduire le plan"
-          disabled={zoom <= 0.3}
-          onClick={() => setZoom((z) => Math.max(0.3, z / 1.3))}
-        >
-          −
-        </Button>
-        <span>{Math.round(zoom * 100)} %</span>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label="Agrandir le plan"
-          disabled={zoom >= 4}
-          onClick={() => setZoom((z) => Math.min(4, z * 1.3))}
-        >
-          +
-        </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <PlanNavigationControls navigation={navigation} step={1.3} adjust="Réinitialiser" />
         <span>
           {plan.document_name} · p. {plan.page}
           {plan.zone && " · " + plan.zone}
@@ -140,32 +119,8 @@ export function RepereViewer({
         </p>
       )}
       <div
-        className="overflow-auto rounded-card border bg-muted"
-        style={{ maxHeight: "70vh" }}
-        onPointerDown={(e) => {
-          if (e.button !== 1) return;
-          e.preventDefault();
-          e.currentTarget.setPointerCapture(e.pointerId);
-          pan.current = {
-            x: e.clientX,
-            y: e.clientY,
-            left: e.currentTarget.scrollLeft,
-            top: e.currentTarget.scrollTop,
-          };
-        }}
-        onPointerMove={(e) => {
-          if (pan.current)
-            e.currentTarget.scrollTo(
-              pan.current.left + pan.current.x - e.clientX,
-              pan.current.top + pan.current.y - e.clientY,
-            );
-        }}
-        onPointerUp={() => {
-          pan.current = null;
-        }}
-        onPointerCancel={() => {
-          pan.current = null;
-        }}
+        ref={frame} {...navigation.viewport} role="region" aria-label="Vue du plan de repérage"
+        className={planViewportClass + " max-h-[70vh] rounded-card border bg-muted"}
       >
         <div
           className="relative isolate overflow-hidden bg-paper"
@@ -224,7 +179,7 @@ export function RepereViewer({
               {labels.map(({ mark, point, name }) => (
                 <g
                   key={mark.id}
-                  data-vertical={mark.vertical_id}
+                  data-plan-handle="" data-vertical={mark.vertical_id}
                   aria-label={name + " confirmé"}
                   transform={"translate(" + point.x * size.width + " " + point.y * size.height + ")"}
                   style={{ cursor: "move", touchAction: "none" }}

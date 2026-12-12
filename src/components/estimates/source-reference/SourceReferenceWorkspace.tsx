@@ -1,5 +1,7 @@
 "use client";
 
+import { PdfNavigation } from "@/components/plan-traces/PdfNavigation";
+
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -134,7 +136,9 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
           <Button variant="outline" onClick={controller.closeViewer}>Fermer la consultation</Button>
         </div>
         <p className="mb-4 break-words text-sm">{controller.viewer.fileName} — copie conservée vérifiée</p>
-        <iframe src={controller.viewer.url} title="Copie conservée du CCTP" className="h-[65vh] min-h-80 w-full rounded-control border border-border" />
+        <PdfNavigation url={controller.viewer.url} name={controller.viewer.fileName}>
+          <iframe src={controller.viewer.url} title="Copie conservée du CCTP" className="h-[65vh] min-h-80 w-full rounded-control border border-border" />
+        </PdfNavigation>
         <a href={controller.viewer.url} target="_blank" rel="noopener noreferrer" className={`${buttonVariants({ variant: "link" })} mt-4`}>Ouvrir la copie dans un nouvel onglet</a>
       </section> : null}
 

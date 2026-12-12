@@ -1,4 +1,6 @@
 "use client";
+import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
+
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
@@ -159,7 +161,7 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
   const currentLabel = useRef(label);
   currentLabel.current = label;
   const [saving, setSaving] = useState(false);
-  const drag = useRef<number | null>(null);
+  const drag = useRef<{ id: number; before: PlanTracePoint[] | null } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
@@ -168,12 +170,19 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
   const scale = zoom * fittedScale;
   const plan = usePdfPage({ canvas, detailCanvas, frame, page, source, scale, offset });
   const { size, painted, contentHash } = plan;
+  const navigation = usePlanNavigation({ frame, sheet: canvas, zoom, setZoom, min: 1, max: 16,
+    cancelTool: () => {
+      if (drag.current) setOutline(drag.current.before);
+      drag.current = null;
+    },
+  });
   useEffect(() => {
     const node = frame.current;
     if (!size || !node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
       const width = Math.floor(entry.contentRect.width);
-      if (width > 0) setFittedScale(width / size.width);
+      const height = Number.parseFloat(getComputedStyle(node).maxHeight);
+      if (width > 0) setFittedScale(Math.min(width / size.width, height > 2 ? (height - 2) / size.height : Infinity));
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -215,7 +224,7 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
     else setOutline(points.map((point, position) => index === position ? next : point));
   }
   function shiftVertex(event: PointerEvent<HTMLButtonElement>, index: number) {
-    if (event.pointerId !== drag.current) return;
+    if (event.pointerId !== drag.current?.id) return;
     const next = locate(event);
     setOutline(points.map((point, position) => index === position ? next : point));
   }
@@ -243,23 +252,27 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
     }
   }
   return <div className="space-y-4">
-    <p id={helpId} className="text-sm text-muted-foreground">Cliquez sur le plan pour placer un sommet. Utilisez les flèches et Entrée au clavier. Les sommets se déplacent à la souris ou au clavier.</p>
+    <p id={helpId} className="text-sm text-muted-foreground">
+      {navigation.hand ? "Faites glisser le plan. Désactivez Déplacer pour reprendre le tracé."
+        : "Cliquez pour placer un sommet ou faites glisser le plan pour vous déplacer. Au clavier, utilisez les flèches puis Entrée."}
+      {" "}Pincez ou utilisez Ctrl/⌘ + molette pour zoomer.
+    </p>
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant="outline" disabled={zoom === 1} onClick={() => setZoom(Math.max(1, zoom / 2))} aria-label="Réduire le plan">−</Button>
-      <Button type="button" size="sm" variant="outline" disabled={zoom === 8} onClick={() => setZoom(Math.min(8, zoom * 2))} aria-label="Agrandir le plan">+</Button>
+      <PlanNavigationControls navigation={navigation} step={2} />
       <Button type="button" size="sm" variant="outline" disabled={!points.length} onClick={() => setOutline(points.slice(0, -1))}>Retirer le dernier sommet</Button>
       <Button type="button" size="sm" variant="ghost" disabled={!points.length} onClick={() => setOutline([])}>Redessiner</Button>
       <Button type="button" size="sm" variant="outline" disabled={!sourceHash || !label.trim() || proposing || points.length > 0}
         onClick={() => void propose()}>{proposing ? "Recherche du contour…" : "Demander un contour à ChatGPT"}</Button>
     </div>
-    <div ref={frame} className="max-h-[55vh] overflow-auto rounded-control border border-border bg-surface-subtle"
+    <div ref={frame} {...navigation.viewport} aria-label="Vue du périmètre" role="region" aria-describedby={helpId}
+      className={planViewportClass + " max-h-[72dvh] rounded-control border border-border bg-surface-subtle"}
       onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
-      <div className="relative w-max">
+      <div className="relative mx-auto w-max">
         <Button type="button" variant="ghost" aria-label={`Pointer sur le plan, page ${page}`} aria-describedby={helpId} disabled={!painted || !sourceHash || saving || proposing}
           className="relative block h-auto cursor-crosshair rounded-none border-0 p-0 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-100"
           style={{ scale: 1 }}
           onClick={(event) => {
-            if (points.length >= MAX_TAKEOFF_AREA_POINTS) return;
+            if (navigation.hand || points.length >= MAX_TAKEOFF_AREA_POINTS) return;
             const next = event.detail === 0 ? cursor : locate(event);
             setCursor(next);
             setOutline([...points, next]);
@@ -276,12 +289,12 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
             <circle cx={cursor.x * size.width} cy={cursor.y * size.height} r={5 / scale} fill="none" stroke="var(--color-info)" vectorEffect="non-scaling-stroke" />
           </svg>}
         </Button>
-        {size && points.map((point, index) => <Button key={index} type="button" variant="ghost" size="icon-sm" aria-label={`Sommet ${index + 1}`}
+        {size && points.map((point, index) => <Button data-plan-handle="" key={index} type="button" variant="ghost" size="icon-sm" aria-label={`Sommet ${index + 1}`}
           className="absolute size-8 -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full p-0"
           style={{ left: point.x * size.width * scale, top: point.y * size.height * scale }}
           onKeyDown={(event) => move(event, index)} onPointerDown={(event) => {
             if (event.button !== 0) return;
-            drag.current = event.pointerId;
+            drag.current = { id: event.pointerId, before: outline };
             event.currentTarget.setPointerCapture(event.pointerId);
           }} onPointerMove={(event) => shiftVertex(event, index)} onLostPointerCapture={() => { drag.current = null; }}>
           <span aria-hidden className="size-3 rounded-full border-2 border-paper bg-info" />

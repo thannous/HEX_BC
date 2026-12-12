@@ -1,5 +1,8 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+import { PdfNavigation } from "@/components/plan-traces/PdfNavigation";
+
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { DownloadIcon, XIcon } from "lucide-react";
@@ -14,7 +17,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
 
 import type { DevisItem } from "./DevisList";
 
@@ -424,18 +426,18 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                         <p className="mt-1 text-xs text-muted-foreground">{activeAttachment.filename}</p>
                         <div className="mt-4 rounded-control bg-surface">
                           {activeAttachment.mimeType.startsWith("image/") ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={activeAttachmentUrl}
-                              alt={activeAttachment.filename}
-                              className="max-h-[70vh] w-full object-contain"
-                            />
+                            <PlanViewport key={activeAttachmentUrl} label={activeAttachment.filename}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={activeAttachmentUrl} alt={activeAttachment.filename} className="block h-auto w-full" draggable={false} />
+                            </PlanViewport>
                           ) : (
-                            <iframe
-                              src={`${activeAttachmentUrl}#toolbar=1&navpanes=0`}
-                              title={activeAttachment.filename}
-                              className="h-[70vh] w-full rounded-control bg-surface"
-                            />
+                            <PdfNavigation key={activeAttachmentUrl} url={activeAttachmentUrl} name={activeAttachment.filename}>
+                              <iframe
+                                src={`${activeAttachmentUrl}#toolbar=1&navpanes=0`}
+                                title={activeAttachment.filename}
+                                className="h-[70vh] w-full rounded-control bg-surface"
+                              />
+                            </PdfNavigation>
                           )}
                         </div>
                       </div>
@@ -444,30 +446,27 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                 ) : null}
 
                 {isImage && devis.downloadUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={devis.downloadUrl}
-                    alt={devis.name}
-                    className={cn(
-                      "max-h-full max-w-full object-contain",
-                      (isPreviewLoading || previewError) && "hidden"
-                    )}
-                    onLoad={handleLoad}
-                    onError={handleError}
-                  />
+                  <div className="w-full min-w-0 self-start" hidden={isPreviewLoading || !!previewError}>
+                    <PlanViewport key={devis.downloadUrl} label={devis.name}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={devis.downloadUrl} alt={devis.name} className="block h-auto w-full" draggable={false}
+                        onLoad={handleLoad} onError={handleError} />
+                    </PlanViewport>
+                  </div>
                 ) : null}
 
                 {isPdf && devis.downloadUrl ? (
-                  <iframe
-                    src={`${devis.downloadUrl}#toolbar=1&navpanes=0`}
-                    title={devis.name}
-                    className={cn(
-                      "h-full w-full rounded-control bg-surface",
-                      (isPreviewLoading || previewError) && "hidden"
-                    )}
-                    onLoad={handleLoad}
-                    onError={handleError}
-                  />
+                  <div className="w-full min-w-0 self-start" hidden={isPreviewLoading || !!previewError}>
+                    <PdfNavigation key={devis.downloadUrl} url={devis.downloadUrl} name={devis.name}>
+                      <iframe
+                        src={`${devis.downloadUrl}#toolbar=1&navpanes=0`}
+                        title={devis.name}
+                        className="h-[65dvh] w-full rounded-control bg-surface"
+                        onLoad={handleLoad}
+                        onError={handleError}
+                      />
+                    </PdfNavigation>
+                  </div>
                 ) : null}
               </>
             )}

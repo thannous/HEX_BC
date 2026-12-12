@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+
 import { useEffect, useEffectEvent, useState } from "react";
 import { Download, ExternalLink } from "lucide-react";
 import {
@@ -63,8 +65,10 @@ export function GoogleDriveFilePreview({ file, endpoint, close, onExpired }: {
   else if (preview.type === "application/pdf") content = <IntakePdfPreview url={preview.url} name={preview.name} />;
   else if (preview.type.startsWith("image/")) {
     // Private object URLs are read directly by the browser.
-    // eslint-disable-next-line @next/next/no-img-element
-    content = <img src={preview.url} alt={preview.name} className="mx-auto max-h-[60vh] max-w-full object-contain" />;
+    content = <PlanViewport key={preview.url} label={"Aperçu de " + preview.name}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={preview.url} alt={preview.name} className="block h-auto w-full" draggable={false} />
+    </PlanViewport>;
   } else if (preview.type.startsWith("text/plain")) {
     content = <iframe src={preview.url} title={preview.name} sandbox="" className="h-[55vh] w-full" />;
   } else {
