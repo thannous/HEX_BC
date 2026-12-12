@@ -24,6 +24,9 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
 }) {
   const { document, classification, preserveManualClassification } = input;
   const analysisSucceeded = classification.analysisSucceeded ?? classification.source === "ai";
+  const localQuote = classification.source === "heuristic" && classification.result.documentKind === "commercial_quote";
+  const metadata = localQuote ? classification.result.extractedMetadata
+    : withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata;
   const resultIssues = classification.result.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE);
   const status = preserveManualClassification && document.document_kind !== "a_classer" ? "classified" : "ambiguous";
   const issues = preserveManualClassification
@@ -41,8 +44,8 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
         classified_at: input.now,
       } : {}),
       issues,
-      extracted_metadata: analysisSucceeded ? { ...withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata,
-        ...intakeDocumentSourceMetadata(document.extracted_metadata) }
+      extracted_metadata: analysisSucceeded || (localQuote && !preserveManualClassification)
+        ? { ...metadata, ...intakeDocumentSourceMetadata(document.extracted_metadata) }
         : document.extracted_metadata,
     },
   };

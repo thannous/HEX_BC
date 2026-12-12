@@ -10,6 +10,7 @@ import {
 
 export type IntakeDecisionEvidence = {
   text: string;
+  coverText?: string;
   images: OpenAiDecisionImage[];
   sampledPages: number[];
   pageCount?: number;
@@ -51,6 +52,7 @@ async function samplePdf(bytes: ArrayBuffer): Promise<IntakeDecisionEvidence> {
   }
   const result: IntakeDecisionEvidence = {
     text: rendered.pages.map((page) => page.text).join(""),
+    coverText: rendered.pages.find(page => page.page === 1)?.text ?? "",
     // A white picture of a scan whose raster is too large to read carries nothing.
     images: rendered.status === "complete"
       ? rendered.pages.flatMap((page) => page.image && !(page.image.blank && page.droppedImages > 0)

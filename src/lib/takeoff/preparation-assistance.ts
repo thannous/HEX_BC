@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { intakeAiDocumentKindSchema } from "@/lib/affaires/intake";
 
 import {
   changeTakeoffObjective,
@@ -71,7 +72,7 @@ export type TakeoffPreparationAssistance = {
     message: string;
     document_classifications: Array<{
       document_id: string;
-      document_kind: "dpgf" | "plans" | "cctp" | "bpu_dqe" | "annexes" | "emails" | "a_classer" | null;
+      document_kind: z.infer<typeof intakeAiDocumentKindSchema> | null;
       status: "proposed" | "to_review";
     }>;
     ordered_question_ids: string[];
