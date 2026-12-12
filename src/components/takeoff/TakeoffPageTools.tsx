@@ -27,7 +27,7 @@ import {
   TAKEOFF_TOOL_NOT_FOUND, TAKEOFF_TOOL_TABLE_FAILURE,
   waitForAtelierPlan, type TakeoffToolRow,
 } from "./takeoff-tool-view";
-import { createTakeoffReviewController, takeoffReviewWebMcpTools } from "./takeoff-review-controller";
+import { createTakeoffReviewController, offeredDecisions, takeoffReviewWebMcpTools } from "./takeoff-review-controller";
 import { createItemTemplatePreviewController, itemTemplatePreviewWebMcpTool, itemTemplateReadWebMcpTools } from "./item-template-webmcp";
 import { ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierProofs } from "./atelier-review-navigation";
 
@@ -294,6 +294,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         const reference = line.reference?.dpgfReference;
         const facts = {
           ...lineFacts(line),
+          ...offeredDecisions(detail),
           ...(reference && { refDpgf: cut(reference, 70) }),
           ...(!detail.decision.shown && {
             retenu: null, ecart: null, ecartPct: null, decisionIndisponible: detail.decision.message,

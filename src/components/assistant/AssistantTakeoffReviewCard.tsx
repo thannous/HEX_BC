@@ -80,7 +80,7 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
       footer={<>
         {gestures.map((gesture) => (
           <AssistantCardButton key={gesture} type="button" tone={GESTURE_TONES[gesture]}
-            onClick={() => void controller.run({ type: "prepare", gesture, prefill: {}, itemId: line.itemId })}>{BUTTON_LABELS[gesture]}</AssistantCardButton>
+            onClick={() => void controller.run({ type: "prepare", gesture, prefill: {}, itemId: line.itemId })}>{gesture === "accept_measured" && shown.retention ? "Retenir cette mesure" : BUTTON_LABELS[gesture]}</AssistantCardButton>
         ))}
         {last ? <AssistantCardEnd>Aucun autre poste à vérifier.</AssistantCardEnd>
           : <AssistantCardButton tone="quiet" type="button" push onClick={() => void controller.run({ type: "next" })}>Poste suivant →</AssistantCardButton>}

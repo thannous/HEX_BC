@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { businessCommandSchema, businessScopeSchema } from "@/lib/assistant/business-command";
+import { resolveBusinessTarget } from "@/lib/assistant/business-target-server";
 import { suggestAssistantCctpTreatment } from "@/lib/assistant/cctp-suggestion-server";
 import { estimateLineDetail } from "@/lib/assistant/estimate-reading";
 import { loadEstimateReading, resolveAssistantEstimateProjectId } from "@/lib/assistant/estimate-reading-server";
@@ -39,6 +41,10 @@ async function workflowAction<T>(owner: AssistantWorkflowOwner, run: (member: Au
           : "Cette action de l’assistant est momentanément indisponible.",
     };
   }
+}
+
+export async function resolveBusinessTargetFromPage(owner: AssistantWorkflowOwner, command: unknown, scope: unknown) {
+  return workflowAction(owner, member => resolveBusinessTarget(member, businessCommandSchema.parse(command), businessScopeSchema.parse(scope)));
 }
 
 export async function readSelectedEstimateLineFromPage(owner: AssistantWorkflowOwner, versionId: string, lineId: string) {

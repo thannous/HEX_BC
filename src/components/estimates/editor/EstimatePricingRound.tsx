@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { z } from "zod";
 
+import { readPricingReceipt } from "./pricing-receipt";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import {
   PRICING_ROUND_PREPARE_WEBMCP_DESCRIPTION, pricingRoundChange, pricingRoundNextTool, pricingRoundOffersTool, pricingRoundPrepareTool, saidOffers,
@@ -44,13 +45,15 @@ export function EstimatePricingRound(props: Props) {
   useLayoutEffect(() => { latest.current = props; }, [props]);
   const { versionId } = props;
   const controller = useMemo(() => createPricingRoundController(pricingRoundEditor(versionId, () => latest.current)), [versionId]);
-  const register = useDashboardAssistant()?.registerPricingRound;
+  const dock = useDashboardAssistant();
+  const register = dock?.registerPricingRound;
+  const show = dock?.showPricingProposal;
   useEffect(() => {
     if (register) return register({ pathname: window.location.pathname, controller });
   }, [register, controller]);
   // The preparation is declared only while this member may write the draft, and declared again when that changes.
   const writable = editorIsWritable(props.meta, props.role);
-  const tools = useMemo(() => pricingRoundWebMcpTools(controller, () => latest.current, writable), [controller, writable]);
+  const tools = useMemo(() => pricingRoundWebMcpTools(controller, () => latest.current, writable, show), [controller, writable, show]);
   useWebMcpTools(props.webMcpEnabled, tools);
   return null;
 }
@@ -65,7 +68,8 @@ function pricingRoundEditor(versionId: string, read: () => Props): PricingRoundE
       return {
         items: current.editorTableProps.items, flags: current.editorTableProps.qualityFlagsByItemId,
         isV3: Boolean(current.v3Grid), currency: current.summaryBarProps.currency,
-        writable: editorIsWritable(current, read().role), pending: editorHasPendingChanges(current), token: current.getVersionToken(),
+        writable: editorIsWritable(current, read().role), token: current.getVersionToken(),
+        pending: editorHasPendingChanges(current) || current.toolbarProps.autoSaveStatus === "error",
       };
     },
     previewItemPatch: (lineId, patch) => meta().linePatch.previewItemPatch(lineId, patch),
@@ -86,7 +90,7 @@ function pricingRoundEditor(versionId: string, read: () => Props): PricingRoundE
 }
 
 /** The same three tools for the browser's agent: no question to compare, they act on the round's current line. */
-function pricingRoundWebMcpTools(controller: PricingRoundController, read: () => Props, writable: boolean): WebMcpTool[] {
+function pricingRoundWebMcpTools(controller: PricingRoundController, read: () => Props, writable: boolean, show?: (versionId: string) => void): WebMcpTool[] {
   const annotations = { untrustedContentHint: true } as const;
   const shown = () => {
     const view = controller.store.read();
@@ -115,6 +119,7 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
       async execute(input) {
         if (!pricingRoundNextTool.input.safeParse(input).success) return { erreur: "Cet outil ne prend aucun paramètre." };
         controller.nextForAgent();
+        show?.(controller.versionId);
         return facts();
       },
     },
@@ -154,11 +159,13 @@ function pricingRoundWebMcpTools(controller: PricingRoundController, read: () =>
         }
         const change = pricingRoundChange(parsed.data, said);
         if ("refusal" in change) return { erreur: change.refusal };
-        const refusal = await controller.prepare(item.id, change.change);
+        if (signal.aborted || shown()?.id !== item.id) return { erreur: "La ligne a changé. Relisez-la avant de préparer une proposition." };
+        const refusal = await controller.prepare(item.id, change.change, signal);
         // Another request (a move of the round, another proposal) replaced it: nothing is on the screen.
         if (refusal === PRICING_ROUND_SUPERSEDED) return { remplacee: true, message: PRICING_ROUND_SUPERSEDED };
         if (refusal) return { erreur: refusal };
-        return { message: "La proposition est simulée à l’écran, avec l’avant et l’après du moteur. Rien n’est enregistré : l’utilisateur clique lui-même sur « Appliquer »." };
+        if (!signal.aborted) show?.(controller.versionId);
+        return readPricingReceipt(controller, item.id, signal, show ? 8000 : 1000);
       },
     } satisfies WebMcpTool] : []),
   ];

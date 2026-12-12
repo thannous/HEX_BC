@@ -25,6 +25,7 @@ import {
 } from "@/lib/assistant/workflow-contract";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
+import { AssistantBusinessActions, type BusinessActionsHandle } from "./AssistantBusinessActions";
 import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
 import { useAssistantWorkflowWebMcpTools } from "./assistant-workflow-webmcp";
 import { ASSISTANT_ANSWER_WAITING, AssistantEntry, AssistantStatusEntry } from "./AssistantEntry";
@@ -54,17 +55,18 @@ function onScreen(control: HTMLElement | null): control is HTMLElement {
     && (typeof control.checkVisibility !== "function" || control.checkVisibility());
 }
 
-export default function DashboardAssistantWorkspace({ userId, tenantId, children }: {
-  userId: string; tenantId: string; children: ReactNode;
+export default function DashboardAssistantWorkspace({ userId, tenantId, children, webMcp = false }: {
+  userId: string; tenantId: string; webMcp?: boolean; children: ReactNode;
 }) {
   return (
     <AssistantAiSettingsProvider userId={userId} tenantId={tenantId}>
-      <DashboardAssistant userId={userId} tenantId={tenantId}>{children}</DashboardAssistant>
+      <DashboardAssistant userId={userId} tenantId={tenantId} webMcp={webMcp}>{children}</DashboardAssistant>
     </AssistantAiSettingsProvider>
   );
 }
 
-function DashboardAssistant({ userId, tenantId, children }: { userId: string; tenantId: string; children: ReactNode }) {
+function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: string; tenantId: string; children: ReactNode; webMcp: boolean }) {
+  const business = useRef<BusinessActionsHandle>(null);
   const pathname = usePathname();
   const router = useRouter();
   const settings = useAssistantAiSettings();
@@ -555,14 +557,20 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     });
   };
   const fold = useCallback(() => foldLatest.current(), []);
+  const openProposal = useRef<(id: string) => void>(() => undefined);
+  openProposal.current = (id: string) => {
+    if (canShow && id === versionId && !showWorkbook && !materialCardOpen && !modalDialogOpen()) openPanel();
+  };
+  const showPricingProposal = useCallback((id: string) => openProposal.current(id), []);
   const dock = useMemo(() => ({
+    showPricingProposal,
     prepareBeforeSend: canShow ? prepareBeforeSend : undefined,
     register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerPipePage, registerRoomOutlinePage,
     registerSurfaceDeductionPage, registerCountSymbolPage, setShellTarget, setStatusTarget, setWorkbookStatus,
     setWorkspacePlace, setWorkspaceEntry: offerWorkspaceEntry, workbookControls, workbookActive, openWorkbook, subscribeOpen, isOpen, fold,
   }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerPipePage, registerRoomOutlinePage,
     registerSurfaceDeductionPage, registerCountSymbolPage, offerWorkspaceEntry, workbookControls, workbookActive,
-    openWorkbook, subscribeOpen, isOpen, fold, canShow, prepareBeforeSend]);
+    openWorkbook, subscribeOpen, isOpen, fold, canShow, prepareBeforeSend, showPricingProposal]);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
   // What the rail's dot says, each in its own words: an answer waits, the workbook's analysis runs or ended.
   const railStatus = [answerWaiting ? ASSISTANT_ANSWER_WAITING : null, workbookUpdate].filter((status) => status !== null);
@@ -648,8 +656,16 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
                 onClose={() => { closeWorkflow(); focusComposer(); }} />,
               materialSlot,
             ) : null}
+            <AssistantBusinessActions handle={business} owner={{ userId, tenantId }} webMcp={webMcp} screen={{
+              pathname, enabled: canShow, blocked: materialCardOpen || showWorkbook, show: () => openPanel(),
+              round: interaction.pricingRound, review: takeoffReview,
+              scope: {
+                projectId: context.kind === "project" || context.kind === "materials" ? context.projectId : undefined,
+                versionId: versionId ?? undefined, lineId: selection?.selectedForWebMcp ? selection.lineId ?? undefined : undefined,
+              },
+            }} />
             <AssistantInteractionContext.Provider value={interaction}>
-              {visited || onHome ? <AssistantConversation context={context} userId={userId} tenantId={tenantId} pathname={pathname}
+              {visited || onHome ? <AssistantConversation business={business} context={context} userId={userId} tenantId={tenantId} pathname={pathname}
                 beforeSend={beforeSend}
                 onHome={onHome} openHome={() => openPanel()}
                 workbookSnapshot={onWorkbook && !workbookStatus?.running ? workbookStatus?.snapshot : undefined}

@@ -17,7 +17,15 @@ const row = z.union([
     ecart: z.null(), ecartPct: z.null(), plan: z.null(),
   }),
 ]);
-const detail = { ...facts, refDpgf: z.string().optional(), decisionIndisponible: z.string().optional() };
+// Keep the plan quantity numeric ("mesure"). A confirmation and its checks are separate from that reading.
+const detail = {
+  ...facts, refDpgf: z.string().optional(), decisionIndisponible: z.string().optional(),
+  gestes: z.array(z.string()).optional(),
+  retention: z.strictObject({
+    quantite: quantity, unite: z.string().nullable(), revision: z.string(),
+    controles_manuels: z.array(z.string()), justification_requise: z.boolean(),
+  }).optional(),
+};
 const sheet = z.strictObject({ nom: z.string().nullable(), page: z.int().positive(), affiche: z.boolean() });
 
 export const takeoffToolResults = {

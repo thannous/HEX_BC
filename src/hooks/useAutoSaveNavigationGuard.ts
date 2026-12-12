@@ -235,11 +235,17 @@ export function useAutoSaveNavigationGuard({
       });
     };
 
+    // A programmatic destination proposed by the assistant must never bypass this page's save guard.
+    const checkNavigation = (event: Event) => {
+      if (shouldBlockNavigationRef.current || preparingNavigation || restoringTraversal) event.preventDefault();
+    };
+    window.addEventListener("mergeone:check-navigation", checkNavigation);
     document.addEventListener("click", handleClickCapture, true);
     window.addEventListener("popstate", handlePopStateCapture, true);
 
     return () => {
       active = false;
+      window.removeEventListener("mergeone:check-navigation", checkNavigation);
       document.removeEventListener("click", handleClickCapture, true);
       window.removeEventListener("popstate", handlePopStateCapture, true);
     };

@@ -20,7 +20,9 @@ function proposalRows(proposal: PricingRoundProposal): AssistantCardRowProps[] {
   return [
     offer
       ? { label: "Offre retenue", value: offer.price,
-        detail: [offer.supplier, offer.reference, day(offer.date) ? `tarif du ${day(offer.date)}` : null, offer.stale ? "périmée" : null].filter(Boolean).join(" · ") }
+        detail: [offer.supplier, offer.reference, day(offer.date) ? `tarif du ${day(offer.date)}` : null,
+          offer.transport === "excluded" ? "hors transport" : offer.transport === "included" ? "transport inclus" : null,
+          offer.stale ? "périmée" : null].filter(Boolean).join(" · ") }
       : { label: "Changement", value: proposal.change },
     { label: "Prix de revient", value: change(proposal.before.cost, proposal.after.cost),
       ...(proposal.basis === "stored" ? { detail: "avant : non recalculé" } : {}) },
@@ -82,7 +84,7 @@ export function AssistantPricingRoundCard({ controller }: { controller: PricingR
   return (
     <AssistantCard label={`Proposition · ${proposal.title}`} title={proposal.title} meta={LABEL} position={position}
       footer={<>
-        <AssistantCardButton tone="ink" type="button" disabled={view.busy !== null} data-agent-confirm="Applique la proposition au devis"
+        <AssistantCardButton tone="ink" type="button" disabled={view.busy !== null} data-agent-confirm="Applique la proposition au devis" data-assistant-simulation={proposal.id}
           onClick={() => void controller.apply(proposal.id)}>Appliquer</AssistantCardButton>
         <AssistantCardButton tone="outline" type="button" disabled={view.busy !== null} onClick={() => controller.ignore(proposal.id)}>Ignorer</AssistantCardButton>
         {next}

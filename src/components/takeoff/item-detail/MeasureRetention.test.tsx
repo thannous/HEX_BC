@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createRef } from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MeasureRetention } from "@/components/takeoff/item-detail/MeasureRetention";
+import { MeasureRetention, type MeasureRetentionControl } from "@/components/takeoff/item-detail/MeasureRetention";
 import type { MeasureReview } from "@/lib/takeoff/measure-review-contracts";
 
 // TI-749: the retention shows the confidence of each contribution as a level, with its failed controls as reasons,
@@ -26,6 +27,26 @@ const REVIEW: MeasureReview = {
 afterEach(() => cleanup());
 
 describe("MeasureRetention confidence", () => {
+  it("ouvre uniquement la mesure et la révision proposées sans attester aucun contrôle", () => {
+    const control = createRef<MeasureRetentionControl>();
+    const renderFor = (canReview: boolean) => <MeasureRetention control={control} projectId="p" jobId="j"
+      label="Conduite" planName="plan.pdf" review={{ ...REVIEW, gap_required: true }} canReview={canReview}
+      onRefresh={vi.fn()} onRefused={() => false} />;
+    const { rerender } = render(renderFor(false));
+    const prepare = () => control.current!.prepare(REVIEW.answer_id, REVIEW.revision);
+    expect(prepare()).toBe(false);
+    rerender(renderFor(true));
+    expect(control.current!.prepare("other", REVIEW.revision)).toBe(false);
+    expect(control.current!.prepare(REVIEW.answer_id, "stale")).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => { expect(prepare()).toBe(true); });
+    expect(prepare()).toBe(false);
+    const dialog = within(screen.getByRole("dialog", { name: "Retenir cette mesure" }));
+    expect(dialog.getAllByRole("checkbox")).toHaveLength(3);
+    for (const check of dialog.getAllByRole("checkbox")) expect(check).not.toBeChecked();
+    expect(dialog.getByRole("button", { name: "Retenir cette mesure" })).toBeDisabled();
+  });
+
   it("shows each contribution's level and the proof threshold without a share", () => {
     render(<MeasureRetention projectId="66666666-6666-4666-8666-666666666666" jobId="66666666-6666-4666-8666-666666666667"
       label="Compteur fictif" planName="plan-fictif.pdf" review={REVIEW} canReview canValidate onRefresh={vi.fn()} onRefused={() => false} />);

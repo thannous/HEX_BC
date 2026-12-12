@@ -74,6 +74,7 @@ export type EstimateReading = {
     grossHtCents: number | null; discountCents: number | null; roundingCents: number | null;
     totalHtCents: number | null; totalTaxCents: number | null; totalTtcCents: number | null; costHtCents: number | null;
   };
+  capped?: boolean;
   warnings: string[];
   nodes: EstimateReadingNode[];
 };

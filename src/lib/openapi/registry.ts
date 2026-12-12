@@ -503,6 +503,7 @@ const supplierOfferZeroPriceKindSchema = z.enum(["included", "free"]).nullable()
 // 2.9: purchase unit and conversion of an offer; a converted offer prices a line in metres per metre
 // (adjusted_unit_price_cents) and a line written in bars per bar (adjusted_purchase_unit_price_cents).
 const supplierOfferPurchaseUnitFields = {
+  transport_mode: z.enum(["included", "excluded"]).nullable().optional().describe("Transport inclus, exclu ou non renseigné."),
   estimate_unit_code: z.string().nullable().optional().describe("2.9 : unité du devis servie par l'offre (code du référentiel)."),
   estimate_units_per_purchase_unit: z.union([z.number(), z.string()]).nullable().optional().describe(
     "2.9 : quantité de l'unité du devis par unité d'achat (par exemple 3 ml par barre)."),
@@ -566,6 +567,7 @@ const suggestedCataloguePriceSchema = z.object({
 });
 
 const estimateSupplierComparisonAlternativeSchema = z.object({
+  currency: z.string().nullable(),
   unit: z.string().nullable().optional(),
   min_quantity: z.number().nullable().optional(),
   valid_from: z.string().nullable().optional(),
@@ -582,6 +584,7 @@ const estimateSupplierComparisonAlternativeSchema = z.object({
     "most_recent",
     "preferred_supplier",
     "selected_current",
+    "other",
   ]),
   supplier_price_id: uuidSchema,
   supplier_id: uuidSchema,
@@ -645,7 +648,7 @@ const estimateSupplierPreselectionExceptionSchema = z.object({
   item_id: uuidSchema,
   item_title: z.string(),
   item_unit: z.string().nullable().optional().describe("2.9 : unité de la ligne."),
-  reason: z.enum(["divergence", "stale", "ambiguous", "no_price"]),
+  reason: z.enum(["divergence", "stale", "ambiguous", "no_price", "currency_mismatch"]),
   coverage_status: z.enum(["covered", "ambiguous", "no_price", "stale"]),
   risk_flags: z.array(
     z.enum([
@@ -665,6 +668,7 @@ const estimateSupplierPreselectionSummarySchema = z.object({
   exception_items: z.number().int(),
   already_selected_items: z.number().int(),
   divergence_items: z.number().int(),
+  currency_mismatch_items: z.number().int(),
   stale_items: z.number().int(),
   ambiguous_items: z.number().int(),
   no_price_items: z.number().int(),

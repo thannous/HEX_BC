@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { openAiUsageSchema, usageOf } from "@/lib/ai/access/openai-usage";
 import { chatGptIncompleteError, chatGptStreamEvents, type ChatGptStreamEvent } from "@/lib/ai/chatgpt-local-inference";
 import { isRecord } from "@/lib/value-guards";
 
@@ -15,6 +16,8 @@ export type AssistantModelTurn = {
   /** The turn's output items as received: without server-side storage the next request sends them back. */
   replayItems: Record<string, unknown>[];
   usage: AssistantTokenUsage;
+  /** Normalized counts only. Never persisted with the assistant text or replayed to the model. */
+  meter?: { usage: ReturnType<typeof usageOf>; verifiedTier: boolean };
 };
 
 const usageSchema = z.object({
@@ -80,8 +83,11 @@ export async function readAssistantTurnEvents(
 
   const usage = usageSchema.parse(completed.usage ?? {});
   const reasoningTokens = usage.output_tokens_details?.reasoning_tokens ?? 0;
+  const measured = openAiUsageSchema.safeParse(completed.usage);
   return {
     text, toolCalls, replayItems,
+    ...(measured.success && { meter: { usage: usageOf(measured.data),
+      verifiedTier: typeof completed.model === "string" && completed.service_tier === "default" } }),
     usage: {
       inputTokens: usage.input_tokens, outputTokens: Math.max(0, usage.output_tokens - reasoningTokens),
       reasoningTokens, totalTokens: usage.total_tokens,

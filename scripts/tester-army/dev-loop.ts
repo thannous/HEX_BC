@@ -9,7 +9,7 @@ import { runSupabaseCli } from "../../src/test/supabase-cli";
 import {
   appPortClosedOnLoopbacks, applicationSourceDigest, assertJourneySelection, decideRebuild, DEV_LOOP_ITERATION_SCOPE,
   DEV_LOOP_SOCKET_PREFIX, DEV_LOOP_STATE_FILE, DEV_LOOP_SUPERVISOR_ENTRY, type DevLoopCommand, findRegisteredStack,
-  foreignCheckoutReason, inspectLoopState, type LoopBuild, loopAppPort, type LoopState, type LoopStateStore,
+  foreignCheckoutReason, inspectLoopState, isGestureLab, type LoopBuild, loopAppPort, type LoopState, type LoopStateStore,
   markIterationArchive, ownsRecordedProject, ownsRegisteredStack, parseDevLoopArguments, probeSupervisor,
   proveLoopClosed, readBuildId, readBuildManifest, readLoopState, removeOwnedTemporaryDirectory, sha256,
   type StackProofOptions, stackInputsDigest, SUPABASE_PROJECT_PREFIX, SUPABASE_STACK_REGISTRY, supervisorModulesDigest, writeLoopState,
@@ -28,6 +28,7 @@ export interface DevLoopRunContext {
   evidence: string;
   manifest: Record<string, unknown>;
   grep?: string;
+  lab?: string;
   files: string[];
 }
 
@@ -133,7 +134,7 @@ export async function runDevLoopSession(input: DevLoopSessionInput) {
     }
   };
 
-  async function iterate(selection: { grep?: string; files: string[] }, command: string[] | null, notify: (line: string) => void) {
+  async function iterate(selection: { grep?: string; files: string[]; lab?: string }, command: string[] | null, notify: (line: string) => void) {
     const index = input.store.current.iterations + 1;
     const started = Date.now();
     const evidence = path.join(input.sessionEvidence, "iterations",
@@ -166,7 +167,7 @@ export async function runDevLoopSession(input: DevLoopSessionInput) {
       status: "preparing",
       steps: [],
     };
-    const context: DevLoopRunContext = { evidence, manifest, grep: selection.grep, files: selection.files };
+    const context: DevLoopRunContext = { evidence, manifest, grep: selection.grep, files: selection.files, lab: selection.lab };
     const timings: Record<string, number> = {};
     let rebuilt = false;
     // The stack and the checks applied are those of the start: checked before
@@ -205,7 +206,7 @@ export async function runDevLoopSession(input: DevLoopSessionInput) {
       // Rebuilt or not, the iteration keeps the inputs of the build it runs on.
       retainBuildManifest(input.root, build, evidence);
       await assertStartInputs();
-      notify(`Iteration ${index}: running the selected critical journeys (${selection.grep ? `--grep ${selection.grep}` : `--files ${selection.files.join(",")}`}).`);
+      notify(`Iteration ${index}: running the selected journeys (${selection.grep ? `--grep ${selection.grep}` : `--files ${selection.files.join(",")}`}).`);
       // Persisted before the journeys bind the application port: a supervisor
       // killed meanwhile leaves it, and `stop` then proves that port closed too.
       input.store.update({ journeysStartedAt: new Date().toISOString() });
@@ -266,13 +267,17 @@ export async function runDevLoopSession(input: DevLoopSessionInput) {
     const send = (message: Message) => { if (!socket.destroyed && socket.writable) socket.write(`${JSON.stringify(message)}\n`); };
     let result: Record<string, unknown>;
     try {
-      let request: { action?: unknown; loopId?: unknown; grep?: unknown; files?: unknown; command?: unknown };
+      let request: { action?: unknown; loopId?: unknown; grep?: unknown; files?: unknown; command?: unknown; lab?: unknown };
       try { request = JSON.parse(line); } catch { throw new Error("Malformed dev-loop request."); }
       if (request?.action !== "run" || request.loopId !== input.store.current.loopId) {
         throw new Error("The request does not target this dev loop.");
       }
       const selection = assertJourneySelection({ grep: request.grep, files: request.files },
         (file) => fs.existsSync(path.join(input.root, file)));
+      const lab = request.lab;
+      if (lab !== undefined && (!isGestureLab(selection.files) || typeof lab !== "string" || !lab.length || lab.length > 16_384)) {
+        throw new Error("Gesture recordings require the isolated lab journey.");
+      }
       const command = Array.isArray(request.command) && request.command.length <= 64 &&
         request.command.every((word) => typeof word === "string" && word.length <= 4_096) ? request.command as string[] : null;
       if (stop.signal.aborted) result = { status: "stopping" };
@@ -282,7 +287,7 @@ export async function runDevLoopSession(input: DevLoopSessionInput) {
         clearTimeout(idleTimer);
         try {
           input.store.update({ status: "running", expiresAt: null, lastActivityAt: new Date().toISOString() });
-          result = await iterate(selection, command, (text) => { console.log(text); send({ type: "log", line: text }); });
+          result = await iterate({ ...selection, lab }, command, (text) => { console.log(text); send({ type: "log", line: text }); });
         } finally {
           busy = false;
           if (!stop.signal.aborted) ready();
@@ -516,6 +521,7 @@ async function main() {
     if (!state.socket || state.status === "starting") throw new Error("The dev loop is still starting; wait for `start` to report ready.");
     const result = await sendRequest(state.socket, {
       action: "run", loopId: state.loopId, ...(command.grep ? { grep: command.grep } : { files: command.files }),
+      ...(isGestureLab(command.files) ? { lab: process.env.ARMY_METRE_LAB } : {}),
       command: [process.execPath, ...process.argv.slice(1)],
     }, (line) => console.log(line));
     console.log(JSON.stringify(result, null, 2));
