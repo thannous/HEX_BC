@@ -28,4 +28,3 @@ describe("prepared label distances", () => {
     }
   });
 });
-
