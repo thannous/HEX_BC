@@ -237,6 +237,17 @@ it("hands an explicit pipe search to the open reader once, without re-reading a 
   }
 });
 
+it.each([null, false] as const)("checks module access before offering the plan reader (review rights %s)", async canDecide => {
+  vi.stubEnv("NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", "1");
+  mocks.takeoffRight.mockResolvedValueOnce(canDecide);
+  script = { call: ["proposer_trace_conduite", { dn: 20, network: "EF" }], answer: () => "Réponse." };
+  const sent = await events(await ask({ content: "Trace la conduite EF DN20.", page: "takeoff",
+    businessActions: true, pipeSheet: lineId, context: { kind: "project", projectId, screen: { screen: "takeoff_review" } } }));
+  expect(offered.includes("proposer_trace_conduite")).toBe(canDecide !== null);
+  expect(sent.some(event => event.type === "workflow")).toBe(canDecide !== null);
+  if (canDecide === null) expect(offered).not.toContain("lire_trace_conduite");
+});
+
 it.each([
   ["Trace la conduite EF DN20.", "0", lineId],
   ["Trace la conduite EF DN20.", "1", undefined],
