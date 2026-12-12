@@ -20,6 +20,7 @@ import { planTraceChipScaleNote } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
 
+import { offloadPreview } from "./followReader";
 import { useHandMeasuresScope, useHandTip, type HandMeasuresContextValue } from "./handMeasuresContext";
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 import { useHandStrokes } from "./HandStrokeMenu";
@@ -177,6 +178,11 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
     const point = box && box.width > 0 && box.height > 0
       ? onPlanPage({ x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height }) : null;
     cancelHoverFrame();
+    // The worker coalesces moves itself. Give it this frame to calculate the next preview.
+    if (tool === "follow" && hand.strokes.status === "read" && offloadPreview(hand.strokes.index)) {
+      tip.hover(point, "mouse");
+      return;
+    }
     hoverFrame.current = requestAnimationFrame(() => {
       hoverFrame.current = null;
       tip.hover(point, "mouse");

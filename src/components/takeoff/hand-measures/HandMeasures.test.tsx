@@ -450,6 +450,27 @@ describe("following a printed line", () => {
     expect(await screen.findByText("8,82 m")).toBeInTheDocument();
   });
 
+  it("uses the current zoom for both the follow preview and the tap", async () => {
+    const { state, client } = double({ pages: [page()] });
+    const sheet = frame();
+    let zoom = 1;
+    sheet.latest = () => ({ ...sheet, scale: zoom });
+    mount(client, { frame: sheet });
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    const surface = screen.getByTestId("mesures-main-surface");
+    const move = (x: number) => fireEvent.pointerMove(surface, { clientX: x, clientY: 105, pointerType: "mouse", buttons: 0 });
+    move(250);
+    expect(await screen.findByText("8,82 m")).toBeInTheDocument();
+    // Five page points are now ten screen pixels, outside the mouse's six-pixel tolerance.
+    zoom = 2;
+    move(251);
+    await waitFor(() => expect(screen.queryByText("8,82 m")).not.toBeInTheDocument());
+    tap(251, 105);
+    expect(await screen.findByTestId("mesures-main-avis")).toHaveTextContent("Aucun trait sous ce point.");
+    expect(state.commands).toEqual([]);
+  });
+
   it("says when a tap meets no stroke, a fine pointer needing to be close", async () => {
     const { state, client } = double({ pages: [page()] });
     mount(client);

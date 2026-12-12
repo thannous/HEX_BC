@@ -30,13 +30,16 @@ export function hiddenOptionalContent(config: DrawnStrokesOptionalContent | null
 }
 
 export async function readPageDrawnStrokes(pdfjs: DrawnStrokesPdfJs, page: Pick<PDFPageProxy, "getViewport" | "getOperatorList">,
-  options: { optionalContent: DrawnStrokesOptionalContent | null; signal?: AbortSignal; sliceMs?: number; pause?: () => Promise<void>; maxSegments?: number }): Promise<DrawnStrokesReading> {
+  options: ({ optionalContent: DrawnStrokesOptionalContent | null } | { hiddenLayers: ReadonlySet<string> }) & {
+    signal?: AbortSignal; sliceMs?: number; pause?: () => Promise<void>; maxSegments?: number;
+  }): Promise<DrawnStrokesReading> {
+  const hiddenLayers = "hiddenLayers" in options ? options.hiddenLayers : hiddenOptionalContent(options.optionalContent);
   const viewport = page.getViewport({ scale: 1 });
   const list = await page.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE });
   options.signal?.throwIfAborted();
   return readDrawnStrokes({
     fnArray: list.fnArray, argsArray: list.argsArray, ops: pdfjs.OPS,
     viewportTransform: viewport.transform, pageSize: { width: viewport.width, height: viewport.height },
-    hiddenLayers: hiddenOptionalContent(options.optionalContent), maxSegments: options.maxSegments,
+    hiddenLayers, maxSegments: options.maxSegments,
   }, { signal: options.signal, sliceMs: options.sliceMs, pause: options.pause });
 }

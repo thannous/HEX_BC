@@ -682,7 +682,9 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,
     contentHash: current ? hashDocument : undefined,
     pdfPage:current?.page??null,
-    optionalContent: current ? optionalContent : undefined,
+    // Layers belong to the loaded document. Keep their reader stable while the next page is loading,
+    // so the hand tools can reuse a previous sheet. A source change drops it with the document.
+    optionalContent,
     drawnCanvas,
     holdBackground,
   };

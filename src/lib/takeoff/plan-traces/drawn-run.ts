@@ -232,10 +232,26 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     return { segment, t, x: fx, y: fy, distance: Math.hypot(x - fx, y - fy) };
   };
 
+  // A grid hit only establishes membership of a cell. Intersect the actual segment bounds before
+  // projecting. Keep grid order for ties, including coincident strokes. The margin protects boundary
+  // hits against round-off; the original distance tests still decide every snap.
+  const outside = (segment: number, left: number, top: number, right: number, bottom: number) => {
+    const i = 4 * segment;
+    return (xy[i] < left && xy[i + 2] < left) || (xy[i] > right && xy[i + 2] > right)
+      || (xy[i + 1] < top && xy[i + 3] < top) || (xy[i + 1] > bottom && xy[i + 3] > bottom);
+  };
+  const inReach = (x: number, y: number, radius: number, visit: (segment: number) => void) => {
+    const pad = radius + 1e-6;
+    const left = x - pad, top = y - pad, right = x + pad, bottom = y + pad;
+    forEachNear(x, y, radius, (segment) => {
+      if (!outside(segment, left, top, right, bottom)) visit(segment);
+    });
+  };
+
   const nearest = (point: PlanPagePoint, tolerance: number): Hit | null => {
     if (!(tolerance >= 0) || count === 0) return null;
     let best: Hit | null = null, bestInside = -1;
-    forEachNear(point.x, point.y, tolerance, (segment) => {
+    inReach(point.x, point.y, tolerance, (segment) => {
       const hit = project(segment, point.x, point.y);
       if (hit.distance > tolerance) return;
       const inside = Math.min(hit.t, 1 - hit.t) * lengthOf(segment);
@@ -259,7 +275,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     const continuations: Continuation[] = [];
     let onBody = false;
     const ox = ex(from, fromOther), oy = ey(from, fromOther);
-    forEachNear(x, y, reach, (segment) => {
+    inReach(x, y, reach, (segment) => {
       if (segment === from || styleOf[segment] !== style) return;
       for (const end of [0, 1] as const) {
         if (Math.hypot(ex(segment, end) - x, ey(segment, end) - y) > snap) continue;
@@ -278,6 +294,19 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     return { continuations, onBody };
   };
 
+  // A tee requires an endpoint near the body of this segment, even when the candidate
+  // crosses the whole cell. Check the full segment here: a pick can snap backwards onto a tee.
+  const teeCandidates = (segment: number, reach: number, visit: (other: number) => void) => {
+    const pad = reach + 1e-6;
+    const left = Math.min(ex(segment, 0), ex(segment, 1)) - pad, right = Math.max(ex(segment, 0), ex(segment, 1)) + pad;
+    const top = Math.min(ey(segment, 0), ey(segment, 1)) - pad, bottom = Math.max(ey(segment, 0), ey(segment, 1)) + pad;
+    return (other: number) => {
+      if (other === segment || styleOf[other] !== styleOf[segment]) return;
+      if (outside(other, left, top, right, bottom)) return;
+      visit(other);
+    };
+  };
+
   /**
    * The first tee met walking `segment` from parameter t towards its end `to`: the end of another segment of its style
    * lying on its body. `inclusive` counts one at the very start (one side of a pick made on a tee stops there).
@@ -290,8 +319,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     const x0 = xy[4 * segment], y0 = xy[4 * segment + 1], x1 = xy[4 * segment + 2], y1 = xy[4 * segment + 3];
     const fromX = x0 + t * (x1 - x0), fromY = y0 + t * (y1 - y0);
     let best: number | null = null;
-    forEachAlong(fromX, fromY, ex(segment, to), ey(segment, to), reach, (other) => {
-      if (other === segment || styleOf[other] !== style) return;
+    forEachAlong(fromX, fromY, ex(segment, to), ey(segment, to), reach, teeCandidates(segment, reach, (other) => {
       const hits = ([0, 1] as const).map((end) => project(segment, ex(other, end), ey(other, end)));
       // A segment lying along this one is the same line drawn again, not a branch.
       if (hits.every((hit) => hit.distance <= reach)) return;
@@ -302,7 +330,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
         const along = to === 1 ? hit.t : 1 - hit.t;
         if (best === null || along < (to === 1 ? best : 1 - best)) best = hit.t;
       }
-    });
+    }));
     return best;
   };
 
@@ -312,12 +340,11 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     const length = lengthOf(segment);
     if (length === 0) return [];
     const found: number[] = [];
-    forEachAlong(xy[4 * segment], xy[4 * segment + 1], xy[4 * segment + 2], xy[4 * segment + 3], reach, (other) => {
-      if (other === segment || styleOf[other] !== style) return;
+    forEachAlong(xy[4 * segment], xy[4 * segment + 1], xy[4 * segment + 2], xy[4 * segment + 3], reach, teeCandidates(segment, reach, (other) => {
       const hits = ([0, 1] as const).map((end) => project(segment, ex(other, end), ey(other, end)));
       if (hits.every((hit) => hit.distance <= reach)) return;
       for (const hit of hits) if (hit.distance <= reach && hit.t * length > snap && (1 - hit.t) * length > snap) found.push(hit.t);
-    });
+    }));
     found.sort((a, b) => a - b);
     return found.filter((t, index) => index === 0 || (t - found[index - 1]) * length > snap);
   };
@@ -325,7 +352,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
   const hits = (point: PlanPagePoint, tolerance: number): Hit[] => {
     if (!(tolerance >= 0) || count === 0) return [];
     const found: Array<Hit & { inside: number }> = [];
-    forEachNear(point.x, point.y, tolerance, (segment) => {
+    inReach(point.x, point.y, tolerance, (segment) => {
       const hit = project(segment, point.x, point.y);
       if (hit.distance <= tolerance) found.push({ ...hit, inside: Math.min(hit.t, 1 - hit.t) * lengthOf(segment) });
     });
