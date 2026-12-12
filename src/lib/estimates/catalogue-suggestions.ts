@@ -1,4 +1,5 @@
 import { toTimestamp } from "@/lib/estimates/supplier-comparison";
+import { validatedVolume } from "./reference-quantity";
 
 export type CatalogueSuggestionPriceSource =
   | "supplier"
@@ -37,6 +38,7 @@ export type SupplierAlternative = {
 
 /** The article's own reference price, in its own unit. Products have no currency column. */
 export type CatalogueReferencePrice = {
+  reference_quantity?: number;
   unit: string | null;
   unit_price_cents: number;
   updated_at: string | null;
@@ -44,6 +46,8 @@ export type CatalogueReferencePrice = {
 };
 
 export type CataloguePriceSuggestion = {
+  /** Quantity behind this validated reference price only. A supplier offer has its own conditions. */
+  reference_quantity?: number;
   price_source: CatalogueSuggestionPriceSource;
   supplier_price_id: string | null;
   product_id: string;
@@ -111,6 +115,8 @@ export function isSupplierBackedCatalogueSuggestion(
 }
 
 export type CatalogueProductSuggestionRecord = {
+  reference_quantity?: number | null;
+  reference_price_validation_id?: string | null;
   reference_transport_mode?: "included" | "excluded" | null;
   id: string;
   designation: string;
@@ -233,6 +239,7 @@ export function mergeCatalogueProductSuggestions(input: {
         suggestionByProductId.set(product.id, {
           ...supplierSuggestion,
           reference_price: {
+            ...validatedVolume(product),
             unit: product.unit,
             unit_price_cents: product.unit_price_cents,
             updated_at: product.updated_at,
@@ -264,6 +271,7 @@ export function mergeCatalogueProductSuggestions(input: {
 
     suggestionByProductId.set(product.id, {
       price_source: priceSource,
+      ...validatedVolume(product),
       transport_mode: product.reference_transport_mode ?? null,
       supplier_price_id: null,
       product_id: product.id,

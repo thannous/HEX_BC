@@ -1,6 +1,7 @@
 "use client";
 
 import type { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
+import type { PriceSelectionOptions } from "@/lib/estimates/reference-quantity";
 import { useEstimateEditorItemsOperation } from "@/hooks/useEstimateEditorItemsOperation";
 
 import {
@@ -702,6 +703,7 @@ export function useEstimateEditorItemsController({
           const reconciled = reconcileCreatedItemWithLocalDraft(
             created, buildItemUpdatePayload(item), queuedPatch, item._clientKey ?? tempId
           ) as EditorEstimateItem;
+          if (item.selected_reference_price) reconciled.selected_reference_price = item.selected_reference_price;
           // Keep the provision derived from the FO type edited during creation.
           return v3Writer && supplyTypeChanged(created.supply_type_id, reconciled.supply_type_id)
             ? { ...reconciled, fo_provision: item.fo_provision, k_fo: item.k_fo, k_fo_manual: item.k_fo_manual }
@@ -1007,7 +1009,7 @@ export function useEstimateEditorItemsController({
     async (
       itemId: string,
       patch: EstimateEditorItemPatch,
-      options?: { persist?: boolean }
+      options?: PriceSelectionOptions
     ) => {
       if (isMutationBlocked) {
         reportError(mutationBlockedMessage);
@@ -1019,7 +1021,12 @@ export function useEstimateEditorItemsController({
       const current = snapshot.find((item) => item.id === itemId);
       if (!current) return;
       const previousItem = current;
-      const updated = patchedItem(current, patch);
+      const patched = patchedItem(current, patch);
+      // The reference volume belongs to this selection, including undo/redo. It follows neither the product
+      // into other rows nor an old price into a fresh read of the same version.
+      const updated = options?.referencePrice || (current.selected_reference_price && (
+        "product_id" in patch || "selected_supplier_price_id" in patch || "unit_price_ht_cents" in patch
+      )) ? { ...patched, selected_reference_price: options?.referencePrice } : patched;
 
       const operation = beginItemsOperation((previous) =>
         previous.map((item) => (item.id === itemId ? updated : item))

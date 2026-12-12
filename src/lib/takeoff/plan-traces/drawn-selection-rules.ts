@@ -1,6 +1,5 @@
 import { PLAN_TRACE_LIMITS } from "@/lib/takeoff/plan-traces/contracts";
 import { DRAWN_RUN_RULES, fitToLimit, polylineLength, withoutCollinear, type DrawnRun, type DrawnRunCore } from "@/lib/takeoff/plan-traces/drawn-run";
-import { pointAlong } from "@/lib/takeoff/plan-traces/drawn-polyline";
 import type { DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import type { PlanPagePoint } from "@/lib/takeoff/plan-traces/geometry";
 import { PLAN_STROKE_LENGTH_BUDGET } from "@/lib/takeoff/plan-traces/simplify";
@@ -77,6 +76,7 @@ export const DRAWN_SELECTION_REFUSALS = {
   samePoint: "Les deux points tombent au même endroit du réseau : écartez-les.",
   tooFar: "Le chemin entre ces points est trop long à chercher sur ce plan : ajoutez un point de passage ou tracez par morceaux.",
   tooManyRuns: "Trop de traits de ce style sur la page pour les prendre ensemble : prenez-les un par un.",
+  incomplete: "Le suivi s’est arrêté avant la fin d’un trait. Tracez-le à la main pour mesurer toute sa longueur.",
   /** A run, an axis or a way that no simplification within PLAN_STROKE_LENGTH_BUDGET brings under the tracé's limit. */
   tooDetailed: "Ce trait est trop détaillé pour être suivi d’un clic : tracez par-dessus.",
   /** Runs of a pen left out of « Tous les traits de ce style » for the same reason; `{count}` filled by the screen. */
@@ -137,11 +137,13 @@ export function holdsSegment(sorted: readonly number[], segment: number): boolea
 }
 
 /**
- * A key of a run's geometry, to the tenth of a point: two runs of one style with the same ends, length and middle are
- * one (a line drawn twice); the two halves of a ring between the same two junctions are two.
+ * Match all the vertices to a tenth of a point, independent of direction. Two mirror routes can have the same
+ * ends, length and middle. Only a second drawing of the same route should disappear from the selection.
  */
 export function runKey(run: Pick<DrawnRun, "styleIndex" | "points" | "length">): string {
   const at = (point: PlanPagePoint) => `${Math.round(point.x * 10)},${Math.round(point.y * 10)}`;
-  const [a, b] = [at(run.points[0]), at(run.points[run.points.length - 1])].sort();
-  return `${run.styleIndex}|${a}|${b}|${Math.round(run.length * 10)}|${at(pointAlong(run.points, run.length / 2))}`;
+  const vertices = run.points.map(at);
+  const forward = vertices.join(";");
+  const backward = vertices.reverse().join(";");
+  return `${run.styleIndex}|${Math.round(run.length * 10)}|${forward < backward ? forward : backward}`;
 }

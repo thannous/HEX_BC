@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { foPriceOriginSchema } from "@/lib/estimates/fo-price-origin";
+import { selectedReferencePriceSchema } from "./reference-quantity";
 import { ESTIMATE_LINE_NATURES } from "@/lib/estimates/line-nature";
 import { estimateOfferChoiceSchema } from "@/lib/estimates/offer-choice";
 import { estimateStatusReasonSchema } from "@/lib/estimates/status-reason";
@@ -88,6 +89,7 @@ export const estimateEditorItemSchema = z.object({
   labor_role_id: uuid.nullable(), labor_role_atelier_id: uuid.nullable(), labor_role_chantier_id: uuid.nullable(),
   category_id: uuid.nullable(), supply_type_id: uuid.nullable(), product_id: uuid.nullable(),
   selected_supplier_price_id: uuid.nullable(),
+  selected_reference_price: selectedReferencePriceSchema.optional(),
   selected_supplier_details: z.object({
     price_id: uuid, name: z.string().nullable(), reference: z.string().nullable(),
     valid_from: z.string().nullable().optional(), valid_to: z.string().nullable().optional(),

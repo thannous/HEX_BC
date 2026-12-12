@@ -525,6 +525,11 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     }
   }
   const openLatest = useRef(openAssistant);
+  const [beforeSend, setBeforeSend] = useState<{ projectId: string; versionId: string }>();
+  const prepareBeforeSend = useCallback((projectId: string, versionId: string) => {
+    setBeforeSend({ projectId, versionId });
+    openLatest.current();
+  }, []);
   const toggle = useRef(() => undefined as void);
   useEffect(() => {
     openLatest.current = openAssistant;
@@ -594,12 +599,13 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   };
   const fold = useCallback(() => foldLatest.current(), []);
   const dock = useMemo(() => ({
+    prepareBeforeSend: canShow ? prepareBeforeSend : undefined,
     register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerPipePage, registerRoomOutlinePage,
     registerSurfaceDeductionPage, registerCountSymbolPage, setShellTarget, setStatusTarget, setWorkbookStatus,
     setWorkspacePlace, setWorkspaceEntry: offerWorkspaceEntry, workbookControls, workbookActive, openWorkbook, subscribeOpen, isOpen, fold,
   }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerPipePage, registerRoomOutlinePage,
     registerSurfaceDeductionPage, registerCountSymbolPage, offerWorkspaceEntry, workbookControls, workbookActive,
-    openWorkbook, subscribeOpen, isOpen, fold]);
+    openWorkbook, subscribeOpen, isOpen, fold, canShow, prepareBeforeSend]);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
   // What the rail's dot says, each in its own words: an answer waits, the workbook's analysis runs or ended.
   const railStatus = [answerWaiting ? ASSISTANT_ANSWER_WAITING : null, workbookUpdate].filter((status) => status !== null);
@@ -687,6 +693,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
             ) : null}
             <AssistantInteractionContext.Provider value={interaction}>
               {visited || onHome ? <AssistantConversation context={context} userId={userId} tenantId={tenantId} pathname={pathname}
+                beforeSend={beforeSend}
                 onHome={onHome} openHome={() => openPanel()}
                 workbookSnapshot={onWorkbook && !workbookStatus?.running ? workbookStatus?.snapshot : undefined}
                 onWorkbookExclusion={prepareWorkbookExclusion}

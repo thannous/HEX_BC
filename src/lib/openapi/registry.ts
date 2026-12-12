@@ -2,6 +2,7 @@ import { revisionRequestSchema, revisionResponseSchema } from "@/lib/takeoff/con
 import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib/takeoff/item-redistribution-contracts";
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
+import { selectedReferencePriceSchema } from "@/lib/estimates/reference-quantity";
 import { estimateLinePriceSourcesSchema, kitPriceOptionsSchema } from "@/lib/estimates/kit-price-sources";
 import {
   createDimensionVariantsSchema,
@@ -328,6 +329,7 @@ const changelogCacheStatusSchema = z.enum(["hit", "miss", "stale"]);
 
 const estimateItemSchema = z
   .object({
+    selected_reference_price: selectedReferencePriceSchema.optional(),
     selected_supplier_details: z.object({
       price_id: uuidSchema,
       name: z.string().nullable(),
@@ -540,6 +542,7 @@ const suggestedCataloguePriceSchema = z.object({
   product_dimensions: z.string().nullable(),
   product_standard: z.string().nullable(),
   product_catalogue_status: z.enum(["draft", "validated"]).optional(),
+  reference_quantity: z.number().positive().optional().describe("Volume de validation du prix de référence, dans l’unité de l’article."),
   supplier_id: uuidSchema.nullable(),
   supplier_name: z.string().nullable(),
   supplier_reference: z.string().nullable(),

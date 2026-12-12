@@ -33,7 +33,7 @@ export type PosteMeasure = "length" | "count" | "other";
 export type PosteIdentity = {
   /** Networks the designation names (else its closest section): one is a network, several are an ambiguity. */
   networks: ModelNetwork[];
-  networkSource: "label" | "section" | null;
+  networkSource: "label" | "section" | "ambiguous" | null;
   /** The size as printed (« Ø 100 » → 100), null without one. */
   printed: number | null;
   /** The other diameters the printed size names in its material's series (outer diameter, nominal DN). */
@@ -134,22 +134,32 @@ function writtenCode(key: string) {
   return new RegExp(`(?<![A-Z0-9])(?<![A-Z0-9]\\s*[/+-]\\s*)${code}(?![A-Z0-9])(?!\\s*[/+-]\\s*[A-Z0-9])`, "g");
 }
 
-/** Hyphens as typography writes them (U+2010, U+2011, U+2012, U+2013, U+2212): a code's « - », within it or prolonging it. */
-const DASHES = /[\u2010-\u2013\u2212]/g;
+/** Typographic dashes and minus signs stand for « - », within a code or prolonging it. */
+const DASHES = /[\u2010-\u2015\u2212]/g;
 
 /** The model's compound codes a text writes in full, and the text left outside them, in capitals without accents. */
 function compoundCodes(text: string, modelNetworks: readonly ModelNetwork[]) {
   const normalized = normalizeToken(text.replace(DASHES, "-"));
   const found = new Map<string, ModelNetwork>();
+  const compounds = new Set<string>();
   let outside = normalized;
   for (const network of modelNetworks) {
     if ((NETWORKS as Record<string, unknown>)[network.key] || !/[/+-]/.test(network.key)) continue;
+    compounds.add(network.key.replace(/[/+-]/g, " "));
     for (const { index, 0: written } of normalized.matchAll(writtenCode(network.key))) {
       found.set(network.key, network);
       outside = outside.slice(0, index) + " ".repeat(written.length) + outside.slice(index + written.length);
     }
   }
-  return { found: [...found.values()], outside };
+  // Only test what remains after exact matches. The same two words with another separator or in a longer code
+  // are a reason to abstain, including when a known prefix would otherwise name its family (SPK+R1 + calo).
+  const words = compounds.size ? modelWords(outside.replace(/\+/g, " ")) : [];
+  const fragment = words.some((word, i) => {
+    if (i === 0) return false;
+    const pair = `${words[i - 1]} ${word}`;
+    return compounds.has(pair) || compounds.has(pair.replace(/\d+$/, ""));
+  });
+  return { found: [...found.values()], outside, fragment };
 }
 
 /**
@@ -184,16 +194,13 @@ function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
   }
   for (const network of compound.found) networks.set(network.key, network);
   for (const network of modelNetworks) {
-    if (networks.has(network.key) || (NETWORKS as Record<string, unknown>)[network.key]) continue;
-    const parts = modelWords(network.key.replace(/[/+-]/g, " "));
-    if (parts.length && words.some((_, index) => parts.every((part, offset) => words[index + offset] === part))) {
+    if (!/[/+-]/.test(network.key) && !(NETWORKS as Record<string, unknown>)[network.key] && words.includes(network.key))
       networks.set(network.key, network);
-    }
   }
   if (compound.found.length) {
     for (const code of networksNamedInFull(read)) if (!networks.has(code) && !refined.has(code)) networks.set(code, vocabularyNetwork(code));
   }
-  return { known, networks, read };
+  return { known, networks, read, fragment: compound.fragment };
 }
 
 /**
@@ -221,12 +228,20 @@ export function posteIdentityOf(label: string, unit: string, modelNetworks: read
     networks.set(known, vocabularyNetwork(known));
   }
   let networkSource: PosteIdentity["networkSource"] = networks.size ? "label" : null;
+  if (named.fragment) {
+    // Neither exclude this poste as its family nor let a parent section silently assign it to another network.
+    networks.clear();
+    known = null;
+    networkSource = "ambiguous";
+  }
   // The closest section that names a network gives it, when it names one only: « EF / ECS » gives none, and so does
   // « Eau froide et eau chaude sanitaire », written in full; neither lets a further section give one.
-  for (const title of networks.size ? [] : [...sections].reverse()) {
+  for (const title of networkSource ? [] : [...sections].reverse()) {
+    const fromTitle = networksNamedBy(title, modelNetworks);
+    if (fromTitle.fragment) break;
     const named = networkOfLegendText(title);
     if (!named && networksNamedAnywhere(title).length > 1) break;
-    const found = named ? { known: named, networks: new Map([[named, vocabularyNetwork(named)]]) } : networksNamedBy(title, modelNetworks);
+    const found = named ? { known: named, networks: new Map([[named, vocabularyNetwork(named)]]) } : fromTitle;
     if (!found.networks.size) continue;
     if (found.networks.size === 1) {
       ({ known, networks } = found);
@@ -279,6 +294,7 @@ function kindFits(key: ModelKey, poste: PosteIdentity) {
  * that names two networks, or fits several keys, stays unmatched: it is never guessed.
  */
 export function matchPoste(poste: PosteIdentity, keys: readonly ModelKey[]): MatchVerdict {
+  if (poste.networkSource === "ambiguous") return { status: "ambiguous", keys: [], reason: "networks" };
   if (!poste.networks.length && poste.printed === null) return { status: "unread" };
   if (poste.networks.length > 1) return { status: "ambiguous", keys: [], reason: "networks" };
   const network = poste.networks[0];

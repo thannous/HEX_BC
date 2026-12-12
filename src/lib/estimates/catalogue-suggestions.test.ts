@@ -26,6 +26,20 @@ function product(
 }
 
 describe("mergeCatalogueProductSuggestions", () => {
+  it("transmet le volume de la référence validée sans sa pièce d’achat ni son identifiant de validation", () => {
+    const row = product({ unit: "m", unit_price_cents: 1250, catalogue_status: "validated",
+      reference_price_validation_id: "validation-privée", reference_quantity: 800 });
+    const get = (patch: Partial<CatalogueProductSuggestionRecord>) => mergeCatalogueProductSuggestions({
+      query: "produit", stalePriceDays: 90, products: [{ ...row, ...patch }], supplierSuggestions: [],
+    })[0]!;
+    expect(get({})).toMatchObject({ price_source: "reference", reference_quantity: 800 });
+    expect(get({})).not.toHaveProperty("reference_price_validation_id");
+    for (const patch of [{ catalogue_status: "draft" as const }, { reference_price_validation_id: null },
+      { reference_quantity: 0 }, { unit_price_cents: 0 }]) {
+      expect(get(patch)).not.toHaveProperty("reference_quantity");
+    }
+  });
+
   it("conserve un produit sans aucun prix comme résultat sélectionnable", () => {
     const suggestions = mergeCatalogueProductSuggestions({
       query: "rouge",

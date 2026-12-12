@@ -87660,6 +87660,36 @@
                         }
                       ]
                     },
+                    "selected_reference_price": {
+                      "type": "object",
+                      "properties": {
+                        "product_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "unit_price_cents": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "reference_quantity": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "product_id",
+                        "unit_price_cents",
+                        "unit",
+                        "reference_quantity"
+                      ],
+                      "additionalProperties": false
+                    },
                     "selected_supplier_details": {
                       "anyOf": [
                         {
@@ -89760,6 +89790,36 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "selected_reference_price": {
+                      "type": "object",
+                      "properties": {
+                        "product_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "unit_price_cents": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "reference_quantity": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "product_id",
+                        "unit_price_cents",
+                        "unit",
+                        "reference_quantity"
+                      ],
+                      "additionalProperties": false
                     },
                     "selected_supplier_details": {
                       "anyOf": [
@@ -96619,6 +96679,36 @@
                 "items": {
                   "type": "object",
                   "properties": {
+                    "selected_reference_price": {
+                      "type": "object",
+                      "properties": {
+                        "product_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "unit_price_cents": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "reference_quantity": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "product_id",
+                        "unit_price_cents",
+                        "unit",
+                        "reference_quantity"
+                      ],
+                      "additionalProperties": false
+                    },
                     "selected_supplier_details": {
                       "anyOf": [
                         {
@@ -97886,6 +97976,36 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "selected_reference_price": {
+                    "type": "object",
+                    "properties": {
+                      "product_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "unit_price_cents": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "reference_quantity": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "product_id",
+                      "unit_price_cents",
+                      "unit",
+                      "reference_quantity"
+                    ],
+                    "additionalProperties": false
                   },
                   "selected_supplier_details": {
                     "anyOf": [
@@ -99445,6 +99565,36 @@
                       }
                     ]
                   },
+                  "selected_reference_price": {
+                    "type": "object",
+                    "properties": {
+                      "product_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "unit_price_cents": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "reference_quantity": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      }
+                    },
+                    "required": [
+                      "product_id",
+                      "unit_price_cents",
+                      "unit",
+                      "reference_quantity"
+                    ],
+                    "additionalProperties": false
+                  },
                   "selected_supplier_details": {
                     "anyOf": [
                       {
@@ -100826,6 +100976,36 @@
           "data": {
             "type": "object",
             "properties": {
+              "reference_price": {
+                "type": "object",
+                "properties": {
+                  "product_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "unit_price_cents": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reference_quantity": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "required": [
+                  "product_id",
+                  "unit_price_cents",
+                  "unit",
+                  "reference_quantity"
+                ],
+                "additionalProperties": false
+              },
               "item_id": {
                 "type": "string",
                 "format": "uuid",
@@ -118725,6 +118905,11 @@
                         "validated"
                       ]
                     },
+                    "reference_quantity": {
+                      "description": "Volume de validation du prix de référence, dans l’unité de l’article.",
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
                     "supplier_id": {
                       "anyOf": [
                         {
@@ -124148,6 +124333,36 @@
                 "items": {
                   "type": "object",
                   "properties": {
+                    "selected_reference_price": {
+                      "type": "object",
+                      "properties": {
+                        "product_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "unit_price_cents": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "reference_quantity": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "product_id",
+                        "unit_price_cents",
+                        "unit",
+                        "reference_quantity"
+                      ],
+                      "additionalProperties": false
+                    },
                     "selected_supplier_details": {
                       "anyOf": [
                         {

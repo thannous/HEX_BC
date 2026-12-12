@@ -1,4 +1,4 @@
-import type { DrawnRun } from "@/lib/takeoff/plan-traces/drawn-run";
+import { walkIncomplete, type DrawnRun } from "@/lib/takeoff/plan-traces/drawn-run";
 import { placeOnPolyline } from "@/lib/takeoff/plan-traces/drawn-polyline";
 import { DRAWN_SELECTION_REFUSALS, DRAWN_SELECTION_RULES, ON_RUN_PT, runKey, type SelectionContext } from "@/lib/takeoff/plan-traces/drawn-selection-rules";
 import { DRAWN_STROKES_LIMITS, type DrawnStrokeStyle } from "@/lib/takeoff/plan-traces/drawn-strokes";
@@ -12,6 +12,7 @@ import { DRAWN_STROKES_LIMITS, type DrawnStrokeStyle } from "@/lib/takeoff/plan-
  *   piece being the one a click there takes. A run drawn twice is listed once.
  * - The run given comes first, the others longest first (then by their first segment), so that the list is the same
  *   from one call to the next.
+ * - If a walk stops at its bound, refuse the group. Starting again from an uncovered segment can retrace the same line.
  * - Past `sameStyle.runs` runs, nothing is kept and a refusal says so: a pen drawing that many separate runs hatches or
  *   letters, it is not one network to measure.
  * - A run too detailed to be kept within the length budget (DrawnRun.unfit) is left out of the runs and the total, and
@@ -26,7 +27,8 @@ export type DrawnSameStyleResult =
     /** Runs of the pen left out, too detailed to be followed (DRAWN_SELECTION_REFUSALS.tooDetailedLeftOutOne / Many). */
     tooDetailed: number;
   }
-  | { status: "too_many"; refusal: string; limit: number };
+  | { status: "too_many"; refusal: string; limit: number }
+  | { status: "incomplete"; refusal: string };
 
 export type DrawnSameStyleOptions = {
   /** Overrides DRAWN_SELECTION_RULES.sameStyle.runs (the tests use a small one). */
@@ -42,6 +44,7 @@ const WORK_BETWEEN_CHECKS = 512;
 
 export function* walkSameStyle(context: SelectionContext, seed: DrawnRun, maxRuns = DRAWN_SELECTION_RULES.sameStyle.runs as number):
   Generator<void, DrawnSameStyleResult, void> {
+  if (walkIncomplete(seed.ends)) return { status: "incomplete", refusal: DRAWN_SELECTION_REFUSALS.incomplete };
   const { core, strokes } = context;
   const xy = strokes.segments;
   const style = seed.styleIndex;
@@ -95,6 +98,7 @@ export function* walkSameStyle(context: SelectionContext, seed: DrawnRun, maxRun
       if (parameters.length === 1 ? whole[segment] : pieces.get(segment)?.[index]) continue;
       const t = parameters[index];
       const run = core.runFrom({ segment, t, ...pointAt(segment, t), distance: 0 });
+      if (walkIncomplete(run.ends)) return { status: "incomplete", refusal: DRAWN_SELECTION_REFUSALS.incomplete };
       work += run.segments.length;
       cover(run);
       if (parameters.length === 1) whole[segment] = 1;

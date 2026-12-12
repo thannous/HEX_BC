@@ -15,6 +15,7 @@ export type EstimateVersionView = EstimateVersionRow & {
 export type EstimateItem =
   Database["public"]["Tables"]["estimate_items"]["Row"];
 export type EditorEstimateItem = EstimateItem & {
+  selected_reference_price?: import("./reference-quantity").SelectedReferencePrice;
   _clientKey?: string;
   _optimistic?: boolean;
   _pendingCreate?: boolean;

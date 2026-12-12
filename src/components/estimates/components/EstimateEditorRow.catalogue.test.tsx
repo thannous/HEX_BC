@@ -162,6 +162,42 @@ describe("EstimateEditorRow catalogue suggestions", () => {
     vi.unstubAllGlobals();
   });
 
+  it("montre le volume dans la suggestion puis suit les modifications de la ligne sans écrire ce volume", async () => {
+    const data = { price_source: "reference", product_id: "article-1", product_designation: "Tube acier 25",
+      supplier_price_id: null, unit: "m", unit_price_cents: 1250, adjusted_unit_price_cents: 1250,
+      reference_quantity: 800, alternatives: [], product_catalogue_status: "validated" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true, json: async () => ({ ok: true, data: { suggestions: [data] } }),
+    }));
+    const row = (quantity: number, patch: Partial<EstimateItem> = {}) => (
+        <EstimateEditorRow versionId="version-1" estimateCurrency="EUR"
+          item={createItem({ description: "ml", quantity, ...patch })}
+          depth={1} unitValue="ml" supplyTypeValue="" qualityFlags={[]} detectedOutlierFlags={[]}
+          dismissedOutlierFlags={[]} supplyTypeById={new Map()} laborRoles={[]} isLineSelected={false}
+          hasSupplierComparisonMismatch={false} sectionTotals={null} isDragDisabled isOutlierActionPending={false}
+          isReadOnly={false} hideEditingActions isLaborSplitEnabled={false} />
+    );
+    const view = render(row(30));
+    const title = screen.getByTestId("estimate-line-title-input");
+    const message = "Prix à vérifier pour 30 ml. Référence validée pour 800 m.";
+    fireEvent.focus(title);
+    expect(await screen.findByText(message)).toBeVisible();
+    fireEvent.keyDown(title, { key: "Enter" });
+    const [, patch, options] = onPatchItem.mock.calls[0]!;
+    expect(patch).toEqual({ title: "Tube acier 25", product_id: "article-1", unit_price_ht_cents: 1250, selected_supplier_price_id: null });
+    expect(options).toEqual({ persist: true, referencePrice: { product_id: "article-1", unit: "m", unit_price_cents: 1250, reference_quantity: 800 } });
+    const selection = { ...patch, selected_reference_price: options.referencePrice };
+    view.rerender(row(30, selection));
+    expect(screen.getByText(message)).toHaveAttribute("role", "status");
+    view.rerender(row(800, selection));
+    expect(screen.queryByText(/Référence validée pour/)).toBeNull();
+    view.rerender(row(10, selection));
+    expect(screen.getByText(/Prix à vérifier pour 10 ml/)).toBeVisible();
+    view.rerender(row(10, { ...selection, unit_price_ht_cents: 1500 }));
+    expect(screen.queryByText(/Référence validée pour/)).toBeNull();
+    expect(onPatchItem).toHaveBeenCalledOnce();
+  });
+
   it("applies a product reference price without keeping an old supplier", async () => {
     vi.stubGlobal(
       "fetch",

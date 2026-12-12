@@ -108,6 +108,16 @@ describe("every refusal says what to do", () => {
     expect(answer(zoned, run([850, 500], [1000, 500]))).toMatchObject({ reason: "zone_unverified", sentence: SAYS.zone_unverified });
   });
 
+  it("never revives excluded portions of a reviewed sheet with a manual dimension", () => {
+    const reviewed: Scale = { ...zoned, zones: [
+      { title: "Hors des cadres", bounds_pt: null, denominator: 1, status: "no_dimension", cotes: [] },
+      { ...zoned.zones![2], title: "Zone 1 · hors métré" },
+    ] };
+    expect(answer(reviewed, run([100, 700], [300, 700]), hand)).toMatchObject({ usable: false, reason: "excluded_view" });
+    expect(answer(reviewed, run([850, 500], [1000, 500]), { ...hand, from: at(850, 550), to: at(1000, 550) }))
+      .toMatchObject({ usable: false, reason: "excluded_view" });
+  });
+
   it("refuses a page or a place a checked cote contradicts", () => {
     expect(answer(calibrated([check(null, false)]), run([200, 200], [400, 200]))).toMatchObject({ reason: "page_contradicted" });
     const contradicted = calibrated([check([100, 100, 600, 500], true), check([300, 150, 350, 250], false, "b")]);

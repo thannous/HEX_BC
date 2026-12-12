@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { supplierOfferValidityEnd, supplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
 import { selectedFoPriceOrigin, type FoPriceOrigin } from "@/lib/estimates/fo-price-origin";
+import { selectedReferencePriceSchema } from "./reference-quantity";
 
 /**
  * Kits built from articles, lot B: where the prices of a kit's article lines come from when the kit is inserted into
@@ -169,6 +170,7 @@ const currentTariffSchema = z.object({
 });
 
 export const estimateLinePriceSourcesSchema = z.object({
+  reference_price: selectedReferencePriceSchema.optional(),
   item_id: uuid,
   version_id: uuid,
   day,

@@ -5,6 +5,7 @@ import { requestJsonUncoordinated as requestJson } from "@/lib/estimates/client-
 import { parseEstimateEditorData, type EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 
 export type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"] & {
+  selected_reference_price?: import("./reference-quantity").SelectedReferencePrice;
   selected_supplier_details?: import("@/lib/estimates/supplier-offer-conditions").SelectedSupplierDetails | null;
   source_provider?: string | null;
   source_job_id?: string | null;
