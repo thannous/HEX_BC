@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 
-import { AffaireQuantityReview } from "@/components/takeoff/AffaireQuantityReview";
-import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
+import { AffaireQuantityReview, TakeoffItemDetailScreen } from "../_components/TakeoffScreens";
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { getUserContext } from "@/lib/auth/server";

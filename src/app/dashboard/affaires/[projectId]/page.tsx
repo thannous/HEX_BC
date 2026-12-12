@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 
-import { AffaireHub } from "@/components/affaires/AffaireHub";
-import { AffaireDocumentPage } from "@/components/affaires/AffaireDocumentPage";
+import { AffaireHub, AffaireDocumentPage } from "./_components/AffaireScreens";
 import { getUserContext } from "@/lib/auth/server";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
