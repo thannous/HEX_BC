@@ -561,5 +561,35 @@ select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',
   replace(replace(current_setting('test.save_naming'),',0,',',2,'),'ALPHA','TOOLONG')),
   '22023 DOCUMENT_CODE_TOO_LONG','legacy callers cannot bypass the configured limit');
 
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',
+  replace(replace(current_setting('test.save_naming'),',0,',',2,'),'{"quote":',
+    '{"codeRules":{"automatic":true,"target":6,"maximum":10,"preferFull":true,"ignoreLegal":true},"quote":')),
+  'ok 1','the admin prefers the complete code up to the maximum');
+insert into public.suppliers (tenant_id,name) values
+  ('a9370000-0000-4000-8000-000000000101','SAS Azur Métal'),
+  ('a9370000-0000-4000-8000-000000000101','Azur Métal SARL');
+insert into public.customers (tenant_id,name) values ('a9370000-0000-4000-8000-000000000101','SCI Les Pins');
+insert into public.estimate_projects (tenant_id,user_id,name,reference) values
+  ('a9370000-0000-4000-8000-000000000101','a9370000-0000-4000-8000-000000000001','Chantier exemple','SA-260001');
+select is((select string_agg(code, ',' order by code) from private.document_codes
+  where tenant_id='a9370000-0000-4000-8000-000000000101' and code in ('AZURMETAL','AZURMETAL2','SA-260001','LESPINS')),
+  'AZURMETAL,AZURMETAL2,LESPINS,SA-260001','full names and references survive the target length and collisions get a suffix');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',
+  $$select public.save_document_naming('a9370000-0000-4000-8000-000000000101',3,'','{"codeOnly":true}',
+    '{"supplier:a9370000-0000-4000-8000-000000000301":"ALPHA2"}')$$),
+  'ok 1','one supplier sheet changes its own code');
+select is((select issuer||':'||(options->'codeRules'->>'maximum')||':'||revision from private.document_naming
+  where tenant_id='a9370000-0000-4000-8000-000000000101'),'XYZ:10:4','sheet preserves settings and advances the revision');
+select is((select code from private.document_codes where entity_id='a9370000-0000-4000-8000-000000000301' and kind='supplier'),
+  'ALPHA2','the sheet edits the same register as Nomenclature');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',
+  $$select public.save_document_naming('a9370000-0000-4000-8000-000000000101',3,'','{"codeOnly":true}',
+    '{"supplier:a9370000-0000-4000-8000-000000000301":"STALE"}')$$),
+  '40001 DOCUMENT_NAMING_STALE','a stale sheet cannot overwrite another edit');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',
+  $$select public.save_document_naming('a9370000-0000-4000-8000-000000000101',4,'','{"codeOnly":true}',
+    '{"supplier:a9370000-0000-4000-8000-000000000301":"ALPHA3","project:a9370000-0000-4000-8000-000000000202":"ABC"}')$$),
+  '22023 DOCUMENT_NAMING_INVALID','sheet rejects a batch');
+
 select * from finish();
 rollback;

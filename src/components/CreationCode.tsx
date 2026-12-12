@@ -4,22 +4,22 @@ import { useEffect, useState } from "react";
 import { previewCreationCode } from "@/app/dashboard/admin/nomenclature/actions";
 import type { Entity } from "@/app/dashboard/admin/nomenclature/model";
 
-export function CreationCode({ kind, name }: { kind: Entity["kind"]; name: string }) {
-  const [preview, setPreview] = useState<{ name: string; code: string; automatic: boolean } | null>(null);
+export function CreationCode({ kind, name, reference }: { kind: Entity["kind"]; name: string; reference?: string }) {
+  const [preview, setPreview] = useState<{ name: string; reference?: string; code: string; automatic: boolean } | null>(null);
   useEffect(() => {
-    if (!name.trim()) return;
+    if (!name.trim() && !reference?.trim()) return;
     let active = true;
     const timer = setTimeout(() => {
-      void previewCreationCode(kind, name).then(result => {
-        if (active) setPreview(result ? { name, ...result } : null);
+      void previewCreationCode(kind, name, reference).then(result => {
+        if (active) setPreview(result ? { name, reference, ...result } : null);
       }).catch(() => { /* An unavailable preview must not block creation. */ });
     }, 450);
     return () => { active = false; clearTimeout(timer); };
-  }, [kind, name]);
-  if (!preview || preview.name !== name) return null;
+  }, [kind, name, reference]);
+  if (!preview || preview.name !== name || preview.reference !== reference) return null;
   return <span className="block col-span-full text-xs text-muted-foreground" aria-live="polite">
     Code proposé <strong>{preview.code}</strong> · {preview.automatic
-      ? "Attribution à la création, modifiable dans Nomenclature."
-      : "À appliquer dans Nomenclature après création."}
+      ? "Attribution à la création, modifiable dans la fiche."
+      : "À appliquer dans la fiche après création."}
   </span>;
 }
