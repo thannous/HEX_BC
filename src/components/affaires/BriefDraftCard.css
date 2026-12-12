@@ -1,5 +1,4 @@
-/* The opened brief: a « posée » card of the synthèse register, its four parts as sections on a hairline rhythm. */
-.brief-review { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); min-width: 0; padding: var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-card); color: var(--foreground); background: var(--surface); }
+.brief-review { container: brief / inline-size; --ease-out: cubic-bezier(0.23, 1, 0.32, 1); min-width: 0; padding: var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-card); color: var(--foreground); background: var(--surface); }
 .brief-review-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); margin-bottom: var(--space-4); }
 .brief-review-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); min-width: 0; }
 .brief-review-heading h2 { font-size: var(--font-size-lg); font-weight: 600; line-height: var(--line-height-snug); letter-spacing: var(--tracking-section); }
@@ -12,20 +11,68 @@
 .brief-review [data-slot="button"]:focus-visible { scale: 1; transition: none; }
 .brief-reference-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-4); font-size: var(--font-size-xs); }
 .brief-reference-status > span:last-child { color: var(--muted-foreground); }
-.brief-review-body { display: grid; gap: var(--space-4); }
-.brief-review-body h3 { font-size: var(--font-size-xs); font-weight: 600; line-height: var(--line-height-compact); }
-.brief-review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-8); }
-.brief-section-card { display: flex; flex-direction: column; gap: var(--space-2); padding-block: var(--space-4); border-top: 1px solid var(--border); font-size: var(--font-size-sm); }
-.brief-section-card > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); }
-.brief-section-status { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-xs); }
-.brief-section-card[data-validated="true"] .brief-section-status { color: var(--success); }
-.brief-section-card > footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
-.brief-section-explanation { font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
-.brief-entry-list { display: grid; gap: var(--space-2); }
+.brief-review-tabs {
+  gap: 0;
+  align-items: flex-start;
+  border-block: 1px solid var(--border);
+  padding-block: var(--space-6);
+}
+.brief-review-list {
+  width: 17rem;
+  flex: none;
+  gap: var(--space-1);
+  padding: 0;
+  background: transparent;
+}
+.brief-review-tab {
+  min-height: var(--register-row-synthese);
+  padding-inline: var(--space-2);
+  gap: var(--space-2);
+  color: var(--foreground-secondary);
+  white-space: normal;
+  text-align: left;
+}
+.brief-review-tab:hover { background: var(--surface-subtle); }
+.brief-review-tab[aria-selected="true"] {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  box-shadow: inset 3px 0 var(--primary);
+}
+.brief-step {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--step-marker-size);
+  block-size: var(--step-marker-size);
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  font-size: var(--font-size-xs);
+}
+.brief-review-tab[aria-selected="true"] .brief-step { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }
+.brief-review-tab[data-validated="true"] .brief-step { background: var(--success-subtle); color: var(--success); border-color: transparent; }
+.brief-item-count { margin-inline-start: auto; color: var(--muted-foreground); font-variant-numeric: tabular-nums; font-size: var(--font-size-xs); }
+.brief-review-panel { min-width: 0; }
+.brief-review-panel[hidden] { flex: none; }
+.brief-review-panel:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.brief-section-card {
+  display: grid;
+  gap: var(--space-4);
+  margin-inline-start: var(--space-6);
+  padding-inline-start: var(--space-6);
+  border-inline-start: 1px solid var(--border);
+  font-size: var(--font-size-sm);
+}
+.brief-section-card h3 { font-size: var(--font-size-md); font-weight: 600; line-height: var(--line-height-compact); }
+.brief-section-card > footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
+.brief-section-explanation { margin-top: var(--space-1); color: var(--muted-foreground); }
+.brief-entry-list { display: grid; }
 .brief-entry-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); min-width: 0; }
+.brief-section-card .brief-entry-list li + li { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); }
 .brief-entry-list p { max-width: 78ch; white-space: pre-line; overflow-wrap: anywhere; line-height: var(--line-height-relaxed); }
+.brief-section-card .brief-entry-list p { flex: 1 1 24rem; max-width: 84ch; margin-inline-end: auto; }
+.brief-context-content .brief-entry-list { gap: var(--space-2); }
 .brief-context-content h4 { font-size: var(--font-size-sm); font-weight: 650; }
-.brief-context { padding-block: var(--space-4); border-block: 1px solid var(--border); }
+.brief-context { padding-top: var(--space-4); }
 .brief-context summary { width: fit-content; max-width: 100%; cursor: pointer; color: var(--primary); font-size: var(--font-size-sm); font-weight: 600; }
 .brief-context summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
 .brief-context-content { display: grid; gap: var(--space-2); font-size: var(--font-size-sm); }
@@ -50,10 +97,14 @@
 .brief-review-count { font-size: var(--font-size-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .brief-review-count span { color: var(--muted-foreground); font-weight: 400; }
 .brief-edit-field { display: block; width: 100%; min-width: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-control); padding: var(--space-2) var(--space-4); color: var(--foreground); background: var(--surface); font-size: var(--font-size-sm); line-height: var(--line-height-normal); resize: vertical; }
+@container brief (width < 46rem) {
+  .brief-review-tabs { flex-direction: column; gap: var(--space-4); padding-block: var(--space-4); }
+  .brief-review-list, .brief-review-panel { width: 100%; }
+  .brief-section-card { padding: var(--space-4) 0 0; margin: 0; border-inline-start: 0; border-top: 1px solid var(--border); }
+}
 @media (max-width: 767px) {
   .brief-review { padding: var(--space-4); }
   .brief-review-footer { margin: var(--space-4) calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding: var(--space-4); }
-  .brief-review-grid { grid-template-columns: minmax(0, 1fr); }
   .brief-confirmation-note { flex-basis: 100%; }
   .brief-review-actions { width: 100%; }
   .brief-confirm-action { width: 100%; }
