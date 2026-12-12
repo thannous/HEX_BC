@@ -1,4 +1,4 @@
-import { DRAWN_RUN_RULES, type DrawnRun, type DrawnStrokeHit } from "@/lib/takeoff/plan-traces/drawn-run";
+import { DRAWN_RUN_RULES, walkIncomplete, type DrawnRun, type DrawnStrokeHit } from "@/lib/takeoff/plan-traces/drawn-run";
 import { joinPolylines, slicePolyline } from "@/lib/takeoff/plan-traces/drawn-polyline";
 import {
   DRAWN_SELECTION_REFUSALS, DRAWN_SELECTION_RULES, fitPolyline, runKey, type SelectionContext,
@@ -181,7 +181,7 @@ class StyleNetwork {
     for (const start of starts) {
       const edge = this.edgeOf(core.runFrom(start));
       // A run passing by (a crossing), a ring back to the same junction: no step of a way.
-      if (edge.run.closed || edge.from === edge.to || (edge.from !== node && edge.to !== node)) continue;
+      if (edge.run.closed || walkIncomplete(edge.run.ends) || edge.from === edge.to || (edge.from !== node && edge.to !== node)) continue;
       edges.set(edge.key, edge);
     }
     known.edges = [...edges.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
@@ -433,6 +433,7 @@ export function createPathFinder(context: SelectionContext, snapOnRun: PathSnapp
     if (style === undefined) return refused("not_connected", DRAWN_SELECTION_REFUSALS.notConnected);
 
     const placed = [from, ...via, to].map((point) => snapOnRun(point, tolerance, style)!);
+    if (placed.some(({ run }) => walkIncomplete(run.ends))) return refused("too_far", DRAWN_SELECTION_REFUSALS.tooFar);
     const network = networkOf(style);
     const endpoints = placed.map((each) => endpointOf(network, each));
     const budget = new SearchBudget(options.maxJunctions ?? rules.expansions);

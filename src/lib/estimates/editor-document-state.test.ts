@@ -156,6 +156,34 @@ describe("the estimate document owns confirmed values and local intentions", () 
     expect(document.getSnapshot().pendingCount).toBe(0);
   });
 
+  it("keeps a local reference volume while the price is being saved and retires it on the next fresh read", () => {
+    const { document, read, id } = setup();
+    const product_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const price = { product_id, unit_price_cents: 1250, unit: "m", reference_quantity: 20 };
+    const updates = { product_id, unit_price_ht_cents: price.unit_price_cents };
+    document.setDraftItems(rows => rows.map(row => ({ ...row, ...updates, selected_reference_price: price })));
+    document.enqueueItem(id, updates);
+    document.acceptItems(read.confirmed.items);
+    expect(document.getSnapshot().items[0].selected_reference_price).toEqual(price);
+    const capture = document.captureSave();
+    expect(capture.entries[0].updates).not.toHaveProperty("selected_reference_price");
+    document.acceptRead(read);
+    expect(document.getSnapshot().items[0].selected_reference_price).toEqual(price);
+    document.acceptSave(capture);
+    expect(document.getSnapshot().items[0].selected_reference_price).toEqual(price);
+
+    // Same product and price, now validated on 800 m. A different local edit must survive the refresh.
+    preview(document, id, 30);
+    const fresh = { ...price, reference_quantity: 800 };
+    const response = createEstimateEditorResponseFixture();
+    Object.assign(response.items[0], updates, { selected_reference_price: fresh });
+    document.acceptRead(prepareEstimateEditorRead(parseEstimateEditorData(response, response.version.id), false));
+    expect(document.getSnapshot().items[0]).toMatchObject({ quantity: 30, selected_reference_price: fresh });
+    document.setDraftItems(rows => rows.map(row => ({ ...row, selected_reference_price: price })));
+    document.acceptItems(read.confirmed.items);
+    expect(document.getSnapshot().items[0].selected_reference_price).toBeUndefined();
+  });
+
   it("keeps a different later preview when an external receipt confirms older values", () => {
     const { document, id } = setup();
     preview(document, id, 4);

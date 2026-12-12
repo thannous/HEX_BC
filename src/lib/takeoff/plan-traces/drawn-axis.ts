@@ -1,4 +1,4 @@
-import { DRAWN_RUN_RULES, type DrawnRun, type DrawnStrokeHit } from "@/lib/takeoff/plan-traces/drawn-run";
+import { DRAWN_RUN_RULES, walkIncomplete, type DrawnRun, type DrawnStrokeHit } from "@/lib/takeoff/plan-traces/drawn-run";
 import { placeOnPolyline } from "@/lib/takeoff/plan-traces/drawn-polyline";
 import { DRAWN_SELECTION_RULES, fitPolyline, type SelectionContext } from "@/lib/takeoff/plan-traces/drawn-selection-rules";
 import type { DrawnStrokeStyle } from "@/lib/takeoff/plan-traces/drawn-strokes";
@@ -363,7 +363,8 @@ export function createAxisReader(context: SelectionContext) {
       ends: { start: backward.end as DrawnAxisEnd, end: forward.end as DrawnAxisEnd },
       openings: forward.openings + backward.openings, turns: forward.turns + backward.turns,
       faces: [...new Set([...forward.faces, ...backward.faces])].sort((a, b) => a - b),
-      picked: { point: centre, distance: 0 }, simplified: fitted.simplified, unfit: fitted.unfit,
+      picked: { point: centre, distance: 0 }, simplified: fitted.simplified,
+      unfit: fitted.unfit || forward.end === "bound" || backward.end === "bound",
     };
     return axis;
   };
@@ -403,7 +404,7 @@ export function createAxisReader(context: SelectionContext) {
   };
 
   /** The axis of a pipe whose two faces lie either side of a pointer that is on neither. */
-  const between = (pointer: Vec): DrawnAxis | null => {
+  const between = (pointer: Vec): DrawnAxis | DrawnRun | null => {
     const tried = new Set<string>();
     for (const hit of core.hits(pointer, rules.maxWidthPt).slice(0, 16)) {
       const style = strokes.styleOf[hit.segment];
@@ -413,19 +414,27 @@ export function createAxisReader(context: SelectionContext) {
       if (tried.has(key)) continue;
       tried.add(key);
       let minus: number | null = null, plus: number | null = null;
+      let low = -1, high = -1;
       for (const other of near(pointer, rules.maxWidthPt, style)) {
         const [c, d] = ends(other);
         if (Math.abs(cross(unit(sub(d, c)), u)) > rules.parallelSin) continue;
         const crossing = across(pointer, n, other);
         if (!crossing || crossing.mu < 0 || crossing.mu > 1) continue;
-        if (crossing.lambda < 0 && (minus === null || crossing.lambda > minus)) minus = crossing.lambda;
-        if (crossing.lambda > 0 && (plus === null || crossing.lambda < plus)) plus = crossing.lambda;
+        if (crossing.lambda < 0 && (minus === null || crossing.lambda > minus)) [minus, low] = [crossing.lambda, other];
+        if (crossing.lambda > 0 && (plus === null || crossing.lambda < plus)) [plus, high] = [crossing.lambda, other];
       }
       if (minus === null || plus === null) continue;
       const width = plus - minus;
       if (width < rules.minWidthPt || width > rules.maxWidthPt) continue;
       const axis = build(add(pointer, n, (minus + plus) / 2), u, width, style);
-      if (axis) return axis;
+      if (!axis) continue;
+      if (strokes.count > DRAWN_RUN_RULES.runSegments) {
+        for (const segment of [low, high]) {
+          const face = core.runFrom(core.project(segment, pointer.x, pointer.y));
+          if (walkIncomplete(face.ends)) return face;
+        }
+      }
+      return withPointer(axis, pointer);
     }
     return null;
   };
@@ -441,13 +450,19 @@ export function createAxisReader(context: SelectionContext) {
       const hit = core.nearest(point, tolerance);
       if (hit) {
         const axis = fromFace(hit, point);
-        return axis ? withPointer(axis, point) : core.runFrom(hit);
+        if (!axis) return core.runFrom(hit);
+        // A long serpentine can look like parallel faces. Never substitute a short axis for a truncated walk.
+        if (strokes.count > DRAWN_RUN_RULES.runSegments) {
+          const face = core.runFrom(hit);
+          if (walkIncomplete(face.ends)) return face;
+        }
+        return withPointer(axis, point);
       }
-      const axis = between(point);
-      return axis ? withPointer(axis, point) : null;
+      return between(point);
     },
     /** The axis of the pipe a run is a face of, or null when no credible pair. */
-    axisOf(run: Pick<DrawnRun, "picked">): DrawnAxis | null {
+    axisOf(run: Pick<DrawnRun, "picked" | "ends">): DrawnAxis | null {
+      if (walkIncomplete(run.ends)) return null;
       const axis = fromFace({ segment: run.picked.segment, ...run.picked.point }, null);
       return axis ? withPointer(axis, run.picked.point) : null;
     },

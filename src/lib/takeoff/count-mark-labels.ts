@@ -4,7 +4,7 @@ import { readItemKey } from "./bench/item-keys";
 import { foldCharacter as fold, labelTokens, onlyFunctionWords, ownCitedTerms, type LabelToken } from "./cited-terms";
 import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
 import { boxArea } from "./vectors/geometry";
-import { readLegend } from "./vectors/legend";
+import { labelLegendBoxes } from "./vectors/legend";
 import { mergeTextLineRuns, stackedLineGroups, type MergedTextRun } from "./vectors/labels";
 import { buildPageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
@@ -230,7 +230,7 @@ export function findLabelHits(lines: readonly LabelLine[], terms: readonly strin
 }
 
 /**
- * What the page's legend covers, as the vector reading finds it (its legend rows: a drawn sample beside its text), and the
+ * What the page's legend covers (aligned rows of drawn samples beside their texts), and the
  * rows under a « Légende » or « Détail type » heading. The page model merges a layered page's strokes by layer, where a
  * legend's samples of several colours are one group and no row is found (the vector reading names networks by layer
  * there); here the rows are only places to leave out, so they are looked for on the strokes by colour, as on a page
@@ -239,7 +239,7 @@ export function findLabelHits(lines: readonly LabelLine[], terms: readonly strin
 export function labelKeep(extraction: VectorPageExtraction) {
   const byColour = extraction.layers.length
     ? { ...extraction, layers: [], groups: extraction.groups.map((group) => ({ ...group, layer: null })) } : extraction;
-  const legend = readLegend(buildPageModel(byColour));
+  const legend = { boxes: labelLegendBoxes(buildPageModel(byColour)) };
   return installationRegions(extraction, { legend, networks: null }).onInstallation;
 }
 

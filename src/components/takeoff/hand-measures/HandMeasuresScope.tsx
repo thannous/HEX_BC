@@ -51,7 +51,7 @@ import {
   type HandMeasure,
   type HandMeasurePointer,
 } from "@/lib/takeoff/plan-traces/hand-measures";
-import { cartoucheHandScale, handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
+import { cartoucheHandScale, handScaleDenominator, planTraceView } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue, planTraceValue, previewSurface, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { TRACE_PICK_SENTENCES, tracePickUnavailableReason, type TracePicked } from "@/lib/takeoff/plan-traces/trace-pick";
 
@@ -124,7 +124,7 @@ const inBatches = <T,>(items: readonly T[]) => Array.from({ length: Math.ceil(it
   (_, index) => items.slice(index * PLAN_TRACE_COMMAND_GESTURES, (index + 1) * PLAN_TRACE_COMMAND_GESTURES));
 
 type Failed = { command: PlanTraceCommand; after: After };
-type ScaleDraft = { page: number; from: PlanTracePoint | null; to: PlanTracePoint | null };
+type ScaleDraft = HandMeasuresContextValue["scaleDraft"];
 type Saved = { id: string; page: number; kind: HandMeasure; points: PlanTracePoint[]; origin: "hand" | "drawing" };
 /** Runs taken at once (« Prendre »): each laid as a tracé, in batches, on a page; how many were already measured. */
 type Take = { page: number; adds: Array<{ id: string; points: PlanTracePoint[] }>; skipped: number };
@@ -427,8 +427,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const canEdit = status === "ready" && Boolean(view?.edit.allowed) && !frozen && !pointingBlocked && shownFrame !== null;
   // Known on a registered page or one its probe read; unknown while the probe reads, or where it could not.
   const offerSize = basisSize ?? size;
-  const scaleOffer = offerSize && status === "ready" ? handScaleOffer({ registered: pageView !== null || probeHere?.value != null,
-    scale: basisScale, hand, size: offerSize, measure }) : null;
+  const registered = pageView !== null || probeHere?.value != null;
+  const scaleOffer = useMemo(() => offerSize && status === "ready" ? handScaleOffer({ registered,
+    scale: basisScale, hand, size: offerSize, measure }) : null, [basisScale, hand, measure, offerSize, registered, status]);
   // The title block's ratio, in one gesture, where a scale is to be posed and may be: never over a page's own usable scale
   // or a hand one, on a contradicted page (canPose), by a member who may not draw, or under a scale a sent poste froze.
   const cartouche = scaleOffer?.kind === "none" && scaleOffer.canPose && canEdit && !scaleFrozen && basisSize
@@ -609,6 +610,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [applyTool, canEdit, commandPage, declined, fillRefusal, gestures, hand, identity, page, pageKey, pageView, pickMeasure, probeFailed,
     probeHere, probeRead, readLazily, scaleFrozen, scaleOffer, status, uiText, basisScale, basisSize]);
   const setTool = useCallback((next: HandTool | null) => askTool(next, true), [askTool]);
+  const poseScale = useCallback<HandMeasuresContextValue["poseScale"]>((view) => {
+    if (!canEdit || scaleFrozen || busy) return;
+    setTool("scale");
+    setScaleDraft({ page, from: null, to: null, view });
+  }, [busy, canEdit, page, scaleFrozen, setTool]);
   // The gesture asked while the probe read: on once it is answered, its scale asked first where the page has none.
   // Dropped where the member may no longer draw meanwhile (a failed read, a right lost).
   useEffect(() => {
@@ -753,7 +759,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         .find((trace) => trace.id === added.id)?.value : valueOf(added.points, added.kind);
       if (value && "refused" in value && here()) {
         const text = `${uiText(SAY.savedWithoutScale)} ${uiText(value.refused)}`;
-        setNotice({ text, tone: "warning", scale: true });
+        setNotice({ text, tone: "warning", scale: true, scaleTraceIds: added?.type === "add" ? [added.id] : [] });
         setAnnouncement(text);
       }
       return true;
@@ -858,7 +864,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const held = failedRef.current?.after.kind === "take" && failedRef.current.after.take === record;
     setNotice({ text, tone: complete ? "success" : "danger", undo: ids, ...(stoppedBy === SAY.network && held ? { retry: true } : {}),
       // Runs taken without a value: the page's scale is offered beside what was added.
-      ...(sum && "refused" in sum ? { scale: true } : {}) });
+      ...(sum && "refused" in sum ? { scale: true, scaleTraceIds: ids } : {}) });
     setAnnouncement(text);
   }, [uiText, followTool, identity, read, valueOf]);
 
@@ -1058,10 +1064,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const at = snapped(point);
     if (tool === "scale") {
       if (!scaleDraft.from || scaleDraft.page !== page) {
-        setScaleDraft({ page, from: at, to: null });
+        setScaleDraft({ page, from: at, to: null, view: scaleDraft.page === page ? scaleDraft.view : undefined });
         setAnnouncement(SAY.scaleSecondPoint);
       } else {
-        setScaleDraft({ page, from: scaleDraft.from, to: at });
+        setScaleDraft({ ...scaleDraft, to: at });
         setToolState(null);
         // Its real length is typed in the stroke card, where the member works; in the panel where no card is shown.
         if (!entryHostsRef.current) panel.set(true);
@@ -1133,7 +1139,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     if (tool === "scale") {
-      setScaleDraft({ page, from: null, to: null });
+      setScaleDraft((current) => ({ ...current, from: null, to: null }));
       return;
     }
     // A zone found is no stroke: no point to take back (Escape or « Annuler » lets it go); nor a stroke picked, in its window.
@@ -1152,8 +1158,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setDraft({ page, points: [] });
     setPicked(null);
     setFill(null);
-    setScaleDraft({ page, from: null, to: null });
     const on = toolRef.current;
+    setScaleDraft((current) => ({ page, from: null, to: null, view: on === "scale" && current.page === page ? current.view : undefined }));
     abandonFailed(on === "fill" ? ["fill"] : on === "follow" ? ["take"] : on === "trace" ? ["trace"] : []);
     setNotice(strokeChanged);
     followTool.clear();
@@ -1233,6 +1239,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (!from || !to || !size) return SAY.scaleHelp;
     if (!(length > 0)) return HAND_SCALE_TYPED_REFUSALS.length;
     if (scaleFrozen) return SAY.scaleFrozen;
+    if (scaleDraft.view && planTraceView(basisScale, size, { kind: "length", points: [from, to] }) !== scaleDraft.view.index) {
+      return `Pointez les deux extrémités d’une cote dans « ${scaleDraft.view.title} ».`;
+    }
     const posed = handScaleDenominator({ from, to, length, unit }, size);
     if ("sentence" in posed) return posed.sentence;
     const command = busy ? null : commandOf([{ type: "set_scale", from, to, length, unit }]);
@@ -1242,7 +1251,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       if (applied) resumeAfterScale(asked);
     });
     return null;
-  }, [busy, commandOf, identity, page, resumeAfterScale, run, scaleDraft, scaleFrozen, size]);
+  }, [basisScale, busy, commandOf, identity, page, resumeAfterScale, run, scaleDraft, scaleFrozen, size]);
 
   const clearScale = useCallback(() => {
     if (canEdit && !scaleFrozen) send([{ type: "clear_scale" }], { kind: "scale" });
@@ -1486,7 +1495,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       reread: () => read() }, page, view, pageView, traces, frame: shownFrame, setFrame, canEdit, readOnly, frozen, pointingBlocked,
     tool, setTool, draft: draftPoints, laid: draftPoints.length, pointer, movePointer: setPointer, act,
     finish, undoVertex, escape,
-    cancelStroke, snap, setSnap, strokes: pageStrokes, retryStrokes, scaleOffer,
+    cancelStroke, snap, setSnap, strokes: pageStrokes, retryStrokes, scaleOffer, poseScale,
     scaleDraft: scaleDraft.page === page ? scaleDraft : { page, from: null, to: null }, scaleFrozen, setScale, clearScale,
     cartoucheScale: cartouche ? { ratio: cartouche.ratio } : null, applyCartoucheScale, scaleEntryInCard: entryHosts > 0, hostScaleEntry,
     cancelScale: () => {

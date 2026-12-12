@@ -1,7 +1,7 @@
 import "server-only";
 
 import { AssistantToolError } from "@/lib/assistant/loop";
-import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { loadItemLines } from "@/lib/takeoff/item-table-server";
 import { readPlanTraces } from "@/lib/takeoff/plan-traces/server";
@@ -13,10 +13,7 @@ import { loadTakeoffVerticalRegister } from "@/lib/takeoff/vertical-register-ser
 import { compareSheets, detailByPage, routes, type Reading } from "./sheets";
 import type { Analysis, Card, ReviewQuery } from "./contract";
 
-export async function planReview(projectId: string, query: ReviewQuery, signal: AbortSignal): Promise<Analysis> {
-  const { tenantId, supabase } = await getAuthenticatedTakeoffContext();
-  const access = await requireAffaireAccess(projectId, "read");
-  const scope = { tenant_id: tenantId, project_id: projectId };
+export async function reviewPlanSelection(access: AffaireAccess, projectId: string) {
   const [record, files] = await Promise.all([
     readPreparationRecord(access.context, projectId), readPreparationPlanFiles(access.context, projectId),
   ]);
@@ -26,6 +23,15 @@ export async function planReview(projectId: string, query: ReviewQuery, signal: 
   const selected = snapshot?.preparation.sources.filter(s => s.kind === "plan" && s.active && s.confirmed) ?? [];
   const usable = selected.filter(s => s.content_hash && s.source_version === versions.get(s.document_id) && !issues(s).length);
   const index = new Map(usable.map(s => [s.document_id, s]));
+  return { selected, usable, index, revision: record?.revision, versions: [...versions],
+    confirmed: snapshot?.preparation.sources.filter(s => s.active && s.confirmed) ?? [] };
+}
+
+export async function planReview(projectId: string, query: ReviewQuery, signal: AbortSignal): Promise<Analysis> {
+  const { tenantId, supabase } = await getAuthenticatedTakeoffContext();
+  const access = await requireAffaireAccess(projectId, "read");
+  const scope = { tenant_id: tenantId, project_id: projectId };
+  const { selected, usable, index, revision } = await reviewPlanSelection(access, projectId);
   const notes = [`${usable.length} plan(s) confirmé(s) et à jour sur ${selected.length}. Les références ambiguës ou remplacées sont écartées.`];
   if (!usable.length) notes.push("Confirmez les plans dans la préparation du métré.");
   let result: Analysis;
@@ -104,6 +110,6 @@ export async function planReview(projectId: string, query: ReviewQuery, signal: 
   }
   signal.throwIfAborted();
   const current = await readPreparationRecord(access.context, projectId);
-  if (current?.revision !== record?.revision) throw new AssistantToolError("La préparation a changé. Relancez le contrôle.");
+  if (current?.revision !== revision) throw new AssistantToolError("La préparation a changé. Relancez le contrôle.");
   return { cards: result.cards, notes: [...notes, ...result.notes] };
 }

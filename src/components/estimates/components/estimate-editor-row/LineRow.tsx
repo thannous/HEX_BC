@@ -1,6 +1,7 @@
 "use client";
 
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
+import { selectedReferenceWarning } from "@/lib/estimates/reference-quantity";
 import { renderLineDetailsTrigger } from "@/components/estimates/components/estimate-editor-row/LineDetailsTrigger";
 
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
@@ -350,6 +351,7 @@ export function LineRow({
   const [siteCostOpen, setSiteCostOpen] = useState(false); // TI-541 : formulaire du coût chantier, hors du menu « … ».
   const isV3 = useEstimateV3IsActive(); // Lot 2, sous-lot 2.6 : cellules v3 déléguées (V3LineCells).
 
+  const referenceWarning = selectedReferenceWarning(item, isV3 ? 3 : 1, item.selected_reference_price);
   const treeConnectorSegments = buildTreeConnectorSegments(treeConnectorMeta);
   const hasTreeConnectors =
     treeConnectorSegments.verticalSegments.length > 0 ||
@@ -682,7 +684,8 @@ export function LineRow({
             <div
               ref={setCatalogueSuggestionsAnchor}
               className="estimate-line-designation__primary"
-              style={item.selected_supplier_price_id && !isSupplierColumnVisible ? { flexDirection: "column", alignItems: "stretch" } : undefined}
+              style={referenceWarning || (item.selected_supplier_price_id && !isSupplierColumnVisible)
+                ? { flexDirection: "column", alignItems: "stretch" } : undefined}
             >
               <input
                 className="estimate-input estimate-input--title"
@@ -723,6 +726,7 @@ export function LineRow({
               {vertical && <Link href={verticalProofLinks(vertical).rubrique} className="text-xs underline">Liaisons verticales</Link>}
               {isV3 ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
               {item.selected_supplier_price_id && !isSupplierColumnVisible ? supplierOfferContent : null}
+              {referenceWarning && <span role="status" className="whitespace-normal text-xs font-medium text-warning">{referenceWarning}</span>}
               {isKitArticleLine(item) ? (
                 <KitLinePriceSource item={item} isV3={isV3} isReadOnly={isReadOnly || isPendingCreate}
                   hideEditingActions={hideEditingActions} onPatchItem={onPatchItem} />
@@ -733,6 +737,7 @@ export function LineRow({
                   itemId={item.id}
                   query={titleValue}
                   lineUnit={estimateLineUnit(item, isV3 ? 3 : 1)}
+                  lineQuantity={item.quantity}
                   estimateCurrency={estimateCurrency}
                   catalogueListboxId={catalogueListboxId}
                   isCatalogueLoading={isCatalogueLoading}

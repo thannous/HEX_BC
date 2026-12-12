@@ -142,6 +142,27 @@ describe("model identity", () => {
     }
   });
 
+  it("does not infer an exact network from the words of a different code, even without a known family", () => {
+    const keys = ["ABC-NORD", "ABC-SUD"].map((network) => modelKeyOf({ label: "Tube", category: "Tube", network, diameter: 100 }));
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const match = (label: string, sections: string[] = []) => matchPoste(posteIdentityOf(label, "ml", networks, sections), keys);
+    for (const label of ["ABC/NORD", "ABC-NORD-EST", "OUEST-ABC-NORD", "ABC NORD", "ABC+NORD", "ABC-NORD—EST", "OUEST—ABC-NORD", "ABC-NORD2"]) {
+      expect(match(`Tube ${label} Ø100`, ["Réseau ABC-SUD"]), label).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+      expect(match("Tube Ø100", ["Réseau ABC-SUD", `Réseau ${label}`]), label).toEqual({ status: "absent" });
+    }
+    expect(match("Tube ABC-NORD Ø100")).toMatchObject({ status: "matched", key: keys[0].key });
+    expect(match("Tube Ø100", ["Réseau ABC-NORD"])).toMatchObject({ status: "matched", key: keys[0].key });
+  });
+
+  it("does not fall back to the family when a compound code has been discarded beside insulation", () => {
+    const keys = ["SPK+R1", "SPK"].map((network) => modelKeyOf({ label: "Tube", category: "Tube", network, diameter: 100 }));
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const poste = posteIdentityOf("Tube SPK+R1 + calo Ø100", "ml", networks);
+    expect(matchPoste(poste, keys)).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    expect(poste.networks).toEqual([]);
+    expect(matchPoste(posteIdentityOf("Tube SPK Ø100 + calo", "ml", networks), keys)).toMatchObject({ status: "matched", key: keys[1].key });
+  });
+
   // Not plumbing only: a compound code of any lot the model holds, here a chilled-water loop beside the directed codes.
   it("reads a compound code of another lot as one network, the vocabulary's directed codes unchanged", () => {
     const keys = [modelKeyOf({ label: "Tube CHW-B2", category: null, network: null, diameter: 50 }),

@@ -6,7 +6,7 @@ import type { LabelBlock } from "./labels";
 import type { PageLegend } from "./legend";
 import { drawingFrames, measureNetworks, type NetworkMeasure } from "./measure";
 import { buildPageModel, type PageModel } from "./page-model";
-import { cartoucheScale, CROSSING_PREVIEW_LIMIT, findCotes, SCALE_ZONE_LIMIT, type PageScale, type ScaleZone } from "./scale";
+import { cartoucheScale, CROSSING_PREVIEW_LIMIT, findCotes, OUTSIDE_REVIEWED_FRAMES, reviewedZoneTitle, SCALE_ZONE_LIMIT, type PageScale, type ScaleZone } from "./scale";
 import { readRoomSurfaces, type RoomSurface } from "./surfaces";
 
 export const DETAIL_TITLE = /^\s*(?:d[ée]tail|agrandissement|enlarged\s+(?:view|plan))\b/iu;
@@ -45,7 +45,7 @@ function readZones(model: PageModel, classes: readonly GroupClass[], index: Segm
 
 /** Reviewed rectangles are exclusive. The uncovered paper is never a measured main view. */
 export function reviewedScaleZones(sheet: ZoneSheet, extraction: VectorPageExtraction, index: SegmentIndex): ScaleZone[] {
-  const outside: ScaleZone = { title: "Hors des cadres", bounds_pt: null, denominator: 1, status: "no_dimension", cotes: [] };
+  const outside: ScaleZone = { title: OUTSIDE_REVIEWED_FRAMES, bounds_pt: null, denominator: 1, status: "no_dimension", cotes: [] };
   if (sheet.page !== extraction.page || Math.abs(sheet.width - extraction.width) > .02 ||
     Math.abs(sheet.height - extraction.height) > .02) return [outside];
   const frames = sheet.zones.map(zone => zone.bounds);
@@ -56,7 +56,7 @@ export function reviewedScaleZones(sheet: ZoneSheet, extraction: VectorPageExtra
     const cotes = printed.map(({ text, value_m, measured_m, consistent }) => ({ text, value_m, measured_m, consistent }));
     if (checked && zone.reference) cotes.unshift({ text: "Cote pointée", value_m: zone.reference.metres,
       measured_m: checked.measured, consistent: checked.consistent });
-    return { title: "Zone " + (i + 1) + (zone.include ? "" : " · hors métré"), bounds_pt: zone.bounds, denominator: zone.ratio,
+    return { title: reviewedZoneTitle(i + 1, zone.include), bounds_pt: zone.bounds, denominator: zone.ratio,
       status: cotes.some(c => !c.consistent) ? "dimension_mismatch" : zone.include && checked?.consistent ? "verified" : "no_dimension",
       cotes };
   });

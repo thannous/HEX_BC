@@ -297,12 +297,22 @@ const LEGEND_COLUMN_GAP_HEIGHTS = 8;
  * another row of the layout starting on the same column (within one text height along the row), on another row at
  * most 8 heights away: a network name or code after a short run of pipe on the plan is no legend.
  */
-function columnRows<T>(rows: readonly LegendRow<T>[], side: SampleSide) {
-  return rows.filter((row) => (side === "after" && networkOfLegendCode(row.text.str) !== null) || rows.some((other) => {
+function columnRows<T>(rows: readonly LegendRow<T>[], allowSingleCode: boolean) {
+  return rows.filter((row) => (allowSingleCode && networkOfLegendCode(row.text.str) !== null) || rows.some((other) => {
     const height = Math.max(row.height, other.height), across = Math.abs(other.centre - row.centre);
     return other !== row && other.sign === row.sign && Math.abs(other.start - row.start) <= height
       && across > 0.6 * height && across <= LEGEND_COLUMN_GAP_HEIGHTS * height;
   }));
+}
+
+/**
+ * For locating labels, a lone code and a coloured leader are not enough to hide a place on the plan. Keep only
+ * aligned columns, on either axis and with either sample layout. Explicit headings are handled by installationRegions.
+ * The network reader still uses isolated colour evidence, independently of these exclusion boxes.
+ */
+export function labelLegendBoxes(model: PageModel): Box[] {
+  return [0, 1].flatMap((axis) => (["after", "before"] as const).flatMap((side) =>
+    legendBoxes(columnRows(legendRowsAlong(model, axis, legendValue, side), false), axis)));
 }
 
 const NON_PROJECT_STATUS = /\b(?:EXIST(?:ANT(?:E)?S?)?|CONSERVE(?:E)?S?|A\s+(?:DEPOSER|CONSERVER))\b\.?/g;
@@ -330,7 +340,7 @@ function legendColor(color: string, networks: readonly NetworkCode[]): LegendCol
 
 /** The legend read with the sheet's horizontal along page x (axis 0) or page y (axis 1), its samples after or before its texts. */
 function readLegendAlong(model: PageModel, axis: number, side: SampleSide): { rows: number; legend: PageLegend } {
-  const rows = columnRows(legendRowsAlong(model, axis, legendValue, side), side);
+  const rows = columnRows(legendRowsAlong(model, axis, legendValue, side), side === "after");
   const entries: LegendEntry[] = [];
   const nonProject: NonProjectStroke[] = [];
   for (const row of rows) {

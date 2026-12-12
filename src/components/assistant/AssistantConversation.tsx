@@ -28,6 +28,7 @@ import type { AssistantActivity } from "@/lib/assistant/threads-server";
 import { voiceWorkflowEventSchema, type VoiceStart } from "@/lib/assistant/voice-contract";
 import { assistantWorkflowScope } from "@/lib/assistant/workflow-contract";
 import { isZeroReliabilityCriterion } from "@/lib/catalogue/workbook-reliability-filter";
+import { beforeSendQuestion } from "@/lib/assistant/before-send-question";
 import { cn } from "@/lib/utils";
 
 import { AnswerText, answerReading, ReadingLine } from "./AssistantAnswer";
@@ -92,10 +93,11 @@ const holdsCard = (anchor: string) => /[^|,+]/.test(anchor);
  * the member asks for it, or when what arrived cannot be read in a line: a card, a refusal that asks for a gesture.
  * Folded, it opens again on one question.
  */
-export default function AssistantConversation({ context, userId, tenantId, visible, covered, pathname, onHome, openHome, workbookSnapshot,
+export default function AssistantConversation({ context, userId, tenantId, visible, covered, pathname, onHome, openHome, workbookSnapshot, beforeSend,
   onWorkbookExclusion, onWorkbookReliabilityZero, onCollapse, onAnswered, headerActions, docked, narrow }: {
   /** The page's context: its registration, else its address. */
   context: AssistantSessionContext; userId: string; tenantId: string;
+  beforeSend?: { projectId: string; versionId: string };
   /** The chatbox is open on a page that has it. */
   visible: boolean;
   /** The workbook's controls take the conversation's place; its header stays. */
@@ -621,6 +623,28 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const voiceReading = voice.activities.at(-1);
   const empty = !visibleItems.length && !shownDraft && !checkingHere && !loading && !failureShown && !notice && !voiceReading
     && !interaction?.materialCardOpen && !canRetry;
+
+  // Consume the gesture once. Never queue a question for another page or replace the member's message.
+  const [lastReview, setLastReview] = useState<typeof beforeSend>();
+  const [preparedReview, setPreparedReview] = useState<typeof beforeSend>();
+  const sameQuote = (review: NonNullable<typeof beforeSend>) => turnContext.kind === "project" &&
+    turnContext.screen.screen === "estimate_editor" && turnContext.projectId === review.projectId &&
+    turnContext.screen.versionId === review.versionId;
+  if (beforeSend !== lastReview) {
+    setLastReview(beforeSend);
+    if (beforeSend && shown) {
+      if (!sameQuote(beforeSend)) setNotice("Rétablissez le contexte « Ce devis » avant de préparer la revue.");
+      else if (!input && !files.length && !draft && !voice.active) {
+        setInput(beforeSendQuestion);
+        setPreparedReview(beforeSend);
+        setNotice(null);
+      } else setNotice("Votre message en cours est conservé. Terminez-le avant de préparer la revue.");
+    }
+  }
+  if (preparedReview && (input !== beforeSendQuestion || !sameQuote(preparedReview))) {
+    if (input === beforeSendQuestion) setInput("");
+    setPreparedReview(undefined);
+  }
 
   // Folded, then opened again: on one question, or on the whole conversation when its last thing is a card in progress.
   if (wasVisible !== visible) {

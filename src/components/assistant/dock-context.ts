@@ -78,6 +78,8 @@ export type WorkbookStatus = {
 
 type DockContext = {
   register(value: Registration): () => void;
+  /** Opens the composer with the generic review question. No quote contents and no automatic turn. */
+  prepareBeforeSend?(projectId: string, versionId: string): void;
   setEstimateSelection?(value: RegisteredEstimateSelection): void;
   /** Declares the editor's tools for its page; the returned function withdraws them. */
   registerEstimateTools?(value: RegisteredEstimateTools): () => void;

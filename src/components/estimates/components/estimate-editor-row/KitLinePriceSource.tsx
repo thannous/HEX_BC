@@ -15,8 +15,12 @@ import {
   type KitLineSourceKey,
 } from "@/lib/estimates/kit-price-sources";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
+import { referenceQuantityWarning, type PriceSelectionOptions } from "@/lib/estimates/reference-quantity";
+import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 
-type PatchItem = (itemId: string, patch: ItemPatch, options?: { persist?: boolean }) => void;
+type PriceLine = Pick<EstimateItem, "id" | "version_id" | "title" | "selected_supplier_price_id"> &
+  Partial<Pick<EstimateItem, "quantity" | "unit_code" | "description">>;
+type PatchItem = (itemId: string, patch: ItemPatch, options?: PriceSelectionOptions) => void;
 type LoadSources = (versionId: string, itemId: string) => Promise<EstimateLinePriceSources>;
 
 const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
@@ -38,7 +42,7 @@ export function KitLinePriceSource({
   loadSources = fetchEstimateLinePriceSources,
   today = localDay(),
 }: {
-  item: Pick<EstimateItem, "id" | "version_id" | "title" | "product_id" | "selected_supplier_price_id" | "selected_supplier_details">;
+  item: PriceLine & Pick<EstimateItem, "product_id" | "selected_supplier_details">;
   isV3: boolean;
   isReadOnly: boolean;
   hideEditingActions?: boolean;
@@ -63,7 +67,7 @@ export function KitLinePriceSource({
     try {
       const sources = await loadSources(item.version_id, item.id);
       const patch = kitLineSourcePatch(sources, "reference", isV3);
-      if (patch) onPatchItem(item.id, patch, { persist: true });
+      if (patch) onPatchItem(item.id, patch, { persist: true, referencePrice: sources.reference_price });
     } catch (loadError) {
       setError(errorText(loadError));
     } finally {
@@ -104,7 +108,7 @@ export function KitLinePriceSource({
 }
 
 function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClose }: {
-  item: Pick<EstimateItem, "id" | "version_id" | "title" | "selected_supplier_price_id">;
+  item: PriceLine;
   isV3: boolean;
   loadSources: LoadSources;
   onPatchItem: PatchItem;
@@ -138,11 +142,13 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
     ? sources.current
     : null;
   const currentExpiredSince = current && sources ? selectedTariffExpiredSince(current, sources.day) : null;
+  const warning = sources?.reference_price
+    ? referenceQuantityWarning(item.quantity, estimateLineUnit(item, isV3 ? 3 : 1), sources.reference_price) : null;
 
   const apply = () => {
     if (!sources || !choice) return;
     const patch = kitLineSourcePatch(sources, choice, isV3);
-    if (patch) onPatchItem(item.id, patch, { persist: true });
+    if (patch) onPatchItem(item.id, patch, { persist: true, referencePrice: choice === "reference" ? sources.reference_price : undefined });
     onClose();
   };
 
@@ -178,6 +184,7 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
                       onChange={() => setChoice("reference")} />
                     <span>Prix de référence — {price(sources.reference_price_cents)}</span>
                   </label>
+                  {warning && <p className="text-xs font-medium text-warning">{warning}</p>}
                   {sources.tariffs.map((tariff) => (
                     <label key={tariff.supplier_price_id} className="flex items-center gap-2">
                       <input type="radio" name={`${formId}-source`} value={tariff.supplier_price_id}

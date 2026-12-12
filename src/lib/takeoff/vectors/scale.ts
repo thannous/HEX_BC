@@ -86,6 +86,12 @@ export type ScaleZone = {
   cotes: Pick<Cote, "text" | "value_m" | "measured_m" | "consistent">[];
 };
 export const SCALE_ZONE_LIMIT = 12;
+// In stored readings these exact titles distinguish reviewed frames from automatically detected details.
+export const OUTSIDE_REVIEWED_FRAMES = "Hors des cadres";
+export const reviewedZoneTitle = (index: number, include: boolean) => `Zone ${index}${include ? "" : " · hors métré"}`;
+export function excludedScaleView(zones: readonly ScaleZone[] | undefined, index: number) {
+  return zones?.[0]?.title === OUTSIDE_REVIEWED_FRAMES && (index === 0 || zones[index]?.title === reviewedZoneTitle(index, false));
+}
 export const CROSSING_PREVIEW_LIMIT = 80;
 export type ScaleReason =
   | "no_scale" | "ambiguous_scale" | "dimension_mismatch" | "no_dimension_format_differs" | "no_dimension_format_unknown" | null;

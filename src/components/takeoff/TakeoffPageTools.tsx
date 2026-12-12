@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { takeoffToolResults } from "@/lib/takeoff/atelier-tool-results";
 import type { ItemTemplatePreviewTarget } from "@/lib/assistant/item-template-contract";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import { itemTableLineDetailHref, itemTableReturnHref, ITEM_TABLE_PARAM_PREFIX } from "@/lib/takeoff/item-detail-address";
@@ -133,8 +134,10 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
   let issuedFor: ReturnType<typeof atelier>;
   const issued = new Map<string, string>();
   let active = false;
-  function execute(run: (input: unknown, signal: AbortSignal, from: URL) => Promise<object>): WebMcpTool["execute"] {
-    return async (input, { signal }) => {
+  // Chrome 158 ignores the extra dictionary member. Both versions receive the same checked plain object.
+  function tool(name: keyof typeof takeoffToolResults, run: (input: unknown, signal: AbortSignal, from: URL) => Promise<object>) {
+    const schema = takeoffToolResults[name];
+    const execute: WebMcpTool["execute"] = async (input, { signal }) => {
       if (signal.aborted) return CANCELLED;
       if (active) return { erreur: "Une consultation du métré est déjà en cours." };
       active = true;
@@ -142,18 +145,18 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         const from = current();
         if (!canUseTools(from) || (scoped && inAtelier(from.searchParams) !== Boolean(atelierMode))) return OUTSIDE_AFFAIRE;
         const result = await run(input, signal, from);
-        return fits(result) ? result : { erreur: "La réponse dépasse la taille autorisée." };
+        return fits(result) ? schema.parse(result) : { erreur: "La réponse dépasse la taille autorisée." };
       } catch (error) {
         return signal.aborted ? CANCELLED : reviewError(error);
       } finally {
         active = false;
       }
     };
+    return { name, outputSchema: z.toJSONSchema(schema), execute };
   }
 
   return [
     {
-      name: "filtrer_ecarts_metre",
       description: atelierMode
         ? "Filtre les postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité à retenir (ce qu’une acceptation retiendrait) qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. Dans la revue de l’affaire, omettre la section conserve le lot. Change la vue sans modifier les données."
         : "Filtre le tableau des postes de l’affaire ouverte sur les écarts entre quantité DPGF et quantité à retenir (ce qu’une acceptation retiendrait) qui dépassent 1 % et restent à vérifier, puis renvoie les postes affichés. À utiliser pour les écarts de métré de toute l’affaire ou d’un lot. Change la vue sans modifier les données.",
@@ -162,7 +165,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         properties: { section: { type: "string", description: "Nom du lot ou de la section, par exemple « plomberie ». Omettre pour toute l’affaire." } },
       },
       annotations: ANNOTATIONS,
-      execute: execute(async (input, signal, from) => {
+      ...tool("filtrer_ecarts_metre", async (input, signal, from) => {
         const parsed = SECTION_INPUT.safeParse(input);
         if (!parsed.success) return { erreur: "Indiquez un nom de section valide ou omettez la section." };
         const workshop = atelierMode !== undefined && inAtelier(from.searchParams);
@@ -218,7 +221,6 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
       }),
     },
     {
-      name: "ouvrir_preuve_ecart",
       description: atelierMode
         ? "Ouvre la preuve d’un poste de métré sur la feuille où il a été mesuré et renvoie ses quantités DPGF, mesurée sur plan et retenue, et l’écart de la quantité à retenir à la DPGF. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Dans la revue de l’affaire, ouvre la feuille dans l’Atelier. Change la vue sans modifier les données."
         : "Ouvre le détail d’un poste de métré sur la page du plan où il a été mesuré et renvoie ses quantités DPGF, mesurée sur plan et retenue, et l’écart de la quantité à retenir à la DPGF. À utiliser après filtrer_ecarts_metre, avec l’identifiant poste d’une ligne. Change la vue sans modifier les données.",
@@ -227,7 +229,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
         properties: { poste: { type: "string", description: "Identifiant du poste renvoyé par filtrer_ecarts_metre." } },
       },
       annotations: ANNOTATIONS,
-      execute: execute(async (input, signal, from) => {
+      ...tool("ouvrir_preuve_ecart", async (input, signal, from) => {
         const parsed = POSTE_INPUT.safeParse(input);
         if (!parsed.success) return { erreur: "L’identifiant du poste est invalide." };
         const itemId = parsed.data.poste.toLowerCase();

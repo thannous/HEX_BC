@@ -86,12 +86,17 @@ export type DrawnRun = {
   /** Set when the run held more than PLAN_TRACE_LIMITS.points vertices and was simplified to fit. */
   simplified: null | { pointsBefore: number; lengthBefore: number; lengthChange: number };
   /**
-   * Set when the run holds more than PLAN_TRACE_LIMITS.points vertices and no simplification within
+   * Set when the walk hit its segment bound, or the run holds more than PLAN_TRACE_LIMITS.points vertices and no simplification within
    * PLAN_STROKE_LENGTH_BUDGET brings it under: its points are its own, more than a tracé holds. It never becomes a
    * selection, a path, an axis, a member of a same-style selection or a tracé: the tools refuse it and say why.
    */
   unfit: boolean;
 };
+
+/** A stopped walk is only a prefix, even when it fits in a few straight lines. */
+export function walkIncomplete(ends: { start: string; end: string }): boolean {
+  return ends.start === "bound" || ends.end === "bound";
+}
 
 export type DrawnStrokePoint = { point: PlanPagePoint; distance: number; segment: number; styleIndex: number };
 
@@ -410,8 +415,12 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     // Whether entering `segment` at `end` reaches where the other side stands: the run has gone round.
     const closes = (side: Side, segment: number, end: 0 | 1) => {
       const other = otherSide(side);
-      return other.end !== "junction" && other.end !== "bound" && segment === other.segment && end === other.to &&
-        (other.end === "free" || other.points.length === 2);
+      if (other.end === "junction" || other.end === "bound" || (other.end !== "free" && other.points.length !== 2)) return false;
+      // At a duplicated stroke the continuation can be the second printing of the starting segment, in either direction.
+      if (segment === other.segment) return end === other.to;
+      const opposite = (1 - end) as 0 | 1, back = (1 - other.to) as 0 | 1;
+      return ex(segment, end) === ex(other.segment, other.to) && ey(segment, end) === ey(other.segment, other.to) &&
+        ex(segment, opposite) === ex(other.segment, back) && ey(segment, opposite) === ey(other.segment, back);
     };
     const undo = (side: Side) => {
       const back = side.checkpoint!;
@@ -541,7 +550,9 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     const [forward, backward] = sides;
     const flat: number[] = [];
     for (let k = backward.points.length - 2; k >= 2; k -= 2) flat.push(backward.points[k], backward.points[k + 1]);
-    flat.push(...forward.points);
+    // Both sides start at the pointer. The first step on each side ends at a printed vertex (or a tee).
+    // Keep those, never the interpolated click: an extra sample would change the simplification of a dense arc.
+    for (let k = 2; k < forward.points.length; k += 2) flat.push(forward.points[k], forward.points[k + 1]);
     let points: PlanPagePoint[] = [];
     for (let k = 0; k < flat.length; k += 2) points.push({ x: flat[k], y: flat[k + 1] });
     points = withoutCollinear(points, closed);
@@ -556,11 +567,11 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
         simplified = { pointsBefore: before, lengthBefore: length, lengthChange: polylineLength(points) - length };
       } else unfit = true;
     }
+    const ends: DrawnRun["ends"] = closed ? { start: "loop", end: "loop" } : { start: backward.end ?? "free", end: forward.end ?? "free" };
     return {
       points, length: polylineLength(points), styleIndex: style, style: styles[style],
-      ends: closed ? { start: "loop", end: "loop" } : { start: backward.end ?? "free", end: forward.end ?? "free" },
-      closed, bridges, segments: [...new Set(trail)].sort((a, b) => a - b),
-      picked: { segment: hit.segment, point: { x: hit.x, y: hit.y }, distance: hit.distance }, simplified, unfit,
+      ends, closed, bridges, segments: [...new Set(trail)].sort((a, b) => a - b),
+      picked: { segment: hit.segment, point: { x: hit.x, y: hit.y }, distance: hit.distance }, simplified, unfit: unfit || walkIncomplete(ends),
     };
   };
 
@@ -622,7 +633,10 @@ function turningVertices(points: readonly PlanPagePoint[]): PlanPagePoint[] {
 /** The polyline with its collinear intermediate vertices dropped; a closed one from its sharpest corner, all round. */
 export function withoutCollinear(points: readonly PlanPagePoint[], closed: boolean): PlanPagePoint[] {
   const distinct = points.filter((point, index) => index === 0 || point.x !== points[index - 1].x || point.y !== points[index - 1].y);
-  if (!closed) return turningVertices(distinct);
+  const beforeVertex = (a: PlanPagePoint, b: PlanPagePoint) => a.x < b.x || (a.x === b.x && a.y < b.y);
+  // The sleeve is directional. Simplify in a stable direction, then give the caller its direction back.
+  if (!closed) return distinct.length > 2 && beforeVertex(distinct.at(-1)!, distinct[0])
+    ? turningVertices(distinct.reverse()).reverse() : turningVertices(distinct);
   // The ring once: a run that closed at a vertex ends on it, one that closed across a blank ends before it.
   const [first, last] = [distinct[0], distinct[distinct.length - 1]];
   const ring = Math.hypot(first.x - last.x, first.y - last.y) <= DRAWN_RUN_RULES.collinearPt ? distinct.slice(0, -1) : distinct;
@@ -632,10 +646,11 @@ export function withoutCollinear(points: readonly PlanPagePoint[], closed: boole
     const before = ring[(index + ring.length - 1) % ring.length], after = ring[(index + 1) % ring.length];
     const ax = point.x - before.x, ay = point.y - before.y, bx = after.x - point.x, by = after.y - point.y;
     const turn = Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
-    if (turn > sharpest) [sharpest, corner] = [turn, index];
+    if (turn > sharpest || (turn === sharpest && beforeVertex(point, ring[corner]))) [sharpest, corner] = [turn, index];
   });
   const turned = [...ring.slice(corner), ...ring.slice(0, corner)];
-  return turningVertices([...turned, turned[0]]);
+  const loop = [...turned, turned[0]];
+  return beforeVertex(turned.at(-1)!, turned[1]) ? turningVertices(loop.reverse()).reverse() : turningVertices(loop);
 }
 
 /**

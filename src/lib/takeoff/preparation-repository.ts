@@ -82,15 +82,19 @@ export async function readPreparationPlanFiles(context: ReadContext, projectId: 
   return (planFiles.data ?? []) as PreparationPlanFile[];
 }
 
-export async function readPreparationSourceRows(context: ReadContext, projectId: string): Promise<PreparationSourceRows> {
-  const plans = await readPreparationPlanFiles(context, projectId);
+export async function readPreparationIntakeDocuments(context: ReadContext, projectId: string) {
   const intake = await readAllRows(() => context.supabase.from("affaire_intake_documents" as never)
     .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,revision:extracted_metadata->revision,drawing_view:extracted_metadata->drawingView" as never, { count: "exact" })
     .eq("tenant_id" as never, context.tenantId as never).eq("project_id" as never, projectId as never)
     .eq("upload_status" as never, "uploaded" as never).is("deleted_at" as never, null).is("deletion_token" as never, null)
     .order("id" as never).abortSignal(new AbortController().signal));
   if (intake.error) throw mapSupabaseError(intake.error, "Impossible de charger les pièces de référence du métré.");
-  const rows = (intake.data as PreparationIntakeDocument[] ?? []);
+  return (intake.data as PreparationIntakeDocument[] ?? []);
+}
+
+export async function readPreparationSourceRows(context: ReadContext, projectId: string): Promise<PreparationSourceRows> {
+  const plans = await readPreparationPlanFiles(context, projectId);
+  const rows = await readPreparationIntakeDocuments(context, projectId);
   const drawings = new Map(rows.filter(doc => doc.document_kind === "plans").map(doc => [doc.id, doc]));
   const documents = rows.filter(doc => doc.document_kind !== "plans")
     .filter((document) => document.document_kind === "dpgf" || document.document_kind === "cctp" || (Boolean(document.storage_path) && document.document_kind !== "plan"));

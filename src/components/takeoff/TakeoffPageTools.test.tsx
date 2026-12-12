@@ -1,6 +1,7 @@
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { itemTableLineDetailHref } from "@/lib/takeoff/item-detail-address";
@@ -142,6 +143,28 @@ describe("Outils WebMCP du métré", () => {
     await expect(result).resolves.toMatchObject({ total: 2, lignes: [{ libelle: "Lavabo" }, { libelle: "Dalle" }] });
     expect(filter).toHaveBeenCalledOnce();
     expect(fetchItemTable).not.toHaveBeenCalled();
+  });
+
+  it("annonce les résultats bornés du filtre et de la preuve, sans accepter de champs supplémentaires", async () => {
+    const model = fakeModelContext();
+    render(page());
+    await waitFor(() => expect(model.tools.size).toBe(ALL_TOOLS.length));
+    const filter = z.fromJSONSchema(model.tools.get(filterTool)!.outputSchema!);
+    const proof = z.fromJSONSchema(model.tools.get(detailTool)!.outputSchema!);
+    const row = { ...expected, plan: true };
+    const result = { total: 1, lignes: [row], section: null, autres: 0 };
+    const sheet = { nom: "Niveau 1.pdf", page: 2, affiche: true };
+    expect(filter.safeParse(result).success).toBe(true);
+    expect(filter.safeParse({ ...result, lignes: Array(9).fill(row) }).success).toBe(false);
+    expect(filter.safeParse({ ...result, lignes: [{ ...row, chemin: "privé" }] }).success).toBe(false);
+    expect(proof.safeParse({ ...expected, dontLiaisonsVerticales: 1, plan: sheet }).success).toBe(true);
+    expect(proof.safeParse({ ...expected, plan: null, planIndisponible: "Plan illisible" }).success).toBe(true);
+    expect(proof.safeParse({ ...expected, plan: null }).success).toBe(false);
+    expect(proof.safeParse({ ...expected, plan: { ...sheet, url: "interdit" } }).success).toBe(false);
+    for (const schema of [filter, proof]) {
+      expect(schema.safeParse({ erreur: "Accès refusé" }).success).toBe(true);
+      expect(schema.safeParse({ erreur: "Accès refusé", poste: expected.poste }).success).toBe(false);
+    }
   });
 
   it("ne déclare rien sans activation ou API, et retire les outils en quittant la page ou au démontage", async () => {

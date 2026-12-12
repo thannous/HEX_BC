@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { HAND_MEASURES_PANEL_ID, useHandMeasures, useHandMeasuresScope, useHandTip, type HandTip, type HandMeasuresContextValue } from "./handMeasuresContext";
 import { useCaughtWords } from "./HandMeasuresLayer";
 import { HandOverlapChoice } from "./HandMeasuresOverlap";
-import { cardOffersScale, HandScaleChoice, HandScaleLengthForm, scaleEntryAsked } from "./HandScaleParts";
+import { cardOffersScale, HandScaleChoice, HandScaleLengthForm, SavedTraceScales, scaleEntryAsked } from "./HandScaleParts";
 import { HAND_STROKE_MENU_HINT, HandStrokeMenuContent } from "./HandStrokeMenu";
 
 /**
@@ -224,7 +224,7 @@ function instruction(hand: HandMeasuresContextValue, tip: HandTip, uiText: Trans
   const { tool, strokes, laid, follow } = hand;
   const facts = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(" · ");
   // The fixed sentences (the tool's, the strokes' refusal) are kept in French as values: translated here, where shown.
-  if (tool === "scale") return uiText(hand.scaleFirst ? SAY.scaleFirst : hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp);
+  if (tool === "scale") return facts(hand.scaleDraft.view?.title ?? null, uiText(hand.scaleFirst ? SAY.scaleFirst : hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp));
   if (tool === "follow") {
     if (strokes.status === "reading" || strokes.status === "idle") return uiText(SAY.readingStrokes);
     if (strokes.status === "refused") return uiText(strokes.sentence);
@@ -411,6 +411,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
         <p className={cn("flex flex-wrap items-center gap-2 px-1 text-xs", notice.tone === "danger" ? "text-danger" : "text-foreground")}
           role={notice.tone === "danger" ? "alert" : "status"} data-testid="mesures-main-avis">
           <span>{uiText(notice.text)}</span>
+          {notice.scale ? <SavedTraceScales hand={hand} /> : null}
           {notice.undo?.length ? <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={hand.undoNotice}>Annuler</Button> : null}
           {notice.restore ? <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={hand.undoNotice}>Rétablir</Button> : null}
           {notice.retry ? <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={hand.retry}>Réessayer</Button> : null}

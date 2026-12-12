@@ -11,7 +11,7 @@ import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import type { DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
-import type { HandFillTaken, HandGesture, HandMeasure, HandMeasurePointer, HandScaleOffer, HandStrokesRefusal }
+import type { HandFillTaken, HandGesture, HandMeasure, HandMeasurePointer, HandScaleOffer, HandScaleView, HandStrokesRefusal }
   from "@/lib/takeoff/plan-traces/hand-measures";
 
 import type { FollowShown } from "./useHandFollow";
@@ -137,6 +137,7 @@ export type HandNotice = {
   stroke?: boolean;
   /** Said of a tracé or a take saved without a value: the page's scale is offered beside it (HandScaleChoice). */
   scale?: boolean;
+  scaleTraceIds?: string[];
 };
 
 export type HandMeasuresStatus = "loading" | "ready" | "error" | "refused";
@@ -231,7 +232,8 @@ export type HandMeasuresContextValue = {
   retryStrokes: () => void;
   scaleOffer: HandScaleOffer | null;
   /** The two ends of the dimension pointed, while the scale is posed. */
-  scaleDraft: { page: number; from: PlanTracePoint | null; to: PlanTracePoint | null };
+  scaleDraft: { page: number; from: PlanTracePoint | null; to: PlanTracePoint | null; view?: HandScaleView };
+  poseScale: (view?: HandScaleView) => void;
   /** A poste with a live tracé on this page was sent: its hand scale is neither posed, replaced nor cleared. */
   scaleFrozen: boolean;
   setScale: (length: number, unit: "m" | "cm" | "mm") => Promise<string | null>;

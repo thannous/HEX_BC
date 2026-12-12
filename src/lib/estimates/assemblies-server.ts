@@ -58,6 +58,7 @@ import type {
 import { listTemplateLinesConvertedForV3 } from "@/lib/estimates/template-v3-hours";
 import type { Database, Json } from "@/types/database";
 import { parseEstimateLinePriceSources, parseKitPriceOptions, type KitPriceChoice } from "@/lib/estimates/kit-price-sources";
+import { readSelectedReferencePrices } from "./reference-quantity-server";
 import { toNonEmptyString } from "@/lib/value-guards";
 import { assemblyLibrarySearchFilter } from "@/lib/estimates/assembly-library-search";
 
@@ -1025,5 +1026,8 @@ export async function getEstimateLinePriceSources(input: { versionId: string; it
     throw internalError("Sources de prix illisibles.", parseError, "ESTIMATE_LINE_PRICE_SOURCES_UNREADABLE");
   }
   if (sources.version_id !== input.versionId) throw notFound("Ligne introuvable.");
-  return sources;
+  const prices = await readSelectedReferencePrices(supabase, context.tenantId, [sources.product_id]);
+  const reference = prices.get(sources.product_id);
+  return reference && reference.unit_price_cents === sources.reference_price_cents
+    ? { ...sources, reference_price: reference } : sources;
 }

@@ -37,13 +37,15 @@ export function union(lists: Pin[][], radius: number) {
   return kept;
 }
 
-export function installationRegions(e: Sheet["extraction"], reading: Pick<VectorPageReading, "legend" | "networks">) {
+export function installationRegions(e: Sheet["extraction"], reading: {
+  legend: Pick<VectorPageReading["legend"], "boxes">; networks: VectorPageReading["networks"];
+}) {
   const excluded = [...reading.legend.boxes, ...(reading.networks?.excluded.diagram_frames ?? [])];
   const field = (p: Point) => !excluded.some((box) => boxContains(box, p));
   // Some schedules have no surrounding frame. Exclude the immediate sample rows
   // under an explicit heading, in its own writing direction even on a turned page.
   const headings = e.texts.filter((text) =>
-    /^(?:l[ée]gende|d[ée]tail type)(?:$|\s)/iu.test(text.str.trim())
+    /^(?:l[ée]gendes?|d[ée]tail type)(?:$|[\s:–—-])/iu.test(text.str.trim())
   ).map((text) => ({ ...text, axes: textFrame(text.angle) }));
   const onInstallation = (point: Point) => field(point) && !headings.some((heading) => {
     const dx = point.x - heading.x, dy = point.y - heading.y;

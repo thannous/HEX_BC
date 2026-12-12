@@ -155,6 +155,33 @@ describe("the label locator on a vector page", () => {
     expect(marks[0].x).toBeLessThan(0.5);
   });
 
+  it("keeps isolated callouts over a background image without locating a real column or a row under a heading", () => {
+    // Two aligned sample rows, a separate heading, then two isolated codes beside leaders in the drawing.
+    const rows = [text("EF", 40, 60), text("EU", 40, 84), text("EU", 320, 260), text("EF", 460, 360)];
+    const page: VectorPageExtraction = {
+      ...sheet([...drawing, ...rows, ...rows.map(({ x, y }) => text("WC", x + 24, y - 8, 4)),
+        text("LÉGENDE", 640, 495), text("WC", 650, 512)], 1),
+      groups: [{ layer: null, color: "#0000ff", width: 0.5, dash: null }],
+      paths: rows.map((_, i) => ({ group: 0, start: 2 * i, count: 2, closed: false })),
+      points: Float32Array.from(rows.flatMap(({ x, y }) => [x + 16, y - 4, x + 58, y - 4])),
+    };
+    const keep = labelKeep(page);
+    expect(rows.map((row) => keep(textCentre(row)))).toEqual([false, false, true, true]);
+    const { marks } = locate(page, [observation("« WC »")]);
+    expect(marks.map((mark) => Math.round(mark.x * frame.width))).toEqual([346, 486]);
+  });
+
+  it.each(["LÉGENDE:", "LÉGENDES", "Légende – plomberie"])("keeps a single sample below %s out of the installation", (heading) => {
+    const page: VectorPageExtraction = {
+      ...sheet([...drawing, text(heading, 40, 40), text("EF", 40, 60), text("WC", 64, 52, 4), text("WC", 550, 450)], 1),
+      groups: [{ layer: null, color: "#0000ff", width: 0.5, dash: null }],
+      paths: [{ group: 0, start: 0, count: 2, closed: false }],
+      points: Float32Array.from([56, 56, 98, 56]),
+    };
+    const { marks } = locate(page, [observation("« WC »")]);
+    expect(marks.map((mark) => Math.round(mark.x * frame.width))).toEqual([555]);
+  });
+
   it("leaves out a legend row on a layered page too, and locates nothing on a page that hides a layer", () => {
     // Three legend rows of the networks, each its sample stroke then its text (as legend.test.ts draws them), on a layer;
     // a « WC » printed inside the legend, another on the plan.

@@ -9,7 +9,7 @@ import { requireEstimateEngineVersion, usesPerUnitLabor } from "@/lib/estimates/
 import { computeVersionBreakdown } from "@/lib/estimates/engine/compute";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { getVersionAccessOrThrow, type EmbeddedProjectAccess, type AuthenticatedContext } from "@/lib/estimates/server-context";
-import { readSourceCoverage } from "@/lib/estimates/source-coverage-server";
+import { requirements } from "./requirements-server";
 import { getEstimateSupplierComparisons } from "@/lib/estimates/supplier-comparison-server";
 import { readSelectedSupplierDetails } from "@/lib/estimates/supplier-offer-conditions";
 import { buildEstimateV3Input } from "@/lib/estimates/v3-persistence";
@@ -20,7 +20,7 @@ import { normalizeEstimateCurrency } from "@/lib/money";
 import type { Database } from "@/types/database";
 import { baskets } from "./baskets";
 import { localDetail, pageOf, type Analysis, type ReviewQuery } from "./contract";
-import { documentReview, type OfferFacts, type Prescription } from "./documents";
+import { documentReview, type OfferFacts } from "./documents";
 import { examineLines, matches, moneyFor, reviewLines, type Item } from "./lines";
 import { planReview } from "./plans-server";
 
@@ -31,22 +31,6 @@ function versionFor(member: AuthenticatedContext, versionId: string) {
   return getVersionAccessOrThrow<Version, EmbeddedProjectAccess>(member.supabase, versionId, member, {
     mode: "owner_or_admin", versionColumns: "*", projectColumns: "name,client_name",
   });
-}
-
-async function requirements(version: string, signal: AbortSignal) {
-  const entries: Prescription[] = [];
-  let reference: string | undefined;
-  let pages = 0;
-  let afterId: string | undefined;
-  do {
-    const part = await readSourceCoverage(version, { limit: 100, afterId }, { signal });
-    const key = JSON.stringify([part.referenceRevision, part.activeCopyId]);
-    if (reference && reference !== key) throw new AssistantToolError("Le CCTP a changé. Relancez la revue.");
-    reference = key;
-    entries.push(...part.requirements.filter(item => !item.archived));
-    afterId = part.nextAfterId ?? undefined;
-  } while (afterId && ++pages < 5);
-  return { entries, partial: Boolean(afterId) };
 }
 
 async function pastCadences(member: AuthenticatedContext, version: Version, reference: string) {
@@ -75,6 +59,7 @@ async function pastCadences(member: AuthenticatedContext, version: Version, refe
 
 export async function reviewDraft(member: AuthenticatedContext, input: {
   projectId: string; versionId: string; query: ReviewQuery; token?: string; signal: AbortSignal;
+  memberReview?: boolean;
 }) {
   const { supabase, tenantId } = member;
   const { versionId, projectId, query, signal } = input;
@@ -109,7 +94,13 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
     const total = money(breakdown.totals.total_ht_cents);
     const clauses = version.exclusions ?? "";
     signal.throwIfAborted();
-    if (query.theme === "achats") {
+    if (query.theme === "avant_envoi") {
+      const { beforeSend } = await import("./before-send-server");
+      analysis = await beforeSend({ member, projectId, versionId, number: version.version_number ?? 0, signal,
+        local: Boolean(input.memberReview && input.token), currency, clauses, items, lines, stored: version.total_ht_cents,
+        calculated: breakdown.totals.total_ht_cents,
+        missingRates: new Set(breakdown.warnings.filter(w => w.code === "ESTIMATE_V3_LABOR_RATE_MISSING").map(w => w.line_id)) });
+    } else if (query.theme === "achats") {
       const requested = lines.filter(l => l.nature !== "pose_only" && l.nature !== "labor_only" && (l.priced || l.status === "not_priced") &&
         matches([l.section, l.name].join(" "), query.recherche));
       if (requested.length > 200) throw new AssistantToolError("Précisez la rubrique à comparer pour rester sous 200 lignes.");

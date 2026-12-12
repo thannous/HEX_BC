@@ -15,6 +15,7 @@ import { hasPriceReuseInput } from "@/lib/estimates/price-reuse-plan";
 import type { SupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
 import { supplierOfferIneligibility } from "@/lib/estimates/supplier-offer-eligibility";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
+import { referenceQuantityWarning } from "./reference-quantity";
 import { estimateVersionTokenMicroseconds } from "@/lib/estimates/version-token";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
 
@@ -149,6 +150,7 @@ export function rankPriceProposalCandidates<T extends PriceProposalCandidate>(ca
 type OfferView = CataloguePriceSuggestion | SupplierAlternative;
 
 type ReferencePriceView = {
+  reference_quantity?: number;
   unit: string | null; cents: number; currency: string | null; updatedAt: string | null;
   transportMode: "included" | "excluded" | null;
 };
@@ -160,11 +162,11 @@ type ReferencePriceView = {
 function referencePriceOf(suggestion: CataloguePriceSuggestion): ReferencePriceView | null {
   if (suggestion.price_source === "reference") {
     return { unit: suggestion.unit, cents: suggestion.adjusted_unit_price_cents, currency: suggestion.currency,
-      updatedAt: suggestion.updated_at, transportMode: suggestion.transport_mode ?? null };
+      reference_quantity: suggestion.reference_quantity, updatedAt: suggestion.updated_at, transportMode: suggestion.transport_mode ?? null };
   }
   const reference = suggestion.reference_price;
   return reference ? { unit: reference.unit, cents: reference.unit_price_cents, currency: null,
-    updatedAt: reference.updated_at, transportMode: reference.transport_mode ?? null } : null;
+    reference_quantity: reference.reference_quantity, updatedAt: reference.updated_at, transportMode: reference.transport_mode ?? null } : null;
 }
 
 type UsableOffer = { supplierPriceId: string; offer: OfferView; priceCents: number; conditions: SupplierOfferConditions };
@@ -253,8 +255,10 @@ export function cataloguePriceProposals(input: {
     }
     if (reference) {
       const stale = isOlderThan(reference.updatedAt, input.stalePriceDays, input.now);
+      const warning = referenceQuantityWarning(quantity, line.unit_code, reference);
       candidates.push({
         ...shared, proposalId: `article:${suggestion.product_id}`, source: "catalogue_reference",
+        differences: warning ? [...shared.differences, warning] : shared.differences,
         confidence: confidenceOf(comparison.exact, comparison.score, stale),
         supplyCostCents: reference.cents, priceDate: reference.updatedAt, isStale: stale,
         supplierName: null, supplierReference: null, transportMode: reference.transportMode,

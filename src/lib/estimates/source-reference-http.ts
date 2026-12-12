@@ -69,7 +69,7 @@ export function assertSourceReferenceQueryEmpty(request: Request) {
   if (new URL(request.url).searchParams.size) throw sourceReferenceError("SOURCE_REVIEW_INVALID_INPUT");
 }
 
-export function createSourceReferenceDeadline(request: Request, milliseconds: number) {
+export function createSourceReferenceDeadline(request: Pick<Request, "signal">, milliseconds: number) {
   const controller = new AbortController();
   const deadline = performance.now() + milliseconds;
   const timer = setTimeout(() => controller.abort(), milliseconds);

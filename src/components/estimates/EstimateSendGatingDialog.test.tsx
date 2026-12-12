@@ -43,6 +43,17 @@ const priceFlag = {
 };
 
 describe("the lines of the send check", () => {
+  it.each([[], [priceFlag]])("ouvre la revue sans confirmer ni forcer l’envoi", (...flags) => {
+    const onConfirm = vi.fn(), onForceConfirm = vi.fn(), onClose = vi.fn(), onReviewBeforeSend = vi.fn();
+    render(<EstimateSendGatingDialog isOpen versionId={versionId} sendBlockerLines={orderedLines}
+      isSubmitting={false} phaseLabel={null} blockingFlags={flags} warningFlags={[]} canForce
+      onClose={onClose} onReviewBeforeSend={onReviewBeforeSend} onConfirm={onConfirm} onForceConfirm={onForceConfirm} />);
+    fireEvent.click(screen.getByRole("button", { name: "Revoir le chiffrage avec l’IA" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onReviewBeforeSend).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onForceConfirm).not.toHaveBeenCalled();
+  });
   it.each(["dialogue", "encart"])("shows the first three titles in estimate order and opens the first line (%s)", (surface) => {
     const onShowLine = vi.fn(() => true);
     if (surface === "dialogue") {

@@ -24,6 +24,7 @@ vi.mock("@/lib/estimates/version-zero-drafts", () => ({
 }));
 
 import { isFeatureEnabled } from "@/lib/feature-flags";
+import { selectedFoPriceOrigin } from "./fo-price-origin";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
 import { enrichEstimateItemsWithAiStructureProvenance } from "@/lib/estimates/structure-drafts";
@@ -45,7 +46,7 @@ const TODAY_MARGIN_TIER = { id: "a1000000-0000-4000-8000-000000000007", tenant_i
   updated_at: SENT_ENGINE_1_VERSION.updated_at };
 
 // The database as the tenant has it today: the role costs more than when the estimate was sent.
-function createSupabase(version: object, status: string, proofs: object = {}) {
+function createSupabase(version: object, status: string, proofs: object = {}, products: object[] = []) {
   const tables: Record<string, unknown[]> = {
     estimate_versions: [{ ...version, status, estimate_projects: SENT_ESTIMATE_PROJECT }],
     estimate_categories: [],
@@ -54,6 +55,7 @@ function createSupabase(version: object, status: string, proofs: object = {}) {
     labor_roles: [TODAY_LABOR_ROLE],
     estimate_suggestion_rules: [],
     margin_tiers: [TODAY_MARGIN_TIER],
+    products,
   };
   const read: string[] = [];
   const filters: [table: string, column: string, value: unknown][] = [];
@@ -69,7 +71,7 @@ function createSupabase(version: object, status: string, proofs: object = {}) {
       const builder = {
         select: () => builder,
         eq: (column: string, value: unknown) => { filters.push([table, column, value]); return builder; },
-        in: () => builder,
+        in: (column: string, value: unknown) => { filters.push([table, column, value]); return builder; },
         order: () => builder,
         single: async () => ({ data: tables[table][0], error: null }),
         then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
@@ -100,6 +102,30 @@ describe("getEstimateVersionDetails export calculation context", () => {
     const details = await getEstimateVersionDetails(SENT_ESTIMATE_IDS.version, { includeExportCalculationContext: true, includeItems });
     return { details, read };
   };
+
+  it("retrouve en une lecture les seules références validées retenues sans transmettre les identifiants de validation", async () => {
+    const product = { id: "00000000-0000-4000-8000-000000000033", unit: "m", unit_price_cents: 1250,
+      reference_price_validation_id: "interne", reference_quantity: 800, catalogue_status: "validated" };
+    const version = { ...SENT_ENGINE_1_VERSION, calc_engine_version: 3 };
+    const item = { ...SENT_ENGINE_1_LINE, product_id: product.id, quantity: 30, unit_code: "ml", unit_price_ht_cents: 1250,
+      fo_price_origin: selectedFoPriceOrigin({ product_id: product.id, price_source: "reference" }) };
+    const rows = [item, { ...item, id: "00000000-0000-4000-8000-000000000031", unit_price_ht_cents: 1200 },
+      { ...item, id: "00000000-0000-4000-8000-000000000032", fo_price_origin: null }];
+    const { supabase, read, filters } = createSupabase(version, "draft", {}, [product]);
+    vi.mocked(readAllEstimateItems).mockResolvedValue(rows as never);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      supabase: supabase as never, userId: SENT_ESTIMATE_IDS.user, tenantId: SENT_ESTIMATE_IDS.tenant, tenantRole: "engineer",
+    });
+    const { items } = await getEstimateVersionDetails(SENT_ESTIMATE_IDS.version);
+    expect(read.filter(table => table === "products")).toHaveLength(1);
+    expect(filters.filter(([table]) => table === "products")).toEqual([
+      ["products", "tenant_id", SENT_ESTIMATE_IDS.tenant], ["products", "is_active", true],
+      ["products", "catalogue_status", "validated"], ["products", "id", [product.id]],
+    ]);
+    expect(items[0]?.selected_reference_price).toEqual({ product_id: product.id, unit: "m", unit_price_cents: 1250, reference_quantity: 800 });
+    expect(items.slice(1).every(row => !row.selected_reference_price)).toBe(true);
+    expect((await readDetails(version, rows, "draft")).read).not.toContain("products");
+  });
 
   it("reads legacy workbook lines once and lets the V3 document read its own lines", async () => {
     const legacy = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "sent", {}, "legacy");

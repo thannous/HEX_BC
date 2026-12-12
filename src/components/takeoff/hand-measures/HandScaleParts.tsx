@@ -8,9 +8,10 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { HAND_SCALE_TYPED_REFUSALS, parseTypedLength } from "@/lib/takeoff/plan-traces/hand-measures";
+import { planTraceView } from "@/lib/takeoff/plan-traces/scale";
 import { cn } from "@/lib/utils";
 
-import type { HandMeasuresContextValue } from "./handMeasuresContext";
+import type { HandMeasuresContextValue, HandTraceShown } from "./handMeasuresContext";
 
 /**
  * The parts of posing a page's scale, shared by the stroke card (where the member works on the plan) and the panel
@@ -32,8 +33,32 @@ export const scaleEntryAsked = (hand: HandMeasuresContextValue) =>
 export function cardOffersScale(hand: HandMeasuresContextValue) {
   if (hand.tool === "scale" && hand.scaleFirst) return hand.cartoucheScale !== null;
   const offer = hand.scaleOffer;
-  return Boolean(hand.notice?.scale && offer?.kind === "none" && offer.canPose && hand.canEdit && !hand.scaleFrozen
+  return Boolean(hand.notice?.scale && offer?.kind === "none" && !offer.views && offer.canPose && hand.canEdit && !hand.scaleFrozen
     && hand.tool !== "scale" && !scaleEntryAsked(hand));
+}
+
+export function missingScaleView(hand: Pick<HandMeasuresContextValue, "pageView" | "scaleOffer">, trace: HandTraceShown) {
+  const { pageView, scaleOffer } = hand;
+  const { shape, value } = trace;
+  if (!scaleOffer?.views || !pageView || !value || !("refused" in value) ||
+      (shape.kind !== "length" && shape.kind !== "surface")) return;
+  const index = planTraceView(pageView.scale, pageView.size, shape);
+  return scaleOffer.views.missing.find(view => view.index === index);
+}
+
+/** Also reachable on the plan when the trace table is folded or below the landscape tablet's fold. */
+export function SavedTraceScales({ hand }: { hand: HandMeasuresContextValue }) {
+  const views = hand.scaleOffer?.views;
+  const ids = hand.notice?.scaleTraceIds;
+  if (!views || !ids?.length || hand.tool === "scale" || scaleEntryAsked(hand)) return null;
+  const saved = new Set(ids);
+  const targets = new Set(hand.traces.filter(trace => saved.has(trace.id)).map(trace => missingScaleView(hand, trace)?.index));
+  return views.missing.filter(view => targets.has(view.index)).map(view =>
+    hand.canEdit && !hand.scaleFrozen ? (
+      <Button key={view.index} size="sm" variant="outline" className="min-h-11 min-w-11 max-w-full whitespace-normal"
+        disabled={hand.busy} onClick={() => hand.poseScale(view)}>Poser l’échelle dans « {view.title} »</Button>
+    ) : <span key={view.index}>« {view.title} » est sans échelle.</span>
+  );
 }
 
 /**
