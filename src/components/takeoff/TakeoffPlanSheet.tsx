@@ -106,7 +106,8 @@ export function TakeoffPlanSheet({
   const activeButton = useRef<HTMLButtonElement>(null);
   function changeView(next: Partial<ReturnType<typeof planSheetView>>) {
     const url = new URL(window.location.href);
-    setPlanSheetView(url.searchParams, { filter, sort, ...next });
+    // Two gestures can arrive before Next renders the first replaceState. Merge with the live URL.
+    setPlanSheetView(url.searchParams, { ...planSheetView(url.searchParams), ...next });
     window.history.replaceState(null, "", url);
   }
 
@@ -234,7 +235,7 @@ export function TakeoffPlanSheet({
                       {incomplete && <p className="font-medium text-warning">Relevé des ouvrages hors liste incomplet</p>}
                     </td>
                     <td className="text-center">
-                      <span aria-hidden className="mr-2 text-xs text-muted-foreground @[56rem]:hidden">Postes à vérifier</span>
+                      <span aria-hidden className="mr-2 text-xs text-muted-foreground @[52rem]:hidden">Postes à vérifier</span>
                       {effective && row.pending !== null && row.pending > 0 ? (
                         <Badge variant="info" className="min-w-8 font-semibold tabular-nums">{row.pending}</Badge>
                       ) : (
@@ -262,7 +263,7 @@ export function TakeoffPlanSheet({
                       )}
                     </td>
                     <td>
-                      <div className="flex flex-wrap items-center gap-1 @[56rem]:justify-end">
+                      <div className="flex flex-wrap items-center gap-1 @[52rem]:justify-end">
                         {review && effective && (
                           <Link
                             className={buttonVariants({ size: "sm", variant: "outline", className: "pointer-coarse:min-h-11" })}

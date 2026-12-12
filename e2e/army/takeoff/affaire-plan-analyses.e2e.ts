@@ -419,6 +419,7 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await sort.selectOption({ value: "remaining" });
   await pendingOnly.click();
   await expect(pendingOnly).toHaveAttribute("aria-pressed", "true");
+  await expect(reviewPlan).toHaveAttribute("href", /plansAVerifier%3D1%26triPlans%3Dpostes/);
   await reviewPlan.click();
   // From 64rem the review opens on its « Poste sélectionné » window alone: the list is a window of the rail at the right.
   const postesWindow = screen.getByRole("button", "Liste des postes", { exact: true });
@@ -432,6 +433,7 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await expect(plans).toBeVisible();
   await expect(reviewPlan).toBeFocused();
   await expect(pendingOnly).toHaveAttribute("aria-pressed", "true");
+  await expect(sort).toHaveValue("remaining");
   // An interruption: the browser returns to the filtered sheet, with the last plan and poste ready to resume.
   await browser.reload();
   await expect(pendingOnly).toHaveAttribute("aria-pressed", "true");

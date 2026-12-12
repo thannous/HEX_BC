@@ -37,7 +37,7 @@ export function PlanSheetHeader({ plans, listSize, filter, sort, onFilter, onSor
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 className="text-lg font-semibold" id="plans-metre-titre">Plans du métré</h2>
         {plans.length > 0 && (
-          <div className="order-last flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground @[55rem]:order-none @[55rem]:basis-auto">
+          <div className="order-last flex basis-full flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground @[52rem]:order-none @[52rem]:basis-auto">
             <span className="inline-flex items-center gap-1">
               <CircleCheck aria-hidden className={analyzed === plans.length ? "size-4 text-success" : "size-4"} />
               <strong className="font-semibold tabular-nums text-foreground">{analyzed}/{plans.length}</strong>

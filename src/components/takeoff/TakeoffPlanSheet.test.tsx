@@ -332,3 +332,14 @@ it("trie les décisions, y compris les ex æquo, sans confondre un zéro avec un
     expect(names()).toEqual(ordered);
   }
 });
+
+it("conserve le tri et le filtre même si les deux gestes précèdent le rendu du routeur", () => {
+  const rows = [reviewed("RDC", 1), reviewed("SS1", 2)];
+  const view = render(plans(rows));
+  fireEvent.change(screen.getByRole("combobox", { name: "Trier les plans" }), { target: { value: "remaining" } });
+  fireEvent.click(screen.getByRole("button", { name: "À vérifier 2" }));
+  view.rerender(plans(rows));
+  expect(screen.getByRole("combobox", { name: "Trier les plans" })).toHaveValue("remaining");
+  expect(screen.getByRole("button", { name: "À vérifier 2" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getAllByRole("rowheader")[0]).toHaveTextContent("SS1");
+});
