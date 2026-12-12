@@ -24,6 +24,7 @@ describe("affaire intake server brief regressions", () => {
       ai: { source: "rules_only", run: vi.fn() },
     });
     expect(draft.lots).toEqual(["06 · Sols souples"]);
+    expect(draft.summary).toContain("1 pièce retenue. 1 lot identifié.");
     expect(draft.sources.filter(source => source.blockKey === "lots")).toEqual([]);
   });
 
@@ -297,7 +298,7 @@ describe("affaire intake server brief regressions", () => {
       expect(brief.projectObject).toBe("Groupe scolaire fictif · périmètre à confirmer");
       expect(brief.summary).toBe(
         "Dossier Groupe scolaire fictif. Client détecté : Commune fictive. "
-          + "2 pièce(s) ont été retenues dans le dossier. Le lotissement reste à préciser."
+          + "2 pièces retenues. Le lotissement reste à préciser."
       );
       expect(brief.assumptions).toEqual([
         "Les lots concernés doivent être vérifiés avant le lancement du chiffrage détaillé.",
@@ -319,7 +320,7 @@ describe("affaire intake server brief regressions", () => {
 
       expect(brief.summary).toBe(
         "Dossier Groupe scolaire fictif. Client à confirmer. "
-          + "1 pièce(s) ont été retenues dans le dossier. 2 lot(s) ont été identifiés."
+          + "1 pièce retenue. 2 lots identifiés."
       );
       expect(brief.assumptions).toEqual(["Le client ou maître d'ouvrage reste à confirmer humainement."]);
       expect(allTexts(brief).filter((text) => UNACCENTED.test(text))).toEqual([]);

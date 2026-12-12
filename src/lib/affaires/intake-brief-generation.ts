@@ -248,9 +248,9 @@ function buildFallbackAffaireBrief(input: {
   const summaryParts = [
     `Dossier ${projectName}.`,
     clientName ? `Client détecté : ${clientName}.` : "Client à confirmer.",
-    `${input.documents.length} pièce(s) ont été retenues dans le dossier.`,
+    input.documents.length === 1 ? "1 pièce retenue." : `${input.documents.length} pièces retenues.`,
     lots.length > 0
-      ? `${lots.length} lot(s) ont été identifiés.`
+      ? (lots.length === 1 ? "1 lot identifié." : `${lots.length} lots identifiés.`)
       : "Le lotissement reste à préciser.",
   ];
 
