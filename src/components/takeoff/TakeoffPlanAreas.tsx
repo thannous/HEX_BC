@@ -100,7 +100,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
     && (selected.page_count == null || page <= selected.page_count)
     && (selected.pages.length === 0 || selected.pages.includes(page));
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-    <DialogContent size="full">
+    <DialogContent size="plan">
       <DialogHeader>
         <DialogTitle>Délimiter une zone sur le plan</DialogTitle>
         <DialogDescription>{instruction && <strong className="block wrap-anywhere">{instruction.text}</strong>}
@@ -252,7 +252,7 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
       <Button type="button" size="sm" variant="outline" disabled={!sourceHash || !label.trim() || proposing || points.length > 0}
         onClick={() => void propose()}>{proposing ? "Recherche du contour…" : "Demander un contour à ChatGPT"}</Button>
     </div>
-    <div ref={frame} className="max-h-[55vh] overflow-auto rounded-control border border-border bg-surface-subtle"
+    <div ref={frame} className="max-h-[72dvh] overflow-auto overscroll-contain rounded-control border border-border bg-surface-subtle"
       onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
       <div className="relative w-max">
         <Button type="button" variant="ghost" aria-label={`Pointer sur le plan, page ${page}`} aria-describedby={helpId} disabled={!painted || !sourceHash || saving || proposing}

@@ -225,13 +225,15 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
       stopDrag();
     };
     const onWheel = (event: WheelEvent) => {
-      if (!event.deltaY || event.shiftKey) return;
+      // Even a horizontal trackpad swipe usually contains a small vertical delta.
+      // Let the viewport scroll natively on both axes. Chromium sends pinches as Ctrl+wheel.
+      if ((!event.ctrlKey && !event.metaKey) || !event.deltaY || event.shiftKey) return;
       event.preventDefault();
       if (drag) return;
       viewport.focus({ preventScroll: true });
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
         : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? viewport.clientHeight : 1;
-      const factor = Math.exp(-event.deltaY * unit * (event.ctrlKey ? 0.01 : 0.0015));
+      const factor = Math.exp(Math.max(-0.3, Math.min(0.3, -event.deltaY * unit * 0.01)));
       changeZoom(value => value * factor, event);
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -239,6 +241,12 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
       if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.target !== viewport) {
         if (!viewport.matches(":hover")) return;
+        // A click on + or a frame leaves that button focused. Arm panning without
+        // cancelling its keyboard activation: only an actual drag moves focus.
+        if (event.target instanceof HTMLButtonElement && viewport.closest(".document-pdf-viewer")?.contains(event.target)) {
+          viewport.dataset.hand = "true";
+          return;
+        }
         if (event.target instanceof Element && event.target.closest(
           "button, a[href], input, textarea, select, [role='button'], [contenteditable]:not([contenteditable='false'])",
         )) return;
@@ -250,7 +258,8 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
       if (event.code === "Space" || event.key === " ") releaseHand();
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (!viewport.dataset.hand || drag || event.pointerType !== "mouse" || event.button !== 0) return;
+      if (drag || event.pointerType !== "mouse") return;
+      if (event.button !== 1 && !(event.button === 0 && viewport.dataset.hand)) return;
       event.preventDefault();
       viewport.focus({ preventScroll: true });
       drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
@@ -308,6 +317,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
             <ChevronRight size={16} />
           </button>
         </div>
+        <span className="document-pdf-hint" aria-hidden="true">Espace + glisser pour déplacer · Ctrl ou ⌘ + molette pour zoomer</span>
         <div>
           <button
             className="document-desk-icon"
@@ -336,7 +346,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
       </div>
       {scales && ready && paintedPage && pdf && <PlanZoneEditor key={page + "/" + scales.updatedAt}
         source={scales} canvas={canvas} pdf={pdf} page={paintedPage} />}
-      <span className="sr-only" id={instructionsId}>Utilisez la molette pour zoomer. Maintenez Espace et faites glisser le plan à la souris pour le déplacer.</span>
+      <span className="sr-only" id={instructionsId}>Défilez pour déplacer le PDF ou faites-le glisser avec Espace ou le bouton central. Pincez ou utilisez Ctrl ou Commande avec la molette pour zoomer.</span>
       <div className="document-pdf-pages" ref={container} tabIndex={ready ? 0 : -1} role="region" aria-label="Aperçu PDF"
         aria-describedby={instructionsId}>
         {!ready && !error && (

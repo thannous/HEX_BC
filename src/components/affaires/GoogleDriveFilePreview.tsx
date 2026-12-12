@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { driveFileUrl, isDrivePdfExport, type DriveFile } from "@/lib/affaires/google-drive/contracts";
+import { driveFilePreviewMime, driveFileUrl, isDrivePdfExport, type DriveFile } from "@/lib/affaires/google-drive/contracts";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 
 export class DriveRequestError extends Error {
@@ -57,6 +57,7 @@ export function GoogleDriveFilePreview({ file, endpoint, close, onExpired }: {
     };
   }, [endpoint]);
 
+  const isPdf = (preview?.type ?? driveFilePreviewMime(file)) === "application/pdf";
   let content;
   if (error) content = <p role="alert" className="p-4 text-sm text-warning">{error}</p>;
   else if (!preview) content = <p role="status" className="p-4 text-sm">Lecture du document…</p>;
@@ -73,12 +74,12 @@ export function GoogleDriveFilePreview({ file, endpoint, close, onExpired }: {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent size="xl" className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="break-all">{file.name}</DialogTitle>
-          <DialogDescription>{isDrivePdfExport(file) ? "Aperçu PDF du document Google." : "Aperçu du fichier Google Drive."}</DialogDescription>
+      <DialogContent size={isPdf ? "plan" : "xl"} className={isPdf ? undefined : "max-h-[90vh] overflow-y-auto"}>
+        <DialogHeader className="min-w-0 shrink-0">
+          <DialogTitle className={isPdf ? "truncate" : "break-all"} title={file.name}>{file.name}</DialogTitle>
+          <DialogDescription className={isPdf ? "sr-only" : undefined}>{isDrivePdfExport(file) ? "Aperçu PDF du document Google." : "Aperçu du fichier Google Drive."}</DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-24 flex-col overflow-auto">{content}</div>
+        <div className={isPdf ? "flex min-h-40 flex-1 flex-col" : "flex min-h-24 flex-col overflow-auto"}>{content}</div>
         <DialogFooter>
           <a className="btn btn-secondary" href={driveFileUrl(file.id)} target="_blank" rel="noreferrer">
             <ExternalLink size={16} aria-hidden="true" /> Ouvrir dans Drive

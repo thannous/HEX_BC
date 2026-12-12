@@ -61,6 +61,8 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
   await expect(drawer.getByRole("button", "Classer les pièces", { exact: true })).toHaveCount(0);
   await drawer.getByRole("button", /^Tous\s*4$/).click();
+  await expect(drawer.getByRole("columnheader", "Type", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("row").filter({ hasText: fixtures[0].name }).getByRole("cell", "CSV", { exact: true })).toBeVisible();
   for (const file of fixtures.slice(0, 2)) {
     await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();
   }
@@ -290,10 +292,63 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await expect.poll(async () => (await documents()).find(doc => doc.file_name === "Coupe.pdf")?.extracted_metadata)
     .toMatchObject({ drawingView: { kind: "synoptique", manual: true } });
   const layout = drawer.getByRole("row").filter({ hasText: "Implantation.pdf" });
+  await expect(layout.getByRole("cell", "PDF", { exact: true })).toBeVisible();
   await expect(layout.getByRole("combobox")).toHaveCount(1);
   await layout.getByRole("button", "Voir les échelles de Implantation.pdf", { exact: true }).click();
   const controls = drawer.getByRole("region", "Échelles par zone", { exact: true });
   await expect(controls.getByText("2 échelles · 2 zones", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await drawer.getByRole("button", "Agrandir le document", { exact: true }).click();
+  const expanded = screen.getByRole("dialog", "Implantation.pdf", { exact: true });
+  await expect(expanded.getByRole("button", "Zone 1 · 1:100", { exact: true })).toBeVisible();
+  const planView = () => browser.evaluate(() => {
+    const viewport = document.querySelector(".document-pdf-pages:has(.plan-zone-layer)")!;
+    const box = viewport.getBoundingClientRect();
+    const dialog = viewport.closest("[data-modal]")!.getBoundingClientRect();
+    return { fullSize: dialog.width > innerWidth * .96 && dialog.height > innerHeight * .95,
+      x: box.x + box.width / 2, y: box.y + box.height / 2, left: viewport.scrollLeft, top: viewport.scrollTop,
+      width: viewport.querySelector("canvas")!.clientWidth };
+  });
+  await expect.poll(async () => (await planView()).fullSize).toBe(true);
+  const enlarged = await app.screenshot("intake-plan-agrandi");
+  const fitted = await planView();
+  await expanded.getByRole("button", "Agrandir le PDF", { exact: true }).click();
+  await expect.poll(async () => (await planView()).width).toBeGreaterThan(fitted.width);
+  const zoomed = await planView();
+  await browser.mouse.move(zoomed.x, zoomed.y);
+  // Horizontal trackpad swipes often include a small vertical component.
+  await browser.mouse.wheel(115, 6);
+  await expect.poll(async () => (await planView()).left).toBeGreaterThan(zoomed.left + 70);
+  expect((await planView()).width).toBe(zoomed.width);
+  await browser.mouse.wheel(-75, -5);
+  await expect.poll(async () => (await planView()).left).toBeLessThan(zoomed.left + 65);
+  await browser.mouse.wheel(0, 120);
+  await expect.poll(async () => (await planView()).top).toBeGreaterThan(zoomed.top + 60);
+  expect((await planView()).width).toBe(zoomed.width);
+  await expanded.getByRole("button", "Zone 1 · 1:100", { exact: true }).click();
+  const activeFrame = () => browser.evaluate(() => {
+    const frame = document.querySelector(".plan-zone-box[data-active=true]")!;
+    const rect = frame.getBoundingClientRect();
+    const viewport = frame.closest(".document-pdf-pages")!.getBoundingClientRect();
+    return { position: rect.left - frame.parentElement!.getBoundingClientRect().left,
+      x: (Math.max(viewport.left, rect.left) + Math.min(viewport.right, rect.right)) / 2,
+      y: (Math.max(viewport.top, rect.top) + Math.min(viewport.bottom, rect.bottom)) / 2 };
+  });
+  const zone = await activeFrame();
+  const beforeDrag = await planView();
+  await browser.mouse.move(zone.x, zone.y);
+  await browser.keyboard.down("Space");
+  try {
+    await browser.mouse.down();
+    await browser.mouse.move(zone.x - 48, zone.y);
+  } finally {
+    await browser.mouse.up();
+    await browser.keyboard.up("Space");
+  }
+  await expect.poll(async () => (await planView()).left).toBeGreaterThan(beforeDrag.left + 40);
+  expect((await activeFrame()).position).toBeCloseTo(zone.position, 1);
+  await expanded.getByRole("region", "Échelles par zone").getByRole("button", "Fermer", { exact: true }).click();
+  await expanded.getByRole("button", "Fermer", { exact: true }).click();
+  await expect(expanded).toBeHidden();
   const first = drawer.getByRole("button", "Zone 1 · 1:100", { exact: true });
   await first.click();
   const point = async (x: number) => {
@@ -360,5 +415,5 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   }
   expect((await documents()).find(doc => doc.file_name === "Implantation.pdf")?.extracted_metadata)
     .toMatchObject({ drawingView: { scaleSheets: { sheets: [{ page: 1, zones: [{ ratio: 100 }, { ratio: 25 }] }] } } });
-  await recordEvidence(army, "INTV01-vues", { ids, comparison, frames });
+  await recordEvidence(army, "INTV01-vues", { ids, comparison, enlarged, frames });
 });

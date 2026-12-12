@@ -371,8 +371,16 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
       return { width: plan.width, left: viewport.scrollLeft, underPointer: (x - plan.left) / plan.width };
     }, point);
     await browser.mouse.move(point.x, point.y);
+    const zoomWithWheel = async (deltaY: number) => {
+      await browser.keyboard.down("Control");
+      try {
+        await browser.mouse.wheel(0, deltaY);
+      } finally {
+        await browser.keyboard.up("Control");
+      }
+    };
     const fitted = await planPosition();
-    await browser.mouse.wheel(0, -350);
+    await zoomWithWheel(-100);
     await expect.poll(async () => (await planPosition()).width).toBeGreaterThan(fitted.width);
     const zoomed = await planPosition();
     expect(zoomed.underPointer).toBeCloseTo(fitted.underPointer, 2);
@@ -385,7 +393,7 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
       await browser.keyboard.up("Space");
     }
     await expect.poll(async () => (await planPosition()).left).toBeGreaterThan(zoomed.left + 40);
-    await browser.mouse.wheel(0, 350);
+    await zoomWithWheel(100);
     await expect.poll(async () => (await planPosition()).width).toBeLessThan(zoomed.width);
     await drawer.getByRole("button", "Analyser sample-plan.pdf", { exact: true }).click();
     const analysis = screen.getByRole("dialog", "Analyser les pièces", { exact: true });
