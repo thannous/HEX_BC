@@ -4,6 +4,9 @@ import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-
 import { conflict, forbidden, internalError, mapSupabaseError, notFound, unprocessableEntity } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Json } from "@/types/database";
+import { sameInstruction } from "@/lib/affaires/scope-instruction";
+import { readScopeBrief } from "./scope-brief-server";
+import { evaluateTakeoffPreparation, takeoffPreparationSchema } from "./preparation";
 import { areasForPlan, takeoffPlanAreasSchema } from "./plan-areas";
 import { mayOperate } from "./count-marks-server";
 import { assertTakeoffEnabled, isTakeoffHandAnalysisEnabled } from "./feature-flags";
@@ -129,10 +132,16 @@ async function readConfirmedPreparation(access: AffaireAccess) {
     .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).maybeSingle();
   if (error) throw mapSupabaseError(error, FAILURE);
   if (!data) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
-  const snapshot = data.confirmed_snapshot as { preparation?: { scope?: { plan_areas?: unknown } } } | null;
+  const brief = await readScopeBrief({ tenantId: access.context.tenantId, supabase: createServiceRoleClient() }, access.project.id);
+  const snapshot = data.confirmed_snapshot as { preparation?: { scope?: { plan_areas?: unknown; instruction?: unknown } } } | null;
+  const prepared = snapshot?.preparation?.scope?.instruction ? takeoffPreparationSchema.parse(snapshot.preparation) : undefined;
+  const scope = prepared?.scope;
+  if (!sameInstruction(brief.instruction, scope?.instruction)) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
+  // Check the whole dossier before projecting it onto a single, potentially complementary view.
+  if (prepared && !evaluateTakeoffPreparation(prepared, { sealed: true }).can_launch) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
   const stored = snapshot?.preparation?.scope?.plan_areas;
   const areas = stored === undefined ? [] : takeoffPlanAreasSchema.parse(stored);
-  return { revision: data.revision, areas };
+  return { revision: data.revision, areas, prepared };
 }
 
 /** The pages the confirmed preparation retains, ascending; null for the whole plan. */
@@ -214,10 +223,13 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
     refusal("TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED");
   }
   const confirmed = await readConfirmedPreparation(access);
+  const source = confirmed.prepared?.sources.find(entry => entry.document_id === file.id && entry.active
+    && entry.kind === "plan" && entry.content_hash === contentSha256);
+  if (confirmed.prepared && !source) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
   const planAreas = areasForPlan(confirmed.areas, file.id, contentSha256);
   if (planAreas.some((area) => area.page > pageCount || (pages && !pages.includes(area.page)))) refusal("TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED");
   const snapshot = buildHandAnalysisSnapshot({ file, contentSha256, pages: pages ?? [], confirmedBy: context.userId,
-    confirmedAt: new Date().toISOString(), preparationRevision: confirmed.revision, planAreas });
+    confirmedAt: new Date().toISOString(), preparationRevision: confirmed.revision, planAreas, scope: confirmed.prepared?.scope, source });
   const { data, error } = await createServiceRoleClient().rpc("open_takeoff_hand_analysis", {
     p_tenant_id: context.tenantId, p_project_id: project.id, p_actor: context.userId,
     p_intent_key: input.intent_key.toLowerCase(), p_plan_file_id: file.id, p_content_sha256: contentSha256,

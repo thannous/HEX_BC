@@ -1,9 +1,10 @@
+import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
 import { isSameDocument } from "@/lib/takeoff/page-contributions";
 import { findPlanRevisionConflicts, getDeclaredPlanReference, hasCyclicPlanRevisionDecisions, inferPlanLogicalReference, validPlanRevisionDecisions } from "@/lib/takeoff/plan-revision-identity";
 import { createEmptyTakeoffPreparation, type TakeoffPreparation, type TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 
 export const DETAILED_TAKEOFF_PROCESSING = { level: "C", provider: "chatgpt" } as const;
-export const DEFAULT_DOSSIER_SCOPE_INCLUSION = "Toutes les pages et tous les ouvrages des plans retenus";
+export { DEFAULT_DOSSIER_SCOPE_INCLUSION };
 
 export function isDossierDefaultSource(source: TakeoffPreparationSource, planSetId: string) {
   return source.kind === "cctp" || source.kind === "dpgf" || (source.kind === "plan" && source.plan_set_id === planSetId);

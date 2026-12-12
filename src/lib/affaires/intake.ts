@@ -1,3 +1,4 @@
+import { scopeInstructionSchema } from "./scope-instruction.ts";
 import { z } from "zod";
 import { drawingNotesSchema } from "./drawing-evidence.ts";
 import { drawingViewSchema } from "../takeoff/drawing-view.ts";
@@ -377,6 +378,7 @@ export const affaireIntakeBriefDraftSchema = z
     status: affaireIntakeBriefStatusSchema,
     summary: z.string().trim().min(1).max(900),
     projectObject: z.string().trim().min(1).max(400),
+    scopeInstruction: scopeInstructionSchema.optional(),
     scope: z.array(z.string().trim().min(1).max(280)).max(12),
     lots: z.array(z.string().trim().min(1).max(160)).max(20),
     receivedPieces: z.array(z.string().trim().min(1).max(255)),

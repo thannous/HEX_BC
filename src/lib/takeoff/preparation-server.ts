@@ -1,5 +1,7 @@
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import "server-only";
+import { sameInstruction, type ScopeInstruction } from "@/lib/affaires/scope-instruction";
+import { readScopeBrief } from "./scope-brief-server";
 
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { resolveTakeoffPayment, sealTakeoffPayment, takeoffSelectionFingerprint } from "@/lib/takeoff/payment-server";
@@ -110,6 +112,12 @@ async function selectionForConfirmation(context: AuthenticatedTenantContext, inp
   return { selection, seal: async () => { if (explicit) await sealTakeoffPayment(payer, payment, explicit.service); } };
 }
 
+function checkInstruction(draft: TakeoffPreparation, current?: ScopeInstruction) {
+  if (!sameInstruction(draft.scope.instruction, current)) {
+    preparationConflict("La consigne de chiffrage a changé. Rechargez la préparation et vérifiez le périmètre.");
+  }
+}
+
 /**
  * The affaire's preparation as its options show it: the saved draft reconciled with the dossier's current pieces, and,
  * with a plan set, the preparation deduced from the dossier for that set. The automatic start seals the same deduction,
@@ -117,16 +125,14 @@ async function selectionForConfirmation(context: AuthenticatedTenantContext, inp
  */
 export async function loadPreparation(context: Pick<AuthenticatedTenantContext, "supabase" | "tenantId"> &
   Partial<Pick<AuthenticatedTenantContext, "userId">>, projectId: string, planSetId?: string, sourceRows?: PreparationSourceRows) {
-  const [record, availableSources] = await Promise.all([
+  const [record, availableSources, data] = await Promise.all([
     readPreparationRecord(context, projectId), sourceRows ? Promise.resolve(sourceRows.sources) : readPreparationSources(context, projectId),
+    readScopeBrief(context, projectId),
   ]);
   const saved = record ? restorePlanSetOptions(takeoffPreparationSchema.parse(record.draft)) : createEmptyTakeoffPreparation();
   const { draft: reconciled, changedSourceIds } = reconcilePreparationSources(saved, availableSources);
   let draft = reconciled;
   if (planSetId) {
-    const { data, error } = await context.supabase.from("affaire_briefs").select("scope,lots")
-      .eq("tenant_id", context.tenantId).eq("project_id", projectId).maybeSingle();
-    if (error) throw mapSupabaseError(error, "Impossible de charger le périmètre du dossier.");
     const strings = (value: unknown) => Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0).slice(0, 200) : [];
     const scope = strings(data?.scope);
     // A piece that changed role since the draft was saved (an attachment become CCTP) is a new piece: the defaults of
@@ -140,8 +146,10 @@ export async function loadPreparation(context: Pick<AuthenticatedTenantContext, 
       lots: strings(data?.lots), buildings: scope.filter((entry) => /\bb[âa]timents?\b/i.test(entry)), zones: scope.filter((entry) => /\bzones?\b/i.test(entry)),
     });
   }
+  const instructionChanged = !sameInstruction(saved.scope.instruction, data.instruction);
+  if (instructionChanged) draft.scope = { ...draft.scope, instruction: data.instruction, confirmed: false };
   const needsSave = !record || JSON.stringify(saved) !== JSON.stringify(draft);
-  const confirmedAt = changedSourceIds.length || (planSetId && needsSave) ? null : record?.confirmed_at ?? null;
+  const confirmedAt = instructionChanged || changedSourceIds.length || (planSetId && needsSave) ? null : record?.confirmed_at ?? null;
   const ownConfirmation = confirmedAt && record?.confirmed_by === context.userId
     ? storedPreparationSnapshotSchema.safeParse(record?.confirmed_snapshot) : null;
   const execution = ownConfirmation?.success ? ownConfirmation.data.execution_selection : undefined;
@@ -152,7 +160,7 @@ export async function loadPreparation(context: Pick<AuthenticatedTenantContext, 
   return {
     draft, revision: record?.revision ?? null, availableSources, changedSourceIds, needsSave,
     confirmedAt,
-    confirmedBy: changedSourceIds.length || (planSetId && needsSave) ? null : record?.confirmed_by ?? null,
+    confirmedBy: confirmedAt ? record?.confirmed_by ?? null : null,
     sourceFingerprint: getPreparationSourcesFingerprint(availableSources),
     readiness: evaluateTakeoffPreparation(draft),
     ...(execution && { confirmedExecutionFingerprint: takeoffSelectionFingerprint(execution) }),
@@ -576,7 +584,10 @@ export async function saveTakeoffPreparation(input: {
   if (draft.assistance && (draft.assistance.provenance.tenant_id !== context.tenantId || draft.assistance.provenance.project_id !== input.projectId)) {
     preparationConflict("La proposition d'assistance appartient à une autre affaire.");
   }
-  const availableSources = await readPreparationSources(context, input.projectId);
+  const [availableSources, brief] = await Promise.all([
+    readPreparationSources(context, input.projectId), readScopeBrief(context, input.projectId),
+  ]);
+  checkInstruction(draft, brief.instruction);
   assertDossierSourcesReviewed(draft, availableSources);
   if (draft.provenance && hasCyclicPlanRevisionDecisions(getDeducedPlanCandidates(draft.sources), draft.plan_revision_decisions ?? [])) {
     preparationConflict("Les choix d’indices se contredisent. Gardez une version de chaque plan avant d’enregistrer.");
@@ -627,7 +638,7 @@ export async function confirmTakeoffPreparation(input: {
   const requireExplicitConfirmations = z.literal(true).optional().parse(input.requireExplicitConfirmations) === true;
   const combineIdenticalPlans = z.literal(true).optional().parse(input.combineIdenticalPlans) ?? !requireExplicitConfirmations;
   const assertExplicitConfirmation = (draft: TakeoffPreparation) => {
-    if (!requireExplicitConfirmations) return;
+    if (!requireExplicitConfirmations && !draft.scope.instruction) return;
     const readiness = evaluateTakeoffPreparation(draft.provenance ? resolveDeducedPlanVersions(draft, { combineIdenticalPlans }) : draft,
       { requireExplicitConfirmations });
     if (!readiness.can_launch) preparationConflict(readiness.blockers[0].message);
@@ -644,12 +655,13 @@ export async function confirmTakeoffPreparation(input: {
     throw new ApiError({ status: 403, code: "TAKEOFF_HAND_ANALYSIS_DISABLED",
       message: "La mesure à la main n’est pas activée pour cette entreprise." });
   }
-  const [record, { sources, documents }] = await Promise.all([
-    readPreparationRecord(context, input.projectId), readPreparationSourceRows(context, input.projectId),
+  const [record, { sources, documents }, brief] = await Promise.all([
+    readPreparationRecord(context, input.projectId), readPreparationSourceRows(context, input.projectId), readScopeBrief(context, input.projectId),
   ]);
   if (record?.confirmed_at && record.confirmed_snapshot &&
       (record.revision === input.expectedRevision || record.revision === input.expectedRevision + 1)) {
     const confirmed = takeoffPreparationSchema.parse(record.draft);
+    checkInstruction(confirmed, brief.instruction);
     assertTakeoffPreparationProcessing(confirmed);
     assertDossierSourcesReviewed(confirmed, sources);
     validateCanonicalSources(confirmed, sources);
@@ -682,6 +694,7 @@ export async function confirmTakeoffPreparation(input: {
     preparationConflict("La préparation a changé. Rechargez-la avant de confirmer.");
   }
   let draft = restorePlanSetOptions(takeoffPreparationSchema.parse(record.draft));
+  checkInstruction(draft, brief.instruction);
   assertTakeoffPreparationProcessing(draft);
   if (ids) {
     const available = new Set(draft.sources.filter((source) => source.active && source.kind === "plan"
@@ -710,7 +723,10 @@ export async function confirmTakeoffPreparation(input: {
     sources, documents, onReferenceIssue: "throw" });
   const revision = record.revision + 1;
   // A metadata edit during the download cannot be confirmed from an older read.
-  const latest = await readPreparationSources(context, input.projectId);
+  const [latest, latestBrief] = await Promise.all([
+    readPreparationSources(context, input.projectId), readScopeBrief(context, input.projectId),
+  ]);
+  checkInstruction(draft, latestBrief.instruction);
   validateCanonicalSources(draft, latest);
   if (draft.provenance && getPreparationSourcesFingerprint(sources) !== getPreparationSourcesFingerprint(latest)) {
     preparationConflict("Les pièces du dossier ont changé pendant la vérification. Rechargez la préparation.");
@@ -787,6 +803,7 @@ export async function assistTakeoffPreparation(input: { projectId: string; expec
   const latest = await loadPreparation(context, input.projectId);
   const { data: latestBrief, error: latestBriefError } = await readBrief();
   if (latestBriefError) throw mapSupabaseError(latestBriefError, "Impossible de vérifier le brief de l'affaire.");
+  checkInstruction(state.draft, latest.draft.scope.instruction);
   if (latest.revision !== state.revision || latest.sourceFingerprint !== state.sourceFingerprint || JSON.stringify(latestBrief) !== JSON.stringify(briefData)) {
     preparationConflict("Les sources ou la préparation ont changé pendant l'assistance. Relancez les propositions.");
   }
@@ -981,8 +998,8 @@ export async function assertConfirmedTakeoffPreparation(input: {
   }
   if (!projectId) preparationConflict("L’affaire du métré est introuvable.");
   await assertPreparationProjectAccess(input.context, projectId, true);
-  const [record, sources] = await Promise.all([
-    readPreparationRecord(input.context, projectId), readPreparationSources(input.context, projectId),
+  const [record, sources, brief] = await Promise.all([
+    readPreparationRecord(input.context, projectId), readPreparationSources(input.context, projectId), readScopeBrief(input.context, projectId),
   ]);
   if (!record || record.revision !== input.preparationRevision) {
     preparationConflict("Vérifiez et confirmez la préparation du métré avant de lancer l'analyse.");
@@ -996,6 +1013,7 @@ export async function assertConfirmedTakeoffPreparation(input: {
   }
   const stored = storedPreparationSnapshotSchema.parse(seal);
   const preparation = takeoffPreparationSchema.parse(stored.preparation);
+  checkInstruction(preparation, brief.instruction);
   assertTakeoffPreparationProcessing(preparation, input);
   if (stored.preparation_revision !== record.revision || (record.confirmed_at && (stored.confirmed_by !== record.confirmed_by ||
       Date.parse(stored.confirmed_at) !== Date.parse(record.confirmed_at!) ||

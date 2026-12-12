@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { areasForPlan, MAX_TAKEOFF_AREA_POINTS, MAX_TAKEOFF_PLAN_AREAS, takeoffPlanAreaSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
+import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
+import { outlineTarget } from "@/lib/takeoff/scope-restrictions";
 import { sheetPointIn } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 
@@ -18,6 +20,8 @@ import type { PreparationSourceOption } from "./TakeoffPreparationFields";
 
 type Props = {
   projectId: string;
+  instruction?: ScopeInstruction;
+  openOnMount?: boolean;
   plans: PreparationSourceOption[];
   areas: readonly TakeoffPlanArea[];
   disabled: boolean;
@@ -27,8 +31,13 @@ type Props = {
 const closest = (value: number) => Math.max(0, Math.min(1, value));
 const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const;
 
-export function TakeoffPlanAreas({ projectId, plans, areas, disabled, onChange }: Props) {
-  const [selection, setSelection] = useState<{ area: TakeoffPlanArea | null } | null>(null);
+export function TakeoffPlanAreas({ projectId, plans, areas, disabled, onChange, instruction, openOnMount }: Props) {
+  const [selection, setSelection] = useState<{ area: TakeoffPlanArea | null } | null>(() => {
+    if (!openOnMount || !plans.length) return null;
+    const existing = areas.find(area => area.mode === "include" && plans.some(plan => plan.document_id === area.document_id));
+    if (existing && !plans.some(plan => outlineTarget(plan, areas).page)) return { area: existing };
+    return areas.length < MAX_TAKEOFF_PLAN_AREAS ? { area: null } : null;
+  });
   return <section className="space-y-4" aria-label="Zones délimitées sur plan">
     <h4 className="text-sm font-semibold">Zones délimitées sur plan</h4>
     <p className="takeoff-prep-note">Délimitez ce qui sera mesuré ou écarté sur une page. Les longueurs apparaissent après le métré.</p>
@@ -36,7 +45,10 @@ export function TakeoffPlanAreas({ projectId, plans, areas, disabled, onChange }
       {areas.map((area) => {
         const plan = plans.find((candidate) => candidate.document_id === area.document_id);
         return <li key={area.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border px-4 py-2">
-          <div className="min-w-0">
+          <svg aria-hidden="true" viewBox="0 0 100 100" className="size-12 shrink-0 rounded border border-border text-primary">
+            <polygon points={svgPointsOf(area.outline, 100, 100)} fill="currentColor" fillOpacity={0.15} stroke="currentColor" strokeWidth={3} />
+          </svg>
+          <div className="min-w-0 flex-1">
             <p className="wrap-anywhere font-medium">{area.label} · {area.mode === "include" ? "À mesurer" : "À exclure"}</p>
             <p className="wrap-anywhere text-xs text-muted-foreground">{plan?.document_name ?? "Plan retiré"} · p. {area.page}</p>
           </div>
@@ -52,6 +64,7 @@ export function TakeoffPlanAreas({ projectId, plans, areas, disabled, onChange }
       <Button type="button" size="sm" variant="outline" disabled={!plans.length || areas.length >= MAX_TAKEOFF_PLAN_AREAS}
         onClick={() => setSelection({ area: null })}>Délimiter une zone</Button>
       {selection && <PlanAreaDialog projectId={projectId} plans={plans} areas={areas} area={selection.area}
+        instruction={instruction} include={Boolean(openOnMount || instruction?.mode === "areas")}
         onClose={() => setSelection(null)} onSave={(area) => {
           onChange([...areas.filter((entry) => entry.id !== area.id), area]);
           setSelection(null);
@@ -60,16 +73,26 @@ export function TakeoffPlanAreas({ projectId, plans, areas, disabled, onChange }
   </section>;
 }
 
-function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave }: Pick<Props, "projectId" | "plans" | "areas"> & {
+function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave, include, instruction }: Pick<Props, "projectId" | "plans" | "areas" | "instruction"> & {
+  include: boolean;
   area: TakeoffPlanArea | null;
   onClose: () => void;
   onSave: (area: TakeoffPlanArea) => void;
 }) {
-  const [documentId, setDocumentId] = useState(area?.document_id ?? plans[0]?.document_id ?? "");
+  const [target] = useState(() => {
+    if (!area && include) {
+      for (const plan of plans) {
+        const { page } = outlineTarget(plan, areas);
+        if (page) return { document_id: plan.document_id, page };
+      }
+    }
+    return area;
+  });
+  const [documentId, setDocumentId] = useState(target?.document_id ?? plans[0]?.document_id ?? "");
   const selected = plans.find((source) => source.document_id === documentId);
-  const [pageText, setPageText] = useState(String(area?.page ?? selected?.pages[0] ?? 1));
+  const [pageText, setPageText] = useState(String(target?.page ?? selected?.pages[0] ?? 1));
   const [label, setLabel] = useState(area?.label ?? "");
-  const [mode, setMode] = useState<TakeoffPlanArea["mode"]>(area?.mode ?? "exclude");
+  const [mode, setMode] = useState<TakeoffPlanArea["mode"]>(area?.mode ?? (include ? "include" : "exclude"));
   const page = Number(pageText);
   const validPage = selected && Number.isSafeInteger(page) && page > 0
     && (selected.page_count == null || page <= selected.page_count)
@@ -78,7 +101,8 @@ function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave }: Pick
     <DialogContent size="full">
       <DialogHeader>
         <DialogTitle>Délimiter une zone sur le plan</DialogTitle>
-        <DialogDescription>Placez les sommets, ajustez le contour et retenez le périmètre de cette page.</DialogDescription>
+        <DialogDescription>{instruction && <strong className="block wrap-anywhere">{instruction.text}</strong>}
+          Placez les sommets, ajustez le contour et retenez le périmètre de cette page.</DialogDescription>
       </DialogHeader>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="min-w-0 space-y-1 text-sm"><span>Plan</span>

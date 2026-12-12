@@ -33,7 +33,8 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
       const sources = draft.sources.filter(source => source.blockKey === section)
         .map(source => JSON.stringify([source.entryIndex, source.sourceDocumentId, source.sourceFileName])).sort();
       result[section] = sha256Hex(JSON.stringify([draft[BRIEF_REVIEW_FIELDS[section]], sources,
-        section === "missing_elements" ? [...(draft.resolvedPlanGapIndexes ?? [])].sort() : []]));
+        section === "missing_elements" ? [...(draft.resolvedPlanGapIndexes ?? [])].sort() : [],
+        ...(section === "scope" && draft.scopeInstruction ? [draft.scopeInstruction] : [])]));
     }
     return result;
   }, [draft]);

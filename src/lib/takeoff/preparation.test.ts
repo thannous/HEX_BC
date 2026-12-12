@@ -1,3 +1,5 @@
+import { planReadingScope } from "./plan-reading-inputs";
+import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
 import { describe, expect, it } from "vitest";
 import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import { isSameDocument } from "@/lib/takeoff/page-contributions";
@@ -50,6 +52,139 @@ function countingPreparation(): TakeoffPreparation {
 function blockerCodes(preparation: TakeoffPreparation) {
   return evaluateTakeoffPreparation(preparation).blockers.map((issue) => issue.code);
 }
+
+describe("human scope instruction", () => {
+  const area = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: "plan-a", source_sha256: "a".repeat(64),
+    page: 1, label: "Atelier", mode: "include" as const, outline: rectangleOutline({ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.8 }) };
+  const rule = { mode: "areas", text: "Atelier R+1 Z1 uniquement" } as const;
+
+  it("blocks missing or excluded pages and accepts complementary views without duplicating contours", () => {
+    const draft = countingPreparation();
+    draft.scope.instruction = rule;
+    const source = draft.sources[0];
+    source.content_hash = area.source_sha256;
+    const blocked = () => blockerCodes(draft).includes("scope_instruction_conflict");
+    expect(blocked()).toBe(true);
+    draft.scope.plan_areas = [{ ...area, mode: "exclude" }];
+    expect(blocked()).toBe(true);
+    draft.scope.plan_areas = [area];
+    expect(evaluateTakeoffPreparation(draft, { sealed: true }).can_launch).toBe(true);
+    source.pages = [];
+    expect(blocked()).toBe(true);
+    source.drawing_view = { kind: "mixte", pages: [{ page: 2, kind: "coupe" }] };
+    expect(blocked()).toBe(false);
+    draft.sources.push({ ...source, document_id: "plan-b", drawing_view: { kind: "synoptique" } });
+    expect(blocked()).toBe(false);
+    source.active = false;
+    expect(blocked()).toBe(true);
+    source.active = true;
+    draft.scope.plan_areas.push({ ...area, id: "c85115f5-4024-4920-ad2d-241b14a30002", mode: "exclude" });
+    expect(blocked()).toBe(true);
+  });
+
+  it.each([
+    ["SS2 avec ECS uniquement", "levels", "SS1"],
+    ["SS2 uniquement", "levels", "SS1"], ["R+1 uniquement", "levels", "R-1"],
+    ["Zone 3 uniquement", "zones", "Z2"], ["ECS uniquement", "networks", "EFS"],
+  ] as const)("blocks %s with a different explicit selection", (text, key, value) => {
+    const draft = countingPreparation();
+    draft.scope = { ...createEmptyTakeoffPreparation().scope, instruction: { mode: "filters", text },
+      [key]: [value], confirmed: true };
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+  });
+
+  it.each([
+    ["Du RDC au R+3", ["RDC", "R+1", "R+2", "R+3"]],
+    ["Du sous-sol 2 au R+2", ["SS2", "SS1", "RDC", "R+1", "R+2"]],
+    ["Rez-de-chaussée à R+2", ["RDC", "R+1", "R+2"]],
+    ["Du R+3 au RDC", ["R+2"]],
+    ["R+1 à R+3", ["R+1", "R+2", "R+3"]],
+  ] as const)("allows intermediate levels of %s without allowing floors outside it", (text, levels) => {
+    const draft = countingPreparation();
+    draft.scope = { ...createEmptyTakeoffPreparation().scope, instruction: { mode: "filters", text },
+      levels: [...levels], confirmed: true };
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+    draft.scope.levels.push("R+4");
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+  });
+
+  it("keeps levels of opposite sign distinct and recognizes equivalent labels", () => {
+    const draft = countingPreparation();
+    draft.scope.instruction = { mode: "filters", text: "R+1 uniquement" };
+    draft.scope.exclusions = ["R-1"];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+    draft.scope.instruction = { mode: "filters", text: "Sous-sol 2 uniquement" };
+    draft.scope.levels = ["SS2"];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+    draft.scope.exclusions = ["R-2"];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.exclusions = ["Tubes au SS2"];
+    draft.scope.instruction = { mode: "filters", text: "EU et EV uniquement" };
+    draft.scope.networks = ["EU", "EV"];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+  });
+
+  it("detects total occlusion by a concave exclusion, allowing a partially excluded inclusion", () => {
+    const draft = countingPreparation();
+    draft.scope.instruction = rule;
+    const hole = { ...area, id: "c85115f5-4024-4920-ad2d-241b14a30002", mode: "exclude" as const,
+      outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0.3 }, { x: 0.3, y: 0.3 }, { x: 0.3, y: 1 }, { x: 0, y: 1 }] };
+    draft.scope.plan_areas = [{ ...area, outline: rectangleOutline({ x: 0.1, y: 0.1 }, { x: 0.2, y: 0.2 }) }, hole];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.plan_areas = [area, hole];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+  });
+
+  it.each([0, 0.6])("keeps an interior island measurable despite an excluded perimeter (angle %s)", (angle) => {
+    const draft = countingPreparation();
+    draft.scope.instruction = rule;
+    const frame = { ...area, id: "c85115f5-4024-4920-ad2d-241b14a30002", mode: "exclude" as const,
+      outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0.2 }, { x: 0.2, y: 0.2 },
+        { x: 0.2, y: 0.4 }, { x: 1, y: 0.4 }, { x: 1, y: 1 }, { x: 0, y: 1 }] };
+    const strip = { ...frame, id: "c85115f5-4024-4920-ad2d-241b14a30003",
+      outline: rectangleOutline({ x: 0.35, y: 0 }, { x: 1, y: 1 }) };
+    const blocked = () => {
+      draft.scope.plan_areas = [area, frame, strip].map(region => ({ ...region, outline: region.outline.map(({ x, y }) => ({
+        x: 0.5 + 0.5 * ((x - 0.5) * Math.cos(angle) - (y - 0.5) * Math.sin(angle)),
+        y: 0.5 + 0.5 * ((y - 0.5) * Math.cos(angle) + (x - 0.5) * Math.sin(angle)),
+      })) }));
+      return blockerCodes(draft).includes("scope_instruction_conflict");
+    };
+    expect(blocked()).toBe(false);
+    strip.outline = rectangleOutline({ x: 0.2, y: 0 }, { x: 1, y: 1 }).reverse();
+    expect(blocked()).toBe(true);
+  });
+
+  it("checks the union of nine strips even when their individual areas exceed the included area in total", () => {
+    const draft = countingPreparation();
+    draft.scope.instruction = rule;
+    const strips = Array.from({ length: 9 }, (_, i) => ({ ...area, mode: "exclude" as const,
+      id: "c85115f5-4024-4920-ad2d-241b14a3001" + i,
+      outline: rectangleOutline({ x: i / 10, y: 0 }, { x: (i + 1) / 10, y: 1 }) }));
+    draft.scope.plan_areas = [{ ...area, outline: rectangleOutline({ x: 0, y: 0.1 }, { x: 0.9, y: 0.8 }) }, ...strips];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    strips[4].outline = rectangleOutline({ x: 0.401, y: 0 }, { x: 0.5, y: 1 });
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+  });
+
+  it("requires a real filter, checks exclusions and withholds prices from the reading", () => {
+    const draft = countingPreparation();
+    draft.scope = { ...createEmptyTakeoffPreparation().scope, instruction: { ...rule, mode: "filters" },
+      inclusions: [DEFAULT_DOSSIER_SCOPE_INCLUSION], confirmed: true };
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.lots = ["Tous les lots"];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.lots = ["Plomberie"];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+    expect(planReadingScope(draft.scope)).toMatchObject({ instruction: rule.text, inclusions: [] });
+    draft.scope.exclusions = ["plomberie"];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.exclusions = [];
+    draft.scope.instruction = { mode: "filters", text: "Atelier à 150 €" };
+    expect(planReadingScope(draft.scope)).not.toHaveProperty("instruction");
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+  });
+});
 
 describe("takeoff preparation business admission", () => {
   it("preserves a contour on a deduplicated copy only when the retained bytes match", () => {

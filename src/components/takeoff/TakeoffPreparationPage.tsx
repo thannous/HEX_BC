@@ -90,9 +90,10 @@ const STEP_OF: Record<TakeoffPageTarget, TakeoffPageStep> = {
 const CONFIRMATIONS = new Set(["source_confirmation_required", "objective_confirmation_required", "scope_confirmation_required",
   "conventions_confirmation_required", "destination_confirmation_required"]);
 /** The step an address names (`metreEtape`), read once when the page opens. */
-function requestedStep(): TakeoffPageStep | null {
+function requestedStep(): TakeoffPageStep | "perimetre" | null {
   if (typeof window === "undefined") return null;
   const value = new URLSearchParams(window.location.search).get(TAKEOFF_PAGE_STEP_PARAM);
+  if (value === "perimetre") return value;
   return (TAKEOFF_PAGE_STEPS as readonly string[]).includes(value ?? "") ? value as TakeoffPageStep : null;
 }
 /** Where the assistance's proposed next step lands: the fields it talks about. */
@@ -224,7 +225,9 @@ export function TakeoffPreparationPage({
     questions: `${id}-questions`, pages: `${id}-pages`, purchase: `${id}-purchase`, destination: `${id}-destination`, ai: `${id}-ai`, payment: `${id}-payment`,
     triage: `${id}-triage`, conventions: `${id}-conventions`, launch: `${id}-launch`, postes: `${id}-postes`, confirm: `${id}-recap-confirm`,
   } satisfies Record<TakeoffPageTarget, string>;
-  const [requested] = useState(requestedStep);
+  const [address] = useState(requestedStep);
+  const fromBrief = address === "perimetre";
+  const requested = fromBrief ? "quantities" : address;
   // A métré already launched that waits on its list: the step that sets it is shown from the start.
   const waiting = launchDisabled ? launch.waiting : null;
   const running = waiting?.running ?? null;
@@ -291,10 +294,11 @@ export function TakeoffPreparationPage({
   const defaultInclusion = scope.inclusions.length === 1 && scope.inclusions[0] === DEFAULT_DOSSIER_SCOPE_INCLUSION;
   const filtered = [scope.networks, scope.levels, scope.zones, scope.lots, scope.buildings ?? [], scope.exclusions].some((values) => values.length > 0)
     || (!defaultInclusion && scope.inclusions.length > 0) || Boolean(scope.plan_areas?.length);
-  const [scopeOpen, setScopeOpen] = useState(filtered);
+  const [scopeOpen, setScopeOpen] = useState(filtered || fromBrief || Boolean(scope.instruction));
+  const scopeIssue = blockers.find(issue => issue.code === "scope_instruction_conflict");
 
   // An address that names a step brings its heading into view and the focus to it, as a click on the step would.
-  const [focus, setFocus] = useState<{ id: string; count: number } | null>(() => requested ? { id: ids[requested], count: 1 } : null);
+  const [focus, setFocus] = useState<{ id: string; count: number } | null>(() => requested ? { id: fromBrief ? ids.scope : ids[requested], count: 1 } : null);
   const [seenRefusals, setSeenRefusals] = useState(refusals);
   if (refusals !== seenRefusals) {
     setSeenRefusals(refusals);
@@ -372,8 +376,9 @@ export function TakeoffPreparationPage({
     : undefined;
   const measuredScale = pointedScale ? checkBriefTakeoffScale(pointedScale) : null;
   // The collapsed scope says everything the launch confirms, its exclusions included.
-  const scopeSummary = [[...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
-    ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || "tous les ouvrages des plans retenus",
+  const measureSummary = scope.instruction && draft.objective === "measure_all" ? "Toutes les mesures du périmètre" : describeMeasures(draft.objective);
+  const scopeSummary = [[...(scope.instruction ? [scope.instruction.text] : []), ...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
+    ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || (scope.plan_areas?.some(area => area.mode === "include") ? "" : "tous les ouvrages des plans retenus"),
   scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : "",
   ...(scope.plan_areas ?? []).map((area) => `${area.mode === "include" ? "à mesurer" : "à exclure"} : ${area.label} (p. ${area.page})`),
   ].filter(Boolean).join(", ");
@@ -499,7 +504,7 @@ export function TakeoffPreparationPage({
         <div role="radiogroup" aria-labelledby={ids.quantities} className="takeoff-prep-choices">
           {choiceRow(<input type="radio" name={`${id}-objective`} className="size-4 shrink-0" checked={mode === "measure_all"}
             onChange={() => chooseObjective("measure_all")} aria-describedby={`${id}-all-help`} />,
-          TAKEOFF_PREPARATION_OBJECTIVES.measure_all,
+          scope.instruction ? "Toutes les mesures dans le périmètre défini" : TAKEOFF_PREPARATION_OBJECTIVES.measure_all,
           "Comptages, longueurs et surfaces, dans l’unité de chaque ouvrage. Comptages à vérifier un par un, longueurs et surfaces à relire.", `${id}-all-help`)}
           <div>
             {choiceRow(<input type="radio" name={`${id}-objective`} className="size-4 shrink-0" checked={mode === "pick"}
@@ -564,7 +569,7 @@ export function TakeoffPreparationPage({
               onChange={(values) => changeScope("inclusions", values.length || !draft.provenance ? values : [DEFAULT_DOSSIER_SCOPE_INCLUSION])} />
           </div>
           <ScopeFilterFields scope={scope} onChange={changeScope} />
-          <TakeoffPlanAreas projectId={projectId}
+          <TakeoffPlanAreas projectId={projectId} openOnMount={fromBrief} instruction={scope.instruction}
             plans={retainedPlans.filter((plan) => plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name))}
             areas={scope.plan_areas ?? []} disabled={locked}
             onChange={(plan_areas) => onChange({ ...draft, scope: { ...scope, plan_areas, confirmed: false } })} />
@@ -645,7 +650,7 @@ export function TakeoffPreparationPage({
   const recap: RecapRow[] = [
     { term: "Plans", value: [plural(plansToRead, "plan", "plans"),
       ...restrictedPlans.map((source) => `${source.document_name} : p. ${formatPageSelection(source.pages)}`)].join(" · "), onEdit: () => goTo("plans") },
-    { term: "Quantités", value: `${describeMeasures(draft.objective)}${perItem ? ", dans l’unité de chaque ouvrage"
+    { term: "Quantités", value: `${measureSummary}${perItem ? ", dans l’unité de chaque ouvrage"
       : draft.conventions.unit ? ` · ${draft.conventions.unit}` : ""}`, onEdit: () => goTo("quantities") },
     ...(hasGeometry || mode === "measure_all" ? [{ term: "Échelle", value: scaleLabel, onEdit: () => goTo("scale") }] : []),
     { term: "Si incertain", value: draft.conventions.uncertainty_policy === "allow_estimates" ? "Estimée, avec son hypothèse à vérifier"
@@ -721,7 +726,7 @@ export function TakeoffPreparationPage({
 
   const descriptions: Record<TakeoffPageStep, string> = {
     plans: plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
-    quantities: `${describeMeasures(draft.objective)} · ${scopeSummary}`,
+    quantities: `${measureSummary} · ${scopeSummary}`,
     postes: itemList ? describePreparationItemList(itemList) : "Lecture de la liste…",
     questions: openPoints ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : "Aucun point ouvert",
     // Not the launch's own summary: the open step would say it twice.
@@ -761,13 +766,20 @@ export function TakeoffPreparationPage({
         </p>}</div>
         {heldCancel}
       </div>
+      {scope.instruction && <div className="grid gap-1 border-b border-border p-4 text-sm">
+        <h3 className="font-semibold">Consigne prioritaire du brief</h3>
+        <p className="whitespace-pre-line wrap-anywhere">{scope.instruction.text}</p>
+        <div role="status">{scopeIssue && <p className="font-medium text-danger">Métré bloqué · {scopeIssue.message}</p>}</div>
+        {scopeIssue && <Button type="button" className="justify-self-start" variant="link" size="sm"
+          onClick={() => goTo("scope")}>Vérifier le périmètre</Button>}
+      </div>}
       <Steps mode="select" navigation keepContentMounted label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
     </div>
     <aside className="takeoff-prep-aside" aria-labelledby={`${id}-summary`}>
       <h3 id={`${id}-summary`} className="takeoff-prep-aside-title">Ce métré</h3>
       <DefinitionList items={[
         { term: planChoice?.relaunch ? "Plans à relancer" : "Plans à lire", value: plansToRead },
-        { term: "Mesures", value: describeMeasures(draft.objective), mono: false },
+        { term: "Mesures", value: measureSummary, mono: false },
         { term: "Points ouverts", value: openPoints, tone: openPoints ? "warning" : "default" },
         { term: "Destination", value: draft.destination.kind === "estimate_review" ? "Revue du devis" : "Analyse sans devis", mono: false },
       ]} />

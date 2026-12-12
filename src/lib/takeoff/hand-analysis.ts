@@ -18,15 +18,23 @@ export function buildHandAnalysisSnapshot(input: {
   /** The revision of the affaire's confirmed preparation that names this plan. */
   preparationRevision: number;
   planAreas?: readonly TakeoffPlanArea[];
+  scope?: TakeoffPreparation["scope"];
+  source?: TakeoffPreparation["sources"][number];
 }): TakeoffPreparationSnapshot {
   const source = { ...toPreparationPlanSource(input.file), active: true, confirmed: true,
+    ...(input.source && { drawing_view: input.source.drawing_view, page_triage: input.source.page_triage,
+      sealed_page_count: input.source.sealed_page_count }),
     content_hash: input.contentSha256, pages: [...input.pages] };
   const deduced = buildDeducedTakeoffPreparation({ sources: [source], planSetId: input.file.plan_set_id });
   const preparation: TakeoffPreparation = {
     ...deduced,
-    ...(input.planAreas?.length && { scope: { ...deduced.scope, plan_areas: [...input.planAreas] } }),
+    ...((input.scope || input.planAreas?.length) && {
+      scope: { ...input.scope ?? deduced.scope, plan_areas: [...input.planAreas ?? []] },
+    }),
     processing: { level: null, provider: "auto" },
   };
-  return createTakeoffPreparationSnapshot({ preparation, confirmedBy: input.confirmedBy, confirmedAt: input.confirmedAt,
-    revision: input.preparationRevision });
+  const projected = input.scope?.instruction?.mode === "areas" && input.source?.document_id === input.file.id;
+  const snapshot = createTakeoffPreparationSnapshot({ preparation, confirmedBy: input.confirmedBy, confirmedAt: input.confirmedAt,
+    revision: input.preparationRevision, dispatchedUnit: projected });
+  return projected ? { ...snapshot, hand_plan_id: input.file.id } : snapshot;
 }

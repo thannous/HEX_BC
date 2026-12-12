@@ -154,6 +154,23 @@ async function validatePreparation(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("TakeoffPreparationPanel as a page", () => {
+  it("blocks the launch even with the recap checked until the brief restriction is met", async () => {
+    stored.scope.instruction = { mode: "filters", text: "Atelier uniquement" };
+    const user = userEvent.setup();
+    const onLaunch = vi.fn();
+    render(<TakeoffPreparationPanel {...props} onLaunch={onLaunch} />);
+    await steps();
+    await validatePreparation(user);
+    expect(screen.getByText(/Métré bloqué · La consigne du brief/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Vérifier le périmètre" }));
+    await user.type(screen.getByLabelText("Zones"), "Atelier");
+    await validatePreparation(user);
+    expect(screen.queryByText(/Métré bloqué/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+    expect(onLaunch).not.toHaveBeenCalled();
+  });
+
   it("holds the launch until the recap is confirmed, then sends the five explicit confirmations", async () => {
     stored = buildDeducedTakeoffPreparation({ sources: [SOURCE], planSetId: PLAN_SET_ID });
     const onLaunch = vi.fn();

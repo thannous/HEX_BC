@@ -82,6 +82,12 @@ vi.mock("@/lib/takeoff/preparation-repository", async (original) => ({
   // The affaire's confirmed preparation, deduced from its dossier, as a second confirmation of the same revision reads it.
   readPreparationRecord: fixture.preparationRecord, readPreparationSourceRows: async () => ({ sources: [], documents: new Map() }),
 }));
+vi.mock("@/lib/takeoff/scope-brief-server", () => ({
+  readScopeBrief: async ({ tenantId }: { tenantId: string }, project: string) => {
+    if (tenantId !== fixture.context.tenantId || project !== fixture.id(3)) throw new Error("Unscoped brief read");
+    return { scope: [], lots: [], instruction: undefined };
+  },
+}));
 vi.mock("@/lib/takeoff/preparation-server", async (original) => ({
   ...await original<typeof import("./preparation-server")>(),
   assertConfirmedTakeoffPreparation: async () => ({ execution_selection: null, preparation: { sources: [] } }),

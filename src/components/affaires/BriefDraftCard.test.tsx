@@ -48,6 +48,22 @@ beforeEach(() => {
   confirmBrief.mockReset().mockResolvedValue({ ok: true, status: "confirme", takeoff: null });
 });
 
+it("promotes a chosen observation explicitly and links directly to the plan without launching", async () => {
+  const user = renderCard(brief, vi.fn());
+  expect(screen.getByRole("link", { name: "Délimiter le périmètre sur le plan" })).toHaveAttribute("href",
+    "/dashboard/affaires/" + PROJECT + "?view=takeoff&metreOptions=1&metreEtape=perimetre#metre");
+  await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
+  await user.click(screen.getByRole("button", { name: "Reprendre comme consigne · Plomberie" }));
+  const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue("Plomberie");
+  await user.type(field, " uniquement");
+  await user.click(screen.getByRole("button", { name: "Enregistrer la consigne" }));
+  expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT,
+    scopeInstruction: { mode: "areas", text: "Plomberie uniquement" } });
+  expect(confirmBrief).not.toHaveBeenCalled();
+});
+
 it("opens only the documents associated with the selected scope entry", async () => {
   const basementPlan = "Plan sous-sol.pdf";
   const upperPlans = ["Plan RDC.pdf", "Plan R+1.pdf", "Plan R+9.pdf"];
@@ -174,6 +190,19 @@ it("edits a validated rubric in place and retains the other approvals after reop
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled();
+});
+
+it("reopens only the perimeter when the human rule changes without any document edit", async () => {
+  const view = (draft: AffaireIntakeBriefDraft) => (
+    <ToastProvider><ReviewedBriefCard viewerProfileId="instruction-reviewer" draft={draft} /></ToastProvider>
+  );
+  const first = render(view(brief));
+  await review(userEvent.setup());
+  first.unmount();
+  render(view({ ...brief, updatedAt: "2026-11-23T09:00:00.000Z", scopeInstruction: { mode: "areas", text: "Atelier uniquement" } }));
+  expect(await screen.findByText("3 sur 4")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
 });
 
 it("opens preparation once the brief has been reviewed", async () => {
