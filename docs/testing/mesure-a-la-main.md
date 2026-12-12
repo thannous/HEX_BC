@@ -20,8 +20,24 @@ le plan. **Entrée** valide, **Maj + Entrée** ajoute une ligne. Retrouver
 ses annotations sur la même page du même plan, quel que soit le poste.
 Elles sont privées et sans effet sur le métré.
 
-`MAIN05` vérifie la cote au stylet en portrait et paysage, `MAIN06`
-les annotations.
+Pour contrôler une fenêtre de présentation, dessiner un trait de 400 points
+dont seuls 200 points apparaissent dans le cadre. Le clic prend les 200 points
+imprimés. Un trait entièrement caché ne se sélectionne pas. Les fenêtres
+rectangulaires parallèles aux bords de la page sont découpées exactement.
+Pour une découpe oblique, courbe ou percée, vérifier le résultat à l’écran.
+Le lecteur utilise le rectangle englobant de la forme et ignore ses trous.
+
+Pour une prise de 150 tracés, interrompre le réseau au premier ou au deuxième
+lot de retraits. **Réessayer** confirme uniquement le lot interrompu.
+**Annuler** reste disponible pour les tracés encore présents sur la page.
+
+Sur une feuille à plusieurs échelles, la lecture par poste indique le numéro
+de vue et le rapport utilisé. Un tracé à cheval sur deux cadres reste incertain.
+Deux représentations du même ouvrage restent à vérifier séparément.
+
+Le parcours `MAIN05` vérifie, sur une feuille fictive, les boutons en
+portrait et paysage, la cote au stylet et la saisie des 7 m du détail.
+Le parcours `MAIN06` contrôle les annotations.
 Lancer sur une [pile locale jetable](tester-army-local-development.md).
 
 ```sh

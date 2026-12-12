@@ -40,9 +40,8 @@ import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
  * them apart (the piece after a cut starts a subpath of its own, nothing laid along the edge between them). Its style
  * (colour, width in page points to the hundredth, dashed or not, and its innermost named layer: two pipes of one pen on
  * two layers, existing and new, are two drawings); the subpath it belongs to.
- * Clip paths (W n, W* n) are NOT applied: a stroke such a clip hides (a pipe cut at a viewport's frame drawn as a clip
- * path) may be picked. What a click takes is the estimator's own measure, checked by eye on the plan he sees, and the
- * clip of a CAD export is mostly the sheet or a form's frame.
+ * A clipping path (W or W*) narrows this box after its own paint. This is exact for a page-aligned rectangle; for
+ * another shape, as on the server, only its enclosing rectangle is applied, not holes or the winding rule.
  * Text is never a stroke here (glyphs are no path in the operator list), nor are tiling patterns' contents.
  *
  * It is bounded: past DRAWN_STROKES_LIMITS.segments it stops and answers that the page is too dense (the screen then
@@ -78,7 +77,7 @@ export type DrawnStrokesOps = {
   /** Present in pdf.js 6.5 (an uncoloured stroke); optional for an older table. */
   readonly setStrokeTransparent?: number;
   readonly beginMarkedContent: number; readonly beginMarkedContentProps: number; readonly endMarkedContent: number;
-  readonly constructPath: number;
+  readonly constructPath: number; readonly clip: number; readonly eoClip: number;
   readonly stroke: number; readonly closeStroke: number; readonly fillStroke: number; readonly eoFillStroke: number;
   readonly closeFillStroke: number; readonly closeEOFillStroke: number;
 };
@@ -104,6 +103,8 @@ export type DrawnStrokes = {
   styleOf: Uint32Array;
   /** The subpath each segment belongs to (one per moveTo of each stroked path, numbered over the page). */
   subpathOf: Uint32Array;
+  /** Bit 1 for a start, 2 for an end cut by a clip: a gap across it must never be bridged. */
+  clippedEnds?: Uint8Array;
   styles: readonly DrawnStrokeStyle[];
 };
 
@@ -130,7 +131,7 @@ type Matrix = Affine;
 type Box = readonly [number, number, number, number];
 type State = {
   ctm: Matrix; color: string; transparent: boolean; width: number; dashed: boolean; strokeAlpha: number; fillAlpha: number;
-  /** What can be printed, in page space ([x0, y0, x1, y1], y down): the page, cut by the BBox of each form drawn in. */
+  /** What can be printed, in page space ([x0, y0, x1, y1], y down), within forms and clipping paths. */
   clip: Box;
   /** Inside a group painted at ca 0, or a soft mask's group: nothing is printed. */
   clear: boolean;
@@ -209,12 +210,13 @@ class SegmentStore {
   segments = new Float32Array(4 * 1024);
   styleOf = new Uint32Array(1024);
   subpathOf = new Uint32Array(1024);
+  clippedEnds?: Uint8Array;
   count = 0;
 
   constructor(readonly limit: number) {}
 
   /** Adds a segment; false once the bound is passed. */
-  push(x0: number, y0: number, x1: number, y1: number, style: number, subpath: number) {
+  push(x0: number, y0: number, x1: number, y1: number, style: number, subpath: number, cuts: number) {
     if (this.count >= this.limit) return false;
     if (this.count === this.styleOf.length) {
       const capacity = Math.min(this.limit, this.count * 2);
@@ -224,6 +226,11 @@ class SegmentStore {
       styles.set(this.styleOf);
       const subpaths = new Uint32Array(capacity);
       subpaths.set(this.subpathOf);
+      if (this.clippedEnds) {
+        const ends = new Uint8Array(capacity);
+        ends.set(this.clippedEnds);
+        this.clippedEnds = ends;
+      }
       [this.segments, this.styleOf, this.subpathOf] = [segments, styles, subpaths];
     }
     const at = this.count * 4;
@@ -233,6 +240,7 @@ class SegmentStore {
     this.segments[at + 3] = y1;
     this.styleOf[this.count] = style;
     this.subpathOf[this.count] = subpath;
+    if (cuts) (this.clippedEnds ??= new Uint8Array(this.styleOf.length))[this.count] = cuts;
     this.count += 1;
     return true;
   }
@@ -276,10 +284,20 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
 
   // The clip of the path being read (state.clip), in four numbers.
   let left = 0, top = 0, right = pageWidth, bottom = pageHeight;
+  let pendingClip = false;
+  let cutting = false;
+  let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity;
   // A segment of page space, cut to the clip (Liang–Barsky); false once the bound is passed. A piece whose start was cut
   // begins a subpath of its own: two pieces a clip parts are never one line.
   const emit = (x0: number, y0: number, x1: number, y1: number, style: number) => {
     if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return;
+    // Collect the unclipped path in page space as it is flattened. W n has no paint of its own.
+    if (cutting) {
+      xMin = Math.min(xMin, x0, x1); yMin = Math.min(yMin, y0, y1);
+      xMax = Math.max(xMax, x0, x1); yMax = Math.max(yMax, y0, y1);
+      work += 1;
+      if (style < 0) return;
+    }
     if (x0 === x1 && y0 === y1) return;
     let t0 = 0, t1 = 1;
     const dx = x1 - x0, dy = y1 - y0;
@@ -300,7 +318,8 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
     }
     if (t1 <= t0) return;
     if (t0 > 0) subpath += 1;
-    if (!store.push(x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy, style, subpath)) throw new TooDense();
+    const cuts = (t0 > 0 ? 1 : 0) | (t1 < 1 ? 2 : 0);
+    if (!store.push(x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy, style, subpath, cuts)) throw new TooDense();
     work += 1;
   };
 
@@ -370,11 +389,20 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
           marked.pop();
           if (shown.pop() === false) hiddenLevels -= 1;
           break;
+        case ops.clip: case ops.eoClip: pendingClip = true; break;
         case ops.constructPath: {
+          cutting = pendingClip;
+          pendingClip = false;
           const paint = args?.[0];
           const buffer = (args?.[1] as ArrayLike<number>[] | undefined)?.[0];
-          if (typeof paint !== "number" || !STROKE.has(paint) || !buffer) break;
-          if (hiddenLevels > 0 || state.clear || state.transparent || !(state.strokeAlpha > 0)) break;
+          const printed = typeof paint === "number" && STROKE.has(paint) && !hiddenLevels && !state.clear
+            && !state.transparent && state.strokeAlpha > 0;
+          if (!printed && !cutting) break;
+          if (!buffer) {
+            if (cutting) state.clip = [0, 0, 0, 0];
+            break;
+          }
+          if (cutting) { xMin = yMin = Infinity; xMax = yMax = -Infinity; }
           [left, top, right, bottom] = state.clip;
           // A form wholly off the page, or whose box is empty: nothing of it is printed.
           if (!(right > left) || !(bottom > top)) break;
@@ -387,7 +415,7 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
             }
           }
           const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
-          const style = styleOf({ color: state.color, width: Math.round(state.width * scale * 100) / 100, dashed: state.dashed, layer });
+          const style = printed ? styleOf({ color: state.color, width: Math.round(state.width * scale * 100) / 100, dashed: state.dashed, layer }) : -1;
           const tx = (x: number, y: number) => m[0] * x + m[2] * y + m[4];
           const ty = (x: number, y: number) => m[1] * x + m[3] * y + m[5];
           let open = false, cx = 0, cy = 0, sx = 0, sy = 0;
@@ -436,6 +464,7 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
               yield;
             }
           }
+          if (cutting) state.clip = [Math.max(left, xMin), Math.max(top, yMin), Math.min(right, xMax), Math.min(bottom, yMax)];
           break;
         }
         default:
@@ -452,6 +481,7 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
     strokes: {
       pageSize: { width: pageWidth, height: pageHeight }, count,
       segments: store.segments.slice(0, count * 4), styleOf: store.styleOf.slice(0, count), subpathOf: store.subpathOf.slice(0, count), styles,
+      ...(store.clippedEnds ? { clippedEnds: store.clippedEnds.slice(0, count) } : {}),
     },
   };
 }

@@ -164,6 +164,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
   const { width, height } = strokes.pageSize;
   const rules = DRAWN_RUN_RULES;
   const snap = rules.vertexSnapPt;
+  const cut = (segment: number, end: 0 | 1) => Boolean((strokes.clippedEnds?.[segment] ?? 0) & (1 << end));
   const cell = rules.gridCellPt;
   const columns = Math.max(1, Math.ceil(width / cell) + 1);
   const rows = Math.max(1, Math.ceil(height / cell) + 1);
@@ -284,6 +285,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
       if (segment === from || styleOf[segment] !== style) return;
       for (const end of [0, 1] as const) {
         if (Math.hypot(ex(segment, end) - x, ey(segment, end) - y) > snap) continue;
+        if (cut(segment, end)) continue;
         const other = (1 - end) as 0 | 1;
         const sx = ex(segment, other), sy = ey(segment, other);
         // The segment drawn again over itself.
@@ -453,6 +455,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
         const x = ex(side.segment, side.to), y = ey(side.segment, side.to);
         lay(side, x, y);
         if (side.checkpoint && side.stretch > rules.bridge.maxDashPt) return undo(side);
+        if (cut(side.segment, side.to)) return "free";
         const { continuations, onBody } = vertexAt(x, y, side.segment, (1 - side.to) as 0 | 1);
         if (onBody || continuations.length >= 2) return "junction";
         if (continuations.length === 0) return "free";
@@ -473,7 +476,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
       const s = side.segment;
       // The dash this end belongs to, whole: a tee on it cuts the stretch walked, not the dash drawn.
       const stretch = Math.max(side.stretch, lengthOf(s));
-      if (side.blocked || stretch > b.maxDashPt) return null;
+      if (side.blocked || cut(s, side.to) || stretch > b.maxDashPt) return null;
       const [x, y] = lastPoint(side);
       const from = (1 - side.to) as 0 | 1;
       const ux0 = x - ex(s, from), uy0 = y - ey(s, from), norm = Math.hypot(ux0, uy0);
@@ -489,6 +492,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
         const dash = lengthOf(segment);
         if (dash === 0 || dash > b.maxDashPt) continue;
         for (const end of [0, 1] as const) {
+          if (cut(segment, end)) continue;
           const gx = ex(segment, end) - x, gy = ey(segment, end) - y, gap = Math.hypot(gx, gy);
           if (gap <= snap || gap >= b.gapToDash * Math.min(stretch, dash) || gap > b.maxGapPt) continue;
           if ((gx * ux + gy * uy) / gap < cos(b.angleDeg) || Math.abs(gx * uy - gy * ux) > b.lateralPt) continue;
