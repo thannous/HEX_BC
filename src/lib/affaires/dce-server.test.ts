@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { dceAction, downloadDce } from "./dce-server";
-import { beginDce, openDce, previewDce } from "./dce-client";
+import { beginDce, openDce, previewDce, transfer } from "./dce-client";
+import { fromFile } from "./dce-input";
+import { PART_BYTES } from "./dce";
 import { dceRoot } from "./dce-scope-server";
 import { GET, POST } from "@/app/api/affaires/[projectId]/intake/dce/route";
 import { createEmptyAffaireIntakeExtractedMetadata, type AffaireIntakeExtractedMetadata } from "./intake";
@@ -106,6 +108,85 @@ beforeEach(() => {
   owner = "owner";
   created = "today";
   vi.clearAllMocks();
+});
+
+it("only transfers changed fragments of a revision and keeps both originals immutable", async () => {
+  const block = new Uint8Array(PART_BYTES).fill(41);
+  const versions = [new File([block, "A"], "A.ifc"), new File([block, "B"], "B.ifc")];
+  const streams = versions.map(file => vi.spyOn(file, "stream"));
+  const slices = versions.map(file => vi.spyOn(file, "slice"));
+  const sent: number[] = [];
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const body = init?.body as FormData;
+    const cmd = JSON.parse(String(body.get("command")));
+    const part = body.get("part");
+    if (part instanceof File) sent.push(part.size);
+    const data = await dceAction("p", cmd, part instanceof File ? part : undefined);
+    return Response.json({ ok: true, data });
+  });
+  try {
+    const first = await transfer("p", [fromFile(versions[0])], vi.fn());
+    const second = await transfer("p", [fromFile(versions[1])], vi.fn());
+    expect(first).not.toBe(second);
+    expect(await transfer("p", [fromFile(versions[1])], vi.fn())).toBe(second);
+    expect(sent).toEqual([PART_BYTES, 1, 1]);
+    expect(streams[0]).toHaveBeenCalledOnce();
+    expect(streams[1]).toHaveBeenCalledTimes(2);
+    expect(slices[1].mock.calls).toEqual([[PART_BYTES, PART_BYTES + 1]]);
+    expect([...objects.values()].filter(bytes => bytes.length === PART_BYTES)).toHaveLength(1);
+    for (const [i, id] of [first, second].entries()) {
+      expect(await dceAction("p", { action: "open", id })).toMatchObject({ count: 1 });
+      const original = await downloadDce("p", id, 0);
+      expect(createHash("sha256").update(new Uint8Array(await original.arrayBuffer())).digest("hex"))
+        .toBe(createHash("sha256").update(new Uint8Array(await versions[i].arrayBuffer())).digest("hex"));
+    }
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it("limits reuse to this inventory, byte length, company, project, owner and incarnation", async () => {
+  const { id } = await begin();
+  const part = { action: "part", id, index: 0, part: 0 };
+  await Promise.all([dceAction("p", part, file), dceAction("p", part, file)]);
+  const rename = { action: "begin", files: [{ ...files[0], path: "nouveau.txt" }] };
+  expect(await dceAction("p", rename)).toMatchObject({ sent: parts });
+  const unrelated = { action: "begin", files: [{ ...files[0], parts: ["0".repeat(64)] }] };
+  expect(await dceAction("p", unrelated)).toMatchObject({ sent: [] });
+  const wrong = await dceAction("p", { action: "begin", files: [{ ...files[0], size: file.size + 1 }] }) as { id: string };
+  expect(wrong).toMatchObject({ sent: [] });
+  await expect(dceAction("p", { action: "open", id: wrong.id })).rejects.toThrow(/incomplet/);
+  expect(await dceAction("q", rename)).toMatchObject({ sent: [] });
+  tenant = "b";
+  expect(await dceAction("p", rename)).toMatchObject({ sent: [] });
+  tenant = "a";
+  owner = "another";
+  expect(await dceAction("p", rename)).toMatchObject({ sent: [] });
+  owner = "owner";
+  created = "tomorrow";
+  expect(await dceAction("p", rename)).toMatchObject({ sent: [] });
+});
+
+it("can resume a partially uploaded legacy manifest and still rejects corrupt bytes", async () => {
+  const other = new File(["complément"], "modificatif.txt");
+  const extra = createHash("sha256").update(await other.text()).digest("hex");
+  const docs = [files[0], { path: other.name, size: other.size, parts: [extra] }];
+  const root = dceRoot(tenant, "p", owner, created);
+  const manifest = Buffer.from(JSON.stringify(docs));
+  const id = createHash("sha256").update(manifest).digest("hex");
+  objects.set(root + "manifests/" + id, manifest);
+  const old = root + id + "/parts/" + parts[0];
+  objects.set(old, Buffer.from(await file.text()));
+  expect(await dceAction("p", { action: "begin", files: docs })).toEqual({ id, sent: parts });
+  await dceAction("p", { action: "part", id, index: 1, part: 0 }, other);
+  expect(await dceAction("p", { action: "open", id })).toMatchObject({ count: 2 });
+  expect(await (await downloadDce("p", id, 0)).text()).toBe(await file.text());
+  expect(await (await downloadDce("p", id, 1)).text()).toBe(await other.text());
+  objects.set(old, Buffer.alloc(file.size));
+  await expect((await downloadDce("p", id, 0)).text()).rejects.toThrow(/Empreinte/);
+  const shared = [...objects.keys()].find(path => path.includes(extra))!;
+  objects.set(shared, Buffer.alloc(other.size));
+  await expect((await downloadDce("p", id, 1)).text()).rejects.toThrow(/Empreinte/);
 });
 
 it("prefers an intact copy and skips the shared history for a complete legacy transfer", async () => {

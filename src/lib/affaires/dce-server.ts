@@ -311,7 +311,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
       throw badRequest("Taille du fragment invalide.");
     const bytes = new Uint8Array(await body.arrayBuffer());
     if (sha(bytes) !== hash) throw badRequest("Le fichier a changé pendant le transfert.");
-    await store.save(id + "/parts/" + hash, bytes);
+    await store.save(chunks + "/" + chunkName(hash, bytes.length), bytes);
     return { hash };
   }
   if (cmd.action === "open") {
