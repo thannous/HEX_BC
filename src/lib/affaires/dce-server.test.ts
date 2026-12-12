@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { dceAction, downloadDce } from "./dce-server";
-import { beginDce } from "./dce-client";
+import { beginDce, openDce } from "./dce-client";
 import { createEmptyAffaireIntakeExtractedMetadata, type AffaireIntakeExtractedMetadata } from "./intake";
 import { createAffaireIntakeUpload } from "./intake-upload-server";
 import { requireAffaireAccess } from "./access-server";
@@ -129,6 +129,31 @@ it("transfers 4,000 long paths in bounded requests and checks the whole inventor
   }
 }, 15000);
 
+it("reopens cached signals in order without extracting anything in the background", async () => {
+  const all = Array.from({ length: 53 }, (_, i) => ({ ...files[1], path: "DCE/plan-" + i + ".nwd" }));
+  const { id } = (await dceAction("p", { action: "begin", files: all })) as { id: string };
+  await dceAction("p", { action: "part", id, index: 0, part: 0 }, file);
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+    const cmd = JSON.parse(String((init?.body as FormData).get("command")));
+    const data = await dceAction("p", cmd);
+    return Response.json({ ok: true, data });
+  });
+  try {
+    const before = objects.size;
+    expect(await openDce("p", id)).toBeNull();
+    expect(objects.size).toBe(before);
+    expect(request).toHaveBeenCalledTimes(1);
+    const opened = await openDce("p", id, vi.fn());
+    expect(opened.files).toEqual(all);
+    request.mockClear();
+    expect(await openDce("p", id)).toEqual(opened);
+    expect(request).toHaveBeenCalledTimes(3);
+    await expect(dceAction("p", { action: "read", id, index: 0, cached: true, pages: 11 })).rejects.toThrow();
+  } finally {
+    request.mockRestore();
+  }
+});
+
 async function twoSelections() {
   const { id } = await begin();
   const root =
@@ -165,7 +190,10 @@ it("claims one shared revision before publishing concurrent disjoint selections"
 
 it("includes a new working copy even if its tab lost the first revision slot", async () => {
   const [, second] = await twoSelections();
-  const id = [...objects.keys()].find((key) => key.includes("/manifests/"))!.split("/").at(-1)!;
+  const id = [...objects.keys()]
+    .find((key) => key.includes("/manifests/"))!
+    .split("/")
+    .at(-1)!;
   metadata.set("doc0", { ...createEmptyAffaireIntakeExtractedMetadata(), dce: { id, index: 0 } });
   await second();
   expect(metadata.get("doc0")?.dceScopes?.[0].lots).toEqual(["Lot 1"]);

@@ -47,7 +47,13 @@ const commands = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("part"), id: dceHash, index, part: index }),
   z.object({ action: z.literal("open"), id: dceHash }),
-  z.object({ action: z.literal("read"), id: dceHash, index, cached: z.boolean() }),
+  z.object({
+    action: z.literal("read"),
+    id: dceHash,
+    index,
+    cached: z.boolean(),
+    pages: z.number().int().min(1).max(10).optional(),
+  }),
   z.object({ action: z.literal("approve"), id: dceHash, selection, operation: z.string().uuid() }),
   z.object({ action: z.literal("copy"), id: dceHash, receipt: dceHash, index }),
   z.object({ action: z.literal("finish"), id: dceHash, receipt: dceHash }),
@@ -262,7 +268,16 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
     at(files, cmd.index);
     const path = id + "/signals/" + cmd.index;
     const batch = files.slice(cmd.index, cmd.index + 5);
-    if (cmd.cached) return { files: batch, signals: await store.read<Signal[]>(path) };
+    if (cmd.cached) {
+      // Only group previously stored signals. Extraction is still limited to five originals per request.
+      const pages = Math.min(cmd.pages ?? 1, Math.ceil((files.length - cmd.index) / 5));
+      const signals = await Promise.all(
+        Array.from({ length: pages }, (_, page) =>
+          store.read<Signal[]>(id + "/signals/" + (cmd.index + page * 5)),
+        ),
+      );
+      return { files: files.slice(cmd.index, cmd.index + pages * 5), signals: signals.flat() };
+    }
     const signals: Signal[] = [];
     for (const file of batch) signals.push(await inspect(store, id, file));
     await store.save(path, Buffer.from(JSON.stringify(signals)));

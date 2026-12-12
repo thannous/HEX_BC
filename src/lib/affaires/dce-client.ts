@@ -70,21 +70,47 @@ export async function transfer(project: string, sources: Source[], report: Progr
   return result.id;
 }
 
-export async function openDce(project: string, id: string, report: Progress): Promise<Dossier> {
+// The automatic preview may only reopen a complete, already analysed deposit.
+export function openDce(project: string, id: string, report: Progress): Promise<Dossier>;
+export function openDce(
+  project: string,
+  id: string,
+  report?: undefined,
+  signal?: AbortSignal,
+): Promise<Dossier | null>;
+export async function openDce(
+  project: string,
+  id: string,
+  report?: Progress,
+  signal?: AbortSignal,
+): Promise<Dossier | null> {
   const { count, choice, cached } = await callDce<{ count: number; choice?: SavedChoice; cached: string[] }>(
     project,
     { action: "open", id },
   );
+  const ready = new Set(cached);
+  if (!report) {
+    for (let i = 0; i < count; i += 5) if (!ready.has(String(i))) return null;
+  }
   const signals: Signal[] = [];
   const files: DceFile[] = [];
-  for (let index = 0; index < count; index += 5) {
-    report("Préanalyse des pièces", index, count);
+  for (let index = 0; index < count;) {
+    signal?.throwIfAborted();
+    const available = ready.has(String(index));
+    let pages = 1;
+    while (available && pages < 10 && index + pages * 5 < count && ready.has(String(index + pages * 5)))
+      pages++;
+    report?.("Préanalyse des pièces", index, count);
     const batch = await callDce<{ files: DceFile[]; signals: Signal[] }>(project, {
       action: "read",
       id,
       index,
-      cached: cached.includes(String(index)),
+      cached: available,
+      pages,
     });
+    if (batch.signals.length !== batch.files.length || !batch.files.length)
+      throw new Error("Préanalyse incomplète.");
+    index += batch.files.length;
     files.push(...batch.files);
     signals.push(...batch.signals);
   }
