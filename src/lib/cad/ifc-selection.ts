@@ -11,7 +11,7 @@ export const ifcSelectionSchema = z.object({
 }).strict();
 
 export const ifcChoiceSchema = z.object({
-  updatedAt: z.string().datetime({ offset: true }),
+  revision: z.number().int().min(0).max(999_999_999),
   selection: ifcSelectionSchema.nullable(),
 }).strict();
 export const saveIfcChoiceSchema = ifcChoiceSchema.extend({ selection: ifcSelectionSchema });

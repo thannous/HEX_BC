@@ -1,4 +1,3 @@
-import { ifcSelectionSchema } from "../cad/ifc-selection.ts";
 import { scopeInstructionSchema } from "./scope-instruction.ts";
 import { z } from "zod";
 import { drawingNotesSchema } from "./drawing-evidence.ts";
@@ -217,7 +216,6 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
     id: z.string().regex(/^[a-f0-9]{64}$/), receipt: z.string().regex(/^[a-f0-9]{64}$/),
     date: z.string().datetime(), lots: z.array(z.string().max(160)).max(20),
   })).optional(),
-  ifcSelection: ifcSelectionSchema.optional(),
   drawingView: drawingViewSchema.optional(),
   drawingPartial: z.boolean().optional(),
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
@@ -554,18 +552,16 @@ export function normalizeAffaireIntakeExtractedMetadata(
   }
 
   if (value && typeof value === "object") {
-    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, ifcSelection, ...facts } = value as Record<string, unknown>;
+    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, ...facts } = value as Record<string, unknown>;
     const base = affaireIntakeAiMetadataSchema.safeParse(facts);
     const category = affaireIntakeCategoryProposalSchema.safeParse(proposal);
     const plan = intakePlanRevisionProofSchema.safeParse(proof);
     const origin = planExportOriginSchema.safeParse(planOrigin);
     const cover = intakeCoverHintSchema.safeParse(coverHint);
-    const selection = ifcSelectionSchema.safeParse(ifcSelection);
     return { ...(base.success ? base.data : createEmptyAffaireIntakeExtractedMetadata()),
       ...(base.success && category.success && { aiCategoryProposal: category.data }),
       ...(plan.success && { planRevisionProof: plan.data }),
       ...(origin.success && { planOrigin: origin.data }),
-      ...(selection.success && { ifcSelection: selection.data }),
       ...(cover.success && { coverHint: cover.data }) };
   }
   return createEmptyAffaireIntakeExtractedMetadata();
@@ -574,7 +570,6 @@ export function normalizeAffaireIntakeExtractedMetadata(
 /** Source facts belong to the deposit and survive every classification of its bytes. */
 export function intakeDocumentSourceMetadata(metadata: AffaireIntakeExtractedMetadata) {
   return {
-    ...(metadata.ifcSelection && { ifcSelection: metadata.ifcSelection }),
     ...(metadata.dce && { dce: metadata.dce }),
     ...(metadata.dceScopes && { dceScopes: metadata.dceScopes }),
     ...(metadata.planRevisionProof !== undefined && { planRevisionProof: metadata.planRevisionProof }),
