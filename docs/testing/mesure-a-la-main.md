@@ -39,9 +39,9 @@ le plan. **Entrée** valide, **Maj + Entrée** ajoute une ligne. Retrouver
 ses annotations sur la même page du même plan, quel que soit le poste.
 Elles sont privées et sans effet sur le métré.
 
-`MAIN05` vérifie la cote au stylet en portrait et paysage, `MAIN06`
-les annotations.
-Lancer sur une [pile locale jetable](tester-army-local-development.md).
+En [local](tester-army-local-development.md), `MAIN05` teste la cote
+au stylet en portrait et paysage, `MAIN06` les annotations.
+[Rejouer la reprise](laboratoire-gestes-metre.md).
 
 ```sh
 node --import tsx scripts/run-tester-army-ci.ts full --app-port 3001 --grep 'MAIN05|MAIN06'
