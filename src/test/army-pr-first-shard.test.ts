@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { completedSelector, preparedShard, preparedSlots, prMatrix, producerAttempt, routeShards } from "../../scripts/tester-army/pr-first-shard.ts";
+import { completedSelector, needsPrBuild, preparedShard, preparedSlots, prMatrix, producerAttempt, routeShards } from "../../scripts/tester-army/pr-first-shard.ts";
 import { selectFromRepository } from "../../scripts/tester-army/select-journeys.ts";
 
 const identity = { run: "412", attempt: "2", revision: "a".repeat(40) };
 
 describe("assign a bounded first wave of PR shards to prepared runners", () => {
+  it("starts a producer for either browser suite or Calc alone, skipping a documentation-only checkout", () => {
+    const full = selectFromRepository(process.cwd(), { event: "pull_request", forceFull: "army-full" });
+    const empty = selectFromRepository(process.cwd(), { event: "pull_request", paths: ["docs/README.md"] });
+    const unexpected = () => { throw new Error("Calc is unnecessary for an existing consumer"); };
+    expect(needsPrBuild({ ...full, fullOnly: empty.fullOnly }, unexpected)).toBe(true);
+    expect(needsPrBuild({ ...empty, fullOnly: full.fullOnly }, unexpected)).toBe(true);
+    expect(needsPrBuild(empty, () => ["journeys"])).toBe(true);
+    expect(needsPrBuild(empty, () => [])).toBe(false);
+  });
+
   it("partitions the final plan exactly once even when narrowing, splitting or dropping all shards", () => {
     const full = selectFromRepository(process.cwd(), { event: "pull_request", forceFull: "army-full" });
     const empty = selectFromRepository(process.cwd(), { event: "pull_request", paths: ["docs/README.md"] });

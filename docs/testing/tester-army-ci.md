@@ -2,7 +2,7 @@
 
 ## PR en échec
 
-Garder l’échec initial, le run et les deux SHA. Diagnostiquer manuellement.
+Garder l’échec, le run et les deux SHA.
 
 - Corriger le diff en cause et pousser.
 - Si incident ou succès ailleurs au même SHA, joindre la preuve et lancer
@@ -12,7 +12,8 @@ Garder l’échec initial, le run et les deux SHA. Diagnostiquer manuellement.
 
 ## Compilation répétée
 
-Comparer `PR build refused` à la preuve de `army-build`.
+Vérifier si `army-build` a publié à temps, puis comparer sa preuve à
+`PR build refused`.
 `Verified main advance` confirme le parent testé si `main` a avancé.
 Sans archive vérifiée, le groupe recompile.
 

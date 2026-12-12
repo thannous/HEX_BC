@@ -22,13 +22,17 @@ export function prMatrix(selection: Selection, suite: Suite) {
   return rows;
 }
 
-// The two jobs run concurrently. Size the wave from the same unfiltered merge
+// Size the wave and evaluate build demand from the same unfiltered merge
 // in both, independently of any carry-over, model decision or scenario splitting.
 function scope() {
   const parent = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD^2"], { encoding: "utf8" });
   const forced = process.env.ARMY_FULL_LABEL === "true" || parent.status !== 0 || parent.stdout.trim() !== process.env.PR_HEAD_SHA;
   return selectFromRepository(process.cwd(), { event: "pull_request", base: "HEAD^1", head: "HEAD",
     forceFull: forced ? "full PR scope" : null });
+}
+
+export function needsPrBuild(upper: Selection, calcPhases: () => readonly string[]) {
+  return upper.mode !== "none" || upper.fullOnly.mode !== "none" || calcV3NeedsProductionBuild(calcPhases());
 }
 
 export function preparedSlots(upper: Selection, suite: Suite) {
@@ -139,15 +143,18 @@ async function main() {
     throw new Error("Missing GitHub run identity");
   }
   const producer = { run, attempt, revision };
+  if (command === "build") {
+    // The producer can start before the matrices. Recompute the same upper
+    // bound on its own two-parent checkout, never an assignment for a shard.
+    const required = needsPrBuild(scope(), () =>
+      planCalcV3(process.cwd(), { ...process.env, EVENT_NAME: "pull_request" }).phases);
+    output("build", String(required));
+    return;
+  }
   if (command === "scope") {
     const upper = scope();
     output("mode", upper.mode);
     output("full_only_mode", upper.fullOnly.mode);
-    // Calc can be the only consumer of a production build.
-    if (upper.mode === "none" && upper.fullOnly.mode === "none") {
-      const { phases } = planCalcV3(process.cwd(), { ...process.env, EVENT_NAME: "pull_request" });
-      output("calc_build", String(calcV3NeedsProductionBuild(phases)));
-    }
     for (const suite of ["critical", "takeoff"] as const) {
       output(`${suite}_slots`, JSON.stringify(preparedSlots(upper, suite).map(shard => ({ shard }))));
     }

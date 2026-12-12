@@ -82,7 +82,11 @@ export async function waitForBuild({ run, attempt }, get, pause = () => delay(50
   for (let n = 0; ; n++) {
     const { jobs } = await get(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`);
     const builds = jobs.filter(j => j.name === "army-build" && j.run_id === run && j.run_attempt === attempt);
-    if (builds.length !== 1 || builds[0].status === "completed" || n === 12) return;
+    if (builds.length !== 1 || builds[0].status === "completed" || n >= 14) return;
+    // Allow two final probes only while a successful compilation is being
+    // published. Never use step progress as evidence for restoration.
+    if (n >= 12 && !builds[0].steps?.some(step =>
+      step.name === "Build the production application once for this run" && successful(step))) return;
     // A producer still waiting for a runner after two observations would
     // need to install, compile and publish in the time left. Probe the cache
     // now instead. Running producers retain the full head start.
@@ -122,7 +126,7 @@ async function main([command, directory, cache], env = process.env) {
   const current = { run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT),
     workflowRef: env.GITHUB_WORKFLOW_REF, headRef: env.GITHUB_HEAD_REF };
   if (command === "wait") {
-    const deadline = AbortSignal.timeout(65_000);
+    const deadline = AbortSignal.timeout(75_000);
     await waitForBuild(current, metadata(env.GITHUB_TOKEN, deadline), () => delay(5000, undefined, { signal: deadline }))
       .catch(() => console.log("Shared build status unavailable. Checking the cache without waiting."));
     return;

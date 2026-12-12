@@ -106,6 +106,18 @@ describe("shared PR build cache provenance", () => {
       await waitForBuild(current, async () => ({ jobs }), () => { throw new Error("Unrelated producer"); });
     }
   });
+  it("allows at most two publication probes after a successful compilation, never for a failed step", async () => {
+    const current = { run: 42, attempt: 1 };
+    for (const [conclusion, done, expected] of [["success", 14, 14], ["success", Infinity, 15], ["failure", Infinity, 13]] as const) {
+      let calls = 0;
+      const steps = [{ ...green, conclusion, name: "Build the production application once for this run" }];
+      await waitForBuild(current, async () => ({
+        jobs: [{ ...job, run_attempt: 1, status: ++calls >= done ? "completed" : "in_progress", steps }],
+      }), async () => {});
+      expect(calls).toBe(expected);
+    }
+  });
+
   it("probes the cache after one pause if the producer still has no runner", async () => {
     const current = { run: 42, attempt: 1 };
     const pauses = async (...states: string[]) => {
