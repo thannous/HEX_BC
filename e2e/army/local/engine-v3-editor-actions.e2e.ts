@@ -746,6 +746,57 @@ armyTest("V3E09 associating an article to a v3 line judges its offer in unit_cod
     });
   });
 
+armyTest("V3E25 le prix de référence validé pour 800 m reste consultatif à 30 m, après modification et rechargement",
+  options(240_000), async ({ app, screen, browser, army }) => {
+    const ui: Ui = { app, screen, browser };
+    const draft = await prepareActionDraft(ui, army, "V3E25");
+    const [line] = await seedLines(ui, army, draft, "v3e25", [supply(`${army.runPrefix} conduite`, 30, 0, { unit_code: "ml" })]);
+    army.ownedPriceLookupProjects = [draft.projectId];
+    const designation = `${army.runPrefix} inox V25`;
+    const product = await apiRequest<Envelope<{ item: { id: string } }>>(browser, "POST", "/api/products", {
+      action: "create", item: { designation, reference: `${army.runPrefix}-V25`, unit: "m", unit_price_cents: 0 },
+    });
+    expect(product.status).toBe(201);
+    const productId = product.body.data.item.id;
+    const proposal = await apiRequest<Envelope<{ proposal: { fingerprint: string } }>>(browser, "GET",
+      `/api/catalogue/reference-price?product_id=${productId}&quantity=800&transport_mode=excluded`);
+    expect(proposal.status).toBe(200);
+    const validation = await apiRequest(browser, "POST", "/api/catalogue/reference-price", {
+      action: "validate", product_id: productId, quantity: 800, transport_mode: "excluded", manual_price_cents: 1250,
+      fingerprint: proposal.body.data.proposal.fingerprint, justification: "Prix négocié sur un lot fictif de 800 mètres",
+    });
+    expect(validation.status).toBe(200);
+    await openV3Editor(ui, army, draft, "v3e25");
+    await waitForDraftLease(ui);
+    await screen.getByRole("button", `Plus d'actions pour ${line.title}`, { exact: true }).tap();
+    await screen.getByRole("menuitem", "Associer ou remplacer l’article", { exact: true }).tap();
+    await screen.getByLabel("Rechercher dans le catalogue", { exact: true }).fill(designation);
+    const message = "Prix à vérifier pour 30 ml. Référence validée pour 800 m.";
+    const choice = browser.locator('[role="dialog"] button').filter({ hasText: designation });
+    await expect(choice).toContainText(message);
+    await choice.tap();
+    const row = browser.locator(`[data-estimate-item-id="${line.id}"]`);
+    const warning = row.getByText(message, { exact: true });
+    await expect(warning).toBeVisible();
+    const check = async (quantity: number) => {
+      const current = await waitForAutoSave(ui, draft.versionId,
+        state => state.items.some(item => item.id === line.id && item.product_id === productId && Number(item.quantity) === quantity), army);
+      const saved = current.items.find(item => item.id === line.id)!;
+      expect([Number(saved.unit_price_ht_cents), saved.selected_supplier_price_id, saved.unit_code]).toEqual([1250, null, "ml"]);
+    };
+    await check(30);
+    await browser.reload();
+    await expect(warning).toBeVisible({ timeout: 30_000 });
+    await waitForDraftLease(ui);
+    for (const quantity of [800, 801, 30]) {
+      await fillCell(ui, `Quantité pour ${designation}`, String(quantity));
+      await check(quantity);
+      if (quantity === 30) await expect(warning).toBeVisible();
+      else await expect(row).not.toContainText("Référence validée pour");
+    }
+    await recordEvidence(army, "v3e25-volume", { versionId: draft.versionId, lineId: line.id, productId, priceCents: 1250, basis: 800 });
+  });
+
 armyTest("V3E10 the VAT propagation question opens from every save path of the v3 settings: Ctrl+S and saving on close",
   options(420_000), async ({ app, screen, browser, army }) => {
     const ui: Ui = { app, screen, browser };

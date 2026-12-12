@@ -464,7 +464,7 @@ export async function suggestEstimateCataloguePrices(
 
   // The family of an article is its supply type: its name is read with the article, and searched below.
   const productFields =
-    "id, designation, reference, product_type, material, grade, dimensions, standard, unit, unit_price_cents, updated_at, reference_transport_mode, catalogue_status";
+    "id, designation, reference, product_type, material, grade, dimensions, standard, unit, unit_price_cents, updated_at, reference_transport_mode, catalogue_status, reference_quantity, reference_price_validation_id";
   const productColumns = `${productFields}, supply_types(name)`;
   const suggestedStatuses: Array<"draft" | "validated"> = includeDrafts
     ? ["validated", "draft"]

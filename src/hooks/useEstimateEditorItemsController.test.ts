@@ -324,6 +324,33 @@ describe("useEstimateEditorItemsController", () => {
       return dependencies;
     }
 
+    it("keeps a reference quantity only on the chosen row and out of the save, including undo and redo", async () => {
+      const article = "8f9a1b2c-0000-4000-8000-000000000033";
+      const initialItems = ["a", "b"].map(id => createItem(id, { unit_code: "ml", quantity: 30, product_id: article }));
+      const { result, dependencies } = renderController({
+        version: createVersion({ calc_engine_version: 3 }), initialItems, v3Writer: createV3Writer(),
+      });
+      const referencePrice = { product_id: article, unit: "m", unit_price_cents: 1250, reference_quantity: 800 };
+      await act(async () => {
+        await result.current.actions.patchItem("a", { unit_price_ht_cents: 1250, product_id: article,
+          selected_supplier_price_id: null }, { persist: true, referencePrice });
+      });
+      expect(result.current.items[0]?.selected_reference_price).toEqual(referencePrice);
+      expect(result.current.items[1]?.selected_reference_price).toBeUndefined();
+      const [selection] = dependencies.pushHistoryCommand.mock.calls.at(-1) as [EstimateEditorHistoryCommand];
+      await act(async () => { await selection.undo(); });
+      expect(result.current.items[0]?.selected_reference_price).toBeUndefined();
+      await act(async () => { await selection.redo(); });
+      await act(async () => { await result.current.actions.patchItem("a", { quantity: 15 }, { persist: true }); });
+      expect(result.current.items[0]?.selected_reference_price).toEqual(referencePrice);
+      await act(async () => { await result.current.actions.patchItem("a", { unit_price_ht_cents: 1200 }, { persist: true }); });
+      expect(result.current.items[0]?.selected_reference_price).toBeUndefined();
+      for (const [, data] of dependencies.enqueueItemUpdate.mock.calls) {
+        expect(data).not.toHaveProperty("selected_reference_price");
+        expect(data).not.toHaveProperty("reference_quantity");
+      }
+    });
+
     it("starts at one unified K FO and keeps a family chosen before confirmation", async () => {
       const deferred = createDeferred<EstimateItem>();
       mocks.createEstimateItem.mockImplementationOnce(() => deferred.promise);

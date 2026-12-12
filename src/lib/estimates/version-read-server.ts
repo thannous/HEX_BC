@@ -1,6 +1,8 @@
 import "server-only";
 import { readVerticalLineSources } from "@/lib/takeoff/vertical-line-source-server";
 import { parseEstimateEditorResponse } from "@/lib/estimates/editor-read-contracts";
+import { referenceProductId, type SelectedReferencePrice } from "./reference-quantity";
+import { readSelectedReferencePrices } from "./reference-quantity-server";
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import { isFeatureEnabled } from "@/lib/feature-flags";
@@ -510,8 +512,9 @@ export async function getEstimateVersionDetails(
   // A CSV v3 already loads the version's complete document under the same
   // authorization boundary. Its metadata read needs no duplicate item pages
   // or provenance enrichment; ordinary editor/export callers keep both.
-  const [items, selectedSuppliers] = !includeItems
-    ? [[] as EstimateItemWithTruthRow[], new Map<string, SelectedSupplierDetails>()]
+  const engine = resolveEstimateEngineVersion(version);
+  const [items, selectedSuppliers, selectedReferences] = !includeItems
+    ? [[] as EstimateItemWithTruthRow[], new Map<string, SelectedSupplierDetails>(), new Map<string, SelectedReferencePrice>()]
     : await Promise.all([
         enrichEstimateItemsWithSourceMetadata({
           supabase,
@@ -527,13 +530,22 @@ export async function getEstimateVersionDetails(
               tenantId,
               rawItems.flatMap((item) => item.selected_supplier_price_id ? [item.selected_supplier_price_id] : [])
             ),
+        options?.includeExportCalculationContext
+          ? Promise.resolve(new Map<string, SelectedReferencePrice>())
+          : readSelectedReferencePrices(supabase, tenantId,
+              rawItems.flatMap(item => referenceProductId(item, engine) ?? [])),
       ]);
-  const itemsWithSelectedSuppliers = items.map((item) => ({
-    ...item,
-    selected_supplier_details: item.selected_supplier_price_id
-      ? selectedSuppliers.get(item.selected_supplier_price_id) ?? null
-      : null,
-  }));
+  const itemsWithPrices = items.map((item) => {
+    const productId = selectedReferences.size ? referenceProductId(item, engine) : null;
+    const reference = productId ? selectedReferences.get(productId) : undefined;
+    return {
+      ...item,
+      selected_supplier_details: item.selected_supplier_price_id
+        ? selectedSuppliers.get(item.selected_supplier_price_id) ?? null
+        : null,
+      ...(reference && reference.unit_price_cents === item.unit_price_ht_cents ? { selected_reference_price: reference } : {}),
+    };
+  });
 
   await assertEstimateVersionUnchanged({ supabase, version });
 
@@ -545,7 +557,7 @@ export async function getEstimateVersionDetails(
       ...version,
       estimate_projects: project,
     },
-    items: itemsWithSelectedSuppliers,
+    items: itemsWithPrices,
     categories: (categoriesResult.data ?? []) as EstimateCategoryRow[],
     supply_types: (supplyTypesResult.data ?? []).map((row) => ({
       ...row,

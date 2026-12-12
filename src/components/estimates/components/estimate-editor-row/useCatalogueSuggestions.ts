@@ -1,6 +1,7 @@
 "use client";
 
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
+import { catalogueSelectionOptions } from "@/lib/estimates/reference-quantity";
 import { catalogueFoTypeId, selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
 import {
@@ -211,7 +212,7 @@ export function useCatalogueSuggestions({
       };
 
       onClearTitleDraft?.();
-      onPatchItem(item.id, patch, { persist: true });
+      onPatchItem(item.id, patch, selectedSupplierPriceId ? { persist: true } : catalogueSelectionOptions(suggestion));
       setIsTitleFocused(false);
     },
     [supplyTypes, isReadOnly, isV3, item.description, item.id, item.item_type, lineUnit, onClearTitleDraft, onPatchItem]

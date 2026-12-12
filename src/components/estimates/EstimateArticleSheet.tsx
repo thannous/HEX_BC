@@ -21,6 +21,7 @@ import {
 import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
 import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
+import { ReferencePriceWarning } from "./editor/ReferenceQuantity";
 import { formatCurrency } from "@/lib/money";
 import type { SupportedEstimateCurrency } from "@/lib/money";
 
@@ -33,6 +34,7 @@ type EstimateArticleSheetProps = {
   lineTitle: string;
   /** Unit of the line: a converted offer shows (and gives) its price in it (2.9). */
   lineUnit?: string | null;
+  lineQuantity?: number | null;
   /** Lot 2, sous-lot 2.6 (revue, F26-26) : refus nommé d'un article proposé (v3 : offre dans une autre unité). */
   suggestionRefusal?: (suggestion: CataloguePriceSuggestion) => string | null;
   productId: string | null;
@@ -95,6 +97,7 @@ export function EstimateArticleSheet({
   versionId,
   lineTitle,
   lineUnit = null,
+  lineQuantity,
   suggestionRefusal,
   productId,
   supplyTypeById,
@@ -266,6 +269,7 @@ export function EstimateArticleSheet({
                           </Badge>
                         ) : null}
                         {refusal ? <span className="block text-xs font-medium text-danger">{refusal}</span> : null}
+                        {!refusal && <ReferencePriceWarning suggestion={suggestion} quantity={lineQuantity} unit={lineUnit} />}
                       </span>
                       <span className="shrink-0 font-medium tabular-nums text-foreground">
                         {supplierOfferZeroPriceLabel(suggestion.zero_price_kind) ?? (

@@ -9,6 +9,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
+import { ReferencePriceWarning } from "@/components/estimates/editor/ReferenceQuantity";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import {
@@ -80,6 +81,7 @@ type CatalogueSuggestionsPopoverProps = {
   query: string;
   /** Unit of the line (its `description`): a converted offer shows the price in it (2.9). */
   lineUnit?: string | null;
+  lineQuantity?: number | null;
   estimateCurrency: SupportedEstimateCurrency;
   catalogueListboxId: string;
   isCatalogueLoading: boolean;
@@ -164,6 +166,7 @@ export function CatalogueSuggestionsPopover({
   itemId,
   query,
   lineUnit = null,
+  lineQuantity,
   estimateCurrency,
   catalogueListboxId,
   isCatalogueLoading,
@@ -357,6 +360,7 @@ export function CatalogueSuggestionsPopover({
                     </>
                   )}
                 </div>
+                <ReferencePriceWarning suggestion={suggestion} quantity={lineQuantity} unit={lineUnit} />
               </button>
               {offerCount > 1 ? (
                 <details className="estimate-catalogue-suggestion__offers">

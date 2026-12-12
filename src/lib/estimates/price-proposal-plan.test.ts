@@ -164,6 +164,20 @@ describe("cataloguePriceProposals", () => {
     expect(proposals(line(), [suggestion({ currency: null })])).toHaveLength(1);
   });
 
+  it("avertit du volume de référence sans modifier les montants proposés ni les conditions fournisseur", () => {
+    const product = suggestion({ price_source: "reference", supplier_price_id: null, reference_quantity: 800, currency: null });
+    const [proposal] = proposals(line({ quantity: 30 }), [product], {});
+    expect(proposal?.differences).toContain("Prix à vérifier pour 30 u. Référence validée pour 800 u.");
+    expect(proposal?.data).toMatchObject({ unit_price_ht_cents: 245 });
+    const [equal] = proposals(line({ quantity: 800 }), [product], {});
+    expect(equal?.differences).toHaveLength(0);
+    const both = proposals(line({ quantity: 30 }), [suggestion({ reference_price: {
+      unit: "u", unit_price_cents: 310, transport_mode: null, updated_at: null, reference_quantity: 800,
+    } })], { [OFFER]: conditions() });
+    expect(both.find(p => p.source === "catalogue_reference")?.differences).toContain("Prix à vérifier pour 30 u. Référence validée pour 800 u.");
+    expect(both.find(p => p.source === "supplier_offer")?.differences).toHaveLength(0);
+  });
+
   it("proposes the article's reference price in its own unit, with its age (catalogue reference)", () => {
     const reference = suggestion({ price_source: "reference", supplier_price_id: null, supplier_id: null, supplier_name: null,
       supplier_reference: null, adjusted_unit_price_cents: 310, unit_price_cents: 310, updated_at: "2025-01-10T00:00:00Z" });

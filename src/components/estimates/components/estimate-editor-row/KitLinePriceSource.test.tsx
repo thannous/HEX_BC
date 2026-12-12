@@ -46,6 +46,25 @@ function renderSource(input: {
 afterEach(cleanup);
 
 describe("KitLinePriceSource", () => {
+  it.each(["dialogue", "raccourci"])("garde le volume de référence après un tarif expiré depuis le %s", async path => {
+    const onPatchItem = vi.fn();
+    const price = { product_id: id("121"), unit: "m", unit_price_cents: 1000, reference_quantity: 800 };
+    const item = { ...line({ id: id("303"), valid_from: "2026-07-01", valid_to: "2026-12-05" }), quantity: 30 };
+    render(<KitLinePriceSource item={item} isV3 isReadOnly={false} onPatchItem={onPatchItem} today="2026-12-09"
+      loadSources={async () => parseEstimateLinePriceSources({ ...sources(expiredCurrent), reference_price: price })} />);
+    if (path === "dialogue") {
+      fireEvent.click(screen.getByRole("button", { name: "Source du prix de Tube" }));
+      expect(await screen.findByText("Prix à vérifier pour 30 ml. Référence validée pour 800 m.")).toBeVisible();
+      fireEvent.click(screen.getByRole("radio", { name: /Prix de référence/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Appliquer" }));
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Prendre le prix de référence pour Tube" }));
+    }
+    await waitFor(() => expect(onPatchItem).toHaveBeenCalledWith(id("701"),
+      expect.objectContaining({ unit_price_ht_cents: 1000, selected_supplier_price_id: null }),
+      { persist: true, referencePrice: price }));
+  });
+
   it("says nothing more than « Source du prix » while the line's tariff is valid", () => {
     renderSource({ selected: { id: id("301"), valid_from: "2026-12-01", valid_to: "2027-03-01" } });
     expect(screen.queryByTestId("estimate-line-tariff-expired")).toBeNull();
