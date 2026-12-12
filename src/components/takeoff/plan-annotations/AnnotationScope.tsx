@@ -89,7 +89,8 @@ function useAnnotationState(projectId: string, plan: HandMeasuresTarget["plan"] 
   function remove(ids: Set<string>, original = marks) {
     if (!editable || !editor || !ids.size) return;
     const current = editor.getSnapshot().marks;
-    const kept = current.filter(mark => !ids.has(mark.id) || !sameAnnotation(mark, original.find(other => other.id === mark.id)));
+    const originals = new Map(original.map(mark => [mark.id, mark]));
+    const kept = current.filter(mark => !ids.has(mark.id) || !sameAnnotation(mark, originals.get(mark.id)));
     if (kept.length !== current.length) editor.change(kept);
     select(null);
   }

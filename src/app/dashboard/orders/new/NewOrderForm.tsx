@@ -10,7 +10,6 @@ import {
   PURCHASE_ORDER_TAX_RATE_ERROR,
   PurchaseOrderDocument,
   type OrderItemData,
-  type SupplierData,
 } from "@/components/PurchaseOrderDocument";
 import {
   DeliverySiteCreateModal,
@@ -35,14 +34,11 @@ import type { CompanyBank } from "@/lib/purchase-orders/templates";
 import { useOrderTemplate } from "../templates/TemplatePicker";
 import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../_components/OrderFormActions";
-import { orderSitesKey, orderSuppliersKey, readOrderProjects, readOrderSites, readOrderSuppliers } from "../_components/order-pickers";
+import { readOrderProjects } from "../_components/order-pickers";
+import { useOrderPickers } from "../_components/use-order-pickers";
 import { OrderDeliveryFields, siteDelivery } from "../_components/OrderDeliveryFields";
 import { emptyDelivery } from "@/lib/purchase-orders/delivery";
 import { useDeliveryDateState } from "../_components/use-delivery-date-state";
-
-type SupplierOption = SupplierData & { id: string };
-
-type SiteOption = DeliverySiteCreateResult;
 
 type DraftItem = {
   key: string;
@@ -88,35 +84,8 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
   const [isDeliverySiteModalOpen, setIsDeliverySiteModalOpen] = useState(false);
 
-  const fetchSuppliers = useCallback(
-    ([, company]: readonly [string, string]) => readOrderSuppliers(supabase, company),
-    [supabase],
-  );
-
-  const fetchSites = useCallback(
-    ([, company]: readonly [string, string]) => readOrderSites(supabase, company),
-    [supabase],
-  );
-
-  const {
-    data: suppliers = [],
-    error: suppliersError,
-    isLoading: isSuppliersLoading,
-    mutate: mutateSuppliers,
-  } = useSWR<SupplierOption[]>(orderSuppliersKey(tenantId), fetchSuppliers, {
-    revalidateOnFocus: true,
-    revalidateOnReconnect: true,
-  });
-
-  const {
-    data: sites = [],
-    error: sitesError,
-    isLoading: isSitesLoading,
-    mutate: mutateSites,
-  } = useSWR<SiteOption[]>(orderSitesKey(tenantId), fetchSites, {
-    revalidateOnFocus: true,
-    revalidateOnReconnect: true,
-  });
+  const { suppliers, sites, mutateSuppliers, mutateSites, error: pickersError, isLoading: isPickersLoading } =
+    useOrderPickers(supabase, tenantId);
 
   const owner = userProfile?.tenant_role === "admin" ? null : userProfile?.id;
   const { data: projects = [], error: projectsError, isLoading: isProjectsLoading } = useSWR(
@@ -126,8 +95,8 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
     { revalidateOnFocus: true, focusThrottleInterval: 0, dedupingInterval: 0 }
   );
 
-  const loadError = suppliersError ?? sitesError ?? projectsError;
-  const isLoading = isSuppliersLoading || isSitesLoading || isProjectsLoading;
+  const loadError = pickersError ?? projectsError;
+  const isLoading = isPickersLoading || isProjectsLoading;
 
   const selectedSupplier = suppliers.find(s => s.id === supplierId) ?? null;
 

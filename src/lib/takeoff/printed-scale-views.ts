@@ -58,18 +58,18 @@ export function combinePrintedViews(native: PrintedView[], words: Word[], scanne
   });
   for (const scan of scanned) {
     const index = views.findIndex(view => view.bounds === scan.bounds);
-    const inside = words.filter(word => boxesOverlap(scan.bounds, textBox(word)));
-    const hasRatio = inside.some(word => /1\s*[/:]/u.test(word.str) || LABEL.test(word.str));
-    const titles = inside.filter(word => TITLE.test(word.str.trim()));
+    const hasNativeLabel = () => words.some(word => boxesOverlap(scan.bounds, textBox(word)) && (
+      /1\s*[/:]/u.test(word.str) || LABEL.test(word.str) || (index < 0 && TITLE.test(word.str.trim()))
+    ));
     if (index < 0) {
-      if (!titles.length && !hasRatio) views.push({ ...scan, ocr: true });
+      if (!hasNativeLabel()) views.push({ ...scan, ocr: true });
       continue;
     }
     const original = views[index];
     const sameTitle = original.title.localeCompare(scan.title, "fr", { sensitivity: "base" }) === 0;
     if (!sameTitle || (original.ratio && ((scan.ratio && scan.ratio !== original.ratio) || scan.issue === CONFLICT))) {
       views[index] = { ...original, issue: CONFLICT, ratio: null };
-    } else if (!hasRatio && scan.ratio) views[index] = { ...scan, ocr: true };
+    } else if (scan.ratio && !hasNativeLabel()) views[index] = { ...scan, ocr: true };
   }
   return { views };
 }

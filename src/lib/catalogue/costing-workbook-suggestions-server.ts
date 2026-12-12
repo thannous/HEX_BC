@@ -22,6 +22,7 @@ import { PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
 import { supplierPickerLabels } from "@/lib/catalogue/supplier-labels";
 import { conflict, forbidden, mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
 import { matchLine, prepareCatalogue, type MatchArticle, type MatchCandidate } from "@/lib/material-requests/matching";
+import { workbookColumnLetter } from "@/lib/spreadsheet-column";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { foldWords } from "@/lib/text/fold";
 
@@ -397,13 +398,6 @@ function columnRole(column: CostingWorkbookColumn): string {
 type Header = RequestOf<"columns">["headers"][number];
 type ColumnMatch = { index: number; confidence: number };
 
-/** « A », « B »… « AA »: the column as the spreadsheet names it. */
-function columnLetters(index: number): string {
-  let letters = "";
-  for (let rest = index + 1; rest > 0; rest = Math.floor((rest - 1) / 26)) letters = String.fromCharCode(65 + ((rest - 1) % 26)) + letters;
-  return letters;
-}
-
 /**
  * The header of each missing column, by its text alone: the column's own name before a synonym. Two headers that
  * fit a column equally give it none, and a header that fits two columns equally goes to neither. The names are
@@ -441,7 +435,7 @@ async function suggestColumns(context: AuthenticatedTenantContext, input: Reques
   const choices = [
     ...free.map((header) => ({
       value: String(header.index),
-      description: `colonne ${columnLetters(header.index)} : « ${header.text.trim()} »`
+      description: `colonne ${workbookColumnLetter(header.index)} : « ${header.text.trim()} »`
         + (header.samples.length ? ` ; premières valeurs : ${header.samples.map((sample) => `« ${sample} »`).join(", ")}` : ""),
     })),
     { value: NONE, description: "Aucun de ces en-têtes ne porte cette information." },

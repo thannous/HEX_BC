@@ -34,11 +34,13 @@ export function BriefDocumentFraming({ projectId, draft, sources, save, disabled
   const selected = sources.filter(source => source.active && source.source_version && readingRole(source));
   if (!selected.some(source => readingRole(source) === "measure")) return null;
   const ids = selected.map(source => source.document_id);
-  const scope = takeoffPreparationSchema.shape.scope.safeParse(draft.scope);
-  const basis = JSON.stringify([projectId, sourceFingerprint, briefUpdatedAt, scope.success ? scope.data : draft.scope,
-    ids, draft.sources.map(s => [s.document_id, s.document_name, s.active, s.confirmed, s.source_version, s.pages,
-      s.drawing_view, s.alternate_of, s.page_triage]), draft.plan_revision_decisions, draft.conventions.calibration]);
-  const stale = preview !== null && basis !== preview.basis;
+  function previewBasis() {
+    const scope = takeoffPreparationSchema.shape.scope.safeParse(draft.scope);
+    return JSON.stringify([projectId, sourceFingerprint, briefUpdatedAt, scope.success ? scope.data : draft.scope,
+      ids, draft.sources.map(s => [s.document_id, s.document_name, s.active, s.confirmed, s.source_version, s.pages,
+        s.drawing_view, s.alternate_of, s.page_triage]), draft.plan_revision_decisions, draft.conventions.calibration]);
+  }
+  const stale = preview !== null && previewBasis() !== preview.basis;
   const proposal = !stale && preview?.answer.document_roles;
   const rows = proposal && preview ? proposal.rows.map(row => ({ ...row, role: preview.choices[row.document_id] ?? row.role })) : [];
   const next = rows.length ? applyDocumentRoles(draft, selected, rows) : null;
@@ -53,6 +55,7 @@ export function BriefDocumentFraming({ projectId, draft, sources, save, disabled
     setPreview(null);
     setNotice("");
     try {
+      const basis = previewBasis();
       const expectedRevision = await save();
       const answer = unwrapTakeoffActionResult(await assistTakeoffPreparationAction({
         projectId, expectedRevision, briefReview: { documentIds: ids, sourceFingerprint, briefUpdatedAt, instruction },

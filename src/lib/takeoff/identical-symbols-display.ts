@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { browserStorage, createPrefixedStore } from "./browser-preference-store";
+import { createViewerPreference } from "./browser-preference-store";
 
 /**
  * How « Symboles identiques » sets its copies apart from the plan, as the member chose it in the bar's « Affichage »:
@@ -48,76 +48,25 @@ export const IDENTICAL_SYMBOLS_DISPLAY_DEFAULT: IdenticalSymbolsDisplay = Object
 
 const PREFIX = "mergeone:takeoff:identical-symbols-display:v1:";
 
-/** The browser's entry for a member; one for the device when the member is not known yet. */
-export function identicalSymbolsDisplayKey(viewer: { tenantId?: string | null; userId?: string | null }) {
-  return `${PREFIX}${viewer.tenantId && viewer.userId ? JSON.stringify([viewer.tenantId, viewer.userId]) : "device"}`;
-}
-
-// When the browser keeps nothing (storage refused), a choice still lasts for the page.
-const inPage = new Map<string, IdenticalSymbolsDisplay>();
-const identicalSymbolsDisplay = createPrefixedStore(PREFIX);
-// One object per stored text, so that a store read twice gives the same value (useSyncExternalStore).
-const parsed = new Map<string, IdenticalSymbolsDisplay>();
-
-/**
- * The member's choice, completed by the default where a part is missing or unknown (a colour removed later, a value
- * written by hand): a stored entry never breaks the display.
- */
-export function readIdenticalSymbolsDisplay(key: string): IdenticalSymbolsDisplay {
-  const kept = inPage.get(key);
-  if (kept) return kept;
-  let text: string | null = null;
-  try {
-    text = browserStorage()?.getItem(key) ?? null;
-  } catch {
-    return IDENTICAL_SYMBOLS_DISPLAY_DEFAULT;
-  }
-  if (text === null) return IDENTICAL_SYMBOLS_DISPLAY_DEFAULT;
-  const known = parsed.get(text);
-  if (known) return known;
-  let raw: unknown = null;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    raw = null;
-  }
-  const record = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+const display = createViewerPreference(PREFIX, IDENTICAL_SYMBOLS_DISPLAY_DEFAULT, (record) => {
   const shape = identicalSymbolsDisplaySchema.shape;
   const pick = <K extends keyof IdenticalSymbolsDisplay>(part: K) => {
     const value = shape[part].safeParse(record[part]);
     return (value.success ? value.data : IDENTICAL_SYMBOLS_DISPLAY_DEFAULT[part]) as IdenticalSymbolsDisplay[K];
   };
-  const value = Object.freeze({ backdrop: pick("backdrop"), color: pick("color"), intensity: pick("intensity") });
-  parsed.set(text, value);
-  return value;
-}
+  return Object.freeze({ backdrop: pick("backdrop"), color: pick("color"), intensity: pick("intensity") });
+});
+
+export const identicalSymbolsDisplayKey = display.key;
+export const readIdenticalSymbolsDisplay = display.read;
+export const subscribeIdenticalSymbolsDisplay = display.subscribe;
 
 /** Keeps a choice for the member on this device, and tells every reader in this page. */
 export function writeIdenticalSymbolsDisplay(key: string, value: IdenticalSymbolsDisplay) {
   const valid = identicalSymbolsDisplaySchema.safeParse(value);
-  if (!valid.success) return;
-  const next = Object.freeze({ ...valid.data });
-  try {
-    const store = browserStorage();
-    if (!store) throw new Error("no storage");
-    store.setItem(key, JSON.stringify(next));
-    inPage.delete(key);
-  } catch {
-    inPage.set(key, next);
-  }
-  identicalSymbolsDisplay.notify();
+  if (valid.success) display.write(key, Object.freeze({ ...valid.data }));
 }
 
-/** Back to the default: the entry is forgotten, so a better default later reaches this member too. */
 export function resetIdenticalSymbolsDisplay(key: string) {
-  inPage.delete(key);
-  try {
-    browserStorage()?.removeItem(key);
-  } catch {
-    // Nothing kept to forget.
-  }
-  identicalSymbolsDisplay.notify();
+  display.write(key, null);
 }
-
-/** For useSyncExternalStore: this page's changes, and another tab's through the storage event. */
-export const subscribeIdenticalSymbolsDisplay = identicalSymbolsDisplay.subscribe;

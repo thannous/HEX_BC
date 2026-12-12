@@ -77,14 +77,21 @@ function triageToken(value: string | null | undefined) {
 
 /** The pages to read of a plan: its retained pages when it is active, and the pages its triage typed « coupe ». */
 function pagesToRead(source: TakeoffPreparationSource) {
-  const pages = new Set(source.active ? takeoffSourceRetainedPages(source) : []);
+  const pages = takeoffSourceRetainedPages(source);
   if (source.active && !pages.size) {
     // A plan whose page count is not known yet: its first pages.
     for (let page = 1; page <= Math.min(source.page_count ?? LEVEL_READING_LIMITS.pagesPerDocument, LEVEL_READING_LIMITS.pagesPerDocument); page += 1) pages.add(page);
   }
   for (const page of source.page_triage?.pages ?? []) if (page.type === "coupe") pages.add(page.page);
-  return [...pages].filter(page => drawingPageKind(source, page) !== "synoptique")
-    .sort((left, right) => Number(drawingPageKind(source, right) === "coupe") - Number(drawingPageKind(source, left) === "coupe") || left - right);
+  const sections: number[] = [];
+  const others: number[] = [];
+  for (const page of pages) {
+    const kind = drawingPageKind(source, page);
+    if (kind === "coupe") sections.push(page);
+    else if (kind !== "synoptique") others.push(page);
+  }
+  const byPage = (a: number, b: number) => a - b;
+  return sections.sort(byPage).concat(others.sort(byPage));
 }
 
 async function readSource(context: AuthenticatedTenantContext, projectId: string, planFileId: string): Promise<SourceRow | null> {
