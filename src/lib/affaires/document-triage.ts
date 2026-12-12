@@ -8,6 +8,9 @@ import {
 } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 
+// One request covers the dossier overview. Longer selections are sent in bounded groups.
+export const CLASSIFICATION_BATCH_SIZE = 10;
+
 export type DossierDocument = AffaireIntakeWorkspace["documents"][number];
 // Eligibility for document tools does not require a human validation.
 export function dossierDocumentClassificationState(

@@ -8,6 +8,7 @@ import { Search } from "lucide-react";
 import { PlanSearchPanel } from "@/components/takeoff/review/plan-search/PlanSearchPanel";
 import { planSearchStore, type PlanSearchSource } from "@/components/takeoff/review/plan-search/plan-search-index";
 import { usePlanSearchShortcut } from "@/components/takeoff/review/plan-search/plan-search-shortcut";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WORKSPACE_PANE_ATTRIBUTE } from "@/components/workspace";
 import { COUNT_FORMAT } from "@/lib/format/fr";
@@ -108,9 +109,11 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
     store.start(Array.from({ length: pageCount }, (_, at) => detailPlanSource(sourceKey, href, at + 1)));
   }, [asked, href, pageCount, sourceKey, store]);
 
-  const trade = useTradeLabels(target, sourceKey, plan.page, open, index.indexes.get(`${sourceKey}#${plan.page}`));
+  const sheetId = `${sourceKey}#${plan.page}`;
+  const pageText = index.indexes.get(sheetId);
+  const trade = useTradeLabels(target, sourceKey, plan.page, open, pageText);
   const byPoste = !query && trade.label && sheets.length > 0;
-  const groups = useMemo(() => searchPlanSheets(sheets, index.indexes, deferredQuery), [deferredQuery, index.indexes, sheets]);
+  const groups = useMemo(() => searchPlanSheets(sheets, index.indexes, deferredQuery, trade.scans), [deferredQuery, index.indexes, sheets, trade.scans]);
   const freeHits = useMemo(() => groups.flatMap((group) => group.hits), [groups]);
   const hits = byPoste ? (trade.result?.status === "ready" ? trade.result.hits : []) : freeHits;
   const current = hits.find((hit) => hit.id === currentId) ?? null;
@@ -137,6 +140,22 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
 
   const searched = compactSearchText(deferredQuery).length >= PLAN_SEARCH_MIN_LENGTH;
   const count = byPoste ? undefined : searched && index.indexes.size > 0 ? hits.length : undefined;
+  // A typed query never starts OCR. Only offer the action for the open page.
+  const scanRead = trade.scans.has(sheetId);
+  const scanning = trade.literal && trade.result?.status === "loading";
+  const failed = trade.literal && trade.result?.status === "failed";
+  const scanAction = searched && trade.available && pageText && !pageText.pieces.length && !scanRead ? (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <span className="text-xs text-muted-foreground" role="status">
+        {failed ? "Lecture impossible" : scanning ? "Lecture du scan…" : "Page sans texte"} · p. {plan.page}
+      </span>
+      <Button size="xs" variant="outline" onClick={() => {
+        input.current?.focus();
+        if (scanning) trade.reset();
+        else void trade.search(true, true);
+      }}>{scanning ? "Annuler" : failed ? "Réessayer" : "Lire le scan"}</Button>
+    </div>
+  ) : null;
   const field = !offered ? null : (
     <ItemDetailPlanSearchField inputRef={input} query={query} count={count} open={open} onOpen={show}
       onClose={() => {
@@ -144,7 +163,7 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
         setOpen(false);
       }} step={step}
       onQuery={(value) => {
-        trade.reset();
+        if (!scanning || !value) trade.reset();
         if (value) setAsked(true);
         setQuery(value);
         setCurrentId(null);
@@ -157,6 +176,7 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
           reset={() => { trade.reset(); setCurrentId(null); input.current?.focus(); }} />
         : target && !query ? <p className="p-4 text-xs text-muted-foreground">Saisissez un repère, un réseau ou un diamètre.</p>
         : <PlanSearchPanel field={false} inputRef={input} query={query} setQuery={setQuery} groups={groups} hits={hits} current={current}
+          imageSearch={{ current: sheetId, read: trade.scans, action: scanAction }}
           index={index} sheets={sheets} go={go} step={step} back={null} />}
     </ItemDetailPlanSearchField>
   );

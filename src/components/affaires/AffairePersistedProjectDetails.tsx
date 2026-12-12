@@ -119,6 +119,7 @@ export function AffairePersistedProjectDetails({
   const [draftValues, setDraftValues] =
     useState<AffaireProjectDetailsValues>(initialValues);
   const [projectIcon, setProjectIcon] = useState<ProjectIconKey>("building");
+  const [codeDirty, setCodeDirty] = useState(false);
   const [projectNameError, setProjectNameError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // TI-768: whether the user changed the fiche, or its interlocutor, in this edit. The save sends only those: what it
@@ -216,7 +217,7 @@ export function AffairePersistedProjectDetails({
       <Button variant="outline" size="lg" onClick={cancel} disabled={isPending}>
         Annuler
       </Button>
-      <Button size="lg" onClick={save} loading={isPending}>
+      <Button size="lg" onClick={save} disabled={codeDirty} loading={isPending}>
         Enregistrer
       </Button>
     </>
@@ -224,6 +225,8 @@ export function AffairePersistedProjectDetails({
 
   const card = (
     <AffaireProjectDetailsCard
+      projectId={projectId}
+      onCodeDirtyChange={setCodeDirty}
       mode={mode}
       description="Renseignez ou corrigez le contexte projet sans quitter l'affaire."
       values={mode === "view" ? savedValues : draftValues}

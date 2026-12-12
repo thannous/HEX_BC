@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Button } from "@/components/ui/button";
-import { BriefReviewPanel } from "@/components/affaires/BriefReviewPanel";
+import { BriefReceivedPieces, BriefReviewPanel } from "@/components/affaires/BriefReviewPanel";
 import { useToast } from "@/components/feedback/toast-provider";
 import type {
   AffaireIntakeBriefDraft,
@@ -220,6 +220,7 @@ export function BriefDraftCard({
             <p className="brief-generation-date">Généré le {generationDate}</p>
           )}
         </div>
+        {briefDraft && <BriefReceivedPieces projectId={projectId} pieces={briefDraft.receivedPieces} onOpenDocuments={onOpenDocuments} />}
       </header>
 
       {briefDraft && isConfirmedBrief && !isEditing && (
@@ -243,7 +244,7 @@ export function BriefDraftCard({
       {briefDraft && (
         <BriefReviewPanel projectId={projectId} briefDraft={briefDraft} sourceLookup={sourceLookup}
           reviewedSections={reviewedSections} onToggleReview={!isReadOnly && requiresConfirmation ? toggleReview : undefined}
-          reviewPending={isPending || isEditing} hasPlans={hasPlans} onOpenDocuments={onOpenDocuments}
+          reviewPending={isPending || isEditing} hasPlans={hasPlans}
           onEdit={!isReadOnly ? startEdit : undefined} editingSection={activeEditor?.section}
           editor={activeEditor && <BriefSectionEditor key={activeEditor.section} section={activeEditor.section}
             initial={activeEditor.initial} pending={isPending} onSave={saveSection}

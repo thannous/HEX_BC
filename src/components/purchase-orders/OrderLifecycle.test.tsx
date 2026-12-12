@@ -41,6 +41,7 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
+import { OrderValidation } from "@/components/purchase-orders/OrderValidation";
 import { OrderLifecycle, type OrderLifecycleProps } from "@/components/purchase-orders/OrderLifecycle";
 
 const ORDER = "50000000-0000-4000-8000-000000000001";
@@ -301,7 +302,7 @@ describe("OrderLifecycle — confirmation, review cases", () => {
 
 describe("OrderLifecycle — status and reception", () => {
   // TI-691 (owner's walkthrough of 14/11/2026): a status selector beside « Confirmer la commande… » read as a way to
-  // order without proof. The changes without proof are named actions under the step, and the step says what comes next.
+  // order without proof. The changes without proof remain separate named actions.
   it("offers a draft only to be canceled, besides its confirmation", () => {
     render(<OrderLifecycle {...props()} />);
     expect(screen.queryByLabelText("Statut de la commande")).not.toBeInTheDocument();
@@ -311,12 +312,22 @@ describe("OrderLifecycle — status and reception", () => {
   });
 
   it("requires internal validation before either supplier action", () => {
-    const { rerender } = render(<OrderLifecycle {...props({ validation: "required" })} />);
-    expect(screen.getByText("Étape 1 sur 4 · Validation interne")).toBeVisible();
+    const sendAction = <OrderValidation orderId={ORDER} revision={4} />;
+    const { rerender } = render(<OrderLifecycle {...props({ validation: "required", sendAction })} />);
+    expect(screen.getByRole("button", { name: "Valider en interne" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Annuler le bon…" })).toBeEnabled();
+    expect(screen.queryByText(/Vérifiez les lignes et les prix/)).toBeNull();
+    expect(screen.queryByText(/Étape 1 sur/)).toBeNull();
+    expect(screen.queryByRole("list", { name: "Étapes du bon" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Confirmer la commande…" })).not.toBeInTheDocument();
     rerender(<OrderLifecycle {...props({ validation: "done" })} />);
-    expect(screen.getByText("Étape 2 sur 4 · Envoyer")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Valider en interne" })).toBeNull();
     expect(screen.getByRole("button", { name: "Confirmer la commande…" })).toBeEnabled();
+  });
+
+  it("keeps the warning when a test send did not reach the supplier", () => {
+    render(<OrderLifecycle {...props({ status: "sent", sentAsTest: true })} />);
+    expect(screen.getByText(/^Envoi de test : le fournisseur n’a rien reçu/)).toBeVisible();
   });
 
   // Codex review of #311: an order of an affaire marked « Envoyée » before this delivery was offered nothing.

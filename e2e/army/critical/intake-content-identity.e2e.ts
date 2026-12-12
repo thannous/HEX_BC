@@ -391,6 +391,19 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   await expect(desk.getByText("Nomenclature p. 1", { exact: true })).toBeVisible();
   await page.app.screenshot("DOS01-propositions");
 
+  let requests = 0;
+  let actions = 0;
+  let counting = false;
+  await page.browser.route(/\/dashboard\/affaires\//, async (route) => {
+    if (counting && route.request.method === "POST" &&
+      Object.keys(route.request.headers).some(header => header.toLowerCase() === "next-action")) {
+      actions++;
+      // The dossier can also refresh in the background. Count only classification writes.
+      const body = route.request.postData ?? "";
+      if (body.includes('"documentId"') && body.includes('"category"')) requests++;
+    }
+    await route.fallback();
+  });
   const review = performance.now();
   let choices = 0;
   await desk.getByRole("checkbox", { name: "Sélectionner les documents de cette page" }).click();
@@ -402,9 +415,14 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
     choices++;
   }
   expect(choices).toBe(1);
+  const saving = performance.now();
+  counting = true;
   await validate.click();
   await expect(desk.getByRole("button", { name: /^Validés\s*6$/ })).toBeVisible({ timeout: 45_000 });
+  const saveMs = performance.now() - saving;
   const reviewMs = performance.now() - review;
+  counting = false;
+  expect(requests).toBe(1);
   await page.browser.reload();
   await waitForHydration(page.browser);
   const register = page.getByRole("table", { name: "Documents reçus", exact: true });
@@ -418,5 +436,5 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   for (const [name, , , kind] of fixtures) expect(saved.find(row => row.file_name === name))
     .toMatchObject({ document_kind: kind, classification_source: "manual", classification_status: "classified" });
   await recordEvidence(page.army, "dossier-cover", { proposalsMs, reviewMs, totalMs: proposalsMs + reviewMs,
-    choices, proposed, saved, duplicates: 1 });
+    choices, requests, actions, saveMs, proposed, saved, duplicates: 1 });
 });

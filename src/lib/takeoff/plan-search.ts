@@ -40,6 +40,8 @@ export type PlanSearchSheetIndex = {
   pieces: Piece[];
   zones: Zone[];
   grid: Map<string, Piece[]>;
+  /** Low-confidence OCR fragments stay in the spatial index so numerals cannot be shortened. */
+  uncertain?: ReadonlySet<number>;
 };
 
 export type PlanSearchHit = {
@@ -194,10 +196,19 @@ function glued(index: PlanSearchSheetIndex, piece: Piece, after: boolean) {
  * « B1 » then « 2 »): the number is longer than the one searched, so this is no hit.
  */
 function numberGoesOn(index: PlanSearchSheetIndex, query: string, first: Piece, at: number, last: Piece, end: number) {
-  const before = at === 0 && isDigit(query[0]) && glued(index, first, false).some((other) => isDigit(other.compact.at(-1)));
+  const before = at === 0 && isDigit(query[0]) && glued(index, first, false).some((other) => isDigit(other.compact.at(-1)) || index.uncertain?.has(other.id));
   const after = end === last.compact.length && isDigit(query.at(-1))
-    && glued(index, last, true).some((other) => isDigit(other.compact[0]));
+    && glued(index, last, true).some((other) => isDigit(other.compact[0]) || index.uncertain?.has(other.id));
   return before || after;
+}
+
+// OCR tokens are horizontal in the rendered page. A reading must not jump over
+// a token on the same line, even when it is too uncertain to be a result itself.
+function skipsScanToken(left: Piece, right: Piece, neighbours: Piece[]) {
+  const tolerance = left.height / 2;
+  if (Math.abs(left.y - right.y) > tolerance) return false;
+  return neighbours.some(other => other !== right && Math.abs(other.y - left.y) <= tolerance
+    && other.x + other.width / 2 > left.x + left.width && other.x + other.width / 2 < right.x);
 }
 
 /** The hits of a query on one sheet, in reading order (top to bottom, then left to right). */
@@ -207,6 +218,7 @@ export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): Pla
   const chains: Piece[][] = [];
   const whole = new Set<number>();
   for (const piece of index.pieces) {
+    if (index.uncertain?.has(piece.id)) continue;
     for (let at = piece.compact.indexOf(q); at >= 0; at = piece.compact.indexOf(q, at + 1)) {
       if (opensWell(piece.compact, at, q) && endsWell(piece.compact, at + q.length, q)
         && !numberGoesOn(index, q, piece, at, piece, at + q.length)) {
@@ -219,8 +231,11 @@ export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): Pla
   // A query cut into pieces: the end of one piece opens it, the start of a neighbour goes on with it.
   const seen = new Set<string>();
   const extend = (chain: Piece[], rest: string, at: number) => {
-    for (const next of planSearchNeighbours(index, chain[chain.length - 1])) {
-      if (chain.includes(next) || !follows(chain[chain.length - 1], next)) continue;
+    const previous = chain[chain.length - 1];
+    const neighbours = planSearchNeighbours(index, previous);
+    for (const next of neighbours) {
+      if (chain.includes(next) || !follows(previous, next) || index.uncertain?.has(next.id)) continue;
+      if (index.uncertain && skipsScanToken(previous, next, neighbours)) continue;
       if (next.compact.startsWith(rest) && endsWell(next.compact, rest.length, q)
         && !numberGoesOn(index, q, chain[0], at, next, rest.length)) {
         const found = [...chain, next], key = found.map((piece) => piece.id).sort((a, b) => a - b).join(",");
@@ -232,6 +247,7 @@ export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): Pla
     }
   };
   for (const piece of index.pieces) {
+    if (index.uncertain?.has(piece.id)) continue;
     for (let length = Math.min(piece.compact.length, q.length - 1); length >= 1; length--) {
       const at = piece.compact.length - length;
       if (piece.compact.endsWith(q.slice(0, length)) && opensWell(piece.compact, at, q)) extend([piece], q.slice(length), at);
@@ -257,16 +273,22 @@ export function planSearchHits(index: PlanSearchSheetIndex, chains: readonly Pie
 }
 
 export type PlanSearchSheet = { id: string; name: string; level: string | null };
-export type PlanSearchGroup = { sheet: PlanSearchSheet; hits: PlanSearchHit[] };
+export type PlanSearchGroup = { sheet: PlanSearchSheet; hits: PlanSearchHit[]; scan?: boolean };
 
 /**
  * The hits of a query on every sheet, grouped by sheet in the sheets' order, only the sheets with a hit. A sheet not
- * indexed yet, or without a text layer, has no group.
+ * indexed yet has no group unless its scan was explicitly read.
  */
-export function searchPlanSheets(sheets: readonly PlanSearchSheet[], indexes: ReadonlyMap<string, PlanSearchSheetIndex>, query: string) {
+export function searchPlanSheets(sheets: readonly PlanSearchSheet[], indexes: ReadonlyMap<string, PlanSearchSheetIndex>, query: string,
+  scans?: ReadonlyMap<string, PlanSearchSheetIndex>) {
   return sheets.flatMap((sheet): PlanSearchGroup[] => {
     const index = indexes.get(sheet.id);
     const hits = index ? searchPlanSheet(index, query) : [];
-    return hits.length ? [{ sheet, hits }] : [];
+    // Prefer exact PDF text. A mixed page must never appear twice for the same query.
+    if (hits.length) return [{ sheet, hits }];
+    const scan = scans?.get(sheet.id);
+    if (!scan) return [];
+    const images = searchPlanSheet(scan, query).map(hit => ({ ...hit, id: "scan:" + hit.id }));
+    return images.length ? [{ sheet, hits: images, scan: true }] : [];
   });
 }

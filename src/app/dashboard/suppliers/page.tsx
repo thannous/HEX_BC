@@ -1,5 +1,6 @@
 "use client";
 
+import { SheetCode, useCategoryCodes } from "@/components/SheetCode";
 import { CreationCode } from "@/components/CreationCode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
@@ -34,6 +35,7 @@ import { canEditCatalogueRecord, type CatalogueAccess } from "@/lib/catalogue/ac
 import { supplierDeletionOutcome, supplierDeletionPrompt, type SupplierDeletionMode } from "./supplier-deletion";
 
 type Supplier = {
+  documentCode?: string;
   id: string;
   created_at: string;
   name: string;
@@ -90,7 +92,7 @@ const EMPTY_FORM: SupplierFormState = {
   payment_terms: "",
 };
 
-const TABLE_COLUMNS = 6;
+
 
 /** TI-689: shown instead of the buttons on a supplier the member may not change. */
 const SHARED_BASE_NOTE = "Base commune";
@@ -99,6 +101,7 @@ export default function SuppliersPage() {
   const confirm = useConfirm();
   const [formState, setFormState] = useState<SupplierFormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [codeDirty, setCodeDirty] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -122,7 +125,12 @@ export default function SuppliersPage() {
     revalidateOnFocus: true,
     revalidateOnReconnect: true,
   });
-  const suppliers = useMemo(() => suppliersResponse?.items ?? [], [suppliersResponse]);
+  const register = useCategoryCodes("supplier");
+  const codes = register.data?.codes;
+  const columnCount = codes ? 7 : 6;
+  const suppliers = useMemo(() => (suppliersResponse?.items ?? []).map(item => ({
+    ...item, documentCode: codes?.["supplier:" + item.id] ?? "",
+  })), [suppliersResponse, codes]);
   // TI-689: the buttons follow the member's rights, cached with the list they belong to; the database decides.
   const access = useMemo<CatalogueAccess | null>(() => {
     const granted = suppliersResponse?.access;
@@ -188,6 +196,7 @@ export default function SuppliersPage() {
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (codeDirty) return;
     setFormError(null);
     setIsSubmitting(true);
 
@@ -217,6 +226,7 @@ export default function SuppliersPage() {
         ),
       });
       await mutate();
+      if (register.tenantId) void register.mutate();
       closeForm();
     } catch (error) {
       setFormError(
@@ -331,7 +341,9 @@ export default function SuppliersPage() {
                 value={formState.name}
                 onChange={(event) => updateField("name", event.target.value)}
               />
-              {!editingId && <CreationCode kind="supplier" name={formState.name} />}
+              {editingId
+                ? <SheetCode onDirtyChange={setCodeDirty} entity={{ kind: "supplier", id: editingId, name: formState.name }} />
+                : <CreationCode kind="supplier" name={formState.name} />}
               <ReferentielFormField
                 id="supplier-contact"
                 label="Contact"
@@ -440,7 +452,7 @@ export default function SuppliersPage() {
               <Button variant="outline" size="lg" onClick={closeForm} disabled={isSubmitting}>
                 Annuler
               </Button>
-              <Button type="submit" size="lg" loading={isSubmitting}>
+              <Button type="submit" size="lg" disabled={codeDirty} loading={isSubmitting}>
                 {editingId ? "Mettre à jour" : "Ajouter"}
               </Button>
             </DialogFooter>
@@ -452,8 +464,8 @@ export default function SuppliersPage() {
         data={suppliers}
         onDataChange={setDisplayedSuppliers}
         search={{
-          placeholder: "Rechercher par nom ou ville…",
-          fields: ["name", "city"],
+          placeholder: codes ? "Rechercher par nom, code ou ville…" : "Rechercher par nom ou ville…",
+          fields: ["name", "city", "documentCode"],
         }}
         sortOptions={SUPPLIERS_SORT_OPTIONS}
         resultCountLabel="fournisseurs"
@@ -505,6 +517,7 @@ export default function SuppliersPage() {
                   className="min-w-0 rounded-control border border-border bg-surface p-4"
                 >
                   <h3 className="break-words font-semibold text-foreground">{supplier.name}</h3>
+                  {supplier.documentCode && <code className="text-xs">{supplier.documentCode}</code>}
                   <p className="mt-1 text-sm text-muted-foreground">
                     {[supplier.city, supplier.country].filter(Boolean).join(", ") ||
                       "Localisation non renseignée"}
@@ -577,6 +590,7 @@ export default function SuppliersPage() {
             <thead>
               <tr>
                 <th scope="col">Nom</th>
+                {codes && <th scope="col">Code</th>}
                 <th scope="col">Contact</th>
                 <th scope="col">Ville</th>
                 <th scope="col">Email</th>
@@ -589,13 +603,13 @@ export default function SuppliersPage() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={TABLE_COLUMNS} className="p-0">
+                  <td colSpan={columnCount} className="p-0">
                     <LoadingState label="Chargement des fournisseurs…" />
                   </td>
                 </tr>
               ) : displayedSuppliers.length === 0 ? (
                 <EmptyTableRow
-                  colSpan={TABLE_COLUMNS}
+                  colSpan={columnCount}
                   icon={emptyIcon}
                   title={emptyTitle}
                   description={emptyDescription}
@@ -605,6 +619,7 @@ export default function SuppliersPage() {
                 displayedSuppliers.map((supplier) => (
                   <tr key={supplier.id}>
                     <td className="font-semibold text-foreground">{supplier.name}</td>
+                    {codes && <td className="font-mono">{supplier.documentCode || "—"}</td>}
                     <td>{supplier.contact_name ?? "-"}</td>
                     <td>{supplier.city ?? "-"}</td>
                     <td>

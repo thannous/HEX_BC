@@ -7,6 +7,7 @@ export async function reviewBriefSections(screen: ReturnType<typeof hydratedUi>[
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await expect(brief).toBeVisible();
   for (const label of ["Périmètre", "Hypothèses", "Points de vigilance", "Réserves"]) {
+    await brief.getByRole("tab", new RegExp(`^${label}`)).click();
     const validate = brief.getByRole("button", `Valider la rubrique – ${label}`, { exact: true });
     if (await validate.isVisible()) await validate.click();
   }

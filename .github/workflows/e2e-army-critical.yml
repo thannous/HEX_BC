@@ -621,6 +621,8 @@ jobs:
       - name: Package the PR build for its merge tree
         if: github.event_name == 'pull_request'
         id: bundle
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/tester-army/pr-build.mjs pack "$RUNNER_TEMP/army-prebuilt" "$RUNNER_TEMP/army-pr-build-cache"
       - name: Save this PR merge's production build
         if: steps.bundle.outcome == 'success'
@@ -628,7 +630,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/army-pr-build-cache
           key: army-pr-build-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Army PR build ${{ github.event.number }} ${{ github.event.pull_request.base.sha }} ${{ steps.bundle.outputs.tree }} ${{ steps.bundle.outputs.sha256 }}
+      - name: Army PR build ${{ github.event.number }} ${{ steps.bundle.outputs.base }} ${{ steps.bundle.outputs.tree }} ${{ steps.bundle.outputs.sha256 }}
         if: steps.bundle.outcome == 'success'
         run: echo 'Verified PR archive packaged'
       # One day: the jobs of this run, and a rerun of its failed jobs, read it.

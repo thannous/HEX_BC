@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/server", () => ({ after: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture"));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
 vi.mock("@/lib/ai/structured-ai", () => ({ callStructuredAi: vi.fn() }));
@@ -14,6 +15,7 @@ vi.mock("@/lib/affaires/register-sync-server", () => ({
 }));
 
 import { after } from "next/server";
+import { reclassifyAffaireDocuments } from "@/app/dashboard/affaires/_actions/intake";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
@@ -117,6 +119,48 @@ describe("human classification confirmation", () => {
     vi.clearAllMocks();
     vi.mocked(callStructuredAi).mockResolvedValue({ data: null } as never);
     vi.mocked(syncTakeoffPlanSetFromAffaireIntake).mockResolvedValue({ syncedDocumentCount: 0, removedDocumentCount: 0 });
+  });
+
+  it("keeps every successful audit and reconciles the whole dossier once despite a rejected plan", async () => {
+    const { document, tables } = harness();
+    const otherId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const missing = "00000000-0000-4000-8000-000000000000";
+    tables.affaire_intake_documents.push({ ...document, id: otherId, file_name: "second.pdf" });
+    const results = await reclassifyAffaireDocuments({ projectId, documents: [
+      { documentId, category: "plans" }, { documentId: missing, category: "plans" },
+      { documentId: otherId, category: "plans" },
+    ] });
+    expect(results).toEqual([
+      { documentId, error: null }, { documentId: missing, error: "Document introuvable." },
+      { documentId: otherId, error: null },
+    ]);
+    expect(tables.affaire_intake_events.map(event => [event.document_id, event.event_type])).toEqual([
+      [documentId, "document.reclassified"], [otherId, "document.reclassified"],
+    ]);
+    expect(after).toHaveBeenCalledOnce();
+    expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
+    await runPlanReconciliation();
+    expect(syncTakeoffPlanSetFromAffaireIntake).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      documents: [expect.objectContaining({ id: documentId, classification_source: "manual" }),
+        expect.objectContaining({ id: otherId, classification_source: "manual" })],
+    }));
+    expect(callStructuredAi).not.toHaveBeenCalled();
+  });
+
+  it("never schedules a Drive copy for a batch still waiting for its first launch", async () => {
+    const { document, tables } = harness({ brief: null, document: {
+      classification_status: "awaiting_launch", document_kind: "a_classer", classification_source: null,
+      classified_at: null, storage_path: null, source_provider: "google_drive", drive_file_id: "fictional-plan",
+    } });
+    const otherId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    tables.affaire_intake_documents.push({ ...document, id: otherId, drive_file_id: "second" });
+    const results = await reclassifyAffaireDocuments({ projectId, documents: [
+      { documentId, category: "plans" }, { documentId: otherId, category: "plans" },
+    ] });
+    expect(results).toEqual([{ documentId, error: null }, { documentId: otherId, error: null }]);
+    expect(tables.affaire_intake_events).toHaveLength(2);
+    expect(after).not.toHaveBeenCalled();
+    expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
   });
 
   it("a first human classification takes a Drive plan out of waiting without reading or summarising the deposit", async () => {
