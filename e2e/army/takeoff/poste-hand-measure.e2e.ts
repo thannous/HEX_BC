@@ -513,6 +513,8 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await stroke.getByRole("button", "Quitter l’outil", exact).click();
       const panel = detail.getByTestId("mesures-main-panneau");
       const traceScale = panel.getByRole("button", "Poser l’échelle du tracé 1 dans « Détail B »", exact);
+      const quickScale = stroke.getByRole("button", "Poser l’échelle dans « Détail B »", exact);
+      const panelScale = panel.getByRole("button", "Poser l’échelle de « Détail B »", exact);
       const screenshots: string[] = [];
       for (const viewport of [{ width: 820, height: 1180 }, { width: 1180, height: 820 }]) {
         await ui.browser.setViewport(viewport);
@@ -521,17 +523,24 @@ describe("Mesure à la main d’un poste en longueur", () => {
         if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
         await expect(panel.getByTestId("mesures-main-echelle")).toContainText("Plan d’ensemble");
         await expect(panel).toContainText("« Détail B » est sans échelle.");
-        for (const entry of [panel.getByRole("button", "Poser l’échelle de « Détail B »", exact), traceScale]) {
+        await expect(traceScale).toBeAttached();
+        // With two panes stacked in landscape the table can scroll. Both the stroke and the top of the panel
+        // must still offer a full, uncovered 44 px target without scrolling or reopening anything.
+        for (const entry of viewport.width === 820 ? [panelScale, quickScale, traceScale] : [panelScale, quickScale]) {
           await expect(entry).toBeVisible();
-          const box = await entry.boundingBox();
-          expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-          expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
-          expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
-          expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(viewport.height);
+          await expect.poll(async () => {
+            const box = await entry.boundingBox();
+            if (!box || box.width < 44 || box.height < 44) return false;
+            return ui.browser.evaluate(({ x, y, width, height }) => {
+              const center = document.elementFromPoint(x + width / 2, y + height / 2)?.closest("button");
+              return Boolean(center?.textContent?.includes("Poser l’échelle") && [-21, 21].every(dy => [-21, 21].every(dx =>
+                document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy)?.closest("button") === center)));
+            }, box);
+          }).toBe(true);
         }
         screenshots.push(await app.screenshot(`detail-echelle-${viewport.width}`));
       }
-      await traceScale.click();
+      await quickScale.click();
       await expect(stroke).toContainText("Détail B");
       await pen(DIMENSION.from, DIMENSION.y);
       await pen(DIMENSION.to, DIMENSION.y);

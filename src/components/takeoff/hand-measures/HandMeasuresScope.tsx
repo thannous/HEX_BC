@@ -427,8 +427,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const canEdit = status === "ready" && Boolean(view?.edit.allowed) && !frozen && !pointingBlocked && shownFrame !== null;
   // Known on a registered page or one its probe read; unknown while the probe reads, or where it could not.
   const offerSize = basisSize ?? size;
-  const scaleOffer = offerSize && status === "ready" ? handScaleOffer({ registered: pageView !== null || probeHere?.value != null,
-    scale: basisScale, hand, size: offerSize, measure }) : null;
+  const registered = pageView !== null || probeHere?.value != null;
+  const scaleOffer = useMemo(() => offerSize && status === "ready" ? handScaleOffer({ registered,
+    scale: basisScale, hand, size: offerSize, measure }) : null, [basisScale, hand, measure, offerSize, registered, status]);
   // The title block's ratio, in one gesture, where a scale is to be posed and may be: never over a page's own usable scale
   // or a hand one, on a contradicted page (canPose), by a member who may not draw, or under a scale a sent poste froze.
   const cartouche = scaleOffer?.kind === "none" && scaleOffer.canPose && canEdit && !scaleFrozen && basisSize
@@ -758,7 +759,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         .find((trace) => trace.id === added.id)?.value : valueOf(added.points, added.kind);
       if (value && "refused" in value && here()) {
         const text = `${uiText(SAY.savedWithoutScale)} ${uiText(value.refused)}`;
-        setNotice({ text, tone: "warning", scale: true });
+        setNotice({ text, tone: "warning", scale: true, scaleTraceIds: added?.type === "add" ? [added.id] : [] });
         setAnnouncement(text);
       }
       return true;
@@ -863,7 +864,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const held = failedRef.current?.after.kind === "take" && failedRef.current.after.take === record;
     setNotice({ text, tone: complete ? "success" : "danger", undo: ids, ...(stoppedBy === SAY.network && held ? { retry: true } : {}),
       // Runs taken without a value: the page's scale is offered beside what was added.
-      ...(sum && "refused" in sum ? { scale: true } : {}) });
+      ...(sum && "refused" in sum ? { scale: true, scaleTraceIds: ids } : {}) });
     setAnnouncement(text);
   }, [uiText, followTool, identity, read, valueOf]);
 

@@ -17,14 +17,13 @@ import {
   offMeasureSentence,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { describePlanTraceValue, formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
-import { planTraceView } from "@/lib/takeoff/plan-traces/scale";
 import { exclusionSentence, flaggedSentence } from "@/lib/takeoff/shared-bands/bands";
 import { cn } from "@/lib/utils";
 
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 import { HandMeasuresStart } from "./HandMeasuresStart";
 import { HAND_MEASURES_WINDOW_ICON } from "./HandMeasuresTools";
-import { cardOffersScale, HandScaleChoice, HandScaleLengthForm } from "./HandScaleParts";
+import { cardOffersScale, HandScaleChoice, HandScaleLengthForm, missingScaleView } from "./HandScaleParts";
 import { handRetainState } from "./handRetainState";
 import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue } from "./handMeasuresContext";
 
@@ -118,6 +117,15 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
       <h3 id="mesures-main-echelle" className={workspaceContent.sectionTitle}>
         <UiText value="Échelle de la page {page}" values={{ page: hand.page }} />
       </h3>
+      {views?.missing.map((view) => (
+        <div key={view.index} className="flex flex-wrap items-center gap-2 text-sm">
+          <span>{view.title} · sans échelle</span>
+          {mayPose && !pointed ? (
+            <Button size="xs" variant="outline" className="min-h-11 min-w-11" disabled={hand.busy}
+              aria-label={`Poser l’échelle de « ${view.title} »`} onClick={() => hand.poseScale(view)}>Poser l’échelle</Button>
+          ) : null}
+        </div>
+      ))}
       {!offer ? <p className="text-sm text-muted-foreground">Le plan n’est pas encore affiché.</p>
         : offer.kind === "unknown" ? (
           <div className="flex flex-col gap-2">
@@ -153,15 +161,6 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
           </div> : null}
         </div>
       ) : null}
-      {views?.missing.map((view) => (
-        <div key={view.index} className="flex flex-col gap-2 text-sm">
-          <p>Échelle à poser dans « {view.title} ».</p>
-          {mayPose && !pointed ? (
-            <Button size="xs" variant="outline" className="min-h-11 min-w-11 self-start" disabled={hand.busy}
-              aria-label={`Poser l’échelle de « ${view.title} »`} onClick={() => hand.poseScale(view)}>Poser l’échelle</Button>
-          ) : null}
-        </div>
-      ))}
       {hand.scaleFrozen && (offer?.kind !== "own" || views?.missing.length || views?.posed) ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-echelle-figee">
         {uiText(SAY.scaleFrozen)}</p> : null}
       {clearing ? (
@@ -205,9 +204,7 @@ const TracesSection = memo(function TracesSection(hand: Pick<HandMeasuresContext
               const chosen = hand.selectedId === trace.id;
               const refused = trace.value && "refused" in trace.value ? trace.value.refused : null;
               const views = hand.scaleOffer?.views;
-              const viewIndex = refused && views && hand.pageView && (trace.shape.kind === "length" || trace.shape.kind === "surface")
-                ? planTraceView(hand.pageView.scale, hand.pageView.size, trace.shape) : -1;
-              const view = views?.missing.find((candidate) => candidate.index === viewIndex);
+              const view = missingScaleView(hand, trace);
               const mayPose = hand.canEdit && !hand.scaleFrozen && (view || (!views && hand.scaleOffer?.kind === "none" && hand.scaleOffer.canPose));
               return (
                 <Fragment key={trace.id}>

@@ -137,6 +137,7 @@ export type HandNotice = {
   stroke?: boolean;
   /** Said of a tracé or a take saved without a value: the page's scale is offered beside it (HandScaleChoice). */
   scale?: boolean;
+  scaleTraceIds?: string[];
 };
 
 export type HandMeasuresStatus = "loading" | "ready" | "error" | "refused";

@@ -55,6 +55,20 @@ describe("a detail beside a verified main view", () => {
     expect(card()).toHaveTextContent("Détail B");
   });
 
+  it("offers the detail's scale on the plan itself after drawing, even when the panel is closed", async () => {
+    mount(double({ pages: [page({ scale })] }).client);
+    fireEvent.click(await toolbar().findByRole("button", { name: "Tracer une longueur" }));
+    tap(700, 200, "pen");
+    tap(900, 200, "pen");
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    const name = "Poser l’échelle dans « Détail B »";
+    expect(await within(card()).findByRole("button", { name })).toBeEnabled();
+    fireEvent.click(within(card()).getByRole("button", { name: "Quitter l’outil" }));
+    fireEvent.click(within(card()).getByRole("button", { name }));
+    expect(card()).toHaveTextContent("Détail B");
+    expect(within(card()).queryByRole("button", { name })).toBeNull();
+  });
+
   it("poses a dimension from the affected trace, keeps the main scale and offers to retain their sum", async () => {
     const user = userEvent.setup();
     const onRetain = vi.fn();
