@@ -91,14 +91,16 @@ describe("TakeoffPageTriage", () => {
     expect(request).toHaveBeenCalledWith({ projectId: "p", expectedRevision: 3, documentId: "file-a" });
   });
 
-  it("resumes the interrupted document and the next one after reload, without sending the finished one", async () => {
+  it("revalidates completed active plans on resume after a scope edit before asking for the remaining documents", async () => {
     const value = draft();
     value.processing = { level: "C", provider: "chatgpt" };
+    value.scope.levels = ["GANTRY"];
     const interrupted = triage();
     interrupted.pages[2].reason = "quota";
     value.sources.push({ ...value.sources[0], document_id: "file-b", document_name: "B.pdf", page_triage: interrupted },
-      { ...value.sources[0], document_id: "file-c", document_name: "C.pdf", page_triage: null });
-    for (const revision of [4, 5]) {
+      { ...value.sources[0], document_id: "file-c", document_name: "C.pdf", page_triage: null },
+      { ...value.sources[0], document_id: "file-d", document_name: "D.pdf", active: false });
+    for (const revision of [4, 5, 6]) {
       request.mockResolvedValueOnce({ ok: true, data: { state: { revision }, outcome: { message: "Tri proposé.", stop_reason: null } } });
     }
     render(<TakeoffPageTriage projectId="p" draft={value} availability={{ status: "available", message: "", model: "gpt-6-luna", max_pages: 60 }}
@@ -109,8 +111,9 @@ describe("TakeoffPageTriage", () => {
     expect(request).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Reprendre le tri" }));
     expect(request.mock.calls).toEqual([
-      [{ projectId: "p", expectedRevision: 3, documentId: "file-b" }],
-      [{ projectId: "p", expectedRevision: 4, documentId: "file-c" }],
+      [{ projectId: "p", expectedRevision: 3, documentId: "file-a" }],
+      [{ projectId: "p", expectedRevision: 4, documentId: "file-b" }],
+      [{ projectId: "p", expectedRevision: 5, documentId: "file-c" }],
     ]);
   });
 

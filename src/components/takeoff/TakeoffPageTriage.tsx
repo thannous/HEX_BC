@@ -56,14 +56,15 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
   const [messages, setMessages] = useState<Array<{ id: string; text: string; problem: string | null }>>([]);
   const [error, setError] = useState<string | null>(null);
 
+  // A finished plan can have new level or zone candidates after a scope edit.
+  // Only the server can prove which page requests still match the saved answers.
   const active = draft.sources.filter(isTriageable);
   const resume = active.some((source) => source.page_triage?.pages.some(canResumeTriagePage));
-  const targets = resume ? active.filter((source) => !source.page_triage || source.page_triage.pages.some(canResumeTriagePage)) : active;
-  const quota = targets.some((source) => source.page_triage?.pages.some((page) => page.reason === "quota"));
+  const quota = active.some((source) => source.page_triage?.pages.some((page) => page.reason === "quota"));
   const blocked = !availability ? "La disponibilité du tri des pages n’a pas pu être vérifiée. La sélection manuelle reste disponible."
     : availability.status !== "available" ? `${availability.message}${availability.status === "disabled" ? "" : " La sélection manuelle des pages reste disponible."}`
       : draft.processing.level !== "C" ? "Le tri des pages s’applique à l’analyse détaillée. Sélectionnez les pages manuellement."
-        : targets.length === 0 ? "Activez au moins un plan du dossier pour proposer un tri de ses pages." : null;
+        : active.length === 0 ? "Activez au moins un plan du dossier pour proposer un tri de ses pages." : null;
   const busy = progress !== null;
   const triaged = draft.sources.filter((source) => source.page_triage);
 
@@ -82,17 +83,17 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
       const saved = await save();
       if (saved === null) throw new Error("La préparation n’est pas enregistrée.");
       let revision: number = saved;
-      for (const [index, source] of targets.entries()) {
-        setProgress({ index: index + 1, total: targets.length, name: source.document_name });
+      for (const [index, source] of active.entries()) {
+        setProgress({ index: index + 1, total: active.length, name: source.document_name });
         const result: Proposal = unwrapTakeoffActionResult(await proposeTakeoffPageTriageAction({ projectId, expectedRevision: revision, documentId: source.document_id }));
         adopt(result.state);
         revision = result.state.revision ?? revision;
         const stopped = result.outcome.stop_reason === "quota" || result.outcome.stop_reason === "call_failed";
-        const pending = stopped ? targets.slice(index + 1).map((target) => target.document_name) : [];
+        const pending = stopped ? active.slice(index + 1).map((target) => target.document_name) : [];
         collected.push({
           id: source.document_id,
           text: `${source.document_name} · ${result.outcome.message}`
-            + (pending.length ? ` Le tri reste à faire pour ${pending.join(", ")}.` : ""),
+            + (pending.length ? ` Documents non vérifiés lors de ce passage · ${pending.join(", ")}.` : ""),
           problem: result.outcome.stop_reason && result.outcome.stop_reason !== "quota" ? result.outcome.message : null,
         });
         setMessages([...collected]);

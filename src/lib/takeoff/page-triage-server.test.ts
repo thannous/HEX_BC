@@ -153,6 +153,21 @@ describe("page triage run", () => {
     expect(sameKnown.triage?.questions_fingerprint).toBe(known.triage?.questions_fingerprint);
   });
 
+  it("on a finished plan, re-asks only the page affected by a newly declared level", async () => {
+    const bytes = await fictionalPdf(["DATA HALL L00 PLUMBING", "DATA HALL GANTRY CHW"]);
+    const done = await base(bytes, async (input) => answer(input), { scope: { levels: ["L00"], zones: [] } });
+    expect(done.triage?.pages[1].level).toBeNull();
+    const sent: number[] = [];
+    const checked = await base(bytes, async (input) => {
+      sent.push(Number(input.evidence.page));
+      const result = answer(input);
+      return { ...result, answers: result.answers.map((entry) => entry.name === "page_level" ? { ...entry, value: "GANTRY" } : entry) };
+    }, { scope: { levels: ["L00", "GANTRY"], zones: [] }, previous: done.triage });
+    expect(sent).toEqual([2]);
+    expect(checked.calls.map((call) => call.status)).toEqual(["cached", "available"]);
+    expect(checked.triage?.pages[1].level).toBe("GANTRY");
+  });
+
   it("keeps a correction on a page that is asked again", async () => {
     const bytes = await fictionalPdf(["FACADE NORD", "PLAN R+1 Zone 1"]);
     const decide: TakeoffPageTriageDecide = async (input) => answer(input);
