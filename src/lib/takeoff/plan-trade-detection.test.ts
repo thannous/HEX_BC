@@ -132,6 +132,7 @@ describe("définitions imprimées", () => {
     const [group] = sources(index);
     expect(group.hits.map(hit => hit.text)).toEqual(["BS-1 BOUCHE SOUFFLAGE", other.str]);
     expect(sources(index, [3])).toEqual([]);
+    expect(sources(sheet(key, title, label("Nomenclature", 621, 47), padded, description, other))).toEqual([]);
     expect(sources(sheet(key, title, padded, { ...description, y: 69 }, other))).toEqual([]);
     expect(sources(sheet(key, title, padded, description, label("EXTRACTION", 620, 65), other))).toEqual([]);
     expect(sources(sheet(key, title, padded, { ...description, x: 610 }, other))).toEqual([]);

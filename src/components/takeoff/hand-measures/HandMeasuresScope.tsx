@@ -1603,7 +1603,13 @@ function HandTipScope({ owner, read, previewAt, pageSize, scaleNow, children }: 
     }
   }, [moveFollow, owner, previewAt, tip]);
   if (answer && answer.scope !== scope) setAnswer(null);
-  const hover = previewAt ? moveFollow : moveTip;
+  // A queued animation frame still belongs to the same page and tool if
+  // loading finishes or the frame's scale reader is replaced in the meantime.
+  const latest = useRef(previewAt ? moveFollow : moveTip);
+  useLayoutEffect(() => { latest.current = previewAt ? moveFollow : moveTip; }, [moveFollow, moveTip, previewAt]);
+  const hover = useCallback((point: PlanTracePoint | null, by: HandMeasurePointer = "mouse") => {
+    if (active.current.owner === owner) latest.current(point, by);
+  }, [owner]);
   const shown = !previewAt && tip?.owner === owner ? tip : null;
   const points = previewAt && answer?.scope === scope &&
     answer.tolerance === screenToleranceInPoints(handPickTolerancePx("mouse"), scaleNow()) ? answer.points : null;

@@ -490,6 +490,24 @@ describe("following a printed line", () => {
     else expect(await screen.findByText("8,82 m")).toBeVisible();
   });
 
+  it("uses the current reader if the first mouse frame runs after the index arrives", async () => {
+    const { client } = double({ pages: [page()] });
+    const data = Promise.withResolvers<DrawnStrokesReading>();
+    let move: ReturnType<typeof useHandTip>["hover"] | undefined;
+    const Probe = () => {
+      move = useHandTip().hover;
+      return null;
+    };
+    mount(client, { frame: frame({ drawnStrokes: () => data.promise }), children: <Probe /> });
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    const queued = move!;
+    await act(async () => data.resolve({ status: "read", strokes: strokes() }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    expect(move).toBe(queued);
+    act(() => queued(at(240, 100)));
+    expect(await screen.findByText("8,82 m")).toBeVisible();
+  });
+
   it("uses the current zoom for both the follow preview and the tap", async () => {
     const { state, client } = double({ pages: [page()] });
     const sheet = frame();

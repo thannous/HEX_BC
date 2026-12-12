@@ -38,7 +38,7 @@ const heading = /^(?:legendes?|nomenclatures?|tableaux?|bordereaux?|cartouche|de
 function schedules(rows: Row[]) {
   const excluded = new Set<Row>();
   const legends = new Set<Row>();
-  const definitions = new Set<Row>();
+  const definitions = new Map<Row, Row | null>();
   for (const title of rows) {
     if (!/^[a-z]/.test(title.pieces[0].compact)) continue;
     const name = foldWords(title.line.str);
@@ -58,7 +58,10 @@ function schedules(rows: Row[]) {
       excluded.add(row);
       if (!title.uncertain && down > height / 2) {
         if (/^legendes?\b/.test(name)) legends.add(row);
-        if (/^(?:legendes?|nomenclatures?)\b/.test(name)) definitions.add(row);
+        if (/^(?:legendes?|nomenclatures?)\b/.test(name)) {
+          // Do not join separate OCR boxes when the heading is ambiguous.
+          definitions.set(row, definitions.has(row) ? null : title);
+        }
       }
       bottom = down;
     }
@@ -68,7 +71,7 @@ function schedules(rows: Row[]) {
 
 // Only keep the legend rows with the immutable search index. Thousands of
 // unrelated text runs can be released after a lookup on a dense sheet.
-const definitionsBySheet = new WeakMap<PlanSearchSheetIndex, Set<Row>>();
+const definitionsBySheet = new WeakMap<PlanSearchSheetIndex, Map<Row, Row | null>>();
 
 function definitionRows(index: PlanSearchSheetIndex) {
   let rows = definitionsBySheet.get(index);
@@ -95,12 +98,14 @@ function readDefinition(text: string) {
 // The local OCR can pad a word enough to split a single printed row into
 // two overlapping boxes. Only consult a unique neighbour in the same schedule.
 // Never use this recovery for trade attribution or for a clipped word.
-function scanDefinitionPieces(key: string, row: Row, rows: Set<Row>) {
+function scanDefinitionPieces(key: string, row: Row, rows: ReadonlyMap<Row, Row | null>) {
   const [first, next] = row.pieces;
-  if (first.text !== key || first.angle !== 0) return null;
+  const heading = rows.get(row);
+  if (!heading || first.text !== key || first.angle !== 0) return null;
   if (next) return /^\p{L}{3}/u.test(next.text) ? row.pieces : null;
   let found: Row | undefined;
-  for (const other of rows) {
+  for (const [other, title] of rows) {
+    if (title !== heading) continue;
     const { x, y, height, angle } = other.line;
     const overlap = first.x + first.width - x;
     if (other === row || angle !== 0 || x <= first.x + first.width / 2 || overlap < 0 ||
@@ -126,7 +131,7 @@ export function conflictingDefinitions(groups: readonly PlanSearchGroup[], selec
     if (!index) continue;
     const chains: Piece[][] = [];
     const rows = definitionRows(index);
-    for (const row of rows) {
+    for (const row of rows.keys()) {
       if (row.uncertain) continue;
       const printed = readDefinition(row.line.str);
       const pieces = printed ? row.pieces : scan ? scanDefinitionPieces(key, row, rows) : null;
