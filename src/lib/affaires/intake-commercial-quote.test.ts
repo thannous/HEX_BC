@@ -77,6 +77,19 @@ it("never combines signals from separate pages", async () => {
   expect((await classifyAffaireIntakeDocument({ ...input, readScans: false })).result.documentKind).toBe("dpgf");
 });
 
+it("recognises three independent fields when a PDF emits the cover title after its details", async () => {
+  const details = "Pièce de référence du lot fictif. ".repeat(70);
+  const reverse = details + "Référence devis Q-42\nINFORMATIONS DE L’OFFRE\nPROPOSITION COMMERCIALE";
+  expect(hasCommercialQuoteCover(reverse)).toBe(true);
+  expect(hasCommercialQuoteCover(details + "Référence devis Q-42\nPROPOSITION COMMERCIALE")).toBe(false);
+  expect(hasCommercialQuoteCover("DPGF\n" + reverse)).toBe(false);
+  expect(hasCommercialQuoteCover("Règlement de consultation\n" + reverse)).toBe(false);
+  expect(hasCommercialQuoteCover(reverse + "\nBordereau des prix unitaires")).toBe(false);
+  expect(hasCommercialQuoteCover(reverse + "\nDemande de devis")).toBe(false);
+  const input = await sample(reverse);
+  expect((await classifyAffaireIntakeDocument(input)).result.documentKind).toBe("commercial_quote");
+});
+
 it.each([
   ["Offre commerciale - Réf. devis A", true],
   ["Devis n° 12 - Destinataire - Valable jusqu'au 10/05", true],

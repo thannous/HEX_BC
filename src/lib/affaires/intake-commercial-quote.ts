@@ -23,9 +23,15 @@ export function hasCommercialQuoteCover(text: string) {
   const reference = cover.search(quoteReference);
   const schedule = cover.search(priceSchedule);
   const first = title >= 0 ? title : reference;
-  if (first < 0 || first > 1800 || (schedule >= 0 && schedule <= first)) return false;
+  if (first < 0 || (schedule >= 0 && schedule <= first)) return false;
   if (requestForOffer.test(cover.slice(0, first))) return false;
-  const offer = /\b(?:informations? (?:de |sur )?l offre|validite de l offre|valable jusqu au|duree de validite)\b/.test(cover);
+  const offerDetails = /\binformations? (?:de |sur )?l offre\b/.test(cover);
+  // PDF drawing order can put the heading last. For a late title require
+  // all three explicit fields, with no competing schedule or request.
+  if (first > 1800) {
+    return title >= 0 && reference >= 0 && offerDetails && schedule < 0 && !requestForOffer.test(cover);
+  }
+  const offer = offerDetails || /\b(?:validite de l offre|valable jusqu au|duree de validite)\b/.test(cover);
   return (title >= 0 && (reference >= 0 || offer)) ||
     (reference >= 0 && offer && /\b(?:client|destinataire|emetteur|date d emission)\b/.test(cover));
 }

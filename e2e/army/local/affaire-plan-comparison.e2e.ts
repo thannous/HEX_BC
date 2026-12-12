@@ -455,7 +455,14 @@ armyTest("TKPC03 reconnaître une offre classée DPGF sans présumer la vente", 
   const dir = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
   await mkdir(dir, { recursive: true });
   const pdf = await PDFDocument.create();
-  pdf.addPage().drawText("PROPOSITION COMMERCIALE\nClient fictif\nINFORMATIONS DE L'OFFRE\nRéférence devis Q-42", { x: 45, y: 680, size: 15 });
+  // Drawing order differs from visual order. A long reference list precedes the title in the text stream.
+  const cover = pdf.addPage();
+  for (let i = 1; i <= 42; i++) {
+    cover.drawText(`Plan fictif ${i} - Local technique et distribution du lot`, { x: 45, y: 600 - 12 * i, size: 9 });
+  }
+  cover.drawText("Référence devis Q-42", { x: 45, y: 620, size: 12 });
+  cover.drawText("INFORMATIONS DE L'OFFRE", { x: 45, y: 650, size: 12 });
+  cover.drawText("PROPOSITION COMMERCIALE", { x: 45, y: 710, size: 15 });
   pdf.addPage().drawText("DPGF - Désignation Quantité PU HT Total HT", { x: 45, y: 680, size: 12 });
   const file = path.join(dir, "Lot_42.pdf");
   await writeFile(file, await pdf.save());
