@@ -1,6 +1,6 @@
 "use client";
 import { useContext, useEffect, useRef, useState, useTransition } from "react";
-import { FileText, MapPin, RotateCw, Ruler, Send, Split } from "lucide-react";
+import { FileText, History, MapPin, RotateCw, Ruler, Send, Split } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -13,7 +13,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cancelTakeoffJob, fetchTakeoffActivityCenter, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/takeoff/client";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { PARIS_SHORT_DAY_FORMAT } from "@/lib/format/fr";
-import { planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_FILE, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
+import { useLastReviewedPlan } from "./last-reviewed-plan";
+import { PLAN_SHEET_PENDING, pendingPlansOnly, planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_FILE, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import {
   planReadingState,
@@ -21,7 +22,7 @@ import {
   type PlanSheet,
   type PlanSheetRow,
 } from "@/lib/takeoff/plan-sheet";
-import { takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { HandAnalysisOpenControl } from "./HandAnalysisOpenControl";
 import { afterRouteFocus } from "./return-focus";
 import { PlanReadingProposal } from "./PlanReadingProposal";
@@ -124,6 +125,15 @@ function AttemptDetails({
   );
 }
 
+// Filtering the sheet is local. Keep the server-rendered list link in step without reloading the affaire.
+export function PlanSheetItemsLink({ href, children, className }: { href: string; children: React.ReactNode; className: string }) {
+  const search = useSearchParams();
+  const url = new URL(href, "https://mergeone.invalid");
+  if (pendingPlansOnly(search)) url.searchParams.set(PLAN_SHEET_PENDING, "1");
+  else url.searchParams.delete(PLAN_SHEET_PENDING);
+  return <NavigationLink href={url.pathname + url.search + url.hash} className={className}>{children}</NavigationLink>;
+}
+
 export function TakeoffPlanSheet({
   projectId,
   viewerKey,
@@ -172,7 +182,29 @@ export function TakeoffPlanSheet({
   });
   const plans = sheet.rows.map((row) => ({ row, ...planReadingState(row.attempts) }));
   // A poste can appear on multiple plans. Count plans, never sum the per-plan totals.
-  const pendingPlans = plans.filter(({ row, effective }) => effective && (row.pending ?? 0) > 0).length;
+  const pendingPlans = plans.filter(({ row, effective }) => effective && (row.pending ?? 0) > 0);
+  const pendingOnly = pendingPlansOnly(search);
+  const displayed = pendingOnly ? pendingPlans : plans;
+  const pendingButton = useRef<HTMLButtonElement>(null);
+  function filterPlans(pending: boolean) {
+    const url = new URL(window.location.href);
+    if (pending) url.searchParams.set(PLAN_SHEET_PENDING, "1");
+    else url.searchParams.delete(PLAN_SHEET_PENDING);
+    window.history.replaceState(null, "", url);
+  }
+
+  function handReviewHref(jobId: string) {
+    return planReviewHref({ projectId, jobId, selectionKey: `job:${jobId}`, returnQuery: search.toString() });
+  }
+
+  const last = useLastReviewedPlan(viewerKey, projectId);
+  const resume = last && plans.find(({ row, effective }) => effective
+    ? effective.id === last.jobId && (effective.anchor?.id ?? null) === last.fileId
+    : sheet.handOffered && row.hand?.state === "analysed" && row.hand.job_id === last.jobId && !last.fileId);
+  const resumeHref = last && resume && planReviewHref({
+    projectId, jobId: last.jobId, versionId: resume.effective?.versionId, file: resume.effective?.anchor,
+    itemId: last.itemId, selectionKey: `job:${last.jobId}`, returnQuery: search.toString(),
+  });
   const canLaunchPrepared = canLaunch && sheet.rows.some((row) => row.confirmed);
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
   const returnedFile = search.get(PLAN_REVIEW_RETURN_FILE);
@@ -181,23 +213,39 @@ export function TakeoffPlanSheet({
     const link = Array.from(table.current?.querySelectorAll<HTMLAnchorElement>("a[data-job]") ?? []).find(
       (a) => a.dataset.job === returned && (!returnedFile || a.dataset.file === returnedFile),
     );
-    if (!link) return;
+    // A completed plan can leave the filtered list while its review is open.
+    const target = link ?? (pendingOnly ? pendingButton.current : null);
+    if (!target) return;
     // The dashboard first moves focus to the main landmark, then to the affaire's fragment.
     return afterRouteFocus("#dashboard-main-content, #metre", (focusOnLanding) => {
-      if (link.isConnected && focusOnLanding) link.focus();
+      if (target.isConnected && focusOnLanding) target.focus();
     });
-  }, [returned, returnedFile]);
+  }, [returned, returnedFile, pendingOnly]);
   return (
     <section className="journey-panel @container space-y-4 pt-4 [&>p]:px-cell-edge [&>a]:mx-cell-edge [&>a:last-child]:mb-4 [&>p:last-child]:pb-4" aria-labelledby="plans-metre-titre">
       <header className="flex flex-wrap items-center gap-2 px-cell-edge">
         <h2 className="text-lg font-semibold" id="plans-metre-titre">
           Plans du métré
         </h2>
-        <Badge>{sheet.rows.length}</Badge>
-        {pendingPlans > 0 && (
-          <span className="text-sm text-foreground-secondary">
-            {pendingPlans === 1 ? "1 plan avec des postes à vérifier" : `${pendingPlans} plans avec des postes à vérifier`}
-          </span>
+        {plans.length > 0 && (
+          <div role="group" aria-label="Filtrer les plans" className="flex gap-1 rounded-control bg-muted p-1">
+            <Button size="sm" variant={pendingOnly ? "ghost" : "outline"} aria-pressed={!pendingOnly}
+              className="gap-2 px-2 pointer-coarse:h-11" onClick={() => filterPlans(false)}>
+              Tous <span className="tabular-nums">{plans.length}</span>
+            </Button>
+            <Button ref={pendingButton} size="sm" variant={pendingOnly ? "outline" : "ghost"} aria-pressed={pendingOnly}
+              className="gap-2 px-2 pointer-coarse:h-11" onClick={() => filterPlans(true)}>
+              À vérifier <span className="tabular-nums text-primary">{pendingPlans.length}</span>
+            </Button>
+          </div>
+        )}
+        {resume && resumeHref && (
+          <Link href={resumeHref} prefetch={false} aria-label={`Reprendre ${resume.row.name}`}
+            className={buttonVariants({ variant: "secondary", size: "sm",
+              className: "min-w-0 max-w-full shrink gap-2 px-2 pointer-coarse:h-11" })}>
+            <History aria-hidden /> Reprendre
+            <span className="max-w-60 truncate font-medium" title={resume.row.name}>{resume.row.name}</span>
+          </Link>
         )}
         {canLaunchPrepared && (
           <Button
@@ -207,7 +255,7 @@ export function TakeoffPlanSheet({
             size="sm"
             onClick={() => setDialog({ openedWith: sheet, rows: sheet.rows, title: "Tout relire", all: true })}
           >
-            Tout relire
+            Tout relire{pendingOnly && ` (${plans.length})`}
           </Button>
         )}
       </header>
@@ -222,6 +270,11 @@ export function TakeoffPlanSheet({
           <p>Aucun plan dans le jeu de plans du métré.</p>
           {emptyAction}
         </>
+      ) : !displayed.length ? (
+        <p role="status" className="pb-4 text-sm text-muted-foreground">
+          Aucun plan avec des postes à vérifier.{" "}
+          <Button size="sm" variant="link" onClick={() => filterPlans(false)}>Voir tous les plans</Button>
+        </p>
       ) : (
         <div className={styles.frame}>
           <table ref={table} className="sheet-table w-full table-fixed text-left text-sm" aria-labelledby="plans-metre-titre">
@@ -234,7 +287,7 @@ export function TakeoffPlanSheet({
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {plans.map(({ row, effective, failures, running, attempted }) => {
+              {displayed.map(({ row, effective, failures, running, attempted }) => {
                 const send = row.attempts.find((a) => a.sendAction);
                 const title = attempted ? "Relancer ce plan" : "Analyser ce plan";
                 const selectionKey = effective ? `job:${effective.id}` : "";
@@ -388,7 +441,7 @@ export function TakeoffPlanSheet({
                             <TooltipTrigger render={<Link
                               aria-label="Mesurer ce plan à la main"
                               className={buttonVariants({ variant: "ghost", size: "icon-sm", className: shortcutClass })}
-                              href={review ?? takeoffReviewHref({ projectId, jobId: row.hand.job_id })}
+                              href={review ?? handReviewHref(row.hand.job_id)}
                             />}>
                               <Ruler aria-hidden /><span className={touchLabel}>Mesurer</span>
                             </TooltipTrigger>
@@ -399,7 +452,7 @@ export function TakeoffPlanSheet({
                             projectId={projectId}
                             className="max-w-full whitespace-normal"
                             plan={row.hand}
-                            onOpened={({ jobId }) => router.push(takeoffReviewHref({ projectId, jobId }))}
+                            onOpened={({ jobId }) => router.push(handReviewHref(jobId))}
                           />
                         ) : (
                           <span>

@@ -12,15 +12,15 @@ import type { TakeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
 import { TAKEOFF_REVIEW_TITLE } from "./TakeoffReviewHeader";
 import "./takeoff-review-register.css";
 
-const metres = (projectId: string) => [{ label: <UiText value="Métrés" />, href: `/dashboard/affaires/${projectId}/takeoff` }];
+const metres = (href: string) => [{ label: <UiText value="Métrés" />, href }];
 
 /**
  * The page's header while the job is read. The page renders it in the place of the loaded header, so what follows the
  * header (the request's plans) stays mounted from the first paint whatever the state.
  */
-export function TakeoffReviewLoadingHeader({ projectId, projectName }: { projectId: string; projectName: string | null }) {
+export function TakeoffReviewLoadingHeader({ projectId, takeoffHref, projectName }: { projectId: string; takeoffHref: string; projectName: string | null }) {
   return (
-    <AffairePageHead projectId={projectId} projectName={projectName} parents={metres(projectId)}
+    <AffairePageHead projectId={projectId} projectName={projectName} parents={metres(takeoffHref)}
       title={TAKEOFF_REVIEW_TITLE} stage="Étude" context="Chargement de l’extraction…" />
   );
 }
@@ -37,18 +37,19 @@ export function TakeoffReviewLoadingBody() {
 }
 
 /** The page's header when the job could not be read: why, and the way back to the affaire's métrés. */
-export function TakeoffReviewErrorHeader({ projectId, projectName, message }: {
+export function TakeoffReviewErrorHeader({ projectId, takeoffHref, projectName, message }: {
+  takeoffHref: string;
   projectId: string;
   projectName: string | null;
   message: string;
 }) {
   return (
-    <AffairePageHead projectId={projectId} projectName={projectName} parents={metres(projectId)}
+    <AffairePageHead projectId={projectId} projectName={projectName} parents={metres(takeoffHref)}
       title={TAKEOFF_REVIEW_TITLE}
       stage="Étude"
       context={<span role="alert">{message}</span>}
       actions={(
-        <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline", size: "lg" })}>
+        <Link href={takeoffHref} className={buttonVariants({ variant: "outline", size: "lg" })}>
           Métrés de l’affaire
         </Link>
       )}

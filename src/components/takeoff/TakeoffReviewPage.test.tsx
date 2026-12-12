@@ -176,6 +176,18 @@ describe("TakeoffReviewPage, the plans of the request", () => {
     expect(plans.mounts).toBe(1);
   });
 
+  it("returns to the filtered sheet and selected PDF of a grouped reading", async () => {
+    const fileId = "33333333-3333-4333-8333-333333333333";
+    navigation.searchParams = new URLSearchParams({
+      suiviLecture: `job:${JOB_ID}`, suiviFiltres: "view=takeoff&plansAVerifier=1", planLu: fileId,
+    });
+    vi.mocked(fetchTakeoffJob).mockResolvedValue(JOB);
+    render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
+    const back = await screen.findByRole("link", { name: "Métrés de l’affaire" });
+    expect(back).toHaveAttribute("href", expect.stringContaining("?view=takeoff&plansAVerifier=1&"));
+    expect(back).toHaveAttribute("href", expect.stringContaining(`planSuivi=${JOB_ID}&copieSuivie=${fileId}#metre`));
+  });
+
   it("keeps them above the error when the job cannot be read", async () => {
     vi.mocked(fetchTakeoffJob).mockRejectedValue(new Error("lecture refusée"));
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} plansNav={<PlansOfTheRequest />} />);

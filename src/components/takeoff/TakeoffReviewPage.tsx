@@ -1,5 +1,6 @@
 "use client";
 
+import { rememberReviewedPlan } from "./last-reviewed-plan";
 import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
 import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
 
@@ -38,6 +39,7 @@ import {
 import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL, takeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
 import { itemOnReadingFile } from "@/lib/takeoff/plan-reading-provenance";
 import { UUID_PATTERN } from "@/lib/value-guards";
+import { readPlanReviewContext } from "@/lib/takeoff/plan-review-navigation";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { takeoffReviewActiveTab, takeoffReviewMode } from "@/lib/takeoff/review-view";
 import { TAKEOFF_REVIEW_TITLE, TakeoffReviewHeader } from "@/components/takeoff/review/TakeoffReviewHeader";
@@ -941,8 +943,13 @@ export default function TakeoffReviewPage({
   // TI-697 D11: the targeted review also lists the lines excluded at arrival that still need an inclusion decision.
   const targetedReviewCount = (guardResult ? guardResult.blocked_items.length + guardResult.medium_items.length : 0)
     + items.filter(takeoffArrivalReview).length;
+  const takeoffHref = readPlanReviewContext(projectId, jobId, new URLSearchParams(searchParams.toString()))?.returnHref
+    ?? `/dashboard/affaires/${projectId}/takeoff`;
   const fileId = searchParams.get("planLu");
   const file = fileId && UUID_PATTERN.test(fileId) ? { id: fileId, name: searchParams.get("nomPlanLu") } : null;
+  useEffect(() => {
+    if (!loading && !loadError && !readsItemList) rememberReviewedPlan(viewerKey, projectId, jobId, fileId);
+  }, [loading, loadError, readsItemList, viewerKey, projectId, jobId, fileId]);
   const visibleItems = file ? items.filter((item) => itemOnReadingFile(item, file)) : items;
   const targetedReviewHref = takeoffReviewHref({ projectId, jobId, versionId, targeted: true });
 
@@ -952,9 +959,10 @@ export default function TakeoffReviewPage({
     <div className="animate-fade-in min-w-0">
       {loading || loadError ? null : itemListSend.element}
       <div>
-        {loading ? <TakeoffReviewLoadingHeader projectId={projectId} projectName={projectName} />
-          : loadError ? <TakeoffReviewErrorHeader projectId={projectId} projectName={projectName} message={loadError} />
+        {loading ? <TakeoffReviewLoadingHeader takeoffHref={takeoffHref} projectId={projectId} projectName={projectName} />
+          : loadError ? <TakeoffReviewErrorHeader takeoffHref={takeoffHref} projectId={projectId} projectName={projectName} message={loadError} />
           : <TakeoffReviewHeader
+          takeoffHref={takeoffHref}
           projectId={projectId}
           projectName={projectName}
           fileName={file?.name ?? jobFileName}

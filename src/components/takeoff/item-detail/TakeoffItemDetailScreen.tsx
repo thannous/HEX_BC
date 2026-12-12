@@ -8,6 +8,7 @@ import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { itemDpgfProposal, sameItemDpgfProposal, type ItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import { itemDetailPerimeterParams, readItemDetailPerimeter } from "@/lib/takeoff/item-detail-address";
 import { TAKEOFF_ITEM_DETAIL_PARAMS } from "@/lib/takeoff/review-href";
+import { rememberReviewedPlan } from "../last-reviewed-plan";
 import { PLAN_REVIEW_RESUME_ITEM, rememberPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
 import { withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQuantityChoice";
@@ -507,10 +508,20 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   // The suivi remembers where its own analysis was left: never a poste shown in another perimeter or analysis.
   const ownReview = Boolean(analysis && reviewNavigation && (reviewNavigation.selectionKey === `request:${analysis.requestId}`
     || reviewNavigation.selectionKey === `job:${analysis.jobId}`));
-  const reviewJobId = ownReview ? analysis?.jobId : undefined;
-  const reviewSelectionKey = reviewNavigation?.selectionKey;
+  const reviewJobId = analysis?.jobId;
+  const reviewSelectionKey = ownReview ? reviewNavigation?.selectionKey : null;
+  useEffect(() => {
+    if (reviewJobId) rememberReviewedPlan(viewerKey, projectId, reviewJobId);
+  }, [projectId, reviewJobId, viewerKey]);
   const rememberReviewItem = useCallback((itemId: string) => {
-    if (reviewJobId && reviewSelectionKey) rememberPlanReviewProgress(viewerKey, projectId, reviewSelectionKey, { jobId: reviewJobId, itemId });
+    if (!reviewJobId || !viewerKey || viewerKey.endsWith(":")) return;
+    const jobKey = `job:${reviewJobId}`;
+    const progress = { jobId: reviewJobId, itemId };
+    rememberPlanReviewProgress(viewerKey, projectId, jobKey, progress);
+    if (reviewSelectionKey && reviewSelectionKey !== jobKey) {
+      rememberPlanReviewProgress(viewerKey, projectId, reviewSelectionKey, progress);
+    }
+    rememberReviewedPlan(viewerKey, projectId, reviewJobId);
   }, [projectId, reviewJobId, reviewSelectionKey, viewerKey]);
   const tableHref = itemTableReturnHref(projectId, query, detail.kind === "detail" ? { itemId: detail.address.itemId, offset: 0 } : null);
 
@@ -672,7 +683,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
-        returnTo={reviewNavigation ? { label: "Suivi des analyses", href: reviewNavigation.returnHref } : null} trail={trail} onReviewItemShown={ownReview ? rememberReviewItem : undefined}
+        returnTo={reviewNavigation ? { label: "Suivi des analyses", href: reviewNavigation.returnHref } : null} trail={trail} onReviewItemShown={rememberReviewItem}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
