@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import * as XLSX from "xlsx";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dceAction, downloadDce } from "./dce-server";
 import { beginDce, openDce, previewDce, transfer } from "./dce-client";
 import { fromFile, zipSources } from "./dce-input";
@@ -102,7 +102,9 @@ const files = [
   { path: "dossier/opaque.nwd", size: file.size, parts },
 ];
 const begin = async () => (await dceAction("p", { action: "begin", files })) as { id: string };
+afterEach(() => { vi.unstubAllEnvs(); });
 beforeEach(() => {
+  vi.stubEnv("MERGEONE_DCE_WRITE_CHUNKS", "1");
   active.clear();
   metadata.clear();
   objects.clear();
@@ -242,6 +244,30 @@ it.each([
 const documents = (values: string[]) => values.map((value, i) => ({
   path: i + ".txt", size: Buffer.byteLength(value), parts: [createHash("sha256").update(value).digest("hex")],
 }));
+
+it("keeps single and grouped writes readable by old servers until the explicit switch", async () => {
+  vi.stubEnv("MERGEONE_DCE_WRITE_CHUNKS", undefined);
+  const docs = documents(["a", "b", "c"]);
+  const { id } = await dceAction("p", { action: "begin", files: docs }) as { id: string };
+  await dceAction("p", { action: "part", id, index: 0, part: 0 }, new File(["a"], "part"));
+  await dceAction("p", {
+    action: "parts", id, parts: [{ index: 1, part: 0 }, { index: 2, part: 0 }],
+  }, new File(["bc"], "parts"));
+  const root = dceRoot(tenant, "p", owner, created);
+  for (const doc of docs) expect(objects.has(root + id + "/parts/" + doc.parts[0])).toBe(true);
+  expect([...objects.keys()].some(path => path.startsWith(root + "chunks/"))).toBe(false);
+
+  vi.stubEnv("MERGEONE_DCE_WRITE_CHUNKS", "1");
+  expect(await dceAction("p", { action: "open", id })).toMatchObject({ count: 3 });
+  const next = await begin();
+  await dceAction("p", { action: "part", id: next.id, index: 0, part: 0 }, file);
+  expect(objects.has(root + "chunks/" + parts[0] + "-" + file.size)).toBe(true);
+
+  vi.stubEnv("MERGEONE_DCE_WRITE_CHUNKS", "0");
+  expect(await dceAction("p", { action: "open", id: next.id })).toMatchObject({ count: 2 });
+  expect(await (await downloadDce("p", next.id, 0)).text()).toBe(await file.text());
+  expect(await (await downloadDce("p", id, 2)).text()).toBe("c");
+});
 
 it("verifies every group member and both limits before storing any fragment", async () => {
   const docs = documents(["a", "b", "c".repeat(MAX_BATCH_BYTES)]);

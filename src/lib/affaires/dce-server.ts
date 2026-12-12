@@ -78,6 +78,9 @@ function at<T>(values: T[], i: number) {
 // New fragments are immutable within the existing project-incarnation root.
 // Bind the length as well as the digest, so a wrong-size claim cannot resume.
 const chunks = "chunks";
+// During a rolling upgrade every server must read both layouts before
+// the first content-addressed write. Turning writes off never disables reads.
+const writeChunks = () => process.env.MERGEONE_DCE_WRITE_CHUNKS === "1";
 const chunkName = (hash: string, size: number) => hash + "-" + size;
 const partSize = (file: DceFile, index: number) => Math.min(PART_BYTES, file.size - index * PART_BYTES);
 
@@ -111,6 +114,7 @@ async function archive(projectId: string) {
     return names;
   }
   async function present(id: string, files: DceFile[], fresh = false) {
+    if (fresh && !writeChunks()) return new Set<string>();
     // Pre-existing transfers can have some or all parts under their own ID.
     // The ID commits to the entire inventory, including the fragment lengths.
     const local = new Set(fresh ? [] : await list(id + "/parts"));
@@ -190,7 +194,7 @@ async function archive(projectId: string) {
   }
   // A direct download can start without opening the inventory in this worker.
   // Remember which location worked for the last part of this request.
-  let preferLocal = false;
+  let preferLocal = !writeChunks();
   async function chunk(id: string, hash: string, size: number) {
     const shared = chunks + "/" + chunkName(hash, size);
     const local = id + "/parts/" + hash;
@@ -313,8 +317,9 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   const { id } = cmd;
   const files = await store.inventory(id);
   if (cmd.action === "part" || cmd.action === "parts") {
+    const shared = writeChunks();
     const savePart = (hash: string, bytes: Uint8Array) =>
-      store.save(chunks + "/" + chunkName(hash, bytes.length), bytes);
+      store.save(shared ? chunks + "/" + chunkName(hash, bytes.length) : id + "/parts/" + hash, bytes);
 
     if (cmd.action === "part") {
       const file = at(files, cmd.index);
