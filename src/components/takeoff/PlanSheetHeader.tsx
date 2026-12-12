@@ -33,7 +33,7 @@ export function PlanSheetHeader({ plans, listSize, filter, sort, onFilter, onSor
     { key: "alerts", text: "Anomalies", count: plans.filter((plan) => plan.alert).length },
   ] as const;
   return (
-    <header className="space-y-3 px-cell-edge">
+    <header className="space-y-2 px-cell-edge">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 className="text-lg font-semibold" id="plans-metre-titre">Plans du métré</h2>
         {plans.length > 0 && (
@@ -59,11 +59,11 @@ export function PlanSheetHeader({ plans, listSize, filter, sort, onFilter, onSor
       </div>
       {resume && (
         <Link href={resume.href} prefetch={false} aria-label={`Reprendre ${resume.plan.row.name}`} aria-describedby={hint}
-          className="group flex min-h-11 items-center gap-3 rounded-control border border-info-border bg-info-subtle px-3 py-2 text-sm text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
+          className="group flex min-h-11 items-center gap-2 rounded-control border border-info-border bg-info-subtle px-4 py-2 text-sm text-primary hover:border-primary focus-visible:outline-2 focus-visible:outline-ring">
           <History aria-hidden className="size-4 shrink-0" />
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="font-semibold wrap-anywhere">Reprendre · {resume.plan.row.location ?? resume.plan.row.name}</span>
-            <span id={hint} className="flex min-w-0 flex-[1_1_22rem] flex-wrap items-baseline gap-x-3 gap-y-1 text-foreground-secondary">
+            <span id={hint} className="flex min-w-0 flex-[1_1_22rem] flex-wrap items-baseline gap-x-4 gap-y-1 text-foreground-secondary">
               {resume.plan.row.location && <span className="truncate text-xs" title={resume.plan.row.name}>{resume.plan.row.name}</span>}
               {resume.item && <span className="font-medium wrap-anywhere">{resume.item}</span>}
               {resume.plan.remaining !== null && <span className="text-xs tabular-nums">{resume.plan.remaining} {resume.plan.remaining === 1 ? "poste" : "postes"} à vérifier</span>}
