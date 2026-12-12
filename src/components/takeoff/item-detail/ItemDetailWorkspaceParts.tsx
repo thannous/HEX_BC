@@ -167,9 +167,13 @@ export function ItemDetailTrail({ items }: { items: BreadcrumbItem[] }) {
  * the row's start leave with everything else, and the trail's parent step is the screen's only way back. Under 64rem
  * the reading under review, which the top row's start shows, is read here instead. Nothing outside « Plan seul ».
  */
-export function ItemDetailPlanOnlyTrail({ items, reading }: { items: BreadcrumbItem[] | null; reading: string | null }) {
+export function ItemDetailPlanOnlyTrail({ items, reading, progress }: {
+  items: BreadcrumbItem[] | null; reading: string | null; progress: string | null;
+}) {
   const planOnly = useWorkspacePlanOnly(), narrow = useWorkspaceNarrow();
-  if (!planOnly) return null;
+  if (!planOnly) return !narrow && progress ? (
+    <p className={cn(styles.floating, "flex min-h-9 items-center px-2 text-xs font-medium tabular-nums")}>{progress}</p>
+  ) : null;
   return <>
     {items ? <Breadcrumbs items={items} className={cn(styles.floating, styles.trail)} /> : null}
     {narrow && reading ? <p className="sr-only">{reading}</p> : null}
@@ -615,12 +619,13 @@ export type ItemDetailWindow = {
  * (« Nouveau poste », « Aperçu de l’envoi ») while the list, which holds them under 64rem, is not shown (a state that
  * blocks the poste: a reading that does not match, a load that failed).
  */
-export function ItemDetailNarrowFacts({ reading, place, actions = null }: {
+export function ItemDetailNarrowFacts({ reading, place, progress, actions = null }: {
   reading: string | null;
   place: { index: number; total: number } | null;
+  progress: string | null;
   actions?: ReactNode;
 }) {
-  const said = [reading, place ? `Poste ${place.index + 1} sur ${place.total}` : null].filter(Boolean).join(" · ");
+  const said = [progress ?? (place ? `Poste ${place.index + 1} sur ${place.total}` : null), reading].filter(Boolean).join(" · ");
   if (!said && !actions) return null;
   return (
     <div className="flex min-w-0 items-center gap-2" data-testid="poste-detail-repere-etroit">

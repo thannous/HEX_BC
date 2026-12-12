@@ -1,4 +1,8 @@
 import "server-only";
+import { acquireWorkbookParseSlot } from "@/lib/spreadsheet-workbook-parse-pool";
+import { previewKind, type OfficePreview } from "./dce-preview";
+import { readDceWorkbook } from "./dce-workbook";
+import { readWordText, WordReadError, WORD_MAX_INPUT_BYTES } from "./intake-word-reader";
 import { createHash } from "node:crypto";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { z } from "zod";
@@ -494,6 +498,39 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   if (doc.status !== "uploaded" && doc.rejectionReason !== INTAKE_DUPLICATE_MESSAGE)
     throw conflict(doc.rejectionReason ?? "Ajout impossible.");
   return record(doc.documentId);
+}
+
+export async function previewDceOffice(
+  projectId: string,
+  key: unknown,
+  position: unknown,
+  sheet: number,
+  signal: AbortSignal,
+): Promise<OfficePreview> {
+  const id = dceHash.parse(key);
+  const i = index.parse(position);
+  const store = await archive(projectId);
+  const file = at(await store.inventory(id), i);
+  const kind = previewKind(file.path);
+  if (kind !== "excel" && kind !== "word") throw badRequest("Ce fichier n’est pas un document Office.");
+  if (kind === "word" && file.size > WORD_MAX_INPUT_BYTES)
+    throw badRequest("L’aperçu Word est limité à 10 Mio.");
+  if (kind === "excel" && file.size > 16 * 1024 ** 2) throw badRequest("L’aperçu Excel est limité à 16 Mio.");
+  const release = acquireWorkbookParseSlot();
+  if (!release) throw conflict("Le lecteur est occupé. Réessayez dans quelques instants.");
+  try {
+    const bytes = await store.original(id, file);
+    signal.throwIfAborted();
+    try {
+      if (kind === "word") return { kind, ...(await readWordText(bytes.buffer, "preview")) };
+      return await readDceWorkbook(bytes, sheet, signal);
+    } catch (error) {
+      if (error instanceof WordReadError) throw badRequest(error.message);
+      throw badRequest("Lecture du classeur impossible. Il peut être protégé, endommagé ou trop volumineux.");
+    }
+  } finally {
+    release();
+  }
 }
 
 export async function downloadDce(projectId: string, key: unknown, position: unknown) {

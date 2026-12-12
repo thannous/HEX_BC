@@ -1,3 +1,4 @@
+import { planActions } from "./plan-sheet-actions";
 import { createHash, randomUUID } from "node:crypto";
 
 import { expect } from "e2e";
@@ -141,8 +142,8 @@ armyTest("TKPD01 a request of three plans gives three analyses read one at a tim
     expect(custom.calls[0].promptMarkers).toContain(instruction);
     expect(await settings()).toEqual(original);
     await ui.app.open(`/dashboard/affaires/${dossier.projectId}?view=takeoff`);
-    const row = ui.screen.getByRole("table","Plans du métré",{exact:true}).getByRole("row").filter({hasText:first.name});
-    await row.getByRole("button","Relancer ce plan",{exact:true}).click();
+    const actions = await planActions(ui.screen, first.name);
+    await actions.getByRole("menuitem","Relancer ce plan",{exact:true}).click();
     const dialog = ui.screen.getByRole("dialog","Relancer ce plan",{exact:true});
     await expect(dialog.getByLabel(/Consigne du chiffreur/)).toHaveValue(instruction);
     await expect(dialog.getByLabel(/Que mesurer/)).toHaveValue("measure_length");

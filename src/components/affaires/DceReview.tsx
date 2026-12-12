@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Download, Undo2 } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Download, Eye, Undo2 } from "lucide-react";
+import { previewKind } from "@/lib/affaires/dce-preview";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
@@ -9,6 +11,7 @@ import { endpoint, type Selection } from "@/lib/affaires/dce-client";
 import { labels, type Decision } from "@/lib/affaires/dce-triage";
 import { counts, decisions, formats, searchText, type PresentedRow } from "./dce-presentation";
 
+const DcePreview = dynamic(() => import("./DcePreview"), { ssr: false });
 const readings = { empty: "Lecture impossible", path: "Chemin seul", excerpt: "Extrait lu" };
 const hints: Record<string, string> = {
   "Doublons exacts": "Un exemplaire existe déjà",
@@ -19,6 +22,7 @@ const hints: Record<string, string> = {
 };
 
 type Props = {
+  active: boolean;
   project: string;
   id: string;
   rows: PresentedRow[];
@@ -32,6 +36,7 @@ type Props = {
 
 function Piece({
   row,
+  preview,
   url,
   value,
   checked,
@@ -39,6 +44,7 @@ function Piece({
   decide,
 }: {
   row: PresentedRow;
+  preview: () => void;
   url: string;
   value: Decision;
   checked: boolean;
@@ -70,50 +76,29 @@ function Piece({
       <span className={"mt-2 min-w-11 rounded-tag px-1 py-1 text-center text-xs font-semibold " + tone}>
         {ext ?? "Fichier"}
       </span>
-      <Disclosure
-        className="min-w-0 flex-1 basis-36 @lg:basis-48 [&>button>span]:flex-1"
-        open={open}
-        onOpenChange={setOpen}
-        contentClassName="space-y-2 py-2 text-sm text-muted-foreground"
-        label={
-          <span className="block min-w-0 py-1 @3xl:flex @3xl:items-baseline @3xl:gap-2">
-            <span className="block wrap-anywhere font-semibold text-foreground @3xl:max-w-[52%] @3xl:shrink-0">
-              {row.title}
-            </span>
-            <span className="sr-only">Nom d’origine</span>
-            <span
-              className={
-                "min-w-0 text-sm font-normal italic text-muted-foreground " +
-                (open ? "block wrap-anywhere" : "flex whitespace-nowrap")
-              }
-            >
-              <span className={open ? "" : "truncate"}>{row.stem}</span>
-              <span className="shrink-0 whitespace-nowrap pr-1">{row.suffix}</span>
-            </span>
-          </span>
-        }
-      >
-        <p className="wrap-anywhere">
-          <strong>Dossier</strong> · {row.folder || "Racine du dépôt"}
-        </p>
-        <p className="wrap-anywhere">
-          Pièce {row.index + 1} · {readings[row.reading]} · {row.reason}
-        </p>
-        {row.passage && <p className="wrap-anywhere">« {row.passage} »</p>}
-        <a
-          className="inline-flex items-center gap-1 font-medium text-primary underline"
-          href={url + row.index}
-          download
+      {previewKind(row.name) ? (
+        <Button
+          variant="ghost"
+          type="button"
+          onClick={preview}
+          aria-haspopup="dialog"
+          className="group h-auto min-h-12 min-w-0 flex-1 shrink basis-36 justify-start px-0 py-0 text-left whitespace-normal @lg:basis-48"
         >
-          <Download aria-hidden className="size-4" /> Télécharger l’original
-          <span className="sr-only"> {row.name}</span>
-        </a>
-        {row.copy !== undefined && (
-          <a className="ml-4 text-primary underline" href={url + row.copy} download>
-            Télécharger la pièce {row.copy + 1}
-          </a>
-        )}
-      </Disclosure>
+          <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+          <span className="sr-only">Aperçu de </span>
+          <PieceTitle row={row} open={false} />
+        </Button>
+      ) : (
+        <Disclosure
+          className="min-w-0 flex-1 basis-36 @lg:basis-48 [&>button>span]:flex-1"
+          open={open}
+          onOpenChange={setOpen}
+          contentClassName="space-y-2 py-2 text-sm text-muted-foreground"
+          label={<PieceTitle row={row} open={open} />}
+        >
+          <Details row={row} url={url} />
+        </Disclosure>
+      )}
       <div className="flex w-full pl-6 @lg:w-40 @lg:shrink-0 @lg:pt-1 @lg:pl-0">
         <NativeSelect
           wrapperClassName="max-w-40"
@@ -133,7 +118,55 @@ function Piece({
   );
 }
 
+function PieceTitle({ row, open }: { row: PresentedRow; open: boolean }) {
+  return (
+    <span className="block min-w-0 py-1 @3xl:flex @3xl:items-baseline @3xl:gap-2">
+      <span className="block wrap-anywhere font-semibold text-foreground @3xl:max-w-[52%] @3xl:shrink-0">
+        {row.title}
+      </span>
+      <span className="sr-only">Nom d’origine</span>
+      <span
+        className={
+          "min-w-0 text-sm font-normal italic text-muted-foreground " +
+          (open ? "block wrap-anywhere" : "flex whitespace-nowrap")
+        }
+      >
+        <span className={open ? "" : "truncate"}>{row.stem}</span>
+        <span className="shrink-0 whitespace-nowrap pr-1">{row.suffix}</span>
+      </span>
+    </span>
+  );
+}
+
+function Details({ row, url }: { row: PresentedRow; url: string }) {
+  return (
+    <>
+      <p className="wrap-anywhere">
+        <strong>Dossier</strong> · {row.folder || "Racine du dépôt"}
+      </p>
+      <p className="wrap-anywhere">
+        Pièce {row.index + 1} · {readings[row.reading]} · {row.reason}
+      </p>
+      {row.passage && <p className="wrap-anywhere">« {row.passage} »</p>}
+      <a
+        className="inline-flex items-center gap-1 font-medium text-primary underline"
+        href={url + row.index}
+        download
+      >
+        <Download aria-hidden className="size-4" /> Télécharger l’original
+        <span className="sr-only"> {row.name}</span>
+      </a>
+      {row.copy !== undefined && (
+        <a className="ml-4 text-primary underline" href={url + row.copy} download>
+          Télécharger la pièce {row.copy + 1}
+        </a>
+      )}
+    </>
+  );
+}
+
 type GroupProps = {
+  preview: (row: PresentedRow) => void;
   name: string;
   rows: PresentedRow[];
   initial: boolean;
@@ -143,7 +176,7 @@ type GroupProps = {
   select: (indices: Set<number>) => void;
   change: (indices: Set<number>, state: Decision) => void;
 };
-function Group({ name, rows, initial, url, values, checked, select, change }: GroupProps) {
+function Group({ name, rows, initial, url, values, checked, select, change, preview }: GroupProps) {
   const [open, setOpen] = useState(initial);
   const [page, setPage] = useState(0);
   const current = Math.min(page, Math.ceil(rows.length / 20) - 1);
@@ -180,6 +213,7 @@ function Group({ name, rows, initial, url, values, checked, select, change }: Gr
             <Piece
               key={row.index}
               row={row}
+              preview={() => preview(row)}
               url={url}
               value={values[row.index]}
               checked={checked.has(row.index)}
@@ -220,7 +254,22 @@ function Group({ name, rows, initial, url, values, checked, select, change }: Gr
   );
 }
 
-export function DceReview({ project, id, rows, selection, stats, onEdit, onChange, undo, submit }: Props) {
+export function DceReview({
+  active,
+  project,
+  id,
+  rows,
+  selection,
+  stats,
+  onEdit,
+  onChange,
+  undo,
+  submit,
+}: Props) {
+  const [reader, setReader] = useState<{ items: PresentedRow[]; position: number } | null>(null);
+  // The sheet is portalled outside the hidden review when history returns to the overview.
+  if (!active && reader) setReader(null);
+  const url = endpoint(project) + "?id=" + id + "&index=";
   const [filter, setFilter] = useState<Decision | "all">(stats.review ? "review" : "all");
   const [search, setSearch] = useState("");
   const [checked, select] = useState(new Set<number>());
@@ -357,7 +406,14 @@ export function DceReview({ project, id, rows, selection, stats, onEdit, onChang
           name={name}
           rows={items}
           initial={!!query || first === name}
-          url={endpoint(project) + "?id=" + id + "&index="}
+          url={url}
+          preview={(row) => {
+            // Hold the reading order even when a decision removes a piece from the current filter.
+            const items = Array.from(groups.values())
+              .flat()
+              .filter((item) => previewKind(item.name));
+            setReader({ items, position: items.indexOf(row) });
+          }}
           values={values}
           checked={checked}
           select={select}
@@ -372,9 +428,18 @@ export function DceReview({ project, id, rows, selection, stats, onEdit, onChang
         </p>
       )}
       <p className="text-sm text-muted-foreground">
-        Ouvrez un titre pour voir le nom complet et télécharger l’original. Toutes les pièces restent
-        conservées.
+        Cliquez sur le titre pour consulter la pièce ou ses détails. Tous les originaux sont conservés.
       </p>
+      {active && reader && (
+        <DcePreview
+          items={reader.items}
+          initial={reader.position}
+          url={url}
+          values={values}
+          decide={(i, value) => change(new Set([i]), value)}
+          close={() => setReader(null)}
+        />
+      )}
     </div>
   );
 }

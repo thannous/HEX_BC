@@ -1,3 +1,4 @@
+import { planActions, planHistory } from "./plan-sheet-actions";
 import { createHash, randomUUID } from "node:crypto";
 
 import { createClient } from "@supabase/supabase-js";
@@ -216,10 +217,12 @@ commit;`);
     await expect(row(plan)).toContainText("En cours");
     await expect(open(plan)).toHaveAttribute("href",new RegExp(jobs.grouped + ".*planLu=" + ids[plan]));
   }
-  await row("a").getByText(/^Tentatives/).click();
-  await expect(row("a").getByRole("link","Consulter cette lecture",{exact:true}).first()).toBeVisible();
-  await row("a").getByText("Détails de la lecture",{exact:true}).first().click();
-  await expect(row("a")).toContainText("2 ligne(s) extraite(s)");
+  const history = await planHistory(ui.screen, NAMES.a);
+  await expect(history.getByRole("link","Consulter cette lecture",{exact:true}).first()).toBeVisible();
+  await history.getByText("Détails de la lecture",{exact:true}).first().click();
+  await expect(history).toContainText("2 ligne(s) extraite(s)");
+  await history.getByRole("button", "Fermer", { exact: true }).click();
+  await expect(history).toBeHidden();
   await ui.browser.setViewport({width:390,height:844});
   expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await ui.browser.setViewport({width:1280,height:800});
@@ -233,8 +236,9 @@ update public.takeoff_jobs set status='failed',error_code='AI_PROVIDER',analysis
 commit;`);
   await expect(row("b")).toContainText("Échoué 1 fois",{timeout:40000});
   await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped));
-  await expect(row("b").getByText("Mesurer ce plan à la main",{exact:true})).toHaveCount(0);
-  await row("b").getByRole("button","Relancer ce plan",{exact:true}).click();
+  const actions = await planActions(ui.screen, NAMES.b);
+  await expect(actions.getByText("Mesurer ce plan à la main",{exact:true})).toHaveCount(0);
+  await actions.getByRole("menuitem","Relancer ce plan",{exact:true}).click();
   const dialog = ui.screen.getByRole("dialog","Relancer ce plan",{exact:true});
   await dialog.getByLabel(/Consigne du chiffreur/).fill("Vérifier les colonnes.");
   await dialog.getByRole("button","Repartir des réglages de l’affaire",{exact:true}).click();
@@ -250,6 +254,8 @@ commit;`);
     insert into public.tenant_memberships (tenant_id,user_id,role,is_default) values ('${tenantId}','${reader.userId}','director',true);`);
   await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff`);
   await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped));
+  const readerActions = await planActions(ui.screen, NAMES.b);
+  await expect(readerActions.getByRole("menuitem","Relancer ce plan",{exact:true})).toHaveCount(0);
   await expect(table.getByRole("button","Relancer ce plan",{exact:true})).toHaveCount(0);
   // Before immutable manifests, the path names only the first PDF. The other PDF is attested by its observation.
   await querySql(`begin;
@@ -294,8 +300,8 @@ armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultat
   await app.open(`/dashboard/affaires/${empty.projectId}?view=takeoff`);
   const sheet = screen.getByRole("table","Plans du métré",{exact:true});
   const openAttempts = async () => {
-    await sheet.getByText(/^Tentatives/).first().click();
-    await sheet.getByRole("link","Consulter cette lecture",{exact:true}).first().click();
+    const history = await planHistory(screen);
+    await history.getByRole("link","Consulter cette lecture",{exact:true}).first().click();
   };
   await expect(sheet.getByRole("cell","12",{exact:true})).toBeVisible();
   await openAttempts();
@@ -368,8 +374,8 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
 
   const plans = screen.getByRole("table","Plans du métré",{exact:true});
-  await plans.getByText(/^Tentatives/).first().click();
-  await plans.getByRole("link","Consulter cette lecture",{exact:true}).first().click();
+  const history = await planHistory(screen);
+  await history.getByRole("link","Consulter cette lecture",{exact:true}).first().click();
   await expect(summary.getByRole("columnheader", "Plan", { exact: true })).toBeVisible();
   await expect(summary.getByRole("columnheader", "Quantité", { exact: true })).toHaveCount(0);
   await expect(summary.getByRole("row").filter({ hasText: pipe })).toContainText(PIPE_SHEET.name);
@@ -409,8 +415,11 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   const reviewPlan = plans.getByRole("row").filter({hasText:plan.name}).getByRole("link","Ouvrir le plan",{exact:true});
   const pendingOnly = screen.getByRole("group", "Filtrer les plans", { exact: true })
     .getByRole("button", /^À vérifier/);
+  const sort = screen.getByRole("combobox", "Trier les plans", { exact: true });
+  await sort.selectOption({ value: "remaining" });
   await pendingOnly.click();
   await expect(pendingOnly).toHaveAttribute("aria-pressed", "true");
+  await expect(reviewPlan).toHaveAttribute("href", /plansAVerifier%3D1%26triPlans%3Dpostes/);
   await reviewPlan.click();
   // From 64rem the review opens on its « Poste sélectionné » window alone: the list is a window of the rail at the right.
   const postesWindow = screen.getByRole("button", "Liste des postes", { exact: true });
@@ -424,11 +433,15 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await expect(plans).toBeVisible();
   await expect(reviewPlan).toBeFocused();
   await expect(pendingOnly).toHaveAttribute("aria-pressed", "true");
+  await expect(sort).toHaveValue("remaining");
   // An interruption: the browser returns to the filtered sheet, with the last plan and poste ready to resume.
   await browser.reload();
   await expect(pendingOnly).toHaveAttribute("aria-pressed", "true");
   const resume = screen.getByRole("link", /^Reprendre /).filter({ hasText: plan.name });
   await expect(resume).toHaveAttribute("href", new RegExp(`posteRepris=${seeded.items[unlocated]}`));
+  await expect(sort).toHaveValue("remaining");
+  await expect(resume).toContainText(unlocated);
+  await expect(resume).toContainText(/postes? à vérifier/);
   const screenshotFilter = await app.screenshot("takeoff-pending-resume");
   await resume.click();
   // A saved position uses a soft resume hint; the reader checks that this poste still belongs to the plan.

@@ -1193,7 +1193,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   });
   // « N à décider » only when the whole list is read: a count of the pages read so far would mislead.
   const listTotal = analysis ? navigationTotal : position?.total ?? null;
-  const toDecide = listTotal !== null && shownLines.length >= listTotal ? visibleLines.filter(({ decision }) => decision === "pending").length : 0;
+  const allRead = listTotal !== null && shownLines.length >= listTotal;
+  // An old reading can share a poste with its replacement. Its current decision belongs to the new reading.
+  const toDecide = allRead ? visibleLines.filter(({ decision, readings }) => decision === "pending" &&
+    (!analysis || readings.some(({ planKey, answer }) => planKey === analysis.planKey && answer?.jobId === analysis.jobId))).length : 0;
+  const progress = analysis && !blocked && !hideItem && position
+    ? `Poste ${position.index + 1} sur ${navigationTotal}${allRead ? ` · ${toDecide} à décider` : ""}` : null;
   const posteTag = line ? itemDetailTag(line, { showPosteDecision, earlierOutcome: choice.kind === "reading" && !choice.current
     ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : null : undefined }) : null;
   const revisionShown = sentJob && (revisionRead.error || (versions && (versions.length !== 1 || (destination && revisionItem))));
@@ -1371,6 +1376,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             <MeasureRetention
               key={`${viewerKey}:${review.answer_id}:${review.revision}:${canReview}`} projectId={projectId}
               planName={choice.planName} jobId={choice.jobId} review={review} label={line.label}
+              canValidate={offer("accept_measured").offered && !line.quantityOptions}
               canReview={canReview} onRefused={historyRefused}
               canRetainVerifiedCount={showPosteDecision && countScope === "current" && !!review.verified_count
                 && reading?.verifiedMarks?.quantity === review.verified_count.quantity}
@@ -1548,14 +1554,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 </div>}
                 top={trail || showItem || narrow ? <>
                   {shownTrail ? <ItemDetailTrail items={shownTrail} /> : null}
-                  {narrow ? <ItemDetailNarrowFacts reading={readingLabel} place={blocked || hideItem ? null : position}
+                  {narrow ? <ItemDetailNarrowFacts reading={readingLabel} progress={progress} place={blocked || hideItem ? null : position}
                     actions={postesPanel ? null : narrowActions} /> : null}
                   {showItem ? <WithItemPlan>{(plan) => <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
                     review={analysis ? { planKey: analysis.planKey, planName: analysis.planName,
                       poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
                       onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} />}</WithItemPlan> : null}
                 </> : null}
-                topEnd={<ItemDetailPlanOnlyTrail items={shownTrail ?? null} reading={readingLabel ?? null} />} topTools={planSearch.field}
+                topEnd={<ItemDetailPlanOnlyTrail items={shownTrail ?? null} reading={readingLabel ?? null} progress={progress} />} topTools={planSearch.field}
                 start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{cadrePanel}</> : null}
                 end={narrow ? laid([postePanel, apportPanel]) : itemDetailEndZones({ postes: postesPanel, poste: postePanel,
                   shown: Boolean((postesPanel && panels.open.postes) || (postePanel && panels.open.poste)),
@@ -1567,8 +1573,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 endRail={windows.main.length || windows.context.length || showItem || addPoste || (analysis && reviewAction)
                   ? <ItemDetailWindowsRail main={windows.main} tools={showItem} context={windows.context}
                     actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />, send: analysis ? reviewAction?.("rail") : null,
-                      steps: blocked || hideItem || !position ? null : { ...position, previous: position.index > 0,
-                        next: position.index + 1 < (analysis ? navigationTotal : position.total), onStep: (step) => void move(step) } }} /> : null}
+                      steps: blocked || hideItem || !position ? null : { index: position.index, total: navigationTotal,
+                        previous: position.index > 0, next: position.index + 1 < navigationTotal, onStep: (step) => void move(step) } }} /> : null}
                 onNarrowChange={setNarrow} keepPanels
                 bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}

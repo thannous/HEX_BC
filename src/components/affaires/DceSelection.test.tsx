@@ -60,6 +60,50 @@ describe("Dossier de consultation", () => {
     }
   });
 
+  it("limits large previews and closes the sheet on history navigation without losing the filter", async () => {
+    const user = userEvent.setup();
+    const large = ["Plan A.pdf", "Plan B.png"].map((path, i) => ({
+      path,
+      size: 60 * 1024 ** 2,
+      parts: [String(i).repeat(64)],
+    }));
+    const source: Dossier = {
+      ...dossier,
+      files: large,
+      signals: large.map((f) => identify(f.path)),
+      choice: {
+        lots: [lot],
+        decisions: ["reference", "reference"],
+        operation: "a",
+        receipt: "r",
+        done: [],
+        finished: true,
+      },
+    };
+    const props = { project: "demo", dossier: source, submit: vi.fn(), disabled: false, navigate: vi.fn() };
+    const { rerender } = render(<DceSelection {...props} view="dossier" />);
+    await user.type(screen.getByRole("searchbox"), "plan");
+    await user.click(button(/Aperçu de.*Plan A/));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/dépasse 50 Mio/)).toBeVisible();
+    expect(within(dialog).queryByRole("img")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Plein écran" }));
+    await user.click(within(dialog).getByRole("button", { name: "Pièce suivante" }));
+    expect(within(dialog).getByText("Plan B.png")).toBeVisible();
+    expect(within(dialog).queryByRole("img")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Quitter le plein écran" })).toBeVisible();
+    expect(within(dialog).getByRole("link", { name: "Télécharger l’original" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("&index=1"),
+    );
+    rerender(<DceSelection {...props} view="overview" />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(<DceSelection {...props} view="dossier" />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("searchbox")).toHaveValue("plan");
+    expect(props.submit).not.toHaveBeenCalled();
+  });
+
   it("reopens the latest receipt when another tab changed the selection on the same deposit", async () => {
     const user = userEvent.setup();
     const initial: Dossier = {

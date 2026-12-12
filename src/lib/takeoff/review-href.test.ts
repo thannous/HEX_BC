@@ -69,7 +69,7 @@ describe("contextual plan review", () => {
         + `&lectureAnalyse=request%3A${VERSION_ID}&planSuivi=${JOB_ID}#metre` });
   });
 
-  it("preserves only an explicit, unambiguous pending plans filter on the way back", () => {
+  it("preserves only explicit, unambiguous plan filters and sorting on the way back", () => {
     const back = (filter: string) => {
       const url = new URL(planReviewHref({ ...ids, selectionKey, returnQuery: `view=takeoff&${filter}` }), "http://localhost");
       return readPlanReviewContext(PROJECT_ID, JOB_ID, url.searchParams)?.returnHref;
@@ -77,6 +77,11 @@ describe("contextual plan review", () => {
     expect(back("plansAVerifier=1")).toContain("plansAVerifier=1");
     expect(back("plansAVerifier=1&plansAVerifier=1")).not.toContain("plansAVerifier");
     expect(back("plansAVerifier=0")).not.toContain("plansAVerifier");
+    expect(back("plansAnomalies=1&triPlans=postes")).toContain("plansAnomalies=1&triPlans=postes");
+    expect(back("plansAVerifier=1&triPlans=anomalies")).toContain("plansAVerifier=1&triPlans=anomalies");
+    expect(back("plansAVerifier=1&plansAnomalies=1")).not.toMatch(/plansAnomalies|plansAVerifier/);
+    expect(back("triPlans=postes&triPlans=anomalies")).not.toContain("triPlans");
+    expect(back("triPlans=autre")).not.toContain("triPlans");
   });
 
   it("drops ambiguous resume hints and does not accept a mismatched standalone reading", () => {

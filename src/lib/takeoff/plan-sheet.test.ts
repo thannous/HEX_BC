@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparePlanOrder, planReadingState, planSheetOrder, type PlanAttempt } from "./plan-sheet";
+import { comparePlanOrder, planReadingState, planSheetLocation, planSheetOrder, type PlanAttempt } from "./plan-sheet";
 import { scopePlanReading } from "./plan-reading-scope";
 import { planReadingChoicesSchema } from "./plan-reading-choices";
 import { confirmedPreparationFixture } from "./preparation.test-utils";
@@ -28,6 +28,16 @@ describe("plan history and scope", () => {
     expect(keys).toEqual([...keys].sort((a, b) => a - b));
     expect(ranks[0].zone).toBe("2");
     expect(planSheetOrder("Feuille", null).rank).toBeNull();
+  });
+  it("identifie un seul niveau par PDF et privilégie le classement enregistré", () => {
+    const saved = { building: "Aile Ouest", level: "R+2", zone: "Z12" };
+    expect(planSheetLocation("RDC_Z2.pdf", [saved, saved])).toBe("Aile Ouest · R+2 · Zone 12");
+    expect(planSheetLocation("RDC_Z2.pdf", [])).toBe("RDC · Zone 2");
+    expect(planSheetLocation("A1.pdf", [], { level: "R+1", building: "Nord" })).toBe("Nord · R+1");
+    expect(planSheetLocation("RDC Z1 Z2.pdf", [])).toBe("RDC");
+    expect(planSheetLocation("RDC R+1.pdf", [])).toBeNull();
+    expect(planSheetLocation("RDC Z1.pdf", [saved, { ...saved, level: "SS1" }])).toBeNull();
+    expect(planSheetLocation("Annexe.pdf", [])).toBeNull();
   });
   it("narrows selected pages without changing the affaire, rejects an out-of-scope page", () => {
     const prep = confirmedPreparationFixture().preparation;

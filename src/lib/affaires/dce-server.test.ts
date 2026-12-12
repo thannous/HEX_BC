@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import * as XLSX from "xlsx";
 import { beforeEach, expect, it, vi } from "vitest";
 import { dceAction, downloadDce } from "./dce-server";
 import { beginDce, openDce, previewDce, transfer } from "./dce-client";
@@ -467,16 +469,92 @@ it("transfers 4,000 long paths in bounded requests and checks the whole inventor
   }
 }, 15000);
 
-it("restricts preview GETs to the inventory, saved selection and existing analysis", async () => {
+async function officeFixture(name: string, bytes: Buffer) {
+  const projectId = randomUUID();
+  const entry = { path: name, size: bytes.length, parts: [createHash("sha256").update(bytes).digest("hex")] };
+  const { id } = (await dceAction(projectId, { action: "begin", files: [entry] })) as { id: string };
+  await dceAction(
+    projectId,
+    { action: "part", id, index: 0, part: 0 },
+    new File([new Uint8Array(bytes)], name),
+  );
+  return (sheet = 0, header = true) =>
+    GET(
+      new Request(
+        "http://localhost/api/affaires/" +
+          projectId +
+          "/intake/dce?preview=office&id=" +
+          id +
+          "&index=0&sheet=" +
+          sheet,
+        { headers: header ? { "X-MergeOne-DCE": "1" } : {} },
+      ),
+      { params: Promise.resolve({ projectId }) },
+    );
+}
+
+it.each(["doc", "docx"])("previews Word text without approving a %s original", async (ext) => {
+  const get = await officeFixture("notice." + ext, await readFile("e2e/fixtures/word/intake-word." + ext));
+  const before = objects.size;
+  expect((await get(0, false)).status).toBe(400);
+  const result = await get();
+  expect(result.headers.get("cache-control")).toContain("no-store");
+  expect(await result.json()).toMatchObject({
+    ok: true,
+    data: { kind: "word", text: expect.stringContaining("Tube cuivre DN20") },
+  });
+  expect(objects.size).toBe(before);
+  expect(createAffaireIntakeUpload).not.toHaveBeenCalled();
+  tenant = "b";
+  expect((await get()).status).toBe(404);
+});
+
+it.each(["xls", "xlsx", "xlsm"] as const)(
+  "reads one selected sheet of a %s and keeps cell addresses",
+  async (ext) => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["Premier"]]), "Prix");
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([[], ["Cuivre", null, 42]]), "Détail");
+    const get = await officeFixture("devis." + ext, XLSX.write(workbook, { bookType: ext, type: "buffer" }));
+    const before = objects.size;
+    expect((await get(-1)).status).toBe(400);
+    expect((await get(256)).status).toBe(400);
+    expect(await (await get(1)).json()).toMatchObject({
+      ok: true,
+      data: {
+        kind: "excel",
+        sheets: ["Prix", "Détail"],
+        columns: ["A", "C"],
+        rows: [{ number: 2, cells: { A: "Cuivre", C: "42" } }],
+      },
+    });
+    expect((await get(2)).status).toBe(400);
+    expect(objects.size).toBe(before);
+    expect(write).not.toHaveBeenCalled();
+  },
+  15000,
+);
+
+it("rejects non-Office files and damaged archives in the Office reader", async () => {
+  for (const name of ["dessin.pdf", "corrompu.xlsx", "corrompu.docx"]) {
+    const get = await officeFixture(name, Buffer.from("incorrect"));
+    expect((await get()).status).toBe(400);
+  }
+});
+
+it("restricts automatic preview GETs to the inventory, saved selection and existing analysis", async () => {
   const projectId = randomUUID();
   const { id } = (await dceAction(projectId, { action: "begin", files })) as { id: string };
   // The original exists, so an accidental extraction would succeed and write a signal.
   await dceAction(projectId, { action: "part", id, index: 0, part: 0 }, file);
   const before = objects.size;
   const get = (query: string, header = true) =>
-    GET(new Request("http://localhost/api/affaires/" + projectId + "/intake/dce?" + query, {
-      headers: header ? { "X-MergeOne-DCE": "1" } : {},
-    }), { params: Promise.resolve({ projectId }) });
+    GET(
+      new Request("http://localhost/api/affaires/" + projectId + "/intake/dce?" + query, {
+        headers: header ? { "X-MergeOne-DCE": "1" } : {},
+      }),
+      { params: Promise.resolve({ projectId }) },
+    );
   expect((await get("preview=list", false)).status).toBe(400);
   expect((await get("preview=finish&id=" + id)).status).toBe(400);
   expect((await get("preview=read&index=0&cached=false&id=" + id)).status).toBe(404);
@@ -514,7 +592,9 @@ it("reopens cached signals in order without extracting anything in the backgroun
     request.mockClear();
     expect(await openDce(projectId, id)).toEqual(opened);
     expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(["GET", "GET", "GET"]);
-    await expect(dceAction(projectId, { action: "read", id, index: 0, cached: true, pages: 11 })).rejects.toThrow();
+    await expect(
+      dceAction(projectId, { action: "read", id, index: 0, cached: true, pages: 11 }),
+    ).rejects.toThrow();
   } finally {
     request.mockRestore();
   }

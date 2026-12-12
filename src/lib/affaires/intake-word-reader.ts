@@ -21,7 +21,7 @@ export function isWordFile(fileName: string, mimeType: string) {
 }
 
 /** Bounds input/output, V8 heap and elapsed time; no source file or document text is written to disk. */
-export async function readWordText(bytes: ArrayBuffer): Promise<{ text: string; truncated: boolean }> {
+export async function readWordText(bytes: ArrayBuffer, mode: "analysis" | "preview" = "analysis"): Promise<{ text: string; truncated: boolean }> {
   if (bytes.byteLength > WORD_MAX_INPUT_BYTES) throw new WordReadError("WORD_TOO_LARGE");
   const input = Buffer.from(bytes);
   const ole = input.subarray(0, 8).equals(Buffer.from("d0cf11e0a1b11ae1", "hex"));
@@ -33,7 +33,7 @@ export async function readWordText(bytes: ArrayBuffer): Promise<{ text: string; 
       throw new WordReadError(/chiffr/i.test(message) ? "WORD_PROTECTED" : /budget|depasse|decompression|ratio/i.test(message) ? "WORD_LIMIT" : "WORD_INVALID");
     }
   }
-  const child = spawn(process.execPath, ["--max-old-space-size=128", "-e", WORD_READER_PROGRAM], {
+  const child = spawn(process.execPath, ["--max-old-space-size=128", "-e", WORD_READER_PROGRAM, mode], {
     stdio: ["pipe", "pipe", "ignore"], env: { PATH: process.env.PATH ?? "", NODE_ENV: process.env.NODE_ENV ?? "development" },
   });
   return new Promise((resolve, reject) => {
@@ -43,7 +43,7 @@ export async function readWordText(bytes: ArrayBuffer): Promise<{ text: string; 
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       outputBytes += Buffer.byteLength(chunk, "utf8");
-      if (outputBytes > 128_000) { failure = new WordReadError("WORD_LIMIT"); child.kill("SIGKILL"); }
+      if (outputBytes > (mode === "preview" ? 3_100_000 : 128_000)) { failure = new WordReadError("WORD_LIMIT"); child.kill("SIGKILL"); }
       else output += chunk;
     });
     child.once("error", () => fail(new WordReadError("WORD_INVALID")));
@@ -56,7 +56,7 @@ export async function readWordText(bytes: ArrayBuffer): Promise<{ text: string; 
       try {
         const result = JSON.parse(output);
         if (typeof result.error === "string" && Object.hasOwn(WORD_MESSAGES, result.error)) return fail(new WordReadError(result.error as keyof typeof WORD_MESSAGES));
-        if (typeof result.text !== "string" || !result.text.trim() || result.text.length > 12000 || typeof result.truncated !== "boolean") return fail(new WordReadError("WORD_INVALID"));
+        if (typeof result.text !== "string" || !result.text.trim() || result.text.length > (mode === "preview" ? 500000 : 12000) || typeof result.truncated !== "boolean") return fail(new WordReadError("WORD_INVALID"));
         settled = true; resolve({ text: result.text, truncated: result.truncated });
       } catch { fail(new WordReadError("WORD_INVALID")); }
     });
