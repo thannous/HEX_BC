@@ -34,6 +34,7 @@ const AREA_PATTERN = /(\d{1,5}(?:[.,]\d{1,2})?)\s*m\s*[²2](?![\d])/i;
 
 export type RoomSurface = {
   room: string;
+  scale_zone?: number;
   printed_m2: number;
   anchor: Point;
   /** Area of the closed polygon around the anchor, in m² (null: no polygon, or scale not measurable). */

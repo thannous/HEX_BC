@@ -171,6 +171,15 @@ it("uses the reviewed frames only and rejects crossings and unretained duplicate
   expect(lengths()).toEqual([45, 36.2, 43.614, 8.2, 6.55, 9.65].sort());
   zones[1].include = false;
   expect(lengths()).toEqual([45, 36.2, 43.614].sort());
+  const background = new Map(reading.groups.filter(g => !g.class && !g.candidates.length).map(g => [g.id, "fond" as const]));
+  const retained = readVectorPage(sheet, { ...options, correspondences: background });
+  const record = vectorPageRecord(retained, location);
+  expect(record.scale.zones?.[2].unmeasured_networks).toBeUndefined();
+  const stored = buildTakeoffVectorPersistence([{ document: { kind: "job_upload", job_id: "9f000000-0000-4000-8000-000000000001" },
+    fileName: "PF-05.pdf", page: 1, record, items: vectorItemRecords(retained, location), error: null, anchors: null }], [], { arrivalPolicy: true });
+  expect(stored.items.find(item => item.designation.startsWith("EF "))).toMatchObject({
+    quantity: 45, metadata: { quantity_source: { exploitable: true } },
+  });
   options.sheet.width += 10;
   expect(lengths()).toEqual([]);
 });

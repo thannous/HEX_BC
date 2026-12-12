@@ -7,6 +7,7 @@ import type { PageLegend } from "./legend";
 import { drawingFrames, measureNetworks, type NetworkMeasure } from "./measure";
 import { buildPageModel, type PageModel } from "./page-model";
 import { cartoucheScale, CROSSING_PREVIEW_LIMIT, findCotes, SCALE_ZONE_LIMIT, type PageScale, type ScaleZone } from "./scale";
+import { readRoomSurfaces, type RoomSurface } from "./surfaces";
 
 export const DETAIL_TITLE = /^\s*(?:d[ée]tail|agrandissement|enlarged\s+(?:view|plan))\b/iu;
 
@@ -68,7 +69,7 @@ export function measureAtLocalScales(input: {
   model: PageModel; classes: GroupClass[]; index: SegmentIndex; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
   /** Labels held at a detached tint (label-votes.ts), offered to the runs as fallback evidence of their size. */
   tintHeldLabels?: readonly LabelBlock[];
-}): { scale: PageScale; networks: NetworkMeasure } | null {
+}): { scale: PageScale; networks: NetworkMeasure; surfaces?: RoomSurface[] } | null {
   const { model, classes } = input;
   if (!input.sheet && input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
   const zones = input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : readZones(model, classes, input.index);
@@ -94,17 +95,28 @@ export function measureAtLocalScales(input: {
       for (let j = 0; j < take; j++) crossings.segments_pt.push(model.segments[start + j]);
     }
   });
-  const result = zones.map((zone, i) => {
-    const localModel = buildPageModel({ ...model.extraction, paths: paths[i] });
+  const surfaces: RoomSurface[] | undefined = input.sheet ? [] : undefined;
+  const result = zones.flatMap((zone, i) => {
+    // Intentionally omitted details contribute neither quantities nor missing-network warnings.
+    // Keep zone zero and unresolved included frames for the partial-coverage check.
+    if (i > 0 && input.sheet && !input.sheet.zones[i - 1].include) return [];
+    const texts = input.sheet ? model.extraction.texts.filter(t => zoneAt(frames, textCentre(t)) === i) : model.extraction.texts;
+    const localModel = buildPageModel({ ...model.extraction, paths: paths[i], texts });
+    const denominator = zone.status === "verified" ? zone.denominator : null;
+    if (surfaces) {
+      for (const room of readRoomSurfaces(localModel.extraction, denominator, { model: localModel, classes })) {
+        surfaces.push({ ...room, scale_zone: i });
+      }
+    }
     const measured = measureNetworks({ model: localModel, classes, legend: input.legend, viewFrame: zone.bounds_pt,
-      labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator: zone.status === "verified" ? zone.denominator : null,
+      labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator,
       tintHeldLabels: input.tintHeldLabels?.filter(label => zoneAt(frames, label.centre) === i) });
     if (zone.status !== "verified") {
       zone.unmeasured_networks = [...new Set(measured.runs.flatMap(run => run.network ? [run.network] : run.candidates))];
     }
     for (const run of measured.runs) run.scale_zone = i;
     for (const total of measured.totals) total.scale_zone = i;
-    return measured;
+    return [measured];
   });
   const networks = result[0];
   for (const other of result.slice(1)) {
@@ -116,5 +128,6 @@ export function measureAtLocalScales(input: {
   }
   const scopeReview = new Set(result.flatMap(view => view.scopeReviewNetworks ?? []));
   if (scopeReview.size) networks.scopeReviewNetworks = [...scopeReview].sort();
-  return { scale: { ...input.scale, status: "zoned", reason: null, denominator: null, zones, crossings }, networks };
+  surfaces?.sort((a, b) => a.anchor.y - b.anchor.y || a.anchor.x - b.anchor.x);
+  return { scale: { ...input.scale, status: "zoned", reason: null, denominator: null, zones, crossings }, networks, surfaces };
 }

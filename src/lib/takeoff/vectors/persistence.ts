@@ -365,14 +365,16 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
       }));
     }
   }
-  if (pageDenominator === null) return records;
-  const metres = (value: number) => pointsToGeometryMetres(value, pageDenominator);
-  const scale = `1/${round(pageDenominator, 2)} (${reading.scale.status})`;
   // The rooms vectorItems measures (items.ts): the polygon area, never the printed surface, on the same page frame;
   // the rooms the page record keeps (VECTOR_PAGE_LIMITS.surfaces), never more.
   let calibrationOutlinePointsLeft = 4 * CALIBRATION_OUTLINE_POINTS;
   for (const surface of reading.surfaces.slice(0, VECTOR_PAGE_LIMITS.surfaces)) {
     if (surface.polygon_m2 === null || surface.polygon_m2 <= 0 || surface.outline === null) continue;
+    const zone = surface.scale_zone === undefined ? undefined : reading.scale.zones?.[surface.scale_zone];
+    const denominator = zone?.denominator ?? pageDenominator;
+    if (denominator === null || (zone && zone.status !== "verified")) continue;
+    const metres = (value: number) => pointsToGeometryMetres(value, denominator);
+    const scale = zone ? `1/${denominator} · ${zone.title}` : `1/${round(denominator, 2)} (${reading.scale.status})`;
     const points = surface.outline.points;
     const polygon = points.length <= 2 * VECTOR_GEOMETRY_LIMITS.polygon ? points.map(metres) : null;
     let bounds: [number, number, number, number] | undefined;
@@ -394,11 +396,12 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
     records.push({
       item: {
         designation: `Surface « ${cutToCodeUnits(surface.room, 120)} »`,
-        quantity: pricedSurfaceQuantity(surface, reading.scale.status)!, unit: "m2", ...surfaceWording(surface, scale),
+        quantity: pricedSurfaceQuantity(surface, zone?.status ?? reading.scale.status)!, unit: "m2", ...surfaceWording(surface, scale),
         confidence: VECTOR_ITEM_CONFIDENCE.labelled,
       },
       doubts: [],
       geometry: StoredVectorItemGeometrySchema.parse({ schema_version: 1, kind: "surface", network: null, material: null, dn: null,
+        ...(zone && { scale_zone: surface.scale_zone }),
         zone: location.zone, level: location.level, groups: [cutToCodeUnits(surface.outline.group, 120)], segments_m: [], polygon_m: polygon,
         ...(bounds ? { bounds_m: bounds.map(metres) } : {}), ...(calibrationOutline ? { calibration_outline_m: calibrationOutline } : {}),
         ...(holes.length > 0 ? { holes_m: holes } : {}), length_m: null, area_m2: surface.polygon_m2, transform: null }),

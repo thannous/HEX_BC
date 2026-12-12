@@ -151,6 +151,28 @@ function page(texts: VectorText[], rings: Ring[]): VectorPageExtraction {
 const ROOM_14: Ring = { x: 100, y: 100, width: sheet(4), height: sheet(3.5) };
 
 describe("readRoomSurfaces", () => {
+  it("measures rooms only within retained frames and stores their geometry at the checked local scale", () => {
+    const raw = page([line("Atelier 14.00m²", 150, 200), line("Réserve 56.00m²", 650, 200)], [ROOM_14, { ...ROOM_14, x: 600 }]);
+    const zones = [50, 100].map((ratio, i) => ({
+      ratio, include: true, bounds: { x0: i * 500, y0: 0, x1: i * 500 + 490, y1: 500 },
+      reference: { from: { x: 30 + i * 500, y: 30 }, to: { x: 210 + i * 500, y: 30 }, metres: 3.175 * (i + 1) },
+    }));
+    const read = () => readVectorPage(raw, { sheet: { page: 1, width: raw.width, height: raw.height, zones } });
+    const location = { level: null, zone: null, source: null };
+    const records = () => vectorItemRecords(read(), location);
+    expect(records().map(r => [r.geometry.scale_zone, r.geometry.area_m2, r.item.quantity])).toEqual([[1, 14, 14], [2, 56, 56]]);
+    expect(records()[1].geometry.polygon_m?.[0]).toBeCloseTo(600 * 25.4 * 100 / 72000, 3);
+    expect(records()[1].item.evidence).toContain("1/100");
+    expect(vectorItems(read(), "Ateliers.pdf").map(item => item.quantity)).toEqual([14, 56]);
+    zones[0].include = false;
+    expect(records().map(r => r.geometry.area_m2)).toEqual([56]);
+    zones[1].bounds.x1 = 800;
+    expect(records()).toEqual([]);
+    zones.splice(0, 1);
+    Object.assign(zones[0].bounds, { x0: 0, x1: raw.width, y1: raw.height });
+    expect(records().map(r => r.geometry.area_m2)).toEqual([56, 56]);
+  });
+
   it("reads a room label printed in the same text as its area", () => {
     const [surface, ...others] = readRoomSurfaces(page([line("Local fictif 13.80m²", 150, 200)], [ROOM_14]), 50);
     expect(others).toEqual([]);

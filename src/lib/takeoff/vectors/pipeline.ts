@@ -129,7 +129,7 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
     model, classes, legend, labels, tintHeldLabels, denominator: measurementDenominator,
   });
   // Raster pages give no wall to fill between.
-  const surfaces = readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes });
+  const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes });
   const groups: VectorGroupReading[] = model.groups.map((group, position) => ({
     id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
     paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,
