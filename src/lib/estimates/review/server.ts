@@ -3,9 +3,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { AssistantToolError } from "@/lib/assistant/loop";
-import { isPoseOnlyLine, poseOnlyDesignation } from "@/lib/estimates/line-nature";
+import { offerRows } from "./offer-rows";
 import { usesEstimateV3LaborSplit } from "@/lib/estimates/v3-export";
-import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import { requireEstimateEngineVersion, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { computeVersionBreakdown } from "@/lib/estimates/engine/compute";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
@@ -136,18 +135,14 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
       if (partial) analysis.notes.push("Analyse limitée aux 500 premières exigences.");
       if (!entries.length) analysis.notes.push("Aucune exigence enregistrée. Faites lire les pièces sources par l’assistant.");
     } else if (query.theme === "offre") {
-      const hidden = kitComponentIds(items);
-      const designation = (item: Item) => isPoseOnlyLine(item) ? poseOnlyDesignation(item.title) : item.title;
-      const titles = new Map(items.map(item => [item.id, designation(item)]));
-      facts = { total, date: version.date_devis ?? "", version: version.version_number ?? 0, client: project.client_name,
-        clauses, rows: lines.flatMap(l => hidden.has(l.id) || !l.priced || !l.pu ? [] : [{
-          id: l.id, label: titles.get(l.id)!, quantity: l.qty, pu: l.pu, gross: l.gross,
-        }]), labels: items.filter(item => !hidden.has(item.id) && (item.item_type === "line" || isKitSection(item))).map(designation) };
+      facts = { totalCents: breakdown.totals.total_ht_cents, currency, date: version.date_devis ?? "",
+        version: version.version_number ?? 0, client: project.client_name, clauses,
+        ...offerRows(items, lines, breakdown.totals.discount_applied_cents > 0) };
       analysis = { cards: [
         { titre: project.client_name ?? "Client à renseigner", niveau: project.client_name ? "info" : "alerte", constat: `V${facts.version} · ${facts.date} · ${total} HT` },
         { titre: "Précisions du devis", niveau: "info", constat: clauses || "Aucune précision enregistrée." },
         ...lines.filter(l => l.status === "not_priced" || (l.priced && !l.pu)).map(l => ({ titre: l.name, ligne: l.id, niveau: "controle" as const, constat: "Prix absent ou nul, vérifiez la réserve dans le document." })),
-      ], notes: ["Référence du brouillon uniquement. Dans la revue, sélectionnez les fichiers PDF et Excel pour les confronter à cette référence."] };
+      ], notes: ["La comparaison des fichiers PDF et Excel avec le brouillon se fait dans la revue, sur votre appareil."] };
     } else {
       if (query.theme === "ensembles" || query.theme === "risques") {
         const ids = items.flatMap(i => i.selected_supplier_price_id ? [i.selected_supplier_price_id] : []);

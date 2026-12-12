@@ -57,15 +57,16 @@ export async function extractOffer(file: File, signal: AbortSignal): Promise<Ext
         const { r, c } = XLSX.utils.decode_cell(key);
         if (c > 100 || r >= 5000) { limited = true; continue; }
         const values = lines.get(r) ?? [];
-        values[c] = cell.t === "n" ? Number(cell.v).toFixed(2) : String(cell.w ?? cell.v ?? "");
+        const symbol = cell.w?.match(/[$£€]|USD|GBP|EUR/i)?.[0] ?? "";
+        values[c] = cell.t === "n" ? Number(cell.v).toFixed(2) + symbol : String(cell.w ?? cell.v ?? "");
         lines.set(r, values);
       }
       // DPGF client layout. Read raw cells (quantities can have three decimals).
       for (const r of lines.keys()) {
         const get = (c: number) => cells[XLSX.utils.encode_cell({r,c})];
         const amount = (c: number) => get(c)?.t === "n" ? Math.round(get(c).v * 100) : undefined;
-        if (typeof get(1)?.v !== "string" || (get(2)?.t !== "n" && get(4)?.t !== "n")) continue;
-        rows.push({ label: get(1).v, quantity: get(2)?.t === "n" ? get(2).v : undefined,
+        if (typeof get(1)?.v !== "string" || (get(2)?.t !== "n" && get(4)?.t !== "n" && get(5)?.t !== "n")) continue;
+        rows.push({ number: String(get(0)?.v ?? "").trim(), label: get(1).v, quantity: get(2)?.t === "n" ? get(2).v : undefined,
           pu: amount(4), gross: amount(5), position: sheet + " · ligne " + (r+1) });
       }
       keep([...lines].sort(([a],[b]) => a-b).map(([,row]) => row.join(" ").trim()).join("\n"));

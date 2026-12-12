@@ -87,6 +87,10 @@ function partial(label: string, toSpecify: number): string {
   return toSpecify > 0 ? `${label} — Total partiel : ${postes(toSpecify)}` : label;
 }
 
+export function dpgfAggregateLabel(title: string, beforeDiscount: boolean, toSpecify: number): string {
+  return partial(beforeDiscount ? `${title} (avant remise)` : title, toSpecify);
+}
+
 type LineCell = { pu: Cell; amount: number | null; toSpecify: boolean };
 
 /**
@@ -122,7 +126,7 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
   const hidden = kitComponentIds(document.items);
   // Sous-totaux et kits sont des sommes de bruts de lignes : avec une remise, l'éditeur affiche des nets ; le classeur
   // le dit plutôt que de répartir la remise (qui reste au pied, entre brut et net).
-  const beforeDiscount = (label: string) => (prepared.v3.totals.discount.appliedCents > 0 ? `${label} (avant remise)` : label);
+  const beforeDiscount = prepared.v3.totals.discount.appliedCents > 0;
 
   const rows: DpgfClientRow[] = [];
   const visit = (parentId: string | null, depth: number): number => {
@@ -138,9 +142,9 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
         const inner = visit(item.id, depth + 1);
         const total = euros(prepared.sectionTotalsById[item.id]?.totalHtCents ?? 0);
         if (kit) {
-          rows.push({ cells: [numero, partial(beforeDiscount(item.title), inner), null, null, null, total], style: "line", amounts: true, depth });
+          rows.push({ cells: [numero, dpgfAggregateLabel(item.title, beforeDiscount, inner), null, null, null, total], style: "line", amounts: true, depth });
         } else if (shown) {
-          rows.push({ cells: [null, partial(beforeDiscount(`Sous-total HT ${item.title}`), inner), null, null, null, total],
+          rows.push({ cells: [null, dpgfAggregateLabel(`Sous-total HT ${item.title}`, beforeDiscount, inner), null, null, null, total],
             style: "subtotal", amounts: true, depth });
         }
         toSpecify += inner;

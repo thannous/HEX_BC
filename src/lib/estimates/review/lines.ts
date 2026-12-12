@@ -16,7 +16,12 @@ export function reviewLines(items: Item[], breakdown: EstimateV3Breakdown) {
   const amounts = new Map(breakdown.lines.map(l => [l.id, l]));
   return items.filter(i => i.item_type === "line").map(item => {
     const section = item.parent_id ? sections.get(item.parent_id) : undefined;
-    const kit = section && isKitSection(section);
+    const visited = new Set<string>();
+    let kitRoot: Item | undefined;
+    for (let ancestor = section; ancestor && !visited.has(ancestor.id); ancestor = sections.get(ancestor.parent_id ?? "")) {
+      visited.add(ancestor.id);
+      if (isKitSection(ancestor)) kitRoot = ancestor;
+    }
     const calculated = amounts.get(item.id);
     const priced = calculated?.pricing_status === "priced";
     const split = calculated?.labor_split ?? false;
@@ -26,7 +31,7 @@ export function reviewLines(items: Item[], breakdown: EstimateV3Breakdown) {
       : item.selected_supplier_price_id ? "Offre fournisseur retenue" : origin?.kind === "reference" ? "Prix de référence" : "Source à justifier";
     return {
       id: item.id, name: item.title, unit: item.unit_code ?? "", qty: item.quantity, parent: item.parent_id,
-      section: section?.title, kit, status: item.pricing_status, priced, nature: item.line_nature, product: item.product_id,
+      section: section?.title, kit: !!kitRoot, kitId: kitRoot?.id, kitTitle: kitRoot?.title, status: item.pricing_status, priced, nature: item.line_nature, product: item.product_id,
       key: JSON.stringify([item.product_id || foldWords(item.title), item.unit_code, item.line_nature]),
       supply: item.unit_price_ht_cents, source, cadence, split, stale: false, pu: calculated?.pu_ht_cents,
       hours: !priced ? null : split ? (Number(calculated.h_mo_atelier) + Number(calculated.h_mo_chantier)).toFixed(3) : calculated.h_mo,
@@ -46,7 +51,7 @@ export function matches(text: string, filter?: string) {
 const statusLabel: Record<string, string> = {
   included: "Inclus", not_priced: "Non chiffrée", out_of_scope: "Hors lot", for_memory: "Pour mémoire", not_applicable: "Sans objet",
 };
-const label = (l: Line) => [l.section, l.name].filter(Boolean).join(" › ");
+const label = (l: Line) => [l.kitTitle !== l.section ? l.kitTitle : undefined, l.section, l.name].filter(Boolean).join(" › ");
 const expectsSupply = (line: Line) => line.nature !== "pose_only" && line.nature !== "labor_only";
 const expectsLabor = (line: Line) => line.nature !== "supply_only";
 const info = (l: Line) => l.priced ? "Chiffrée" : statusLabel[l.status ?? ""] ?? "Sans montant";
@@ -55,7 +60,7 @@ export function examineLines(lines: Line[], query: ReviewQuery, money: Money, hi
   const groups = Map.groupBy(lines, l => l.key);
   const ranked: { card: Card; rank: number; exposure: number }[] = [];
   if (query.theme === "ensembles" && !query.ligne) {
-    const kits = Map.groupBy(lines.filter(l => l.kit), l => l.parent);
+    const kits = Map.groupBy(lines.filter(l => l.kit), l => l.kitId ?? l.parent);
     for (const components of kits.values()) {
       const first = components[0];
       if (!components.some(l => matches(label(l), query.recherche))) continue;
@@ -63,7 +68,7 @@ export function examineLines(lines: Line[], query: ReviewQuery, money: Money, hi
       const total = priced.reduce((sum,l) => sum + (l.gross ?? 0), 0);
       const missing = components.filter(l => l.status === "not_priced" || (l.priced && !l.pu));
       const outside = components.filter(l => l.priced && groups.get(l.key)?.some(o => !o.kit && o.priced));
-      const peers = [...kits.values()].filter(parts => parts !== components && foldWords(parts[0].section ?? "") === foldWords(first.section ?? ""));
+      const peers = [...kits.values()].filter(parts => parts !== components && foldWords(parts[0].kitTitle ?? parts[0].section ?? "") === foldWords(first.kitTitle ?? first.section ?? ""));
       const absent = new Set(peers.flat().filter(o => !components.some(l => l.key === o.key)).map(o => o.name));
       const alerts = [
         missing.length && "Prix manquant ou nul · " + missing.map(l => l.name).join(", "),
@@ -71,7 +76,7 @@ export function examineLines(lines: Line[], query: ReviewQuery, money: Money, hi
         absent.size && "Présent dans un kit de même nom uniquement · " + [...absent].join(", "),
       ].filter(Boolean);
       ranked.push({ rank: alerts.length ? 3 : 2, exposure: total, card: {
-        titre: first.section || "Kit", niveau: alerts.length ? "controle" : "info", ligne: first.id,
+        titre: first.kitTitle || first.section || "Kit", niveau: alerts.length ? "controle" : "info", ligne: first.id,
         constat: [components.length + " composant(s) · avant remise " + money(total), ...alerts].join("\n"),
       } });
     }

@@ -52,7 +52,7 @@ describe("revue des montants et des pièces", () => {
     expect(result.cards.some(c => c.constat.includes("40 ct"))).toBe(true);
   });
 
-  const facts: OfferFacts = {total:"1 520,30 €", version:3, date:"2026-01-01", client:"Atelier fictif", clauses:"Hors raccordement", labels:["Tube","Tube"]};
+  const facts: OfferFacts = {totalCents:152030, currency:"EUR", version:3, date:"2026-01-01", client:"Atelier fictif", clauses:"Hors raccordement", labels:["Tube","Tube"]};
   it("distingue sous-total et total final, signale les pages internes et les occurrences manquantes", () => {
     const warnings = checkOffer(facts, {name:"offre.pdf", pages:["Atelier fictif V3 01/01/2026\nTube\nSous-total HT 1 520,30 €", "Prix d’achat"], limited:false});
     expect(warnings.map(c => c.titre)).toEqual(["Total HT à contrôler","Donnée interne possible","Libellés à rapprocher","Précision absente ou différente"]);
@@ -105,4 +105,20 @@ describe("achats livrés", () => {
     const delivered = baskets(rows,cmp,{theme:"achats", conditions:[{fournisseur:"B",portCentimes:100,francoCentimes:120},{fournisseur:"A",portCentimes:90}]},"EUR",money);
     expect(delivered.cards[0].constat).toContain("125 ct");
   });
+});
+
+it.each([["USD","$1,520.30"],["GBP","£1,520.30"],["EUR","1 520,30 €"]] as const)(
+  "compare le HT en centimes en %s, dans le PDF et les cellules numériques du DPGF", (currency, formatted) => {
+    const facts = {totalCents:152030,currency,version:1,date:"",client:null,clauses:"",labels:[]};
+    for (const [name, value] of [["devis.pdf",formatted],["devis.xlsx","1520.30"]]) {
+      const reading = (total: string) => checkOffer(facts,{name,pages:["V1\nTotal HT " + total],limited:false});
+      expect(reading(value).map(c=>c.niveau)).toEqual(["info"]);
+      expect(reading(value.replace("30","31"))[0].titre).toBe("Total HT à contrôler");
+    }
+  }
+);
+
+it("signale un symbole de devise différent placé après le total du PDF", () => {
+  const facts = {totalCents:1000,currency:"USD" as const,version:1,date:"",client:null,clauses:"",labels:[]};
+  expect(checkOffer(facts,{name:"offre.pdf",pages:["V1\nTotal HT 10.00 €"],limited:false})[0].titre).toBe("Devise du total différente");
 });

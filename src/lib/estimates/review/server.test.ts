@@ -98,3 +98,21 @@ it.each(["Tube","Tube POSE SEULE"])("rapproche le libellé de pose de l'export D
   expect(facts?.labels).toEqual(["Tube POSE SEULE"]);
   expect(facts?.rows?.[0].label).toBe("Tube POSE SEULE");
 });
+
+it("regroupe les composants imbriqués du kit brut avant remise et compte ses postes à préciser", async () => {
+  const kit = {item_type:"section", id:"00000000-0000-4000-8000-000000000002", title:"Collecteur", parent_id:null, source_metadata:{kit_metier:true}};
+  const nested = {item_type:"section", id:"00000000-0000-4000-8000-000000000003", title:"Branche", parent_id:kit.id};
+  mocks.access.mockResolvedValue({project,version:{...version,discount_bp:1000}});
+  mocks.items.mockResolvedValue([kit,nested,{...line,parent_id:kit.id},
+    {...line,id:"00000000-0000-4000-8000-000000000004",parent_id:nested.id,quantity:2},
+    {...line,id:"00000000-0000-4000-8000-000000000005",parent_id:nested.id,pricing_status:"not_priced",unit_price_ht_cents:null}]);
+  const {facts} = await reviewDraft(member,{...scope,query:{theme:"offre"}});
+  expect(facts?.labels).toEqual(["Collecteur"]);
+  expect(facts?.rows).toEqual([{number:"01",id:kit.id,label:"Collecteur (avant remise) — Total partiel : 1 poste à préciser",quantity:null,pu:null,gross:15000}]);
+  expect(facts?.totalCents).toBe(13500);
+  const review = await reviewDraft(member,{...scope,query:{theme:"ensembles"}});
+  const summary = review.report.observations.find(row=>row.titre==="Collecteur");
+  expect(summary?.constat).toMatch(/3 composant.*150,00/);
+  expect(summary?.constat).toContain("Prix manquant");
+
+});

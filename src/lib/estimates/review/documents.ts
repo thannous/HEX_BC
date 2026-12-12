@@ -1,11 +1,12 @@
+import { formatCurrency, parseCurrencyToCents, type SupportedEstimateCurrency } from "@/lib/money";
 import { foldText, foldWords } from "@/lib/text/fold";
 import type { Analysis, Card, ReviewQuery } from "./contract";
 import { matches, type Line, type Money } from "./lines";
 
 export type Prescription = { id: string; prescription: string; expectedService: string; treatment: string; validity: string };
-type ExpectedLine = { id: string; label: string; quantity: number | null; pu: number; gross: number | null };
-export type OfferFacts = { rows?: ExpectedLine[]; total: string; date: string; version: number; client: string | null; clauses: string; labels: string[] };
-export type Extract = { name: string; pages: string[]; limited: boolean; rows?: { label: string; quantity?: number; pu?: number; gross?: number; position: string }[] };
+type ExpectedLine = { number?: string; id: string; label: string; quantity: number | null; pu: number | null; gross: number | null };
+export type OfferFacts = { rows?: ExpectedLine[]; totalCents: number; currency: SupportedEstimateCurrency; date: string; version: number; client: string | null; clauses: string; labels: string[] };
+export type Extract = { name: string; pages: string[]; limited: boolean; rows?: { number?: string; label: string; quantity?: number; pu?: number; gross?: number; position: string }[] };
 
 const stop = new Set("avec pour dans soit sans entre tous toutes pris nous notre charge compris sous sera hors suivant tout donc".split(" "));
 function keywords(text: string) {
@@ -71,12 +72,18 @@ export function checkOffer(facts: OfferFacts, doc: Extract): Card[] {
   const text = doc.pages.join("\n");
   const words = foldWords(text);
   if (doc.limited || !words) warn("Lecture partielle", "Page sans texte, formule non calculée ou limite atteinte. Relisez le document original.");
-  const compact = (s: string) => foldText(s).replace(/[ \u00a0\u202f]/g, "").replace(/(\d)\.(\d{2})\b/g, "$1,$2");
-  const expected = compact(facts.total).match(/-?\d+,\d\d/)?.[0];
-  const totals = Array.from(compact(text).matchAll(/(?:^|\n)(?:totalh\.?t\.?(?:net)?|neth\.?t\.?)(?:[—–-]totalpartiel:\d+postes?apreciser)?[:·]?\n?(-?\d+,\d\d)(?!\d)/g), match => match[1]);
+  const compact = foldText(text).replace(/[ \u00a0\u202f]/g, "");
+  const totals = Array.from(compact.matchAll(/(?:^|\n)(?:totalh\.?t\.?(?:net)?|neth\.?t\.?)(?:[—–-]totalpartiel:\d+postes?apreciser)?[:·]?\n?(-?(?:[$£€]|usd|gbp|eur)?[\d,]+[.,]\d{2})(?!\d)((?:[$£€]|usd|gbp|eur)?)/g), match => match[1] + match[2]);
   const dpgf = /\.xlsx$/i.test(doc.name);
-  if (!expected || totals.at(-1) !== expected) warn("Total HT à contrôler", `Attendu ${facts.total} · dernier total identifié ${totals.at(-1) ?? "indéterminé"}.`);
-  else cards.push({ titre: "Dernier total HT identifié", constat: facts.total + " · vérifiez la devise et le périmètre.", niveau: "info" });
+  const last = totals.at(-1);
+  const expected = formatCurrency(facts.totalCents, facts.currency);
+  const markers: Record<string, SupportedEstimateCurrency> = { "$":"USD", "£":"GBP", "€":"EUR", usd:"USD", gbp:"GBP", eur:"EUR" };
+  const symbols = last?.match(/[$£€]|usd|gbp|eur/g) ?? [];
+  const printed = facts.currency === "EUR" ? last?.replace(".", ",") : last;
+  if (symbols.some(symbol => markers[symbol] !== facts.currency)) warn("Devise du total différente", `Attendu ${facts.currency} · lu ${last}.`);
+  else if (!last || parseCurrencyToCents(last.replace(/[$£€]|usd|gbp|eur/g, ""), facts.currency) !== facts.totalCents) {
+    warn("Total HT à contrôler", `Attendu ${expected} · dernier total identifié ${printed ?? "indéterminé"}.`);
+  } else cards.push({ titre: "Dernier total HT identifié", constat: expected + " · vérifiez la devise et le périmètre.", niveau: "info" });
   if (!dpgf && facts.client && !words.includes(foldWords(facts.client))) warn("Client non retrouvé", facts.client);
   if (!dpgf && facts.date && !words.includes(foldWords(facts.date)) && !words.includes(foldWords(facts.date.split("-").reverse().join("/")))) warn("Date à rapprocher", facts.date);
   if (!dpgf && !words.split(" ").includes("v" + facts.version)) warn("Version à rapprocher", "V" + facts.version);
@@ -89,11 +96,11 @@ export function checkOffer(facts: OfferFacts, doc: Extract): Card[] {
     for (const line of facts.rows) {
       const group = actual.get(foldWords(line.label));
       if (!group?.length) { unchecked++; continue; }
-      const same = group.findIndex(r => r.quantity === (line.quantity ?? undefined) && r.pu === line.pu && r.gross === line.gross);
+      const same = group.findIndex(r => (!line.number || line.number === r.number) && r.quantity === (line.quantity ?? undefined) && r.pu === (line.pu ?? undefined) && r.gross === line.gross);
       const [row] = group.splice(Math.max(0, same), 1);
-      if (same < 0) cards.push({ titre: "Quantité ou montant différent · " + line.label, niveau: "alerte", ligne: line.id,
-        constat: row.position + " · quantité, PU HT et montant avant remise attendus · " +
-          [line.quantity ?? "—", (line.pu/100).toFixed(2), line.gross == null ? "—" : (line.gross/100).toFixed(2)].join(" / ") +
+      if (same < 0) cards.push({ titre: "N° de poste, quantité ou montant différent · " + line.label, niveau: "alerte", ligne: line.id,
+        constat: row.position + (line.number ? ` · n° attendu ${line.number}, lu ${row.number || "—"}` : "") + " · quantité, PU HT et montant avant remise attendus · " +
+          [line.quantity ?? "—", line.pu == null ? "—" : (line.pu/100).toFixed(2), line.gross == null ? "—" : (line.gross/100).toFixed(2)].join(" / ") +
           ". Lus · " + [row.quantity ?? "—", row.pu == null ? "—" : (row.pu/100).toFixed(2), row.gross == null ? "—" : (row.gross/100).toFixed(2)].join(" / ") });
     }
     if (unchecked) warn("Détail non rapproché", unchecked + " ligne(s) sans correspondance exacte dans les colonnes du DPGF client.");
