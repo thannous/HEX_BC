@@ -123,6 +123,35 @@ describe("Classement du comparateur par ligne, avant réduction de la liste", ()
     expect(comparison.alternatives).toHaveLength(8);
   });
 
+  it("réserve le zéro non marqué à sa ligne et distingue ce refus de l’archivage", async () => {
+    const tables = seed();
+    Object.assign(tables.supplier_pricebook[0], { unit_price_cents: 0, zero_price_kind: null });
+    Object.assign(tables.estimate_items[0], { selected_supplier_price_id: KEPT_PRICE });
+    tables.estimate_items.push({ ...tables.estimate_items[0], id: otherLine, selected_supplier_price_id: null, product_id: ELBOW });
+    const read = () => getEstimateSupplierComparisons(VERSION, [LINE, otherLine]);
+    const data = await read();
+    const [linked, other] = data.comparisons;
+    expect(linked).toMatchObject({ best_supplier_price_id: WITHDRAWN_PRICE, coverage_status: "ambiguous" });
+    expect(linked.risk_flags).toContain("selected_not_best_price");
+    expect(other.alternatives.some(offer => offer.supplier_price_id === KEPT_PRICE)).toBe(false);
+    const reason = (result: typeof data) => compareOffersForLine(parseSupplierComparisonResult({ data: result }, LINE).alternatives, line)
+      .offers.find(({ offer }) => offer.supplier_price_id === KEPT_PRICE)?.ineligibility;
+    expect(reason(data)).toBe("Offre à 0 € non marquée");
+    expect(linked.selected_alternative?.is_active).toBe(true);
+    tables.suppliers[0].is_active = false;
+    expect(reason(await read())).toBe("Offre archivée");
+  });
+
+  it.each(["included", "free"])("conserve l’offre à zéro explicitement marquée %s", async (kind) => {
+    const tables = seed();
+    Object.assign(tables.supplier_pricebook[0], { unit_price_cents: 0, zero_price_kind: kind });
+    const data = await getEstimateSupplierComparisons(VERSION, [LINE]);
+    const { cheapest } = compareOffersForLine(parseSupplierComparisonResult({ data }, LINE).alternatives, line);
+    expect(data.comparisons[0].best_supplier_price_id).toBe(KEPT_PRICE);
+    expect(cheapest?.offer.supplier_price_id).toBe(KEPT_PRICE);
+    expect(cheapest?.totalCents).toBe(0);
+  });
+
   it("n’utilise pas un article archivé et isole les sélections historiques par ligne", async () => {
     const tables = seed();
     Object.assign(tables.estimate_items[0], { selected_supplier_price_id: KEPT_PRICE });

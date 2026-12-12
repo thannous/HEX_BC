@@ -377,7 +377,8 @@ async function readComparisonProducts(
     if (previous && (previous.updated_at !== row.updated_at || previous.product_id !== row.product_id)) {
       throw conflict("Une offre a changé. Relancez la comparaison.");
     }
-    if (!isSupplierOfferPriceEligible(row)) continue;
+    // A selected, unmarked zero is still a live offer. Keep its actual status for the refusal on that line.
+    if (!previous && !isSupplierOfferPriceEligible(row)) continue;
     active.add(row.id);
     byId.set(row.id, row);
   }
@@ -386,10 +387,12 @@ async function readComparisonProducts(
     supabase, tenantId, supplierPrices: [...byId.values()], stalePriceDays, query: "", filterByRelevance: false,
   });
   const grouped = new Map<string, HydratedSuggestedCatalogueCandidate[]>();
-  const historical = new Map<string, HydratedSuggestedCatalogueCandidate>();
+  const retainedOnly = new Map<string, HydratedSuggestedCatalogueCandidate>();
+  const isActive = (candidate: HydratedSuggestedCatalogueCandidate) =>
+    active.has(candidate.supplier_price_id) && activeSuppliers.has(candidate.supplier_id);
   for (const candidate of candidates) {
-    if (!active.has(candidate.supplier_price_id) || !activeSuppliers.has(candidate.supplier_id)) {
-      historical.set(candidate.supplier_price_id, candidate);
+    if (!isActive(candidate) || !isSupplierOfferPriceEligible(candidate)) {
+      retainedOnly.set(candidate.supplier_price_id, candidate);
       continue;
     }
     const group = grouped.get(candidate.product_id) ?? [];
@@ -403,7 +406,7 @@ async function readComparisonProducts(
   const products = items.map((item, index): ComparisonProduct => {
     const id = productIds[index];
     const group = id ? grouped.get(id) ?? [] : [];
-    const retained = item.selected_supplier_price_id && historical.get(item.selected_supplier_price_id);
+    const retained = item.selected_supplier_price_id && retainedOnly.get(item.selected_supplier_price_id);
     return {
       candidates: retained ? [...group, retained] : group,
       preferredSupplierId: id ? preferredByProduct.get(id) ?? null : null,
@@ -413,7 +416,9 @@ async function readComparisonProducts(
   const revisions = new Map(candidates.map(candidate => [candidate.supplier_price_id, candidate.updated_at]));
   const conditions = await readSupplierOfferConditions(supabase, tenantId, [...revisions.keys()], revisions);
   // A withdrawn supplier or an archived article may explain the current selection only.
-  for (const id of historical.keys()) conditions.set(id, { ...conditions.get(id), is_active: false });
+  for (const [id, candidate] of retainedOnly) {
+    if (!isActive(candidate)) conditions.set(id, { ...conditions.get(id), is_active: false });
+  }
   return { products, conditions };
 }
 
