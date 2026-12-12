@@ -24,6 +24,17 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
 }) {
   const { document, classification, preserveManualClassification } = input;
   const analysisSucceeded = classification.analysisSucceeded ?? classification.source === "ai";
+  const previous = document.extracted_metadata;
+  const reading = classification.result.extractedMetadata;
+  const preserveView = previous.drawingView?.manual && !reading.drawingView;
+  const preserveEvidence = previous.drawingView && (preserveView ||
+    (reading.drawingPartial && !reading.drawingNotes?.length && !reading.drawingView?.pages?.length));
+  const drawing = preserveEvidence ? {
+    drawingView: previous.drawingView, drawingNotes: previous.drawingNotes, drawingPartial: true,
+  } : reading.drawingView ? {
+    drawingView: previous.drawingView?.manual ? { ...reading.drawingView, manual: true as const, kind: previous.drawingView.kind } : reading.drawingView,
+    drawingNotes: reading.drawingNotes, drawingPartial: reading.drawingPartial,
+  } : {};
   const localQuote = classification.source === "heuristic" && classification.result.documentKind === "commercial_quote";
   const metadata = localQuote ? classification.result.extractedMetadata
     : withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata;
@@ -46,8 +57,8 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
       } : {}),
       issues,
       extracted_metadata: analysisSucceeded || (localQuote && !preserveManualClassification)
-        ? { ...metadata, ...intakeDocumentSourceMetadata(document.extracted_metadata) }
-        : document.extracted_metadata,
+        ? { ...metadata, ...intakeDocumentSourceMetadata(previous), ...drawing }
+        : { ...previous, ...drawing },
     },
   };
 }

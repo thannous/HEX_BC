@@ -35,6 +35,7 @@ import type { UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 import { StateSign } from "@/components/ui/state-sign";
 
 import { CellDisclosure } from "./CellDisclosure";
+import { compareItemViews } from "@/lib/takeoff/drawing-comparison";
 import { ItemDecisionLabel, ItemStateLabel, ItemToVerifyLabel } from "./item-signs";
 import { ItemUncertainReadings } from "./ItemUncertainReadings";
 import { FindSource } from "./UnlistedFinds";
@@ -200,6 +201,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
   const quantityUnreadable = typedQuantity.trim() !== "" && parseDecimal(typedQuantity) === null;
   // The item's expected unit is the entry's unit unless another is typed: a cell without either is missing.
   const unitMissing = typedQuantity.trim() !== "" && !typedUnit.trim() && !line.expectedUnit;
+  const crossCheck = compareItemViews(line.readings);
   const reasons = itemLineReasons(line);
   const reasonText = reasons.map(([text]) => text).join(" · ");
   const blocking = reasons.find(([, blocks]) => blocks)?.[0];
@@ -234,6 +236,13 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
           </Link>
           {/* Shown only once « Famille » has folded, so a missing unit is never hidden with it. */}
           {line.expectedUnit === null ? <Badge variant="warning" size="sm" className="shrink-0" data-unfold="2">Unité à préciser</Badge> : null}
+          {crossCheck ? (
+            <CellDisclosure summary={crossCheck.differences.length ? "Écart possible entre vues" : "Vues complémentaires"}>
+              {crossCheck.differences.length ? <strong>{crossCheck.differences.join(" · ")}</strong> : null}
+              {crossCheck.evidence.map((text, index) => <p key={index}>{text}</p>)}
+              <p>Lectures initiales. Vérifiez le périmètre et les repères avant de retenir une quantité. Ne cumulez pas les vues du même ouvrage.</p>
+            </CellDisclosure>
+          ) : null}
           {sourceFind ? (
             <CellDisclosure summary="Vu sur le plan">
               <FindSource find={sourceFind} />

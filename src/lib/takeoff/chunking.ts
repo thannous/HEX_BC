@@ -193,7 +193,7 @@ export function createChunkPromptSourceHint(input: {
  * Where an unmeasured quantity is, read on the model's own structure: « Page N : observation », N a page of the
  * fragment and the observation not empty. The display text, built from file names, never decides it.
  */
-function locateUnmeasuredQuantity(chunk: TakeoffPdfChunk, warning: TakeoffExchange["warnings"][number]) {
+export function locateUnmeasuredQuantity(chunk: TakeoffPdfChunk, warning: TakeoffExchange["warnings"][number]) {
   if (warning.code !== "QUANTITE_A_VERIFIER") return null;
   const heading = /^Page\s+([0-9]+)\s*:\s*/iu.exec(warning.message);
   const localPage = heading ? Number(heading[1]) : 0;

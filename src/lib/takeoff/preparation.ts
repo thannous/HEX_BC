@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { drawingViewSchema } from "./drawing-view";
 
 import { takeoffPageTriageSchema } from "@/lib/takeoff/page-triage";
 import { isTakeoffAreaUnit, isTakeoffCountUnit, isTakeoffLengthUnit } from "@/lib/takeoff/units";
@@ -96,6 +97,7 @@ export const takeoffPreparationSourceSchema = z.object({
   mime_type: optionalTextSchema.default(null),
   // Decisions page triage proposal (TI-663). Only an acceptance writes pages/active.
   page_triage: takeoffPageTriageSchema.nullable().default(null),
+  drawing_view: drawingViewSchema.optional(),
   plan_identity: planIdentitySchema.nullable().optional(),
   declared_logical_document_id: optionalTextSchema.optional(),
   inferred_logical_reference: z.boolean().optional(),

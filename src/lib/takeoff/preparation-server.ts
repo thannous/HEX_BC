@@ -204,6 +204,9 @@ function validateCanonicalSources(draft: TakeoffPreparation, availableSources: T
     if (!current || current.source_version !== source.source_version || current.kind !== source.kind) {
       preparationConflict(`La source « ${source.document_name} » a changé. Vérifiez sa version avant de confirmer.`);
     }
+    if (JSON.stringify(source.drawing_view) !== JSON.stringify(current.drawing_view)) {
+      preparationConflict(`Le type de vue de « ${current.document_name} » a changé. Vérifiez la préparation du métré.`);
+    }
     source.plan_set_id = current.plan_set_id;
     source.file_path = current.file_path;
     source.page_count = current.page_count;

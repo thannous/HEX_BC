@@ -90,6 +90,40 @@ describe("remapPosteFragmentReading", () => {
 });
 
 describe("mergePosteReadings", () => {
+  const viewReadings = (entries: Reading[]) => read((call, key, local) => fragmentOf(call) === 1
+    ? measured(key, local.pages, entries) : notFound(key, local.pages), { items: [LAVABO] });
+  it("counts the layout once and keeps the schematic as evidence", () => {
+    const fragments = viewReadings([{ page: 1, quantity: 2 }, { page: 2, quantity: 2 }]);
+    const [answer] = mergePosteReadings({ items: [LAVABO], planPages: PLAN_PAGES, fragments,
+      views: new Map([[21, "implantation"], [22, "synoptique"]]) }).answers;
+    expect(answer.quantity).toEqual({ value: 2, unit: "u" });
+    expect(roles(answer)).toEqual([[21, 2, "contribution", "model"], [22, 2, "alternative", "model"]]);
+  });
+
+  it("never adds two supporting pages even as a proposed quantity", () => {
+    const fragments = viewReadings([{ page: 1, quantity: 2 }, { page: 2, quantity: 2 }]);
+    const [answer] = mergePosteReadings({ items: [LAVABO], planPages: PLAN_PAGES, fragments,
+      views: new Map([[21, "coupe"], [22, "synoptique"]]) }).answers;
+    expect(answer).toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+    expect(answer.observations).toHaveLength(2);
+  });
+
+  it.each(["synoptique", "coupe", "mixte"] as const)("never publishes a traced length from %s", (kind) => {
+    const fragments = viewReadings([{ page: 1, quantity: 30, unit: "m", method: "scaled_measure" }]);
+    const [answer] = mergePosteReadings({ items: [LAVABO], planPages: PLAN_PAGES, fragments,
+      views: new Map([[21, kind]]) }).answers;
+    expect(answer).toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+    expect(answer.observations[0].quantity).toBeNull();
+  });
+
+  it("offers a count from a schematic for review only", () => {
+    const fragments = viewReadings([{ page: 1, quantity: 2 }]);
+    const [answer] = mergePosteReadings({ items: [LAVABO], planPages: PLAN_PAGES, fragments,
+      views: new Map([[21, "synoptique"]]) }).answers;
+    expect(answer).toMatchObject({ outcome: "uncertain", quantity: null, candidate: { value: 2, unit: "u" } });
+    expect(answer.reasons[0]).toMatchObject({ code: "SCHEMATIC_REFERENCE", by: "worker" });
+  });
+
   it("adds the readings of a plan's fragments, counting an overlap page once, and keeps an item without any quantity", () => {
     const fragments = read((call, key, local) => {
       const fragment = fragmentOf(call);

@@ -25,6 +25,7 @@ import {
   type AffaireIntakeExtractedMetadata,
 } from "@/lib/affaires/intake";
 import { addIssue } from "@/lib/affaires/intake-rows";
+import { inspectDrawing } from "./drawing-evidence";
 import { canBeCommercialQuote, conflictsWithQuoteNature, hasCommercialQuoteCover, namesCommercialQuote } from "./intake-commercial-quote";
 
 export function getSafeProviderErrorCode(error: unknown) {
@@ -58,26 +59,52 @@ export async function classifyAffaireIntakeDocument(input: ClassificationInput):
   let cover: string | undefined;
   const classified = await classifyDocument({ ...input, onPdfCover: text => { cover = text; } });
   const { result } = classified;
-  if (!canBeCommercialQuote(result.documentKind)) return classified;
+  const pdf = input.mimeType.split(";")[0].trim().toLowerCase() === "application/pdf";
+  const weakFallback = classified.source === "heuristic" && result.documentKind === "annexes" && result.confidence < 0.5;
+  const inspectViews = pdf && (result.documentKind === "plans" || weakFallback);
+  // A file named after a drawing may still be a quotation for that drawing.
+  const checkOffer = canBeCommercialQuote(result.documentKind) || (inspectViews && classified.source === "heuristic");
+  if (!inspectViews && !checkOffer) return classified;
 
-  // The text-only and Decisions paths already read the cover. For a raw PDF,
-  // inspect only page one when the proposed category might hide an offer.
-  if (cover === undefined && input.mimeType.split(";")[0].trim().toLowerCase() === "application/pdf") {
-    try {
-      const { renderPdfPages } = await import("@/lib/pdf/page-render-server");
-      const sample = await renderPdfPages(input.bytes, { pages: [1], image: null, maxTextCharsPerPage: 6000 });
-      cover = sample.pages[0]?.text;
-    } catch {
-      // An unreadable cover must not discard a successful image analysis.
-    }
-  }
+  // Share the first page with the cover check. The text-only and Decisions paths may already have it.
+  const sample = pdf && (inspectViews || cover === undefined) ? await readLocalPages(input.bytes, inspectViews) : null;
+  cover ??= sample?.pages.find(page => page.page === 1)?.text;
   const fromCover = hasCommercialQuoteCover(cover ?? "");
   const nature = result.extractedMetadata.documentNature;
-  // Decisions returns the previous extraction, possibly from an older revision.
-  const fromNature = classified.source === "ai" && classified.receipt?.source !== "decisions" &&
-    nature && namesCommercialQuote(nature) && !conflictsWithQuoteNature(cover ?? "");
-  if (!fromCover && !fromNature) return classified;
+  const decisions = classified.receipt?.source === "decisions";
+  const fromNature = classified.source === "ai" && !decisions && nature && namesCommercialQuote(nature) && !conflictsWithQuoteNature(cover ?? "");
+  if (checkOffer && (fromCover || fromNature)) return commercialQuote(classified, fromCover);
+  if (!inspectViews) return classified;
 
+  const drawing = inspectDrawing({
+    fileName: input.fileName, nature, pages: sample?.pages ?? [], pageCount: sample?.pageCount,
+    notes: classified.analysisSucceeded && !decisions ? result.extractedMetadata.drawingNotes : undefined,
+    manual: input.existingMetadata?.drawingView,
+  });
+  if (weakFallback) {
+    if (!drawing.drawingView.pages?.length) return classified;
+    result.documentKind = "plans";
+    result.confidence = 0.6;
+    result.issues = ["Titre de plan repéré dans le PDF. Vérifiez le type de vue."];
+  }
+  result.extractedMetadata = { ...result.extractedMetadata, ...drawing };
+  return classified;
+}
+
+async function readLocalPages(bytes: ArrayBuffer, inspectViews: boolean) {
+  try {
+    const { renderPdfPages } = await import("@/lib/pdf/page-render-server");
+    return await renderPdfPages(bytes, inspectViews ? {
+      pages: Array.from({ length: 12 }, (_, i) => i + 1), maxTextCharsPerPage: 32000, maxTotalTextChars: 128000, image: null,
+    } : { pages: [1], image: null, maxTextCharsPerPage: 6000 });
+  } catch {
+    // An unreadable PDF must not discard a successful image analysis.
+    return null;
+  }
+}
+
+function commercialQuote(classified: Classification, fromCover: boolean): Classification {
+  const { result } = classified;
   // Don't transfer a provider's DPGF confidence or proposal to a local correction.
   const metadata = { ...result.extractedMetadata, documentNature: "Proposition commerciale" };
   delete metadata.aiCategoryProposal;

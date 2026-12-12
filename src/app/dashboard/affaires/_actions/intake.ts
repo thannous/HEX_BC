@@ -40,7 +40,10 @@ import {
   retryAffaireDocumentAnalysis as retryAffaireDocumentAnalysisServer,
 } from "@/lib/affaires/intake-analysis-server";
 
+import { drawingKindSchema } from "@/lib/takeoff/drawing-view";
+
 const reclassifyAffaireDocumentInputSchema = z.object({
+  drawingKind: drawingKindSchema.optional(),
   projectId: z.string().uuid("projectId invalide."),
   documentId: z.string().uuid("documentId invalide."),
   category: affaireIntakeDocumentKindSchema,

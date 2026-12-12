@@ -32,6 +32,8 @@ import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
+import { viewInstructions } from "./drawing-reading";
+import { drawingPageKind, isSupportingView, type DrawingKind } from "./drawing-view";
 import { getTakeoffItemReadingPrompt } from "@/lib/takeoff/prompts";
 import { rejectedTakeoffAnswerMetrics } from "@/lib/takeoff/rejected-provider-answer";
 import { isAirNetwork } from "@/lib/takeoff/trade-keys";
@@ -47,6 +49,7 @@ import type { VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
  */
 
 export type PosteUnitReading = {
+  views?: ReadonlyMap<number, DrawingKind | undefined>;
   fragments: PosteFragmentReading[];
   /** The plan's original pages, in the order of its PDF. */
   planPages: number[];
@@ -97,6 +100,7 @@ export async function readPlanAgainstItemList(input: {
   references?: readonly PlanReadingReference[];
   preparation?: TakeoffPreparationSnapshot | null;
   scopedAreas?: readonly TakeoffPlanArea[];
+  planFileId?: string;
   /** The ratio the confirmed preparation retained for an original page of the plan (`preparationPageScale`), if any. */
   pageScale?: (originalPage: number) => number | null;
   /** Before each call: the processor's own checks (the lease renewed, the tenant still active). */
@@ -105,7 +109,10 @@ export async function readPlanAgainstItemList(input: {
   const pageCount = await getPdfPageCount(input.pdf.bytes);
   const planPages = planPagesOf(pageCount, input.pdf.originalPageNumbers);
   const chunks = buildPdfChunks(pageCount, input.config);
+  const source = input.preparation?.preparation.sources.find(plan => plan.document_id === input.planFileId);
+  const views = new Map(planPages.map(page => [page, drawingPageKind(source ?? { document_name: input.pdf.fileName }, page)]));
   const pageScales = new Map(planPages.flatMap((original, index) => {
+    if (isSupportingView(views.get(original))) return [];
     const denominator = input.pageScale?.(original) ?? null;
     return denominator === null ? [] : [[index + 1, denominator] as const];
   }));
@@ -134,7 +141,8 @@ export async function readPlanAgainstItemList(input: {
           ? [{ page: pdfPage - call.fragment.startPage + 1, mode, outline }] : [];
       });
       const result = await input.call({
-        prompt: getTakeoffItemReadingPrompt({ manifest: call.manifest, preparation: input.preparation, references: input.references,
+        prompt: viewInstructions(planPages.slice(call.fragment.startPage - 1, call.fragment.endPage).map(page => views.get(page))) +
+          getTakeoffItemReadingPrompt({ manifest: call.manifest, preparation: input.preparation, references: input.references,
           regions,
           sourceHint: createChunkPromptSourceHint({ fileName: input.pdf.fileName, chunk: call.fragment, totalChunks: chunks.length }) }),
         schema: PosteExchangeOutputSchema,
@@ -207,7 +215,7 @@ export async function readPlanAgainstItemList(input: {
       throw normalized;
     }
   }
-  return { fragments, planPages, calls: calls.length, pageCount, chunksCount: chunks.length, tokenUsage, costCents, durationMs, metrics };
+  return { fragments, planPages, views, calls: calls.length, pageCount, chunksCount: chunks.length, tokenUsage, costCents, durationMs, metrics };
 }
 
 /** The key of a vector reading: its plan's file, its page and its place among that page's quantities. */
@@ -235,7 +243,7 @@ export function posteVectorReadings(outcomes: readonly VectorPageOutcome[], plan
 export function finishPlanReading(reading: PosteUnitReading, items: readonly Poste[], vectors: readonly PosteVectorReading[],
   jobId = ""): PostePlanReading {
   try {
-    return mergePosteReadings({ items, planPages: reading.planPages, fragments: reading.fragments, vectorReadings: vectors });
+    return mergePosteReadings({ items, planPages: reading.planPages, fragments: reading.fragments, vectorReadings: vectors, views: reading.views });
   } catch (error) {
     if (error instanceof PosteExchangeRefusal) throw refusalError(error, jobId);
     throw error;

@@ -245,6 +245,23 @@ function seedGapRows() {
 }
 
 describe("readAffaireItemTable", () => {
+  it("reads the page roles from the sealed job of the exact visible plan", async () => {
+    const row = tableRow(0);
+    row.readings[0].answer.searched_pages = [1, 2];
+    tableRows = [row];
+    jobRows = [{ id: row.readings[0].job_id, sources: [
+      { document_id: PLAN, document_name: "A.pdf", active: true, confirmed: true, kind: "plan", revision: "B",
+        source_version: "v1", pages: [1, 2], drawing_view: { kind: "mixte", pages: [
+          { page: 1, kind: "implantation" }, { page: 2, kind: "synoptique" }] } },
+    ] }];
+    const loadViews = async () => (await readAffaireItemLine(PROJECT, itemId(0), false, false, false, false, true))!.line.readings[0].answer?.drawingPages;
+    expect((await readAffaireItemLine(PROJECT, itemId(0)))!.line.readings[0].answer?.drawingPages).toBeUndefined();
+    expect(reads).not.toContain("takeoff_jobs");
+    expect(await loadViews()).toEqual([{ page: 1, kind: "implantation", observed: true }, { page: 2, kind: "synoptique" }]);
+    visiblePlanFiles = [];
+    expect(await loadViews()).toBeUndefined();
+  });
+
   it("reads every page of the facets so that a section keeps all its families", async () => {
     const row = (index: number) => tableRow(index, {
       sections: [{ title: "Plomberie" }, { title: `Local ${index}` }], family: `Plomberie / Local ${index}`,

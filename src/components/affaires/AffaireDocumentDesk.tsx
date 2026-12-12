@@ -2,6 +2,9 @@
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { PlanDocumentTools } from "./PlanDocumentTools";
+import { NativeSelect } from "@/components/ui/native-select";
+import { DrawingComparison } from "./DrawingComparison";
+import { drawingKindSchema, drawingLabels, drawingMethod, type DrawingKind } from "@/lib/takeoff/drawing-view";
 import { canBeCommercialQuote } from "@/lib/affaires/intake-commercial-quote";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
@@ -127,6 +130,7 @@ export function AffaireDocumentDesk({
   );
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [previewTarget, setPreviewTarget] = useState<{ id: string; page: number }>();
   const [activeId, setActiveId] = useState<string | null>(
     params.get("intakeDocument"),
   );
@@ -134,6 +138,7 @@ export function AffaireDocumentDesk({
   const [drafts, setDrafts] = useState<
     Record<string, AffaireIntakeDocumentKind>
   >({});
+  const [viewDrafts, setViewDrafts] = useState<Record<string, DrawingKind>>({});
   const [bulkCategory, setBulkCategory] = useState<
     AffaireIntakeDocumentKind | ""
   >("");
@@ -300,6 +305,7 @@ export function AffaireDocumentDesk({
             projectId,
             documentId: document.documentId,
             category: target,
+            ...(target === "plans" && viewDrafts[document.documentId] && { drawingKind: viewDrafts[document.documentId] }),
           });
           successful.push(document.documentId);
           if (target === "accepted_quote") {
@@ -320,6 +326,7 @@ export function AffaireDocumentDesk({
           Object.entries(prior).filter(([id]) => !successful.includes(id)),
         ),
       );
+      setViewDrafts(prior => Object.fromEntries(Object.entries(prior).filter(([id]) => !successful.includes(id))));
       setFailures(failed);
       if (successful.length)
         setMessage(
@@ -362,6 +369,7 @@ export function AffaireDocumentDesk({
         firstAnalysisIds: eligible.filter(item => item.classificationStatus === "awaiting_launch").map(item => item.documentId),
       });
       const analyzed = new Set(result.analyzedDocumentIds ?? []);
+      setViewDrafts(prior => Object.fromEntries(Object.entries(prior).filter(([id]) => !analyzed.has(id))));
       setDrafts(prior => {
         const next = { ...prior };
         for (const id of analyzed) delete next[id];
@@ -488,6 +496,13 @@ export function AffaireDocumentDesk({
       )}
       <div className="document-desk-columns">
         <div className="document-desk-list">
+          <DrawingComparison documents={documents} selection={selection} onOpen={(id, page) => {
+            setPreviewTarget({ id, page });
+            setFilter("all");
+            setSearch("");
+            setActiveId(id);
+            setPage(Math.max(0, Math.floor(documents.findIndex(doc => doc.documentId === id) / PAGE_SIZE)));
+          }} />
           <div className="document-desk-toolbar">
             <div
               className="document-desk-tabs"
@@ -652,6 +667,8 @@ export function AffaireDocumentDesk({
                 {rows.map((document) => {
                   const state = dossierDocumentState(document);
                   const category = categoryFor(document);
+                  const view = viewDrafts[document.documentId] ?? document.extractedMetadata.drawingView?.kind ?? "autre";
+                  const viewChanged = category === "plans" && Boolean(viewDrafts[document.documentId]);
                   const aiConfidence = category === document.detectedCategory
                     ? dossierDocumentAiConfidence(document)
                     : null;
@@ -734,6 +751,15 @@ export function AffaireDocumentDesk({
                             document.detectedCategory
                           ]
                         )}
+                        {category === "plans" && /\.pdf$/i.test(document.fileName) && (eligible ?
+                          <NativeSelect data-drawing-kind="" size="sm" wrapperClassName="mt-1" className="pr-8!" aria-label={`Type de vue de ${document.fileName}`} title={drawingMethod[view]}
+                            value={view} disabled={busy} onChange={(event) => {
+                              const kind = drawingKindSchema.parse(event.target.value);
+                              setViewDrafts(prior => ({ ...prior, [document.documentId]: kind }));
+                              setActiveId(document.documentId);
+                            }}>
+                            {drawingKindSchema.options.map(kind => <option key={kind} value={kind}>{drawingLabels[kind]}</option>)}
+                          </NativeSelect> : <div>{drawingLabels[view]}</div>)}
                         {document.extractedMetadata.aiCategoryProposal && document.extractedMetadata.aiCategoryProposal.category !== document.detectedCategory && (
                           <button type="button" className="mt-1 block text-left text-xs text-primary underline" disabled={busy}
                             aria-label={`Voir la proposition IA pour ${document.fileName}`} onClick={() => setDetailsId(document.documentId)}>
@@ -767,7 +793,7 @@ export function AffaireDocumentDesk({
                           )}
                           {eligible &&
                             (state !== "valid" ||
-                              category !== document.detectedCategory) && (
+                              category !== document.detectedCategory || viewChanged) && (
                               <button
                                 className="document-desk-button"
                                 disabled={busy || category === "a_classer"}
@@ -854,6 +880,7 @@ export function AffaireDocumentDesk({
                 key={`${projectId}:${active.documentId}:${active.uploadStatus}:${active.isBeingDeleted}`}
                 projectId={projectId}
                 document={active}
+                target={previewTarget?.id === active.documentId ? previewTarget : undefined}
                 canManage={canManage}
                 onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}
               />

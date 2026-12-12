@@ -193,6 +193,16 @@ const read = (files: Array<Array<VectorPageExtraction>>, decisions?: TakeoffVect
 };
 
 describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPages)", () => {
+  it("skips network schematics and sections before extracting any geometry", async () => {
+    const { source, extract } = job([[page(1, 5)], [page(1, 5)], [page(1, 5)]]);
+    source.originalPdfSources![0].fileName = "Schéma de principe.pdf";
+    source.originalPdfSources![1].fileName = "Coupe A-A.pdf";
+    const spy = vi.fn(extract);
+    await readTakeoffVectorPages(source, { extract: spy });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0][4]).toBe(2);
+  });
+
   it("uses a finished one-page process before starting the server's drawing", async () => {
     const { source } = job([[page(1, 5), page(2, 5)]]);
     const { decide } = fakeDecide(() => ({ value: "autre", margin: 0.9 }));

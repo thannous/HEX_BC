@@ -87,6 +87,7 @@ function DriveVersionNotice({ projectId, documentId }: { projectId: string; docu
 }
 
 export function IntakeDocumentPreview({
+  target,
   projectId,
   document,
   onQuoteCover,
@@ -94,6 +95,7 @@ export function IntakeDocumentPreview({
 }: {
   projectId: string;
   document: DossierDocument;
+  target?: { page: number };
   onQuoteCover?: () => void;
   /** Whether the reader may add a file to the dossier, such as the plotted PDF of a drawing. */
   canManage?: boolean;
@@ -194,7 +196,7 @@ export function IntakeDocumentPreview({
         </div>
       );
     if (resource.format === "pdf")
-      return <IntakePdfPreview url={resource.url} name={document.fileName} onQuoteCover={onQuoteCover} />;
+      return <IntakePdfPreview url={resource.url} name={document.fileName} target={target} onQuoteCover={onQuoteCover} />;
     if (resource.format === "image") {
       // A private object URL is deliberately rendered without the public image optimizer.
       return (

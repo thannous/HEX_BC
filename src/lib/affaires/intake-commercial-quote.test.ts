@@ -26,6 +26,14 @@ async function sample(cover: string, detail = prices, documentNature: string | n
 beforeEach(() => { vi.stubEnv("MERGEONE_INTAKE_DECISIONS", "0"); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
+it.each(["Lot_01_implantation.pdf", "schema.pdf", "Synoptique.pdf"])("respects an explicit offer cover despite the view hint %s", async fileName => {
+  const input = await sample(offer);
+  const classification = await classifyAffaireIntakeDocument({ ...input, fileName, ai: { ...input.ai, source: "rules_only" } });
+  expect(input.ai.run).not.toHaveBeenCalled();
+  expect(classification.result.documentKind).toBe("commercial_quote");
+  expect(classification.result.extractedMetadata.drawingView).toBeUndefined();
+});
+
 it.each([true, false])("prefers the commercial cover over an 86%% DPGF guess and a price table (scans %s)", async readScans => {
   const input = await sample(offer);
   const classification = await classifyAffaireIntakeDocument({ ...input, readScans });

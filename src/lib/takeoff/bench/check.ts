@@ -29,7 +29,7 @@ import { buildScoreScopes, scopeLengthKeys, withinTolerance, type ScoreTruthFile
 import { NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { pdfStructureError, xlsxStructureError } from "@/lib/takeoff/bench/structure";
-import { TAKEOFF_PAGE_TRIAGE_EXCLUDED_TYPES } from "@/lib/takeoff/page-triage";
+import type { TakeoffPageType } from "@/lib/takeoff/page-triage";
 import { isVectorClass } from "@/lib/takeoff/vectors/classify";
 import { isNearWhite } from "@/lib/takeoff/vectors/colors";
 import { isRasterExtraction } from "@/lib/takeoff/vectors/pipeline";
@@ -753,6 +753,12 @@ function sameFamily(left: string, right: string) {
 
 const hasPdfPages = (document: ManifestDocument) => document.raw_status === "binary" && document.file_type === "pdf" && document.pages !== null;
 
+// Annotation rules are versioned independently from today's automated proposal.
+const pageTruthExclusions: Record<PageTruthFile["schema_version"], readonly TakeoffPageType[]> = {
+  1: ["coupe", "facade", "toiture", "masse", "piece_ecrite"],
+  2: ["facade", "toiture", "masse", "piece_ecrite"],
+};
+
 /** Page count, complete coverage and the `garder` rule of a page truth (TI-663). */
 function checkPageTruth(check: DatasetCheck, file: string, document: ManifestDocument, truth: PageTruthFile) {
   if (!hasPdfPages(document)) {
@@ -767,7 +773,7 @@ function checkPageTruth(check: DatasetCheck, file: string, document: ManifestDoc
   }
   const cited = check.coverage.has(document.id);
   for (const [index, entry] of truth.pages.entries()) {
-    const keptType = !TAKEOFF_PAGE_TRIAGE_EXCLUDED_TYPES.includes(entry.type);
+    const keptType = !pageTruthExclusions[truth.schema_version].includes(entry.type);
     const keptPage = cited || (check.citedPages.get(document.id)?.has(entry.page) ?? false);
     const expected = keptType || keptPage || entry.statut === "ambigu";
     if (entry.garder === expected) continue;

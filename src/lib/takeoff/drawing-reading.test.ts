@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { drawingPageKind } from "./drawing-view";
+import { fragmentViews, guardDrawingQuantities, hasLocatedDrawingCheck, viewInstructions } from "./drawing-reading";
+import { compareItemViews } from "./drawing-comparison";
+import { confirmedPreparationFixture } from "./preparation.test-utils";
+import type { TakeoffExchange } from "./types";
+
+describe("méthodes de lecture", () => {
+  it("retrouve le document et la page d'origine dans une sélection découpée", () => {
+    const prep = confirmedPreparationFixture();
+    prep.preparation.sources = ["a", "b"].map((id, i) => ({ ...prep.preparation.sources[0], document_id: id,
+      kind: "plan", active: true, drawing_view: i ? { kind: "coupe" } : { kind: "mixte", pages: [{ page: 7, kind: "synoptique" }] } }));
+    const views = fragmentViews({ bytes: new ArrayBuffer(0), mimeType: "application/pdf", fileName: "Extrait.pdf", preparationSnapshot: prep,
+      sourceDocumentsByPage: ["a", "a", "b"].map(plan_file_id => ({ kind: "plan_file", plan_file_id })),
+      sourcePageNumbersByPage: [3, 7, 1] }, { index: 1, startPage: 2, endPage: 3 });
+    expect(views).toEqual(["synoptique", "coupe"]);
+    expect(viewInstructions(views)).toContain("Pages 1 du fragment · Synoptique");
+    expect(viewInstructions(views)).toContain("Pages 2 du fragment · Coupe");
+    const plan = { document_name: "Plan RDC.pdf", page_triage: { accepted: true, pages: [{ page: 1, type: "schema", proposal: "keep" }] } };
+    expect(drawingPageKind(plan, 1)).toBe("synoptique");
+    expect(drawingPageKind({ ...plan, drawing_view: { kind: "coupe", manual: true } }, 1)).toBe("coupe");
+  });
+
+  it("conserve un seul comptage, réindexe ses alertes et écarte les longueurs du schéma et les pages inconnues", () => {
+    const item = { designation: "Vanne", quantity: 1, unit: "u", source_page: 1, confidence: 0.9, evidence: "V01 EFS" };
+    const exchange: TakeoffExchange = { items: [item, { ...item, source_page: 2 }, { ...item, source_page: 3, quantity: 53, unit: "m" },
+      { ...item, source_page: undefined }], warnings: [{ severity: "warning", code: "LOW_TEXT_QUALITY", message: "flou", item_index: 1 }],
+      confidence: 0.9, metadata: { level: "C", file_type: "application/pdf", prompt_version: "v1", schema_version: "v1" } };
+    const guarded = guardDrawingQuantities(exchange, ["synoptique", "implantation", "coupe"]);
+    expect(guarded.items).toEqual([exchange.items[1]]);
+    const chunk = { index: 1, startPage: 5, endPage: 7 };
+    expect(hasLocatedDrawingCheck(guarded, ["synoptique", "implantation", "coupe"], chunk)).toBe(true);
+    expect(hasLocatedDrawingCheck(guarded, ["implantation", "coupe", "implantation"], chunk)).toBe(false);
+    const invalid = guardDrawingQuantities({ ...exchange, items: [{ ...item, source_page: 99 }] }, ["synoptique"]);
+    expect(hasLocatedDrawingCheck(invalid, ["synoptique"], chunk)).toBe(false);
+    expect(guarded.warnings[0].item_index).toBe(0);
+    expect(guarded.warnings[1].message).toContain("Page 1 : Synoptique");
+    expect(guarded.warnings[2].message).not.toContain("53");
+    expect(guarded.warnings[3].message).toContain("Page à préciser");
+    expect(guardDrawingQuantities(exchange, [undefined])).toBe(exchange);
+  });
+
+  it("signale deux lectures incompatibles du poste, sans comparer des longueurs à des comptages", () => {
+    const plan = { planName: "Plan RDC.pdf", answer: { outcome: "measured" as const, candidate: null, reasonCode: null,
+      quantity: { quantity: 2, unit: "u" }, observations: [{ page: 3, quantity: 2, unit: "u", evidence: "DN40", role: "contribution" as const }] } };
+    const control = { planName: "Feuille A.pdf", answer: { outcome: "uncertain" as const, candidate: { quantity: 3, unit: "pcs" },
+      quantity: null, reasonCode: "SCHEMATIC_REFERENCE", observations: [{ page: 2, quantity: 3, unit: "pcs", evidence: "DN 50", role: "candidate" as const }] } };
+    const check = compareItemViews([plan, control]);
+    expect(check?.differences).toEqual(["DN différents", "Comptages différents"]);
+    expect(check?.evidence[1]).toContain("Feuille A.pdf · p. 2 · 3 pcs · DN 50");
+    expect(compareItemViews([plan, plan])).toBeNull();
+    const mixed = compareItemViews([{ planName: "A.pdf", answer: { ...plan.answer,
+      drawingPages: [{ page: 2, kind: "synoptique" }, { page: 3, kind: "implantation" }],
+      observations: [...plan.answer.observations, { ...control.answer.observations[0], role: "alternative" }] } }]);
+    expect(mixed?.differences).toEqual(["DN différents", "Comptages différents"]);
+    expect(mixed?.evidence[1]).toContain("A.pdf · p. 2 · 3 pcs · DN 50");
+    const observed = compareItemViews([{ planName: "A.pdf", answer: { ...plan.answer,
+      drawingPages: [{ page: 2, kind: "synoptique", observed: true }, { page: 3, kind: "implantation", observed: true }] } }]);
+    expect(observed?.differences ?? []).toEqual([]);
+    const unobserved = compareItemViews([{ planName: "A.pdf", answer: { ...plan.answer,
+      drawingPages: [{ page: 2, kind: "synoptique" }, { page: 3, kind: "implantation", observed: true }] } }]);
+    expect(unobserved?.differences).toEqual(["Poste repéré sur une seule vue"]);
+    control.answer.candidate.unit = "m";
+    expect(compareItemViews([plan, control])?.differences).toEqual(["DN différents"]);
+    expect(compareItemViews([plan, { ...control, answer: { ...control.answer, uncertainty: { planUnavailable: true, partial: true, reasons: [] } } }])).toBeNull();
+  });
+});

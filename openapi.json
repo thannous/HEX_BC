@@ -8195,6 +8195,15 @@
             }
           },
           {
+            "name": "drawingPages",
+            "in": "query",
+            "description": "Joindre aux lectures comparables le type des vues des pages observées et un témoin par type de vue recherché sans observation, sur les plans accessibles.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsDrawingPagesParameter"
+            }
+          },
+          {
             "name": "verticalPart",
             "in": "query",
             "description": "Joindre à chaque ligne de la portée de l’affaire la part verticale du poste (verticalPart) et sa révision dans ses cibles (targets.verticalRevision). Sans ce paramètre, le total compte la part sans la nommer.",
@@ -8384,6 +8393,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetAffaireTakeoffItemGapUnitParameter"
+            }
+          },
+          {
+            "name": "drawingPages",
+            "in": "query",
+            "description": "Joindre aux lectures comparables le type des vues des pages observées et un témoin par type de vue recherché sans observation, sur les plans accessibles.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemDrawingPagesParameter"
             }
           },
           {
@@ -60257,6 +60275,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemsDrawingPagesParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsVerticalPartParameter": {
         "type": "string",
         "const": "1"
@@ -61378,6 +61400,38 @@
                                   {
                                     "type": "object",
                                     "properties": {
+                                      "drawingPages": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "page": {
+                                              "type": "integer",
+                                              "exclusiveMinimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "implantation",
+                                                "synoptique",
+                                                "coupe",
+                                                "mixte",
+                                                "autre"
+                                              ]
+                                            },
+                                            "observed": {
+                                              "type": "boolean",
+                                              "const": true
+                                            }
+                                          },
+                                          "required": [
+                                            "page",
+                                            "kind"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
                                       "answerId": {
                                         "type": "string",
                                         "format": "uuid",
@@ -62554,6 +62608,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemDrawingPagesParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemVerticalPartParameter": {
         "type": "string",
         "const": "1"
@@ -63300,6 +63358,38 @@
                             {
                               "type": "object",
                               "properties": {
+                                "drawingPages": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "page": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "implantation",
+                                          "synoptique",
+                                          "coupe",
+                                          "mixte",
+                                          "autre"
+                                        ]
+                                      },
+                                      "observed": {
+                                        "type": "boolean",
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "page",
+                                      "kind"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "answerId": {
                                   "type": "string",
                                   "format": "uuid",

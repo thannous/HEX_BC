@@ -85,15 +85,21 @@ export async function readPreparationPlanFiles(context: ReadContext, projectId: 
 export async function readPreparationSourceRows(context: ReadContext, projectId: string): Promise<PreparationSourceRows> {
   const plans = await readPreparationPlanFiles(context, projectId);
   const intake = await readAllRows(() => context.supabase.from("affaire_intake_documents" as never)
-    .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,extracted_metadata" as never, { count: "exact" })
+    .select("id,upload_id,file_name,storage_path,size_bytes,mime_type,document_kind,updated_at,revision:extracted_metadata->revision,drawing_view:extracted_metadata->drawingView" as never, { count: "exact" })
     .eq("tenant_id" as never, context.tenantId as never).eq("project_id" as never, projectId as never)
     .eq("upload_status" as never, "uploaded" as never).is("deleted_at" as never, null).is("deletion_token" as never, null)
-    .neq("document_kind" as never, "plans" as never).order("id" as never).abortSignal(new AbortController().signal));
+    .order("id" as never).abortSignal(new AbortController().signal));
   if (intake.error) throw mapSupabaseError(intake.error, "Impossible de charger les pièces de référence du métré.");
-  const documents = (intake.data as PreparationIntakeDocument[] ?? [])
+  const rows = (intake.data as PreparationIntakeDocument[] ?? []);
+  const drawings = new Map(rows.filter(doc => doc.document_kind === "plans").map(doc => [doc.id, doc]));
+  const documents = rows.filter(doc => doc.document_kind !== "plans")
     .filter((document) => document.document_kind === "dpgf" || document.document_kind === "cctp" || (Boolean(document.storage_path) && document.document_kind !== "plan"));
   return {
-    sources: [...plans.map(toPreparationPlanSource), ...documents.map(toPreparationIntakeSource)],
+    sources: [...plans.map(file => {
+      const id = file.metadata?.intake_document_id;
+      const piece = typeof id === "string" ? drawings.get(id) : undefined;
+      return toPreparationPlanSource({ ...file, drawingView: piece?.drawing_view });
+    }), ...documents.map(toPreparationIntakeSource)],
     documents: new Map(documents.map((document) => [document.id, { size_bytes: document.size_bytes, upload_id: document.upload_id ?? null }])),
   };
 }

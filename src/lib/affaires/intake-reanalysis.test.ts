@@ -135,6 +135,18 @@ const manualFields = () => ({ document_kind: document.document_kind, classificat
   manually_overridden_at: document.manually_overridden_at });
 
 describe("reanalysis preserves human classification", () => {
+  it("keeps a manual schematic and previous evidence when a later analysis suggests another category", async () => {
+    const notes = [{ page: 1, text: "V01 EFS" }];
+    document.document_kind = "plans";
+    document.extracted_metadata = { ...createEmptyAffaireIntakeExtractedMetadata(),
+      drawingView: { kind: "synoptique", manual: true }, drawingNotes: notes };
+    vi.mocked(callStructuredAi).mockResolvedValueOnce({ data: { documentKind: "annexes", confidence: 0.97, issues: [],
+      extractedMetadata: createEmptyAffaireIntakeExtractedMetadata() } } as never);
+    await retryAffaireDocumentAnalysis({ projectId, documentId });
+    expect(document).toMatchObject({ document_kind: "plans",
+      extracted_metadata: { drawingView: { kind: "synoptique", manual: true }, drawingNotes: notes, drawingPartial: true } });
+  });
+
   it("demotes a former primary DPGF in the same update and records the local correction separately", async () => {
     Object.assign(document, { classification_source: "ai", manually_overridden_at: null,
       document_kind: "dpgf", document_priority: "primary", file_name: "Lot.jpg", mime_type: "image/jpeg" });
