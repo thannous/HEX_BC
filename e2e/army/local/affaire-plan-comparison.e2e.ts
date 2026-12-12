@@ -37,6 +37,7 @@ async function plumbingSheet(length: number, valveCount: number, shifted: boolea
   const document = await PDFDocument.create();
   if (includeRotation) await drawPair(document, length, valveCount, shifted, true);
   await drawPair(document, length, valveCount, shifted, false);
+  if (includeRotation) await drawScan(document, shifted, true, shifted ? "C" : "B");
   return document.save({ useObjectStreams: false });
 }
 
@@ -56,27 +57,37 @@ async function drawPair(document: PDFDocument, length: number, valveCount: numbe
   }
   if (shifted && !rotation) page.translateContent(12, 8);
 
-  // The second sheet contains only a scanned image. Both indices carry the same ink.
+  await drawScan(document, shifted, rotation, "B");
+}
+
+// Transform the scan itself. Typesetting again with a rotated font would produce
+// different ink on some runners even though the label did not change.
+async function drawScan(document: PDFDocument, shifted: boolean, rotation: boolean, suffix: "B" | "C") {
   const pixels = rotation ? 3 : 1;
   const scan = createCanvas(600 * pixels, 400 * pixels);
   const pen = scan.getContext("2d");
   pen.scale(pixels, pixels);
   pen.fillStyle = "white";
   pen.fillRect(0, 0, 600, 400);
-  if (rotation && shifted) {
-    pen.translate(308, 196);
-    pen.rotate(-angle);
-    pen.scale(0.93, 0.93);
-    pen.translate(-300, -200);
-  }
   pen.lineWidth = 2;
   for (const [x, y, w, h] of [[30, 40, 510, 330], [58, 60, 91, 73], [225, 85, 145, 38], [390, 180, 95, 98], [80, 278, 127, 44]]) {
     pen.strokeRect(x, y, w, h);
   }
   pen.font = "14px sans-serif";
   pen.fillStyle = "black";
-  pen.fillText("Local technique B", 68, 87);
-  const image = await document.embedPng(await scan.encode("png"));
+  pen.fillText("Local technique " + suffix, 68, 87);
+  let raster = scan;
+  if (rotation && shifted) {
+    raster = createCanvas(scan.width, scan.height);
+    const target = raster.getContext("2d");
+    target.fillStyle = "white";
+    target.fillRect(0, 0, raster.width, raster.height);
+    target.translate(308 * pixels, 196 * pixels);
+    target.rotate(-angle);
+    target.scale(0.93, 0.93);
+    target.drawImage(scan, -scan.width / 2, -scan.height / 2);
+  }
+  const image = await document.embedPng(await raster.encode("png"));
   const scanPage = document.addPage([600, 400]);
   scanPage.drawImage(image, { x: shifted && !rotation ? 12 : 0, y: shifted && !rotation ? 8 : 0, width: 600, height: 400 });
 }
@@ -316,8 +327,17 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   if (!pipe?.proof.anchors) throw new Error("Les repères du calage confirmé manquent sur la preuve.");
   const maxErrorPx = registrationError(pipe.proof.anchors);
   expect(maxErrorPx).toBeLessThan(2);
+  // Page 5 has the same transformation as page 2, with a single real edit at the upper left.
+  await previousPage.fill("5");
+  await revisedPage.fill("5");
+  await screen.getByRole("button", "Proposer un calage", { exact: true }).click();
+  await expect(confirmProposal).toBeEnabled();
+  await expect(zones.getByRole("button")).toHaveCount(1);
+  await expect(zones.getByRole("button", "Haut gauche · ajout, retrait", { exact: true })).toBeVisible();
+  await screen.getByRole("img", "Superposition", { exact: true }).scrollIntoView();
+  await app.screenshot("TKPC01-letter");
   await recordEvidence(army, "plan-comparison", { reference: 24, revised: 32, positiveCents: 46000, negativeCents: -24000,
-    netCents: 22000, scanMs, drawingMs, maxErrorPx, anchors: pipe.proof.anchors });
+    netCents: 22000, scanFalseZones: 0, letterZone: "Haut gauche", scanMs, drawingMs, maxErrorPx, anchors: pipe.proof.anchors });
 });
 
 armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis émis dans MergeOne", {
