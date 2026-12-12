@@ -156,8 +156,11 @@ async function archive(projectId: string) {
     }
     return sent;
   }
-  async function bytesAt(path: string) {
-    const { data, error } = await storage.download(root + path);
+  async function bytesAt(path: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const { data, error } = await storage.download(root + path, {}, { signal });
+    // The SDK may return an aborted fetch as a storage error, not a rejection.
+    signal?.throwIfAborted();
     if (error || !data) return null;
     return new Uint8Array(await data.arrayBuffer());
   }
@@ -197,15 +200,16 @@ async function archive(projectId: string) {
   // A direct download can start without opening the inventory in this worker.
   // Remember which location worked for the last part of this request.
   let preferLocal = !writeChunks();
-  async function chunk(id: string, hash: string, size: number) {
+  async function chunk(id: string, hash: string, size: number, signal?: AbortSignal) {
     const shared = chunks + "/" + chunkName(hash, size);
     const local = id + "/parts/" + hash;
     const known = recent?.key === root + manifest(id) ? recent.local?.has(hash) : undefined;
     const paths = (known ?? preferLocal) ? [local, shared] : [shared, local];
     let damaged = false;
     for (const path of paths) {
-      const bytes = await bytesAt(path);
+      const bytes = await bytesAt(path, signal);
       if (!bytes) continue;
+      signal?.throwIfAborted();
       if (bytes.length === size && sha(bytes) === hash) {
         preferLocal = path === local;
         return bytes;
@@ -219,8 +223,7 @@ async function archive(projectId: string) {
     signal?.throwIfAborted();
     const bytes = new Uint8Array(file.size);
     for (const [i, hash] of file.parts.entries()) {
-      signal?.throwIfAborted();
-      bytes.set(await chunk(id, hash, partSize(file, i)), i * PART_BYTES);
+      bytes.set(await chunk(id, hash, partSize(file, i), signal), i * PART_BYTES);
     }
     return bytes;
   }
@@ -529,7 +532,7 @@ export async function previewDceOffice(
   const release = acquireWorkbookParseSlot();
   if (!release) throw conflict("Le lecteur est occupé. Réessayez dans quelques instants.");
   try {
-    const bytes = await store.original(id, file);
+    const bytes = await store.original(id, file, signal);
     signal.throwIfAborted();
     try {
       if (kind === "word") return { kind, ...(await readWordText(bytes.buffer, "preview")) };
@@ -590,20 +593,24 @@ export async function previewDceDrawing(
   }
 }
 
-export async function downloadDce(projectId: string, key: unknown, position: unknown) {
+export async function downloadDce(projectId: string, key: unknown, position: unknown, request?: AbortSignal) {
   const id = dceHash.parse(key),
     i = index.parse(position);
   const store = await archive(projectId);
   const file = at(await store.inventory(id), i);
   let next = 0;
+  const stopped = new AbortController();
+  const signal = request ? AbortSignal.any([request, stopped.signal]) : stopped.signal;
   const stream = new ReadableStream({
+    cancel() { stopped.abort(); },
     async pull(controller) {
+      signal.throwIfAborted();
       if (next === file.parts.length) {
         controller.close();
         return;
       }
       const size = partSize(file, next);
-      controller.enqueue(await store.chunk(id, file.parts[next++], size));
+      controller.enqueue(await store.chunk(id, file.parts[next++], size, signal));
     },
   });
   const name = encodeURIComponent(file.path.split("/").at(-1)!);

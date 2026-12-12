@@ -3,7 +3,7 @@ import * as converter from "@/lib/cad/dwg-conversion-server";
 import { readFile } from "node:fs/promises";
 import * as XLSX from "xlsx";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { dceAction, downloadDce } from "./dce-server";
+import { dceAction, downloadDce, previewDceDrawing, previewDceOffice } from "./dce-server";
 import { beginDce, openDce, previewDce, transfer } from "./dce-client";
 import { fromFile, zipSources } from "./dce-input";
 import { zipSync } from "fflate";
@@ -58,6 +58,7 @@ const probe = vi.fn(async (path: string) => ({
   data: objects.has(path), error: objects.has(path) ? null : { code: "NoSuchKey" },
 }));
 const downloads: string[] = [];
+const readPart = vi.fn<(signal?: AbortSignal) => void>();
 let created = "today";
 let tenant = "a",
   owner = "owner";
@@ -86,8 +87,9 @@ vi.mock("@/lib/supabase/service-role", () => ({
             .slice(offset, offset + limit)
             .map((k) => ({ name: k.slice(prefix.length + 1) })) };
         },
-        download: async (path: string) => {
+        download: async (path: string, _options?: unknown, request?: { signal?: AbortSignal }) => {
           downloads.push(path);
+          if (/\/(chunks|parts)\//.test(path)) readPart(request?.signal);
           if (path.includes("/manifests/")) manifestReads++;
           return { data: objects.has(path) ? new Blob([new Uint8Array(objects.get(path)!)]) : null };
         },
@@ -496,7 +498,7 @@ it("transfers 4,000 long paths in bounded requests and checks the whole inventor
   }
 }, 15000);
 
-async function officeFixture(name: string, bytes: Buffer, preview = "office") {
+async function storedOriginal(name: string, bytes: Buffer) {
   const projectId = randomUUID();
   const entry = { path: name, size: bytes.length, parts: [createHash("sha256").update(bytes).digest("hex")] };
   const { id } = (await dceAction(projectId, { action: "begin", files: [entry] })) as { id: string };
@@ -505,6 +507,35 @@ async function officeFixture(name: string, bytes: Buffer, preview = "office") {
     { action: "part", id, index: 0, part: 0 },
     new File([new Uint8Array(bytes)], name),
   );
+  return { id, projectId };
+}
+
+it.each([["plan.dwg", "1"], ["notice.docx", "0"]])("stops a cancelled %s before probing the other storage location", async (name, mode) => {
+  vi.stubEnv("MERGEONE_DCE_WRITE_CHUNKS", mode);
+  const { projectId, id } = await storedOriginal(name, Buffer.from("AC1032"));
+  // The download was started, then the tab closed before storage reported the missing part.
+  const part = [...objects.keys()].find(path => /\/(chunks|parts)\//.test(path))!;
+  expect(objects.delete(part)).toBe(true);
+  const request = new AbortController();
+  readPart.mockImplementationOnce(() => request.abort());
+  const result = name.endsWith(".dwg")
+    ? previewDceDrawing(projectId, id, 0, request.signal)
+    : previewDceOffice(projectId, id, 0, 0, request.signal);
+  await expect(result).rejects.toMatchObject({ name: "AbortError" });
+  expect(readPart).toHaveBeenCalledExactlyOnceWith(request.signal);
+});
+
+it("cancels the in-flight storage read when the original's response is closed", async () => {
+  const { projectId, id } = await storedOriginal("notice.txt", Buffer.from("abc"));
+  const response = await downloadDce(projectId, id, 0);
+  expect(readPart).toHaveBeenCalledTimes(1);
+  const signal = readPart.mock.calls[0][0];
+  await response.body!.cancel();
+  expect(signal?.aborted).toBe(true);
+});
+
+async function officeFixture(name: string, bytes: Buffer, preview = "office") {
+  const { projectId, id } = await storedOriginal(name, bytes);
   return (sheet = 0, header = true) =>
     GET(
       new Request(

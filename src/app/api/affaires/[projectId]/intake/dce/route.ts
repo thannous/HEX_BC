@@ -46,7 +46,7 @@ export async function GET(request: Request, { params }: Params) {
     const projectId = project.parse((await params).projectId);
     const id = q.get("id");
     const index = q.has("index") ? Number(q.get("index")) : null;
-    if (!q.has("preview")) return await downloadDce(projectId, id, index);
+    if (!q.has("preview")) return await downloadDce(projectId, id, index, request.signal);
 
     // Never pass an arbitrary command or extraction flag from a GET to the deposit handler.
     if (request.headers.get("x-mergeone-dce") !== "1") throw badRequest("Requête de consultation invalide.");
