@@ -1,5 +1,7 @@
 import "server-only";
 
+import { sameInstruction, scopeInstructionSchema } from "@/lib/affaires/scope-instruction";
+import { readScopeBrief } from "@/lib/takeoff/scope-brief-server";
 import { headers } from "next/headers";
 import { z } from "zod";
 
@@ -219,6 +221,15 @@ export async function assertLocalTakeoffResumeReady(supabase: ServerSupabaseClie
     snapshot = data.preparation_snapshot;
     requestId = data.launch_request_id;
     projectId = data.project_id;
+  }
+  if (projectId) {
+    const brief = await readScopeBrief({ supabase, tenantId }, projectId);
+    const sealed = (snapshot as { preparation?: { scope?: { instruction?: unknown } } } | null)?.preparation?.scope?.instruction;
+    const instruction = scopeInstructionSchema.optional().safeParse(sealed);
+    if (!instruction.success || !sameInstruction(instruction.data, brief.instruction)) {
+      throw new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, retryable: false, jobId: job.id,
+        message: "La consigne de chiffrage a changé. Vérifiez le périmètre et préparez une nouvelle analyse." });
+    }
   }
   if (usesTakeoffApiKey(snapshot)) {
     const owner = { userId: job.created_by, tenantId };

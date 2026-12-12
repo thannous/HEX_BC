@@ -376,6 +376,7 @@ export function TakeoffPreparationPage({
     : undefined;
   const measuredScale = pointedScale ? checkBriefTakeoffScale(pointedScale) : null;
   // The collapsed scope says everything the launch confirms, its exclusions included.
+  const measureSummary = scope.instruction && draft.objective === "measure_all" ? "Toutes les mesures du périmètre" : describeMeasures(draft.objective);
   const scopeSummary = [[...(scope.instruction ? [scope.instruction.text] : []), ...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
     ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || (scope.plan_areas?.some(area => area.mode === "include") ? "" : "tous les ouvrages des plans retenus"),
   scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : "",
@@ -649,7 +650,7 @@ export function TakeoffPreparationPage({
   const recap: RecapRow[] = [
     { term: "Plans", value: [plural(plansToRead, "plan", "plans"),
       ...restrictedPlans.map((source) => `${source.document_name} : p. ${formatPageSelection(source.pages)}`)].join(" · "), onEdit: () => goTo("plans") },
-    { term: "Quantités", value: `${describeMeasures(draft.objective)}${perItem ? ", dans l’unité de chaque ouvrage"
+    { term: "Quantités", value: `${measureSummary}${perItem ? ", dans l’unité de chaque ouvrage"
       : draft.conventions.unit ? ` · ${draft.conventions.unit}` : ""}`, onEdit: () => goTo("quantities") },
     ...(hasGeometry || mode === "measure_all" ? [{ term: "Échelle", value: scaleLabel, onEdit: () => goTo("scale") }] : []),
     { term: "Si incertain", value: draft.conventions.uncertainty_policy === "allow_estimates" ? "Estimée, avec son hypothèse à vérifier"
@@ -725,7 +726,7 @@ export function TakeoffPreparationPage({
 
   const descriptions: Record<TakeoffPageStep, string> = {
     plans: plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
-    quantities: `${describeMeasures(draft.objective)} · ${scopeSummary}`,
+    quantities: `${measureSummary} · ${scopeSummary}`,
     postes: itemList ? describePreparationItemList(itemList) : "Lecture de la liste…",
     questions: openPoints ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : "Aucun point ouvert",
     // Not the launch's own summary: the open step would say it twice.
@@ -778,7 +779,7 @@ export function TakeoffPreparationPage({
       <h3 id={`${id}-summary`} className="takeoff-prep-aside-title">Ce métré</h3>
       <DefinitionList items={[
         { term: planChoice?.relaunch ? "Plans à relancer" : "Plans à lire", value: plansToRead },
-        { term: "Mesures", value: describeMeasures(draft.objective), mono: false },
+        { term: "Mesures", value: measureSummary, mono: false },
         { term: "Points ouverts", value: openPoints, tone: openPoints ? "warning" : "default" },
         { term: "Destination", value: draft.destination.kind === "estimate_review" ? "Revue du devis" : "Analyse sans devis", mono: false },
       ]} />

@@ -56,7 +56,7 @@ function blockerCodes(preparation: TakeoffPreparation) {
 describe("human scope instruction", () => {
   const area = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: "plan-a", source_sha256: "a".repeat(64),
     page: 1, label: "Atelier", mode: "include" as const, outline: rectangleOutline({ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.8 }) };
-  const rule = { mode: "areas", text: "Atelier SS2 Z3 uniquement" } as const;
+  const rule = { mode: "areas", text: "Atelier R+1 Z1 uniquement" } as const;
 
   it("blocks missing or excluded pages and accepts complementary views without duplicating contours", () => {
     const draft = countingPreparation();
@@ -80,6 +80,37 @@ describe("human scope instruction", () => {
     source.active = true;
     draft.scope.plan_areas.push({ ...area, id: "c85115f5-4024-4920-ad2d-241b14a30002", mode: "exclude" });
     expect(blocked()).toBe(true);
+  });
+
+  it.each([
+    ["SS2 uniquement", "levels", "SS1"], ["R+1 uniquement", "levels", "R-1"],
+    ["Zone 3 uniquement", "zones", "Z2"], ["ECS uniquement", "networks", "EFS"],
+  ] as const)("blocks %s with a different explicit selection", (text, key, value) => {
+    const draft = countingPreparation();
+    draft.scope = { ...createEmptyTakeoffPreparation().scope, instruction: { mode: "filters", text },
+      [key]: [value], confirmed: true };
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+  });
+
+  it("keeps levels of opposite sign distinct and recognizes equivalent labels", () => {
+    const draft = countingPreparation();
+    draft.scope.instruction = { mode: "filters", text: "R+1 uniquement" };
+    draft.scope.exclusions = ["R-1"];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+    draft.scope.instruction = { mode: "filters", text: "Sous-sol 2 uniquement" };
+    draft.scope.levels = ["SS2"];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+  });
+
+  it("detects total occlusion by a concave exclusion, allowing a partially excluded inclusion", () => {
+    const draft = countingPreparation();
+    draft.scope.instruction = rule;
+    const hole = { ...area, id: "c85115f5-4024-4920-ad2d-241b14a30002", mode: "exclude" as const,
+      outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0.3 }, { x: 0.3, y: 0.3 }, { x: 0.3, y: 1 }, { x: 0, y: 1 }] };
+    draft.scope.plan_areas = [{ ...area, outline: rectangleOutline({ x: 0.1, y: 0.1 }, { x: 0.2, y: 0.2 }) }, hole];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.plan_areas = [area, hole];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
   });
 
   it("requires a real filter, checks exclusions and withholds prices from the reading", () => {

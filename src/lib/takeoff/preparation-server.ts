@@ -112,17 +112,17 @@ async function selectionForConfirmation(context: AuthenticatedTenantContext, inp
   return { selection, seal: async () => { if (explicit) await sealTakeoffPayment(payer, payment, explicit.service); } };
 }
 
-/**
- * The affaire's preparation as its options show it: the saved draft reconciled with the dossier's current pieces, and,
- * with a plan set, the preparation deduced from the dossier for that set. The automatic start seals the same deduction,
- * through the server's own client, without saving it over the member's draft.
- */
 function checkInstruction(draft: TakeoffPreparation, current?: ScopeInstruction) {
   if (!sameInstruction(draft.scope.instruction, current)) {
     preparationConflict("La consigne de chiffrage a changé. Rechargez la préparation et vérifiez le périmètre.");
   }
 }
 
+/**
+ * The affaire's preparation as its options show it: the saved draft reconciled with the dossier's current pieces, and,
+ * with a plan set, the preparation deduced from the dossier for that set. The automatic start seals the same deduction,
+ * through the server's own client, without saving it over the member's draft.
+ */
 export async function loadPreparation(context: Pick<AuthenticatedTenantContext, "supabase" | "tenantId"> &
   Partial<Pick<AuthenticatedTenantContext, "userId">>, projectId: string, planSetId?: string, sourceRows?: PreparationSourceRows) {
   const [record, availableSources, data] = await Promise.all([

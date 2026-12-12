@@ -1,4 +1,6 @@
-import { surfaceInside } from "./shared-bands/geometry";
+import { networksNamedAnywhere } from "./vectors/vocabulary";
+import { extractTakeoffLevelZoneCandidates } from "./page-triage";
+import { polylineInRegion, surfaceInside } from "./shared-bands/geometry";
 import type { TakeoffPlanArea } from "./plan-areas";
 import { drawingPurpose } from "./drawing-view";
 import { scopePassage } from "./plan-reading-passages";
@@ -26,7 +28,35 @@ export function outlineTarget(plan: TakeoffPreparationSource, areas: readonly Ta
 }
 
 const normalize = (label: string) => label.toLocaleLowerCase("fr").normalize("NFD").replace(/\p{M}/gu, "")
-  .replace(/[^\p{L}\d]+/gu, " ").trim();
+  .replace(/−/g, "-").replace(/[^\p{L}\d+-]+/gu, " ").trim();
+
+// Compare explicit trade identifiers, including aliases. Free prose is still part of the recap the user confirms.
+function scopeIdentifiers(text: string) {
+  const { levels, zones } = extractTakeoffLevelZoneCandidates(text);
+  return {
+    levels: levels.map(level => level === "R+0" ? "RDC" : level.replace(/^R-/, "SS")),
+    zones, networks: networksNamedAnywhere(text),
+  };
+}
+
+function identifierConflict(text: string, scope: TakeoffPreparation["scope"], labels: string[]) {
+  // A negative clause or a range does not give a closed list of inclusions.
+  if (/\b(?:hors|sauf|sans|pas|exclure|exclus?|exclues?|entre|jusqu|a partir)\b|\d\s*(?:a|-)\s*\w/.test(normalize(text))) return null;
+  const target = scopeIdentifiers(text);
+  const names = { levels: "Le niveau", zones: "La zone", networks: "Le réseau" };
+  const named = scopeIdentifiers([...scope.inclusions.filter(value => value !== DEFAULT_DOSSIER_SCOPE_INCLUSION), ...labels].join(" ; "));
+  for (const key of ["levels", "zones", "networks"] as const) {
+    const required = new Set<string>(target[key]);
+    if (!required.size) continue;
+    const selected = [...scope[key].flatMap(value => scopeIdentifiers(value)[key]), ...named[key]];
+    const unexpected = selected.find(value => !required.has(value));
+    if (unexpected) {
+      return names[key] + " « " + unexpected +
+        " » contredit la consigne du brief (« " + [...required].join(", ") + " »). Vérifiez les filtres et les zones à chiffrer.";
+    }
+  }
+  return null;
+}
 
 function isRestriction(value: string) {
   const label = normalize(value);
@@ -41,7 +71,10 @@ export function scopeConflict({ scope, sources }: TakeoffPreparation, dispatched
   if (!scopePassage(rule.text)) return "Reformulez la consigne du brief sans prix ni quantité pour la transmettre au métré.";
   const filters = [...scope.buildings ?? [], ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones, ...scope.inclusions];
   const excluded = new Set(scope.exclusions.map(normalize));
-  const included = scope.plan_areas?.filter(area => area.mode === "include") ?? [];
+  const included = scope.plan_areas?.filter(area => area.mode === "include" && sources.some(source => source.active
+    && source.document_id === area.document_id && (!source.pages.length || source.pages.includes(area.page)))) ?? [];
+  const mismatch = identifierConflict(rule.text, scope, included.map(area => area.label));
+  if (mismatch) return mismatch;
   const subject = normalize(rule.text).replace(/^(?:uniquement|seulement) | (?:uniquement|seulement)$/g, "");
   const clash = [...filters, ...included.map(area => area.label), subject].find(label => excluded.has(normalize(label)));
   if (clash) return "Le périmètre inclut et exclut « " + clash + " ». Corrigez les filtres avant de lancer le métré.";
@@ -49,9 +82,15 @@ export function scopeConflict({ scope, sources }: TakeoffPreparation, dispatched
     const holes = scope.plan_areas?.filter(other => other.mode === "exclude" && area.page === other.page
       && area.document_id === other.document_id && area.source_sha256 === other.source_sha256) ?? [];
     if (!holes.length) continue;
-    const coverage = surfaceInside(area.outline, holes.map(hole => hole.outline), { width: 1, height: 1 });
-    if ((coverage.exact && coverage.inside >= coverage.total - 1e-10)
-      || holes.some(hole => JSON.stringify(hole.outline) === JSON.stringify(area.outline))) {
+    const outlines = holes.map(hole => hole.outline);
+    const size = { width: 1, height: 1 };
+    const coverage = surfaceInside(area.outline, outlines, size);
+    if (!coverage.exact) {
+      // A boundary segment outside all closed exclusions proves there is still a part to measure.
+      const remaining = polylineInRegion([...area.outline, area.outline[0]], [], outlines, size);
+      if (remaining.inside <= 1e-10) return "Les exclusions recouvrent le contour de « " + area.label +
+        " ». Simplifiez les exclusions ou ajustez la zone à chiffrer.";
+    } else if (coverage.inside >= coverage.total - 1e-10) {
       return "La zone à chiffrer « " + area.label + " » est entièrement exclue. Vérifiez les contours du plan.";
     }
   }

@@ -32,8 +32,12 @@ const closest = (value: number) => Math.max(0, Math.min(1, value));
 const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const;
 
 export function TakeoffPlanAreas({ projectId, plans, areas, disabled, onChange, instruction, openOnMount }: Props) {
-  const [selection, setSelection] = useState<{ area: TakeoffPlanArea | null } | null>(() =>
-    openOnMount && plans.length && areas.length < MAX_TAKEOFF_PLAN_AREAS ? { area: null } : null);
+  const [selection, setSelection] = useState<{ area: TakeoffPlanArea | null } | null>(() => {
+    if (!openOnMount || !plans.length) return null;
+    const existing = areas.find(area => area.mode === "include" && plans.some(plan => plan.document_id === area.document_id));
+    if (existing && !plans.some(plan => outlineTarget(plan, areas).page)) return { area: existing };
+    return areas.length < MAX_TAKEOFF_PLAN_AREAS ? { area: null } : null;
+  });
   return <section className="space-y-4" aria-label="Zones délimitées sur plan">
     <h4 className="text-sm font-semibold">Zones délimitées sur plan</h4>
     <p className="takeoff-prep-note">Délimitez ce qui sera mesuré ou écarté sur une page. Les longueurs apparaissent après le métré.</p>

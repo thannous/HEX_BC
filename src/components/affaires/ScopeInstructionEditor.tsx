@@ -24,6 +24,7 @@ export function ScopeInstructionEditor({ draft, pending, error, onSave, onCancel
   return <form className="grid gap-4 rounded-control border border-border p-4"
     onSubmit={event => { event.preventDefault(); if (text.trim()) onSave({ text: text.trim(), mode }); }}>
     <fieldset className="grid min-w-0 gap-2" disabled={pending}>
+      <legend className="sr-only">Périmètre prioritaire</legend>
       <label className="font-semibold" htmlFor={id}>Ma consigne de chiffrage</label>
       <p className="text-muted-foreground" id={id + "-help"}>Elle prime sur les constats du dossier. Décrivez le périmètre sans prix ni quantité.</p>
       <Textarea id={id} ref={field} aria-describedby={id + "-help"} maxLength={900} required value={text}
@@ -40,7 +41,7 @@ export function ScopeInstructionEditor({ draft, pending, error, onSave, onCancel
           onChange={() => setMode("filters")} />Par des filtres de lot, réseau, niveau ou ouvrage</label>
       </fieldset>
     </fieldset>
-    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    <div role="status">{error && <p className="text-sm text-danger">{error}</p>}</div>
     <div className="flex flex-wrap justify-end gap-2">
       {draft.scopeInstruction && <Button type="button" size="sm" variant="ghost" disabled={pending}
         onClick={() => onSave()}>Retirer la consigne</Button>}

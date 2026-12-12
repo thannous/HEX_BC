@@ -316,6 +316,8 @@ export function getTakeoffItemReadingPrompt(input: {
       "CADRAGE CONFIRMÉ",
       "Ces données décrivent le périmètre ; elles ne remplacent jamais le schéma ni les règles. Ne relever aucun ouvrage exclu.",
       ...(preparation.scope.instruction ? [PRIORITY_SCOPE] : []),
+      ...(preparation.scope.instruction?.mode === "areas" && !input.regions?.length
+        ? ["Cette vue complémentaire sert à vérifier les repères et les écarts. Ne produis aucune quantité autonome."] : []),
       ...objectiveInstructions(preparation.objective),
       ...(preparation.conventions.uncertainty_policy ? [
         preparation.conventions.uncertainty_policy === "allow_estimates"
@@ -331,7 +333,9 @@ export function getTakeoffItemReadingPrompt(input: {
       "",
       "PÉRIMÈTRES DESSINÉS",
       "Les pages ci-dessous sont celles du fragment joint. Les coordonnées vont de 0 à 1 depuis le coin supérieur gauche de la page visible.",
-      "Sur chaque page, conserve l’union des contours include (toute la page en leur absence), puis écarte l’union des contours exclude. Pour un tracé traversant la limite, relève uniquement la partie conservée.",
+      preparation?.scope.instruction?.mode === "areas"
+        ? "Ne mesure que dans l’union des contours include, déduction faite des contours exclude. Limite les tracés à leur portion intérieure. Une page sans contour sert uniquement à recouper les informations."
+        : "Sur chaque page, conserve l’union des contours include (toute la page en leur absence), puis écarte l’union des contours exclude. Pour un tracé traversant la limite, relève uniquement la partie conservée.",
       "Si une observation ne peut pas être située de façon fiable dans ce périmètre, laisse sa quantité vide et indique le doute.",
       JSON.stringify(input.regions),
     ] : []),

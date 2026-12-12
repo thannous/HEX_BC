@@ -326,7 +326,8 @@ export function evaluateTakeoffPreparation(
     block("objective_confirmation_required", "objective", "Confirmez le résultat attendu.");
   }
   const { scope } = preparation;
-  if (![scope.buildings ?? [], scope.lots, scope.networks, scope.levels, scope.zones, scope.inclusions].some((values) => values.length > 0)
+  if (!(dispatchedUnit && scope.instruction?.mode === "areas")
+    && ![scope.buildings ?? [], scope.lots, scope.networks, scope.levels, scope.zones, scope.inclusions].some((values) => values.length > 0)
     && !scope.plan_areas?.some((area) => area.mode === "include")) {
     block("scope_required", "scope", "Précisez les lots, réseaux ou zones à analyser, ou indiquez explicitement tout le dossier.");
   }

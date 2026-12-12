@@ -19,8 +19,11 @@ export function buildHandAnalysisSnapshot(input: {
   preparationRevision: number;
   planAreas?: readonly TakeoffPlanArea[];
   scope?: TakeoffPreparation["scope"];
+  source?: TakeoffPreparation["sources"][number];
 }): TakeoffPreparationSnapshot {
   const source = { ...toPreparationPlanSource(input.file), active: true, confirmed: true,
+    ...(input.source && { drawing_view: input.source.drawing_view, page_triage: input.source.page_triage,
+      sealed_page_count: input.source.sealed_page_count }),
     content_hash: input.contentSha256, pages: [...input.pages] };
   const deduced = buildDeducedTakeoffPreparation({ sources: [source], planSetId: input.file.plan_set_id });
   const preparation: TakeoffPreparation = {

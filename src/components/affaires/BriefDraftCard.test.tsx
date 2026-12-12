@@ -192,6 +192,19 @@ it("edits a validated rubric in place and retains the other approvals after reop
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled();
 });
 
+it("reopens only the perimeter when the human rule changes without any document edit", async () => {
+  const view = (draft: AffaireIntakeBriefDraft) => (
+    <ToastProvider><ReviewedBriefCard viewerProfileId="instruction-reviewer" draft={draft} /></ToastProvider>
+  );
+  const first = render(view(brief));
+  await review(userEvent.setup());
+  first.unmount();
+  render(view({ ...brief, updatedAt: "2026-11-23T09:00:00.000Z", scopeInstruction: { mode: "areas", text: "Atelier uniquement" } }));
+  expect(await screen.findByText("3 sur 4")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
+});
+
 it("opens preparation once the brief has been reviewed", async () => {
   const openPreparation = vi.fn();
   const user = renderCard(brief, openPreparation);

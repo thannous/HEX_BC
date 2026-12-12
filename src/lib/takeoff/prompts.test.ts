@@ -65,6 +65,17 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
   });
 
   // Fix round, point 7: the preparation goes out as an allow-list: how to measure, never an identifier, a person or a document.
+  it("prioritizes the human limit in both readings and keeps an unbounded page for cross-checks", () => {
+    const snapshot = confirmedPreparationFixture();
+    snapshot.preparation.scope.instruction = { text: "Atelier SS2 Z3 uniquement", mode: "areas" };
+    const byItem = getTakeoffItemReadingPrompt({ manifest: call.manifest, sourceHint: "Schéma.pdf", preparation: snapshot });
+    expect(byItem).toContain("aucune quantité autonome");
+    for (const prompt of [getTakeoffPrompt("C", { preparation: snapshot }), byItem]) {
+      expect(prompt).toContain("Atelier SS2 Z3 uniquement");
+      expect(prompt).toContain("prime sur les constats");
+    }
+  });
+
   it("sends what tells the reader how to measure, and no identifier, person or document reference of the preparation", () => {
     const snapshot = confirmedPreparationFixture();
     snapshot.preparation.objective = "measure_all";

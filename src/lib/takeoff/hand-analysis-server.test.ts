@@ -13,6 +13,8 @@ import { isTakeoffHandAnalysisEnabled } from "./feature-flags";
 import { HAND_ANALYSIS_REFUSALS, handAnalysisRequestSchema } from "./hand-analysis-contracts";
 import { openHandAnalysis, readHandAnalysisPlans } from "./hand-analysis-server";
 import { readPlanCopyBytes } from "./plan-copy-digest-server";
+import { buildDeducedTakeoffPreparation } from "./preparation-from-dossier";
+import { toPreparationPlanSource } from "./preparation-sources";
 import { parsePreparationSnapshot } from "./preparation-source-loader";
 import { sha256Hex } from "./sha256";
 import { rectangleOutline } from "./shared-bands/geometry";
@@ -109,6 +111,28 @@ beforeEach(async () => {
 const commands = () => calls.filter(({ name }) => name === "open_takeoff_hand_analysis");
 
 describe("openHandAnalysis", () => {
+  it("retains the mixed PDF's confirmed supporting pages under the human contour requirement", async () => {
+    const text = "Atelier uniquement";
+    const source = { ...toPreparationPlanSource(files[0]!), content_hash: sha256Hex(bytes), confirmed: true, sealed_page_count: 3,
+      drawing_view: { kind: "mixte" as const, pages: [{ page: 2, kind: "coupe" as const }, { page: 3, kind: "synoptique" as const }] } };
+    const preparation = buildDeducedTakeoffPreparation({ planSetId: SET, sources: [source] });
+    preparation.scope.instruction = { text, mode: "areas" };
+    preparation.scope.confirmed = true;
+    preparation.scope.plan_areas = [{ id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: FILE, source_sha256: sha256Hex(bytes),
+      mode: "include", page: 1, label: "Atelier", outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.3, y: 0.9 }) }];
+    const saved = { ...serviceRows };
+    try {
+      serviceRows.affaire_briefs = () => ({ generation_metadata: { scope_instruction: preparation.scope.instruction } });
+      serviceRows.takeoff_preparations = () => ({ revision: 4, confirmed_snapshot: { preparation } });
+      await openHandAnalysis(PROJECT, request());
+      const read = parsePreparationSnapshot(commands()[0]?.args.p_snapshot)?.preparation;
+      expect(read?.scope.instruction?.text).toBe(text);
+      expect(read?.sources[0]?.drawing_view).toEqual(source.drawing_view);
+    } finally {
+      Object.assign(serviceRows, saved);
+    }
+  });
+
   it("carries only the confirmed contours of the opened copy into the manual analysis", async () => {
     const area: TakeoffPlanArea = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: FILE, source_sha256: sha256Hex(bytes),
       mode: "exclude", page: 2, label: "Local AEP fictif", outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.3, y: 0.9 }) };

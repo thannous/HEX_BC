@@ -118,6 +118,7 @@ function dossier(input: { classification?: string; copy?: "same" | "older" | "le
   /** The owner activated the second measuring order (lot 4). */
   listActive?: boolean;
   existingFraming?: boolean;
+  restricted?: boolean;
   /** The plan copy's bytes, and the page count its row stores (null: not counted yet). */
   bytes?: Uint8Array; storedPageCount?: number | null } = {}) {
   const planBytes = input.bytes ?? BYTES;
@@ -211,6 +212,7 @@ function dossier(input: { classification?: string; copy?: "same" | "older" | "le
     briefFraming = buildBriefTakeoffFraming(checkedDraft, { objective: "count" }, 2);
     draft.scope.inclusions = ["Périmètre modifié dans un autre onglet"];
   }
+  if (input.restricted) draft.scope.instruction = { mode: "areas", text: "Atelier uniquement" };
   vi.mocked(loadPreparation).mockResolvedValue({
     draft, revision: input.existingFraming ? 3 : null,
     availableSources: [source, ...references],
@@ -270,6 +272,13 @@ describe("dispatchLaunchRequestJobs", () => {
 });
 
 describe("evaluateTakeoffLaunchRequests", () => {
+  it.each([true, false])("blocks a newly restricted automatic launch, including a stale framing (%s)", async (existingFraming) => {
+    const { admitted } = dossier({ perPlan: true, restricted: true, existingFraming });
+    const [result] = await evaluateTakeoffLaunchRequests();
+    expect(result).toMatchObject({ outcome: "blocked", reason: "PREPARATION_NEEDS_REVIEW" });
+    expect(admitted).toEqual([]);
+  });
+
   it("admits the request on the Mac of the mandate, without a member's session, with its sealed plans", async () => {
     const { admitted, recorded } = dossier();
     const [result] = await evaluateTakeoffLaunchRequests();

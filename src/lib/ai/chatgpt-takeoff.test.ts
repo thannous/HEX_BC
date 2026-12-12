@@ -194,6 +194,14 @@ it("refuses a legacy Gemini job before reading its creator's access or plan, eve
   expect(client.from).not.toHaveBeenCalled();
   expect(readChatGptStore).not.toHaveBeenCalled();
 });
+it("refuses to retry a job after the brief acquired a restriction", async () => {
+  vi.mocked(createServiceRoleClient).mockReturnValue(client as never);
+  maybeSingle.mockResolvedValueOnce({ data: { user_id: "creator" }, error: null })
+    .mockResolvedValueOnce({ data: { generation_metadata: { scope_instruction: { text: "Atelier uniquement", mode: "areas" } } }, error: null });
+  await expect(assertLocalTakeoffResumeReady(client as never, "tenant", { ...job, launch_request_id: null }))
+    .rejects.toMatchObject({ status: 409, code: "CONFLICT", message: expect.stringContaining("consigne") });
+  expect(readChatGptStore).not.toHaveBeenCalled();
+});
 it("refuses to resume a legacy Gemini job before reading its creator's membership, plan or host", async () => {
   await expect(assertLocalTakeoffResumeReady(client as never, "tenant", { execution_provider: "gemini", execution_host_id: null, created_by: "creator" }))
     .rejects.toMatchObject({ status: 422, code: "AI_PROVIDER", retryable: false, message: expect.stringContaining("Cet ancien métré") });
