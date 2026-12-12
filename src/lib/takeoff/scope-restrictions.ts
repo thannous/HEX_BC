@@ -1,5 +1,5 @@
 import { networksNamedAnywhere } from "./vectors/vocabulary";
-import { extractTakeoffLevelZoneCandidates } from "./page-triage";
+import { extractTakeoffLevelZoneCandidates, leadingTakeoffLevel, TAKEOFF_LEVEL_PATTERNS, takeoffLevelRank } from "./page-triage";
 import { polylineInRegion, surfaceInside } from "./shared-bands/geometry";
 import type { TakeoffPlanArea } from "./plan-areas";
 import { drawingPurpose } from "./drawing-view";
@@ -49,10 +49,32 @@ function exclusionKey(value: string) {
   return clean;
 }
 
+// "Du RDC au R+3" includes R+1 and R+2. Expand only adjacent, explicit endpoints, never a list of floors.
+function includeLevelRanges(text: string, levels: string[]) {
+  const rank = (level: string) => takeoffLevelRank(level.replace(/^SS/, "R-"));
+  const allowed = new Set(levels);
+  for (const [pattern, format] of TAKEOFF_LEVEL_PATTERNS) {
+    for (const match of text.matchAll(pattern)) {
+      const after = text.slice(match.index + match[0].length);
+      const separator = /^\s*(?:(?:au|[àa])(?=\s)|[-–—])\s*/iu.exec(after);
+      if (!separator) continue;
+      const end = leadingTakeoffLevel(after.slice(separator[0].length));
+      if (!end) continue;
+      const from = rank(format(match)), to = rank(end.value);
+      if (from === null || to === null) continue;
+      for (let n = Math.min(from, to) + 1; n < Math.max(from, to); n++) {
+        allowed.add(n === 0 ? "RDC" : n < 0 ? "SS" + -n : "R+" + n);
+      }
+    }
+  }
+  return [...allowed];
+}
+
 function identifierConflict(text: string, scope: TakeoffPreparation["scope"], labels: string[]) {
   // A negative clause or a range does not give a closed list of inclusions.
-  if (/\b(?:hors|sauf|sans|pas|exclure|exclus?|exclues?|entre|jusqu|a partir)\b|\d\s*(?:a|-)\s*(?:(?:r[+-]|ss|z)\s*)?\d/.test(normalize(text))) return null;
+  if (/\b(?:hors|sauf|sans|pas|exclure|exclus?|exclues?|entre|jusqu|a partir)\b|\d\s*(?:a|-)\s*(?:z\s*)?\d/.test(normalize(text))) return null;
   const target = scopeIdentifiers(text);
+  if (target.levels.length > 1) target.levels = includeLevelRanges(text, target.levels);
   const names = { levels: "Le niveau", zones: "La zone", networks: "Le réseau" };
   const named = scopeIdentifiers([...scope.inclusions.filter(value => value !== DEFAULT_DOSSIER_SCOPE_INCLUSION), ...labels].join(" ; "));
   for (const key of ["levels", "zones", "networks"] as const) {

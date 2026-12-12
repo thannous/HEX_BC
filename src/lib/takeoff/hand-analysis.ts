@@ -33,6 +33,8 @@ export function buildHandAnalysisSnapshot(input: {
     }),
     processing: { level: null, provider: "auto" },
   };
-  return createTakeoffPreparationSnapshot({ preparation, confirmedBy: input.confirmedBy, confirmedAt: input.confirmedAt,
-    revision: input.preparationRevision });
+  const projected = input.scope?.instruction?.mode === "areas" && input.source?.document_id === input.file.id;
+  const snapshot = createTakeoffPreparationSnapshot({ preparation, confirmedBy: input.confirmedBy, confirmedAt: input.confirmedAt,
+    revision: input.preparationRevision, dispatchedUnit: projected });
+  return projected ? { ...snapshot, hand_plan_id: input.file.id } : snapshot;
 }

@@ -544,6 +544,8 @@ export const takeoffPreparationReferenceCoverageSchema = z.object({
 export type TakeoffPreparationReferenceCoverage = z.infer<typeof takeoffPreparationReferenceCoverageSchema>;
 
 export type TakeoffPreparationSnapshot = {
+  /** A hand analysis derives this copy from an already confirmed dossier, just like a dispatched reading. */
+  hand_plan_id?: string;
   plan_reading_choices?: import("./plan-reading-choices").PlanReadingChoices;
   schema_version: 1;
   preparation_revision: number;

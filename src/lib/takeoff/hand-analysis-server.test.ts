@@ -133,6 +133,36 @@ describe("openHandAnalysis", () => {
     }
   });
 
+  it.each(["synoptique", "coupe", "detail"] as const)("reopens a separate %s only with its outlined dossier", async (kind) => {
+    const source = { ...toPreparationPlanSource(files[0]!), content_hash: sha256Hex(bytes), confirmed: true, sealed_page_count: 3,
+      drawing_view: { kind } };
+    const layout = { ...toPreparationPlanSource(files[1]!), content_hash: "b".repeat(64), confirmed: true, sealed_page_count: 1,
+      drawing_view: { kind: "implantation" as const } };
+    const preparation = buildDeducedTakeoffPreparation({ planSetId: SET, sources: [layout, source] });
+    preparation.scope.instruction = { text: "Atelier uniquement", mode: "areas" };
+    preparation.scope.confirmed = true;
+    const saved = { ...serviceRows };
+    try {
+      serviceRows.affaire_briefs = () => ({ generation_metadata: { scope_instruction: preparation.scope.instruction } });
+      serviceRows.takeoff_preparations = () => ({ revision: 4, confirmed_snapshot: { preparation } });
+      await expect(openHandAnalysis(PROJECT, request())).rejects.toMatchObject({ code: "TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED" });
+      expect(commands()).toHaveLength(0);
+      preparation.scope.plan_areas = [{ id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: OTHER, source_sha256: layout.content_hash,
+        mode: "include", page: 1, label: "Atelier", outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.3, y: 0.9 }) }];
+      await openHandAnalysis(PROJECT, request());
+      const stored = JSON.parse(JSON.stringify(commands()[0]?.args.p_snapshot));
+      const snapshot = parsePreparationSnapshot(stored);
+      expect(snapshot?.preparation.scope.instruction).toEqual(preparation.scope.instruction);
+      expect(snapshot?.preparation.scope.plan_areas).toEqual([]);
+      expect(snapshot?.preparation.sources).toMatchObject([{ document_id: FILE, drawing_view: { kind } }]);
+      expect(parsePreparationSnapshot(snapshot)?.readiness.can_launch).toBe(true);
+      expect(() => parsePreparationSnapshot({ ...stored, hand_plan_id: undefined })).toThrow();
+      expect(() => parsePreparationSnapshot({ ...stored, hand_plan_id: OTHER })).toThrow();
+    } finally {
+      Object.assign(serviceRows, saved);
+    }
+  });
+
   it("carries only the confirmed contours of the opened copy into the manual analysis", async () => {
     const area: TakeoffPlanArea = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: FILE, source_sha256: sha256Hex(bytes),
       mode: "exclude", page: 2, label: "Local AEP fictif", outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.3, y: 0.9 }) };

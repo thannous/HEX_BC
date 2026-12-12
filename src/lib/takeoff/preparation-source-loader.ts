@@ -19,18 +19,23 @@ export function parsePreparationSnapshot(value: unknown): TakeoffPreparationSnap
   const stored = z.object({
     schema_version: z.literal(1), preparation_revision: z.number().int().positive(),
     confirmed_by: z.string().uuid(), confirmed_at: z.string(), preparation: takeoffPreparationSchema,
+    hand_plan_id: z.string().uuid().optional(),
     review_plan_areas: takeoffPlanAreasSchema.optional(),
     plan_reading_choices: planReadingChoicesSchema.optional(),
   }).parse(value);
   // The dispatcher records an attested unit by projecting the sources; its scope comes from the whole request.
   const preparation = stored.preparation;
   const unit = readTakeoffLaunchUnit(value);
+  const handPlan = stored.hand_plan_id && preparation.sources.length === 1
+    && preparation.sources[0].kind === "plan" && preparation.sources[0].document_id === stored.hand_plan_id
+    && preparation.destination.kind === "analysis_only" && preparation.processing.level === null
+    && preparation.processing.provider === "auto" && preparation.scope.instruction?.mode === "areas";
   const reviewPlanAreas = unit ? [...(stored.review_plan_areas ?? []), ...(preparation.scope.plan_areas ?? [])] : stored.review_plan_areas;
   if (unit) preparation.scope = scopeForSelectedPlans(preparation.scope, preparation.sources);
   return { ...createTakeoffPreparationSnapshot({
     preparation, revision: stored.preparation_revision,
-    confirmedBy: stored.confirmed_by, confirmedAt: stored.confirmed_at, reviewPlanAreas, dispatchedUnit: Boolean(unit),
-  }), ...(stored.plan_reading_choices && { plan_reading_choices: stored.plan_reading_choices }) };
+    confirmedBy: stored.confirmed_by, confirmedAt: stored.confirmed_at, reviewPlanAreas, dispatchedUnit: Boolean(unit || handPlan),
+  }), ...(handPlan && { hand_plan_id: stored.hand_plan_id }), ...(stored.plan_reading_choices && { plan_reading_choices: stored.plan_reading_choices }) };
 }
 
 function changedSource(job: TakeoffJobProcessingRow, message: string): never {

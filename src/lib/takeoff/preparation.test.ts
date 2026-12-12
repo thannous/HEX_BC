@@ -93,6 +93,21 @@ describe("human scope instruction", () => {
     expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
   });
 
+  it.each([
+    ["Du RDC au R+3", ["RDC", "R+1", "R+2", "R+3"]],
+    ["Du sous-sol 2 au R+2", ["SS2", "SS1", "RDC", "R+1", "R+2"]],
+    ["Rez-de-chaussée à R+2", ["RDC", "R+1", "R+2"]],
+    ["Du R+3 au RDC", ["R+2"]],
+    ["R+1 à R+3", ["R+1", "R+2", "R+3"]],
+  ] as const)("allows intermediate levels of %s without allowing floors outside it", (text, levels) => {
+    const draft = countingPreparation();
+    draft.scope = { ...createEmptyTakeoffPreparation().scope, instruction: { mode: "filters", text },
+      levels: [...levels], confirmed: true };
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+    draft.scope.levels.push("R+4");
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+  });
+
   it("keeps levels of opposite sign distinct and recognizes equivalent labels", () => {
     const draft = countingPreparation();
     draft.scope.instruction = { mode: "filters", text: "R+1 uniquement" };

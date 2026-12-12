@@ -6,7 +6,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Json } from "@/types/database";
 import { sameInstruction } from "@/lib/affaires/scope-instruction";
 import { readScopeBrief } from "./scope-brief-server";
-import { takeoffPreparationSchema } from "./preparation";
+import { evaluateTakeoffPreparation, takeoffPreparationSchema } from "./preparation";
 import { areasForPlan, takeoffPlanAreasSchema } from "./plan-areas";
 import { mayOperate } from "./count-marks-server";
 import { assertTakeoffEnabled, isTakeoffHandAnalysisEnabled } from "./feature-flags";
@@ -137,6 +137,8 @@ async function readConfirmedPreparation(access: AffaireAccess) {
   const prepared = snapshot?.preparation?.scope?.instruction ? takeoffPreparationSchema.parse(snapshot.preparation) : undefined;
   const scope = prepared?.scope;
   if (!sameInstruction(brief.instruction, scope?.instruction)) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
+  // Check the whole dossier before projecting it onto a single, potentially complementary view.
+  if (prepared && !evaluateTakeoffPreparation(prepared, { sealed: true }).can_launch) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
   const stored = snapshot?.preparation?.scope?.plan_areas;
   const areas = stored === undefined ? [] : takeoffPlanAreasSchema.parse(stored);
   return { revision: data.revision, areas, prepared };
