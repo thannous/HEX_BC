@@ -6,6 +6,7 @@ import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readOwnedEntries } from "./item-table-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
+import { tapPdf } from "./plan-gestures";
 import { seedItemSendAffaire } from "./poste-send-support";
 
 // « Tracer puis choisir » (#1198) on a fictional sheet of no trade, read by an analysis: from the detail of one poste in
@@ -43,13 +44,8 @@ async function tracePickPlanPdf() {
 }
 
 /** A tap of the mouse on a point of the sheet, given in PDF points (y up); taps centimetres apart, never a double tap. */
-async function tapSheet(ui: NativeUi, x: number, y: number) {
-  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
-  if (!box) throw new Error("Le plan n’est pas affiché.");
-  const at = { x: box.x + (x / SHEET.width) * box.width, y: box.y + (1 - y / SHEET.height) * box.height };
-  await ui.mouse.move(at.x, at.y);
-  await ui.mouse.down();
-  await ui.mouse.up();
+function tapSheet(ui: NativeUi, x: number, y: number) {
+  return tapPdf(ui, SHEET, x, y);
 }
 
 async function calibrateSheet(ui: NativeUi) {
