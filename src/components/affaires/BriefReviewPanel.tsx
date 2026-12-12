@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState, useRef, type ReactNode } from "react";
 import { SquarePenIcon, CheckIcon, ChevronDownIcon, FileTextIcon } from "lucide-react";
 
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import {
   AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
+  BRIEF_REVIEW_SECTIONS,
   type AffaireIntakeBriefBlockKey,
   type AffaireIntakeBriefDraft,
   type AffaireIntakeBriefSource,
@@ -130,7 +132,10 @@ export function BriefReviewPanel({
   hasPlans: boolean;
   onResolvePlanGap?: (index: number) => void;
 }) {
-  const [selected, setSelected] = useState<BriefReviewSection | null>(null);
+  // Closing a linked document removes briefBlock from the URL. Keep the originating rubric open.
+  const sourceBlock = useSearchParams().get("briefBlock");
+  const [selected, setSelected] = useState<BriefReviewSection | null>(() =>
+    BRIEF_REVIEW_SECTIONS.find(section => section === sourceBlock) ?? null);
   const tabList = useRef<HTMLDivElement>(null);
   const confirmed = briefDraft.status === "confirme";
   const isValidated = (key: BriefReviewSection) => confirmed || reviewedSections.includes(key);

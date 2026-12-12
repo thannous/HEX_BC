@@ -9,7 +9,7 @@ import { BriefDraftCard } from "./BriefDraftCard";
 import { useBriefSectionReview } from "./useBriefSectionReview";
 
 const { refresh, confirmBrief } = vi.hoisted(() => ({ refresh: vi.fn(), confirmBrief: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), useSearchParams: () => new URLSearchParams(location.search) }));
 vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({
   confirmAffaireBrief: confirmBrief, updateAffaireBrief: vi.fn(), resolveAffaireBriefPlanGap: vi.fn(),
 }));
@@ -92,6 +92,21 @@ it("summarizes received pieces by category without listing the filenames", () =>
   expect(inventory.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
     "2 plans reçus", "1 DPGF", "1 CCTP", "1 annexe", "1 autre pièce",
   ]);
+});
+
+it("returns to the originating section after dismissing its source document", () => {
+  const view = () => <ToastProvider><ReviewedBriefCard draft={{ ...brief, status: "confirme", missingElements: ["Notice à fournir"] }} /></ToastProvider>;
+  const previous = location.href;
+  history.replaceState(null, "", "?intakeDocument=demo&briefBlock=missing_elements&briefEntry=0#intake");
+  try {
+    const card = render(view());
+    history.replaceState(null, "", "/#brief");
+    card.rerender(view());
+    expect(screen.getByRole("tab", { name: /^Réserves/, selected: true })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Réserves" })).toHaveTextContent("Notice à fournir");
+  } finally {
+    history.replaceState(null, "", previous);
+  }
 });
 
 it("shows one section at a time and allows keyboard navigation without approval", async () => {
