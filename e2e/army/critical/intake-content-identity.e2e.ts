@@ -65,7 +65,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   plan.addPage().drawText("Plan fictif");
   plan.addPage().drawText("Suite");
   await writeFile(path.join(source,"Dessin.pdf"), await plan.save());
-  await writeFile(path.join(source,"Atelier.dwg"), await readFile("src/test/fixtures/cad/libredwg-example-2018.dwg"));
+  await writeFile(path.join(source,"Dessin.dwg"), await readFile("src/test/fixtures/cad/libredwg-example-2018.dwg"));
   await writeFile(path.join(source,"Chaufferie.ifc"), boilerRoomIfc());
   await writeFile(path.join(source,"Photo.png"), createCanvas(40,40).toBuffer("image/png"));
   await writeFile(path.join(source,"Notice.docx"), await readFile("e2e/fixtures/word/intake-word.docx"));
@@ -88,8 +88,8 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
     return page.getByRole("dialog",{name:title,exact:true});
   };
   const close=()=>page.getByRole("button",{name:"Fermer l’aperçu",exact:true}).click();
-  const drawing=await preview("Atelier.dwg");
-  await expect(drawing.getByRole("img",{name:"Plan Atelier.dwg"})).toBeVisible({timeout:60_000});
+  const drawing=await preview("Dessin.dwg");
+  await expect(drawing.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
   await drawing.getByRole("button",{name:"Calques",exact:true}).click();
   await drawing.getByRole("button",{name:"Tout masquer",exact:true}).click();
   await expect(drawing.getByText(/Tous les calques sont masqués/)).toBeVisible();
@@ -99,6 +99,13 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await drawing.getByRole("button",{name:"Quitter le plein écran"}).click();
   await expect(drawing.getByRole("button",{name:"Tout afficher",exact:true})).toBeVisible();
   await expect(drawing.getByText(/Tous les calques sont masqués/)).not.toBeVisible();
+  await drawing.getByRole("button",{name:"Plein écran",exact:true}).click();
+  await drawing.getByRole("button",{name:"Voir le PDF homonyme"}).click();
+  await expect(drawing.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
+  await expect(drawing.getByRole("group",{name:"Décision pour cette pièce"})).toHaveCount(0);
+  await drawing.getByRole("button",{name:"Revenir au DWG"}).click();
+  await expect(drawing.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
+  await drawing.getByRole("button",{name:"Quitter le plein écran"}).click();
   await close();
   const model=await preview("Chaufferie.ifc");
   await expect(model.getByRole("img",{name:"Maquette Chaufferie.ifc"})).toBeVisible({timeout:45_000});

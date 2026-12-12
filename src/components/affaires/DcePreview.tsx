@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Maximize, Minimize, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -10,7 +10,7 @@ import { usable } from "@/lib/affaires/dce";
 import { AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES } from "@/lib/affaires/intake";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { formatFileSize } from "@/lib/file-validation";
-import { decisions, type PresentedRow } from "./dce-presentation";
+import { decisions, matchingPdf, type PresentedRow } from "./dce-presentation";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 import { ImageView, OfficeView } from "./DcePreviewContent";
 import "./AffaireDocumentDesk.css";
@@ -21,6 +21,7 @@ const DceCadPreview = dynamic(() => import("./DceCadPreview"), {
 });
 
 export default function DcePreview({
+  inventory,
   items,
   initial,
   url,
@@ -28,6 +29,7 @@ export default function DcePreview({
   decide,
   close,
 }: {
+  inventory: PresentedRow[];
   items: PresentedRow[];
   initial: number;
   url: string;
@@ -36,11 +38,18 @@ export default function DcePreview({
   close: () => void;
 }) {
   const [position, setPosition] = useState(initial);
+  const [compare, setCompare] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
-  const row = items[position];
+  const selected = items[position];
+  const pdf = useMemo(() => matchingPdf(selected.name, inventory), [selected.name, inventory]);
+  const row = compare && pdf ? pdf : selected;
   const source = url + row.index;
   const kind = previewKind(row.name);
+  function navigate(next: number) {
+    setCompare(false);
+    setPosition(next);
+  }
   const fullLabel = expanded ? "Quitter le plein écran" : "Plein écran";
   useEffect(() => {
     const sync = () => setExpanded(!!panel.current && document.fullscreenElement === panel.current);
@@ -89,12 +98,12 @@ export default function DcePreview({
               variant="ghost"
               aria-label="Pièce précédente"
               disabled={position === 0}
-              onClick={() => setPosition(position - 1)}
+              onClick={() => navigate(position - 1)}
             >
               <ChevronLeft />
             </Button>
             <span className="tabular-nums text-muted-foreground" aria-live="polite">
-              Aperçu {position + 1} / {items.length}
+              {compare ? "PDF homonyme" : `Aperçu ${position + 1} / ${items.length}`}
             </span>
             <Button
               type="button"
@@ -102,7 +111,7 @@ export default function DcePreview({
               variant="ghost"
               aria-label="Pièce suivante"
               disabled={position + 1 === items.length}
-              onClick={() => setPosition(position + 1)}
+              onClick={() => navigate(position + 1)}
             >
               <ChevronRight />
             </Button>
@@ -139,9 +148,16 @@ export default function DcePreview({
             <SheetTitle className="min-w-0 wrap-anywhere text-lg">{row.title}</SheetTitle>
             <SheetDescription className="min-w-0 wrap-anywhere italic">{row.name}</SheetDescription>
           </div>
-          <p className="mt-1 wrap-anywhere text-xs text-muted-foreground">
-            {formatFileSize(row.file.size)} · {row.folder || "Racine du dépôt"}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="min-w-0 wrap-anywhere text-xs text-muted-foreground">
+              {formatFileSize(row.file.size)} · {row.folder || "Racine du dépôt"}
+            </p>
+            {pdf && pdf.file.size > 0 && pdf.file.size <= AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setCompare(!compare)}>
+                {compare ? "Revenir au DWG" : "Voir le PDF homonyme"}
+              </Button>
+            )}
+          </div>
         </div>
         <div key={source} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-subtle">
           {kind === "dwg" || kind === "ifc" ? (
@@ -167,7 +183,10 @@ export default function DcePreview({
                 : row.reading === "excerpt"
                   ? "Extrait lu"
                   : "Chemin seul"}{" "}
-              · {row.reason}
+              ·{" "}
+              {kind === "ifc" && row.copy === undefined && row.file.size > AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES
+                ? "Original seul · Plus de 50 Mio, aucune copie de travail"
+                : row.reason}
             </span>
             {row.copy !== undefined && (
               <a className="underline" href={url + row.copy} download>
@@ -178,21 +197,25 @@ export default function DcePreview({
           {row.passage && (
             <p className="wrap-anywhere text-sm italic text-muted-foreground">« {row.passage} »</p>
           )}
-          <div role="group" aria-label="Décision pour cette pièce" className="flex flex-wrap gap-2">
-            {decisions.map((d) => (
-              <Button
-                key={d}
-                type="button"
-                size="sm"
-                variant={values[row.index] === d ? "primary" : "outline"}
-                aria-pressed={values[row.index] === d}
-                disabled={d === "keep" && !usable(row.file)}
-                onClick={() => decide(row.index, d)}
-              >
-                {labels[d]}
-              </Button>
-            ))}
-          </div>
+          {compare ? (
+            <p className="text-sm">Vérifiez que l’indice du PDF correspond à celui du DWG.</p>
+          ) : (
+            <div role="group" aria-label="Décision pour cette pièce" className="flex flex-wrap gap-2">
+              {decisions.map((d) => (
+                <Button
+                  key={d}
+                  type="button"
+                  size="sm"
+                  variant={values[row.index] === d ? "primary" : "outline"}
+                  aria-pressed={values[row.index] === d}
+                  disabled={d === "keep" && !usable(row.file)}
+                  onClick={() => decide(row.index, d)}
+                >
+                  {labels[d]}
+                </Button>
+              ))}
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>

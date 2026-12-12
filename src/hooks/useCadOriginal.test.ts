@@ -54,7 +54,7 @@ afterEach(() => {
 describe("useCadOriginal", () => {
   it("transfers the complete IFC to the deposit reader and aborts it on close", async () => {
     const workers = installWorkers();
-    const get = vi.fn(async (_url: string, _init: RequestInit) => new Response("abc"));
+    const get = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response("abc"));
     vi.stubGlobal("fetch", get);
     const { unmount } = renderHook(() => useCadOriginal({ url: "/dce", fileName: "Salle.IFC", depositSize: 3 }));
     const request = await lastRequest(() => workers[0]);

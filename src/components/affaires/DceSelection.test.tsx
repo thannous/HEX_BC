@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Dossier } from "@/lib/affaires/dce-client";
 import { identify } from "@/lib/affaires/dce-triage";
-import { fileTitle } from "./dce-presentation";
+import { fileTitle, matchingPdf } from "./dce-presentation";
 import { DceSelection } from "./DceSelection";
 import { DceWorkspace } from "./DceWorkspace";
 import * as client from "@/lib/affaires/dce-client";
@@ -35,6 +35,16 @@ function Example({ submit, source = dossier }: { submit: () => void; source?: Do
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Dossier de consultation", () => {
+  it("only offers one PDF with the complete original drawing name and revision", () => {
+    const drawing = "Réseau_indA.dwg";
+    const same = { name: "Réseau_indA.PDF".normalize("NFD") };
+    const other = { name: "Réseau_indB.pdf" };
+    expect(matchingPdf(drawing, [same, other])).toBe(same);
+    expect(matchingPdf(drawing, [other])).toBeUndefined();
+    expect(matchingPdf(drawing, [same, { name: "réseau_inda.pdf" }])).toBeUndefined();
+    expect(matchingPdf("Réseau_indA.ifc", [same])).toBeUndefined();
+  });
+
   it("limits the two CAD formats independently and leaves NWD in details", async () => {
     const user = userEvent.setup();
     const originals = ["Plan A.dwg", "Plan B.IFC", "Plan C.nwd"].map((path, i) => ({
