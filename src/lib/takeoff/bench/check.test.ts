@@ -836,6 +836,19 @@ describe("takeoff bench dataset check", () => {
     expectIssue(zeros, "truth/pages/a-plan-02.json", "pages[0].zone", /./);
   });
 
+  it("preserves v1 labels and keeps sections for vertical checks in v2", async () => {
+    const file = "truth/pages/load-plan-01.json";
+    const write = (schema_version: number, garder: boolean) => dataset.writeJson(file, {
+      ...pageTruth("load-plan-01", [{ page: 1, type: "coupe", niveau: null, zone: null, garder }]), schema_version,
+    });
+    await write(1, false);
+    expect((await checkTakeoffBenchDataset(dataset.root)).errors).toEqual([]);
+    await write(2, false);
+    expectIssue(await checkTakeoffBenchDataset(dataset.root), file, "pages[0].garder", /kept type/);
+    await write(2, true);
+    expect((await checkTakeoffBenchDataset(dataset.root)).errors).toEqual([]);
+  });
+
   it("keeps every kept type, cited page and ambiguous page, and only those", async () => {
     await dataset.mutateJson("truth/pages/a-plan-01.json", (truth) => {
       (truth.pages as Array<Record<string, unknown>>)[1].garder = false;

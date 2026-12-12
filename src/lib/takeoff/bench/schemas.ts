@@ -551,8 +551,9 @@ export const PAGE_TRUTH_STATUSES = ["à valider", "validé", "ambigu"] as const;
 export const PAGE_TRUTH_LEVEL_PATTERN = /^(RDC|R[+-](?:0|[1-9]\d?)|SS(?:0|[1-9]\d?))$/;
 export const PAGE_TRUTH_ZONE_PATTERN = /^Z(?:0|[1-9]\d?)$/;
 
+// v1 treats sections as excludable. v2 retains them as complementary evidence.
 export const PageTruthFileSchema = z.strictObject({
-  schema_version: z.literal(1),
+  schema_version: z.union([z.literal(1), z.literal(2)]),
   document: DocumentIdSchema,
   page_count: z.number().int().min(1).nullable(),
   labeled_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
