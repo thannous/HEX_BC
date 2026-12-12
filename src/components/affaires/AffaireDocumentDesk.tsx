@@ -32,6 +32,7 @@ import {
 } from "@/app/dashboard/affaires/_actions/intake";
 import {
   AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
+  getAffaireIntakeFileTypeLabel,
   intakeCoverCategory,
   type AffaireIntakeDocumentKind,
 } from "@/lib/affaires/intake";
@@ -75,6 +76,11 @@ import { AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL } from "@/lib/affaires/intake";
 import { IntakeAnalysisRetryDialog } from "./IntakeAiControls";
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
 import "./AffaireDocumentDesk.css";
+
+function FileTypeCell({ fileName, mimeType }: { fileName: string; mimeType?: string | null }) {
+  const label = getAffaireIntakeFileTypeLabel(fileName, mimeType);
+  return <td className="document-desk-type" title={label}>{label}</td>;
+}
 
 const categories = Object.entries(AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS) as [
   AffaireIntakeDocumentKind,
@@ -652,6 +658,7 @@ export function AffaireDocumentDesk({
                     </th>
                   )}
                   <th>Document</th>
+                  <th scope="col" className="document-desk-type">Type</th>
                   <th className="document-desk-category">Catégorie</th>
                   <th className="document-desk-state">État</th>
                   <th className="document-desk-action">
@@ -663,6 +670,7 @@ export function AffaireDocumentDesk({
                 {uploadFeedback.files.map((file) => <tr key={file.key} aria-label={`Ajout de ${file.fileName}`}>
                   {canManage ? <td /> : null}
                   <td><span className="document-desk-file"><FileText size={19} /><span>{file.fileName}</span></span></td>
+                  <FileTypeCell fileName={file.fileName} />
                   <td>—</td>
                   <td colSpan={2}>
                     <span className={`document-desk-status document-desk-status-${file.phase === "failed" ? "unavailable" : "processing"}`} role={file.phase === "failed" ? "alert" : "status"}>
@@ -739,6 +747,7 @@ export function AffaireDocumentDesk({
                         {document.planRevisionNotice && <IntakePlanRevision canManage={canManage} projectId={projectId} documentId={document.documentId} name={document.fileName} notice={document.planRevisionNotice}
                           impacts={document.planRevisionImpacts} className="mt-1" />}
                       </td>
+                      <FileTypeCell fileName={document.fileName} mimeType={document.mimeType} />
                       <td>
                         {eligible && (state !== "valid" || plan || document.detectedCategory === "plans" ||
                           document.detectedCategory === "commercial_quote" || category !== document.detectedCategory) ? (

@@ -136,6 +136,7 @@ export function IntakeDocumentPreview({
     document.uploadStatus === "uploaded" &&
     !document.isBeingDeleted;
   const canExpand = cad ? cadEnlargeable : Boolean(resource);
+  const isPdf = resource?.format === "pdf";
   const endpoint = affaireIntakeFileUrl(projectId, document.documentId, "preview");
   useEffect(() => {
     if (
@@ -343,10 +344,10 @@ export function IntakeDocumentPreview({
         </div>
       </div>
       <Dialog open={expanded && !cad} onOpenChange={setExpanded}>
-        <DialogContent size="xl" className="document-preview-dialog">
-          <DialogHeader>
-            <DialogTitle className="break-all">{document.fileName}</DialogTitle>
-            <DialogDescription>
+        <DialogContent size={isPdf ? "plan" : "xl"} className={isPdf ? "overflow-hidden" : "document-preview-dialog"}>
+          <DialogHeader className="min-w-0 shrink-0">
+            <DialogTitle className={isPdf ? "truncate" : "break-all"} title={document.fileName}>{document.fileName}</DialogTitle>
+            <DialogDescription className={isPdf ? "sr-only" : undefined}>
               Aperçu de la pièce du dossier.
             </DialogDescription>
           </DialogHeader>

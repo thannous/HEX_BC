@@ -19,7 +19,7 @@ export function PlanDocumentTools(props: { projectId: string; documents: SourceP
         Outils des plans
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent size="full" className="overflow-auto">
+        <DialogContent size="plan" className="overflow-auto">
           <DialogHeader>
             <DialogTitle>Outils des plans</DialogTitle>
           </DialogHeader>

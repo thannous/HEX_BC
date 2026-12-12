@@ -180,6 +180,11 @@ driveTest("DRV03 links 45 Drive files, retries three failures and refreshes the 
   await screen.getByRole("button", "Lire Document Google", { exact: true }).click();
   const preview = screen.getByRole("dialog", "Document Google", { exact: true });
   await expect(preview.getByRole("img", "Document Google.pdf — page 1", { exact: true })).toBeVisible();
+  await expect.poll(() => browser.evaluate(() => {
+    const box = document.querySelector('canvas[aria-label="Document Google.pdf — page 1"]')
+      ?.closest(".document-pdf-pages")?.getBoundingClientRect();
+    return !!box && box.width > innerWidth * .9 && box.height > innerHeight * .65;
+  })).toBe(true);
   const download = await browser.waitForDownload(() => preview.getByRole("link", "Télécharger le PDF", { exact: true }).click());
   expect(download.suggestedFilename).toBe("Document Google.pdf");
   expect(await readFile(await resolveDownload(download))).toEqual(Buffer.from(exportedPdf));

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
   getAffaireDossierState,
+  getAffaireIntakeFileTypeLabel,
   type AffaireIntakeReviewableDocument,
   buildAffaireIntakeReadinessSnapshot,
   buildAffaireIntakeMissingPieces,
@@ -15,6 +16,13 @@ import {
 } from "@/lib/affaires/intake";
 
 describe("affaire intake helpers", () => {
+  it("shows the last extension, with a specific MIME fallback for names without an extension", () => {
+    expect(getAffaireIntakeFileTypeLabel("Plan.V2.dWg ", "application/octet-stream")).toBe("DWG");
+    expect(getAffaireIntakeFileTypeLabel("Plan.V2.pdf")).toBe("PDF");
+    expect(getAffaireIntakeFileTypeLabel("Document", "application/pdf; charset=binary")).toBe("PDF");
+    expect(getAffaireIntakeFileTypeLabel("Original", "application/octet-stream")).toBe("—");
+  });
+
   it("keeps a strong filename signal when AI falls back to a_classer", () => {
     const merged = mergeAffaireDocumentClassificationWithHeuristic({
       aiResult: {
