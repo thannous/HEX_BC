@@ -54,7 +54,6 @@ export function TemplateLibraryTable({
               colSpan={5}
               icon={<LayoutTemplateIcon />}
               title="Aucun modèle disponible"
-              description="Enregistrez une version de chiffrage comme modèle pour la retrouver ici."
             />
           ) : (
             templates.map((template) => (

@@ -6,6 +6,8 @@ type ResultCountProps = {
   filteredCount: number;
   totalCount: number;
   label?: string;
+  /** The page already shows the unfiltered total next to its title. */
+  totalInHeader?: boolean;
   activeFilterCount: number;
   searchValue: string;
   onClearAll: () => void;
@@ -20,6 +22,7 @@ export function ResultCount({
   filteredCount,
   totalCount,
   label = "resultats",
+  totalInHeader = false,
   activeFilterCount,
   searchValue,
   onClearAll,
@@ -28,7 +31,8 @@ export function ResultCount({
   const isFiltered = filteredCount !== totalCount;
 
   return (
-    <div className="table-filter-bar__status" role="status" aria-live="polite" aria-atomic="true">
+    <div className={totalInHeader && !isFiltered && !hasFilters ? "sr-only" : "table-filter-bar__status"}
+      role="status" aria-live="polite" aria-atomic="true">
       <div className="table-filter-bar__count">
         {isFiltered ? (
           <>

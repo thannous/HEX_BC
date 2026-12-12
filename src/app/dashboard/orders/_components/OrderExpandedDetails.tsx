@@ -81,7 +81,6 @@ function OrderedItems({ items }: { items: LazyRows<OrderItemRow> | undefined }) 
         headingLevel={4}
         icon={<ShoppingBagIcon aria-hidden="true" />}
         title="Aucun article"
-        description="Ce bon de commande ne contient pas d’article."
         className="rounded-control border border-dashed border-border bg-surface"
       />
     );
@@ -180,8 +179,12 @@ function AttachedDevis({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-foreground">{item.name}</p>
             <p className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-              <span className="truncate font-mono">{item.originalFilename}</span>
-              <span aria-hidden="true">·</span>
+              {item.originalFilename.trim() !== item.name.trim() ? (
+                <>
+                  <span className="truncate font-mono">{item.originalFilename}</span>
+                  <span aria-hidden="true">·</span>
+                </>
+              ) : null}
               <span className="shrink-0">{formatFileSize(item.fileSizeBytes)}</span>
             </p>
           </div>

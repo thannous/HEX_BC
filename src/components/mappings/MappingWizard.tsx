@@ -70,7 +70,7 @@ function resolveImportIdQueryValue(value: string | null): string | null {
 }
 
 const TARGET_FIELDS = MAPPING_TARGET_FIELD_OPTIONS;
-const VALUE_TARGET_FIELDS = TARGET_FIELDS.filter((field) => field.group === "value");
+
 function toTemplateMapping(value: unknown): Record<string, string> {
   const raw = asRecord(value);
   if (!raw) return {};
@@ -441,12 +441,6 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
     );
   }
 
-  const mappedTargetCount = new Set(
-    Object.values(visibleMapping).filter((target) =>
-      VALUE_TARGET_FIELDS.some((field) => field.value === target)
-    )
-  ).size;
-
   return (
     <div className="space-y-6">
       {/* M-15: Auto-mapping notification — compact and collapsible */}
@@ -640,20 +634,15 @@ export function MappingWizard({ initialImportId = null }: { initialImportId?: st
             Retour à l’import
           </Link>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="hidden text-xs text-muted-foreground sm:inline">
-              {mappedTargetCount}/{VALUE_TARGET_FIELDS.length} champs mappés
-            </span>
-            <Button
-              size="lg"
-              onClick={() => void handleCreateMapping()}
-              disabled={!selectedImportId || !isMappingValid}
-              loading={isSubmitting}
-              aria-describedby={!isMappingValid ? "mapping-save-hint" : undefined}
-            >
-              Enregistrer le mapping
-            </Button>
-          </div>
+          <Button
+            size="lg"
+            onClick={() => void handleCreateMapping()}
+            disabled={!selectedImportId || !isMappingValid}
+            loading={isSubmitting}
+            aria-describedby={!isMappingValid ? "mapping-save-hint" : undefined}
+          >
+            Enregistrer le mapping
+          </Button>
         </div>
         {!isMappingValid ? (
           <p id="mapping-save-hint" className="mt-2 text-xs text-muted-foreground">

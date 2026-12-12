@@ -12,7 +12,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
-import { PageSection } from "@/components/layout/page-section";
+import { Card } from "@/components/ui/card";
+import { IconButton } from "@/components/ui/icon-button";
 import { TableFilterBar } from "@/components/TableFilterBar";
 import type { SortOption } from "@/components/TableFilterBar";
 import { Alert } from "@/components/ui/alert";
@@ -241,46 +242,50 @@ export default function SitesPage() {
 
   // Without an active company nothing is read and nothing could be saved: say so instead of an empty directory.
   const noActiveCompany = !tenantId;
-  const emptyTitle = noActiveCompany ? "Aucune entreprise active" : sites.length === 0 ? "Aucun chantier" : "Aucun résultat";
-  const emptyDescription = noActiveCompany
-    ? NO_ACTIVE_COMPANY_MESSAGE
-    : sites.length === 0
-      ? "Ajoutez un chantier pour démarrer."
-      : "Modifiez vos filtres pour voir plus de résultats.";
+  const emptyTitle = sites.length === 0 ? "Aucun chantier" : "Aucun résultat";
+  const emptyDescription = sites.length === 0 ? undefined : "Modifiez vos filtres pour voir plus de résultats.";
   const emptyIcon = sites.length === 0 ? <MapPinIcon /> : <SearchIcon />;
-  const emptyAction =
-    sites.length === 0 && !noActiveCompany ? (
-      <Button variant="accent" leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>
-        Ajouter un chantier
-      </Button>
-    ) : null;
 
-  return (
-    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
-      <PageHeader
-        title="Chantiers"
-        description="Gérez les sites de livraison et leurs contacts."
-        actions={
+  const header = (
+    <PageHeader
+      title="Chantiers"
+      actions={
+        <>
           <Button
             variant="accent"
             size="lg"
-            className="w-full sm:w-auto"
+            className="min-h-11 flex-1 sm:flex-none"
             leftIcon={<PlusIcon aria-hidden="true" />}
             onClick={openCreateForm}
             disabled={noActiveCompany}
           >
             Ajouter un chantier
           </Button>
-        }
-      />
-    }>
+          <IconButton
+            variant="outline"
+            size="icon-lg"
+            className="size-11"
+            label={isValidating ? "Actualisation en cours" : "Actualiser les chantiers"}
+            disabled={isValidating || noActiveCompany}
+            onClick={() => void mutate()}
+            icon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
+          />
+        </>
+      }
+    />
+  );
+  const tabs = <PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />;
 
-      {noActiveCompany ? (
-        <Alert variant="warning" className="mb-6">
-          {NO_ACTIVE_COMPANY_MESSAGE}
-        </Alert>
-      ) : null}
+  if (noActiveCompany) {
+    return (
+      <PageLayout className="animate-fade-in" tabs={tabs} header={header}>
+        <Alert variant="warning">{NO_ACTIVE_COMPANY_MESSAGE}</Alert>
+      </PageLayout>
+    );
+  }
 
+  return (
+    <PageLayout className="animate-fade-in" tabs={tabs} header={header}>
       {pageError ? (
         <Alert variant="danger" className="mb-6">
           {pageError}
@@ -297,11 +302,7 @@ export default function SitesPage() {
         <DialogContent size="xl" initialFocus={nameFieldRef}>
           <DialogHeader>
             <DialogTitle>{editingId ? "Modifier le chantier" : "Ajouter un chantier"}</DialogTitle>
-            <DialogDescription>
-              {editingId
-                ? "Mettez à jour les informations du site de livraison."
-                : "Renseignez les informations du nouveau chantier. Seul le nom est obligatoire."}
-            </DialogDescription>
+            <DialogDescription>Seul le nom est obligatoire.</DialogDescription>
           </DialogHeader>
 
           <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>
@@ -408,33 +409,15 @@ export default function SitesPage() {
         showResultCount
       />
 
-      <PageSection
-        title="Liste des chantiers"
-        flush
-        actions={
-          <Button
-            variant="outline"
-            size="md"
-            disabled={isValidating}
-            onClick={() => void mutate()}
-            leftIcon={
-              <RotateCwIcon
-                aria-hidden="true"
-                className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined}
-              />
-            }
-          >
-            {isValidating ? "Actualisation…" : "Actualiser"}
-          </Button>
-        }
-      >
+      <Card className="overflow-hidden">
+        <h2 className="sr-only" id="section-liste-des-chantiers">Liste des chantiers</h2>
         {loadError ? (
           <div className="p-4">
             <Alert variant="danger">{loadError.message}</Alert>
           </div>
         ) : null}
 
-        <div className="xl:hidden">
+        <div className="xl:hidden" role="region" aria-labelledby="section-liste-des-chantiers">
           {isLoading ? (
             <LoadingState label="Chargement des chantiers…" />
           ) : displayedSites.length === 0 ? (
@@ -443,7 +426,6 @@ export default function SitesPage() {
               icon={emptyIcon}
               title={emptyTitle}
               description={emptyDescription}
-              action={emptyAction}
             />
           ) : (
             <ul className="grid gap-4 p-4 sm:p-4 lg:grid-cols-2">
@@ -452,9 +434,7 @@ export default function SitesPage() {
                   <div className="flex min-w-0 items-start justify-between gap-4">
                     <div className="min-w-0">
                       <h3 className="break-words font-semibold text-foreground">{site.name}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {site.city ?? "Ville non renseignée"}
-                      </p>
+                      {site.city ? <p className="mt-1 text-sm text-muted-foreground">{site.city}</p> : null}
                     </div>
                     {site.project_code ? (
                       <Badge variant="accent" className="max-w-[45%]">
@@ -463,11 +443,13 @@ export default function SitesPage() {
                     ) : null}
                   </div>
 
-                  <div className="mt-4 space-y-2 text-sm">
-                    <p className="text-foreground-secondary">
-                      <span className="font-medium text-foreground">Contact :</span>{" "}
-                      {site.contact_name ?? "Non renseigné"}
-                    </p>
+                  <div className="mt-4 space-y-2 text-sm empty:hidden">
+                    {site.contact_name ? (
+                      <p className="text-foreground-secondary">
+                        <span className="font-medium text-foreground">Contact :</span>{" "}
+                        {site.contact_name}
+                      </p>
+                    ) : null}
                     {site.contact_phone ? (
                       <a
                         href={`tel:${site.contact_phone}`}
@@ -475,9 +457,7 @@ export default function SitesPage() {
                       >
                         {site.contact_phone}
                       </a>
-                    ) : (
-                      <p className="text-muted-foreground">Téléphone non renseigné</p>
-                    )}
+                    ) : null}
                   </div>
 
                   <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle pt-4">
@@ -536,7 +516,6 @@ export default function SitesPage() {
                   icon={emptyIcon}
                   title={emptyTitle}
                   description={emptyDescription}
-                  action={emptyAction}
                 />
               ) : (
                 displayedSites.map((site) => (
@@ -588,7 +567,7 @@ export default function SitesPage() {
             </tbody>
           </table>
         </div>
-      </PageSection>
+      </Card>
     </PageLayout>
   );
 }

@@ -345,7 +345,7 @@ async function expectLargeDownloads(ui: Ui, army: ArmyState, projectId: string, 
   await waitForHydration(ui.browser);
   // The chiffrage step says the version's lines; the remise is the current step, its documents under it.
   const steps = ui.screen.getByRole("region", "Du plan au prix", { exact: true });
-  await expect(steps.getByText(/, 1900 lignes$/)).toBeVisible();
+  await expect(steps.getByText("1900 lignes", { exact: true })).toBeVisible();
   await expect(steps.getByRole("link", "7. Remise", { exact: true })).toHaveAttribute("aria-current", "step");
   await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).tap();
   const generate = ui.screen.getByRole("button", "Générer et télécharger", { exact: true });

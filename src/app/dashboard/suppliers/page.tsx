@@ -15,7 +15,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout } from "@/components/layout/page-layout";
 import { PageTabs } from "@/components/layout/page-tabs";
 import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
-import { PageSection } from "@/components/layout/page-section";
+import { Card } from "@/components/ui/card";
+import { IconButton } from "@/components/ui/icon-button";
 import { TableFilterBar } from "@/components/TableFilterBar";
 import type { SortOption } from "@/components/TableFilterBar";
 import { Alert } from "@/components/ui/alert";
@@ -263,40 +264,43 @@ export default function SuppliersPage() {
   }
 
   const emptyTitle = suppliers.length === 0 ? "Aucun fournisseur" : "Aucun résultat";
-  const emptyDescription =
-    suppliers.length === 0
-      ? canAdd
-        ? "Ajoutez un fournisseur pour démarrer."
-        : "Un administrateur ou un ingénieur peut en ajouter."
-      : "Modifiez vos filtres pour voir plus de résultats.";
+  const emptyDescription = suppliers.length > 0
+    ? "Modifiez vos filtres pour voir plus de résultats."
+    : canAdd ? undefined : "Un administrateur ou un ingénieur peut en ajouter.";
   const emptyIcon = suppliers.length === 0 ? <BriefcaseIcon /> : <SearchIcon />;
-  const emptyAction =
-    suppliers.length === 0 && canAdd ? (
-      <Button leftIcon={<PlusIcon aria-hidden="true" />} onClick={openCreateForm}>
-        Ajouter un fournisseur
-      </Button>
-    ) : null;
 
-  return (
-    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
-      <PageHeader
-        title="Fournisseurs"
-        description="Gérez la liste de vos fournisseurs et leurs coordonnées."
-        actions={
-          canAdd ? (
+  const header = (
+    <PageHeader
+      title="Fournisseurs"
+      actions={
+        <>
+          {canAdd ? (
             <Button
               size="lg"
-              className="w-full sm:w-auto"
+              className="min-h-11 flex-1 sm:flex-none"
               leftIcon={<PlusIcon aria-hidden="true" />}
               onClick={openCreateForm}
             >
               Ajouter un fournisseur
             </Button>
-          ) : null
-        }
-      />
-    }>
+          ) : null}
+          <IconButton
+            variant="outline"
+            size="icon-lg"
+            className="size-11"
+            label={isValidating ? "Actualisation en cours" : "Actualiser les fournisseurs"}
+            disabled={isValidating}
+            onClick={() => void mutate()}
+            icon={<RotateCwIcon aria-hidden="true" className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined} />}
+          />
+        </>
+      }
+    />
+  );
+  const tabs = <PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />;
 
+  return (
+    <PageLayout className="animate-fade-in" tabs={tabs} header={header}>
       {pageError ? (
         <Alert variant="danger" className="mb-6">
           {pageError}
@@ -320,11 +324,7 @@ export default function SuppliersPage() {
             <DialogTitle>
               {editingId ? "Modifier le fournisseur" : "Ajouter un fournisseur"}
             </DialogTitle>
-            <DialogDescription>
-              {editingId
-                ? "Mettez à jour les informations du fournisseur."
-                : "Renseignez les informations du nouveau fournisseur. Seul le nom est obligatoire."}
-            </DialogDescription>
+            <DialogDescription>Seul le nom est obligatoire.</DialogDescription>
           </DialogHeader>
 
           <form className="flex min-h-0 flex-col gap-4" onSubmit={onSubmit}>
@@ -472,33 +472,15 @@ export default function SuppliersPage() {
         showResultCount
       />
 
-      <PageSection
-        title="Liste des fournisseurs"
-        flush
-        actions={
-          <Button
-            variant="outline"
-            size="md"
-            disabled={isValidating}
-            onClick={() => void mutate()}
-            leftIcon={
-              <RotateCwIcon
-                aria-hidden="true"
-                className={isValidating ? "animate-spin motion-reduce:animate-none" : undefined}
-              />
-            }
-          >
-            {isValidating ? "Actualisation…" : "Actualiser"}
-          </Button>
-        }
-      >
+      <Card className="overflow-hidden">
+        <h2 className="sr-only" id="section-liste-des-fournisseurs">Liste des fournisseurs</h2>
         {loadError ? (
           <div className="p-4">
             <Alert variant="danger">{loadError.message}</Alert>
           </div>
         ) : null}
 
-        <div className="xl:hidden">
+        <div className="xl:hidden" role="region" aria-labelledby="section-liste-des-fournisseurs">
           {isLoading ? (
             <LoadingState label="Chargement des fournisseurs…" />
           ) : displayedSuppliers.length === 0 ? (
@@ -507,7 +489,6 @@ export default function SuppliersPage() {
               icon={emptyIcon}
               title={emptyTitle}
               description={emptyDescription}
-              action={emptyAction}
             />
           ) : (
             <ul className="grid gap-4 p-4 sm:p-4 lg:grid-cols-2">
@@ -518,16 +499,19 @@ export default function SuppliersPage() {
                 >
                   <h3 className="break-words font-semibold text-foreground">{supplier.name}</h3>
                   {supplier.documentCode && <code className="text-xs">{supplier.documentCode}</code>}
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {[supplier.city, supplier.country].filter(Boolean).join(", ") ||
-                      "Localisation non renseignée"}
-                  </p>
-
-                  <div className="mt-4 space-y-2 text-sm">
-                    <p className="text-foreground-secondary">
-                      <span className="font-medium text-foreground">Contact :</span>{" "}
-                      {supplier.contact_name ?? "Non renseigné"}
+                  {supplier.city || supplier.country ? (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {[supplier.city, supplier.country].filter(Boolean).join(", ")}
                     </p>
+                  ) : null}
+
+                  <div className="mt-4 space-y-2 text-sm empty:hidden">
+                    {supplier.contact_name ? (
+                      <p className="text-foreground-secondary">
+                        <span className="font-medium text-foreground">Contact :</span>{" "}
+                        {supplier.contact_name}
+                      </p>
+                    ) : null}
                     {supplier.email ? (
                       <a
                         href={`mailto:${supplier.email}`}
@@ -535,9 +519,7 @@ export default function SuppliersPage() {
                       >
                         {supplier.email}
                       </a>
-                    ) : (
-                      <p className="text-muted-foreground">Email non renseigné</p>
-                    )}
+                    ) : null}
                     {supplier.phone ? (
                       <a
                         href={`tel:${supplier.phone}`}
@@ -545,9 +527,7 @@ export default function SuppliersPage() {
                       >
                         {supplier.phone}
                       </a>
-                    ) : (
-                      <p className="text-muted-foreground">Téléphone non renseigné</p>
-                    )}
+                    ) : null}
                   </div>
 
                   {canEditCatalogueRecord(access, supplier.created_by) ? (
@@ -613,7 +593,6 @@ export default function SuppliersPage() {
                   icon={emptyIcon}
                   title={emptyTitle}
                   description={emptyDescription}
-                  action={emptyAction}
                 />
               ) : (
                 displayedSuppliers.map((supplier) => (
@@ -667,7 +646,7 @@ export default function SuppliersPage() {
             </tbody>
           </table>
         </div>
-      </PageSection>
+      </Card>
     </PageLayout>
   );
 }

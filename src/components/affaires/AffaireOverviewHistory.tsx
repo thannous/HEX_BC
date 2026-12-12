@@ -135,9 +135,8 @@ export function OverviewVersionsPanel({ versions, pending, currentVersionId, acc
   allHref: string;
 }) {
   const items = versions?.items ?? [];
-  const total = versions?.pagination.total_count ?? items.length;
   return (
-    <RegisterCard title="Versions du devis" flush fact={versions ? `${total} version${total > 1 ? "s" : ""}` : undefined}
+    <RegisterCard title="Versions du devis" flush
       actions={versions && versions.pagination.total_pages > 1 ? <OverviewLink className="journey-text-action" href={allHref}>Tout l’historique</OverviewLink> : undefined}>
       {pending ? <div className="px-6 pb-4">{pending}</div> : null}
       {items.length > 0 ? <RegisterTableScroll label="Versions du devis">
@@ -156,9 +155,10 @@ export function OverviewVersionsPanel({ versions, pending, currentVersionId, acc
                   </th>
                   <td>
                     <span className="inline-flex flex-wrap items-center gap-2">
-                      {capitalized(VERSION_STATUS_WORDS[version.status])}
+                      {version.id === acceptedVersionId && version.status === "accepted"
+                        ? <Badge variant="success" size="sm">Dernière acceptée</Badge>
+                        : capitalized(VERSION_STATUS_WORDS[version.status])}
                       {version.id === currentVersionId ? <Badge variant="info" size="sm">Courante</Badge> : null}
-                      {version.id === acceptedVersionId && version.status === "accepted" ? <Badge variant="success" size="sm">Dernière acceptée</Badge> : null}
                     </span>
                   </td>
                   <td className="typo-data">{longDate(version.created_at)}</td>

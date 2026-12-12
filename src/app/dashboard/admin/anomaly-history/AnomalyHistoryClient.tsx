@@ -316,7 +316,6 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
           { label: "Historique des anomalies" },
         ]}
         title="Historique des anomalies"
-        description="Suivi qualité des chiffrages pour l'organisation."
         actions={
           <Button
             variant="primary"

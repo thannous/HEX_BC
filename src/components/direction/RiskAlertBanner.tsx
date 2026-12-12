@@ -61,14 +61,9 @@ export function RiskAlertBanner({ alerts }: Readonly<Props>) {
       data-slot="card"
       className="min-w-0 rounded-card border border-border bg-surface p-4 shadow-card sm:p-6"
     >
-      <div>
-        <h2 id={headingId} className="text-base font-semibold text-foreground">
-          Alertes de portefeuille
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Les signaux ci-dessous regroupent les dossiers qui demandent un arbitrage clair.
-        </p>
-      </div>
+      <h2 id={headingId} className="text-base font-semibold text-foreground">
+        Alertes de portefeuille
+      </h2>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         {visibleAlerts.map((alert) => {

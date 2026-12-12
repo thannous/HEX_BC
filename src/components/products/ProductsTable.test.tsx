@@ -81,7 +81,6 @@ function renderTable(updatingStatusId: string | null = null, products: ProductVi
       isCatalogueEmpty={false}
       totalItems={products.length}
       updatingStatusId={updatingStatusId}
-      onCreate={vi.fn()}
       onTemplateImport={vi.fn()}
       onEdit={vi.fn()}
       onReviewPrice={vi.fn()}
@@ -226,7 +225,6 @@ describe("ProductsTable, optional columns", () => {
         isCatalogueEmpty={false}
         totalItems={2}
         updatingStatusId={null}
-        onCreate={vi.fn()}
         onTemplateImport={vi.fn()}
         onEdit={vi.fn()}
         onReviewPrice={vi.fn()}
@@ -250,6 +248,29 @@ describe("ProductsTable, optional columns", () => {
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       "Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions",
     ]);
+  });
+
+  it("leaves fields with their own column out of the summary", () => {
+    renderWith(new Set(["characteristics", "material", "family", "standard"]));
+    const summary = cellOf(PRICED, "Caractéristiques");
+    expect(summary.getByText("304L")).toBeInTheDocument();
+    expect(summary.getByText("Coude 90° · DN50")).toBeInTheDocument();
+    expect(summary.queryByText(/inox|10253/i)).not.toBeInTheDocument();
+    expect(cellOf(PRICED, "Famille").getByText("Tuyauterie inox")).toBeInTheDocument();
+  });
+
+  it("does not describe a complete product as missing data when every field has its own column", () => {
+    renderWith(new Set(["characteristics", "material", "grade", "family", "type", "dimensions", "standard"]));
+    expect(cellOf(PRICED, "Caractéristiques").getByText("Aucune autre caractéristique")).toHaveClass("sr-only");
+  });
+
+  it("keeps the validation action when the draft badge moves to its own column", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderWith(new Set(["validation"]));
+    expect(rowOf(ARCHIVED_DRAFT).getByText("Brouillon")).toBeInTheDocument();
+    expect(rowOf(ARCHIVED_DRAFT).getByText("Archivé")).toBeInTheDocument();
+    const menu = await openActions(user, ARCHIVED_DRAFT);
+    expect(menu.getByRole("menuitem", { name: "Valider" })).toBeEnabled();
   });
 
   it("shows each characteristic, the reference price, validation, status and last update", () => {
@@ -285,6 +306,7 @@ describe("ProductsTable, optional columns", () => {
     expect(screen.queryByText("Aucun tarif")).not.toBeInTheDocument();
     expect(cellOf(ARCHIVED_DRAFT, "Validation").getByText("Brouillon")).toBeInTheDocument();
     expect(cellOf(ARCHIVED_DRAFT, "Statut").getByText("Archivé")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Désignation").queryByText(/Brouillon|Archivé/)).not.toBeInTheDocument();
   });
 
   it("says « Prix retenu » for an article with a reference price and « Sans prix » otherwise, whatever its tariffs", () => {
@@ -304,7 +326,6 @@ describe("ProductsTable, optional columns", () => {
         isCatalogueEmpty={false}
         totalItems={3}
         updatingStatusId={null}
-        onCreate={vi.fn()}
         onTemplateImport={vi.fn()}
         onEdit={vi.fn()}
         onReviewPrice={vi.fn()}
@@ -326,7 +347,6 @@ describe("ProductsTable, optional columns", () => {
         isCatalogueEmpty={false}
         totalItems={2}
         updatingStatusId={null}
-        onCreate={vi.fn()}
         onTemplateImport={vi.fn()}
         onEdit={vi.fn()}
         onReviewPrice={vi.fn()}
@@ -394,7 +414,6 @@ describe("ProductsTable, empty base", () => {
         isCatalogueEmpty
         totalItems={0}
         updatingStatusId={null}
-        onCreate={vi.fn()}
         onTemplateImport={vi.fn()}
         workbookImportHref="/dashboard/products/import-workbook"
         onEdit={vi.fn()}
@@ -405,7 +424,7 @@ describe("ProductsTable, empty base", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Construisez votre première base articles" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ajouter un produit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ajouter un produit" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Télécharger le modèle vide" }))
       .toHaveAttribute("href", "/api/catalogue/mergeone-workbook?scope=template");
     expect(screen.getByRole("button", { name: "Importer le modèle" })).toBeInTheDocument();

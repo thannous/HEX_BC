@@ -234,10 +234,10 @@ export default async function OrderPage({
   return (
     <div className="@container/order mx-auto max-w-[75rem] animate-fade-in print:[container-type:normal]">
       <PageHeader
-        className="no-print mb-2 gap-2 sm:mb-2 [&>div]:flex-wrap [&>div>div]:max-w-full md:[&>div>div:first-child]:flex-[1_1_16rem]"
+        className="no-print mb-2 gap-2 sm:mb-2 [&_h1]:font-mono [&>div]:flex-wrap [&>div>div]:max-w-full md:[&>div>div:first-child]:flex-[1_1_16rem]"
         breadcrumbs={breadcrumbs}
         eyebrow="Bon de commande"
-        title={<span className="font-mono">{order.reference}</span>}
+        title={order.reference}
         actions={
           <>
             {affaireOrder ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status}

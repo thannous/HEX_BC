@@ -168,6 +168,9 @@ describe("the affaire's overview, from the plan to the price", () => {
     render(<AffaireOverview {...overviewProps({ lineCount: 3, totalHtCents: 141_844 })} />);
     const total = screen.getByRole("region", { name: "Total HT" });
     expect(within(total).getByText(/1\s418,44\s€/)).toBeVisible();
+    expect(steps()[5]).toHaveTextContent("3 lignes");
+    expect(steps()[5]).not.toHaveTextContent(/€|brouillon/i);
+    expect(total).not.toHaveTextContent("3 lignes");
     expect(within(total).queryByRole("img")).toBeNull();
     expect(within(total).queryByText(/marge/i)).toBeNull();
   });
@@ -245,7 +248,7 @@ describe("the points to handle", () => {
     const none = { openQuestionsCount: 0, criticalOpenCount: 0, nonCriticalOpenCount: 0, clarifyWithClientCount: 0, openAssumptionCount: 0, openMissingPieceCount: 0 };
     render(<AffaireOverview {...overviewProps({ registerSummary: none })} />);
     const card = screen.getByRole("region", { name: "Points à traiter" });
-    expect(within(card).getByText("0 ouvert")).toBeVisible();
+    expect(within(card).queryByText("0 ouvert")).toBeNull();
     expect(within(card).getByText("Aucun point ouvert.")).toBeVisible();
   });
 
@@ -333,7 +336,8 @@ describe("the overview's tabs", () => {
 
   it("opens on the tab its address names", () => {
     render(<AffaireOverview {...overviewProps({ tab: "versions", versions: VERSIONS })} />);
-    expect(screen.getByRole("tab", { name: /Versions/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Versions 2" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("2 versions")).toBeNull();
     expect(screen.getByRole("table", { name: "Versions du devis" })).toBeVisible();
   });
 
@@ -902,6 +906,7 @@ describe("steps the work passed by", () => {
       expect(within(steps()[index]).queryByText("à venir")).toBeNull();
     }
     expect(steps()[2]).toHaveTextContent("Métré non utilisé pour cette affaire");
+    expect(occurrences(card, "Métré non utilisé")).toBe(1);
     // Done wins over current: no step is current once the client accepted.
     expect(steps().some(isCurrent)).toBe(false);
     expect(within(card).getByText("4 étapes sur 4 faites, 3 sans objet")).toBeVisible();

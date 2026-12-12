@@ -386,7 +386,7 @@ export function CatalogueManager() {
         <TabsContent value="catalogue" className="mt-4 space-y-6">
           <PageSection
             title="Catalogue articles"
-            description="Gérez les produits du catalogue (référence, désignation, prix unitaire)."
+            headingContent={<span className="sr-only">Catalogue articles</span>}
             flush
             actions={
               <form
@@ -597,7 +597,7 @@ export function CatalogueManager() {
         <TabsContent value="liaison" className="mt-4">
           <PageSection
             title="Liaison des lignes importées au catalogue"
-            description="Associe les lignes mappées aux produits du catalogue par référence et désignation."
+            headingContent="Associer les articles par référence et désignation"
           >
             <div className="grid gap-4 lg:grid-cols-3">
               {/* M-16: Dropdown instead of UUID input */}

@@ -23,7 +23,6 @@ import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { AffaireHubMarginCardData } from "@/lib/affaires/server";
 import { dossierDocumentState } from "@/lib/affaires/document-triage";
 import { formatEUR } from "@/lib/money";
-import { plural } from "@/lib/text/plural";
 
 import { PIECE_STATES } from "./AffaireDossierOverview";
 import { keptDocuments, VERSION_STATUS_WORDS, type OverviewVersion } from "./AffaireOverview.model";
@@ -91,8 +90,8 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
   return (
     <RegisterCard aria-label="Total HT" className="gap-4">
       <KeyFigure label={label} value={priced ? formatEUR(version.totalHtCents) : null}
-        note={!version ? "Aucun devis pour l’instant" : !priced ? "À venir : aucune ligne chiffrée" : analysis ? undefined
-          : `${plural(lineCount, "ligne", "lignes")}${marginPercent !== null ? ` · marge ${MARGIN.format(marginPercent)} %` : ""}`} />
+        note={!version ? "Aucun devis pour l’instant" : !priced ? "À venir : aucune ligne chiffrée"
+          : !analysis && marginPercent !== null ? `Marge ${MARGIN.format(marginPercent)} %` : undefined} />
       {priced && analysis ? <>
         <StackedBar label="Répartition du total HT" segments={[
           { value: analysis.costCents, tone: "ink", label: "Déboursé sec", valueText: formatEUR(analysis.costCents) },

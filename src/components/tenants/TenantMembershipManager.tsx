@@ -177,10 +177,7 @@ export function TenantMembershipManager() {
   if (!tenantId) {
     return (
       <div className="animate-fade-in">
-        <PageHeader
-          title={PAGE_TITLE}
-          description="Cette section n’est disponible que pour les comptes rattachés à une organisation."
-        />
+        <PageHeader title={PAGE_TITLE} />
         <Alert variant="info">Aucune organisation active détectée.</Alert>
       </div>
     );
@@ -189,10 +186,7 @@ export function TenantMembershipManager() {
   if (!canManageMemberships) {
     return (
       <div className="animate-fade-in">
-        <PageHeader
-          title={PAGE_TITLE}
-          description="Gestion réservée aux administrateurs de l’organisation courante."
-        />
+        <PageHeader title={PAGE_TITLE} />
         <Alert variant="info">
           Vous n’avez pas les droits administrateur pour gérer les membres.
         </Alert>
@@ -213,11 +207,6 @@ export function TenantMembershipManager() {
     <div className="animate-fade-in">
       <PageHeader
         title={PAGE_TITLE}
-        description={
-          tenantName
-            ? `Gérer les rôles des membres de l’organisation « ${tenantName} ».`
-            : "Gérer les rôles des membres de l’organisation courante."
-        }
         actions={
           <Button
             variant="outline"
@@ -278,7 +267,7 @@ export function TenantMembershipManager() {
           tabIndex={0}
           className="relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <table className="data-table min-w-[44rem]">
+          <table className="data-table min-w-[37rem]">
             <thead>
               <tr>
                 <th scope="col">Membre</th>
@@ -312,17 +301,15 @@ export function TenantMembershipManager() {
                         {membership.user_job_title || "—"}
                       </td>
                       <td>
-                        <div className="grid grid-cols-[7rem_10rem] items-center gap-2">
-                          <TenantRoleBadge role={membership.role} />
-                          <TenantRoleSelect
-                            size="sm"
-                            aria-label={`Rôle de ${membership.user_full_name}`}
-                            value={membership.role}
-                            disabled={isUpdating}
-                            aria-busy={isUpdating || undefined}
-                            onValueChange={(role) => void handleChangeRole(membership, role)}
-                          />
-                        </div>
+                        <TenantRoleSelect
+                          size="sm"
+                          wrapperClassName="w-40"
+                          aria-label={`Rôle de ${membership.user_full_name}`}
+                          value={membership.role}
+                          disabled={isUpdating}
+                          aria-busy={isUpdating || undefined}
+                          onValueChange={(role) => void handleChangeRole(membership, role)}
+                        />
                       </td>
                       <td>
                         {membership.is_default ? (

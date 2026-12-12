@@ -89,7 +89,7 @@ export function JourneyPageHeader({
   return (
     <header className="journey-page-heading">
       <div>
-        {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} className="mb-2" /> : null}
+        {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} pageTitle={title} className="mb-2" /> : null}
         {meta ? <p className="typo-meta journey-page-meta">{meta}</p> : null}
         <div className="journey-title-row">
           <h1 className="journey-page-title">{title}</h1>

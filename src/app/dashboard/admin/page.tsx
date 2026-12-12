@@ -87,7 +87,6 @@ export default async function AdminHubPage() {
       <PageHeader
         className="animate-slide-in stagger-1"
         title="Administration"
-        description="Configuration et paramétrage de la plateforme."
       />
 
       <div className="space-y-12">
@@ -97,13 +96,13 @@ export default async function AdminHubPage() {
             className="lg:col-span-2"
             icon={<MonitorIcon strokeWidth={1.75} />}
             title="Organisation"
-            description="Paramètres généraux de l'organisation"
+            description="Membres et rôles"
           />
           <HubCard
             href="/dashboard/admin/currencies"
             icon={<CoinsIcon strokeWidth={1.75} />}
             title="Devises"
-            description="Gestion des devises et des taux de change"
+            description="Taux de change"
           />
           <HubCard
             href="/dashboard/admin/calc-policy"
@@ -140,13 +139,13 @@ export default async function AdminHubPage() {
             href="/dashboard/admin/suggestion-learning"
             icon={<SparklesIcon strokeWidth={1.75} />}
             title="Apprentissage des suggestions"
-            description="Réglages de l'apprentissage automatique"
+            description="Corrections retenues et seuils"
           />
           <HubCard
             href="/dashboard/admin/anomaly-history"
             icon={<ShieldAlertIcon strokeWidth={1.75} />}
             title="Historique des anomalies"
-            description="Suivi et résolution des anomalies détectées"
+            description="Devis concernés et résolution"
           />
           <HubCard
             href="/dashboard/admin/rules"
@@ -158,7 +157,7 @@ export default async function AdminHubPage() {
             href="/dashboard/admin/flags"
             icon={<FlagIcon strokeWidth={1.75} />}
             title="Fonctionnalités"
-            description="Activation et configuration des modules"
+            description="Modules actifs et réglages"
           />
         </HubSection>
 

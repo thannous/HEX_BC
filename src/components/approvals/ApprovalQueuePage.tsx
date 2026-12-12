@@ -124,7 +124,7 @@ export function ApprovalQueuePage({
         title="Approbations"
         description={
           // Seul le décompte est annoncé quand le tri ou le filtre change.
-          <span role="status" aria-live="polite" aria-atomic="true">
+          <span role="status" aria-live="polite" aria-atomic="true" className={count === 0 ? "sr-only" : undefined}>
             {countLabel}
           </span>
         }
