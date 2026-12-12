@@ -9,7 +9,7 @@ import {
   type CostingWorkbookCompetingHeaders,
   type CostingWorkbookRecognisedColumn,
 } from "@/lib/catalogue/costing-workbook";
-import { applyWorkbookEdits, workbookCellAddress, workbookEditKey, type WorkbookEdit } from "@/lib/catalogue/costing-workbook-edits";
+import { applyWorkbookEdits, workbookColumnLetter, workbookEditKey, type WorkbookEdit } from "@/lib/catalogue/costing-workbook-edits";
 import {
   COSTING_WORKBOOK_MAX_BODY_BYTES,
   COSTING_WORKBOOK_MAX_ROWS,
@@ -215,7 +215,6 @@ export function workbookFileHiddenRows(rows: CostingWorkbookRows): readonly numb
   return fileCells.get(rows)?.hiddenRows ?? [];
 }
 
-const columnLetters = (column: number) => workbookCellAddress(1, column).replace(/\d+$/, "");
 const UNREAD_COLUMNS_LISTED = 6;
 
 /**
@@ -246,12 +245,12 @@ export function workbookFileUnreadColumns(
     .map((column, index) => ({ ...column, expected: expected.has(index) }))
     .sort((left, right) => Number(right.expected) - Number(left.expected) || left.column - right.column);
   const listed = columns.slice(0, UNREAD_COLUMNS_LISTED)
-    .map(({ column, header }) => (header ? `${columnLetters(column)} · ${header.slice(0, 60)}` : columnLetters(column)))
+    .map(({ column, header }) => (header ? `${workbookColumnLetter(column)} · ${header.slice(0, 60)}` : workbookColumnLetter(column)))
     .join(", ");
   const others = columns.length - UNREAD_COLUMNS_LISTED;
   const more = others > 0 ? ` et ${formatCount(others)} ${others > 1 ? "autres" : "autre"}` : "";
-  const limit = `la ${COSTING_WORKBOOK_MAX_CELLS}ᵉ colonne (${columnLetters(COSTING_WORKBOOK_MAX_CELLS - 1)})`;
-  const move = `avant la colonne ${columnLetters(COSTING_WORKBOOK_MAX_CELLS)} dans Excel, puis choisissez à nouveau le fichier.`;
+  const limit = `la ${COSTING_WORKBOOK_MAX_CELLS}ᵉ colonne (${workbookColumnLetter(COSTING_WORKBOOK_MAX_CELLS - 1)})`;
+  const move = `avant la colonne ${workbookColumnLetter(COSTING_WORKBOOK_MAX_CELLS)} dans Excel, puis choisissez à nouveau le fichier.`;
   return {
     columns,
     expected: expected.size > 0,

@@ -73,6 +73,7 @@ describe("delivery sites directory", () => {
     expect((await screen.findAllByText("Chantier Les Acacias")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Chantier d'ailleurs")).not.toBeInTheDocument();
     expect(screen.queryByText(/Lou Autre/)).not.toBeInTheDocument();
+    expect(screen.queryAllByText(/non renseigné/i)).toHaveLength(0);
     expect(filters[0]).toEqual([["tenant_id", ACTIVE_TENANT_ID]]);
   });
 
@@ -82,13 +83,23 @@ describe("delivery sites directory", () => {
 
     // Not a silent « Aucun chantier » with a create button that a save would refuse.
     const notice = "Aucune entreprise active : les chantiers ne peuvent pas être chargés.";
-    await screen.findAllByText(notice);
+    expect(await screen.findByText(notice)).toBeInTheDocument();
     expect((await screen.findAllByRole("status")).some((alert) => alert.textContent?.includes(notice))).toBe(true);
     expect(screen.queryByText("Aucun chantier")).not.toBeInTheDocument();
     for (const button of screen.getAllByRole("button", { name: "Ajouter un chantier" })) {
       expect(button).toBeDisabled();
     }
     expect(filters).toEqual([]);
+  });
+
+  it("keeps a single create action and the refresh action in an empty directory", async () => {
+    context.tenantId = "66666666-6666-4666-8666-666666666666";
+    openPage();
+
+    await screen.findAllByText("Aucun chantier");
+    expect(screen.getByRole("button", { name: "Ajouter un chantier" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Actualiser les chantiers" })).toBeEnabled();
+    expect(screen.getByRole("heading", { name: "Liste des chantiers" })).toHaveClass("sr-only");
   });
 
   it("offers to add a site once the active company is known", async () => {

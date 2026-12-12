@@ -15,13 +15,12 @@ import { readSelectedSupplierDetails } from "@/lib/estimates/supplier-offer-cond
 import { buildEstimateV3Input } from "@/lib/estimates/v3-persistence";
 import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import { resolveEstimateV3LineContext } from "@/lib/estimates/version-totals";
-import { foldWords } from "@/lib/text/fold";
 import { normalizeEstimateCurrency } from "@/lib/money";
 import type { Database } from "@/types/database";
 import { baskets } from "./baskets";
 import { localDetail, pageOf, type Analysis, type ReviewQuery } from "./contract";
 import { documentReview, type OfferFacts } from "./documents";
-import { examineLines, matches, moneyFor, reviewLines, type Item } from "./lines";
+import { examineLines, lineCadence, matches, moneyFor, reviewLines, type Item } from "./lines";
 import { planReview } from "./plans-server";
 
 type Version = Database["public"]["Tables"]["estimate_versions"]["Row"];
@@ -42,12 +41,11 @@ async function pastCadences(member: AuthenticatedContext, version: Version, refe
   const result = new Map<string, number[]>();
   for (const item of items) {
     if (item.item_type !== "line" || item.pricing_status !== "priced") continue;
-    const key = JSON.stringify([item.product_id || foldWords(item.title), item.unit_code, item.line_nature]);
-    const values = result.get(key) ?? [];
     // A reference uses its frozen labor context, never today's tenant setting or the mere presence of totals.
-    const split = usesEstimateV3LaborSplit({version:previous}, item);
-    const cadence = split ? (item.h_mo_atelier_per_unit ?? 0) + (item.h_mo_chantier_per_unit ?? 0) : item.h_mo_per_unit;
+    const split = usesEstimateV3LaborSplit({ version: previous }, item);
+    const { key, cadence } = lineCadence(item, split);
     if (!cadence) continue;
+    const values = result.get(key) ?? [];
     values.push(cadence);
     result.set(key, values);
   }
@@ -139,9 +137,8 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
         const ids = items.flatMap(i => i.selected_supplier_price_id ? [i.selected_supplier_price_id] : []);
         const offers = await readSelectedSupplierDetails(supabase, tenantId, ids);
         const today = new Date().toISOString().slice(0,10);
-        const byId = new Map(items.map(item => [item.id, item]));
         for (const l of lines) {
-          const id = byId.get(l.id)?.selected_supplier_price_id;
+          const id = l.supplierPriceId;
           if (!id) continue;
           const offer = offers.get(id);
           l.source = offer ? [offer.name, offer.reference, offer.valid_to && "Valable jusqu’au " + offer.valid_to].filter(Boolean).join(" · ") : "Offre introuvable";

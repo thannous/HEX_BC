@@ -62,7 +62,6 @@ function Harness({ density = "comfortable" }: { density?: TableDensity }) {
         sort={{ key: "updated_at", direction: "desc" }}
         onSort={vi.fn()}
         visibleColumns={columns.visible}
-        onCreate={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
       />

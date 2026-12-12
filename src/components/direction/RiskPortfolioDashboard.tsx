@@ -79,16 +79,9 @@ export function RiskPortfolioDashboard({ cards }: Readonly<Props>) {
 
   return (
     <section aria-labelledby="direction-portfolio-title" className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h2 id="direction-portfolio-title" className="text-base font-semibold text-foreground">
-            Portefeuille : marge, risque et complétude
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Chaque carte résume l’affaire, les points à surveiller et mène à son cockpit.
-          </p>
-        </div>
-      </div>
+      <h2 id="direction-portfolio-title" className="text-base font-semibold text-foreground">
+        Portefeuille
+      </h2>
 
       <div className="grid gap-4 xl:grid-cols-2">
         {cards.map((card) => {
@@ -121,7 +114,7 @@ export function RiskPortfolioDashboard({ cards }: Readonly<Props>) {
                     {APPROVAL_LABEL[card.approvalStatus]}
                   </Badge>
                   <Badge variant="outline" size="sm">
-                    Échéance {formatTargetDate(card.sendTargetAt)}
+                    {card.sendTargetAt ? "Échéance " : null}{formatTargetDate(card.sendTargetAt)}
                   </Badge>
                 </div>
               </div>

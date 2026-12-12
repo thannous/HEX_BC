@@ -9,6 +9,7 @@ import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-
 import type { AffaireDenseExpandData } from "@/app/dashboard/affaires/_actions/dense-table-expand";
 import styles from "./AffairesList.module.css";
 import { formatAffaireListDate } from "./AffaireRowActions";
+import type { AffaireListItem } from "./types";
 
 type BadgeVariant = NonNullable<BadgeProps["variant"]>;
 
@@ -32,42 +33,49 @@ const MAPPING_STATUS: Record<string, { label: string; variant: BadgeVariant }> =
 };
 
 /**
- * The detail of one affaire under its row: its figures, its DPGF and the ways into it. The simple mode reads what an
- * affaire's card always told it (versions, total, which version is current or accepted, whether a DPGF is imported);
- * the margin, the line count, the accepted total and the DPGF's file stay with the expert mode.
+ * The expanded row adds information to the list. Its separate read can return a different version or amount.
+ * The margin, line count, accepted total and DPGF file remain exclusive to expert mode.
  */
 export function AffaireListRowDetails({
   data,
-  projectId,
-  projectName,
-  versionCount,
+  item,
   expert,
 }: Readonly<{
   data: AffaireDenseExpandData;
-  projectId: string;
-  projectName: string;
-  versionCount: number;
+  item: AffaireListItem;
   expert: boolean;
 }>) {
   const { summary, dpgfSource } = data;
+  const { projectId, projectName, versionCount } = item;
   const current = summary.currentVersion;
   const accepted = summary.acceptedVersion;
 
   const figures: DefinitionItem[] = [{ term: "Versions", value: versionCount }];
   if (current) {
-    figures.push({ term: "Total HT", value: formatEUR(current.totalHtCents) });
+    const sameVersion = item.hasCurrentVersion && item.currentVersionId === current.id
+      && item.currentVersionNumber === current.versionNumber && item.currentStatus === current.status;
+    if (!sameVersion) {
+      figures.push({ term: "Version courante", value: `V${current.versionNumber} · ${VERSION_STATUS_LABEL[current.status] ?? current.status}` });
+    }
+    if (!sameVersion || current.totalHtCents !== item.currentTotalHtCents || !item.currentCurrency) {
+      figures.push({ term: "Total HT", value: formatEUR(current.totalHtCents) });
+    }
     if (expert) {
       figures.push(
         { term: "Marge", value: current.marginPercent === null ? "indisponible" : `${current.marginPercent.toFixed(1)} %` },
         { term: "Lignes", value: summary.lineCount },
       );
     }
-    figures.push({ term: "Version courante", value: `V${current.versionNumber} · ${VERSION_STATUS_LABEL[current.status] ?? current.status}` });
     if (accepted) {
-      figures.push({
-        term: "Version acceptée",
-        value: expert ? `V${accepted.versionNumber} · ${formatEUR(accepted.totalHtCents)}` : `V${accepted.versionNumber}`,
-      });
+      const acceptedShown = sameVersion && accepted.id === item.acceptedVersionId && accepted.versionNumber === item.acceptedVersionNumber
+        && (accepted.id !== current.id || current.status === "accepted");
+      const sameTotal = accepted.id === current.id && accepted.totalHtCents === current.totalHtCents;
+      if (!acceptedShown || (expert && !sameTotal)) {
+        figures.push({
+          term: "Version acceptée",
+          value: expert ? `V${accepted.versionNumber} · ${formatEUR(accepted.totalHtCents)}` : `V${accepted.versionNumber}`,
+        });
+      }
     }
   }
 
@@ -83,7 +91,7 @@ export function AffaireListRowDetails({
       <section aria-labelledby={`affaire-${projectId}-figures`}>
         <h3 id={`affaire-${projectId}-figures`} className="typo-meta">Résumé financier</h3>
         <DefinitionList items={figures} />
-        {current ? null : <p className={styles.detailsNote}>Aucun chiffrage en cours</p>}
+        {!current && item.hasCurrentVersion ? <p className={styles.detailsNote}>Aucun chiffrage en cours</p> : null}
       </section>
       <section aria-labelledby={`affaire-${projectId}-dpgf`}>
         <h3 id={`affaire-${projectId}-dpgf`} className="typo-meta">Source DPGF</h3>

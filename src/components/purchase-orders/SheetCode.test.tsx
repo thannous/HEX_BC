@@ -31,21 +31,23 @@ describe("Code de la fiche", () => {
     fireEvent.change(field, { target: { value: "orme" } });
     expect(screen.getByText(/Code déjà utilisé/)).toBeVisible();
     expect(screen.getByText("Enregistrer le code")).toBeDisabled();
-    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
     fireEvent.click(screen.getByText("Utiliser AZURMETAL"));
+    expect(onDirtyChange.mock.calls).toEqual([[true]]);
     expect(saveSheetCode).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Enregistrer le code"));
     expect(await screen.findByText("Code enregistré.")).toBeVisible();
     expect(saveSheetCode).toHaveBeenCalledWith({ tenantId: "company", revision: 3, kind: "supplier", id: "1", code: "AZURMETAL" });
-    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    expect(onDirtyChange.mock.calls).toEqual([[true], [false]]);
   });
   it("never carries an uncommitted value into a different sheet", async () => {
     const swr = config();
-    const sheet = (id: string) => <SWRConfig value={swr}><SheetCode entity={{ ...supplier, id }} /></SWRConfig>;
+    const onDirtyChange = vi.fn();
+    const sheet = (id: string) => <SWRConfig value={swr}><SheetCode entity={{ ...supplier, id }} onDirtyChange={onDirtyChange} /></SWRConfig>;
     const { rerender } = render(sheet("1"));
     fireEvent.change(await screen.findByLabelText("Code fournisseur"), { target: { value: "TEST" } });
     rerender(sheet("2"));
     await waitFor(() => expect(screen.getByLabelText("Code fournisseur")).toHaveValue("ORME"));
+    expect(onDirtyChange.mock.calls).toEqual([[true], [false]]);
     expect(screen.queryByText("Enregistrer le code")).toBeNull();
   });
 });

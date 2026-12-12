@@ -12,7 +12,6 @@ import {
   PURCHASE_ORDER_TAX_RATE_ERROR,
   PurchaseOrderDocument,
   type OrderItemData,
-  type SupplierData,
   type DeliverySiteData,
 } from "@/components/PurchaseOrderDocument";
 import {
@@ -42,20 +41,7 @@ import { OrderFormActions } from "../../_components/OrderFormActions";
 import type { ManualDelivery } from "@/lib/purchase-orders/delivery";
 import { OrderDeliveryFields } from "../../_components/OrderDeliveryFields";
 import { useDeliveryDateState } from "../../_components/use-delivery-date-state";
-import { orderSitesKey, orderSuppliersKey, readOrderSites, readOrderSuppliers } from "../../_components/order-pickers";
-
-type SupplierOption = SupplierData & { id: string };
-
-type SiteOption = {
-  id: string;
-  name: string;
-  project_code: string | null;
-  address: string | null;
-  postal_code: string | null;
-  city: string | null;
-  contact_name: string | null;
-  contact_phone: string | null;
-};
+import { useOrderPickers } from "../../_components/use-order-pickers";
 
 type DraftItem = {
   key: string;
@@ -276,36 +262,10 @@ export default function EditOrderPage() {
     order?.source_estimate_version_id || order?.purchase_order_items.some((item) => item.is_source_linked) || fromRequestOrder
   );
 
-  const fetchSuppliers = useCallback(
-    ([, company]: readonly [string, string]) => readOrderSuppliers(supabase, company),
-    [supabase],
-  );
+  const { suppliers, sites, error: pickersError, isLoading: isPickersLoading } = useOrderPickers(supabase, order?.tenant_id);
 
-  const fetchSites = useCallback(
-    ([, company]: readonly [string, string]) => readOrderSites(supabase, company),
-    [supabase],
-  );
-
-  const {
-    data: suppliers = [],
-    error: suppliersError,
-    isLoading: isSuppliersLoading,
-  } = useSWR<SupplierOption[]>(orderSuppliersKey(order?.tenant_id), fetchSuppliers, {
-    revalidateOnFocus: true,
-    revalidateOnReconnect: true,
-  });
-
-  const {
-    data: sites = [],
-    error: sitesError,
-    isLoading: isSitesLoading,
-  } = useSWR<SiteOption[]>(orderSitesKey(order?.tenant_id), fetchSites, {
-    revalidateOnFocus: true,
-    revalidateOnReconnect: true,
-  });
-
-  const loadError = orderError ?? suppliersError ?? sitesError;
-  const isLoading = isSuppliersLoading || isSitesLoading || isOrderLoading || isOrderValidating;
+  const loadError = orderError ?? pickersError;
+  const isLoading = isPickersLoading || isOrderLoading || isOrderValidating;
 
   const selectedSupplier = suppliers.find(s => s.id === supplierId) ?? null;
 
@@ -584,7 +544,6 @@ export default function EditOrderPage() {
         title={
           displayReference ? <span className="font-mono">{displayReference}</span> : "Modifier le bon de commande"
         }
-        description="Modifiez le fournisseur, le chantier ou les lignes, puis enregistrez le brouillon."
       />
 
       {loadError ? (

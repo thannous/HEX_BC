@@ -26,10 +26,7 @@ export default async function DashboardMappingsPage({ searchParams }: DashboardM
 
   return (
     <div className="animate-fade-in">
-      <PageHeader
-        title="Mapping DPGF"
-        description="Associez les colonnes de votre fichier aux champs métier, puis enregistrez le mapping."
-      />
+      <PageHeader title="Mapping DPGF" />
       <DpgfStepper importId={importId} />
 
       <MappingWizard initialImportId={importId} />

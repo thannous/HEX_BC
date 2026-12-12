@@ -11,7 +11,9 @@ import type {
   AffaireIntakeExtractedMetadata,
 } from "@/lib/affaires/intake";
 import {
+  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   AFFAIRE_INTAKE_DOCUMENT_PRIORITY_LABELS,
+  affaireIntakeDocumentKindSchema,
   AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL,
   isAffaireIntakeDocumentAwaitingLaunch,
   isAffaireIntakeDocumentProcessing,
@@ -73,29 +75,10 @@ function getFileTypeIcon(fileName: string) {
   return { label: "FILE", color: "text-muted-foreground" };
 }
 
-const CATEGORY_LABELS: Record<AffaireIntakeDocumentKind, string> = {
-  dpgf: "DPGF",
-  commercial_quote: "Devis / offre",
-  accepted_quote: "Devis accepté",
-  plans: "Plans",
-  cctp: "CCTP",
-  bpu_dqe: "BPU / DQE",
-  annexes: "Annexes",
+const CATEGORY_LABELS = {
+  ...AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   emails: "Emails / Courriers",
-  a_classer: "À classer",
 };
-
-const CATEGORY_OPTIONS: AffaireIntakeDocumentKind[] = [
-  "dpgf",
-  "commercial_quote",
-  "accepted_quote",
-  "plans",
-  "cctp",
-  "bpu_dqe",
-  "annexes",
-  "emails",
-  "a_classer",
-];
 
 type BadgeVariant = "neutral" | "info" | "success" | "warning" | "danger";
 
@@ -327,7 +310,7 @@ export function IntakeDocumentCard({
             onChange={(e) => setSelectedCategory(e.target.value as AffaireIntakeDocumentKind)}
             disabled={isPending}
           >
-            {CATEGORY_OPTIONS.map((cat) => (
+            {affaireIntakeDocumentKindSchema.options.map((cat) => (
               <option key={cat} value={cat}>
                 {CATEGORY_LABELS[cat]}
               </option>

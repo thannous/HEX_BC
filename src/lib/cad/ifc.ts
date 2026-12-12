@@ -17,6 +17,7 @@
 import type { IfcAPI } from "web-ifc";
 
 import { CadReadError } from "./dxf";
+import { clusterSurface } from "./ifc-display";
 import { fieldValue, numberOf, refOf, refsOf, textOf } from "./ifc-fields";
 import { readIfcNetworks, type IfcNetworks } from "./ifc-networks";
 
@@ -73,6 +74,8 @@ export type IfcMesh = {
 export type IfcStorey = { name: string; /** In metres; null when the file gives none. */ elevation: number | null };
 
 export type IfcModel = {
+  /** Visual preview only, with simplified surfaces, never a source of measurements. */
+  simplified?: boolean;
   /** « IFC2X3 », « IFC4 ». */
   schema: string;
   /** The software that wrote the file, as the file names it. */
@@ -231,7 +234,7 @@ type Stated = { length?: number; area?: number; volume?: number };
 /** What one unit of the model is in metres, m² and m³; null for an area or a volume the model declares no unit of. */
 type Units = { length: number; area: number | null; volume: number | null };
 
-export type Reading = { web: WebIfc; api: IfcAPI; model: number; limits: IfcLimits; line(id: number | null): Line | null; kind(id: number): number; ids(type: number, inherited: boolean): number[] };
+export type Reading = { simplify: boolean; web: WebIfc; api: IfcAPI; model: number; limits: IfcLimits; line(id: number | null): Line | null; kind(id: number): number; ids(type: number, inherited: boolean): number[] };
 
 function unitFactor(reading: Reading, unit: Line | null, power: number, depth = 0): number | null {
   if (!unit || depth > 4) return null;
@@ -474,7 +477,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
         if (sides.every((side) => side !== null)) entry.section = sides.map((side) => Math.round(side! * 1e4) / 10) as IfcSection;
       }
       if (entry.length === null && run !== null) [entry.length, entry.source] = [run, "shape"];
-      entry.unmeasured = entry.length === null;
+      entry.unmeasured = !reading.simplify && entry.length === null;
     }
     entries.set(id, entry);
   }
@@ -555,9 +558,17 @@ function streamMesh(reading: Reading, entries: Map<number, Entry>, from: IfcPoin
     const cloud: number[] = [];
     for (let index = 0; index < flat.geometries.size(); index += 1) {
       const placed = flat.geometries.get(index), geometry = api.GetGeometry(model, placed.geometryExpressID);
-      const vertices = api.GetVertexArray(geometry.GetVertexData(), geometry.GetVertexDataSize());
-      const indices = api.GetIndexArray(geometry.GetIndexData(), geometry.GetIndexDataSize());
+      let vertices = api.GetVertexArray(geometry.GetVertexData(), geometry.GetVertexDataSize());
+      let indices = api.GetIndexArray(geometry.GetIndexData(), geometry.GetIndexDataSize());
       geometry.delete();
+      // Distribute the triangle budget across the model instead of filling it with the first fittings.
+      if (reading.simplify && indices.length > 3 * (entries.size > 10_000 ? 48 : 1600)) {
+        const lighter = clusterSurface(vertices, indices, entries.size > 10_000 ? 3 : 12);
+        if (lighter) {
+          vertices = lighter.vertices;
+          indices = lighter.indices;
+        }
+      }
       const t = placed.flatTransformation, count = Math.floor(vertices.length / 6);
       if (count === 0 || indices.length < 3 || t.length < 16 || !t.every(Number.isFinite)) continue;
       origin ??= [t[12], t[13], t[14]];
@@ -692,7 +703,7 @@ function readMesh(reading: Reading, entries: Map<number, Entry>): { mesh: IfcMes
  * Reads an IFC model. `wasmUrl` is where the browser fetches the WebAssembly of web-ifc;
  * Node finds it beside the package. Throws `CadReadError` for what is not an IFC model, or is one cut before its end.
  */
-export async function readIfc(bytes: Uint8Array, options: { wasmUrl?: string; limits?: Partial<IfcLimits> } = {}): Promise<IfcModel> {
+export async function readIfc(bytes: Uint8Array, options: { wasmUrl?: string; limits?: Partial<IfcLimits>; preview?: boolean } = {}): Promise<IfcModel> {
   const limits = { ...IFC_LIMITS, ...options.limits };
   if (bytes.length === 0) throw new CadReadError("empty");
   const schema = announcedSchema(bytes);
@@ -710,12 +721,13 @@ export async function readIfc(bytes: Uint8Array, options: { wasmUrl?: string; li
   api.SetLogLevel(web.LogLevel.LOG_LEVEL_OFF);
   let model = -1;
   try {
-    model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: false });
+    const simplify = !!options.preview && bytes.length > 50 * 1024 ** 2;
+    model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: false, ...(simplify && { CIRCLE_SEGMENTS: 6 }) });
     // The header is that of a model, and the lines that follow it cannot be read.
     if (model < 0) throw new CadReadError("damaged_ifc");
     const opened = model;
     const reading: Reading = {
-      web, api, model: opened, limits,
+      web, api, model: opened, limits, simplify,
       line(id) {
         if (id === null) return null;
         try {
@@ -733,7 +745,8 @@ export async function readIfc(bytes: Uint8Array, options: { wasmUrl?: string; li
         return ids;
       },
     };
-    return readModel(reading, schema);
+    const result = readModel(reading, schema);
+    return simplify ? { ...result, simplified: true } : result;
   } finally {
     // Whatever the reading came to, the memory of the reader is given back: it is counted in hundreds of megabytes.
     try {

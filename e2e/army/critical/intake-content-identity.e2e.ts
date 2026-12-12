@@ -1,4 +1,5 @@
 import { createCanvas } from "@napi-rs/canvas";
+import { boilerRoomIfc } from "@/lib/cad/ifc.test-utils";
 import { createHash, randomUUID } from "node:crypto";
 import { zipSync } from "fflate";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -64,6 +65,8 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   plan.addPage().drawText("Plan fictif");
   plan.addPage().drawText("Suite");
   await writeFile(path.join(source,"Dessin.pdf"), await plan.save());
+  await writeFile(path.join(source,"Dessin.dwg"), await readFile("src/test/fixtures/cad/libredwg-example-2018.dwg"));
+  await writeFile(path.join(source,"Chaufferie.ifc"), boilerRoomIfc());
   await writeFile(path.join(source,"Photo.png"), createCanvas(40,40).toBuffer("image/png"));
   await writeFile(path.join(source,"Notice.docx"), await readFile("e2e/fixtures/word/intake-word.docx"));
   const book = XLSX.utils.book_new();
@@ -74,10 +77,10 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByLabel("Dossier de consultation complet").setInputFiles(directory);
   await expect(page.getByRole("checkbox", { name: /Lot 01\.01/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Lot 01\.02/ })).toBeChecked();
-  await page.getByRole("button", { name: "Originaux 6" }).click();
+  await page.getByRole("button", { name: "Originaux 8" }).click();
   await expect(page.getByRole("link", { name: /Lot 01\.02\/notice\.txt/ })).toBeVisible();
   await page.getByRole("button",{name:"Valider les lots"}).click();
-  await page.getByRole("button",{name:"Toutes (6)",exact:true}).click();
+  await page.getByRole("button",{name:"Toutes (8)",exact:true}).click();
   const preview=async(name:string)=>{
     await search.fill(name);
     const title = name.split(".")[0];
@@ -85,6 +88,32 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
     return page.getByRole("dialog",{name:title,exact:true});
   };
   const close=()=>page.getByRole("button",{name:"Fermer l’aperçu",exact:true}).click();
+  const drawing=await preview("Dessin.dwg");
+  await expect(drawing.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
+  await drawing.getByRole("button",{name:"Calques",exact:true}).click();
+  await drawing.getByRole("button",{name:"Tout masquer",exact:true}).click();
+  await expect(drawing.getByText(/Tous les calques sont masqués/)).toBeVisible();
+  await drawing.getByRole("button",{name:"Tout afficher",exact:true}).click();
+  await drawing.getByRole("button",{name:"Plein écran",exact:true}).click();
+  await drawing.getByRole("button",{name:"Zoom avant"}).click();
+  await drawing.getByRole("button",{name:"Quitter le plein écran"}).click();
+  await expect(drawing.getByRole("button",{name:"Tout afficher",exact:true})).toBeVisible();
+  await expect(drawing.getByText(/Tous les calques sont masqués/)).not.toBeVisible();
+  await drawing.getByRole("button",{name:"Plein écran",exact:true}).click();
+  await drawing.getByRole("button",{name:"Voir le PDF homonyme"}).click();
+  await expect(drawing.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
+  await expect(drawing.getByRole("group",{name:"Décision pour cette pièce"})).toHaveCount(0);
+  await drawing.getByRole("button",{name:"Revenir au DWG"}).click();
+  await expect(drawing.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
+  await drawing.getByRole("button",{name:"Quitter le plein écran"}).click();
+  await close();
+  const model=await preview("Chaufferie.ifc");
+  await expect(model.getByRole("img",{name:"Maquette Chaufferie.ifc"})).toBeVisible({timeout:45_000});
+  await model.getByRole("button",{name:"Plein écran",exact:true}).click();
+  await model.getByRole("button",{name:"Zoom avant"}).click();
+  await model.getByRole("button",{name:"Quitter le plein écran"}).click();
+  await expect(model.getByRole("img",{name:"Maquette Chaufferie.ifc"})).toBeVisible();
+  await close();
   const pdf=await preview("Dessin.pdf");
   await expect(pdf.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
   await pdf.getByRole("button",{name:"Page PDF suivante"}).click();
@@ -109,7 +138,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await close();
   await expect(page.getByRole("combobox",{name:/Décision pour .*Quantites/})).toHaveValue("skip");
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
-  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:6,working:1});
+  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:8,working:1});
 });
 
 test("Intake content identity prevents batch, repeated, legacy and concurrent duplicates", {

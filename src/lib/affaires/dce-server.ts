@@ -1,12 +1,14 @@
 import "server-only";
+import { DwgConversionError, dwgConversionMessage } from "@/lib/cad/dwg-conversion";
+import { convertDwgToDxf, DWG_CONVERSION_LIMITS, oneAtATime } from "@/lib/cad/dwg-conversion-server";
 import { acquireWorkbookParseSlot } from "@/lib/spreadsheet-workbook-parse-pool";
-import { previewKind, type OfficePreview } from "./dce-preview";
+import { DCE_DXF_MAX_BYTES, previewKind, type OfficePreview } from "./dce-preview";
 import { readDceWorkbook } from "./dce-workbook";
 import { readWordText, WordReadError, WORD_MAX_INPUT_BYTES } from "./intake-word-reader";
 import { createHash } from "node:crypto";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { z } from "zod";
-import { badRequest, conflict, internalError, notFound } from "@/lib/http/api-response";
+import { ApiError, badRequest, conflict, internalError, notFound, unprocessableEntity } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { requireAffaireAccess, readAffaireRow } from "./access-server";
 import {
@@ -134,10 +136,16 @@ async function archive(projectId: string) {
       throw conflict("Empreinte incorrecte. Vérifiez le dépôt.");
     return bytes;
   }
-  async function original(id: string, file: DceFile) {
+  async function original(id: string, file: DceFile, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     const bytes = new Uint8Array(file.size);
-    for (const [i, hash] of file.parts.entries())
-      bytes.set(await chunk(id, hash, Math.min(PART_BYTES, file.size - i * PART_BYTES)), i * PART_BYTES);
+    for (const [i, hash] of file.parts.entries()) {
+      signal?.throwIfAborted();
+      bytes.set(
+        await chunk(id, hash, Math.min(PART_BYTES, file.size - i * PART_BYTES)),
+        i * PART_BYTES,
+      );
+    }
     return bytes;
   }
   return {
@@ -424,6 +432,53 @@ export async function previewDceOffice(
     }
   } finally {
     release();
+  }
+}
+
+// Queue before assembling the original. Waiting requests retain only the inventory.
+const drawingSlot = oneAtATime(DWG_CONVERSION_LIMITS.maxPending);
+
+export async function previewDceDrawing(
+  projectId: string,
+  key: unknown,
+  position: unknown,
+  signal: AbortSignal,
+) {
+  const id = dceHash.parse(key);
+  const i = index.parse(position);
+  const store = await archive(projectId);
+  const file = at(await store.inventory(id), i);
+  if (previewKind(file.path) !== "dwg")
+    throw badRequest("Seul un plan DWG peut être converti.");
+  if (file.size > DWG_CONVERSION_LIMITS.maxInputBytes)
+    throw badRequest("Ce plan dépasse 50 Mio.");
+  try {
+    const bytes = await drawingSlot(async () => {
+      const original = await store.original(id, file, signal);
+      signal.throwIfAborted();
+      return convertDwgToDxf(original, {
+        signal,
+        maxOutputBytes: DCE_DXF_MAX_BYTES,
+      });
+    });
+    return new Response(bytes as Uint8Array<ArrayBuffer>, {
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": 'attachment; filename="plan.dxf"',
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch (error) {
+    if (!(error instanceof DwgConversionError)) throw error;
+    const code = "DWG_CONVERSION_" + error.reason.toUpperCase();
+    const message =
+      error.reason === "output_too_large"
+        ? "Le dessin converti dépasse 192 Mio. Seule la miniature est disponible."
+        : dwgConversionMessage(error.reason);
+    if (error.reason === "busy")
+      throw new ApiError({ status: 503, code, message });
+    throw unprocessableEntity(message, undefined, code);
   }
 }
 

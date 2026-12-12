@@ -61,6 +61,9 @@ describe("printed views", () => {
     const frames = [plan, detail];
     const ocr = printedViews(frames, [...words, ratio]);
     const read = (pdf: typeof words) => pointedView(combinePrintedViews(printedViews(frames, pdf), pdf, ocr), pts);
+    expect(read([])).toMatchObject({ ratio: 50, ocr: true });
+    expect(read([ratio])).toBeNull();
+    expect(read([label("Détail A", 330), label("Détail B", 330, 120)])).toBeNull();
     expect(read(words)).toMatchObject({ ratio: 50, ocr: true });
     const conflict = label("Échelle 1/20", 330, 160);
     expect(read([...words, conflict])?.ratio).toBeNull();

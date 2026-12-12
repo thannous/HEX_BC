@@ -17,13 +17,18 @@ export type BreadcrumbItem = {
 export function Breadcrumbs({
   items,
   className,
+  pageTitle,
   keepCurrentOnMobile = false,
 }: {
   items: BreadcrumbItem[];
   className?: string;
+  /** An adjacent heading can already name the current page. */
+  pageTitle?: React.ReactNode;
   keepCurrentOnMobile?: boolean;
 }) {
-  if (items.length === 0) return null;
+  const endsAtHeading = typeof pageTitle === "string" && items.at(-1)?.label === pageTitle;
+  const trail = endsAtHeading ? items.slice(0, -1) : items;
+  if (!trail.length) return null;
 
   const parentIndex = items.slice(0, -1).findLastIndex(item => item.href);
   const parent = items[parentIndex];
@@ -42,10 +47,9 @@ export function Breadcrumbs({
           <span className="truncate">{parent.label}</span>
         </Link>
       ) : null}
-      {/* The look of the shell's trail: the parents muted, « / » between them, the page on screen in the foreground; the
-          parents shorten first. */}
+      {/* Keep the original indices: when the heading names the page, the last parent is still a link. */}
       <ol className={cn("-ms-1 min-w-0 items-center", parent && !keepCurrentOnMobile ? "hidden sm:flex" : "flex")}>
-        {items.map((item, index) => {
+        {trail.map((item, index) => {
           const isLast = index === items.length - 1;
           return (
             <li

@@ -247,6 +247,8 @@ describe("PricesManager, même présentation que Produits", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Prix fournisseurs" })).toBeInTheDocument();
     expect(screen.getByText("80 tarifs · 4 fournisseurs")).toBeInTheDocument();
+    expect(filterBarPropsSpy.mock.calls.at(-1)?.[0]).toMatchObject({ totalInHeader: true });
+    expect(screen.getByText("Lignes 1–25")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ajouter un tarif" })).toBeInTheDocument();
     expect(screen.queryByText("Modèle officiel produits + tarifs")).not.toBeInTheDocument();
     expect(screen.queryByText("Total prix")).not.toBeInTheDocument();

@@ -1,5 +1,8 @@
 import type { CostingWorkbookSupplierOccurrence } from "@/lib/catalogue/costing-workbook";
 import type { CostingWorkbookImportInput } from "@/lib/catalogue/costing-workbook-contract";
+import { workbookColumnLetter } from "@/lib/spreadsheet-column";
+
+export { workbookColumnLetter };
 
 /**
  * Corrections the office makes in the import screen (TI-711). The browser holds the sheet's rows, and the server
@@ -20,15 +23,6 @@ const MAX_TEXT = 4000;
 
 export function workbookEditKey(row: number, column: number) {
   return `${row}:${column}`;
-}
-
-/** « A » for column 0, « Z » for 25, « AA » for 26. */
-export function workbookColumnLetter(column: number) {
-  let letters = "";
-  for (let value = column + 1; value > 0; value = Math.floor((value - 1) / 26)) {
-    letters = String.fromCharCode(65 + (value - 1) % 26) + letters;
-  }
-  return letters;
 }
 
 /** « B4 » for row 4, column 1. */

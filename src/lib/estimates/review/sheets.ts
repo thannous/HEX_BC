@@ -74,8 +74,9 @@ export function compareSheets(rows: Reading[], filter?: string): Analysis {
   const cards: Card[] = [];
   if (!reference || sheets.length < 2) return { cards, notes: ["Il faut une feuille témoin identifiable et une seconde feuille avec des relevés."] };
   const group = (lines: Reading[]) => Map.groupBy(lines, r => JSON.stringify([r.itemId, r.unit]));
-  const base = group(reference);
   const values = (lines: Reading[]) => lines.map(l => l.quantity).sort((a,b) => (a ?? -1) - (b ?? -1));
+  const base = new Map(Array.from(group(reference), ([key, lines]) =>
+    [key, { item: lines[0], quantities: values(lines) }] as const));
   for (const sheet of sheets) {
     if (sheet === reference) continue;
     const other = group(sheet);
@@ -83,11 +84,11 @@ export function compareSheets(rows: Reading[], filter?: string): Analysis {
     const changed: Card[] = [];
     let shared = 0;
     for (const key of all) {
-      const before = base.get(key) ?? [], after = other.get(key) ?? [];
-      if (before.length && after.length) shared++;
-      const a = values(before), b = values(after);
-      if (!a.includes(null) && !b.includes(null) && JSON.stringify(a) === JSON.stringify(b)) continue;
-      const item = after[0] ?? before[0];
+      const before = base.get(key), after = other.get(key) ?? [];
+      if (before && after.length) shared++;
+      const a = before?.quantities ?? [], b = values(after);
+      if (a.length === b.length && a.every((quantity, i) => quantity !== null && quantity === b[i])) continue;
+      const item = after[0] ?? before!.item;
       const show = (numbers: (number | null)[]) => numbers.length ? numbers.map(n => n === null ? "?" : figure(n)).join(" + ") + " " + item.unit : "non repéré";
       changed.push({ titre: item.label, niveau: "controle", ...target(item),
         constat: `${reference[0].sheet} · ${show(a)} → ${sheet[0].sheet} · ${show(b)}${after.length ? "" : " (lien vers le témoin)"}` });

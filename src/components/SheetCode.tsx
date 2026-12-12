@@ -38,10 +38,12 @@ function CodeEditor({ entity, onDirtyChange }: FieldProps) {
   const [draft, setDraft] = useState<{ value: string; revision: number } | null>(null);
   const [pending, start] = useTransition();
   const [message, setMessage] = useState("");
+  const dirty = draft !== null;
   useEffect(() => {
-    onDirtyChange?.(!!draft);
-    return () => onDirtyChange?.(false);
-  }, [draft, onDirtyChange]);
+    if (!dirty || !onDirtyChange) return;
+    onDirtyChange(true);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
   if (!tenantId) return null;
   if (error && !data) return <p className="text-sm text-danger">Chargement du code impossible.</p>;
   if (!data) return null;
@@ -56,8 +58,9 @@ function CodeEditor({ entity, onDirtyChange }: FieldProps) {
     : value === "FG" ? "FG est réservé aux frais généraux."
     : value && !codePattern.test(value) ? "Utilisez des lettres, des chiffres et des tirets entre les mots."
     : value !== original && value.length > rules.maximum ? "Code trop long." : "";
-  const change = (next: string) => {
-    setDraft(next.toUpperCase() === original ? null : { value: next.toUpperCase(), revision: draft?.revision ?? revision });
+  const change = (input: string) => {
+    const next = input.toUpperCase();
+    setDraft(next === original ? null : { value: next, revision: draft?.revision ?? revision });
     setMessage("");
   };
   const save = () => {

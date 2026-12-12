@@ -66,7 +66,8 @@ export function FinancialSummaryCard({
 
   if (currentVersion === null) return null;
 
-  const hasAccepted = !!acceptedVersion;
+  const currentAccepted = acceptedVersion?.id === currentVersion.id && currentVersion.status === "accepted"
+    && acceptedVersion.totalHtCents === currentVersion.totalHtCents;
 
   // Lot 2, sous-lot 2.5 : marge `null` = indisponible (v3 sans gel frais), jamais lue comme 0 %.
   const marginPct = currentVersion.marginPercent;
@@ -85,15 +86,16 @@ export function FinancialSummaryCard({
   return (
     <div id="financial" className="animate-fade-in stagger-3 scroll-mt-24">
       <PageSection title="Résumé financier">
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className={cn("grid grid-cols-2 gap-4", currentAccepted ? "md:grid-cols-3" : "md:grid-cols-4")}>
           <div>
             <KpiLabel dotClass="bg-primary">HT version courante</KpiLabel>
             <p className={cn("mt-1 font-bold", isEmptyEstimate ? "text-lg text-muted-foreground" : "text-2xl text-foreground")}>
               {formatEUR(currentVersion.totalHtCents)}
             </p>
+            {currentAccepted ? <Badge variant="success">Dernière acceptée · V{acceptedVersion.versionNumber}</Badge> : null}
           </div>
 
-          <div className={hasAccepted ? "-m-2 rounded-control bg-success-subtle p-2" : ""}>
+          {!currentAccepted && <div className={acceptedVersion ? "-m-2 rounded-control bg-success-subtle p-2" : ""}>
             <KpiLabel dotClass="bg-success">HT dernière acceptée</KpiLabel>
             {acceptedVersion ? (
               <>
@@ -107,7 +109,7 @@ export function FinancialSummaryCard({
             ) : (
               <p className="mt-1 text-sm text-muted-foreground">-</p>
             )}
-          </div>
+          </div>}
 
           <div>
             <KpiLabel dotClass="bg-brand-accent">Marge appliquée</KpiLabel>
@@ -255,9 +257,9 @@ export function VersionTimelineCard({
                           </p>
                         )}
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          <span className={STATUS_CSS[version.status] ?? "status-badge status-draft"}>
+                          {!isAccepted && <span className={STATUS_CSS[version.status] ?? "status-badge status-draft"}>
                             {STATUS_LABEL[version.status] ?? version.status}
-                          </span>
+                          </span>}
                           <span>{fmtHubDate(version.created_at)}</span>
                           {version.author_name && (
                             <span>Par {version.author_name}</span>

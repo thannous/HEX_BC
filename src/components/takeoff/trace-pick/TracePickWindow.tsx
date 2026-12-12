@@ -3,7 +3,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 
-import { fetchItemListSnapshot } from "@/components/takeoff/AddManualPosteDialog";
 import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { handBandExclusion, useSharedBands, zonesOfPage } from "@/components/takeoff/shared-bands/sharedBandsContext";
 import { Alert } from "@/components/ui/alert";
@@ -12,7 +11,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
-import { readManualPosteAllowed, refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
+import { refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
 import { pipeSourceKey, pipeSourceRef, pipeSourceNote } from "@/lib/takeoff/plan-traces/pipe-source";
 import { MANUAL_POSTE_LABEL_MAX } from "@/lib/takeoff/manual-poste-contracts";
 import { HAND_MEASURE_SENTENCES, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
@@ -24,8 +23,8 @@ import { readTracePickEntry, retainTracePick, type TracePickEntryFacts } from "@
 import { readSharedBands } from "@/lib/takeoff/shared-bands/store";
 import { appliedPipeTrace, pipePosteMatches } from "@/lib/takeoff/plan-traces/trace-pick";
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
-import type { PreselectionPoste } from "@/lib/takeoff/poste-preselection";
 
+import { usePlanPostePermission, usePosteChoices } from "./usePosteChoices";
 import { freshAttempt, type CreationAttempt } from "./creation-attempt";
 import { createTracePickPoste } from "./createTracePickPoste";
 import { useTracePickClue } from "./useTracePickClue";
@@ -56,7 +55,6 @@ type After = { itemId: string; label: string; unit: string; measure: HandMeasure
   facts: TracePickEntryFacts; message: string; action: "retry" | "confirm" };
 /** A poste created whose tracé is not laid yet (refused, unanswered, or the window closed): « Créer » lays it there. */
 type Created = { itemId: string; label: string; unit: string; measure: HandMeasure; answered: boolean };
-type ListState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; postes: PreselectionPoste[] };
 
 const NO_ENTRY: TracePickEntryFacts = { refusal: null, entry: null, revision: 0 };
 
@@ -108,22 +106,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
     attempt.current = freshAttempt();
   }
 
-  // The postes of the affaire's list, every one (« non trouvé » included), read when the window opens; ranked below.
-  const [list, setList] = useState<ListState>({ status: "loading" });
-  const [listAsked, setListAsked] = useState(0);
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    setList({ status: "loading" });
-    fetchItemListSnapshot(projectId).then((snapshot) => {
-      if (!live) return;
-      setList({ status: "ready", postes: (snapshot.current?.items ?? []).map((item) => ({ itemId: item.id, label: item.label,
-        sectionPath: (item.sections ?? []).map((section) => section.title), expectedUnit: item.expectedUnit ?? null })) });
-    }, (caught: unknown) => {
-      if (live) setList({ status: "error", message: caught instanceof Error ? caught.message : "La liste des postes n’a pas pu être lue." });
-    });
-    return () => { live = false; };
-  }, [listAsked, open, projectId]);
+  const { list, retryList } = usePosteChoices(projectId, open);
 
   const clue = useTracePickClue(picked, scope?.frame?.printedLabels, scope?.frame?.size ?? null, planName);
   const postes = list.status === "ready" ? list.postes : null;
@@ -148,19 +131,8 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
     return () => { live = false; };
   }, [canReview, chosenId, open, planKey, projectId]);
 
-  // Whether the plan's analysis takes a poste created here (its entry possible on this plan); asked when « Créer » shows.
-  // « Créer » waits for the answer; a read that failed is asked again, never taken for a refusal.
-  const [allowed, setAllowed] = useState<{ job: string; value: boolean | "error" } | null>(null);
-  const [allowedAsked, setAllowedAsked] = useState(0);
-  useEffect(() => {
-    if (step !== "create" || !createJob) return;
-    let live = true;
-    readManualPosteAllowed(projectId, createJob).then(({ allowed: value }) => { if (live) setAllowed({ job: createJob, value }); },
-      () => { if (live) setAllowed({ job: createJob, value: "error" }); });
-    return () => { live = false; };
-  }, [allowedAsked, createJob, projectId, step]);
-  const planTakes = !createJob ? false : allowed?.job === createJob ? allowed.value : null;
-  const createReady = planTakes === true || planTakes === false || Boolean(created) || written !== null;
+  const { planTakes, retryPermission } = usePlanPostePermission(projectId, createJob, step === "create");
+  const createReady = typeof planTakes === "boolean" || Boolean(created) || written !== null;
 
   const retainOf = (itemId: string, posteUnit: string, input: { refusal: string | null; entry: TracePickEntryFacts["entry"] }) => {
     if (!picked) return null;
@@ -378,7 +350,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
                 list.status === "loading" ? <p className="text-sm text-muted-foreground">Lecture de la liste des postes…</p> : (
                   <Alert variant="warning" data-testid="tracer-choisir-liste">
                     <span className="block">{list.message}</span>
-                    <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setListAsked((count) => count + 1)}>
+                    <Button type="button" size="sm" variant="outline" className="mt-2" onClick={retryList}>
                       Relire la liste
                     </Button>
                   </Alert>
@@ -449,7 +421,7 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
               {planTakes === "error" && !created ? (
                 <Alert variant="warning" data-testid="tracer-choisir-analyse">
                   <span className="block">L’analyse du plan n’a pas pu être lue : « Créer » attend sa réponse.</span>
-                  <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setAllowedAsked((count) => count + 1)}>
+                  <Button type="button" size="sm" variant="outline" className="mt-2" onClick={retryPermission}>
                     Relire l’analyse
                   </Button>
                 </Alert>

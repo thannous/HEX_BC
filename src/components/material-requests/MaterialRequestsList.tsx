@@ -19,7 +19,6 @@ import { useRetryableLoad } from "./useRetryableLoad";
 import { plural } from "@/lib/text/plural";
 
 function validationProgress(request: MaterialRequestSummary): string {
-  if (request.line_count === 0) return "Aucune ligne";
   return `${plural(request.validated_line_count, "ligne validée", "lignes validées")} sur ${request.line_count}`;
 }
 
@@ -28,9 +27,10 @@ function validationProgress(request: MaterialRequestSummary): string {
  * stayed behind does not read as done.
  */
 function OrderingProgress({ request }: Readonly<{ request: MaterialRequestListItem }>) {
-  if (request.line_count === 0 || request.to_order_line_count === null) return null;
+  if (request.line_count === 0 || request.to_order_line_count == null) return null;
   // « Commandé » is said of a confirmed order only (the supply cost's word): here, a line is in a purchase order or not.
   if (request.to_order_line_count === 0) {
+    if (request.validated_line_count === request.line_count) return null; // Already covered by the stage badge.
     return <span className="font-medium text-success">Toutes les lignes ont leur bon de commande</span>;
   }
   const lines = plural(request.to_order_line_count, "ligne", "lignes");
@@ -71,8 +71,10 @@ function RequestRow({ projectId, request }: Readonly<{ projectId: string; reques
             {request.is_urgent ? <Badge variant="danger">Urgent</Badge> : null}
             {stage ? <Badge variant={stage.variant}>{stage.label}</Badge> : null}
           </p>
-          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <span className={done ? "font-medium text-success" : undefined}>{validationProgress(request)}</span>
+          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground empty:hidden">
+            {request.line_count > 0 ? (
+              <span className={done ? "font-medium text-success" : undefined}>{validationProgress(request)}</span>
+            ) : null}
             <OrderingProgress request={request} />
             {request.needed_on ? <span>Pour le {formatDateOnly(request.needed_on)}</span> : null}
             {request.file_count > 0 ? <span>{plural(request.file_count, "photo", "photos")}</span> : null}
@@ -122,14 +124,12 @@ export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string
   return (
     <section aria-labelledby={headingId} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
           <h2 id={headingId} className="typo-h3 text-foreground">
             Demandes de matériel
           </h2>
           {list.items.length > 0 ? (
-            <p className="mt-1 text-sm text-muted-foreground">
-              {`${plural(list.items.length, "demande", "demandes")} · chacune avance en trois étapes : lignes, devis, bons de commande.`}
-            </p>
+            <Badge variant="neutral">{list.items.length}</Badge>
           ) : null}
         </div>
         {list.items.length > 0 ? newRequest : null}
@@ -142,7 +142,7 @@ export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string
           description={
             list.canWrite
               ? "Recopiez ici le papier, le SMS ou l’appel d’un technicien : l’original reste à côté des lignes."
-              : "Aucune demande n’a encore été saisie pour cette affaire."
+              : undefined
           }
           action={newRequest}
         />

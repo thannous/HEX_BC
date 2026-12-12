@@ -36,7 +36,7 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header className={cn("mb-6 flex flex-col gap-4 sm:mb-8", className)}>
-      {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} /> : null}
+      {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} pageTitle={title} /> : null}
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           {back ? (
