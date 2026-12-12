@@ -390,8 +390,10 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   const reviewMs = performance.now() - review;
   await page.browser.reload();
   await waitForHydration(page.browser);
+  const register = page.getByRole("table", { name: "Documents reçus", exact: true });
+  await expect(register).toBeVisible();
   for (const [name, , , kind] of fixtures) {
-    await expect(page.getByLabel("Catégorie de " + name, { exact: true })).toHaveValue(kind);
+    await expect(register.getByLabel("Catégorie de " + name, { exact: true })).toHaveValue(kind);
   }
   await page.app.screenshot("DOS01-relecture");
   const saved = await documents();
