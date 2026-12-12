@@ -129,6 +129,8 @@ export type HandNotice = {
   manual?: boolean;
   /** « Annuler » the runs just added (removes them). */
   undo?: string[];
+  /** Confirmed removals before this remaining part of the take. */
+  undoRemoved?: number;
   /** « Rétablir » a tracé just removed (lays it again, of the kind it was). */
   restore?: { kind: HandMeasure; origin: "hand" | "drawing"; points: PlanTracePoint[] };
   /** « Réessayer » the command that met a network failure, with the same intention key. */
