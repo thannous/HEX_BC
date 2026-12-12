@@ -142,7 +142,21 @@ armyTest(
     await expect(preview.getByText("2 en erreur", { exact: true })).toBeVisible();
     await expect(preview.getByText(/Un nouvel ouvrage a besoin d’au moins une ligne/)).toHaveCount(2);
     await expect(confirm).toBeDisabled();
-    const incomplete = await app.screenshot("cat09-ouvrages-incomplets");
+    // The estimator must be able to read the last error above the confirmation bar.
+    const incomplete = [];
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+      await browser.setViewport(viewport);
+      await expect.poll(() => browser.evaluate(() => {
+        const last = document.querySelector('[aria-label="Aperçu de la feuille Kits"] li:last-child');
+        const footer = last?.closest('dialog, [role="dialog"]')?.querySelector('[data-slot="dialog-footer"]');
+        if (!last || !footer) return false;
+        last.scrollIntoView({ block: "end", behavior: "instant" });
+        const row = last.getBoundingClientRect();
+        const bar = footer.getBoundingClientRect();
+        return row.top >= 0 && row.bottom <= bar.top && bar.bottom <= window.innerHeight;
+      })).toBe(true);
+      incomplete.push(await app.screenshot(`cat09-ouvrages-incomplets-${viewport.width}`));
+    }
     await selectWorkbook(3);
     await expect(preview.getByText("3 créés", { exact: true })).toBeVisible();
     await expect(preview.getByText("0 en erreur", { exact: true })).toBeVisible();
