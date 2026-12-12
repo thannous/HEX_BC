@@ -45,7 +45,10 @@ const journey = test.extend<{ business: Context }>({
         method === "POST" && (url.pathname === "/auth/v1/logout" || url.pathname === "/auth/v1/token" &&
           ["password", "refresh_token"].includes(url.searchParams.get("grant_type") ?? "")));
       const lookup = read && url.origin === fixture.apiUrl && ["suppliers", "delivery_sites", "purchase_orders", "purchase_order_items"].some((table) => url.pathname === `/rest/v1/${table}`);
-      let allowed = auth || lookup || read && url.origin === origin;
+      const projects = method === "GET" && url.origin === fixture.apiUrl && url.pathname === "/rest/v1/estimate_projects" &&
+        url.searchParams.get("select") === "id,name,reference,site_address,site_contacts" &&
+        url.searchParams.get("is_archived") === "eq.false" && url.searchParams.has("tenant_id");
+      let allowed = auth || lookup || projects || read && url.origin === origin;
       let payload: Record<string, unknown> | null = null;
       try { const value: unknown = JSON.parse(route.request.postData ?? "null");
         if (value && typeof value === "object" && !Array.isArray(value)) payload = value as Record<string, unknown>;
@@ -80,7 +83,8 @@ const journey = test.extend<{ business: Context }>({
           Object.keys(totals).length === 3 && totals.total_ht_cents === 3600 && totals.total_tax_cents === 720 && totals.total_ttc_cents === 4320;
       }
       if (url.origin === origin && url.pathname === "/api/purchase-orders" && method === "POST") {
-        allowed = payload?.supplierId === fixture.purchase.supplierId && payload?.deliverySiteId === fixture.purchase.deliverySiteId &&
+        allowed = payload?.supplierId === fixture.purchase.supplierId && payload?.projectId === null &&
+          (payload.manualDelivery as { address?: string })?.address === "Retrait comptoir" &&
           Array.isArray(payload?.items) && payload.items.every((item) => item && typeof item === "object" &&
             String((item as { designation?: string }).designation).startsWith(fixture.purchase.prefix));
       }
@@ -212,7 +216,16 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
   await expect(model).toHaveValue("classic");
   await model.selectOption({ value: "visa" });
   await screen.getByLabel("Fournisseur", { exact: true }).selectOption({ value: scenario.supplierId });
-  await screen.getByLabel("Chantier de livraison", { exact: true }).selectOption({ value: scenario.deliverySiteId });
+  await expect(screen.getByText("lou@example.test", { exact: true })).toBeVisible();
+  const assignment = screen.getByLabel("Rattachement", { exact: true });
+  await assignment.selectOption({ value: scenario.projectId });
+  await expect(screen.getByLabel("Adresse de livraison", { exact: true })).toHaveValue("9 rue des Fleurs");
+  await expect(screen.getByLabel("Contact", { exact: true })).toHaveValue("Camille Test");
+  await expect(screen.getByLabel("Téléphone", { exact: true })).toHaveValue("0102030405");
+  await assignment.selectOption({ value: "overhead" });
+  await expect(screen.getByLabel("Contact", { exact: true })).toHaveValue("");
+  await screen.getByRole("button", "Retrait comptoir", { exact: true }).tap();
+  await expect(screen.getByLabel("Adresse de livraison", { exact: true })).toHaveValue("Retrait comptoir");
   await screen.getByLabel("Désignation, ligne 1", { exact: true }).fill(`${scenario.prefix} cuivre`);
   await screen.getByLabel("Quantité, ligne 1", { exact: true }).fill("12,5");
   await screen.getByLabel("Unité, ligne 1", { exact: true }).fill("m");
@@ -243,9 +256,10 @@ journey("BIZ02 purchase UI creates fractional order and persists its sent confir
   expect(uuid.test(receipt.id)).toBe(true); business.ownedOrders.add(receipt.id);
   await expect(browser).toHaveURL(new RegExp(`/dashboard/orders/${receipt.id}$`));
   await expect(screen.getByText("Accord du fournisseur", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Retrait comptoir", { exact: true })).toBeVisible();
   const draft = await purchaseState(browser, receipt.id);
   const amounts = { total_ht_cents: 1738, total_tax_cents: 85, total_ttc_cents: 1823 };
-  expect(draft.orders).toEqual([expect.objectContaining({ id: receipt.id, status: "draft", ...amounts })]);
+  expect(draft.orders).toEqual([expect.objectContaining({ id: receipt.id, status: "draft", project_id: null, manual_delivery: { address: "Retrait comptoir", contactName: "", contactPhone: "" }, ...amounts })]);
   expect(draft.items).toEqual([
     expect.objectContaining({ quantity: 12.5, unit_price_ht_cents: 123, line_total_ht_cents: 1538, tax_rate_bp: 550 }),
     expect.objectContaining({ quantity: 1, unit_price_ht_cents: 200, line_total_ht_cents: 200, tax_rate_bp: 0 }),

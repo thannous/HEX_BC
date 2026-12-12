@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth/user-context", () => ({
   useUserContext: () => ({
     tenantId: context.tenantId,
-    profile: { full_name: "Camille Martin", job_title: "Acheteuse", phone: null, work_email: null },
+    profile: { id: "owner", tenant_role: "engineer", full_name: "Camille Martin", job_title: "Acheteuse", phone: null, work_email: null },
   }),
 }));
 vi.mock("@/lib/supabase/client", () => ({
@@ -34,9 +34,13 @@ vi.mock("@/lib/supabase/client", () => ({
         table === "suppliers"
           ? [
             { tenant_id: ACTIVE_TENANT_ID, id: "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2", name: "Comptoir Bêta", address: null, postal_code: null, city: null, contact_name: null, phone: null, email: null },
+            { tenant_id: ACTIVE_TENANT_ID, id: "partner", name: "Fournisseur local", payment_terms: "30 jours", address: "18 rue du Parc", postal_code: "75012", city: "Paris", contact_name: "Jean Bernard", phone: "0102030405", email: "jean@example.test" },
             { tenant_id: OTHER_TENANT_ID, id: "a0a0a0a0-a0a0-4a0a-8a0a-a0a0a0a0a0a0", name: "Négoce d'ailleurs", address: null, postal_code: null, city: null, contact_name: "Lou Autre", phone: null, email: "lou@ailleurs.example" },
           ]
-          : [
+          : table === "estimate_projects" ? [
+            { tenant_id: ACTIVE_TENANT_ID, id: "site", user_id: "owner", is_archived: false, name: "Résidence", site_address: "2 place des Fleurs", site_contacts: [{ name: "Léa", phone: "0100000001" }, { name: "Lou", phone: "0100000002" }] },
+            { tenant_id: OTHER_TENANT_ID, id: "other", user_id: "owner", is_archived: false, name: "Autre entreprise" },
+          ] : [
             { tenant_id: ACTIVE_TENANT_ID, id: "5e5e5e5e-5e5e-45e5-85e5-5e5e5e5e5e5e", name: "Chantier Les Acacias", project_code: "AC-12", address: null, postal_code: null, city: null, contact_name: null, contact_phone: null },
             { tenant_id: OTHER_TENANT_ID, id: "b0b0b0b0-b0b0-4b0b-8b0b-b0b0b0b0b0b0", name: "Chantier d'ailleurs", project_code: "AI-01", address: null, postal_code: null, city: null, contact_name: null, contact_phone: null },
           ];
@@ -48,7 +52,12 @@ vi.mock("@/lib/supabase/client", () => ({
           sent.push([column, value]);
           return query;
         },
-        order: async () => ({
+        order: () => table === "estimate_projects" ? {
+          range: async () => {
+            const data = stored.filter(row => sent.every(([column, value]) => row[column] === value));
+            return { data, error: null, count: data.length };
+          },
+        } : ({
           data: stored
             .filter((row) => sent.every(([column, value]) => (row[column] ?? true) === value))
             .map((row) => Object.fromEntries(Object.entries(row).filter(([column]) => column !== "tenant_id"))),
@@ -85,12 +94,48 @@ describe("new purchase order", () => {
     const suppliers = await screen.findByRole("combobox", { name: "Fournisseur" });
     await waitFor(() => expect(within(suppliers).getByRole("option", { name: "Comptoir Bêta" })).toBeInTheDocument());
     expect(within(suppliers).queryByRole("option", { name: /Négoce d'ailleurs/ })).not.toBeInTheDocument();
+    fireEvent.change(suppliers, { target: { value: "partner" } });
+    expect(screen.getByText(/18 rue du Parc/)).toHaveTextContent("75012 Paris");
+    expect(screen.getByText("Jean Bernard")).toBeVisible();
+    expect(screen.getByText(/Règlement · 30 jours/)).toBeVisible();
+    expect(screen.getByText("jean@example.test")).toBeVisible();
+    fireEvent.change(suppliers, { target: { value: "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2" } });
+    expect(screen.queryByText("jean@example.test")).toBeNull();
+    expect(screen.getByText("E-mail non renseigné")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Rattachement"), { target: { value: "overhead" } });
+    fireEvent.click(screen.getByText("Utiliser un autre chantier"));
     const sites = screen.getByRole("combobox", { name: "Chantier de livraison" });
     expect(within(sites).getByRole("option", { name: /Chantier Les Acacias/ })).toBeInTheDocument();
     expect(within(sites).queryByRole("option", { name: /Chantier d'ailleurs/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Lou Autre|lou@ailleurs\.example/)).not.toBeInTheDocument();
     expect(filters.suppliers).toEqual([["tenant_id", ACTIVE_TENANT_ID], ["is_active", true]]);
     expect(filters.delivery_sites).toEqual([["tenant_id", ACTIVE_TENANT_ID], ["is_active", true]]);
+  });
+
+  it("copies the chantier once, allows contact and address overrides, and never carries them to overhead", async () => {
+    context.tenantId = ACTIVE_TENANT_ID;
+    openPage();
+    await screen.findByRole("option", { name: "Résidence" });
+    expect(screen.queryByText("Autre entreprise")).toBeNull();
+    expect(filters.estimate_projects).toEqual([["tenant_id", ACTIVE_TENANT_ID], ["is_archived", false], ["user_id", "owner"]]);
+    const assignment = screen.getByLabelText("Rattachement");
+    fireEvent.change(assignment, { target: { value: "site" } });
+    const address = screen.getByLabelText("Adresse de livraison");
+    expect(address).toHaveValue("2 place des Fleurs");
+    expect(screen.getByLabelText("Contact")).toHaveValue("Léa");
+    fireEvent.change(screen.getByLabelText("Contacts du chantier"), { target: { value: "1" } });
+    expect(screen.getByLabelText("Téléphone")).toHaveValue("0100000002");
+    fireEvent.change(address, { target: { value: "Dépôt" } });
+    expect(screen.getByLabelText("Contact")).toHaveValue("Lou");
+    fireEvent.click(screen.getByText("Retrait comptoir"));
+    expect(address).toHaveValue("Retrait comptoir");
+    expect(screen.getByLabelText("Contact")).toHaveValue("");
+    expect(assignment).toHaveValue("site");
+    fireEvent.click(screen.getByText("Reprendre les coordonnées du chantier"));
+    expect(address).toHaveValue("2 place des Fleurs");
+    fireEvent.change(assignment, { target: { value: "overhead" } });
+    expect(address).toHaveValue("");
+    expect(screen.getByLabelText("Téléphone")).toHaveValue("");
   });
 
   it("reads no supplier or site while the member has no active company", async () => {

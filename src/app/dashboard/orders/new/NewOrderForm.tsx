@@ -10,7 +10,6 @@ import {
   PurchaseOrderDocument,
   type OrderItemData,
   type SupplierData,
-  type DeliverySiteData,
 } from "@/components/PurchaseOrderDocument";
 import {
   DeliverySiteCreateModal,
@@ -35,10 +34,12 @@ import type { CompanyBank } from "@/lib/purchase-orders/templates";
 import { useOrderTemplate } from "../templates/TemplatePicker";
 import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../_components/OrderFormActions";
-import { orderSitesKey, orderSuppliersKey, readOrderSites, readOrderSuppliers } from "../_components/order-pickers";
+import { orderSitesKey, orderSuppliersKey, readOrderProjects, readOrderSites, readOrderSuppliers } from "../_components/order-pickers";
+import { OrderDeliveryFields, siteDelivery } from "../_components/OrderDeliveryFields";
+import { emptyDelivery } from "@/lib/purchase-orders/delivery";
 import { useDeliveryDateState } from "../_components/use-delivery-date-state";
 
-type SupplierOption = SupplierCreateResult;
+type SupplierOption = SupplierData & { id: string };
 
 type SiteOption = DeliverySiteCreateResult;
 
@@ -63,6 +64,11 @@ function newDraftItem(taxRateBp = PURCHASE_ORDER_DEFAULT_TAX_RATE_BP): DraftItem
 }
 
 export default function NewOrderForm({ library }: { library: CompanyBank | null }) {
+  const { tenantId } = useUserContext();
+  return <CompanyOrderForm key={tenantId} library={library} />;
+}
+
+function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
   const router = useRouter();
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   // A new order is made in the active company (create_purchase_order_draft): its pickers offer that company's rows.
@@ -70,7 +76,8 @@ export default function NewOrderForm({ library }: { library: CompanyBank | null 
   const { picker, template, choice } = useOrderTemplate(library?.tenantId === tenantId ? library : null);
 
   const [supplierId, setSupplierId] = useState<string>("");
-  const [deliverySiteId, setDeliverySiteId] = useState<string>("");
+  const [assignment, setAssignment] = useState("");
+  const [delivery, setDelivery] = useState(emptyDelivery);
   const deliveryDate = useDeliveryDateState();
   const [notes, setNotes] = useState<string>("");
   const [items, setItems] = useState<DraftItem[]>(() => [newDraftItem()]);
@@ -110,40 +117,16 @@ export default function NewOrderForm({ library }: { library: CompanyBank | null 
     revalidateOnReconnect: true,
   });
 
-  const loadError = suppliersError ?? sitesError;
-  const isLoading = isSuppliersLoading || isSitesLoading;
+  const owner = userProfile?.tenant_role === "admin" ? null : userProfile?.id;
+  const { data: projects = [], error: projectsError, isLoading: isProjectsLoading } = useSWR(
+    tenantId && owner !== undefined ? ["po-projects", tenantId, owner] as const : null,
+    ([, company, user]) => readOrderProjects(supabase, company, user)
+  );
 
-  const selectedSupplier: SupplierData | null = useMemo(() => {
-    if (!supplierId) return null;
-    const s = suppliers.find((x) => x.id === supplierId);
-    if (!s) return null;
-    return {
-      id: s.id,
-      name: s.name,
-      address: s.address,
-      postal_code: s.postal_code,
-      city: s.city,
-      contact_name: s.contact_name,
-      phone: s.phone,
-      email: s.email,
-    };
-  }, [supplierId, suppliers]);
+  const loadError = suppliersError ?? sitesError ?? projectsError;
+  const isLoading = isSuppliersLoading || isSitesLoading || isProjectsLoading;
 
-  const selectedSite: DeliverySiteData | null = useMemo(() => {
-    if (!deliverySiteId) return null;
-    const s = sites.find((x) => x.id === deliverySiteId);
-    if (!s) return null;
-    return {
-      id: s.id,
-      name: s.name,
-      project_code: s.project_code,
-      address: s.address,
-      postal_code: s.postal_code,
-      city: s.city,
-      contact_name: s.contact_name,
-      contact_phone: s.contact_phone,
-    };
-  }, [deliverySiteId, sites]);
+  const selectedSupplier = suppliers.find(s => s.id === supplierId) ?? null;
 
   const handleSupplierCreated = useCallback(
     (supplier: SupplierCreateResult) => {
@@ -162,7 +145,7 @@ export default function NewOrderForm({ library }: { library: CompanyBank | null 
 
   const handleDeliverySiteCreated = useCallback(
     (site: DeliverySiteCreateResult) => {
-      setDeliverySiteId(site.id);
+      setDelivery(siteDelivery(site));
       mutateSites(
         (current = []) => {
           const exists = current.some((item) => item.id === site.id);
@@ -265,8 +248,12 @@ export default function NewOrderForm({ library }: { library: CompanyBank | null 
     event.preventDefault();
     setFormError(null);
 
-    if (!supplierId || !deliverySiteId) {
-      setFormError("Sélectionnez un fournisseur et un chantier.");
+    if (!selectedSupplier || !assignment || (assignment !== "overhead" && !projects.some(p => p.id === assignment))) {
+      setFormError(!selectedSupplier ? "Sélectionnez un fournisseur." : "Choisissez une affaire ou les frais généraux.");
+      return;
+    }
+    if (!delivery.address.trim() || delivery.address.length > 1000) {
+      setFormError("Précisez le lieu de livraison ou de retrait en 1 000 caractères maximum.");
       return;
     }
 
@@ -304,7 +291,8 @@ export default function NewOrderForm({ library }: { library: CompanyBank | null 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           supplierId,
-          deliverySiteId,
+          projectId: assignment === "overhead" ? null : assignment,
+          manualDelivery: delivery,
           expectedDeliveryDate: deliveryDate.payloadValue,
           notes: notes.trim() || null,
           items: cleanedItems,
@@ -343,7 +331,7 @@ export default function NewOrderForm({ library }: { library: CompanyBank | null 
           { label: "Nouveau" },
         ]}
         title="Nouveau bon de commande"
-        description="Choisissez le fournisseur et le chantier, puis saisissez les lignes à commander directement sur le document."
+        description="Choisissez le fournisseur, rattachez le bon à une affaire ou aux frais généraux et précisez la livraison."
       />
 
       {loadError ? (
@@ -353,7 +341,7 @@ export default function NewOrderForm({ library }: { library: CompanyBank | null 
       ) : null}
 
       {isLoading ? (
-        <LoadingState label="Chargement des fournisseurs et des chantiers…" className="py-4" />
+        <LoadingState label="Chargement des fournisseurs, des affaires et des chantiers…" className="py-4" />
       ) : null}
 
       <form noValidate id="order-form" onSubmit={onCreateOrder} aria-label="Nouveau bon de commande">
@@ -369,20 +357,16 @@ export default function NewOrderForm({ library }: { library: CompanyBank | null 
             orderDate={new Date().toISOString()}
             supplier={selectedSupplier}
             supplierId={supplierId}
-            onSupplierChange={setSupplierId}
+            onSupplierChange={(id) => { setSupplierId(id); setFormError(null); }}
             supplierOptions={suppliers.map((s) => ({ id: s.id, name: s.name }))}
             onSupplierCreate={() => setIsSupplierModalOpen(true)}
             isSupplierCreateDisabled={creating || isLoading}
-            deliverySite={selectedSite}
-            deliverySiteId={deliverySiteId}
-            onDeliverySiteChange={setDeliverySiteId}
-            siteOptions={sites.map((s) => ({
-              id: s.id,
-              name: s.name,
-              project_code: s.project_code,
-            }))}
-            onDeliverySiteCreate={() => setIsDeliverySiteModalOpen(true)}
-            isDeliverySiteCreateDisabled={creating || isLoading}
+            deliverySite={null}
+            deliveryEditor={<OrderDeliveryFields
+              assignment={{ value: assignment, change: (id) => { setAssignment(id); setFormError(null); }, projects }}
+              value={delivery} change={setDelivery} sites={sites}
+              addSite={() => setIsDeliverySiteModalOpen(true)}
+            />}
             expectedDeliveryDate={deliveryDate.documentValue}
             onExpectedDeliveryDateChange={deliveryDate.onDocumentChange}
             notes={notes}

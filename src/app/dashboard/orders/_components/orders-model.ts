@@ -15,6 +15,7 @@ export type PurchaseOrderListRow = {
   expected_delivery_date: string | null;
   total_ht_cents: number;
   suppliers: RelatedLookup | RelatedLookup[] | null;
+  manual_delivery?: import("@/lib/purchase-orders/delivery").ManualDelivery | null;
   delivery_sites: RelatedLookup | RelatedLookup[] | null;
   devis_count: number;
   has_devis: "with" | "without";
@@ -97,4 +98,10 @@ export function formatOrderDate(dateStr: string | null) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const year = date.getFullYear();
   return `${day}/${month}/${year}`;
+}
+
+export function orderDestination(order: Pick<PurchaseOrderListRow, "manual_delivery" | "delivery_sites" | "project" | "project_id">) {
+  if (!order.manual_delivery) return relatedName(order.delivery_sites);
+  const assignment = order.project_id ? relatedName(order.project ?? null) : "Frais généraux";
+  return [assignment, order.manual_delivery.address].join(" · ");
 }

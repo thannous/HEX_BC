@@ -32546,7 +32546,7 @@
         "summary": "Creer un bon de commande",
         "description": "Crée atomiquement un brouillon et ses lignes. Quantités positives à trois décimales, unité explicite, arrondi HT puis TVA par ligne.",
         "requestBody": {
-          "description": "Fournisseur, chantier, lignes et choix facultatif du modèle avec sa révision. Sans choix, le modèle par défaut de l’entreprise est conservé sur le bon.",
+          "description": "Fournisseur, lignes et choix facultatif du modèle avec sa révision. Fournir soit deliverySiteId, soit manualDelivery et projectId (identifiant d’affaire ou null pour les frais généraux). Sans choix, le modèle par défaut de l’entreprise est conservé sur le bon.",
           "required": true,
           "content": {
             "application/json": {
@@ -32649,7 +32649,7 @@
           }
         ],
         "requestBody": {
-          "description": "Champs et lignes a remplacer.",
+          "description": "Champs et lignes à remplacer. La livraison manuelle reste modifiable en brouillon. Le rattachement est définitif.",
           "required": true,
           "content": {
             "application/json": {
@@ -128245,6 +128245,33 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
+                        "manual_delivery": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "address": {
+                                  "type": "string"
+                                },
+                                "contactName": {
+                                  "type": "string"
+                                },
+                                "contactPhone": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "address",
+                                "contactName",
+                                "contactPhone"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "suppliers": {
                           "anyOf": [
                             {
@@ -131245,6 +131272,42 @@
             ],
             "additionalProperties": false
           },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manualDelivery": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "contactName": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "contactPhone": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "address",
+              "contactName",
+              "contactPhone"
+            ],
+            "additionalProperties": false
+          },
           "supplierId": {
             "type": "string",
             "format": "uuid",
@@ -131360,7 +131423,6 @@
         },
         "required": [
           "supplierId",
-          "deliverySiteId",
           "items"
         ],
         "additionalProperties": false
@@ -131397,6 +131459,30 @@
       "UpdatePurchaseOrderRequest": {
         "type": "object",
         "properties": {
+          "manualDelivery": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "contactName": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "contactPhone": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "required": [
+              "address",
+              "contactName",
+              "contactPhone"
+            ],
+            "additionalProperties": false
+          },
           "supplierId": {
             "type": "string",
             "format": "uuid",
