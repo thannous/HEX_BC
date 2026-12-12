@@ -125,6 +125,15 @@ describe("définitions imprimées", () => {
       label(code + " : Axe", 590, 90)), [], code)).toEqual([]);
   });
 
+  it.each(["BS-BOUCHE EXTRACTION EXISTANTE", "BS- BOUCHE EXTRACTION EXISTANTE", "BS -BOUCHE EXTRACTION EXISTANTE",
+    "BS-BOUCHE EXTRACTION Ø 200 À DÉPOSER", "BS : 2 BOUCHES EXTRACTION"])(
+    "keeps the conservative veto and source for an unsupported constraint %s", variant => {
+      const index = sheet(label("BS", 50, 80), title, label("BS : Bouche soufflage", 590, 65), label(variant, 590, 90));
+      expect(detectTradeLabels(index, "Bouche de soufflage")).toEqual([]);
+      expect(detectTradeLabels(index, "Bouche d’extraction")).toEqual([]);
+      expect(sources(index, [], "BS")[0].hits.map(hit => hit.text)).toEqual(["BS : Bouche soufflage", variant]);
+    });
+
   it("finds the unique aligned description inside the padding of an OCR word box", () => {
     const padded = { ...label("BS-1 ", 590, 65), width: 37 };
     const description = label("BOUCHE SOUFFLAGE", 621, 65);
