@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { sendFindDecision } from "@/lib/takeoff/item-table-client";
 import type { FindsView, UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 
 vi.mock("@/lib/takeoff/item-table-client", () => ({ sendFindDecision: vi.fn() }));
@@ -25,9 +26,62 @@ function renderFinds(count: number, canWrite = true) {
 
 const items = () => within(screen.getByRole("region", { name: /Ouvrages vus sur le plan, hors liste/ })).getAllByRole("listitem");
 
+function addOne() {
+  fireEvent.click(screen.getByRole("button", { name: "Ajouter à la liste" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Unité"), { target: { value: "u" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Confirmer l’ajout" }));
+}
+
 afterEach(cleanup);
 
 describe("UnlistedFinds", () => {
+  it("ignore la réponse du premier ajout quand le second est déjà confirmé", async () => {
+    const measure = vi.fn();
+    const first = Promise.withResolvers<{ itemIds: string[] }>();
+    const ids = ["00000000-0000-4000-8000-000000000021", "00000000-0000-4000-8000-000000000022"];
+    vi.mocked(sendFindDecision).mockReturnValueOnce(first.promise).mockResolvedValueOnce({ itemIds: [ids[1]] });
+    const panel = (data?: FindsView) => <UnlistedFinds view={data} projectId="project" planKey={PLAN}
+      refresh={async () => undefined} measure={measure} />;
+    const decisions = ids.map((itemId, index) => ({ ...find(index), id: itemId, itemId, author: "Camille",
+      date: "2026-03-03T11:00:00Z", reason: null, detail: null }));
+    const { rerender } = render(panel(view(1)));
+    addOne();
+    rerender(panel());
+    rerender(panel({ ...view(0), revision: 2, revisionId: FILE, finds: [find(1)], decisions: [decisions[0]] }));
+    addOne();
+    await screen.findByText("Un poste ajouté à la liste. Aucune mesure lancée.");
+    rerender(panel({ ...view(0), revision: 3, revisionId: JOB, decisions }));
+    await act(async () => first.resolve({ itemIds: [ids[0]] }));
+    fireEvent.click(screen.getByRole("button", { name: /Mesurer les postes ajoutés/ }));
+    expect(measure).toHaveBeenCalledWith(PLAN, decisions[1].planName, [ids[1]]);
+  });
+
+  it("propose uniquement les ajouts confirmés par la lecture courante et autorisés sur ce plan", async () => {
+    const measure = vi.fn();
+    const item = "00000000-0000-4000-8000-000000000005";
+    vi.mocked(sendFindDecision).mockResolvedValueOnce({ itemIds: [item] });
+    const panel = (data?: FindsView, member = "premier") =>
+      <UnlistedFinds key={member} view={data} projectId="project" planKey={PLAN} refresh={async () => undefined} measure={measure} />;
+    const { rerender } = render(panel(view(1)));
+    addOne();
+    await screen.findByText("Un poste ajouté à la liste. Aucune mesure lancée.");
+    const decision = { ...find(0), id: JOB, itemId: item, date: "2026-03-03T11:00:00Z", author: "Camille", reason: null, detail: null };
+    const accepted = { ...view(0), revisionId: FILE, revision: 2, decisions: [decision] };
+    const action = { name: /Mesurer les postes ajoutés/ };
+    for (const reading of [undefined, { ...accepted, canWrite: false }, { ...accepted, revisionId: null },
+      { ...accepted, decisions: [{ ...decision, itemId: FILE }] }, { ...accepted, decisions: [{ ...decision, planKey: FILE }] }]) {
+      rerender(panel(reading));
+      expect(screen.queryByRole("button", action)).toBeNull();
+    }
+    rerender(panel(accepted));
+    expect(measure).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", action));
+    expect(measure).toHaveBeenCalledWith(PLAN, decision.planName, [item]);
+    rerender(panel(accepted, "autre"));
+    expect(screen.queryByRole("button", action)).toBeNull();
+  });
+
   it("shows the first five finds and unfolds the rest on demand", () => {
     renderFinds(8);
     expect(screen.getByRole("heading", { name: "Ouvrages vus sur le plan, hors liste (8)" })).toBeInTheDocument();
