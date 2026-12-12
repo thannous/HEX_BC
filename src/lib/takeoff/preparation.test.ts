@@ -83,6 +83,7 @@ describe("human scope instruction", () => {
   });
 
   it.each([
+    ["SS2 avec ECS uniquement", "levels", "SS1"],
     ["SS2 uniquement", "levels", "SS1"], ["R+1 uniquement", "levels", "R-1"],
     ["Zone 3 uniquement", "zones", "Z2"], ["ECS uniquement", "networks", "EFS"],
   ] as const)("blocks %s with a different explicit selection", (text, key, value) => {
@@ -99,6 +100,12 @@ describe("human scope instruction", () => {
     expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
     draft.scope.instruction = { mode: "filters", text: "Sous-sol 2 uniquement" };
     draft.scope.levels = ["SS2"];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+    draft.scope.exclusions = ["R-2"];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.exclusions = ["Tubes au SS2"];
+    draft.scope.instruction = { mode: "filters", text: "EU et EV uniquement" };
+    draft.scope.networks = ["EU", "EV"];
     expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
   });
 

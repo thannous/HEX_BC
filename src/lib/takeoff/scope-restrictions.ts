@@ -35,13 +35,23 @@ function scopeIdentifiers(text: string) {
   const { levels, zones } = extractTakeoffLevelZoneCandidates(text);
   return {
     levels: levels.map(level => level === "R+0" ? "RDC" : level.replace(/^R-/, "SS")),
-    zones, networks: networksNamedAnywhere(text),
+    zones, networks: networksNamedAnywhere(text).flatMap(code => code === "EUV" ? ["EU", "EV"] : [code]),
   };
+}
+
+// Only an exclusion naming the whole level or zone rules it out. "Tubes au SS2" excludes no other SS2 item.
+function exclusionKey(value: string) {
+  const clean = normalize(value);
+  if (/^(?:niveau )?(?:r\s*[+-]\s*\d{1,2}|ss\s*-?\s*\d{1,2}|sous[ -]sol \d{1,2}|rdc|rez[ -]de[ -]chaussee)$/.test(clean)) {
+    return scopeIdentifiers(clean).levels[0] ?? clean;
+  }
+  if (/^z(?:one)?\s*-?\s*\d{1,2}$/.test(clean)) return scopeIdentifiers(clean).zones[0] ?? clean;
+  return clean;
 }
 
 function identifierConflict(text: string, scope: TakeoffPreparation["scope"], labels: string[]) {
   // A negative clause or a range does not give a closed list of inclusions.
-  if (/\b(?:hors|sauf|sans|pas|exclure|exclus?|exclues?|entre|jusqu|a partir)\b|\d\s*(?:a|-)\s*\w/.test(normalize(text))) return null;
+  if (/\b(?:hors|sauf|sans|pas|exclure|exclus?|exclues?|entre|jusqu|a partir)\b|\d\s*(?:a|-)\s*(?:(?:r[+-]|ss|z)\s*)?\d/.test(normalize(text))) return null;
   const target = scopeIdentifiers(text);
   const names = { levels: "Le niveau", zones: "La zone", networks: "Le réseau" };
   const named = scopeIdentifiers([...scope.inclusions.filter(value => value !== DEFAULT_DOSSIER_SCOPE_INCLUSION), ...labels].join(" ; "));
@@ -70,13 +80,13 @@ export function scopeConflict({ scope, sources }: TakeoffPreparation, dispatched
   if (!rule) return null;
   if (!scopePassage(rule.text)) return "Reformulez la consigne du brief sans prix ni quantité pour la transmettre au métré.";
   const filters = [...scope.buildings ?? [], ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones, ...scope.inclusions];
-  const excluded = new Set(scope.exclusions.map(normalize));
+  const excluded = new Set(scope.exclusions.map(exclusionKey));
   const included = scope.plan_areas?.filter(area => area.mode === "include" && sources.some(source => source.active
     && source.document_id === area.document_id && (!source.pages.length || source.pages.includes(area.page)))) ?? [];
   const mismatch = identifierConflict(rule.text, scope, included.map(area => area.label));
   if (mismatch) return mismatch;
   const subject = normalize(rule.text).replace(/^(?:uniquement|seulement) | (?:uniquement|seulement)$/g, "");
-  const clash = [...filters, ...included.map(area => area.label), subject].find(label => excluded.has(normalize(label)));
+  const clash = [...filters, ...included.map(area => area.label), subject].find(label => excluded.has(exclusionKey(label)));
   if (clash) return "Le périmètre inclut et exclut « " + clash + " ». Corrigez les filtres avant de lancer le métré.";
   for (const area of included) {
     const holes = scope.plan_areas?.filter(other => other.mode === "exclude" && area.page === other.page
