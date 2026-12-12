@@ -335,3 +335,88 @@ describe("repérage du poste", () => {
     expect(screen.getByText(/Bloc-porte/)).toBeVisible();
   });
 });
+
+describe("recherche libre sur une image", () => {
+  it("uses the last scan for a different query, preserving page order and the destination", async () => {
+    const plan = fakePlan();
+    pageTexts.set(2, [{ str: "VANNE ECS DN20", x: 90, y: 120 }]);
+    const contentHash = vi.fn();
+    vi.mocked(readTradeScan).mockImplementation(async (_, id) => sampleScan(id));
+    render(<Review plan={plan} target={{ ...targetFor(1), contentHash }} />);
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.pointerDown(field);
+    await locate();
+    await screen.findByText(/1 mention à vérifier · Lecture du scan/);
+    expect(vi.mocked(readTradeScan).mock.calls[0][3]).toBe(contentHash);
+    fireEvent.change(field, { target: { value: "ECS DN20" } });
+    expect(await screen.findByText("2 résultats sur 2 feuilles")).toBeVisible();
+    expect(screen.getByText("Scan à vérifier")).toBeVisible();
+    expect(screen.queryByText(/1 scan à vérifier/)).toBeNull();
+    expect(screen.queryByText(/sans texte lisible.*page 1/i)).toBeNull();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(plan.bringOn).toHaveBeenLastCalledWith(1, expect.objectContaining({ x0: 0.025 }), { outline: true });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(plan.onPage).toHaveBeenCalledWith(2);
+    expect(readTradeScan).toHaveBeenCalledOnce();
+  });
+
+  it("offers one voluntary read without a recognized trade and skips uncertain fragments", async () => {
+    const plan = fakePlan({ pageCount: 1 });
+    vi.mocked(readTradeScan).mockImplementation(async (_, id) => ({ ...sampleScan(id), uncertain: new Set([0]) }));
+    render(<Review plan={plan} target={targetFor(1, "Poste personnalisé")} />);
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.change(field, { target: { value: "DN 20" } });
+    const read = await screen.findByRole("button", { name: "Lire le scan" });
+    expect(readTradeScan).not.toHaveBeenCalled();
+    expect(screen.queryByText(/feuille lue en/)).toBeNull();
+    fireEvent.click(read);
+    expect(await screen.findByText("1 résultat sur 1 feuille")).toBeVisible();
+    expect(screen.getByRole("button", { name: "VANNE ECS DN20" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "VANNE EF DN20" })).toBeNull();
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "DN200" } });
+    expect(await screen.findByText("Aucun résultat")).toBeVisible();
+    expect(screen.getByText(/1 scan à vérifier/)).toBeVisible();
+    expect(readTradeScan).toHaveBeenCalledOnce();
+  });
+
+  it("can retry, cancel and abandon a late reading on a change of copy", async () => {
+    const plan = fakePlan();
+    const pending = Promise.withResolvers<ReturnType<typeof sampleScan>>();
+    vi.mocked(readTradeScan).mockRejectedValueOnce(Error("offline")).mockReturnValue(pending.promise);
+    const { rerender } = render(<Review plan={plan} target={targetFor(1)} />);
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.change(field, { target: { value: "ECS" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Lire le scan" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Réessayer" }));
+    await vi.waitFor(() => expect(readTradeScan).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(vi.mocked(readTradeScan).mock.calls[1][2].aborted).toBe(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Lire le scan" }));
+    await vi.waitFor(() => expect(readTradeScan).toHaveBeenCalledTimes(3));
+    rerender(<Review plan={fakePlan()} target={targetFor(1)} />);
+    expect(vi.mocked(readTradeScan).mock.calls[2][2].aborted).toBe(true);
+    await act(async () => pending.resolve(sampleScan("obsolete#1")));
+    expect(await screen.findByRole("button", { name: "Lire le scan" })).toBeVisible();
+    expect(screen.queryByText("Scan à vérifier")).toBeNull();
+  });
+
+  it("preserves native text on a mixed sheet without counting its image twice", async () => {
+    pageTexts.set(1, [{ str: "VANNE EF DN20", x: 90, y: 120 }]);
+    const plan = fakePlan({ pageCount: 1 });
+    vi.mocked(readTradeScan).mockImplementation(async (_, id) => sampleScan(id));
+    render(<Review plan={plan} target={targetFor(1)} />);
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.pointerDown(field);
+    await locate();
+    fireEvent.click(await screen.findByRole("button", { name: "Lire l’image de la page" }));
+    await screen.findByText(/1 mention à vérifier · Lecture du scan/);
+    fireEvent.change(field, { target: { value: "EF DN20" } });
+    await screen.findByText("1 feuille lue · 1 scan à vérifier");
+    expect(screen.getByText("1 résultat sur 1 feuille")).toBeVisible();
+    expect(screen.queryByText("Scan à vérifier")).toBeNull();
+    fireEvent.change(field, { target: { value: "ECS DN20" } });
+    expect(await screen.findByText("Scan à vérifier")).toBeVisible();
+    expect(readTradeScan).toHaveBeenCalledOnce();
+  });
+});

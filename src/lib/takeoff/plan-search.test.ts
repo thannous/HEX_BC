@@ -18,6 +18,20 @@ describe("compactSearchText", () => {
 });
 
 describe("searchPlanSheet", () => {
+  it("does not turn a scanned DN120 into DN20 by jumping a digit or dropping an uncertain suffix", () => {
+    const words = [text("DN", 0, 40, 12, 10), text("1", 13, 40, 5, 10), text("20", 19, 40, 10, 10)];
+    const scan = { ...sheet("scan", words), uncertain: new Set<number>() };
+    expect(searchPlanSheet(scan, "DN120")).toHaveLength(1);
+    expect(searchPlanSheet(scan, "DN20")).toEqual([]);
+    scan.uncertain.add(1);
+    expect(searchPlanSheet(scan, "DN120")).toEqual([]);
+    expect(searchPlanSheet(scan, "DN20")).toEqual([]);
+    const clipped = { ...sheet("scan", [text("DN20", 0, 40, 20, 10), text("illisible", 21, 40, 5, 10)]), uncertain: new Set([1]) };
+    expect(searchPlanSheet(clipped, "DN20")).toEqual([]);
+    const otherRow = { ...sheet("scan", [words[0], text("1", 13, 54, 5, 10), words[2]]), uncertain: new Set([1]) };
+    expect(searchPlanSheet(otherRow, "DN20")).toHaveLength(1);
+  });
+
   it("finds a text whatever its case and accents", () => {
     const index = sheet("s1", [text("Chaufferie : évacuation EU", 100, 100), text("Colonne EF-Arr", 400, 300)]);
     expect(searchPlanSheet(index, "EVACUATION").map((hit) => hit.text)).toEqual(["Chaufferie : évacuation EU"]);

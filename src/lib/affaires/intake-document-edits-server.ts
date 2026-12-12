@@ -27,7 +27,7 @@ export async function reclassifyAffaireDocument(input: {
   documentId: string;
   category: AffaireIntakeDocumentKind;
   drawingKind?: DrawingKind;
-}) {
+}, schedulePlanSync: (task: () => Promise<void>) => void = after) {
   const { context, project } = await requireAffaireAccess(input.projectId, "write");
 
   const document = await readEditableIntakeDocument(context, project.id, input.documentId);
@@ -128,7 +128,7 @@ export async function reclassifyAffaireDocument(input: {
 
   const dossier = { supabase: context.supabase, project, uploadId: document.upload_id, actorUserId: context.userId };
   if (input.category === "plans") {
-    after(async () => {
+    schedulePlanSync(async () => {
       try {
         await refreshAffaireIntakeFromActiveDocuments({ ...dossier, reconcileOnly: true });
       } catch (error) {
