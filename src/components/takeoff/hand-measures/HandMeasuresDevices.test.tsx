@@ -612,7 +612,7 @@ describe("undoing a take across several batches", () => {
       const x = 100 + (index % 12) * 75, y = 40 + Math.floor(index / 12) * 37;
       return [[x, y], [x + 50, y]];
     });
-    mount(server.client, { frame: frame({}, { status: "read", strokes: { ...strokesOf({ lines }), pageSize: SIZE } }) });
+    const { update, pageFrame } = mount(server.client, { frame: frame({}, { status: "read", strokes: { ...strokesOf({ lines }), pageSize: SIZE } }) });
     await openPanel();
     await startTool("Suivre un trait du plan");
     await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
@@ -620,7 +620,7 @@ describe("undoing a take across several batches", () => {
     fireEvent.click(within(card()).getByRole("button", { name: "Tous les traits de ce style" }));
     fireEvent.click(await within(card()).findByRole("button", { name: "Prendre les 150 traits" }));
     await screen.findByRole("button", { name: "Annuler" });
-    return { ...server, ids: server.state.pages[0].traces.map(t => t.id) };
+    return { ...server, update, pageFrame, ids: server.state.pages[0].traces.map(t => t.id) };
   }
 
   it.each([1, 2, 3])("only announces confirmed removals after a network failure on batch %i", async (batch) => {
@@ -688,6 +688,23 @@ describe("undoing a take across several batches", () => {
     await screen.findByText("150 parcours retirés.");
   });
 
+  it("does not claim the removals another screen made while a lost batch was awaiting replay", async () => {
+    const { state, apply } = await take150();
+    state.answer = async command => {
+      state.answer = null;
+      await apply(command);
+      throw new TakeoffApiError("Réponse perdue.", 0, null, null);
+    };
+    undo();
+    await screen.findByRole("button", { name: "Réessayer" });
+    state.pages[0].traces = [];
+    state.pages[0].revision++;
+    retry();
+    await screen.findByText("50 parcours retirés.");
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+    expect(state.commands).toHaveLength(5);
+  });
+
   it("leaves a concurrent edit alone and offers to remove only the runs still present", async () => {
     const { state, apply, ids } = await take150();
     const other = { ...state.pages[0].traces[0], id: crypto.randomUUID() };
@@ -704,6 +721,39 @@ describe("undoing a take across several batches", () => {
     await screen.findByText("149 parcours retirés.");
     expect(state.pages[0].traces).toEqual([other]);
     expect(state.commands.slice(4).flatMap(c => c.gestures)).toEqual(ids.slice(1).map(id => ({ type: "remove", id })));
+  });
+
+  it("finishes only on the originally requested page if the user turns the sheet during the first batch", async () => {
+    const { state, apply, update, pageFrame } = await take150();
+    const answer = Promise.withResolvers<void>();
+    state.answer = async command => {
+      await answer.promise;
+      return apply(command);
+    };
+    undo();
+    update({ page: 2, frame: { ...pageFrame, page: 2 } });
+    await act(async () => answer.resolve());
+    await waitFor(() => expect(state.pages[0].traces).toEqual([]));
+    expect(state.commands.slice(3).map(c => c.page.page)).toEqual([1, 1, 1]);
+    expect(screen.queryByText("150 parcours retirés.")).toBeNull();
+  });
+
+  it("resumes from a refreshed page even if the first read after a stale revision failed", async () => {
+    const { state, apply, client, ids } = await take150();
+    state.answer = async command => {
+      if (state.commands.length === 5) {
+        state.pages[0].revision++;
+        vi.mocked(client.read).mockRejectedValueOnce(new Error("Panne de lecture."));
+      }
+      return apply(command);
+    };
+    undo();
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" }));
+    await screen.findByRole("button", { name: "Annuler" });
+    expect(state.pages[0].traces.map(t => t.id)).toEqual(ids.slice(50));
+    undo();
+    await screen.findByText("150 parcours retirés.");
+    expect(state.pages[0].traces).toEqual([]);
   });
 });
 

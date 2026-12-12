@@ -124,6 +124,11 @@ const inBatches = <T,>(items: readonly T[]) => Array.from({ length: Math.ceil(it
   (_, index) => items.slice(index * PLAN_TRACE_COMMAND_GESTURES, (index + 1) * PLAN_TRACE_COMMAND_GESTURES));
 
 type Failed = { command: PlanTraceCommand; after: After };
+type PendingUndo = { ids: string[]; removedBefore: number };
+function unconfirmedUndo(command: PlanTraceCommand, after: Extract<After, { kind: "undo" }>): PendingUndo {
+  const confirmed = after.through - command.gestures.length;
+  return { ids: after.ids.slice(confirmed), removedBefore: after.removedBefore + confirmed };
+}
 type ScaleDraft = HandMeasuresContextValue["scaleDraft"];
 type Saved = { id: string; page: number; kind: HandMeasure; points: PlanTracePoint[]; origin: "hand" | "drawing" };
 /** Runs taken at once (« Prendre »): each laid as a tracé, in batches, on a page; how many were already measured. */
@@ -212,6 +217,12 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
    */
   const [reading, setReading] = useState(0);
   const [failed, setFailed] = useState<Failed | null>(null);
+  // An interrupted undo whose command can no longer be replayed (stale revision or turned page). Only offer
+  // the remaining ids, on their original page, once a fresh read is available. Never resume writes automatically.
+  const [pausedUndos, setPausedUndos] = useState(new Map<number, PendingUndo>());
+  const pauseUndo = useCallback((at: number, pending: PendingUndo) => {
+    setPausedUndos(previous => new Map(previous).set(at, pending));
+  }, []);
   /**
    * A tap of « Suivre un trait » or « Remplir une zone » made while the page's strokes are read: taken once they are, or
    * answered by their refusal; dropped with its tool.
@@ -255,6 +266,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setRemoving(null);
     setNotice(null);
     setFailed(null);
+    setPausedUndos(new Map());
     setJustSaved([]);
     setDeclined(null);
     setWaiting(null);
@@ -264,6 +276,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // A stroke, a dimension pointed, a notice (its « Annuler »), a selection belong to their page.
   const [shownPage, setShownPage] = useState(page);
   if (shownPage !== page) {
+    if (identity === shownIdentity) {
+      if (failed?.after.kind === "undo" && failed.command.page.page === shownPage) {
+        pauseUndo(shownPage, unconfirmedUndo(failed.command, failed.after));
+      } else if (notice?.undo && notice.undoRemoved !== undefined) {
+        pauseUndo(shownPage, { ids: notice.undo, removedBefore: notice.undoRemoved });
+      }
+    }
     setShownPage(page);
     setToolAsked(null);
     setDraft({ page, points: [] });
@@ -470,6 +489,17 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
     return shown;
   }, [uiText, itemId, justSaved, measure, page, pageView, pickOnly, valueOf, view]);
+
+  const paused = pausedUndos.get(page);
+  if (paused && canEdit && !busy && !reading && !failed && shownPage === page && shownIdentity === identity) {
+    const remaining = new Map(pausedUndos);
+    remaining.delete(page);
+    setPausedUndos(remaining);
+    const live = new Set(traces.map(trace => trace.id));
+    const undo = paused.ids.filter(id => live.has(id));
+    if (undo.length) setNotice({ text: uiText("Annulation interrompue. Vérifiez les tracés restants avant de continuer."),
+      tone: "warning", undo, undoRemoved: paused.removedBefore });
+  }
 
   /**
    * The poste's followed tracé of this page that a run would count again, if any (another poste's never counts): the
@@ -687,7 +717,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   /** One command, its answer applied to the screen; whether it was applied (or replayed). */
   const run = useCallback(async (command: PlanTraceCommand, after: After, retrying = false): Promise<boolean> => {
     setBusy(true);
-    setNotice(null);
+    if (pageRef.current === command.page.page) setNotice(null);
     lastRefusal.current = null;
     const at = identity;
     const here = () => latest.current.identity === at && pageRef.current === command.page.page;
@@ -709,6 +739,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       if (result.outcome === "stale") {
         setFailed(settled);
         lastRefusal.current = SAY.stale;
+        if (after.kind === "undo") pauseUndo(command.page.page, unconfirmedUndo(command, after));
         if (here()) setNotice({ text: SAY.stale, tone: "warning" });
         const next = await read();
         // A stroke or a zone an earlier command already wrote (its answer lost, then sent again): the page read again
@@ -717,11 +748,6 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         // this member's: another's same outline is a zone measured, shown blocked (handFillTaken).
         const added = command.gestures[0];
         const live = next?.pages.find((entry) => entry.page === command.page.page)?.traces ?? [];
-        if (after.kind === "undo" && next && here()) {
-          // A concurrent edit may have removed some runs. Offer only the original ids still present on the fresh page.
-          const present = new Set(live.map((trace) => trace.id));
-          setNotice({ text: SAY.stale, tone: "warning", undo: after.ids.filter((id) => present.has(id)) });
-        }
         if ((after.kind === "trace" || after.kind === "fill") && added?.type === "add" && live.some((trace) => trace.itemId === added.item_id
           && (trace.id === added.id || (trace.createdBy === next?.viewerId && trace.kind === added.kind && sameTrace(trace.points, added.points))))) {
           if (after.kind === "trace") setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
@@ -746,14 +772,22 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       } else if (after.kind === "undo") {
         // A retry only confirms this batch. The remaining ids need a fresh « Annuler » at the revision just read.
         const complete = after.through === after.ids.length;
-        if (here() && !complete && !retrying) return true;
-        await read();
-        if (!here()) return false;
+        // The loop captured the original page and copy. A page turn does not cancel its remaining batches.
+        if (!complete && !retrying) return true;
+        const next = await read();
+        if (latest.current.identity !== at) return false;
         const count = after.removedBefore + after.through;
-        const text = complete
+        if (!here()) {
+          if (!complete) pauseUndo(command.page.page, { ids: after.ids.slice(after.through), removedBefore: count });
+          return false;
+        }
+        // A replay confirms our own batch, not concurrent removals in the unsent tail.
+        const live = new Set(next?.pages.find(row => row.page === command.page.page)?.traces.map(t => t.id));
+        const undo = after.ids.slice(after.through).filter(id => !next || (next.edit.allowed && live.has(id)));
+        const text = !undo.length
           ? uiFill(count > 1 ? uiText("{count} parcours retirés.") : uiText("{count} parcours retiré."), { count })
-          : uiFill(uiText("{count} parcours retirés sur {total}. Vous pouvez annuler le reste."), { count, total: after.removedBefore + after.ids.length });
-        if (!complete) setNotice({ text, tone: "warning", undo: after.ids.slice(after.through), undoRemoved: count });
+          : uiFill(uiText("{count} parcours retirés sur {total}. Vous pouvez annuler le reste."), { count, total: count + undo.length });
+        if (undo.length) setNotice({ text, tone: "warning", undo, undoRemoved: count });
         setAnnouncement(text);
         return true;
       } else if (after.kind === "remove") {
@@ -796,6 +830,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       lastRefusal.current = SAY.network;
       // Lost after the page turned: held for none, the page read again shows whether it was written.
       if (!here()) {
+        if (after.kind === "undo") pauseUndo(command.page.page, unconfirmedUndo(command, after));
         void read();
         return false;
       }
@@ -820,7 +855,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     } finally {
       if (latest.current.identity === at) setBusy(false);
     }
-  }, [uiText, client, identity, read, valueOf]);
+  }, [uiText, client, identity, pauseUndo, read, valueOf]);
 
   /** Every command goes through here: its coordinates rounded to 9 decimals (HAND_COORDINATE_DECIMALS). */
   const commandOf = useCallback((gestures: PlanTraceGesture[], accepted: HandOverlapAccepted = []): PlanTraceCommand | null => {
@@ -1224,14 +1259,15 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   /** « Annuler » the runs just added (removed in commands of 50), or « Rétablir » the tracé just removed. */
   const undoNotice = useCallback(() => {
     const current = notice;
-    if (!current || !target || busy) return;
+    if (!current || !target || busy || !canEdit) return;
     setNotice(null);
     if (current.restore) {
       gate([{ type: "add", id: newKey(), item_id: target.itemId, kind: current.restore.kind, origin: current.restore.origin,
         points: current.restore.points }], sendAdds({ kind: "restore" }));
       return;
     }
-    const ids = current.undo;
+    const live = new Set(traces.map(trace => trace.id));
+    const ids = current.undo?.filter(id => live.has(id));
     if (!ids?.length) return;
     abandonFailed(["take"], false);
     void (async () => {
@@ -1242,7 +1278,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         if (!command || !(await run(command, { kind: "undo", ids, through, removedBefore: current.undoRemoved ?? 0 }))) return;
       }
     })();
-  }, [abandonFailed, busy, commandOf, gate, notice, run, sendAdds, target]);
+  }, [abandonFailed, busy, canEdit, commandOf, gate, notice, run, sendAdds, target, traces]);
 
   /**
    * The tool asked before the scale (scaleFirst), turned on once the scale is written, by a dimension, the title block's
