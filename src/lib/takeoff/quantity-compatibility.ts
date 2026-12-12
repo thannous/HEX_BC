@@ -1,25 +1,47 @@
 import { ruleInputsFromDesignation } from "@/lib/takeoff/rules/inputs";
 import { findNetworkDiameterEntries } from "@/lib/takeoff/rules/network-diameters";
 import { isSquareMetres, requiresEquippedSurface, surfaceLineBasis, type EquippedSurfaceSource } from "@/lib/takeoff/quantity-policy";
-import { normalizeMeasurementUnit, measurementUnitToken } from "@/lib/units/normalize";
+import { normalizeTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-unit";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 
-type QuantityLine = EquippedSurfaceSource & { description?: string | null; quantity: number; metadata?: Record<string, unknown> };
+type QuantityLine = EquippedSurfaceSource & {
+  description?: string | null;
+  quantity: number;
+  category?: string | null;
+  evidence?: string | null;
+  metadata?: Record<string, unknown>;
+};
+
+type ParsedLabel = ReturnType<typeof ruleInputsFromDesignation>;
+
+/** Scoped to one comparison. Only the textual reading is shared. Each line
+ * keeps its own quantity, vector metadata and equipped-surface rules. */
+export function createQuantityIdentityReader() {
+  const readings = new Map<string, ParsedLabel>();
+  return (line: QuantityLine) => readIdentity(line, readings);
+}
+
+export function quantityIdentity(line: QuantityLine) {
+  return readIdentity(line);
+}
 
 /**
  * Precompute once per line, rather than parsing both designations for every candidate pair. Sizes are read in the
  * series of the network the designation names, as the DN rule reads them (TI-684); a line naming none keeps the
  * material's pressure series, and never meets a line on a network anyway.
  */
-export function quantityIdentity(line: QuantityLine) {
+function readIdentity(line: QuantityLine, readings?: Map<string, ParsedLabel>) {
   const designation = [line.designation, line.description].filter(Boolean).join(" ");
-  const parsed = ruleInputsFromDesignation({ ...line, designation });
+  const key = readings ? JSON.stringify([designation, line.unit, line.category, line.evidence]) : "";
+  let parsed = readings?.get(key);
+  if (!parsed) {
+    parsed = ruleInputsFromDesignation({ ...line, designation });
+    readings?.set(key, parsed);
+  }
   const basis = requiresEquippedSurface({ ...line, designation }) ? "equipped" : surfaceLineBasis(designation);
   const stored = readRuleInputs(line.metadata);
-  const token = measurementUnitToken(line.unit);
-  const aliases: Record<string, string> = { un: "u", unit: "u", mlt: "ml", lm: "ml", sqm: "m2", for: "fft" };
-  return { ...parsed, designation,
-    unit: normalizeMeasurementUnit(line.unit).unitCode ?? (token ? aliases[token] ?? token : null),
+  return { ...parsed, model_quantity: line.quantity, designation,
+    unit: normalizeTakeoffDpgfUnit(line.unit),
     sizes: new Set(parsed.dn === null ? [] : findNetworkDiameterEntries(parsed.dn, parsed.network, parsed.material)
       .map(entry => `${entry.family}:${entry.od_mm}`)),
     basis: isSquareMetres(line.unit) && stored?.source === "vector" && stored.kind === "surface" && basis !== "equipped" ? "net_floor" : basis };

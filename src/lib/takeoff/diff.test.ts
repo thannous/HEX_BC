@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { buildTakeoffDiff } from "@/lib/takeoff/diff";
+import { buildTakeoffDiff, computeTakeoffSimilarityRatio } from "@/lib/takeoff/diff";
+import { normalizeCompareText } from "@/lib/text/fuzzy-compare";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
 
 function makeItem(
@@ -130,6 +131,79 @@ describe("buildTakeoffDiff", () => {
     }]);
     expect(diff.removed.map(entry => entry.base_item.id)).toEqual(["b4"]);
     expect(diff.added.map(entry => entry.other_item.id)).toEqual(["o4"]);
+  });
+
+  it("keeps the exhaustive order for equal scores, page ties and missing pages", () => {
+    const labels = ["Prise 100", "Prise 101", "Prise 102", "Prisé 101", "Prise", "Plafond", "Plafonds", ""];
+    const pages = [null, 1, 1, 2, 4, 10, 11, 42];
+    let seed = 939;
+    const pick = <T>(values: T[]) => {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      return values[(seed >>> 16) % values.length];
+    };
+    const lines = (prefix: string) => Array.from({ length: 11 },
+      (_, i) => makeItem(prefix + i, pick(labels), { source_page: pick(pages) }));
+
+    for (let trial = 0; trial < 80; trial++) {
+      const baseItems = lines("b");
+      const otherItems = lines("o");
+      const threshold = pick([0.5, 0.6, 0.8, 0.85, 0.9, 0.99]);
+      const reference = new Map<string, [string, string, number]>();
+      const assigned = new Set<string>();
+      for (const strategy of ["designation_fuzzy", "designation_plus_page_fuzzy"]) {
+        const token = (item: TakeoffJobItem) => {
+          const label = normalizeCompareText(item.designation);
+          if (strategy === "designation_fuzzy") return label;
+          return label && item.source_page !== null ? label + " p" + item.source_page : "";
+        };
+        const pairs = baseItems.flatMap((base, i) => otherItems.map((other, j) => {
+          const a = token(base);
+          const b = token(other);
+          const score = a && b ? computeTakeoffSimilarityRatio(a, b) : 0;
+          const distance = base.source_page === null || other.source_page === null
+            ? Number.MAX_SAFE_INTEGER : Math.abs(base.source_page - other.source_page);
+          return { base, other, i, j, score, distance };
+        }));
+        pairs.sort((a, b) => b.score - a.score || a.distance - b.distance || a.i - b.i || a.j - b.j);
+        for (const { base, other, score } of pairs) {
+          if (score + 1e-9 < threshold || reference.has(base.id) || assigned.has(other.id)) continue;
+          reference.set(base.id, [other.id, strategy, Number(score.toFixed(4))]);
+          assigned.add(other.id);
+        }
+      }
+      const result = buildTakeoffDiff({ baseItems, otherItems, threshold });
+      const matched = [...result.changed, ...result.unchanged];
+      expect(matched).toHaveLength(reference.size);
+      for (const entry of matched) {
+        expect([entry.other_item.id, entry.match_strategy, entry.match_score]).toEqual(reference.get(entry.base_item.id));
+      }
+    }
+  });
+
+  it("matches repeated fuzzy labels without reading the page of every possible pair", () => {
+    let reads = 0;
+    function lines(label: string) {
+      return Array.from({ length: 240 }, (_, i) => ({
+        ...makeItem(label + i, label),
+        get source_page() { reads++; return 1 + Math.floor(i / 10); },
+      }));
+    }
+    const baseItems = lines("Vanne de réglage");
+    const result = buildTakeoffDiff({ baseItems, otherItems: lines("Vannes de réglage") });
+    expect(result.summary.changed).toBe(baseItems.length);
+    expect(reads).toBeLessThan(20 * baseItems.length);
+  });
+
+  it("preserves the original tolerance for very long archived designations", () => {
+    const label = "a".repeat(31623);
+    const diff = buildTakeoffDiff({
+      baseItems: [makeItem("old", label)],
+      otherItems: [
+        makeItem("near", label.slice(1)),
+        makeItem("far", label + "a", { source_page: 2 }),
+      ],
+    });
+    expect(diff.changed[0].other_item.id).toBe("near");
   });
 
   it("handles larger datasets without exploding", () => {

@@ -13,6 +13,61 @@ const DPGF_ITEM_ID_2 = "44444444-4444-4444-8444-444444444444";
 const TAKEOFF_ITEM_ID = "55555555-5555-4555-8555-555555555555";
 
 describe("buildTakeoffDpgfComparison", () => {
+  it("orders saturated scores by confidence and IDs without consuming an ambiguous extra page", () => {
+    const title = "Robinet de puisage chromé";
+    const line = { title, description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { designation: title, unit: "pce", source_file_name: "plan.pdf",
+      confidence: 0.96, evidence: null, metadata: {} };
+    const second = "66666666-6666-4666-8666-666666666666";
+    const third = "77777777-7777-4777-8777-777777777777";
+    const input = {
+      versionId: VERSION_ID,
+      jobId: JOB_ID,
+      dpgfLines: [
+        { ...line, estimate_item_id: DPGF_ITEM_ID_2, position: 1 },
+        { ...line, estimate_item_id: DPGF_ITEM_ID, position: 2 },
+      ],
+      takeoffLines: [
+        { ...item, item_id: TAKEOFF_ITEM_ID, quantity: 3, source_page: 1, confidence: 0.7 },
+        { ...item, item_id: third, quantity: 4, source_page: 2, designation: title + "s" },
+        { ...item, item_id: second, quantity: 5, source_page: 3 },
+      ],
+    };
+    const result = buildTakeoffDpgfComparison(input);
+    expect(result.rows.map(row => [row.line_id, row.linked_takeoff_items.map(i => i.item_id)])).toEqual([
+      [DPGF_ITEM_ID_2, [third]],
+      [DPGF_ITEM_ID, [second]],
+    ]);
+    expect(result.unused_takeoff_items.map(i => i.item_id)).toEqual([TAKEOFF_ITEM_ID]);
+    // With just one matching title the other exact page contributes its OWN quantity.
+    const single = buildTakeoffDpgfComparison({ ...input, dpgfLines: input.dpgfLines.slice(0, 1) });
+    expect(single.rows[0].takeoff_quantity).toBe(8);
+    expect(single.unused_takeoff_items.map(i => i.item_id)).toEqual([third]);
+  });
+
+  it("separates identically named surfaces and different network readings", () => {
+    const line = { description: null, quantity: 2, source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { quantity: 1, source_page: 1, source_file_name: "plan.pdf", metadata: {} };
+    const response = buildTakeoffDpgfComparison({
+      versionId: VERSION_ID,
+      jobId: JOB_ID,
+      threshold: 0.5,
+      dpgfLines: [
+        { ...line, estimate_item_id: DPGF_ITEM_ID, position: 1, title: "Sol net", unit: "m2" },
+        { ...line, estimate_item_id: DPGF_ITEM_ID_2, position: 2, title: "ECS cuivre DN 20", unit: "ml" },
+      ],
+      takeoffLines: [
+        { ...item, item_id: "a", designation: "Sol net", unit: "m²", confidence: 1, evidence: null, equipped_surface: true },
+        { ...item, item_id: "b", designation: "Sol net", unit: "m²", confidence: 0.6, evidence: null },
+        { ...item, item_id: "c", designation: "Cuivre DN 20", unit: "ml", confidence: 1, evidence: "EF" },
+        { ...item, item_id: "d", designation: "Cuivre DN 20", unit: "ml", confidence: 0.6, evidence: "ECS" },
+        { ...item, item_id: "e", designation: "ECS cuivre DN 32", unit: "ml", confidence: 1, evidence: null },
+      ],
+    });
+    expect(response.rows.map(row => row.linked_takeoff_items.map(i => i.item_id))).toEqual([["b"], ["d"]]);
+    expect(response.unused_takeoff_items.map(i => i.item_id)).toEqual(["a", "c", "e"]);
+  });
+
   it("marks a significant gap when quantities diverge despite an auto match", () => {
     const response = buildTakeoffDpgfComparison({
       versionId: VERSION_ID,

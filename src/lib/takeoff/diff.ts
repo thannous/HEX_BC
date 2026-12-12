@@ -8,6 +8,7 @@ import type {
   TakeoffJobCompareSummary,
   TakeoffJobItem,
 } from "@/lib/takeoff/types";
+import { prepareLabelDistance } from "./label-distance";
 import { levenshteinDistance, normalizeCompareText } from "@/lib/text/fuzzy-compare";
 
 export const TAKEOFF_COMPARE_DEFAULT_THRESHOLD = 0.8;
@@ -31,14 +32,6 @@ type MatchedPair = {
   otherIndex: number;
   score: number;
   strategy: TakeoffDiffMatchStrategy;
-};
-
-type CandidateMatch = {
-  baseIndex: number;
-  otherIndex: number;
-  score: number;
-  strategy: TakeoffDiffMatchStrategy;
-  pageDistance: number;
 };
 
 export type BuildTakeoffDiffInput = {
@@ -115,8 +108,16 @@ function getPageDistance(left: TakeoffJobItem, right: TakeoffJobItem) {
 
 type ComparisonLine = { item: TakeoffJobItem; index: number; token: string };
 
-function indexLine(item: TakeoffJobItem, index: number): ComparisonLine {
-  return { item, index, token: normalizeCompareText(item.designation) };
+function makeLabelIndex() {
+  const tokens = new Map<string, string>();
+  return (item: TakeoffJobItem, index: number): ComparisonLine => {
+    let token = tokens.get(item.designation);
+    if (token === undefined) {
+      token = normalizeCompareText(item.designation);
+      tokens.set(item.designation, token);
+    }
+    return { item, index, token };
+  };
 }
 
 function withPageToken(line: ComparisonLine): ComparisonLine {
@@ -182,65 +183,176 @@ export function computeTakeoffSimilarityRatio(left: string, right: string) {
   return 1 - distance / maxLength;
 }
 
-function buildCandidates(input: {
+type PageQueue = { lines: ComparisonLine[]; next: number; page: number };
+type ByPage = Map<number | null, PageQueue>;
+
+function groupByPage(lines: ComparisonLine[]) {
+  const pages: ByPage = new Map();
+  for (const line of lines) {
+    const page = normalizeNumberValue(line.item.source_page);
+    const queue = pages.get(page);
+    if (queue) queue.lines.push(line);
+    else pages.set(page, { lines: [line], next: 0, page: page ?? Infinity });
+  }
+  return pages;
+}
+
+function gap(page: number, queue: PageQueue | undefined) {
+  if (!queue) return Infinity;
+  if (page === Infinity || queue.page === Infinity) return Number.MAX_SAFE_INTEGER;
+  return Math.abs(page - queue.page);
+}
+
+// The remaining contenders for a label share one list of target pages. Each
+// base walks outwards from its page, skipping exhausted queues. At a given
+// distance the original base order wins, then the earliest available other
+// index. Even for disjoint page ranges we never store the page cross product.
+function matchByDistance(
+  lines: ComparisonLine[],
+  matches: Map<string, ByPage[]>,
+  assign: (base: ComparisonLine, queues: PageQueue[]) => void
+) {
+  const targets = new Map<string, PageQueue[]>();
+  const pending = lines.map(base => {
+    let queues = targets.get(base.token);
+    if (!queues) {
+      queues = matches.get(base.token)!.flatMap(pages => [...pages.values()])
+        .filter(q => q.next < q.lines.length)
+        .sort((a, b) => a.page - b.page);
+      targets.set(base.token, queues);
+    }
+    const page = normalizeNumberValue(base.item.source_page) ?? Infinity;
+    let low = 0, high = queues.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (queues[mid].page < page) low = mid + 1;
+      else high = mid;
+    }
+    return { base, queues, left: low - 1, right: low, page };
+  });
+
+  let distance = 0;
+  while (pending.length) {
+    let next = Infinity;
+    let count = 0;
+    for (const cursor of pending) {
+      const { base, queues, page } = cursor;
+      while (cursor.left >= 0 && queues[cursor.left].next === queues[cursor.left].lines.length) cursor.left--;
+      while (cursor.right < queues.length && queues[cursor.right].next === queues[cursor.right].lines.length) cursor.right++;
+      const nearest = Math.min(gap(page, queues[cursor.left]), gap(page, queues[cursor.right]));
+      if (nearest === Infinity) continue;
+      if (nearest !== distance) {
+        pending[count++] = cursor;
+        next = Math.min(next, nearest);
+        continue;
+      }
+      const tied: PageQueue[] = [];
+      for (let i = cursor.left; gap(page, queues[i]) === distance; i--) tied.push(queues[i]);
+      for (let i = cursor.right; gap(page, queues[i]) === distance; i++) tied.push(queues[i]);
+      assign(base, tied);
+    }
+    pending.length = count;
+    distance = next;
+  }
+}
+
+/** All occurrences of a label have the same score. Retain one edge per
+ * qualifying label pair, rather than one per pair of occurrences. */
+function assignGreedyMatches(input: {
   baseLines: ComparisonLine[];
   otherLines: ComparisonLine[];
   threshold: number;
   strategy: TakeoffDiffMatchStrategy;
-}): CandidateMatch[] {
-  const candidates: CandidateMatch[] = [];
-
-  for (const base of input.baseLines) {
-    if (!base.token) continue;
-    for (const other of input.otherLines) {
-      if (!other.token) continue;
-      const score = computeTakeoffSimilarityRatio(base.token, other.token);
-      if (score + EPSILON < input.threshold) continue;
-
-      candidates.push({
-        baseIndex: base.index,
-        otherIndex: other.index,
-        score,
-        strategy: input.strategy,
-        pageDistance: getPageDistance(base.item, other.item),
-      });
-    }
-  }
-
-  candidates.sort((left, right) => {
-    if (Math.abs(right.score - left.score) > EPSILON) {
-      return right.score - left.score;
-    }
-
-    if (left.pageDistance !== right.pageDistance) {
-      return left.pageDistance - right.pageDistance;
-    }
-
-    if (left.baseIndex !== right.baseIndex) {
-      return left.baseIndex - right.baseIndex;
-    }
-
-    return left.otherIndex - right.otherIndex;
-  });
-
-  return candidates;
-}
-
-function assignGreedyMatches(input: {
-  candidates: CandidateMatch[];
   matchedByBase: Map<number, MatchedPair>;
   matchedOtherIndexes: Set<number>;
 }) {
-  for (const candidate of input.candidates) {
-    if (input.matchedByBase.has(candidate.baseIndex)) continue;
-    if (input.matchedOtherIndexes.has(candidate.otherIndex)) continue;
+  if (!input.baseLines.length || !input.otherLines.length) return;
+  const bases = linesByLabel(input.baseLines);
+  const others = [...linesByLabel(input.otherLines)].map(([token, lines]) => ({ token, pages: groupByPage(lines) }));
+  const scores = new Map<number, Map<string, ByPage[]>>();
+  for (const token of bases.keys()) {
+    const distance = prepareLabelDistance(token);
+    for (const other of others) {
+      const length = Math.max(token.length, other.token.length);
+      const limit = Math.floor((1 - input.threshold + EPSILON) * length);
+      if (Math.abs(token.length - other.token.length) > limit) continue;
+      const edits = distance(other.token, limit);
+      if (edits > limit) continue;
+      const score = 1 - edits / length;
+      if (score + EPSILON < input.threshold) continue;
+      let matches = scores.get(score);
+      if (!matches) scores.set(score, matches = new Map());
+      const list = matches.get(token);
+      if (list) list.push(other.pages);
+      else matches.set(token, [other.pages]);
+    }
+  }
 
-    input.matchedByBase.set(candidate.baseIndex, {
-      otherIndex: candidate.otherIndex,
-      score: candidate.score,
-      strategy: candidate.strategy,
-    });
-    input.matchedOtherIndexes.add(candidate.otherIndex);
+  const orderedScores = [...scores].sort(([a], [b]) => b - a);
+  // Very long archived labels can give distinct ratios within the original
+  // tie tolerance. A pairwise tolerance isn't transitive, so it cannot be
+  // replaced by rounding scores. Restore the original order in this rare case.
+  if (orderedScores.some(([score], i) => i > 0 && orderedScores[i - 1][0] - score <= EPSILON)) {
+    const pairs: { base: ComparisonLine; other: ComparisonLine; score: number }[] = [];
+    for (const [score, matches] of orderedScores) {
+      for (const [token, options] of matches) {
+        for (const base of bases.get(token)!) {
+          for (const pages of options) {
+            for (const queue of pages.values()) {
+              for (const other of queue.lines) pairs.push({ base, other, score });
+            }
+          }
+        }
+      }
+    }
+    const byIndex = (a: typeof pairs[number], b: typeof pairs[number]) =>
+      a.base.index - b.base.index || a.other.index - b.other.index;
+    pairs.sort(byIndex);
+    pairs.sort((a, b) => Math.abs(a.score - b.score) > EPSILON ? b.score - a.score :
+      getPageDistance(a.base.item, a.other.item) - getPageDistance(b.base.item, b.other.item) || byIndex(a, b));
+    for (const { base, other, score } of pairs) {
+      if (input.matchedByBase.has(base.index) || input.matchedOtherIndexes.has(other.index)) continue;
+      input.matchedByBase.set(base.index, { otherIndex: other.index, score, strategy: input.strategy });
+      input.matchedOtherIndexes.add(other.index);
+    }
+    return;
+  }
+
+  for (const [score, matches] of orderedScores) {
+    // At equal score, nearest page wins, then original base index, then
+    // original other index. Queue heads always hold the first available index.
+    const active: ComparisonLine[] = [];
+    for (const token of matches.keys()) {
+      for (const line of bases.get(token)!) {
+        if (!input.matchedByBase.has(line.index)) active.push(line);
+      }
+    }
+    active.sort((a, b) => a.index - b.index);
+    const assign = (base: ComparisonLine, queues: PageQueue[]) => {
+      let best: PageQueue | undefined;
+      for (const queue of queues) {
+        const head = queue.lines[queue.next];
+        if (head && (!best || head.index < best.lines[best.next].index)) best = queue;
+      }
+      if (!best) return;
+      const otherIndex = best.lines[best.next++].index;
+      input.matchedByBase.set(base.index, { otherIndex, score, strategy: input.strategy });
+      input.matchedOtherIndexes.add(otherIndex);
+    };
+
+    // Consume zero-distance pairs first. This also handles a repeated label
+    // rewritten identically on every sheet without expanding a page cross product.
+    for (const base of active) {
+      const page = normalizeNumberValue(base.item.source_page);
+      if (page === null) continue;
+      const queues: PageQueue[] = [];
+      for (const pages of matches.get(base.token)!) {
+        const queue = pages.get(page);
+        if (queue) queues.push(queue);
+      }
+      assign(base, queues);
+    }
+    matchByDistance(active.filter(base => !input.matchedByBase.has(base.index)), matches, assign);
   }
 }
 
@@ -271,30 +383,19 @@ function getFieldComparableValue(
   return normalizeNumberValue(item.confidence);
 }
 
-function buildFieldDelta(baseItem: TakeoffJobItem, otherItem: TakeoffJobItem) {
+function buildFieldDelta(base: ComparisonLine, other: ComparisonLine) {
   const delta: TakeoffDiffField[] = [];
 
   for (const fieldConfig of TAKEOFF_DIFF_FIELDS) {
-    const beforeValue = getFieldComparableValue(baseItem, fieldConfig.field);
-    const afterValue = getFieldComparableValue(otherItem, fieldConfig.field);
-
-    if (fieldConfig.kind === "number") {
-      if (beforeValue === afterValue) {
-        continue;
-      }
-    } else {
-      const normalizedBefore =
-        typeof beforeValue === "string" ? normalizeCompareText(beforeValue) : "";
-      const normalizedAfter =
-        typeof afterValue === "string" ? normalizeCompareText(afterValue) : "";
-
-      if (normalizedBefore === normalizedAfter) {
-        continue;
-      }
-    }
-
-    if (beforeValue === afterValue) {
-      continue;
+    const beforeValue = getFieldComparableValue(base.item, fieldConfig.field);
+    const afterValue = getFieldComparableValue(other.item, fieldConfig.field);
+    if (beforeValue === afterValue) continue;
+    if (fieldConfig.field === "designation") {
+      if (base.token === other.token) continue;
+    } else if (fieldConfig.kind === "text") {
+      const left = typeof beforeValue === "string" ? normalizeCompareText(beforeValue) : "";
+      const right = typeof afterValue === "string" ? normalizeCompareText(afterValue) : "";
+      if (left === right) continue;
     }
 
     delta.push({
@@ -310,12 +411,13 @@ function buildFieldDelta(baseItem: TakeoffJobItem, otherItem: TakeoffJobItem) {
 }
 
 function toStableScore(score: number) {
-  return Number(score.toFixed(4));
+  return score === 1 ? score : Number(score.toFixed(4));
 }
 
 export function buildTakeoffDiff(input: BuildTakeoffDiffInput): BuildTakeoffDiffResult {
   const threshold = normalizeDiffThreshold(input.threshold);
   const { baseItems, otherItems } = input;
+  const indexLine = makeLabelIndex();
   const baseLines = baseItems.map(indexLine);
   const otherLines = otherItems.map(indexLine);
   const matchedByBase = new Map<number, MatchedPair>();
@@ -326,23 +428,19 @@ export function buildTakeoffDiff(input: BuildTakeoffDiffInput): BuildTakeoffDiff
   const remainingBase = baseLines.filter(line => !matchedByBase.has(line.index));
   const remainingOther = otherLines.filter(line => !matchedOtherIndexes.has(line.index));
   assignGreedyMatches({
-    candidates: buildCandidates({
-      baseLines: remainingBase,
-      otherLines: remainingOther,
-      threshold,
-      strategy: "designation_fuzzy",
-    }),
+    baseLines: remainingBase,
+    otherLines: remainingOther,
+    threshold,
+    strategy: "designation_fuzzy",
     matchedByBase,
     matchedOtherIndexes,
   });
 
   assignGreedyMatches({
-    candidates: buildCandidates({
-      baseLines: remainingBase.filter(line => !matchedByBase.has(line.index)).map(withPageToken),
-      otherLines: remainingOther.filter(line => !matchedOtherIndexes.has(line.index)).map(withPageToken),
-      threshold,
-      strategy: "designation_plus_page_fuzzy",
-    }),
+    baseLines: remainingBase.filter(line => !matchedByBase.has(line.index)).map(withPageToken),
+    otherLines: remainingOther.filter(line => !matchedOtherIndexes.has(line.index)).map(withPageToken),
+    threshold,
+    strategy: "designation_plus_page_fuzzy",
     matchedByBase,
     matchedOtherIndexes,
   });
@@ -376,7 +474,7 @@ export function buildTakeoffDiff(input: BuildTakeoffDiffInput): BuildTakeoffDiff
       continue;
     }
 
-    const delta = buildFieldDelta(baseItem, otherItem);
+    const delta = buildFieldDelta(baseLines[baseIndex], otherLines[matched.otherIndex]);
 
     if (delta.length === 0) {
       unchanged.push({

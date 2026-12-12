@@ -121,7 +121,7 @@ export type ItemKeyReading =
   | { status: "out_of_score"; unit: string }
   | UnreadableReading;
 
-type Alias<T extends string> = { code: T; pattern: RegExp; length: number };
+type Alias<T extends string> = { code: T; pattern: RegExp; length: number; firstWord: string | null };
 type Match<T extends string> = { code: T; start: number; end: number };
 
 function stripAccents(text: string) {
@@ -143,6 +143,7 @@ function compileAliases<T extends string>(vocabulary: Record<T, KeyInfo>): Alias
       aliases.push({
         code,
         length: alias.length,
+        firstWord: /^\p{ASCII}+$/u.test(alias) ? /^[a-z0-9]+/.exec(alias.toLowerCase())?.[0] ?? null : null,
         pattern: new RegExp(`(?<![\\p{L}\\p{N}])${escapeAlias(alias)}(?![\\p{L}\\p{N}])`, caseSensitive ? "gu" : "giu"),
       });
     }
@@ -166,7 +167,12 @@ const MATERIAL_REFINEMENTS: Partial<Record<MaterialCode, readonly MaterialCode[]
 function findAliases<T extends string>(text: string, aliases: readonly Alias<T>[]): Match<T>[] {
   const accepted: Match<T>[] = [];
   const plain = stripAccents(text);
+  // A bounded ASCII alias must start with a complete word in the field.
+  // For Unicode case folding keep the full vocabulary. The original patterns
+  // still decide all matches, in longest-first order, including case and overlap.
+  const words = /^\p{ASCII}*$/u.test(plain) ? new Set(plain.toLowerCase().match(/[a-z0-9]+/g)) : null;
   for (const alias of aliases) {
+    if (words && alias.firstWord && !words.has(alias.firstWord)) continue;
     for (const found of plain.matchAll(alias.pattern)) {
       const start = found.index;
       const end = start + found[0].length;
@@ -381,6 +387,7 @@ function closestRooms(candidates: readonly string[], labels: readonly string[]) 
 }
 
 function readRoom(item: ItemText, rooms: readonly string[]): FieldRead<string> {
+  if (rooms.length === 0) return { found: false, field: Infinity };
   const labels = [...new Set(rooms)];
   return readFirst<string>(item, (field) => {
     // The first rank that matches a label decides.
