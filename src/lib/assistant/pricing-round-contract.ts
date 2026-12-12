@@ -67,7 +67,7 @@ export const pricingRoundPrepareTool = {
 export type PricingRoundPrepareInput = z.infer<typeof pricingRoundPrepareTool.input>;
 
 /** The same tool in the browser (WebMCP): no question to compare, it acts on the line shown when it is called. */
-export const PRICING_ROUND_PREPARE_WEBMCP_DESCRIPTION = "Prépare à l’écran, sur la ligne courante de la tournée de chiffrage, une seule proposition : retenir une offre lue par comparer_offres_fournisseurs, changer le K FO, ou passer la ligne dans un statut avec son motif. La page montre l’avant et l’après calculés par le moteur du devis. N’enregistre rien : l’utilisateur clique lui-même sur « Appliquer ». Aucun prix libre.";
+export const PRICING_ROUND_PREPARE_WEBMCP_DESCRIPTION = "Prépare à l’écran, sur la ligne courante de la tournée de chiffrage, une seule proposition : retenir une offre lue par comparer_offres_fournisseurs, changer le K FO, ou passer la ligne dans un statut avec son motif. La réponse distingue le coût, la vente et le total HT simulés par le moteur. Utilise uniquement apres.total_devis_ht pour le devis après simulation, sans faire de calcul. N’enregistre rien, le chiffreur clique lui-même sur « Appliquer ».";
 
 export const pricingRoundChangeSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("offer"), offerId: z.uuid() }),

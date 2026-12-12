@@ -1165,6 +1165,7 @@ export function LineRow({
           <DropdownMenu>
             <DropdownMenuTrigger
               className="btn btn-ghost btn-sm"
+              data-estimate-line-menu={item.id}
               aria-label={`Plus d'actions pour ${item.title || "la ligne"}`}
             >
               <EllipsisVerticalIcon aria-hidden="true" className="size-4" />

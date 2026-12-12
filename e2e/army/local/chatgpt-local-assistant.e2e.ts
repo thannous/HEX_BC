@@ -1803,6 +1803,10 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     const before = await readEstimate(browser, ids.versionId);
     const startTotal = before.version.total_ht_cents;
 
+    // A named dashboard tool cannot substitute an arbitrary endpoint or write to this draft.
+    expect(await call("preparer_action_metier", { action: "simuler_prix", url: "/api/estimates" }))
+      .toMatchObject({ erreur: expect.any(String) });
+    expect((await readEstimate(browser, ids.versionId)).version.total_ht_cents).toBe(startTotal);
     // The written request starts the round: the supplier preselection comes first, then the lines in the grid's order.
     await write("ASSIST12-TOURNEE Lance la tournée de chiffrage.");
     const opening = assistant.getByRole("article", "Tournée de chiffrage", exact);
@@ -2216,6 +2220,86 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
       note: "Source DPGF · 1.1", included: true }]);
     await recordEvidence({ runPrefix: name, projectName: name, ownedEstimates: [] }, "assistant-guidage-dpgf",
       { screenshot: shot, page: "plans", next: "métré", refusedStaleQuantity: 24, confirmedQuantity: 30, source: "DPGF" });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+// A single request outside the estimate. The fixture extracts only the destination and the line.
+// The real supplier API, editor and database decide each price and total.
+if (!existsSync(liveProbePath)) test("ASSIST16 depuis l’accueil, une seule demande simule le meilleur prix applicable et attend les deux clics du membre", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 300_000,
+}, async ({ app, screen, browser }) => {
+  const name = `ARMY-assistant-action-${Date.now()}`;
+  const army = { runPrefix: name, projectName: name, ownedEstimates: [] };
+  const exact = { exact: true } as const;
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  await restrictCriticalBrowser(browser, ui.app, army);
+  const { versionId } = await createEstimateViaWizard(ui, { projectName: name, title: "Prix des fournitures" }, army);
+  const title = name + " vanne sphère DN 50";
+  const line = await createLineViaApi(browser, versionId, title, { quantity: 2, unit_code: "u", unit_price_ht_cents: 0 });
+  expect((await apiRequest(browser, "DELETE", `/api/estimates/${versionId}/lock`)).status).toBe(200);
+  const create = async (endpoint: string, item: unknown) => {
+    const response = await apiRequest<Envelope<{ item: { id: string } }>>(browser, "POST", endpoint, { action: "create", item });
+    expect([response.status, response.body.ok]).toEqual([201, true]);
+    return response.body.data.item.id;
+  };
+  const product = await create("/api/products", { designation: title, reference: name + "-DN50", unit: "U", unit_price_cents: 5000 });
+  const supplierName = name + " Azur";
+  const offers: string[] = [];
+  for (const [supplier, unit, cents] of [[supplierName, "u", 4200], [name + " Lilas", "barre", 2100], [name + " Olive", "u", 4700]] as const) {
+    const supplierId = await create("/api/suppliers", { name: supplier, is_active: true });
+    offers.push(await create("/api/prices", {
+      supplier_id: supplierId, product_id: product, supplier_sku: name + "-" + cents, unit, min_quantity: 1,
+      unit_price_cents: cents, currency: "EUR", valid_from: new Date().toISOString().slice(0, 10),
+    }));
+  }
+  const read = async () => {
+    const snapshot = await readEstimate(browser, versionId);
+    const item = snapshot.items.find(row => row.id === line.id) as unknown as Record<string, unknown>;
+    return { selected: item.selected_supplier_price_id ?? null, cost: item.unit_price_ht_cents, total: snapshot.version.total_ht_cents };
+  };
+  if (!await preparePlanFixture()) throw new Error("ASSIST16 needs its own ChatGPT fixture.");
+  try {
+    await ui.app.open("/dashboard");
+    const panel = screen.getByRole("region", "Assistant MergeOne", exact);
+    if (!await panel.getByTestId("assistant-input").isVisible()) {
+      await browser.locator('[data-testid="assistant-entry"]:visible,[data-testid="assistant-toggle"]:visible').first().click(DEV_SERVER_WORK);
+    }
+    const before = await read();
+    expect(before.selected).toBeNull();
+    await panel.getByTestId("assistant-input").fill(
+      `ASSIST16 Pour le devis de l’affaire « ${name} », prépare l’offre applicable la moins chère pour les deux vannes sphère DN 50.`,
+    );
+    await panel.getByTestId("assistant-send").click(DEV_SERVER_WORK);
+    const action = screen.getByTestId("assistant-action");
+    const follow = action.getByRole("button", "Ouvrir et préparer", exact);
+    await expect(follow).toBeVisible(DEV_SERVER_WORK);
+    await expect(action).toContainText(name);
+    expect(new URL(await browser.url()).pathname).toBe("/dashboard");
+    expect(await read()).toEqual(before);
+    await follow.click();
+    const card = panel.getByRole("article", "Proposition · " + title, exact);
+    await expect(card).toContainText(supplierName, DEV_SERVER_WORK);
+    await expect(action).toContainText("Simulation affichée", DEV_SERVER_WORK);
+    expect(new URL(await browser.url()).pathname).toBe("/dashboard/estimates/" + versionId + "/edit");
+    const amount = await card.getByRole("row").filter({ hasText: "Total HT du devis" }).getByRole("cell").last().textContent();
+    const total = Math.round(Number(amount?.split("→")[1]?.replace(/[^0-9,-]/g, "").replace(",", ".")) * 100);
+    expect(total).toBeGreaterThan(0);
+    expect(await read()).toEqual(before);
+    const preview = await app.screenshot("assistant-action-a-confirmer");
+    await card.getByRole("button", "Appliquer", exact).click();
+    await waitForAutoSave(ui, versionId, snapshot => snapshot.version.total_ht_cents === total, army, { flush: true });
+    expect(await read()).toEqual({ selected: offers[0], cost: 4200, total });
+    await ui.app.open("/dashboard/estimates/" + versionId + "/edit");
+    await expect(screen.getByLabel("Quantité pour " + title, exact)).toBeVisible(DEV_SERVER_WORK);
+    expect(await read()).toEqual({ selected: offers[0], cost: 4200, total });
+    const calls = (await readFile(transportLog, "utf8")).split("\n").filter(row => row.includes('"task":"assistant-action"'));
+    expect(calls).toHaveLength(1);
+    await recordEvidence(army, "assistant-action", { versionId, providerRequests: calls.length, provider: "fixture",
+      liveModel: false, simulatedAndSavedTotal: total, writesBeforeClick: 0, screenshots: [preview] });
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;

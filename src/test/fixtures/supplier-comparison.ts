@@ -40,7 +40,7 @@ function price(id: string, supplierId: string, itemId: string, cents: number, it
     // The price row stays active when its supplier is withdrawn from the article: only the item says it.
     is_active: true,
     supplier_catalog_items: { supplier_sku: `SKU-${cents}`, product_url: null, is_active: itemActive },
-    products: { catalogue_status: "validated" },
+    products: { catalogue_status: "validated", is_active: true },
   };
 }
 

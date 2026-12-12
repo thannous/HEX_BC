@@ -1,6 +1,8 @@
 import "server-only";
 
 import type { EstimateReading, EstimateReadingAmounts, EstimateReadingNode, EstimateReadingView } from "@/lib/assistant/estimate-reading";
+import { computeEstimateQualityFlagsForItem } from "@/lib/estimate-quality";
+import { provisionalTotalNotice } from "@/lib/estimates/provisional-total";
 import type { EstimateBreakdown } from "@/lib/estimate-calculations";
 import type { EstimateV3Breakdown } from "@/lib/estimates/engine-v3/types";
 import { assertNever, requireEstimateEngineVersion, usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
@@ -44,6 +46,10 @@ export function buildEstimateReading(source: EstimateReadingSource, view: Estima
   const isV3 = usesSaleCoefficients(engine);
   const amounts = new Map<string, EstimateReadingAmounts>();
   const warnings: string[] = [];
+  if (view === "editor" && (calculation.kind === "v3" || calculation.kind === "legacy")) {
+    const notice = provisionalTotalNotice(items.filter(item => computeEstimateQualityFlagsForItem(item).includes("missing_price")).length);
+    if (notice) warnings.push(notice);
+  }
   let totals = UNKNOWN_TOTALS;
   let params: EstimateReading["params"] = isV3
     ? { coefficient_vente_fo: version.sale_coefficient_fo, coefficient_vente_mo: version.sale_coefficient_mo }
@@ -162,6 +168,7 @@ export function buildEstimateReading(source: EstimateReadingSource, view: Estima
       amountsBasis: calculation.kind === "frozen" || calculation.kind === "stored" ? calculation.kind : "draft_calculation",
     },
     params, totals, warnings, nodes,
+    ...(calculation.kind === "legacy" && calculation.breakdown.totals.isCapped ? { capped: true } : {}),
   };
   return view === "editor" ? reading : withoutEditorSide(reading);
 }

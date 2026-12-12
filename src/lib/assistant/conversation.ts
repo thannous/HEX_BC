@@ -42,6 +42,7 @@ export type AssistantStreamEvent =
   /** A preview the answer opened on the screen (CCTP review, material draft). Neither saved nor sent back to the model. */
   | AssistantWorkflowEvent
   | { type: "done"; message: AssistantMessage | null; error: { code: string; message: string } | null;
+      command?: import("./business-command").BusinessCommand;
       sources?: AssistantSourceLink[]; projectId?: string; workbookExclusion?: string };
 
 export const ASSISTANT_TURN_TIMEOUT_MS = 180_000;

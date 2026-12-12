@@ -25,7 +25,8 @@ export type SupplierComparisonAlternativeKind =
   | "best_price"
   | "most_recent"
   | "preferred_supplier"
-  | "selected_current";
+  | "selected_current"
+  | "other";
 
 export type SupplierComparisonAlternative = SupplierOfferConditions & {
   kind: SupplierComparisonAlternativeKind;

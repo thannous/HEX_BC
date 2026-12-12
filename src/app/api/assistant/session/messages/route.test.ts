@@ -199,6 +199,31 @@ it("dates the page conversation's whole instruction in Paris when Paris is alrea
   expect(instructions).not.toContain("2026-12-01");
 });
 
+it("routes one explicit action without replaying history or reporting an amount before the screen responds", async () => {
+  const command = { action: "simuler_prix", libelle: "Vanne DN 50", affaire: "Atelier Azur" };
+  const content = "Sur le devis de l’affaire « Atelier Azur », simule la meilleure offre pour la Vanne DN 50.";
+  script = { call: ["preparer_action_metier", command], answer: () => { throw new Error("Unnecessary model call"); } };
+  const sent = await events(await ask({ content, context: { kind: "home" }, businessActions: true,
+    history: [{ role: "user", content: "Autre affaire et autre ligne" }] }));
+  expect(offered).toEqual(["preparer_action_metier"]);
+  expect(sentInput).toEqual([{ role: "user", content }]);
+  expect(sent.at(-1)).toMatchObject({ type: "done", command,
+    message: { status: "complete", content: expect.stringContaining("Demande transmise") } });
+  expect(mocks.readLine).not.toHaveBeenCalled();
+});
+
+it("keeps a fabricated project out of the result, and keeps WebMCP home questions on their own path", async () => {
+  const content = "Ouvre le devis de l’affaire « Atelier Azur ».";
+  const options = { content, context: { kind: "home" }, businessActions: true };
+  script = { call: ["preparer_action_metier", { action: "ouvrir_devis", affaire: "Autre" }], answer: () => "Réponse." };
+  const sent = await events(await ask(options));
+  expect(sent.at(-1)).not.toHaveProperty("command");
+  expect(sent.at(-1).message.content).toContain("Précisez");
+  const external = await events(await ask({ ...options, webMcp: true }));
+  expect(offered).not.toContain("preparer_action_metier");
+  expect(external.at(-1)).not.toHaveProperty("command");
+});
+
 it("keeps the home Web MCP question a question alone, without the page's selection or draft", async () => {
   const response = await ask({ content: "Où suis-je ?", context: { kind: "home" }, webMcp: true, materialDraftOnPage: true });
   expect(response.status).toBe(400);

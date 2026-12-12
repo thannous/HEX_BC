@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -12,14 +12,20 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 
+/** Exposes the same confirmation as the button. Never exposes the checks, the intent key, or submit. */
+export type MeasureRetentionControl = { prepare(answerId: string, revision: string): boolean };
+
 type Props = {
+  control?: Ref<MeasureRetentionControl>;
   projectId: string; jobId: string; label: string; planName: string;
   review: MeasureReview; canReview: boolean; onRefresh: () => void; onRefused: (error: unknown) => boolean;
   canRetainVerifiedCount?: boolean;
   canValidate?: boolean;
 };
 
-export function MeasureRetention({ projectId, jobId, label, planName, review, canReview, onRefresh, onRefused, canRetainVerifiedCount, canValidate }: Props) {
+export function MeasureRetention({
+  control, projectId, jobId, label, planName, review, canReview, onRefresh, onRefused, canRetainVerifiedCount, canValidate,
+}: Props) {
   const [intent, setIntent] = useState<{ id: string; useCount: boolean } | null>(null);
   const [checks, setChecks] = useState({ gap_checked: false, rules_checked: false, proof_checked: false });
   const sending = useRef(false);
@@ -70,6 +76,13 @@ export function MeasureRetention({ projectId, jobId, label, planName, review, ca
     setError("");
     setIntent({ id: crypto.randomUUID(), useCount });
   }
+  useImperativeHandle(control, () => ({
+    prepare(answerId, revision) {
+      if (!actionable || intent || sending.current || answerId !== review.answer_id || revision !== review.revision) return false;
+      open(false);
+      return true;
+    },
+  }));
   async function submit() {
     if (!intent || !ready || sending.current) return;
     sending.current = true;
@@ -103,7 +116,8 @@ export function MeasureRetention({ projectId, jobId, label, planName, review, ca
     </Button>}
     {!intent && error && <p role="alert">{error}</p>}
     {intent && <Dialog open onOpenChange={open => { if (!open && !busy) setIntent(null); }}>
-      <DialogContent><DialogHeader><DialogTitle>Retenir cette mesure</DialogTitle><DialogDescription>{label} · {planName}</DialogDescription></DialogHeader>
+      <DialogContent data-agent-confirm="Le métreur vérifie et confirme la mesure" data-assistant-retention={review.revision}>
+        <DialogHeader><DialogTitle>Retenir cette mesure</DialogTitle><DialogDescription>{label} · {planName}</DialogDescription></DialogHeader>
         {facts}
         {review.reason && !selectedCount && <p>{measureRefusals[review.reason]}</p>}
         {links}

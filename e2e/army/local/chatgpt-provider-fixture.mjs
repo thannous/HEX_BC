@@ -248,6 +248,18 @@ globalThis.fetch = async (input, init) => {
     const sse = events => new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
     const call = (name, args) => sse([{ type: "response.output_item.done", output_index: 0, item: {
       type: "function_call", id: `fc_army_${outputs.length}`, call_id: `call_army_${outputs.length}`, name, arguments: JSON.stringify(args), status: "completed" } }, completed]);
+    if (question.startsWith("ASSIST16 ") || question.startsWith("ASSIST14-DPGF ")) {
+      assert.deepEqual(body.tools.map(tool => tool.name), ["preparer_action_metier"]);
+      assert.equal(outputs.length, 0, "One request only, without tool results.");
+      assert.equal(body.input.length, 2, "Only instructions and the current message.");
+      if (question.startsWith("ASSIST14-DPGF ")) return call("preparer_action_metier", { action: "proposer_dpgf" });
+      const affaire = /« (ARMY-assistant-action-[0-9]+) »/.exec(question)?.[1];
+      assert(affaire, "The project must be named by the user.");
+      await appendFile(process.env.ARMY_CHATGPT_TRANSPORT_LOG, JSON.stringify({
+        provider: "chatgpt-fixture", task: "assistant-action", tool: "preparer_action_metier",
+      }) + "\n");
+      return call("preparer_action_metier", { action: "simuler_prix", affaire, libelle: "vannes sphère DN 50" });
+    }
     // ASSIST07: a written question reaches the page tool of its page, with its rule, from the estimate or from the
     // material requests page (no estimate there). The model calls it once, then answers with what it returned.
     if (question === "Trace la conduite EF DN20 sur cette feuille." || question === "Montre-moi le deuxième repère de ce tronçon.") {
