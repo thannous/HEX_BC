@@ -3,7 +3,7 @@ import { distanceToSegment, segmentLength, type Box, type Point, SegmentIndex } 
 import type { LabelBlock } from "./labels";
 import type { NetworkRun, RawSegment, Run } from "./measure";
 import {
-  alignedGap, gapIsClear, CROSSING_GAP_PT, dashElbow, gapLabel, gapLabels,
+  alignedGap, gapIsClear, CROSSING_GAP_PT, dashElbow, gapLabel, type NearbyLabels,
   marksOnTip, LABEL_GAP_PT, pipeIdentity, pipeTip, type PipeBridge,
 } from "./pipe-gaps";
 
@@ -15,7 +15,7 @@ type Input = {
   result: readonly NetworkRun[];
   edits: ReadonlyMap<number, NetworkRun[]>;
   index: SegmentIndex;
-  labels: readonly LabelBlock[];
+  nearbyLabels: NearbyLabels;
   excludedBoxes: readonly Box[];
 };
 
@@ -53,7 +53,7 @@ type Join = { i: number; j: number; left: End; right: End; bridge: PipeBridge; t
  * must have a unique continuation, with no competing tee or intervening pipe. Do not feed an
  * inferred size back into the junction graph, or cascade through an unlabelled middle piece.
  */
-export function connectPipeRuns({ runs, raw, attached, result, edits, index, labels, excludedBoxes }: Input) {
+export function connectPipeRuns({ runs, raw, attached, result, edits, index, nearbyLabels, excludedBoxes }: Input) {
   // A transverse end cap or valve may no longer be a measured run. Even so, a
   // printed closure at either end rules out a continuous pipe through that gap.
   let ink: SegmentIndex | undefined;
@@ -74,7 +74,6 @@ export function connectPipeRuns({ runs, raw, attached, result, edits, index, lab
       && !row.reviewDiameterCrossing && !row.reviewExtent && row.attached !== "conflict" && row.attached !== "inherited"
       && !run.printed.some(stroke => stroke.retained || stroke.clipped);
   });
-  const nearbyLabels = gapLabels(labels);
   const proposed: Join[] = [];
   const count = new Uint16Array(rows.length);
   const ends = [0, 1] as const;

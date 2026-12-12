@@ -1,6 +1,5 @@
-import type { LabelBlock } from "../vectors/labels";
 import {
-  alignedGap, CROSSING_GAP_PT, dashElbow, gapIsClear, gapLabel, gapLabels,
+  alignedGap, CROSSING_GAP_PT, dashElbow, gapIsClear, gapLabel, regularBlank, type NearbyLabels,
   LABEL_GAP_PT, marksOnTip, pipeIdentity, pipeTip, type PipeBridge,
 } from "../vectors/pipe-gaps";
 import type { DrawnStrokes } from "./drawn-strokes";
@@ -8,15 +7,14 @@ import type { DrawnRunCore } from "./drawn-run";
 
 type End = 0 | 1;
 type Vertex = (segment: number, end: End) => { segment: number; end: End } | "free" | "stop";
-type Candidate = { segment: number; end: End; join: PipeBridge };
+type Candidate = { segment: number; end: End; join: PipeBridge; series?: Set<number> };
 const opposite = (end: End): End => end ? 0 : 1;
 const ends = [0, 1] as const;
 
 /** Keep the compact stroke grid. A click has no classified network table, so require legible
  * printed evidence on the line. Never guess a fluid from the colour of the pen. */
-export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlock[], visit: DrawnRunCore["forEachNear"], vertex: Vertex) {
+export function createGapReader(strokes: DrawnStrokes, near: NearbyLabels, visit: DrawnRunCore["forEachNear"], vertex: Vertex) {
   const { segments: p, styleOf } = strokes;
-  const near = gapLabels(labels);
   const line = (s: number) => ({ x0: p[4 * s], y0: p[4 * s + 1], x1: p[4 * s + 2], y1: p[4 * s + 3] });
   const neighbours = (tip: ReturnType<typeof pipeTip>, reach: number) => {
     const ids: number[] = [];
@@ -52,6 +50,7 @@ export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlo
   function series(s: number, end: End) {
     const first = pipeTip(line(s), end);
     if (first.length > 20) return null;
+    const segments = [s];
     let current = s, from = opposite(end), pitch = 0, span = first.length;
     for (let i = 0; ; i++) {
       // A partial leg could hide a conflicting size at its far end.
@@ -69,20 +68,24 @@ export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlo
           if (!next || next.gap > gap) next = { segment: id, end: face, gap, length: other.length };
         }
       }
-      if (!next || (pitch && Math.abs(next.gap - pitch) > Math.max(0.5, pitch * 0.2))) {
-        if (i < 2) return null;
+      if (!next || (pitch && !regularBlank(next.gap, pitch))) {
+        if (i < 2 || next) return null;
+        // A second possible corner would attach this leg to both neighbours.
+        if (candidates.some(id => id !== current && styleOf[id] === styleOf[s]
+          && ends.some(face => dashElbow(tip, pipeTip(line(id), face), pitch, pitch)))) return null;
         break;
       }
       pitch ||= next.gap;
       span += next.gap + next.length;
+      segments.push(next.segment);
       current = next.segment;
       from = opposite(next.end);
     }
-    return { pitch, tip: { ...first, length: span } };
+    return { segments, pitch, tip: { ...first, length: span } };
   }
 
   return (s: number, end: End, dashed: boolean): Candidate | null => {
-    if (!labels.length || strokes.clippedEnds?.[s]) return null;
+    if (strokes.clippedEnds?.[s]) return null;
     const a = pipeTip(line(s), end);
     const blocks = near(a.at, LABEL_GAP_PT);
     const ids = neighbours(a, !dashed && blocks.length ? LABEL_GAP_PT : 10);
@@ -95,6 +98,7 @@ export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlo
         const gap = alignedGap(a, b);
         let join: PipeBridge | null = null;
         let first = a, second = b;
+        let checked: Set<number> | undefined;
         const text = gap !== null && gap > CROSSING_GAP_PT ? gapLabel(a, b, blocks) : null;
         if (gap === null) {
           if (Math.abs(a.x * b.x + a.y * b.y) > 0.015 || Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) > 10) continue;
@@ -102,6 +106,7 @@ export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlo
           if (!before || !after) continue;
           join = dashElbow(a, b, before.pitch, after.pitch);
           if (!join) continue;
+          checked = new Set([...before.segments, ...after.segments]);
           first = before.tip;
           second = after.tip;
         } else {
@@ -118,7 +123,7 @@ export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlo
         if (!network || !gapIsClear(join, a, gap, network, ids.filter(j => j !== s && j !== id), line, j =>
           styleOf[j] !== styleOf[s] ? pipeIdentity(marksOnTip(pipeTip(line(j), 0), near) ?? []) : null)) continue;
         if (found) return null;
-        found = { segment: id, end: face, join };
+        found = { segment: id, end: face, join, series: checked };
       }
     }
     return found;

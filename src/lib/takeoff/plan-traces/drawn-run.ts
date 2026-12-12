@@ -1,5 +1,5 @@
 import type { LabelBlock } from "../vectors/labels";
-import type { PipeBridge } from "../vectors/pipe-gaps";
+import { acceptsDashLabels, gapLabels, regularBlank, type PipeBridge } from "../vectors/pipe-gaps";
 import { createGapReader } from "./drawn-gaps";
 import { PLAN_TRACE_LIMITS, type PlanTracePoint, type PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnStrokeStyle, DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
@@ -38,8 +38,7 @@ import { PLAN_STROKE_LENGTH_BUDGET, simplifyStroke } from "@/lib/takeoff/plan-tr
  *     `bridge.lateralPt` off its line, and runs the same way (a parallel pipe 1.7 pt beside, the edge of an insulation,
  *     is not taken);
  *   - two blanks are needed to establish a pitch. Isolated pairs of short pipes stay separate;
- *   - it keeps the pitch: after a first blank of the run, every later one is within `bridge.pitchTolerance` of it
- *     (plus `bridge.pitchSlackPt`): two dashed pipes end to end, a wider blank between them, are two runs;
+ *   - it keeps the pitch within the same tolerance as the automatic reader (regularBlank);
  *   and the dash reached is a free end itself. A bridge whose next stretch turns out longer than a dash is undone.
  *   The blanks count in the length: a dashed pipe runs from the start of its first dash to the end of its last.
  * - the run is returned as an ordered polyline, its vertices where it turns (collinear intermediate vertices dropped,
@@ -59,7 +58,7 @@ import { PLAN_STROKE_LENGTH_BUDGET, simplifyStroke } from "@/lib/takeoff/plan-tr
 export const DRAWN_RUN_RULES = {
   vertexSnapPt: 0.25,
   collinearPt: 0.01,
-  bridge: { maxDashPt: 36, maxGapPt: 12, gapToDash: 0.9, angleDeg: 12, lateralPt: 1, pitchTolerance: 0.5, pitchSlackPt: 0.5 },
+  bridge: { maxDashPt: 36, maxGapPt: 12, gapToDash: 0.9, angleDeg: 12, lateralPt: 1 },
   /** Segments entered by one run: a run of a whole network drawn in 2 pt chords is a few thousand. */
   runSegments: 20_000,
   /**
@@ -83,6 +82,8 @@ export type DrawnRun = {
   closed: boolean;
   /** Proven interruptions, before straightening or simplifying the selected line. */
   joins?: PipeBridge[];
+  /** Bit 1 for the clipped start of the polyline, 2 for its clipped end. */
+  cutEnds?: number;
   /** Number of blanks bridged. */
   bridges: number;
   /** The strokes' segments the run follows, in drawn-strokes order (for highlighting what is taken). */
@@ -383,13 +384,14 @@ export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly Label
     return hit ? runFrom(hit) : null;
   };
 
-  const gapBeyond = createGapReader(strokes, labels, forEachNear, (segment, end) => {
+  const nearbyLabels = labels.length ? gapLabels(labels) : null;
+  const gapBeyond = nearbyLabels && createGapReader(strokes, nearbyLabels, forEachNear, (segment, end) => {
     if (teesOn(segment).length) return "stop";
     const vertex = vertexAt(ex(segment, end), ey(segment, end), segment, end ? 0 : 1);
     if (vertex.onBody || vertex.continuations.length > 1) return "stop";
     return vertex.continuations[0] ?? "free";
   });
-  const runFrom = (hit: Hit): DrawnRun => {
+  const runFrom = (hit: Hit, infer = true, followDashes = true): DrawnRun => {
     run += 1;
     const start = hit.segment;
     const style = styleOf[start];
@@ -409,6 +411,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly Label
     let closed = false;
     let pitch: number | null = null;
     const joins: PipeBridge[] = [];
+    let checkedSeries: Set<number> | undefined;
     const lastPoint = (side: Side) => [side.points[side.points.length - 2], side.points[side.points.length - 1]] as const;
     const lay = (side: Side, x: number, y: number) => {
       const [px, py] = lastPoint(side);
@@ -510,7 +513,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly Label
           if ((gx * ux + gy * uy) / gap < cos(b.angleDeg) || Math.abs(gx * uy - gy * ux) > b.lateralPt) continue;
           const other = (1 - end) as 0 | 1;
           if (((ex(segment, other) - ex(segment, end)) * ux + (ey(segment, other) - ey(segment, end)) * uy) / dash < cos(b.angleDeg)) continue;
-          if (expected !== null && Math.abs(gap - expected) > b.pitchTolerance * expected + b.pitchSlackPt) continue;
+          if (expected !== null && !regularBlank(gap, expected)) continue;
           const closing = closes(side, segment, end);
           if (visited[segment] === run && !closing) continue;
           if (!closing) {
@@ -534,14 +537,15 @@ export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly Label
 
     const bridge = (side: Side): boolean => {
       if (side.blocked || cut(side.segment, side.to)) return false;
-      const dash = nextDash(side);
-      const extra = !dash && !joins.some(b => b.kind !== "dash" || b.via) ? gapBeyond(side.segment, side.to, pitch !== null) : null;
+      const dash = followDashes ? nextDash(side) : null;
+      const extra = infer && gapBeyond && !dash && !joins.some(b => b.kind !== "dash" || b.via) ? gapBeyond(side.segment, side.to, pitch !== null) : null;
       const next = dash ?? extra;
       if (!next || (extra && visited[next.segment] === run)) return false;
       const [x, y] = lastPoint(side);
       const join: PipeBridge = extra?.join ?? { kind: "dash", from: { x, y },
         to: { x: ex(next.segment, next.end), y: ey(next.segment, next.end) } };
       if (dash) pitch ??= dash.gap;
+      if (extra?.series) checkedSeries = extra.series;
       joins.push(join);
       if (closes(side, next.segment, next.end)) {
         closed = true;
@@ -573,7 +577,16 @@ export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly Label
       }
     }
 
-    return finish({ sides, closed, style, joins, trail, hit });
+    // The dash follower also accepts arcs and longer dashes.
+    // The inferred corner is valid only on the exact two series we checked.
+    if (checkedSeries && (trail.length !== checkedSeries.size || trail.some(id => !checkedSeries!.has(id)))) {
+      return runFrom(hit, false);
+    }
+    const selected = finish({ sides, closed, style, joins, trail, hit });
+    if (nearbyLabels && followDashes && joins.some(b => b.kind === "dash") && !acceptsDashLabels(selected.points, nearbyLabels)) {
+      return runFrom(hit, false, false);
+    }
+    return selected;
   };
 
   const finish = ({ sides, closed, style, joins, trail, hit }:
@@ -598,10 +611,12 @@ export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly Label
         simplified = { pointsBefore: before, lengthBefore: length, lengthChange: polylineLength(points) - length };
       } else unfit = true;
     }
+    const cutEnds = (backward.end === "free" && cut(backward.segment, backward.to) ? 1 : 0)
+      | (forward.end === "free" && cut(forward.segment, forward.to) ? 2 : 0);
     const ends: DrawnRun["ends"] = closed ? { start: "loop", end: "loop" } : { start: backward.end ?? "free", end: forward.end ?? "free" };
     return {
       points, length: polylineLength(points), styleIndex: style, style: styles[style],
-      ends, closed, bridges: joins.length, ...(joins.length && { joins }), segments: [...new Set(trail)].sort((a, b) => a - b),
+      ends, closed, ...(cutEnds && { cutEnds }), bridges: joins.length, ...(joins.length && { joins }), segments: [...new Set(trail)].sort((a, b) => a - b),
       picked: { segment: hit.segment, point: { x: hit.x, y: hit.y }, distance: hit.distance }, simplified, unfit: unfit || walkIncomplete(ends),
     };
   };

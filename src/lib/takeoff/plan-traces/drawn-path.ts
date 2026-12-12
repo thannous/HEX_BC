@@ -120,12 +120,21 @@ class StyleNetwork {
     return id;
   }
 
+  /** A cut is a terminal on this run alone. It never enters the spatial weld grid. */
+  endsOf(run: DrawnRun) {
+    const node = (point: PlanPagePoint, bit: number) => ((run.cutEnds ?? 0) & bit)
+      ? this.nodes.push({ ...point, edges: [], dead: false }) - 1
+      : this.nodeAt(point);
+    return [node(run.points[0], 1), node(run.points[run.points.length - 1], 2)];
+  }
+
   /** The run edge of a run (one per geometry), registering its two ends as junctions. */
   edgeOf(run: DrawnRun): RunEdge {
     const key = runKey(run);
     let edge = this.edges.get(key);
     if (!edge) {
-      edge = { key, run, from: this.nodeAt(run.points[0]), to: this.nodeAt(run.points[run.points.length - 1]) };
+      const [from, to] = this.endsOf(run);
+      edge = { key, run, from, to };
       this.edges.set(key, edge);
       if (run.ends.start === "bound") this.nodes[edge.from].dead = true;
       if (run.ends.end === "bound") this.nodes[edge.to].dead = true;
@@ -249,7 +258,7 @@ class Leg {
     const sameRun = fromRun && toRun && fromRun.key === toRun.key ? Math.sign(toRun.at - fromRun.at) : 0;
     if (fromRun) {
       const { run, at } = fromRun;
-      const ends = [network.nodeAt(run.points[0]), network.nodeAt(run.points[run.points.length - 1])];
+      const ends = network.endsOf(run);
       // On one run with the last point, the first leaves away from it: the other way would pass it.
       if (sameRun <= 0) this.sourceSteps.push(step(`from:${fromRun.key}:end`, SOURCE, ends[1], run, at, run.length));
       if (sameRun >= 0) this.sourceSteps.push(step(`from:${fromRun.key}:start`, SOURCE, ends[0], run, at, 0));
@@ -257,7 +266,7 @@ class Leg {
     }
     if (toRun) {
       const { run, at } = toRun;
-      const ends = [network.nodeAt(run.points[0]), network.nodeAt(run.points[run.points.length - 1])];
+      const ends = network.endsOf(run);
       const add = (node: NodeId, from: number, key: string) => this.targetSteps.set(node, [...(this.targetSteps.get(node) ?? []), step(key, node, TARGET, run, from, at)]);
       if (sameRun <= 0) add(ends[0], 0, `to:${toRun.key}:start`);
       if (sameRun >= 0) add(ends[1], run.length, `to:${toRun.key}:end`);
@@ -416,7 +425,8 @@ export function createPathFinder(context: SelectionContext, snapOnRun: PathSnapp
 
   const endpointOf = (network: StyleNetwork, placed: DrawnSnapOnRun): Endpoint => {
     const { snap, run, at } = placed;
-    if (snap.kind === "end" || snap.kind === "junction") return { node: network.nodeAt(snap.point), point: snap.point };
+    const clipped = (run.cutEnds ?? 0) & (at <= 1e-6 ? 1 : at >= run.length - 1e-6 ? 2 : 0);
+    if (!clipped && (snap.kind === "end" || snap.kind === "junction")) return { node: network.nodeAt(snap.point), point: snap.point };
     return { run, key: runKey(run), at, point: snap.point };
   };
 

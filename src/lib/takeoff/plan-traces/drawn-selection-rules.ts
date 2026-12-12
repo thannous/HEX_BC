@@ -76,6 +76,7 @@ export const DRAWN_SELECTION_REFUSALS = {
   samePoint: "Les deux points tombent au même endroit du réseau : écartez-les.",
   tooFar: "Le chemin entre ces points est trop long à chercher sur ce plan : ajoutez un point de passage ou tracez par morceaux.",
   tooManyRuns: "Trop de traits de ce style sur la page pour les prendre ensemble : prenez-les un par un.",
+  overlappingRuns: "Deux parcours se chevauchent. Prenez les tronçons séparément pour éviter de les compter deux fois.",
   incomplete: "Le suivi s’est arrêté avant la fin d’un trait. Tracez-le à la main pour mesurer toute sa longueur.",
   /** A run, an axis or a way that no simplification within PLAN_STROKE_LENGTH_BUDGET brings under the tracé's limit. */
   tooDetailed: "Ce trait est trop détaillé pour être suivi d’un clic : tracez par-dessus.",

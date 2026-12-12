@@ -257,14 +257,16 @@ export function circularOrder<T extends { theta: number }>(items: T[]): T[] {
 }
 
 /** Axes joined at an endpoint, including a branch ending on the body of another run. */
-export function axisNeighbours(index: SegmentIndex, tolerance: number, widthOf: (id: number) => number = () => 0) {
+export function axisNeighbours(index: SegmentIndex, tolerance: number, widthOf: (id: number) => number = () => 0,
+  cut?: (id: number) => boolean) {
   const neighbours = index.segments.map(() => [] as number[]);
   index.segments.forEach((segment, id) => {
     const width = widthOf(id);
     for (const end of [{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }]) {
       for (const other of index.near(end, tolerance + Math.max(width, 1))) {
         if (other === id || neighbours[id].includes(other)) continue;
-        if (distanceToSegment(end, index.segments[other]) <= tolerance + Math.max(width, widthOf(other)) / 2) {
+        const reach = cut && (cut(id) || cut(other)) ? 1e-6 : tolerance + Math.max(width, widthOf(other)) / 2;
+        if (distanceToSegment(end, index.segments[other]) <= reach) {
           neighbours[id].push(other);
           neighbours[other].push(id);
         }

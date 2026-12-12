@@ -30,13 +30,14 @@ const along = (tip: Tip, point: Point) => (point.x - tip.at.x) * tip.x + (point.
 const aside = (tip: Tip, point: Point) => (point.x - tip.at.x) * tip.y - (point.y - tip.at.y) * tip.x;
 const parallel = (a: Tip, text: LabelBlock) => Math.abs(a.x * Math.cos(text.angle) + a.y * Math.sin(text.angle)) >= 0.996;
 
-export function gapLabels(labels: readonly LabelBlock[]) {
+export type NearbyLabels = (point: Point, radius: number) => LabelBlock[];
+export function gapLabels(labels: readonly LabelBlock[]): NearbyLabels {
   const index = new SegmentIndex(labels.map(({ centre: { x, y } }) => ({ x0: x, y0: y, x1: x, y1: y })), 1, 64);
   return (point: Point, radius: number) => index.near(point, radius).map(id => labels[id]);
 }
 
 /** Bound work and reject very long or dense ambiguous rails instead of sampling one label. */
-export function marksOnTip(tip: Tip, near: ReturnType<typeof gapLabels>): LabelBlock[] | null {
+export function marksOnTip(tip: Tip, near: NearbyLabels): LabelBlock[] | null {
   if (tip.length > 5000) return null;
   const matches = new Set<LabelBlock>();
   for (let t = 0; t < tip.length; t += 96) {
@@ -83,6 +84,35 @@ export function pipeIdentity(blocks: readonly LabelBlock[], marks: readonly Mark
   if (new Set(evidence.filter(e => e.dn !== null && e.network).map(e => e.insulated)).size > 1) return null;
   const heads = evidence.map(e => subNetworkOfLabel(e.label, network)).filter((s): s is string => !!s);
   return new Set(heads.map(foldSubNetwork)).size <= 1 ? network : null;
+}
+
+/** The same blank within 20 %, or half a point on short dashes. */
+export function regularBlank(gap: number, pitch: number) {
+  return Math.abs(gap - pitch) <= Math.max(0.5, 0.2 * pitch);
+}
+
+/** A continuous dash pattern is not proof of a shared fluid. Read all straight
+ * portions including the gaps, since a label can fall between two dashes. */
+export function acceptsDashLabels(points: readonly Point[], near: NearbyLabels, expected?: NetworkCode | null) {
+  const blocks = new Set<LabelBlock>();
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const found = marksOnTip(pipeTip({ x0: a.x, y0: a.y, x1: b.x, y1: b.y }, 1), near);
+    if (!found) return false;
+    for (const block of found) if (block.label.network || block.label.unlistedFluid) blocks.add(block);
+  }
+  if (!blocks.size) return true;
+  // The automatic reader subsequently splits a continuous dashed pipe at
+  // printed reducers. Different sizes of that one fluid are legitimate here.
+  const network = expected ?? [...blocks][0].label.network;
+  if (!network) return false;
+  const heads = new Set<string>();
+  for (const block of blocks) {
+    if (block.label.network !== network || block.label.unlistedFluid) return false;
+    const sub = subNetworkOfLabel(block.text, network);
+    if (sub) heads.add(foldSubNetwork(sub));
+  }
+  return heads.size <= 1;
 }
 
 export function alignedGap(a: Tip, b: Tip) {

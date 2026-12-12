@@ -144,12 +144,15 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: Indepen
     const located = strokes();
     for (const local of localClusters(scopeReview ? located.filter(stroke => !stroke.member.retained) : located, band)) {
       const cluster = [...local].sort((left, right) => left.lo - right.lo);
-      type Bundle = Omit<Run, "printed"> & { weight: number; lowOffset: number; highOffset: number; strokes: Projected[] };
+      type Bundle = Omit<Run, "printed"> & { cutEnd: boolean; weight: number; lowOffset: number; highOffset: number; strokes: Projected[] };
       let current: Bundle | null = null;
       const pending: Bundle[] = [];
       for (const entry of cluster) {
         const length = entry.hi - entry.lo;
-        if (current !== null && entry.lo <= current.b + RUN_GAP_PT) {
+        // The small export tolerance is for adjacent strokes, never for a gap
+        // made by the edge of a visible window.
+        if (current !== null && entry.lo <= current.b + (current.cutEnd || entry.member.clipped ? 1e-6 : RUN_GAP_PT)) {
+          if (entry.hi > current.b) current.cutEnd = !!entry.member.clipped;
           current.b = Math.max(current.b, entry.hi);
           current.offset += entry.offset * length;
           current.weight += length;
@@ -161,7 +164,7 @@ export function bundle(raw: readonly RawSegment[], independentlyMarked?: Indepen
           for (const candidate of entry.member.candidates) if (!current.candidates.includes(candidate)) current.candidates.push(candidate);
           continue;
         }
-        current = { a: entry.lo, b: entry.hi, offset: entry.offset * length, weight: length, width: 0, u, n,
+        current = { cutEnd: !!entry.member.clipped, a: entry.lo, b: entry.hi, offset: entry.offset * length, weight: length, width: 0, u, n,
           lowOffset: entry.printedOffset ?? entry.offset, highOffset: entry.printedOffset ?? entry.offset, network: entry.member.network, candidates: [...entry.member.candidates],
           breaks: [entry.lo, entry.hi], styles: [entry.member.style], strokes: [entry] };
         pending.push(current);

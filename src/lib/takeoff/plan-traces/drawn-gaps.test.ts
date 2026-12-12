@@ -19,6 +19,27 @@ describe("résolution des interruptions sur toute la conduite", () => {
     }
   });
 
+  it.each(["deux coudes", "pas irrégulier", "deux réseaux"])("vérifie toute la série des deux côtés · %s", name => {
+    const d = [0, 15, 30, 45, 60];
+    const turn = name === "deux coudes";
+    const ink = strokesOf({ lines: [
+      ...d.map(t => [[200 + t, 100], [210 + t, 100]] as const),
+      ...d.map(t => [[272.5, 102.5 + t], [272.5, 112.5 + t]] as const),
+      ...d.map(t => turn ? [[270 - t, 175], [260 - t, 175]] as const
+        : [[272.5, 179 + t], [272.5, 189 + t]] as const),
+    ] });
+    const tail = turn ? label("EF DN 22", 230, 186)
+      : { str: name === "deux réseaux" ? "ECS DN 32" : "EF DN 32", x: 276, y: 203, width: 36, height: 8, angle: Math.PI / 2 };
+    const index = createDrawnSelectionIndex(ink, readLabelBlocks([label("EF DN 22", 220, 111), tail]));
+    const seed = index.pick(p(205, 100), 0.1)!;
+    expect(seed.length).toBeCloseTo(70);
+    for (const point of [p(205, 100), p(272.5, 105), turn ? p(240, 175) : p(272.5, 186)]) {
+      const all = index.sameStyleNow(index.pick(point, 0.1)!);
+      expect(all.status).toBe("selected");
+      if (all.status === "selected") expect(all.length).toBeCloseTo(210);
+    }
+  });
+
   it("ne transmet pas un diamètre au-delà des premiers tirets d’une longue branche", () => {
     const arms = Array.from({ length: 23 }, (_, i) => i * 15);
     const ink = strokesOf({ lines: [

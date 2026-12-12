@@ -25,6 +25,12 @@ async function sheet(test: string) {
       line(214, 400, 224, 400);
       return;
     }
+    if (test === "dashConflict") {
+      for (let i = 0; i < 10; i++) line(200 + 15 * i, 400, 210 + 15 * i, 400);
+      label("EF Cu DN 22", 220, 408);
+      label("ECS Cu DN 16", 321, 408);
+      return;
+    }
     if (test === "dashes" || test === "angle") {
       for (let i = 0; i < 5; i++) {
         line(200 + 15 * i, 400, 210 + 15 * i, 400);
@@ -106,6 +112,13 @@ describe("continuité des conduites", () => {
     expect(selected(205).length).toBeCloseTo(240);
   });
 
+  it("ne lie pas deux réseaux imprimés avec les mêmes tirets", async () => {
+    const { selected, reading } = await sheet("dashConflict");
+    expect(reading.networks!.runs.every(run => run.length_pt < 100)).toBe(true);
+    expect(selected(205).length).toBeLessThan(100);
+    expect(selected(340).length).toBeLessThan(100);
+  });
+
   it("ne transforme pas deux petits tuyaux alignés en tirets", async () => {
     const { selected, reading } = await sheet("shortPair");
     expect(reading.networks!.runs.some(run => run.bridges?.length)).toBe(false);
@@ -143,6 +156,17 @@ describe("continuité des conduites", () => {
         expect(join.to.y).toBeCloseTo(y);
       }
     }
+  });
+
+  it.each([0.7, 2.25])("ne propage pas une taille entre deux pièces découpées de %s pt", async gap => {
+    const { extracted } = await sheet("shortBare");
+    const { height } = extracted;
+    const points = new Float32Array([200, height - 400, 318, height - 400, 318 + gap, height - 400, 745, height - 400]);
+    const measured = readVectorPage({ ...extracted, points, paths: extracted.paths.map(p => ({ ...p, clipped: true })) }, { calibration });
+    const runs = measured.networks!.runs;
+    expect(runs).toHaveLength(2);
+    expect(runs.find(r => r.length_pt < 120)).toMatchObject({ dn: 22 });
+    expect(runs.find(r => r.length_pt > 420)).toMatchObject({ dn: null });
   });
 
   it("n’annule pas une découpe du PDF en franchissant un croisement", async () => {
