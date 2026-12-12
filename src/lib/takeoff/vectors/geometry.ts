@@ -258,15 +258,21 @@ export function circularOrder<T extends { theta: number }>(items: T[]): T[] {
 
 /** Axes joined at an endpoint, including a branch ending on the body of another run. */
 export function axisNeighbours(index: SegmentIndex, tolerance: number, widthOf: (id: number) => number = () => 0,
-  cut?: (id: number) => boolean) {
+  cutEnds?: readonly number[]) {
   const neighbours = index.segments.map(() => [] as number[]);
   index.segments.forEach((segment, id) => {
     const width = widthOf(id);
-    for (const end of [{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }]) {
+    for (const [side, end] of [{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }].entries()) {
       for (const other of index.near(end, tolerance + Math.max(width, 1))) {
         if (other === id || neighbours[id].includes(other)) continue;
-        const reach = cut && (cut(id) || cut(other)) ? 1e-6 : tolerance + Math.max(width, widthOf(other)) / 2;
-        if (distanceToSegment(end, index.segments[other]) <= reach) {
+        const reach = tolerance + Math.max(width, widthOf(other)) / 2;
+        const line = index.segments[other];
+        // Restrict the weld at a clipped end alone. A tee can still reach
+        // the visible face of the pipe far from that cut.
+        const clipped = cutEnds && ((cutEnds[id] & (1 << side))
+          || ((cutEnds[other] & 1) && Math.hypot(end.x - line.x0, end.y - line.y0) <= reach)
+          || ((cutEnds[other] & 2) && Math.hypot(end.x - line.x1, end.y - line.y1) <= reach));
+        if (distanceToSegment(end, line) <= (clipped ? 1e-6 : reach)) {
           neighbours[id].push(other);
           neighbours[other].push(id);
         }

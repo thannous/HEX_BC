@@ -760,6 +760,21 @@ describe("extractVectorPage", () => {
 });
 
 describe("clipping (review of PR #145)", () => {
+  it("preserves which end was cut at a printed vertex, including reversed strokes", SPAWN, async () => {
+    const bytes = await buildPdf(doc => {
+      addRawPage(doc, [200, 200], [
+        "q 50 0 100 200 re W n",
+        "10 20 m 50 20 l 120 20 l S",
+        "120 40 m 50 40 l 10 40 l S",
+        "10 60 m 50 60 l 150 60 l 180 60 l S",
+        "50 80 m 150 80 l S Q",
+      ], {});
+    });
+    const extracted = await extractVectorPage(bytes, 1);
+    expect(extracted.paths.map(path => path.clipped)).toEqual([1, 2, 3, undefined]);
+    expect(extracted.paths.map(path => path.count)).toEqual([2, 2, 2, 2]);
+  });
+
   it("measures only what a clip shows, forgets it after Q, and clips a form to its BBox", SPAWN, async () => {
     const bytes = await buildPdf((doc) => {
       const form = doc.context.register(doc.context.stream("0 0 m 100 0 l S", { Type: "XObject", Subtype: "Form", BBox: [0, -5, 30, 5] }));
@@ -801,7 +816,7 @@ describe("the visible page (fourth Codex round of PR #145)", () => {
       const lengths = extraction.paths.map((path) => Math.round(polylineLength(extraction.points, path.start, path.count) * 100) / 100)
         .sort((a, b) => a - b);
       expect(lengths).toEqual([100, 160]);
-      expect(extraction.paths.map(path => !!path.clipped)).toEqual([true, false]);
+      expect(extraction.paths.map(path => path.clipped)).toEqual([3, undefined]);
       expect(extraction.paths.filter((path) => path.closed)).toHaveLength(1);
       expect(buildPageModel(extraction).groups.map((group) => group.colors[0]).sort()).toEqual(["#000000", "#0000ff"]);
       for (const path of subpaths(extraction)) {

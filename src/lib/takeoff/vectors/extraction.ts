@@ -464,7 +464,7 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
             const strokeWidth = Math.round(state.width * scale * 100) / 100;
             const strokeColor = state.pattern ? "pattern" : state.color;
             // The stroke and either paint of a small compound fill use independent groups.
-            // closed: 0 open, 1 closed, 2 closed and drawn over its own fill, 3 open after clipping.
+            // closed: 0 open, 1 closed, 2 closed and drawn over its own fill, 3..5 open with 2 + the cut-end mask (start 1, end 2).
             const emit = (coords, closed, isFill = false, knockout = false, ambiguousFill = false, compoundFill = null, fillRule = null) => {
               if (coords.length < 4) return;
               const width = isFill ? 0 : strokeWidth;
@@ -685,16 +685,29 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
                 continue;
               }
               // Only what the clip shows: the polyline cut into the pieces inside the box (a cut piece is open).
-              let piece = null, whole = true;
+              let piece = null, whole = true, cuts = 0;
               for (let k = 2; k < sub.coords.length; k += 2) {
                 const part = clipSegment(sub.coords[k - 2], sub.coords[k - 1], sub.coords[k], sub.coords[k + 1], box);
-                if (part === null) { whole = false; if (piece) emit(piece, 3); piece = null; continue; }
-                if (part[4]) { whole = false; if (piece) emit(piece, 3); piece = null; }
-                if (!piece) piece = [part[0], part[1]];
-                piece.push(part[2], part[3]);
-                if (part[5]) { whole = false; emit(piece, 3); piece = null; }
+                if (!part || part[4]) {
+                  whole = false;
+                  if (piece) emit(piece, 2 + (cuts | 2));
+                  piece = null;
+                  cuts = 1;
+                  if (!part) continue;
+                }
+                // A vertex on the clip carries its cut to the visible segment, not to an empty chord.
+                if (part[0] !== part[2] || part[1] !== part[3]) {
+                  if (!piece) piece = [part[0], part[1]];
+                  piece.push(part[2], part[3]);
+                }
+                if (part[5]) {
+                  whole = false;
+                  if (piece) emit(piece, 2 + (cuts | 2));
+                  piece = null;
+                  cuts = 0;
+                }
               }
-              if (piece) emit(piece, whole ? closedFlag(sub) : 3);
+              if (piece) emit(piece, whole ? closedFlag(sub) : cuts ? 2 + cuts : 0);
             }
           }
           if (clipping) {
@@ -845,7 +858,9 @@ export type VectorText = z.infer<typeof TextSchema>;
 /** One stroked subpath: points[start .. start + count) of the page's point buffer, as x, y pairs. */
 export type VectorPath = { group: number; start: number; count: number; closed: boolean;
   /** Closed and drawn over its own fill (TI-751): a pipe exported as a filled polygon and its outline. */
-  filled?: boolean; clipped?: true };
+  filled?: boolean;
+  /** Bit 1 for the printed start and 2 for the printed end trimmed by a clip. */
+  clipped?: number };
 
 export type VectorPageExtraction = {
   page: number;
@@ -882,10 +897,10 @@ function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: numbe
   const paths: VectorPath[] = [];
   for (let index = 0; index < raw.paths.length; index += 4) {
     const [group, start, count, closed] = raw.paths.slice(index, index + 4);
-    if (group >= raw.groups.length || (start + count) * 2 > points.length || count < 2 || closed > 3) {
+    if (group >= raw.groups.length || (start + count) * 2 > points.length || count < 2 || closed > 5) {
       throw new VectorExtractionError("invalid_output", "Tracé hors du tampon de points.");
     }
-    paths.push({ group, start, count, closed: closed === 1 || closed === 2, ...(closed === 2 && { filled: true }), ...(closed === 3 && { clipped: true }) });
+    paths.push({ group, start, count, closed: closed === 1 || closed === 2, ...(closed === 2 && { filled: true }), ...(closed > 2 && { clipped: closed - 2 }) });
   }
   return {
     page: raw.page, pages: raw.pages, width: raw.width, height: raw.height, userUnit: raw.userUnit, rotate: raw.rotate,

@@ -162,7 +162,7 @@ describe("continuité des conduites", () => {
     const { extracted } = await sheet("shortBare");
     const { height } = extracted;
     const points = new Float32Array([200, height - 400, 318, height - 400, 318 + gap, height - 400, 745, height - 400]);
-    const measured = readVectorPage({ ...extracted, points, paths: extracted.paths.map(p => ({ ...p, clipped: true })) }, { calibration });
+    const measured = readVectorPage({ ...extracted, points, paths: extracted.paths.map((p, i) => ({ ...p, clipped: i ? 1 : 2 })) }, { calibration });
     const runs = measured.networks!.runs;
     expect(runs).toHaveLength(2);
     expect(runs.find(r => r.length_pt < 120)).toMatchObject({ dn: 22 });
@@ -171,7 +171,7 @@ describe("continuité des conduites", () => {
 
   it("n’annule pas une découpe du PDF en franchissant un croisement", async () => {
     const { strokes, selected, extracted } = await sheet("cross");
-    const cut = readVectorPage({ ...extracted, paths: extracted.paths.map((path, i) => i ? path : { ...path, clipped: true }) }, { calibration });
+    const cut = readVectorPage({ ...extracted, paths: extracted.paths.map((path, i) => i ? path : { ...path, clipped: 2 }) }, { calibration });
     expect(cut.networks!.runs.some(run => run.bridges?.length)).toBe(false);
     const ink = { ...strokes, clippedEnds: new Uint8Array([2, 0, 0]) };
     expect(selected(205, ink).length).toBeCloseTo(118);

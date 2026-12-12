@@ -84,6 +84,8 @@ export type DrawnRun = {
   joins?: PipeBridge[];
   /** Bit 1 for the clipped start of the polyline, 2 for its clipped end. */
   cutEnds?: number;
+  /** A conflicting series was read once. Its members stay separate during a bulk selection. */
+  separateDashes?: readonly number[];
   /** Number of blanks bridged. */
   bridges: number;
   /** The strokes' segments the run follows, in drawn-strokes order (for highlighting what is taken). */
@@ -130,7 +132,7 @@ export type DrawnRunCore = {
   /** Every segment within the tolerance, at its nearest point, nearest first (ties as `nearest`). */
   hits(point: PlanPagePoint, tolerance: number): DrawnStrokeHit[];
   /** The run through a point of a segment, as `pick` takes it from that point. */
-  runFrom(hit: DrawnStrokeHit): DrawnRun;
+  runFrom(hit: DrawnStrokeHit, printedOnly?: boolean): DrawnRun;
   project(segment: number, x: number, y: number): DrawnStrokeHit;
   forEachNear(x: number, y: number, radius: number, visit: (segment: number) => void): void;
   forEachAlong(x0: number, y0: number, x1: number, y1: number, margin: number, visit: (segment: number) => void): void;
@@ -584,7 +586,7 @@ export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly Label
     }
     const selected = finish({ sides, closed, style, joins, trail, hit });
     if (nearbyLabels && followDashes && joins.some(b => b.kind === "dash") && !acceptsDashLabels(selected.points, nearbyLabels)) {
-      return runFrom(hit, false, false);
+      return { ...runFrom(hit, false, false), separateDashes: trail };
     }
     return selected;
   };
@@ -626,7 +628,8 @@ export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly Label
     return hit ? { point: { x: hit.x, y: hit.y }, distance: hit.distance, segment: hit.segment, styleIndex: styleOf[hit.segment] } : null;
   };
 
-  return { index: { strokes, pick, near }, nearest, hits, runFrom, project, forEachNear, forEachAlong, teesOn, reachOf };
+  return { index: { strokes, pick, near }, nearest, hits, project, forEachNear, forEachAlong, teesOn, reachOf,
+    runFrom: (hit, printedOnly = false) => runFrom(hit, !printedOnly, !printedOnly) };
 }
 
 export function polylineLength(points: readonly PlanPagePoint[]) {

@@ -28,7 +28,7 @@ import { foldSubNetwork, isDuctSectionLabel, isDuctSizeAlone, preferredSpelling,
 import { findDiagramFrames } from "@/lib/takeoff/vectors/drawing-frames";
 import { darkLeaderIndex, traceLeaderTips } from "@/lib/takeoff/vectors/label-leaders";
 import { ANGLE_SPAN, BAND_GAP_PT, BAND_MAX_PT, JOIN_PT, LEADER_REACH_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
-import { bundle, dropCapsAndFittings, dropParentDoubles, PIPE_BAND, type RawSegment, type Run } from "@/lib/takeoff/vectors/run-bundling";
+import { bundle, clippedAt, dropCapsAndFittings, dropParentDoubles, PIPE_BAND, type RawSegment, type Run } from "@/lib/takeoff/vectors/run-bundling";
 import { attachLabels, fitsNetwork, splitAtLabelChanges, type Attachment } from "@/lib/takeoff/vectors/run-labels";
 
 export { drawingFrames, findDiagramFrames } from "@/lib/takeoff/vectors/drawing-frames";
@@ -259,18 +259,19 @@ export function measureNetworks(input: {
     for (const [id, side] of closedOutlineBands(model, new Set(ductOutlined), { angle: ANGLE_SPAN, width: ductBand.width })) outlines.set(id, side);
   }
   const straight = straightPathIds(model);
-  const clipped = new Set<number>();
+  const clipped = new Map<number, number>();
   model.extraction.paths.forEach((path, id) => {
     const start = model.pathSegment[id];
     if (!path.clipped || start < 0) return;
-    clipped.add(start);
-    clipped.add(start + path.count - 2);
+    const last = start + path.count - 2;
+    if (path.clipped & 1) clipped.set(start, 1);
+    if (path.clipped & 2) clipped.set(last, (clipped.get(last) ?? 0) | 2);
   });
   const raw = read.map((id): RawSegment => {
     const entry = classes[model.segmentGroup[id]];
     const side = outlines.get(id);
     return { segment: side?.segment ?? model.segments[id], network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates,
-      style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(clipped.has(id) && { clipped: true }), ...(retained.has(id) && { retained: true }) };
+      style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(clipped.has(id) && { clipped: clipped.get(id) }), ...(retained.has(id) && { retained: true }) };
   });
   // Networks are bundled apart: two pipes of different networks side by side never make one run.
   const byNetwork = new Map<string, RawSegment[]>();
@@ -339,8 +340,10 @@ export function measureNetworks(input: {
     ? piece.labels.map(({ block }) => block).filter(isDuctSizeAlone) : [])));
   const incomplete = readLabels.filter((block) => !isDuctSectionLabel(block.label) && !ductSized.has(block)
     && (block.label.dn === null || block.label.network === null)).length;
-  const cutRuns = clipped.size ? runs.map(run => run.printed.some(stroke => stroke.clipped)) : null;
-  const neighbours = axisNeighbours(runIndex, JOIN_PT, id => result[id].width_pt, cutRuns ? id => cutRuns[id] : undefined);
+  const cutEnds = clipped.size ? runs.map(run =>
+    (run.printed.some(stroke => clippedAt(stroke, run.u, run.a)) ? 1 : 0)
+    | (run.printed.some(stroke => clippedAt(stroke, run.u, run.b)) ? 2 : 0)) : undefined;
+  const neighbours = axisNeighbours(runIndex, JOIN_PT, id => result[id].width_pt, cutEnds);
   // Shared colours: the network of the labels of the component, among its candidates.
   const component = result.map(() => -1);
   let components = 0;

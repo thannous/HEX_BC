@@ -68,7 +68,9 @@ export function* walkSameStyle(context: SelectionContext, seed: DrawnRun, maxRun
   };
   let work = 0;
   // The pieces of its segments a run covers: a segment without tees whole; one cut by tees, the pieces on its line.
+  const separate = new Set<number>();
   const cover = (run: DrawnRun) => {
+    for (const id of run.separateDashes ?? []) separate.add(id);
     let overlaps = false;
     for (const segment of run.segments) {
       work += 1;
@@ -102,7 +104,7 @@ export function* walkSameStyle(context: SelectionContext, seed: DrawnRun, maxRun
     for (let index = 0; index < parameters.length; index += 1) {
       if (parameters.length === 1 ? whole[segment] : pieces.get(segment)?.[index]) continue;
       const t = parameters[index];
-      const run = core.runFrom({ segment, t, ...pointAt(segment, t), distance: 0 });
+      const run = core.runFrom({ segment, t, ...pointAt(segment, t), distance: 0 }, separate.has(segment));
       if (walkIncomplete(run.ends)) return { status: "incomplete", refusal: DRAWN_SELECTION_REFUSALS.incomplete };
       work += run.segments.length;
       const overlaps = cover(run);
