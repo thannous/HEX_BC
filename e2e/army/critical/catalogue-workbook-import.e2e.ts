@@ -6,8 +6,7 @@ import * as XLSX from "xlsx";
 import { expect, type Screen } from "e2e";
 
 import { COSTING_WORKBOOK_SHEET } from "@/lib/catalogue/costing-workbook";
-import { writeMergeOneWorkbook } from "@/lib/catalogue/mergeone-workbook-write";
-import { sampleWorkbookContent } from "@/lib/catalogue/mergeone-workbook.test-fixtures";
+import { headersOf, KIT_LINE_TYPES, MERGEONE_SHEETS, MERGEONE_WORKBOOK_VERSION } from "@/lib/catalogue/mergeone-workbook-format";
 
 import { readWidthThreshold } from "../stylesheet-threshold-support";
 import type { CostingWorkbookImportReport, CostingWorkbookSupplierReferenceReport } from "@/lib/catalogue/costing-workbook-contract";
@@ -107,11 +106,20 @@ armyTest(
     const preview = dialog.getByRole("region", "Aperçu de la feuille Kits", { exact: true });
     const confirm = dialog.getByRole("button", "Confirmer l'import", { exact: true });
     async function compare(count: number) {
-      const kitLines = kits.slice(0, count).map(kit => ({
-        kit_code: kit.code, position: 1, line_type: "Matériel", title: "Coude", quantity: 1.125, k_fo: 1.073456, unit_cost: 450,
-      }));
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+        ["Classeur fictif"], ["Version du modèle", MERGEONE_WORKBOOK_VERSION],
+      ]), MERGEONE_SHEETS.readme);
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+        headersOf("kits"), ...kits.map(({ code, name, unit }) => ["", code, name, unit]),
+      ]), MERGEONE_SHEETS.kits);
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+        headersOf("kitLines"), ...kits.slice(0, count).map(({ code }) => [
+          "", code, 1, KIT_LINE_TYPES.material, "", "Coude", 1.125, "u", 1.073456, "", "", 4.5,
+        ]),
+      ]), MERGEONE_SHEETS.kitLines);
       const file = path.join(directory, `ouvrages-${count}.xlsx`);
-      await writeFile(file, await writeMergeOneWorkbook({ ...sampleWorkbookContent(), rows: { kits, kitLines } }));
+      await writeFile(file, XLSX.write(book, { type: "buffer", bookType: "xlsx" }));
       await dialog.getByLabel("2. Sélectionner le fichier XLSX", { exact: true }).setInputFiles(file);
       await dialog.getByRole("button", "Comparer au catalogue", { exact: true }).tap();
     }
