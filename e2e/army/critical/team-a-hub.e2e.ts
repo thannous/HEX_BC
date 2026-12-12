@@ -6,13 +6,16 @@ import { waitForAutoSave } from "./wait-for-auto-save";
 import { waitForHydration } from "./hydration-support";
 import { nativeTest, loginWithUi, localClient } from "../takeoff/native-ui";
 
+// The send check refuses an offer whose validity has passed.
+const runDate = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
+
 armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF", {
   session: "army", trace: "off", tags: ["critical", "hub-manual"], timeout: 120_000,
 }, async ({ app, browser, screen, army }) => {
   await app.open("/dashboard/affaires");
   const projectName = `${army.runPrefix}-HUB02`;
   const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
-    project: { name: projectName }, version: { title: "ARMY manual first", expected_calc_engine_version: 3, date_devis: "2026-10-15", validite_jours: 30 },
+    project: { name: projectName }, version: { title: "ARMY manual first", expected_calc_engine_version: 3, date_devis: runDate(), validite_jours: 30 },
   });
   expect([created.status, created.body.ok]).toEqual([201, true]);
   const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
@@ -45,6 +48,17 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   await manualLink.click();
   await expect(browser).toHaveURL(editorPath);
   await expect(screen.getByRole("heading", "Éditer le chiffrage", { exact: true })).toBeVisible();
+  await waitForHydration(browser);
+  const alert = screen.getByTestId("estimate-editor-alert-send-blocked");
+  await expect(alert).toHaveCount(0);
+  // Open the check without confirming a send. Even once the check has returned, the empty grid stays quiet.
+  await screen.getByTestId("estimate-page-toolbar-send-button").click();
+  const gate = screen.getByRole("dialog", "Vérification avant envoi", { exact: true });
+  await expect(gate.getByText("PDF absent", { exact: true })).toBeVisible();
+  await expect(gate.getByRole("button", "Envoyer", { exact: true })).toBeDisabled();
+  await gate.getByRole("button", "Fermer", { exact: true }).click();
+  await expect(gate).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
   expect((await readEstimate(browser, estimate.versionId)).items).toEqual([]);
   await recordEvidence(army, "HUB02-manual-path", { estimate, projectName, editorPath, emptyBefore: true, emptyAfter: true });
 });
@@ -175,10 +189,8 @@ armyTest("HUB11 the affaire hub hydrates its streamed panel once when the reveal
 async function pricedDraftWithoutPdf({ app, browser, army }: ArmyUi, label: string) {
   await app.open("/dashboard/affaires");
   const projectName = `${army.runPrefix}-${label}`;
-  // The run day in Paris: the send refuses an offer whose validity has passed.
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
   const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
-    project: { name: projectName }, version: { title: "ARMY page du devis", expected_calc_engine_version: 3, date_devis: today, validite_jours: 30 },
+    project: { name: projectName }, version: { title: "ARMY page du devis", expected_calc_engine_version: 3, date_devis: runDate(), validite_jours: 30 },
   });
   expect([created.status, created.body.ok]).toEqual([201, true]);
   const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };

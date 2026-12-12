@@ -1,7 +1,7 @@
 "use client";
 
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
-import { estimateLinesInOrder, type SendBlockerLine } from "@/lib/estimates/send-blockers";
+import { editorSendAlertFlags, estimateLinesInOrder, type SendBlockerLine } from "@/lib/estimates/send-blockers";
 import { useRouter } from "next/navigation";
 import { saveEstimateEditorSettings } from "@/hooks/estimate-editor-settings-save";
 import { useEstimateEditorDocument } from "@/hooks/useEstimateEditorDocument";
@@ -1734,6 +1734,14 @@ export function useEstimateEditorState({
       resolvedVersionId,
     ]
   );
+  const sendBlockerLines = useMemo<readonly SendBlockerLine[]>(
+    () => isSendBlockedForCurrentUser || isSendGatingDialogOpen ? estimateLinesInOrder(items) : EMPTY_SEND_BLOCKER_LINES,
+    [isSendBlockedForCurrentUser, isSendGatingDialogOpen, items]
+  );
+  const alertFlags = useMemo(
+    () => canSend && isSendBlockedForCurrentUser ? editorSendAlertFlags(sendBlockingFlags, sendBlockerLines.length) : [],
+    [canSend, isSendBlockedForCurrentUser, sendBlockingFlags, sendBlockerLines.length]
+  );
   const checklistProps = useMemo<EstimateChecklistProps | null>(
     () =>
       isFinalizationPanelOpen
@@ -1742,8 +1750,7 @@ export function useEstimateEditorState({
             isCollapsed: isChecklistCollapsed,
             anomalyCount: qualityCounts.totalFlagsCount,
             affectedLineCount: qualityCounts.linesWithAnomaliesCount,
-            // The alert's own condition and count (EstimateEditorAlerts): the panel never says otherwise.
-            sendBlockerCount: canSend && isSendBlockedForCurrentUser ? sendBlockingFlags.length : 0,
+            sendBlockerCount: alertFlags.length,
             onToggleCollapsed: handleToggleChecklistCollapsed,
             onCriterionClick: handleChecklistCriterionClick,
             onShowAnomalies: handleShowChecklistAnomalies,
@@ -1758,9 +1765,7 @@ export function useEstimateEditorState({
       isFinalizationPanelOpen,
       qualityCounts.linesWithAnomaliesCount,
       qualityCounts.totalFlagsCount,
-      canSend,
-      isSendBlockedForCurrentUser,
-      sendBlockingFlags.length,
+      alertFlags.length,
     ]
   );
 
@@ -1940,18 +1945,13 @@ export function useEstimateEditorState({
     ]
   );
 
-  const sendBlockerLines = useMemo<readonly SendBlockerLine[]>(
-    () => isSendBlockedForCurrentUser || isSendGatingDialogOpen ? estimateLinesInOrder(items) : EMPTY_SEND_BLOCKER_LINES,
-    [isSendBlockedForCurrentUser, isSendGatingDialogOpen, items]
-  );
-
   const alertsProps = useMemo<EstimateEditorAlertsProps>(
     () => ({
       statusError,
       isViewerReadOnly,
       canSend,
-      isSendBlockedForCurrentUser,
-      sendBlockingFlags,
+      isSendBlockedForCurrentUser: alertFlags.length > 0,
+      sendBlockingFlags: alertFlags,
       sendBlockerLines,
       versionId: version?.id ?? null,
       projectId: version?.project_id ?? null,
@@ -2007,10 +2007,9 @@ export function useEstimateEditorState({
       hasRestorableDraft,
       isReloadingVersion,
       isSaveBlocked,
-      isSendBlockedForCurrentUser,
+      alertFlags,
       isSendGatingRefreshing,
       isStatusReadOnly,
-      sendBlockingFlags,
       sendBlockerLines,
       version?.id,
       version?.project_id,

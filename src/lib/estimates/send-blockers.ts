@@ -28,6 +28,12 @@ type GatingFlag = {
 type Gating = { blockingFlags: readonly GatingFlag[]; warningFlags: readonly GatingFlag[]; checkedAt: string };
 
 export type SendBlockerLine = { id: string; title: string };
+
+/** The editor banner and its checklist can wait for the first line. The send dialog uses the full check. */
+export function editorSendAlertFlags(flags: readonly EstimateSendGatingFlag[], lineCount: number) {
+  return lineCount === 0 ? flags.filter(({ key }) => key !== "no_pdf_generated") : flags;
+}
+
 type SendBlockerScope = { versionId: string; projectId: string | null; lines: readonly SendBlockerLine[] };
 export type SendBlockerTarget =
   /** Lines of the version: the first titles, and how many more lines the flag names. */

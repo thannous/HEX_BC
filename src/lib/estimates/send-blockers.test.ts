@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ESTIMATE_GATING_FLAG_KEYS } from "@/lib/estimates/gating-policy";
 
-import { estimateLinesInOrder, presentSendBlockers, sendBlockersNameLines, type EstimateTreeRow } from "./send-blockers";
+import { editorSendAlertFlags, estimateLinesInOrder, presentSendBlockers, sendBlockersNameLines, type EstimateTreeRow } from "./send-blockers";
 
 const versionId = "version-1";
 const projectId = "affaire-1";
@@ -103,6 +103,24 @@ describe("presentSendBlockers", () => {
     const href = new URL(register.target.href, "https://mergeone.test");
     expect(href.pathname).toBe(`/dashboard/affaires/${projectId}`);
     expect([...href.searchParams.values()].sort()).toEqual(["critical", "missing_piece", "open"]);
+  });
+});
+
+describe("editorSendAlertFlags", () => {
+  const pdf = { ...flag("no_pdf_generated"), itemIds: [versionId] };
+  const other = { ...flag("version_zero_review_pending"), itemIds: [versionId] };
+
+  it("keeps an empty draft quiet even after adding a lot", () => {
+    const lots = [{ id: "lot", parent_id: null, position: 1, item_type: "section", title: "Lot 1" }];
+    expect(editorSendAlertFlags([pdf], 0)).toEqual([]);
+    expect(editorSendAlertFlags([pdf], estimateLinesInOrder(lots).length)).toEqual([]);
+  });
+
+  it("keeps the other alerts, the full send check and the alert from the first line", () => {
+    const blockers = [pdf, other];
+    expect(editorSendAlertFlags(blockers, 0)).toEqual([other]);
+    expect(blockers).toEqual([pdf, other]);
+    expect(editorSendAlertFlags(blockers, 1)).toEqual([pdf, other]);
   });
 });
 
