@@ -78,12 +78,44 @@ function metadata(token, signal) {
 // No producer, no metadata, or a late build simply leaves the local path open.
 export async function waitForBuild({ run, attempt }, get, pause = () => delay(5000)) {
   if (!positive(run) || attempt !== 1) return;
+  let queued = false;
   for (let n = 0; ; n++) {
     const { jobs } = await get(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`);
     const builds = jobs.filter(j => j.name === "army-build" && j.run_id === run && j.run_attempt === attempt);
     if (builds.length !== 1 || builds[0].status === "completed" || n === 12) return;
+    // A producer still waiting for a runner after two observations would
+    // need to install, compile and publish in the time left. Probe the cache
+    // now instead. Running producers retain the full head start.
+    if (queued && builds[0].status === "queued") return;
+    queued = builds[0].status === "queued";
     await pause();
   }
+}
+
+// The event can still name the base at PR creation. GitHub's merge commit
+// contains the base actually compiled, including in a depth-one checkout.
+export function mergeBase(pull, headers) {
+  const parents = headers.split("\n").filter(line => line.startsWith("parent ")).map(line => line.slice(7));
+  if (pull.base.ref !== "main" || parents.length !== 2 || parents[1] !== pull.head.sha ||
+      ![...parents, pull.base.sha].every(id => typeof id === "string" && /^[0-9a-f]{40}$/u.test(id))) {
+    throw new Error("Unexpected PR merge parents or target");
+  }
+  return parents[0];
+}
+
+// Only the producer does these lookups. Consumers independently derive the
+// first parent and require the successful producer to attest that exact base.
+export async function confirmBase(announced, tested, get) {
+  if (tested === announced) return;
+  const [advance, main] = await Promise.all([
+    get(`compare/${announced}...${tested}?per_page=1`),
+    get(`compare/${tested}...main?per_page=1`),
+  ]);
+  if (advance.status !== "ahead" || advance.merge_base_commit?.sha !== announced ||
+      !["ahead", "identical"].includes(main.status) || main.merge_base_commit?.sha !== tested) {
+    throw new Error("Cannot verify the tested base between the PR event and main");
+  }
+  console.log(`Verified main advance from ${announced} to tested base ${tested}`);
 }
 
 async function main([command, directory, cache], env = process.env) {
@@ -98,20 +130,19 @@ async function main([command, directory, cache], env = process.env) {
   const { number: pr, pull_request: pull } = JSON.parse(await readFile(env.GITHUB_EVENT_PATH, "utf8"));
   const repository = env.GITHUB_REPOSITORY;
   if (!["pack", "restore"].includes(command) || !directory || !cache || env.GITHUB_EVENT_NAME !== "pull_request" ||
-      typeof pull?.draft !== "boolean" || !positive(pr) || pull.head.repo.full_name !== repository || pull.base.repo.full_name !== repository ||
+      typeof pull?.draft !== "boolean" || !positive(pr) || pull.number !== pr || pull.head.repo.full_name !== repository || pull.base.repo.full_name !== repository ||
       git("HEAD") !== env.GITHUB_SHA || env.GITHUB_REF !== `refs/pull/${pr}/merge`) throw new Error("Unexpected PR merge checkout");
-  // Shallow checkouts still contain the parent IDs in the raw commit object.
   const headers = execFileSync("git", ["cat-file", "-p", "HEAD"], { encoding: "utf8" }).split("\n\n", 1)[0];
-  const parents = [...headers.matchAll(/^parent ([0-9a-f]{40})$/gmu)].map(match => match[1]);
-  if (parents.length !== 2 || parents[0] !== pull.base.sha || parents[1] !== pull.head.sha) throw new Error("Merge parents differ from the PR");
+  const base = mergeBase(pull, headers);
   const tree = git("HEAD^{tree}");
   const archive = path.join(cache, "build.tar");
   const receipt = path.join(cache, "producer.json");
   if (command === "pack") {
+    await confirmBase(pull.base.sha, base, metadata(env.GITHUB_TOKEN, AbortSignal.timeout(6000)));
     await mkdir(cache, { recursive: true });
     execFileSync("tar", ["-cf", archive, "-C", directory, "."]);
     await writeFile(receipt, JSON.stringify({ run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT) }));
-    await appendFile(env.GITHUB_OUTPUT, `tree=${tree}\nsha256=${await digest(archive)}\n`);
+    await appendFile(env.GITHUB_OUTPUT, `base=${base}\ntree=${tree}\nsha256=${await digest(archive)}\n`);
     return;
   }
   const stat = await lstat(receipt);
@@ -119,7 +150,7 @@ async function main([command, directory, cache], env = process.env) {
   const { run, attempt } = JSON.parse(await readFile(receipt, "utf8"));
   const sha256 = await digest(archive);
   const get = metadata(env.GITHUB_TOKEN, AbortSignal.timeout(6000));
-  if (!await verifiedBuild({ repository, pr, head: pull.head.sha, branch: pull.head.ref, base: pull.base.sha, run, attempt, tree, sha256 }, get, current)) {
+  if (!await verifiedBuild({ repository, pr, head: pull.head.sha, branch: pull.head.ref, base, run, attempt, tree, sha256 }, get, current)) {
     throw new Error("The successful PR producer did not attest this archive and Git tree");
   }
   await mkdir(directory, { recursive: true });
