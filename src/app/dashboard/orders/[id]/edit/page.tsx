@@ -544,7 +544,6 @@ export default function EditOrderPage() {
         title={
           displayReference ? <span className="font-mono">{displayReference}</span> : "Modifier le bon de commande"
         }
-        description="Modifiez le fournisseur, le chantier ou les lignes, puis enregistrez le brouillon."
       />
 
       {loadError ? (

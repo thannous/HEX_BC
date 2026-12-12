@@ -116,6 +116,11 @@ function resolveEstimateCurrency(estimate: EstimateListItem): SupportedEstimateC
   return normalizeEstimateCurrency(maybeCurrency) ?? DEFAULT_CURRENCY;
 }
 
+function additionalTitle(estimate: EstimateListItem) {
+  const title = estimate.title?.trim();
+  return title !== estimate.projectName.trim() ? title : undefined;
+}
+
 function parseStatusParam(param: string | null): EstimateStatus[] {
   if (!param) return [];
   return param.split(",").filter((s): s is EstimateStatus => ALL_STATUSES.includes(s as EstimateStatus));
@@ -303,9 +308,9 @@ export default function EstimatesPage() {
   });
 
   const filterCount = activeFilterCount + Number(selectedStatuses.length > 0) + Number(dateRange !== "all");
-  const emptyDescription = searchValue || filterCount > 0
-    ? "Aucun résultat pour ces filtres."
-    : "Créez votre premier chiffrage pour démarrer.";
+  const emptyMessage = searchValue || filterCount > 0
+    ? "Aucun chiffrage pour ces filtres."
+    : "Aucun chiffrage";
   const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
 
   useEffect(() => {
@@ -512,13 +517,14 @@ export default function EstimatesPage() {
         <div className={styles.toolbar}>
           <div className={styles.panelHeading}>
             <div>
-              <h2 id="estimates-list-title">
+              <h2 id="estimates-list-title" className="sr-only">
                 Liste des chiffrages
               </h2>
               <div className={styles.caption}>
                 <ColumnHeaderHelp
+                  allowWrap
                   label="Dernière version active par projet"
-                  tooltip="Seule la version la plus récente de chaque projet est affichée. Les anciennes versions sont accessibles depuis la page détail du chiffrage."
+                  tooltip="Ouvrez un chiffrage pour consulter ses versions précédentes."
                 />
               </div>
             </div>
@@ -572,6 +578,7 @@ export default function EstimatesPage() {
             <ResultCount
               filteredCount={filteredCount}
               totalCount={totalCount}
+              totalInHeader={!isLoading && metrics.total > 0 && metrics.total === totalCount}
               label="chiffrages"
               activeFilterCount={filterCount}
               searchValue={searchValue}
@@ -646,14 +653,7 @@ export default function EstimatesPage() {
                               <path d="M13 16h4" />
                             </svg>
                           </div>
-                          <div>
-                            <p className="font-medium text-slate-700">
-                              Aucun chiffrage
-                            </p>
-                            <p className="mt-1 text-sm text-slate-500">
-                              {emptyDescription}
-                            </p>
-                          </div>
+                          <p className="font-medium text-slate-700">{emptyMessage}</p>
                         </div>
                       )}
                     </td>
@@ -661,7 +661,7 @@ export default function EstimatesPage() {
                 ) : (
                   paginatedEstimates.map((estimate) => {
                     const isDuplicating = duplicatingId === estimate.versionId;
-                    const title = estimate.title?.trim() || estimate.projectName?.trim() || "—";
+                    const title = additionalTitle(estimate);
                     const expState = getExpirationState(estimate, new Date());
                     const currency = resolveEstimateCurrency(estimate);
 
@@ -686,7 +686,7 @@ export default function EstimatesPage() {
                             >
                               {estimate.projectName}
                             </Link>
-                            {title !== estimate.projectName ? (
+                            {title ? (
                               <span className="text-xs text-slate-500">
                                 {title}
                               </span>
@@ -773,18 +773,14 @@ export default function EstimatesPage() {
             </div>
           ) : paginatedEstimates.length === 0 ? (
             <div className="flex flex-col items-center gap-4 py-12">
-              <p className="font-medium text-slate-700">Aucun chiffrage</p>
-              <p className="text-sm text-slate-500">
-                {emptyDescription}
-              </p>
+              <p className="font-medium text-slate-700">{emptyMessage}</p>
             </div>
           ) : (
             <div className="divide-y divide-slate-200">
               {paginatedEstimates.map((estimate) => {
-                const title = estimate.title?.trim() || estimate.projectName?.trim() || "—";
-                const projectMeta =
-                  estimate.projectReference?.trim() ||
-                  estimate.projectClient?.trim();
+                const title = additionalTitle(estimate);
+                const projectMeta = [estimate.projectReference?.trim(), estimate.projectClient?.trim()]
+                  .find((value) => value && value !== estimate.projectName.trim() && value !== title);
                 const mobileExpState = getExpirationState(estimate, new Date());
                 const currency = resolveEstimateCurrency(estimate);
 
@@ -818,9 +814,11 @@ export default function EstimatesPage() {
                             {projectMeta}
                           </p>
                         ) : null}
-                        <p className="mt-1 truncate text-sm text-slate-600">
-                          {title}
-                        </p>
+                        {title ? (
+                          <p className="mt-1 truncate text-sm text-slate-600">
+                            {title}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="flex flex-col items-end gap-1">
                         <span className={statusClass(estimate.status)}>

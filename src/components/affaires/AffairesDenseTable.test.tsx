@@ -101,6 +101,8 @@ describe("the table of affaires", () => {
     await userEvent.click(unfold);
     expect(fetchDetails).toHaveBeenCalledWith("p-draft");
     expect(await screen.findByText("18.5 %")).toBeVisible();
+    expect(screen.queryByRole("term", { name: "Total HT" })).toBeNull();
+    expect(screen.queryByText("Version courante")).toBeNull();
     expect(screen.getByText("Aucune DPGF importée")).toBeVisible();
     expect(screen.getByRole("link", { name: "Éditer le chiffrage" })).toHaveAttribute("href", "/dashboard/estimates/v-draft/edit");
     expect(screen.getByRole("button", { name: "Replier les détails de l’affaire Résidence des Tilleuls" }))
@@ -125,9 +127,10 @@ describe("the table of affaires", () => {
 
     const { unmount } = render(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" {...handlers} />);
     await unfold();
-    expect(terms()).toEqual(["Versions", "Total HT", "Version courante", "Version acceptée"]);
+    expect(terms()).toEqual(["Versions"]);
     expect(screen.getByRole("table")).not.toHaveTextContent(/18\.5|dpgf-fictive|Partiel|88,00/);
-    expect(screen.getByText("V2")).toBeVisible();
+    expect(screen.getByText("V3 · V2 acceptée")).toBeVisible();
+    expect(screen.queryByText(/99,00\s*€/)).toBeNull();
     expect(screen.getByText("DPGF importée")).toBeVisible();
     unmount();
 
@@ -137,6 +140,20 @@ describe("the table of affaires", () => {
     expect(screen.getByText("18.5 %")).toBeVisible();
     expect(screen.getByText("Partiel")).toBeVisible();
     expect(screen.getByText(/^V2 · 88,00/)).toBeVisible();
+  });
+
+  it("keeps a different version and amount returned when opening details", async () => {
+    fetchDetails.mockResolvedValue({
+      summary: {
+        currentVersion: { id: "v-new", versionNumber: 2, status: "draft", totalHtCents: 5000, marginPercent: null },
+        acceptedVersion: null, lineCount: 1,
+      },
+      dpgfSource: null,
+    });
+    render(<AffairesDenseTable items={[draft]} emptyVariant="filtered" {...handlers} />);
+    await userEvent.click(screen.getByRole("button", { name: /Déplier les détails/ }));
+    expect(await screen.findByText("V2 · Brouillon")).toBeVisible();
+    expect(screen.getByText(/50,00\s*€/)).toBeVisible();
   });
 
   it("shows the manager's queue only when it is given, and filters with it", async () => {

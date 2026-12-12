@@ -133,7 +133,6 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
           { label: "Calcul des devis" },
         ]}
         title="Calcul des devis"
-        description="Coefficients de vente par défaut et taux de TVA autorisés des devis v3 de l'entreprise."
       />
 
       <div className="flex max-w-3xl flex-col gap-6">
@@ -165,8 +164,7 @@ export function TenantCalcPolicyAdminClient({ initialForm, lastChange }: Readonl
               Coefficients par défaut et TVA autorisée
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Les nouveaux devis au moteur 3 partent de ces coefficients ; les devis existants gardent les leurs. Les
-              taux de TVA sont relus à chaque gel d&apos;un devis v3.
+              Ces coefficients s’appliquent aux nouveaux devis. Les devis existants gardent les leurs.
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

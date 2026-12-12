@@ -655,7 +655,6 @@ export function SuggestionLearningAdminClient({
           { label: "Apprentissage des suggestions" },
         ]}
         title="Apprentissage des suggestions"
-        description="Administrez les corrections apprises et la configuration de l'organisation."
         actions={
           <Button
             variant="outline"

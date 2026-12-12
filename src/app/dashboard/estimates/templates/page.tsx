@@ -143,7 +143,7 @@ export default function EstimateTemplatesPage() {
       <PageHeader
         className={reading.header}
         title="Modèles de chiffrage"
-        description="Bibliothèque des modèles réutilisables de votre organisation. Un modèle s’enregistre depuis une version de chiffrage (« Sauvegarder comme modèle »)."
+        description="Depuis un chiffrage, ouvrez « Plus d’actions » puis « Sauvegarder comme modèle »."
       />
 
       <div className="flex flex-col gap-4 empty:hidden">

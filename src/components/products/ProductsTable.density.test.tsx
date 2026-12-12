@@ -78,7 +78,6 @@ function renderTable(density: TableDensity, visibleColumns?: ReadonlySet<Product
       totalItems={2}
       updatingStatusId={null}
       density={density}
-      onCreate={vi.fn()}
       onTemplateImport={vi.fn()}
       onEdit={vi.fn()}
       onReviewPrice={onReviewPrice}

@@ -18,6 +18,7 @@ import {
   fixtureReading,
   fixtureRemeasurePreview,
 } from "@/lib/takeoff/item-table.test-fixtures";
+import type { FindsView } from "@/lib/takeoff/unlisted-finds";
 import type { ItemTableResponse } from "@/lib/takeoff/item-table-contracts";
 import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 
@@ -29,6 +30,8 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff-vertical-register-poste", asy
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ readTakeoffPaymentOptionsAction: readPayment }));
 const client = vi.hoisted(() => ({
   fetchItemTable: vi.fn(),
+  fetchUnlistedFinds: vi.fn(),
+  sendFindDecision: vi.fn(),
   fetchItemLine: vi.fn(),
   fetchMeasureReview: vi.fn(),
   fetchFrozenItemSelection: vi.fn(),
@@ -45,7 +48,7 @@ let searchParams = new URLSearchParams();
 const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/affaires/project/takeoff",
-  useRouter: () => ({ replace }),
+  useRouter: () => ({ replace, refresh: vi.fn() }),
   useSearchParams: () => searchParams,
 }));
 
@@ -114,6 +117,8 @@ const tick = (label: string) => fireEvent.click(screen.getByRole("checkbox", { n
 
 beforeEach(() => {
   readPayment.mockReset().mockResolvedValue(NO_PAYMENT_OPTIONS);
+  client.fetchUnlistedFinds.mockReset();
+  client.sendFindDecision.mockReset();
   searchParams = new URLSearchParams();
   window.sessionStorage.clear();
   client.fetchItemTable.mockImplementation(async () => table());
@@ -125,6 +130,124 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+describe("Ouvrages hors liste du tableau", () => {
+  const measure = { name: "Mesurer les postes ajoutés sur Plan RDC (2)" };
+
+  async function addFinds(holdTable = false) {
+    const labels = ["Grille témoin", "Diffuseur témoin"];
+    const additions = labels.map((label, index) => fixturePoste(6 + index, label, { origin: "manual" }));
+    const ids = additions.map(item => item.id);
+    const finds = labels.map((designation, index) => ({ index, designation, jobId: fixtureItemId(31), fileId: fixtureItemId(32),
+      planName: "Plan RDC", planKey: RDC, page: 1, documentId: null, evidence: `Repère ${index + 1}` }));
+    const decisions = finds.map((find, index) => ({ ...find, id: fixtureItemId(index + 41), itemId: ids[index],
+      date: "2026-03-03T11:00:00Z", author: "Camille", reason: null, detail: null }));
+    let revision = 1;
+    const read = (): FindsView => ({ canWrite: true, revisionId: fixtureItemId(50 + revision), revision,
+      originLine: null, sections: [], notices: [], finds: revision === 1 ? finds : [], decisions: revision === 1 ? [] : decisions });
+    let pending = Promise.withResolvers<FindsView>();
+    const currentTable = () => {
+      const items = [...ITEMS, ...(revision > 1 ? additions : []),
+        ...(revision > 2 ? [fixturePoste(8, "Poste manuel témoin", { origin: "manual" })] : [])];
+      return { ...table({ items }), list: { revisionId: read().revisionId!, revision, itemCount: items.length } };
+    };
+    const delayed = Promise.withResolvers<ItemTableResponse>();
+    client.fetchItemTable.mockImplementation(async () => revision === 2 && holdTable ? delayed.promise : currentTable());
+    client.fetchUnlistedFinds.mockImplementation(() => revision === 1 ? Promise.resolve(read()) : pending.promise);
+    client.sendFindDecision.mockImplementationOnce(async () => { revision = 2; return { itemIds: ids }; });
+    const page = renderTable({ signature: "initiale" });
+    for (const label of labels) {
+      fireEvent.click(await screen.findByRole("checkbox", { name: `Sélectionner l’ouvrage « ${label} »` }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter les 2 ouvrages à la liste" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Ajouter à la liste" }));
+    for (const unit of dialog.getAllByLabelText("Unité")) fireEvent.change(unit, { target: { value: "u" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Confirmer l’ajout" }));
+    const finish = async () => act(async () => pending.resolve(read()));
+    function reread() {
+      revision++;
+      pending = Promise.withResolvers<FindsView>();
+      page.rerenderWith({ signature: `révision ${revision}` });
+    }
+    function allowPreview() {
+      client.fetchFrozenItemSelection.mockImplementation(freezeFrom(currentTable()));
+      client.previewItemRemeasure.mockResolvedValue(fixtureRemeasurePreview({
+        plans: [{ key: RDC, name: "Plan RDC" }], items: additions.map(item => ({ itemId: item.id, label: item.label })),
+      }));
+    }
+    async function failTable() {
+      holdTable = false;
+      await act(async () => delayed.reject(new TakeoffApiError("Lecture interrompue.", 503, null, null)));
+    }
+    return { finish, reread, failTable, allowPreview, read, ids };
+  }
+
+  it("retrouve les deux postes ajoutés après deux révisions et demande leur mesure sur la dernière", async () => {
+    const { finish, reread, allowPreview, read, ids } = await addFinds();
+    await screen.findByRole("row", { name: /Grille témoin/ });
+    expect(screen.queryByRole("button", measure)).toBeNull();
+    await finish();
+    expect(await screen.findByRole("button", measure)).toBeVisible();
+
+    // A separate manual addition changes the table again while the new findings are still on their way.
+    reread();
+    await screen.findByRole("row", { name: /Poste manuel témoin/ });
+    expect(screen.queryByRole("button", measure)).toBeNull();
+    await finish();
+    expect(client.previewItemRemeasure).not.toHaveBeenCalled();
+    allowPreview();
+    fireEvent.click(await screen.findByRole("button", measure));
+    await waitFor(() => expect(client.previewItemRemeasure).toHaveBeenCalled());
+    expect(client.previewItemRemeasure.mock.lastCall?.slice(0, 4)).toEqual([
+      FIXTURE_ITEM_PROJECT, { kind: "plan", planKey: RDC }, ids, expect.objectContaining({ list_revision_id: read().revisionId }),
+    ]);
+    expect(await screen.findByTestId("poste-remeasure-preview")).toBeVisible();
+
+    // A later read keeps the shortcut, never the open preview of another revision.
+    reread();
+    await waitFor(() => expect(screen.queryByTestId("poste-remeasure-preview")).toBeNull());
+    await finish();
+    expect(await screen.findByRole("button", measure)).toBeVisible();
+    expect(screen.queryByTestId("poste-remeasure-preview")).toBeNull();
+    expect(client.previewItemRemeasure).toHaveBeenCalledTimes(1);
+    expect(client.sendItemRemeasure).not.toHaveBeenCalled();
+  });
+
+  it("attend le tableau même si les ouvrages arrivent avant et permet de réessayer après une erreur", async () => {
+    const { finish, failTable } = await addFinds(true);
+    await finish();
+    expect(screen.queryByRole("button", measure)).toBeNull();
+    await failTable();
+    const warning = await screen.findByText(/La liste des postes a changé/);
+    expect(screen.queryByRole("button", measure)).toBeNull();
+    fireEvent.click(within(warning).getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("button", measure)).toBeVisible();
+    expect(client.sendFindDecision).toHaveBeenCalledTimes(1);
+  });
+
+  it("ne ferme pas le nouvel aperçu quand la confirmation du précédent arrive en retard", async () => {
+    const { finish, reread, allowPreview } = await addFinds();
+    await screen.findByRole("row", { name: /Grille témoin/ });
+    await finish();
+    allowPreview();
+    const sent = Promise.withResolvers<{ outcome: string; requestId: string }>();
+    client.sendItemRemeasure.mockReturnValueOnce(sent.promise);
+    const confirm = { name: "Confirmer la demande sur mon forfait" };
+    fireEvent.click(await screen.findByRole("button", measure));
+    await waitFor(() => expect(screen.getByRole("button", confirm)).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", confirm));
+    expect(client.sendItemRemeasure).toHaveBeenCalledTimes(1);
+    reread();
+    await screen.findByRole("row", { name: /Poste manuel témoin/ });
+    await finish();
+    allowPreview();
+    fireEvent.click(await screen.findByRole("button", measure));
+    await waitFor(() => expect(screen.getByRole("button", confirm)).toBeEnabled());
+    await act(async () => sent.resolve({ outcome: "admitted", requestId: fixtureItemId(99) }));
+    expect(screen.getByRole("button", confirm)).toBeVisible();
+    expect(client.sendItemRemeasure).toHaveBeenCalledTimes(1);
+  });
 });
 
 // The last reading of #496 (lot 5 follow-ups): a row's journal opened, the table unmounted and shown again on the same

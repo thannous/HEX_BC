@@ -117,7 +117,7 @@ export function AffaireOnboardingClient() {
         }
       />
       <p className="mt-4 max-w-[720px] text-sm text-muted-foreground">
-        Nommez l&apos;affaire pour la créer : vous ajouterez ensuite les pièces (DPGF, plans, CCTP).
+        Vous pourrez ajouter les pièces (DPGF, plans, CCTP) après la création.
       </p>
     </div>
   );

@@ -22,14 +22,15 @@ export default async function DashboardPage({ searchParams }: Readonly<{
   return (
     <div className="mx-auto w-full max-w-[1440px]">
       <h1 className="sr-only">Accueil</h1>
-      {canCreateAffaire ? (
-        <div className="mb-4 flex justify-end">
-          <Link href="/dashboard/affaires/new" prefetch={false} className={`${buttonVariants({ variant: "primary", size: "md" })} w-full sm:w-auto`}>
+      <DashboardAffaires
+        data={data}
+        query={query}
+        action={canCreateAffaire ? (
+          <Link href="/dashboard/affaires/new" prefetch={false} className={buttonVariants({ variant: "primary", size: "md" })}>
             <PlusIcon aria-hidden="true" /> Nouvelle affaire
           </Link>
-        </div>
-      ) : null}
-      <DashboardAffaires data={data} query={query} />
+        ) : null}
+      />
     </div>
   );
 }
