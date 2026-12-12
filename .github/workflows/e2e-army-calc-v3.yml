@@ -444,6 +444,17 @@ jobs:
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
+      - name: Restore Playwright Chromium cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/@e2e-dev/web/package.json', 'node_modules/@e2e-dev/web/node_modules/playwright-core/browsers.json', 'node_modules/playwright-core/browsers.json') }}
+      - name: Install TesterArmy Chromium
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/army-browser-install"
+          mkdir -p "$directory"
+          nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
       - name: Restore Supabase native stack cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -461,13 +472,6 @@ jobs:
           mkdir -m 700 "$directory"
           echo "ARMY_PREPARED_DB_DIR=$directory" >> "$GITHUB_ENV"
           ARMY_PREPARED_DB_DIR="$directory" nohup node --import tsx scripts/tester-army/prepare-runner-db.ts start > "$directory/prepare.log" 2>&1 < /dev/null &
-      - name: Restore Playwright Chromium cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/@e2e-dev/web/package.json', 'node_modules/@e2e-dev/web/node_modules/playwright-core/browsers.json', 'node_modules/playwright-core/browsers.json') }}
-      - name: Install TesterArmy Chromium
-        run: npx @e2e-dev/web install chromium
       # The production build of this run, from army-build: the runner serves it only
       # when it is the build of this checkout for this job's stack (origin, anon
       # key, sources, runtime and output digests; scripts/tester-army/prebuilt-build.ts)
@@ -505,6 +509,7 @@ jobs:
           ARMY_DATABASE_CHECKS_DELEGATED_TO: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main') && 'rls-matrix' || '' }}
           # The group's phases, comma-separated; "all": the explicit complete campaign.
           CALC_V3_PHASES: ${{ matrix.phases }}
+          ARMY_BROWSER_INSTALL_DIR: ${{ runner.temp }}/army-browser-install
           ARMY_PREBUILT_BUILD_DIR: ${{ (github.event_name != 'pull_request' || steps.pr_build.outputs.verified == 'true') && format('{0}/army-prebuilt', runner.temp) || '' }}
         run: |
           set -uo pipefail

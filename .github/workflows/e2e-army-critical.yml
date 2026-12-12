@@ -192,15 +192,14 @@ jobs:
   # scope controls capacity only. The final selector owns every assignment.
   army-pr-scope:
     name: Army PR scope
-    # Size the wave while the identity job checks the draft. Neither the build
-    # nor a journey starts on this provisional scope alone.
+    # Size the wave while the identity job checks the draft. Only the final
+    # selector can assign work to a prepared runner.
     if: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft != true || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       critical: ${{ steps.scope.outputs.mode }}
       takeoff: ${{ steps.scope.outputs.full_only_mode }}
-      calc_build: ${{ steps.scope.outputs.calc_build }}
       critical_slots: ${{ steps.scope.outputs.critical_slots }}
       takeoff_slots: ${{ steps.scope.outputs.takeoff_slots }}
     steps:
@@ -500,12 +499,12 @@ jobs:
   # A bounded wait during stack startup keeps the local fallback available.
   army-build:
     name: army-build
-    needs: [army-pr-scope, proof]
+    # Request a runner as soon as draft verification allows it, before the
+    # critical and takeoff matrices are released. A cache miss is never a pass.
+    needs: proof
     if: >-
-      ${{ !cancelled() && (github.event_name != 'pull_request' || needs.proof.outputs.source == '' &&
-          github.event.pull_request.head.repo.full_name == github.repository && needs.army-pr-scope.result == 'success' &&
-          (needs.army-pr-scope.outputs.calc_build == 'true' || contains(fromJSON('["files","full"]'), needs.army-pr-scope.outputs.critical) ||
-           contains(fromJSON('["files","all"]'), needs.army-pr-scope.outputs.takeoff))) }}
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+          github.event.pull_request.head.repo.full_name == github.repository && needs.proof.outputs.source == '') }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
     timeout-minutes: 25
@@ -578,28 +577,36 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - name: Check for a production consumer on this merge
+        id: need
+        if: github.event_name == 'pull_request'
+        env: *scope-inputs
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts build
       - name: Restore node_modules cache
+        if: github.event_name != 'pull_request' || steps.need.outputs.build == 'true'
         id: node_modules_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - name: Restore npm cache for installation
-        if: steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.node_modules_cache.outputs.cache-hit != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
-        if: steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
       - name: Restore Supabase native stack cache
+        if: github.event_name != 'pull_request' || steps.need.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.supabase/cache/stack
@@ -607,6 +614,7 @@ jobs:
       # Next's Turbopack cache of the Army build (outside
       # the build fingerprint of build-local.mjs): the latest one main saved.
       - name: Restore the Army Next build cache
+        if: github.event_name != 'pull_request' || steps.need.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/tester-army/next/cache/turbopack
@@ -614,12 +622,13 @@ jobs:
           restore-keys: |
             army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       - name: Build the production application once for this run
+        if: github.event_name != 'pull_request' || steps.need.outputs.build == 'true'
         id: build
         # Well under the job's limit: a hung build fails here and the warning below still runs.
         timeout-minutes: 15
         run: node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt"
       - name: Package the PR build for its merge tree
-        if: github.event_name == 'pull_request'
+        if: steps.build.outcome == 'success' && github.event_name == 'pull_request'
         id: bundle
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -747,6 +756,19 @@ jobs:
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
+      # In the background: Chromium installs while the stack, the database
+      # checks and the build run (about 20 s off the job). The runner waits for
+      # the exit-code file before the journeys and fails with install.log when
+      # the install failed (ARMY_BROWSER_INSTALL_DIR).
+      # No --with-deps: the ubuntu-24.04 image already holds every library
+      # Chromium needs, and that option only added nine font packages through
+      # apt, which made each job depend on the Ubuntu mirror answering.
+      - name: Install TesterArmy Chromium
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/army-browser-install"
+          mkdir -p "$directory"
+          nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
       - name: Restore Supabase native stack cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -764,45 +786,6 @@ jobs:
           mkdir -m 700 "$directory"
           echo "ARMY_PREPARED_DB_DIR=$directory" >> "$GITHUB_ENV"
           ARMY_PREPARED_DB_DIR="$directory" nohup node --import tsx scripts/tester-army/prepare-runner-db.ts start > "$directory/prepare.log" 2>&1 < /dev/null &
-      # In the background: Chromium installs while the stack, the database
-      # checks and the build run (about 20 s off the job). The runner waits for
-      # the exit-code file before the journeys and fails with install.log when
-      # the install failed (ARMY_BROWSER_INSTALL_DIR).
-      # No --with-deps: the ubuntu-24.04 image already holds every library
-      # Chromium needs, and that option only added nine font packages through
-      # apt, which made each job depend on the Ubuntu mirror answering.
-      - name: Install TesterArmy Chromium
-        run: |
-          set -euo pipefail
-          directory="$RUNNER_TEMP/army-browser-install"
-          mkdir -p "$directory"
-          nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
-      # The production build of this run, from army-build: the runner serves it only
-      # when it is the build of this checkout for this job's stack (origin, anon
-      # key, sources, runtime and output digests; scripts/tester-army/prebuilt-build.ts)
-      # and builds as before otherwise, saying why. A missing artifact is no error.
-      - name: Download the production build of this run
-        id: prebuilt
-        if: env.ARMY_SHARED_BUILD_AVAILABLE == 'true'
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: army-prebuilt-build
-          path: ${{ runner.temp }}/army-prebuilt
-      - name: Restore the verified production build for this PR merge
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        id: pr_build
-        continue-on-error: true
-        uses: ./.github/actions/restore-army-pr-build
-      # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
-      - name: Restore the Army Next build cache
-        if: steps.prebuilt.outcome != 'success' && steps.pr_build.outputs.verified != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .build/tester-army/next/cache/turbopack
-          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
-          restore-keys: |
-            army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       - name: Wait for the successful PR selector
         if: env.ARMY_PREPARE_FIRST != ''
         id: selector
@@ -822,6 +805,32 @@ jobs:
         env:
           SELECTOR_ATTEMPT: ${{ steps.selector.outputs.attempt }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts read "$RUNNER_TEMP/army-final-selection/selection.json"
+      # The production build of this run, from army-build: the runner serves it only
+      # when it is the build of this checkout for this job's stack (origin, anon
+      # key, sources, runtime and output digests; scripts/tester-army/prebuilt-build.ts)
+      # and builds as before otherwise, saying why. A missing artifact is no error.
+      - name: Download the production build of this run
+        id: prebuilt
+        if: env.ARMY_SHARED_BUILD_AVAILABLE == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: army-prebuilt-build
+          path: ${{ runner.temp }}/army-prebuilt
+      - name: Restore the verified production build for this PR merge
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (env.ARMY_PREPARE_FIRST == '' || steps.first.outputs.run == 'true')
+        id: pr_build
+        continue-on-error: true
+        uses: ./.github/actions/restore-army-pr-build
+      # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
+      - name: Restore the Army Next build cache
+        if: steps.prebuilt.outcome != 'success' && steps.pr_build.outputs.verified != 'true' && (env.ARMY_PREPARE_FIRST == '' || steps.first.outputs.run == 'true')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/tester-army/next/cache/turbopack
+          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
+          restore-keys: |
+            army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       # Its own limit, under the job's 45 minutes (issue #715): a step stopped at
       # its limit fails (the job stays red and army-critical reports it), and the
       # steps below still run, which a job stopped at its limit does not
@@ -1040,6 +1049,13 @@ jobs:
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
+      # In the background, as in the critical shards.
+      - name: Install TesterArmy Chromium
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/army-browser-install"
+          mkdir -p "$directory"
+          nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
       - name: Restore Supabase native stack cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1057,39 +1073,6 @@ jobs:
           mkdir -m 700 "$directory"
           echo "ARMY_PREPARED_DB_DIR=$directory" >> "$GITHUB_ENV"
           ARMY_PREPARED_DB_DIR="$directory" nohup node --import tsx scripts/tester-army/prepare-runner-db.ts start > "$directory/prepare.log" 2>&1 < /dev/null &
-      # In the background, as in the critical shards.
-      - name: Install TesterArmy Chromium
-        run: |
-          set -euo pipefail
-          directory="$RUNNER_TEMP/army-browser-install"
-          mkdir -p "$directory"
-          nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
-      # The production build of this run, from army-build: the
-      # runner serves it only when it is the build of this checkout for this job's stack
-      # (origin, anon key, sources, runtime and output digests; scripts/tester-army/prebuilt-build.ts)
-      # and builds as before otherwise, saying why. A missing artifact is no error.
-      - name: Download the production build of this run
-        id: prebuilt
-        if: env.ARMY_SHARED_BUILD_AVAILABLE == 'true'
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: army-prebuilt-build
-          path: ${{ runner.temp }}/army-prebuilt
-      - name: Restore the verified production build for this PR merge
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        id: pr_build
-        continue-on-error: true
-        uses: ./.github/actions/restore-army-pr-build
-      # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
-      - name: Restore the Army Next build cache
-        if: steps.prebuilt.outcome != 'success' && steps.pr_build.outputs.verified != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .build/tester-army/next/cache/turbopack
-          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
-          restore-keys: |
-            army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       - name: Wait for the successful PR selector
         if: env.ARMY_PREPARE_FIRST != ''
         id: selector
@@ -1109,6 +1092,32 @@ jobs:
         env:
           SELECTOR_ATTEMPT: ${{ steps.selector.outputs.attempt }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts read "$RUNNER_TEMP/army-final-selection/selection.json"
+      # The production build of this run, from army-build: the
+      # runner serves it only when it is the build of this checkout for this job's stack
+      # (origin, anon key, sources, runtime and output digests; scripts/tester-army/prebuilt-build.ts)
+      # and builds as before otherwise, saying why. A missing artifact is no error.
+      - name: Download the production build of this run
+        id: prebuilt
+        if: env.ARMY_SHARED_BUILD_AVAILABLE == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: army-prebuilt-build
+          path: ${{ runner.temp }}/army-prebuilt
+      - name: Restore the verified production build for this PR merge
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (env.ARMY_PREPARE_FIRST == '' || steps.first.outputs.run == 'true')
+        id: pr_build
+        continue-on-error: true
+        uses: ./.github/actions/restore-army-pr-build
+      # A downloaded build needs no compiler cache. If its validation later fails, the runner rebuilds cold.
+      - name: Restore the Army Next build cache
+        if: steps.prebuilt.outcome != 'success' && steps.pr_build.outputs.verified != 'true' && (env.ARMY_PREPARE_FIRST == '' || steps.first.outputs.run == 'true')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/tester-army/next/cache/turbopack
+          key: army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-${{ github.sha }}
+          restore-keys: |
+            army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       - name: Run native database and TesterArmy takeoff journeys
         if: env.ARMY_PREPARE_FIRST == '' || steps.first.outputs.run == 'true'
         id: journeys

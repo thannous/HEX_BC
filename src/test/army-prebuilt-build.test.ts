@@ -354,13 +354,13 @@ describe("prebuilt build workflow wiring", () => {
   it.each(workflows)("builds once in $build, beside the plan, and publishes it for one day", ({ file, build, selects }) => {
     const job = jobBlocks(read(file))[build];
     expect(job).toBeDefined();
-    if (build === "army-build") expect(job).toContain("    needs: [army-pr-scope, proof]");
+    if (build === "army-build") expect(job).toContain("    needs: proof\n");
     else expect(job).not.toMatch(/^ {4}needs:/mu);
     expect(job).toContain("\n      built: ${{ steps.published.outputs.built }}\n");
     expect(steps(job)[0]).toMatch(/^\s+id: target_guard$/mu);
     const run = step(job, "Build the production application once for this run");
     expect(run).toContain('run: node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt"');
-    expect(run.includes("if: steps.need.outputs.build == 'true'")).toBe(selects);
+    expect(run.includes("steps.need.outputs.build == 'true'")).toBe(selects || build === "army-build");
     const upload = step(job, "Publish the production build to this run's jobs");
     expect(upload).toContain("if: steps.build.outcome == 'success'");
     expect(upload).toContain(`\n          name: ${file.includes("calc-v3") ? "army-calc-v3-prebuilt-build" : "army-prebuilt-build"}\n`);
@@ -450,7 +450,9 @@ describe("prebuilt build workflow wiring", () => {
     const calc = jobBlocks(read(".github/workflows/e2e-army-calc-v3.yml"))["army-calc-v3-build"];
     expect(calc).toMatch(/^ {4}if: github\.event_name != 'pull_request'$/mu);
     expect(job).toContain("needs.proof.outputs.source == ''");
-    expect(job).toContain("needs.army-pr-scope.outputs.calc_build == 'true'");
+    expect(job).not.toContain("needs.army-pr-scope");
+    // Drafts that cannot qualify can still warm the verified build.
+    expect(job).not.toContain("needs.proof.outputs.prepare");
     expect(job).not.toContain("github.event.pull_request.draft ==");
     const jobs = jobBlocks(read(".github/workflows/e2e-army-critical.yml"));
     expect(jobs["army-pr-scope"]).not.toContain("needs: proof");
@@ -459,10 +461,17 @@ describe("prebuilt build workflow wiring", () => {
       expect(jobs[name]).not.toContain("needs.army-build");
     }
     expect(job).toContain("github.event.pull_request.head.repo.full_name == github.repository");
-    expect(job).toContain("needs.army-pr-scope.outputs.critical");
-    expect(job).toContain("needs.army-pr-scope.outputs.takeoff");
+    expect(step(job, "Checkout")).toContain("github.event_name == 'pull_request' && 2 || 1");
+    const check = step(job, "Check for a production consumer on this merge");
+    expect(check).toContain("id: need");
+    expect(check).toContain("env: *scope-inputs");
+    expect(check).toContain("pr-first-shard.ts build");
+    for (const name of ["Restore node_modules cache", "Restore npm cache for installation", "Install dependencies",
+      "Restore Supabase native stack cache", "Restore the Army Next build cache", "Build the production application once for this run"]) {
+      expect(step(job, name)).toContain("github.event_name != 'pull_request' || steps.need.outputs.build == 'true'");
+    }
+    expect(step(job, "Package the PR build for its merge tree")).toContain("steps.build.outcome == 'success'");
     expect(job).toContain("Army PR build ${{ github.event.number }} ${{ steps.bundle.outputs.base }} ${{ steps.bundle.outputs.tree }} ${{ steps.bundle.outputs.sha256 }}");
-    expect(job).not.toContain("steps.need");
     // The runner starts that build before yielding, for the critical and the takeoff (full) suites alike.
     const runner = read("scripts/run-tester-army-ci.ts");
     expect(runner).toContain('const buildsForPrStack = (suite === "critical" || suite === "full" || suite === "calc-v3") && process.env.GITHUB_EVENT_NAME === "pull_request" &&\n    !process.env.ARMY_PREBUILT_BUILD_DIR;');
