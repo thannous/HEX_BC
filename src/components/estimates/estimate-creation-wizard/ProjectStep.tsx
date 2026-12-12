@@ -1,5 +1,6 @@
 "use client";
 
+import { CreationCode } from "@/components/CreationCode";
 import type {
   StepErrors,
   WizardData,
@@ -60,6 +61,7 @@ export function ProjectStep({
           aria-describedby={errors.projectName ? "wiz-project-name-error" : undefined}
           onChange={(event) => updateField("projectName", event.target.value)}
         />
+        <CreationCode kind="project" name={data.reference.trim() || data.projectName} />
         {errors.projectName && (
           <FieldError id="wiz-project-name-error" className="text-danger">
             {errors.projectName}

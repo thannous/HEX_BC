@@ -39,6 +39,7 @@ import { inspectTakeoffPdfBytes } from "@/lib/takeoff/pdf-validation";
 import { persistDetectedPlanFilePageCounts } from "@/lib/takeoff/plan-file-page-counts";
 import { planReadingReferenceFiles } from "@/lib/takeoff/plan-reading-inputs";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
+import { fragmentViews, guardDrawingQuantities, hasLocatedDrawingCheck, viewInstructions } from "./drawing-reading";
 import { getTakeoffPrompt } from "@/lib/takeoff/prompts";
 import { TakeoffExchangeSchema } from "@/lib/takeoff/schemas";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
@@ -56,6 +57,7 @@ type ProcessLevelCAggregate = {
   itemsForInsert: NormalizedTakeoffItemForInsert[];
   /** Unmeasured quantities the model located on a page of their fragment, with an observation (chunking.ts). */
   locatedUnmeasuredQuantities: number;
+  hasDrawingChecks: boolean;
   tokenCount: number;
   tokenUsage: ProcessLevelCMetricsSummary;
   costCents: number;
@@ -195,9 +197,11 @@ export async function processLevelCChunks(input: {
   let costCents = 0;
   let durationMs = 0;
   let locatedUnmeasuredQuantities = 0;
+  let hasDrawingChecks = false;
 
   for (const chunk of chunks) {
-    const chunkPrompt = getTakeoffPrompt(TAKEOFF_LEVEL_C, {
+    const views = fragmentViews(input.sourceFile, chunk);
+    const chunkPrompt = viewInstructions(views) + getTakeoffPrompt(TAKEOFF_LEVEL_C, {
       preparation: input.sourceFile.preparationSnapshot,
       references: input.sourceFile.readingReferences,
       fileType: input.sourceFile.mimeType,
@@ -234,14 +238,18 @@ export async function processLevelCChunks(input: {
         },
       });
 
-      const parsedExchange = applyTakeoffUncertaintyPolicy(TakeoffExchangeSchema.parse(result.data), input.sourceFile.preparationSnapshot);
+      const raw = TakeoffExchangeSchema.parse(result.data);
+      const guarded = guardDrawingQuantities(raw, views);
+      const parsedExchange = applyTakeoffUncertaintyPolicy(guarded, input.sourceFile.preparationSnapshot);
+      const drawingCheck = hasLocatedDrawingCheck(parsedExchange, views, chunk);
+      hasDrawingChecks ||= drawingCheck;
       locatedUnmeasuredQuantities += countLocatedUnmeasuredQuantities({ chunk, exchange: parsedExchange });
       chunkExchanges.push({
         chunk,
         exchange: remapChunkLocalPagesToAbsolute({
           chunk,
           exchange: parsedExchange,
-          source: canReviewUnmeasuredPlanQuantities(input.sourceFile) ? input.sourceFile : undefined,
+          source: drawingCheck || guarded.items.length < raw.items.length || canReviewUnmeasuredPlanQuantities(input.sourceFile) ? input.sourceFile : undefined,
         }),
       });
 
@@ -371,6 +379,7 @@ export async function processLevelCChunks(input: {
     normalizedExchange: normalized.exchange,
     itemsForInsert: normalized.itemsForInsert,
     locatedUnmeasuredQuantities,
+    hasDrawingChecks,
     tokenCount: tokenUsage.totalTokens,
     tokenUsage,
     costCents,

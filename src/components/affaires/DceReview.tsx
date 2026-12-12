@@ -1,0 +1,380 @@
+import { useState } from "react";
+import { Download, Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { usable } from "@/lib/affaires/dce";
+import { endpoint, type Selection } from "@/lib/affaires/dce-client";
+import { labels, type Decision } from "@/lib/affaires/dce-triage";
+import { counts, decisions, formats, searchText, type PresentedRow } from "./dce-presentation";
+
+const readings = { empty: "Lecture impossible", path: "Chemin seul", excerpt: "Extrait lu" };
+const hints: Record<string, string> = {
+  "Doublons exacts": "Un exemplaire existe déjà",
+  "Pièces communes": "Vérifier le lien avec les lots sélectionnés",
+  "Lecture impossible": "Consulter l’original pour décider",
+  "Indices à comparer": "Vérifier la révision à utiliser",
+  "Originaux seuls": "Copie de travail indisponible",
+};
+
+type Props = {
+  project: string;
+  id: string;
+  rows: PresentedRow[];
+  selection: Selection;
+  stats: ReturnType<typeof counts>;
+  onEdit: () => void;
+  onChange: (next: Decision[]) => void;
+  undo?: () => void;
+  submit: () => void;
+};
+
+function Piece({
+  row,
+  url,
+  value,
+  checked,
+  toggle,
+  decide,
+}: {
+  row: PresentedRow;
+  url: string;
+  value: Decision;
+  checked: boolean;
+  toggle: () => void;
+  decide: (state: Decision) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ext = row.name.match(/\.([a-z0-9]{1,6})$/i)?.[1].toUpperCase();
+  const tone =
+    ext === "PDF"
+      ? "bg-danger-subtle text-danger"
+      : ext?.startsWith("XLS")
+        ? "bg-success-subtle text-success"
+        : "bg-primary/10 text-primary";
+  return (
+    <div
+      className={
+        "flex flex-wrap items-start gap-x-2 gap-y-1 border-t border-border-subtle px-4 py-2 " +
+        (checked ? "bg-primary/5" : "")
+      }
+    >
+      <input
+        type="checkbox"
+        className="mt-4 size-4 shrink-0 accent-primary"
+        checked={checked}
+        aria-label={"Sélectionner " + row.file.path}
+        onChange={toggle}
+      />
+      <span className={"mt-2 min-w-11 rounded-tag px-1 py-1 text-center text-xs font-semibold " + tone}>
+        {ext ?? "Fichier"}
+      </span>
+      <Disclosure
+        className="min-w-0 flex-1 basis-36 @lg:basis-48 [&>button>span]:flex-1"
+        open={open}
+        onOpenChange={setOpen}
+        contentClassName="space-y-2 py-2 text-sm text-muted-foreground"
+        label={
+          <span className="block min-w-0 py-1 @3xl:flex @3xl:items-baseline @3xl:gap-2">
+            <span className="block wrap-anywhere font-semibold text-foreground @3xl:max-w-[52%] @3xl:shrink-0">
+              {row.title}
+            </span>
+            <span className="sr-only">Nom d’origine</span>
+            <span
+              className={
+                "min-w-0 text-sm font-normal italic text-muted-foreground " +
+                (open ? "block wrap-anywhere" : "flex whitespace-nowrap")
+              }
+            >
+              <span className={open ? "" : "truncate"}>{row.stem}</span>
+              <span className="shrink-0 whitespace-nowrap pr-1">{row.suffix}</span>
+            </span>
+          </span>
+        }
+      >
+        <p className="wrap-anywhere">
+          <strong>Dossier</strong> · {row.folder || "Racine du dépôt"}
+        </p>
+        <p className="wrap-anywhere">
+          Pièce {row.index + 1} · {readings[row.reading]} · {row.reason}
+        </p>
+        {row.passage && <p className="wrap-anywhere">« {row.passage} »</p>}
+        <a
+          className="inline-flex items-center gap-1 font-medium text-primary underline"
+          href={url + row.index}
+          download
+        >
+          <Download aria-hidden className="size-4" /> Télécharger l’original
+          <span className="sr-only"> {row.name}</span>
+        </a>
+        {row.copy !== undefined && (
+          <a className="ml-4 text-primary underline" href={url + row.copy} download>
+            Télécharger la pièce {row.copy + 1}
+          </a>
+        )}
+      </Disclosure>
+      <div className="flex w-full pl-6 @lg:w-40 @lg:shrink-0 @lg:pt-1 @lg:pl-0">
+        <NativeSelect
+          wrapperClassName="max-w-40"
+          aria-label={"Décision pour " + row.file.path}
+          value={value}
+          className={value === "review" ? "border-warning-border bg-warning-subtle text-warning" : undefined}
+          onChange={(e) => decide(e.target.value as Decision)}
+        >
+          {decisions.map((key) => (
+            <option key={key} disabled={key === "keep" && !usable(row.file)} value={key}>
+              {labels[key]}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
+    </div>
+  );
+}
+
+type GroupProps = {
+  name: string;
+  rows: PresentedRow[];
+  initial: boolean;
+  url: string;
+  values: Decision[];
+  checked: Set<number>;
+  select: (indices: Set<number>) => void;
+  change: (indices: Set<number>, state: Decision) => void;
+};
+function Group({ name, rows, initial, url, values, checked, select, change }: GroupProps) {
+  const [open, setOpen] = useState(initial);
+  const [page, setPage] = useState(0);
+  const current = Math.min(page, Math.ceil(rows.length / 20) - 1);
+  const start = current * 20;
+  return (
+    <Disclosure
+      className="rounded-card border border-border [&>button]:px-4 [&>button>span]:flex-1"
+      label={
+        <span className="flex min-h-12 flex-wrap items-center gap-2">
+          <strong className="text-foreground">{name}</strong>
+          <span className="rounded-tag bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
+            {rows.length}
+          </span>
+          <span className="ml-auto hidden @3xl:inline">{hints[name]}</span>
+        </span>
+      }
+      contentClassName="py-0"
+      open={open}
+      onOpenChange={setOpen}
+    >
+      {open && (
+        <>
+          <div className="px-4 py-1">
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              onClick={() => select(new Set(rows.map((r) => r.index)))}
+            >
+              Sélectionner ce groupe ({rows.length})
+            </Button>
+          </div>
+          {rows.slice(start, start + 20).map((row) => (
+            <Piece
+              key={row.index}
+              row={row}
+              url={url}
+              value={values[row.index]}
+              checked={checked.has(row.index)}
+              toggle={() => {
+                const next = new Set(checked);
+                if (!next.delete(row.index)) next.add(row.index);
+                select(next);
+              }}
+              decide={(state) => change(new Set([row.index]), state)}
+            />
+          ))}
+          {rows.length > 20 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-4">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!current}
+                onClick={() => setPage(current - 1)}
+              >
+                Précédent
+              </Button>
+              <span>
+                {start + 1} à {Math.min(start + 20, rows.length)} sur {rows.length}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={start + 20 >= rows.length}
+                onClick={() => setPage(current + 1)}
+              >
+                Suivant
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </Disclosure>
+  );
+}
+
+export function DceReview({ project, id, rows, selection, stats, onEdit, onChange, undo, submit }: Props) {
+  const [filter, setFilter] = useState<Decision | "all">(stats.review ? "review" : "all");
+  const [search, setSearch] = useState("");
+  const [checked, select] = useState(new Set<number>());
+  const { decisions: values, lots } = selection;
+  const query = searchText(search.trim());
+  const relevant = rows.filter(
+    (row) => (filter === "all" || values[row.index] === filter) && row.search.includes(query),
+  );
+  const groups = new Map<string, PresentedRow[]>();
+  for (const row of relevant) {
+    const group = groups.get(row.group);
+    if (group) group.push(row);
+    else groups.set(row.group, [row]);
+  }
+  const first = groups.has("Lecture impossible") ? "Lecture impossible" : relevant[0]?.group;
+  const actionable = relevant.filter((row) => checked.has(row.index) && usable(row.file)).length;
+  function change(indices: Set<number>, state: Decision) {
+    const next = values.map((v, i) =>
+      indices.has(i) && (state !== "keep" || usable(rows[i].file)) ? state : v,
+    );
+    if (next.some((v, i) => v !== values[i])) onChange(next);
+    select(new Set());
+  }
+  return (
+    <div className="@container space-y-4 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 flex-1 basis-60">
+          <h2 className="text-xl font-semibold">Tri des pièces</h2>
+          <p className="mt-1 wrap-anywhere">
+            <strong>{lots.join(" · ")}</strong> · {rows.length} fichiers conservés
+          </p>
+          <Button type="button" variant="link" size="sm" onClick={onEdit}>
+            Revoir les lots
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground" role="status">
+            {stats.review
+              ? stats.review + " à vérifier avant validation"
+              : stats.keep
+                ? "Tri terminé"
+                : "Retenez au moins une pièce"}
+          </span>
+          <Button type="button" disabled={!!stats.review || !stats.keep} onClick={submit}>
+            Ajouter la sélection ({stats.keep})
+          </Button>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Filtrer par décision" className="flex flex-wrap gap-1">
+          {([...decisions, "all"] as const).map((f) => (
+            <Button
+              type="button"
+              key={f}
+              variant={filter === f ? "primary" : "ghost"}
+              size="sm"
+              className="px-2"
+              aria-pressed={filter === f}
+              onClick={() => {
+                setFilter(f);
+                select(new Set());
+              }}
+            >
+              {f === "all" ? "Toutes" : formats[f]} ({f === "all" ? rows.length : stats[f]})
+            </Button>
+          ))}
+        </div>
+        <div className="w-full @3xl:w-64">
+          <Input
+            aria-label="Rechercher une pièce"
+            placeholder="Titre, fichier ou dossier…"
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              select(new Set());
+            }}
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {checked.size ? (
+          <>
+            <span>
+              {checked.size} / {relevant.length}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!actionable}
+              onClick={() => change(checked, "keep")}
+            >
+              Retenir{actionable !== checked.size ? " (" + actionable + " exploitables)" : ""}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => change(checked, "reference")}>
+              Mettre en référence
+            </Button>
+            <Button type="button" variant="outline" onClick={() => change(checked, "skip")}>
+              Écarter
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => select(new Set())}>
+              Désélectionner
+            </Button>
+          </>
+        ) : (
+          relevant.length > 0 && (
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => select(new Set(relevant.map((r) => r.index)))}
+            >
+              Sélectionner {relevant.length === 1 ? "la pièce" : "les " + relevant.length + " pièces"}
+            </Button>
+          )
+        )}
+        {undo && (
+          <Button
+            type="button"
+            className="ml-auto"
+            variant="ghost"
+            onClick={() => {
+              select(new Set());
+              undo();
+            }}
+          >
+            <Undo2 aria-hidden />
+            Annuler le dernier tri
+          </Button>
+        )}
+      </div>
+      {Array.from(groups, ([name, items]) => (
+        <Group
+          key={JSON.stringify([filter, query, name])}
+          name={name}
+          rows={items}
+          initial={!!query || first === name}
+          url={endpoint(project) + "?id=" + id + "&index="}
+          values={values}
+          checked={checked}
+          select={select}
+          change={change}
+        />
+      ))}
+      {!relevant.length && (
+        <p className="py-4 text-muted-foreground" role="status">
+          {!query && filter === "review" && !stats.review
+            ? "Toutes les pièces ont été vérifiées."
+            : "Aucune pièce dans cette vue."}
+        </p>
+      )}
+      <p className="text-sm text-muted-foreground">
+        Ouvrez un titre pour voir le nom complet et télécharger l’original. Toutes les pièces restent
+        conservées.
+      </p>
+    </div>
+  );
+}

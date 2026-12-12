@@ -30,7 +30,7 @@ const TITLE_BLOCK_HEADINGS = 3;
 
 export type PlanSearchZone = "légende" | "cartouche";
 /** `x`, `y`: the start of its baseline; `angle`: the direction it reads in (radians, y down), as the PDF wrote it. */
-type Piece = { id: number; text: string; compact: string; box: Box; height: number; x: number; y: number; angle: number };
+type Piece = { id: number; text: string; compact: string; box: Box; width: number; height: number; x: number; y: number; angle: number };
 type Zone = { kind: PlanSearchZone; box: Box };
 
 /** What the search knows of a sheet: its pieces of text, in the page's points, and its legend and title block. */
@@ -75,7 +75,7 @@ const cells = (box: Box, margin: number) => {
 export function indexPlanSheet(sheetId: string, texts: readonly VectorText[], size: { width: number; height: number }): PlanSearchSheetIndex {
   const pieces = texts.flatMap((text, id): Piece[] => {
     const compact = compactSearchText(text.str);
-    return compact ? [{ id, text: text.str.trim(), compact, box: glyphBox(text), height: Math.max(text.height, 0.1), x: text.x, y: text.y,
+    return compact ? [{ id, text: text.str.trim(), compact, box: glyphBox(text), width: text.width, height: Math.max(text.height, 0.1), x: text.x, y: text.y,
       angle: text.angle }] : [];
   });
   const grid = new Map<string, Piece[]>();
@@ -155,7 +155,7 @@ const isDigit = (value: string | undefined) => value !== undefined && /\p{N}/u.t
 const opensWell = (text: string, at: number, query: string) => !(isDigit(query[0]) && isDigit(text[at - 1]));
 const endsWell = (text: string, end: number, query: string) => !(isDigit(query[query.length - 1]) && isDigit(text[end]));
 
-function neighbours(index: PlanSearchSheetIndex, piece: Piece) {
+export function planSearchNeighbours(index: PlanSearchSheetIndex, piece: Piece) {
   const margin = NEIGHBOUR_HEIGHTS * piece.height, found = new Set<Piece>();
   for (const key of cells(piece.box, margin)) {
     for (const other of index.grid.get(key) ?? []) {
@@ -183,7 +183,7 @@ const GLUED_HEIGHTS = 0.15;
 /** The pieces glued to `piece` on its line, right after it (`after`) or right before it: one word written in several runs. */
 function glued(index: PlanSearchSheetIndex, piece: Piece, after: boolean) {
   const h = piece.height;
-  return neighbours(index, piece).filter((other) => Math.abs(other.box.y0 - piece.box.y0) <= h / 2
+  return planSearchNeighbours(index, piece).filter((other) => Math.abs(other.box.y0 - piece.box.y0) <= h / 2
     && Math.abs(other.box.y1 - piece.box.y1) <= h / 2
     && (after ? other.box.x0 - piece.box.x1 : piece.box.x0 - other.box.x1) <= GLUED_HEIGHTS * h
     && (after ? other.box.x0 >= piece.box.x1 - GLUED_HEIGHTS * h : other.box.x1 <= piece.box.x0 + GLUED_HEIGHTS * h));
@@ -219,7 +219,7 @@ export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): Pla
   // A query cut into pieces: the end of one piece opens it, the start of a neighbour goes on with it.
   const seen = new Set<string>();
   const extend = (chain: Piece[], rest: string, at: number) => {
-    for (const next of neighbours(index, chain[chain.length - 1])) {
+    for (const next of planSearchNeighbours(index, chain[chain.length - 1])) {
       if (chain.includes(next) || !follows(chain[chain.length - 1], next)) continue;
       if (next.compact.startsWith(rest) && endsWell(next.compact, rest.length, q)
         && !numberGoesOn(index, q, chain[0], at, next, rest.length)) {
@@ -237,6 +237,11 @@ export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): Pla
       if (piece.compact.endsWith(q.slice(0, length)) && opensWell(piece.compact, at, q)) extend([piece], q.slice(length), at);
     }
   }
+  return planSearchHits(index, chains);
+}
+
+/** Shared page geometry, exclusions and reading order for literal searches and trade labels. */
+export function planSearchHits(index: PlanSearchSheetIndex, chains: readonly Piece[][]): PlanSearchHit[] {
   const { width, height } = index.size;
   return chains.map((chain): PlanSearchHit => {
     const box = { x0: Math.min(...chain.map((p) => p.box.x0)), y0: Math.min(...chain.map((p) => p.box.y0)),

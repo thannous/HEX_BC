@@ -126,6 +126,7 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
           onChange={event => { setProof(null); setDraft(current => ({ ...current, referenceConfirmed: event.target.checked })); }} />
         Ces indices ont servi au devis accepté
       </label>
+      {editable && !draft.referenceConfirmed && <p className="text-sm text-muted-foreground">Cochez la case après vérification pour pouvoir relever des écarts.</p>}
     </div>
     <section className="grid min-w-0 gap-4 md:grid-cols-[minmax(12rem,1fr)_minmax(0,3fr)]" aria-label="Comparaison des feuilles">
       <aside className="min-w-0 rounded-card border p-4">
@@ -140,7 +141,9 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
                 onClick={() => browse(sheetView(file.id, afterId))}>
                 <span className="min-w-0 break-words">
                   <span className="block">{file.name}</span>
-                  <span className="block text-xs text-muted-foreground">{!match ? absence : file.hash && file.hash === match.hash ? "PDF identique" : "À superposer"}</span>
+                  <span className="block text-xs text-muted-foreground">{proof?.before?.fileId === file.id && proof.after.fileId === afterId
+                    ? `p. ${proof.before.page} → p. ${proof.after.page} · Calage confirmé`
+                    : !match ? absence : file.hash && file.hash === match.hash ? "PDF identique" : "À superposer"}</span>
                 </span>
               </Button>
             </li>;
@@ -156,10 +159,10 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
           ))}
         </ul>
       </aside>
-      <section ref={reader} tabIndex={-1} aria-labelledby="plan-comparison-reader" className="grid min-w-0 content-start gap-4 rounded-card border p-4">
-        <h2 id="plan-comparison-reader" className="font-semibold">Lecteur de comparaison</h2>
-        {old ? <label className="grid gap-1 text-sm font-medium">Feuille PDF correspondante
-          <NativeSelect value={revised?.id ?? ""} disabled={!editable}
+      <section ref={reader} tabIndex={-1} aria-labelledby="plan-comparison-reader" className="grid min-w-0 content-start gap-2 rounded-card border p-4">
+        <h2 id="plan-comparison-reader" className="sr-only">Lecteur de comparaison</h2>
+        {old ? <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Feuille PDF correspondante
+          <NativeSelect size="sm" wrapperClassName="flex-1 basis-44" value={revised?.id ?? ""} disabled={!editable}
             onChange={event => chooseMatch(old.id, event.target.value)}>
             <option value="">{absence}</option>
             {after.map(file => <option key={file.id} value={file.id}>{file.name}</option>)}

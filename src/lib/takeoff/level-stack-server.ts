@@ -15,6 +15,7 @@ import {
 } from "@/lib/takeoff/level-stack";
 import { takeoffPageTriageRenderLimits } from "@/lib/takeoff/page-triage-server";
 import { takeoffSourceRetainedPages } from "@/lib/takeoff/page-triage";
+import { drawingPageKind } from "./drawing-view";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
 import { resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import { readPlanBytes } from "@/lib/takeoff/plan-location-server";
@@ -82,7 +83,8 @@ function pagesToRead(source: TakeoffPreparationSource) {
     for (let page = 1; page <= Math.min(source.page_count ?? LEVEL_READING_LIMITS.pagesPerDocument, LEVEL_READING_LIMITS.pagesPerDocument); page += 1) pages.add(page);
   }
   for (const page of source.page_triage?.pages ?? []) if (page.type === "coupe") pages.add(page.page);
-  return [...pages].sort((left, right) => left - right);
+  return [...pages].filter(page => drawingPageKind(source, page) !== "synoptique")
+    .sort((left, right) => Number(drawingPageKind(source, right) === "coupe") - Number(drawingPageKind(source, left) === "coupe") || left - right);
 }
 
 async function readSource(context: AuthenticatedTenantContext, projectId: string, planFileId: string): Promise<SourceRow | null> {

@@ -11,6 +11,8 @@ vi.mock("@/lib/affaires/intake-decisions", async (original) => ({
 const { payerRight } = vi.hoisted(() => ({ payerRight: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => ({ rpc: payerRight }) }));
 
+vi.mock("@/lib/affaires/google-drive/content", () => ({ readLinkedDriveDocument: vi.fn() }));
+import { readLinkedDriveDocument } from "@/lib/affaires/google-drive/content";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { retryAffaireDocumentAnalysis } from "@/lib/affaires/intake-analysis-server";
@@ -135,6 +137,18 @@ const manualFields = () => ({ document_kind: document.document_kind, classificat
   manually_overridden_at: document.manually_overridden_at });
 
 describe("reanalysis preserves human classification", () => {
+  it("keeps a manual schematic and previous evidence when a later analysis suggests another category", async () => {
+    const notes = [{ page: 1, text: "V01 EFS" }];
+    document.document_kind = "plans";
+    document.extracted_metadata = { ...createEmptyAffaireIntakeExtractedMetadata(),
+      drawingView: { kind: "synoptique", manual: true }, drawingNotes: notes };
+    vi.mocked(callStructuredAi).mockResolvedValueOnce({ data: { documentKind: "annexes", confidence: 0.97, issues: [],
+      extractedMetadata: createEmptyAffaireIntakeExtractedMetadata() } } as never);
+    await retryAffaireDocumentAnalysis({ projectId, documentId });
+    expect(document).toMatchObject({ document_kind: "plans",
+      extracted_metadata: { drawingView: { kind: "synoptique", manual: true }, drawingNotes: notes, drawingPartial: true } });
+  });
+
   it("demotes a former primary DPGF in the same update and records the local correction separately", async () => {
     Object.assign(document, { classification_source: "ai", manually_overridden_at: null,
       document_kind: "dpgf", document_priority: "primary", file_name: "Lot.jpg", mime_type: "image/jpeg" });
@@ -248,4 +262,37 @@ it("persists an AI category proposal separately from the protected human categor
   expect(document.extracted_metadata).toMatchObject({ aiCategoryProposal: {
     category: "plans", confidence: 0.97,
   } });
+});
+
+describe("Drive revision review", () => {
+  const review = () => retryAffaireDocumentAnalysis({ projectId, documentId, ai: { source: "rules_only", run: vi.fn() } });
+  beforeEach(() => {
+    Object.assign(document, { source_provider: "google_drive", storage_path: null, drive_file_id: "plan_demo",
+      drive_revision: "1", drive_connection_id: userId, document_kind: "plans" });
+    vi.mocked(readLinkedDriveDocument).mockResolvedValue({
+      file: { id: "plan_demo", name: "plan.pdf", version: "2", mimeType: "application/pdf" },
+      bytes: Buffer.from([37, 80, 68, 70]),
+    });
+  });
+  it.each(["manual", "heuristic"])("preserves the %s plan and working copy identity on a successful re-read", async source => {
+    if (source !== "manual") Object.assign(document, { classification_source: source, manually_overridden_at: null });
+    const before = manualFields();
+    await expect(review()).resolves.toMatchObject({ analyzed: true, usedFallback: false });
+    expect(document).toMatchObject({ ...before, classification_status: "classified", drive_revision: "2" });
+    expect(document.extracted_metadata).not.toHaveProperty("aiCategoryProposal");
+    expect(document.issues).toEqual(expect.arrayContaining([expect.stringContaining("Règles du dossier")]));
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(payerRight).not.toHaveBeenCalled();
+  });
+  it("keeps the previous revision and plan generation when the Drive read fails", async () => {
+    Object.assign(document, { classification_source: "heuristic", manually_overridden_at: null });
+    vi.mocked(readLinkedDriveDocument).mockRejectedValueOnce(new Error("offline"));
+    await expect(review()).resolves.toMatchObject({ analyzed: false, usedFallback: true });
+    expect(document).toMatchObject({ drive_revision: "1", classification_status: "classified", classified_at: manualDate });
+  });
+  it("never advances the revision when the classifier refuses the format", async () => {
+    Object.assign(document, { file_name: "plan.dwg", mime_type: "image/vnd.dwg" });
+    await expect(review()).resolves.toMatchObject({ usedFallback: true });
+    expect(document).toMatchObject({ drive_revision: "1", classified_at: manualDate });
+  });
 });

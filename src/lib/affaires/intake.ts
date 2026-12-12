@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { drawingNotesSchema } from "./drawing-evidence.ts";
+import { drawingViewSchema } from "../takeoff/drawing-view.ts";
 import { namesCommercialQuote } from "./intake-commercial-quote.ts";
 // TesterArmy also loads the canonical intake contract directly in Node.
 import { planIdentitySchema } from "../takeoff/plan-revision-identity.ts";
@@ -183,6 +185,7 @@ const affaireIntakeAiMetadataSchema = z
     ),
     detectedLots: z.array(z.string().trim().min(1).max(160)).max(20),
     detectedVariants: z.array(z.string().trim().min(1).max(160)).max(20),
+    drawingNotes: drawingNotesSchema.optional(),
     documentNature: z.string().trim().min(1).max(160).nullable().optional(),
   })
   .strict();
@@ -201,14 +204,22 @@ const intakePlanRevisionProofSchema = z.object({
 }).strict().nullable();
 export type IntakePlanRevisionProof = z.infer<typeof intakePlanRevisionProofSchema>;
 
+// A deposit hint is not a classification or an assertion that a quotation was accepted.
+const intakeCoverHintSchema = z.enum(["plans", "cctp", "bpu_dqe", "dpgf", "nomenclature", "commercial_quote"]);
+export type IntakeCoverHint = z.infer<typeof intakeCoverHintSchema>;
+export const intakeCoverCategory = (hint: IntakeCoverHint) => hint === "nomenclature" ? "annexes" : hint;
+
 export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchema.extend({
   dce: z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().nonnegative() }).optional(),
   dceScopes: z.array(z.object({
     id: z.string().regex(/^[a-f0-9]{64}$/), receipt: z.string().regex(/^[a-f0-9]{64}$/),
     date: z.string().datetime(), lots: z.array(z.string().max(160)).max(20),
   })).optional(),
+  drawingView: drawingViewSchema.optional(),
+  drawingPartial: z.boolean().optional(),
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
   planRevisionProof: intakePlanRevisionProofSchema.optional(),
+  coverHint: intakeCoverHintSchema.optional(),
   planOrigin: planExportOriginSchema.optional(),
 }).strict();
 
@@ -504,6 +515,9 @@ const DOCUMENT_KIND_HINTS: Array<{
     patterns: [
       /\bplans?\b/i,
       /\bcoupes?\b/i,
+      /\bsynoptiques?\b/i,
+      /\bschemas?\b/i,
+      /\bimplantations?\b/i,
       /\bfaçade\b/i,
       /\bfacades?\b/i,
       /\belevations?\b/i,
@@ -536,15 +550,17 @@ export function normalizeAffaireIntakeExtractedMetadata(
   }
 
   if (value && typeof value === "object") {
-    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, ...facts } = value as Record<string, unknown>;
+    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, ...facts } = value as Record<string, unknown>;
     const base = affaireIntakeAiMetadataSchema.safeParse(facts);
     const category = affaireIntakeCategoryProposalSchema.safeParse(proposal);
     const plan = intakePlanRevisionProofSchema.safeParse(proof);
     const origin = planExportOriginSchema.safeParse(planOrigin);
+    const cover = intakeCoverHintSchema.safeParse(coverHint);
     return { ...(base.success ? base.data : createEmptyAffaireIntakeExtractedMetadata()),
       ...(base.success && category.success && { aiCategoryProposal: category.data }),
       ...(plan.success && { planRevisionProof: plan.data }),
-      ...(origin.success && { planOrigin: origin.data }) };
+      ...(origin.success && { planOrigin: origin.data }),
+      ...(cover.success && { coverHint: cover.data }) };
   }
   return createEmptyAffaireIntakeExtractedMetadata();
 }
@@ -556,6 +572,7 @@ export function intakeDocumentSourceMetadata(metadata: AffaireIntakeExtractedMet
     ...(metadata.dceScopes && { dceScopes: metadata.dceScopes }),
     ...(metadata.planRevisionProof !== undefined && { planRevisionProof: metadata.planRevisionProof }),
     ...(metadata.planOrigin && { planOrigin: metadata.planOrigin }),
+    ...(metadata.coverHint && { coverHint: metadata.coverHint }),
   };
 }
 

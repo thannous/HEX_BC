@@ -75,6 +75,29 @@ it.each([
 describe("dossier selection validation", () => {
   beforeEach(() => { vi.clearAllMocks(); reclassify.mockReset().mockResolvedValue(undefined); });
 
+  it("lets a reviewer keep, clear or correct a PDF proposal in the first table", async () => {
+    const user = userEvent.setup();
+    const proposal = document("lot", { classificationStatus: "awaiting_launch", detectedCategory: "a_classer" });
+    proposal.extractedMetadata.coverHint = "nomenclature";
+    const second = document("titre", { classificationStatus: "awaiting_launch", detectedCategory: "a_classer" });
+    second.extractedMetadata.coverHint = "cctp";
+    show([proposal, second]);
+    const field = screen.getByRole("combobox", { name: "Catégorie de lot.pdf" });
+    expect(field).toHaveValue("annexes");
+    expect(field).toHaveAccessibleDescription(/Nomenclature p. 1/);
+    await user.click(screen.getByRole("checkbox", { name: "Sélectionner les pièces affichées" }));
+    const validate = screen.getByRole("button", { name: "Valider la sélection" });
+    expect(validate).toBeEnabled();
+    await user.selectOptions(field, "a_classer");
+    expect(validate).toBeDisabled();
+    expect(field).not.toHaveAttribute("aria-describedby");
+    await user.selectOptions(field, "plans");
+    expect(reclassify).not.toHaveBeenCalled();
+    await user.click(validate);
+    await waitFor(() => expect(reclassify).toHaveBeenCalledTimes(2));
+    expect(reclassify.mock.calls.map(([input]) => input.category)).toEqual(["plans", "cctp"]);
+  });
+
   it("requires an explicit click and a category for every selected eligible document", async () => {
     const user = userEvent.setup();
     show([

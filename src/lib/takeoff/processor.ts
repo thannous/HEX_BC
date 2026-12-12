@@ -365,6 +365,7 @@ async function processTakeoffLevel(
         tablesCount: levelCResult.tablesCount,
         itemsCount: levelCResult.itemsForInsert.length,
         hasUnmeasuredQuantities: levelCResult.locatedUnmeasuredQuantities > 0,
+        hasDrawingChecks: levelCResult.hasDrawingChecks,
         providerMeta: levelCResult.providerMeta,
       });
 
@@ -446,6 +447,7 @@ async function processTakeoffLevel(
         sourceFile,
         tablesCount: levelBResult.tablesCount,
         itemsCount: levelBResult.itemsForInsert.length,
+        hasDrawingChecks: levelBResult.hasDrawingChecks,
         providerMeta: levelBResult.providerMeta,
       });
 

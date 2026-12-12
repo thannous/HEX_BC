@@ -69,6 +69,8 @@ export type PdfRenderedPage = {
   textTruncated: boolean;
   /** Independent text excerpt from the requested region, in PDF reading order. */
   regionText?: string;
+  /** Optional second spatial excerpt, independent of the primary region and page text budgets. */
+  alternateRegionText?: string;
   /** The items of `textItems`'s region, in PDF reading order, when requested. */
   textItems?: PdfTextItems;
   image: PdfPageImage | null;
@@ -137,6 +139,8 @@ export type PdfRenderImageOptions =
       maxBytes?: number;
     };
 
+type TextRegion = { x0: number; y0: number; x1: number; y1: number; maxChars: number };
+
 export type PdfRenderOptions = {
   /** 1-based page numbers, read in this order. */
   pages: number[];
@@ -147,7 +151,8 @@ export type PdfRenderOptions = {
   textItemOverflow?: "fail" | "truncate";
   maxTextItemsPerPage?: number;
   /** Collect a second excerpt by text origin in normalized display coordinates (top left = 0,0). */
-  textRegion?: { x0: number; y0: number; x1: number; y1: number; maxChars: number };
+  textRegion?: TextRegion;
+  alternateTextRegion?: TextRegion;
   /**
    * List the items whose origin lies in this region (normalized display coordinates) with their place on the
    * displayed page (`textItems`). `minWidthPt` and `minHeightPt` grow the region toward the top left until it spans
@@ -385,11 +390,12 @@ async function run() {
         }
         total += text;
         const regionText = input.textRegion ? readTextRegion(page, items, input.textRegion) : undefined;
+        const alternateRegionText = input.alternateTextRegion ? readTextRegion(page, items, input.alternateTextRegion) : undefined;
         const textItems = input.textItems
           ? readTextItems(page, items, input.textItems, content.items.length > input.maxTextItemsPerPage) : undefined;
         page.cleanup();
         const rendered = input.image && input.image.mode === "each" ? await renderImage(graphics, pdf, drawingReading, number, input.image) : { issue: "not_requested" };
-        send({ page: { page: number, text, textTruncated: truncated, regionText, textItems, image: rendered.image || null, imageIssue: rendered.issue || null, droppedImages: rendered.droppedImages || 0, renderMs: Date.now() - started, failed: false } });
+        send({ page: { page: number, text, textTruncated: truncated, regionText, alternateRegionText, textItems, image: rendered.image || null, imageIssue: rendered.issue || null, droppedImages: rendered.droppedImages || 0, renderMs: Date.now() - started, failed: false } });
       } catch (error) {
         // Intake keeps its historical rule (the document stops); a triage reads the next pages.
         if (input.textItemOverflow === "fail") throw error;
@@ -448,7 +454,7 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
     : null;
   // A listed item repeats its string and adds its place (under 100 bytes): at most one item per character.
   const maxTextChars = (options.maxTextCharsPerPage ?? PDF_TEXT_DEFAULTS.maxTextCharsPerPage) + (options.textRegion?.maxChars ?? 0)
-    + (options.textItems?.maxChars ?? 0) * 14;
+    + (options.alternateTextRegion?.maxChars ?? 0) + (options.textItems?.maxChars ?? 0) * 14;
   const maxLineBytes = LINE_OVERHEAD_BYTES + Math.ceil(((image?.maxBytes ?? 0) * 4) / 3) + 8 * maxTextChars;
   const maxOutputBytes = maxLineBytes * (pages.length + 2);
   try {
@@ -468,6 +474,7 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
           maxTextItemsPerPage: options.maxTextItemsPerPage ?? PDF_TEXT_DEFAULTS.maxTextItemsPerPage,
           textItemOverflow: options.textItemOverflow ?? "truncate",
           textRegion: options.textRegion,
+          alternateTextRegion: options.alternateTextRegion,
           textItems: options.textItems,
           maxEmbeddedImagePixels: limits.maxEmbeddedImagePixels,
           image,

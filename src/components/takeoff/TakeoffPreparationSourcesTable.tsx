@@ -8,6 +8,7 @@ import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPre
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
+import { detectDrawingKind, drawingLabels, drawingMethod } from "@/lib/takeoff/drawing-view";
 import { formatPageSelection } from "@/lib/takeoff/page-selection";
 import { getUnresolvedRevisionReading, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 
@@ -85,7 +86,8 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
           const outOfDossier = isPreparationSourceOutOfDossier(draft, source, availableIds);
           const revisionReading = Boolean(draft.provenance && getUnresolvedRevisionReading(source));
           // A plan is read to measure; only a piece read otherwise (CCTP, DPGF) says its role (TI-775).
-          const role = checked && source.kind !== "plan" ? sourceRole(source.kind) : null;
+          const view = source.kind === "plan" ? source.drawing_view?.kind ?? detectDrawingKind(source.document_name) : null;
+          const role = !checked ? null : view ? `${drawingLabels[view]} · ${drawingMethod[view]}` : sourceRole(source.kind);
           const state = reading(source, checked);
           // The pages kept (« p. 2, 3 ») or, when all are read, how many there are (« 4 p. »).
           const pages = source.pages.length ? `p. ${formatPageSelection(source.pages)}` : source.page_count ? `${source.page_count} p.` : "—";

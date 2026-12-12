@@ -68,7 +68,7 @@
 .document-desk-status-valid { background: var(--success-subtle); color: var(--success); }
 .document-desk-status-ai { background: color-mix(in oklab, var(--primary) 10%, var(--surface)); color: var(--primary); font-variant-numeric: tabular-nums; }
 .document-desk-status-processing { background: color-mix(in oklab, var(--primary) 10%, var(--surface)); color: var(--primary); }
-.document-desk-status-unavailable { background: var(--muted); color: var(--muted-foreground); }
+.document-desk-status-unavailable { max-width: 100%; white-space: normal; overflow-wrap: anywhere; background: var(--muted); color: var(--muted-foreground); }
 .document-desk-empty, .document-preview-empty { padding: var(--space-12) var(--space-6); text-align: center; color: var(--muted-foreground); font-size: var(--font-size-2xs); }
 .document-desk-empty svg, .document-preview-empty > svg { margin: 0 auto var(--space-4); }
 .document-desk-empty h2 { font-size: var(--font-size-md); color: var(--foreground); margin-bottom: var(--space-2); }

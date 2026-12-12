@@ -2154,6 +2154,20 @@
         "Les volumes des commandes et des lignes sont inchangés. Tous les bons existants gardent leur mode de livraison historique. Les deux contraintes sont validées, la garde est active et les six fonctions actualisées ne sont pas exécutables par anon.",
         "La RLS reste active sur les deux tables. La cible reste ACTIVE_HEALTHY et les 221 avis de sécurité restent stables par catégorie (57 INFO et 164 WARN)."
       ]
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Dossier · distinguer un devis ou une offre commerciale d’une DPGF",
+      "migrations": [
+        "20261212012007_intake_commercial_quote"
+      ],
+      "checks": [
+        "La PR #1337 a été revue et fusionnée dans main au commit 715ce32c104a5292d50f691d0bb258f74a9960a6 après réussite des six contrôles obligatoires. https://github.com/thannous/HEX_BC/pull/1337",
+        "La cible était ACTIVE_HEALTHY. Les 518 fichiers de main ont été rapprochés des 570 entrées du registre, dont la livraison manuelle des commandes. Les cinq écarts historiques ou hors périmètre sont restés inchangés.",
+        "La migration a été appliquée seule sous son nom complet. Le registre est passé à 571 entrées. L’empreinte des 570 entrées précédentes est inchangée. La version distante 20261212021021 contient un bloc de 468 octets avec le SHA-256 du fichier fusionné et du manifeste, 5bdf5822b947eb28b0d1e0b43ebaf49ec86316d5db9d9cd2779e94747c74a18d.",
+        "La contrainte validée de catégorie admet commercial_quote et conserve les huit valeurs antérieures. La RLS reste active sur affaire_intake_documents avec quatre politiques et vingt déclencheurs applicatifs actifs. Le déclencheur de la table des devis acceptés reste actif.",
+        "La cible est restée ACTIVE_HEALTHY. Les 221 avis de sécurité (57 INFO et 164 WARN) et 776 avis de performance (770 INFO et 6 WARN) sont stables par catégorie."
+      ]
     }
   ]
 }

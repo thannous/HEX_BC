@@ -1,5 +1,6 @@
 "use client";
 
+import { CreationCode } from "@/components/CreationCode";
 import "./AffaireProjectDetailsCard.css";
 
 import { PencilIcon, Plus, Trash2 } from "lucide-react";
@@ -196,6 +197,7 @@ export function AffaireProjectDetailsCard({
               aria-describedby={projectNameError ? "details-project-name-error" : undefined}
               autoFocus={autoFocusName}
             />
+            {autoFocusName && <CreationCode kind="project" name={values.reference.trim() || values.projectName} />}
             {projectNameError && (
               <p id="details-project-name-error" className="affaire-fiche-error" role="alert">
                 <StateSign kind="blocking" />{projectNameError}

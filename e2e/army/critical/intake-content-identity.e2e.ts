@@ -1,3 +1,4 @@
+import { createCanvas } from "@napi-rs/canvas";
 import { createHash, randomUUID } from "node:crypto";
 import { zipSync } from "fflate";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -22,10 +23,25 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.app.open("/dashboard/affaires/"+projectId+"?view=dossier");
   await waitForHydration(page.browser);
   await page.getByRole("button",{name:"Dossier complet · 2 Gio"}).click();
-  const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),"Lot 18_Ventilation/plan.txt":Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original")});
+  const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),"Lot 18_Ventilation/plan.txt":Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original"),
+    "Lot 12_Plumbing/PLB-DET-019_Planning-general_Rev02.txt":Buffer.from("Planification des travaux")});
   await page.getByLabel("Archive du dossier").setInputFiles({name:"dossier.zip",mimeType:"application/zip",buffer:Buffer.from(zip)});
   await page.getByRole("checkbox",{name:/Lot 18 · Ventilation/}).uncheck();
   await page.getByRole("button",{name:"Valider les lots"}).click();
+  await expect(page.getByRole("button",{name:"Ajouter la sélection (1)"})).toBeDisabled();
+  await page.getByRole("button",{name:"Vue d’ensemble",exact:true}).click();
+  await expect(page.getByText("1 pièce à vérifier",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Vérifier les pièces",exact:true}).click();
+  const search = page.getByRole("searchbox",{name:"Rechercher une pièce"});
+  await search.fill("PLB-DET-019");
+  await expect(page.getByText("Planning general",{exact:true})).toBeVisible();
+  await search.fill("planning general");
+  await page.getByRole("button",{name:/Planning general.*Nom d’origine.*PLB-DET-019/}).click();
+  await expect(page.getByRole("link",{name:/Télécharger l’original.*Rev02/})).toBeVisible();
+  await page.getByRole("button",{name:"Sélectionner ce groupe (1)"}).click();
+  await page.getByRole("button",{name:"Mettre en référence"}).click();
+  await page.getByRole("button",{name:"Annuler le dernier tri"}).click();
+  await page.getByRole("combobox",{name:/Décision pour .*PLB-DET-019/}).selectOption({value:"reference"});
   const {client}=await localClient();
   const documents=async()=>client.from("affaire_intake_documents").select("file_name").eq("project_id",projectId);
   expect((await documents()).data).toEqual([]);
@@ -33,7 +49,8 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await expect(page.getByText(/contenu.*traité.*déjà présentes/)).toBeVisible({timeout:30000});
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
   await page.getByRole("button",{name:/Ouvrir le dépôt/}).click();
-  await page.getByRole("button", { name: "Originaux 3" }).click();
+  await page.getByRole("button", { name: "Revoir les lots" }).click();
+  await page.getByRole("button", { name: "Originaux 4" }).click();
   await expect(page.getByRole("link",{name:/maquette.nwd/})).toBeVisible();
   const directory = path.resolve(".e2e/army/critical/artifacts/dossier-complet", page.army.runPrefix);
   for (const lot of ["Lot 01.01", "Lot 01.02"]) {
@@ -41,13 +58,14 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
     await mkdir(subdirectory, { recursive: true });
     await writeFile(path.join(subdirectory, "notice.txt"), lot);
   }
+  await page.getByRole("button", { name: "Gérer les dépôts" }).click();
   await page.getByLabel("Dossier de consultation complet").setInputFiles(directory);
   await expect(page.getByRole("checkbox", { name: /Lot 01\.01/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Lot 01\.02/ })).toBeChecked();
   await page.getByRole("button", { name: "Originaux 2" }).click();
   await expect(page.getByRole("link", { name: /Lot 01\.02\/notice\.txt/ })).toBeVisible();
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
-  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:3,folderOriginals:2,working:1});
+  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:2,working:1});
 });
 
 test("Intake content identity prevents batch, repeated, legacy and concurrent duplicates", {
@@ -267,6 +285,7 @@ test("PLAN-INDICE the intake presents a new index and a same-index re-export of 
         await compare.getByLabel("Y (%)").fill(String(y));
         await compare.getByRole("button", { name: "Placer le repère" }).click();
       }
+      await compare.getByRole("button", { name: "Réglages du calage" }).click();
       await expect(compare.getByRole("button", { name: "Réinitialiser le calage" })).toBeVisible();
       const { data } = await client.from("affaire_intake_documents").select("extracted_metadata,updated_at")
         .eq("project_id", projectId).eq("file_name", fixtures[0].name).single();
@@ -291,4 +310,113 @@ test("PLAN-INDICE the intake presents a new index and a same-index re-export of 
     rejectionReason: expect.stringContaining("contenu identique"),
   }] } });
   await recordEvidence(page.army, "intake-plan-revisions", { projectId, initial: "A", newer: "B", reexport: "B", distinct: "VP-126", exactDuplicateRejected: true });
+});
+
+test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder le classement après relecture", {
+  session: "army", tags: ["critical", "local"], timeout: 180_000,
+}, async ({ ui: page }) => {
+  await loginWithUi(page);
+  const created = await page.request.post("/api/estimates", { data: {
+    project: { name: page.army.runPrefix + "-Pièces" }, version: { title: "Dossier fictif", expected_calc_engine_version: 3 },
+  } });
+  expect(created.status()).toBe(201);
+  const { data: { project: { id } } } = await created.json() as { data: { project: { id: string } } };
+  const { client } = await localClient();
+  const documents = async () => {
+    const { data, error } = await client.from("affaire_intake_documents")
+      .select("file_name,classification_status,classification_source,document_kind")
+      .eq("project_id", id).eq("upload_status", "uploaded");
+    expect(error).toBeNull();
+    return data!;
+  };
+  const dir = path.resolve(".e2e/army/critical/artifacts/content-identity", page.army.runPrefix);
+  await mkdir(dir, { recursive: true });
+  const fixtures = [
+    ["001.pdf", "PLAN D'IMPLANTATION - PLOMBERIE", "Echelle 1/100", "plans"],
+    ["Plan-RDC.pdf", "NOMENCLATURE DES EQUIPEMENTS", "Repère   Désignation   Quantité", "annexes"],
+    ["002.pdf", "CAHIER DES CLAUSES TECHNIQUES PARTICULIERES", "Lot ventilation", "cctp"],
+    ["003.pdf", "BORDEREAU DES PRIX UNITAIRES", "Article   Désignation   Unité   Prix", "bpu_dqe"],
+    ["004.pdf", "DECOMPOSITION DU PRIX GLOBAL ET FORFAITAIRE", "Poste   Quantité   Montant", "dpgf"],
+    ["Plan-scan.pdf", "NOTICE D'ENTRETIEN", "Chaudière", "annexes"],
+  ] as const;
+  const paths: string[] = [];
+  for (const [name, title, caption] of fixtures) {
+    const pdf = await PDFDocument.create();
+    const sheet = pdf.addPage([600, 450]);
+    if (name === "Plan-scan.pdf") {
+      const scan = createCanvas(600, 450);
+      const pen = scan.getContext("2d");
+      pen.fillStyle = "white";
+      pen.fillRect(0, 0, 600, 450);
+      pen.fillStyle = "black";
+      pen.font = "18px sans-serif";
+      pen.fillText(title, 40, 50);
+      pen.fillText(caption, 40, 75);
+      sheet.drawImage(await pdf.embedPng(scan.toBuffer("image/png")), { x: 0, y: 0, width: 600, height: 450 });
+    } else {
+      sheet.drawText(title, { x: 40, y: 400, size: 17 });
+      sheet.drawText(caption, { x: 40, y: 370, size: 12 });
+      if (name === "001.pdf") {
+        sheet.drawRectangle({ x: 40, y: 90, width: 400, height: 200, borderWidth: 2 });
+        sheet.drawText("N° de plan : PLB-203\nIndice : B", { x: 485, y: 56, size: 9 });
+      }
+    }
+    const file = path.join(dir, name);
+    await writeFile(file, await pdf.save());
+    paths.push(file);
+  }
+  const duplicate = path.join(dir, "copie.pdf");
+  await writeFile(duplicate, await readFile(paths[0]));
+  const url = `/dashboard/affaires/${id}?view=dossier`;
+  await page.app.open(url);
+  await waitForHydration(page.browser);
+  const input = page.getByLabel("Ajouter des pièces à l'affaire", { exact: true });
+  const start = performance.now();
+  await input.setInputFiles([...paths, duplicate]);
+  await expect(page.getByText(/copie\.pdf — Ce document est déjà présent/)).toBeVisible({ timeout: 45_000 });
+  // Also available on the dossier itself, before opening the detailed register.
+  await expect(page.getByLabel("Catégorie de Plan-RDC.pdf", { exact: true })).toHaveValue("annexes");
+  const captureStart = performance.now();
+  await page.app.screenshot("DOS01-tableau");
+  const captureMs = performance.now() - captureStart;
+  await page.app.open(url + "#intake");
+  const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
+  await desk.getByRole("button", { name: /^Tous\s*6$/ }).click();
+  const category = (name: string) => desk.getByLabel("Catégorie de " + name, { exact: true });
+  // A plan-like filename cannot supply a category on a scan without readable text.
+  const proposed = ["plans", "annexes", "cctp", "bpu_dqe", "dpgf", "a_classer"];
+  for (const [index, [name]] of fixtures.entries()) await expect(category(name)).toHaveValue(proposed[index]);
+  const proposalsMs = performance.now() - start - captureMs;
+  expect((await documents()).every(row => row.document_kind === "a_classer" && row.classification_status === "awaiting_launch")).toBe(true);
+  await expect(desk.getByText("Nomenclature p. 1", { exact: true })).toBeVisible();
+  await page.app.screenshot("DOS01-propositions");
+
+  const review = performance.now();
+  let choices = 0;
+  await desk.getByRole("checkbox", { name: "Sélectionner les documents de cette page" }).click();
+  const validate = desk.getByRole("button", { name: "Valider la sélection", exact: true });
+  await expect(validate).toBeDisabled();
+  for (const [index, [name, , , kind]] of fixtures.entries()) {
+    if (proposed[index] === kind) continue;
+    await category(name).selectOption({ value: kind });
+    choices++;
+  }
+  expect(choices).toBe(1);
+  await validate.click();
+  await expect(desk.getByRole("button", { name: /^Validés\s*6$/ })).toBeVisible({ timeout: 45_000 });
+  const reviewMs = performance.now() - review;
+  await page.browser.reload();
+  await waitForHydration(page.browser);
+  const register = page.getByRole("table", { name: "Documents reçus", exact: true });
+  await expect(register).toBeVisible();
+  for (const [name, , , kind] of fixtures) {
+    await expect(register.getByLabel("Catégorie de " + name, { exact: true })).toHaveValue(kind);
+  }
+  await page.app.screenshot("DOS01-relecture");
+  const saved = await documents();
+  expect(saved).toHaveLength(fixtures.length);
+  for (const [name, , , kind] of fixtures) expect(saved.find(row => row.file_name === name))
+    .toMatchObject({ document_kind: kind, classification_source: "manual", classification_status: "classified" });
+  await recordEvidence(page.army, "dossier-cover", { proposalsMs, reviewMs, totalMs: proposalsMs + reviewMs,
+    choices, proposed, saved, duplicates: 1 });
 });

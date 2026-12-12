@@ -53,7 +53,7 @@ export async function runTakeoffBenchTriage(input: {
     documents.push({ ...entry, status: "done", run });
     const calls = run.calls.map((call) => `${call.page}:${call.status}${call.proposal === "exclude" ? ":exclude" : ""}`).join(" ");
     input.log?.(`${entry.document.id} ${run.render.status} ${calls}${run.stop ? ` stop=${run.stop.reason}` : ""}`);
-    if (run.stop && (run.stop.reason === "call_failed" || run.stop.reason === "budget_reached")) stop = { ...run.stop, document: entry.document.id };
+    if (run.stop && (run.stop.reason === "quota" || run.stop.reason === "call_failed" || run.stop.reason === "budget_reached")) stop = { ...run.stop, document: entry.document.id };
     else if (run.stop) failures.push({ ...run.stop, document: entry.document.id });
   }
   return { status: stop || failures.length > 0 ? "incomplete" : "complete", stop, failures, documents };

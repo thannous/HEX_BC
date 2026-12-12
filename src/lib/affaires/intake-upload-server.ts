@@ -19,7 +19,7 @@ import {
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import type { AffaireAccess } from "@/lib/affaires/access-server";
-import { readIntakePlanIdentity } from "@/lib/affaires/intake-plan-revisions-server";
+import { readIntakePdfDeposit } from "@/lib/affaires/intake-plan-revisions-server";
 import { isRecord } from "@/lib/value-guards";
 import { UPLOAD_SELECT, resolveSupabaseQuery, normalizeUploadRow, insertAffaireIntakeEvent } from "@/lib/affaires/intake-rows";
 
@@ -276,12 +276,12 @@ export async function createAffaireIntakeUpload(
       continue;
     }
 
-    const [{ error: storageError }, planRevisionProof] = await Promise.all([
+    const [{ error: storageError }, pdfDeposit] = await Promise.all([
       context.supabase.storage.from(AFFAIRE_INTAKE_BUCKET).upload(storagePath, storedBody, {
         contentType: mimeType,
         upsert: false,
       }),
-      mimeType === "application/pdf" ? readIntakePlanIdentity(file) : undefined,
+      mimeType === "application/pdf" ? readIntakePdfDeposit(file) : undefined,
     ]);
 
     if (storageError) {
@@ -333,7 +333,7 @@ export async function createAffaireIntakeUpload(
         .from("affaire_intake_documents")
         .update({
           upload_status: "uploaded",
-          ...(planRevisionProof !== undefined && { extracted_metadata: { ...metadata, planRevisionProof } }),
+          ...(pdfDeposit && { extracted_metadata: { ...metadata, ...pdfDeposit } }),
         } as never)
         .eq("id", documentId)
         .eq("upload_status", "pending")

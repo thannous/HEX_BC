@@ -36,6 +36,12 @@ describe("Google Drive OAuth boundaries", () => {
     for (const forged of [flipBit(cookie, 2, 0), flipBit(cookie, 3, -1)]) expect(readDriveAuthorization(key, forged, 2_000)).toBeNull();
     expect(readDriveAuthorization(key, undefined)).toBeNull();
   });
+  it.each(["documents", "dossier", "overview"])("retains only the known affaire view %s on a refused return", view => {
+    const path = `/dashboard/affaires/project_demo?view=${view}`;
+    expect(driveOAuthReturn("https://example.invalid", path, "refused").search).toBe(`?view=${view}&drive=refused`);
+    expect(safeDriveReturnPath(path + "&drive=connected")).toBe("/dashboard");
+    expect(safeDriveReturnPath(path + "#foreign")).toBe("/dashboard");
+  });
   it.each(["https://example.invalid", "//example.invalid", "/dashboard/../login", "/login", "/dashboard?x=1", "/dashboard/a//b", null])
     ("returns only to a dashboard page (%s)", (value) => {
       expect(safeDriveReturnPath(value)).toBe("/dashboard");

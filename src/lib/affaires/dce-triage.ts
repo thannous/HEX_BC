@@ -119,19 +119,26 @@ export function buildTriage(files: DceFile[], signals: Signal[]) {
 export function propose(
   row: ReturnType<typeof buildTriage>["rows"][number],
   selected: string[],
-): [Decision, string] {
+): [Decision, string, string] {
   if (row.copy !== undefined)
     return [
       "review",
       "Doublon exact de la pièce " + (row.copy + 1) + " · " + (row.lots.join(", ") || "lot à vérifier"),
+      "Doublons exacts",
     ];
   if (!usable(row.file))
-    return ["reference", "Original seul · pièce vide, format non pris en charge ou plus de 50 Mo"];
-  if (row.revision) return ["review", "Indices à comparer"];
+    return [
+      "reference",
+      "Original seul · pièce vide, format non pris en charge ou plus de 50 Mo",
+      "Originaux seuls",
+    ];
+  if (row.revision) return ["review", "Indices à comparer", "Indices à comparer"];
   if (row.common || (row.passage && !row.lots.some((name) => selected.includes(name))))
-    return ["review", "Interface ou pièce commune"];
-  if (row.reading === "empty") return ["review", "Texte non lisible"];
-  if (row.lots.length > 1) return ["review", "Plusieurs lots possibles"];
-  if (!row.lots.length) return ["review", "Affectation incertaine"];
-  return selected.includes(row.lots[0]) ? ["keep", row.lots[0]] : ["reference", "Autre lot · " + row.lots[0]];
+    return ["review", "Interface ou pièce commune", "Pièces communes"];
+  if (row.reading === "empty") return ["review", "Texte non lisible", "Lecture impossible"];
+  if (row.lots.length > 1) return ["review", "Plusieurs lots possibles", "Plusieurs lots possibles"];
+  if (!row.lots.length) return ["review", "Affectation incertaine", "Lot à déterminer"];
+  return selected.includes(row.lots[0])
+    ? ["keep", row.lots[0], "Pièces des lots sélectionnés"]
+    : ["reference", "Autre lot · " + row.lots[0], "Autres lots"];
 }

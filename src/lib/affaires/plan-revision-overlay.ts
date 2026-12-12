@@ -26,20 +26,56 @@ export function revisionFrame(older: ImageSize, newer: ImageSize, matrix: Affine
     newer: newerMatrix, older: compose(newerMatrix, matrix) };
 }
 
+type ResampledStrip = { older: Uint8ClampedArray; newer: Uint8ClampedArray; width: number; start: number };
+
+// Rotation and scaling spread a stroke's edge over adjacent pixels. Only discount partial
+// coverage at a matching edge, never solid-to-white changes, isolated marks or a colour change.
+function edgeFringe(strip: ResampledStrip, pixel: number, old: number, next: number) {
+  const { width, start } = strip;
+  const source = old > next ? strip.newer : strip.older;
+  const i = start + pixel, column = i % width;
+  // The contrasting edge must itself carry ink. On thin resampled glyphs even the
+  // darkest pixel may lose coverage, but still qualifies as a stroke at 70% opacity.
+  const threshold = 255 - Math.min(179, Math.max(25, Math.max(old, next) - 24));
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (column + dx < 0 || column + dx >= width) continue;
+      const j = 4 * (i + dx + dy * width);
+      if (j >= 0 && j < source.length && Math.min(source[j], source[j+1], source[j+2]) <= threshold) return true;
+    }
+  }
+  return false;
+}
+
 /** Ink common to both sheets is grey, old ink orange and new ink green. Anti-aliasing preserves line weights. */
-export function compareRevisionInk(older: Uint8ClampedArray, newer: Uint8ClampedArray, output: Uint8ClampedArray, changes?: Uint8Array) {
+export function compareRevisionInk(older: Uint8ClampedArray, newer: Uint8ClampedArray, output: Uint8ClampedArray, changes?: Uint8Array, strip?: ResampledStrip) {
   let additions = 0, removals = 0, recolored = 0;
   for (let i = 0; i < output.length; i += 4) {
     // Strongly coloured CAD lines (including yellow) still count as ink on white paper.
     const old = 255 - Math.min(older[i], older[i+1], older[i+2]), next = 255 - Math.min(newer[i], newer[i+1], newer[i+2]);
     const common = Math.min(old, next), removed = old - common, added = next - common;
+    const white = 255 - Math.max(old, next), neutral = common * 0.26;
+    // A redrawn pipe can change both hue and darkness. Compare inks at the same
+    // coverage so that a lighter network colour cannot be mistaken for an edge.
+    const delta = Math.abs(old - next);
+    const colorChange = common > 24 && (delta <= 24
+      ? Math.max(Math.abs(older[i] - newer[i]), Math.abs(older[i+1] - newer[i+1]), Math.abs(older[i+2] - newer[i+2])) > 40
+      : Math.max(
+        Math.abs((255 - older[i]) * next - (255 - newer[i]) * old),
+        Math.abs((255 - older[i+1]) * next - (255 - newer[i+1]) * old),
+        Math.abs((255 - older[i+2]) * next - (255 - newer[i+2]) * old),
+      ) > 40 * Math.max(old, next));
+    if (changes) changes[i/4] = Number(added > 8 || removed > 8 || colorChange);
+    // The transfer mask above always includes the raw difference. Only the visual overlay
+    // and its nine navigation zones may discount sampling fringes.
+    if (strip && !colorChange && delta > 24 && delta < 200 && edgeFringe(strip, i/4, old, next)) {
+      output[i] = output[i+1] = output[i+2] = white + Math.max(old, next) * 0.26;
+      output[i+3] = 255;
+      continue;
+    }
+    if (colorChange) { recolored++; output[i] = white + common * 0.55; output[i+1] = white; output[i+2] = white + common * 0.65; output[i+3] = 255; continue; }
     if (removed > 24) removals++;
     if (added > 24) additions++;
-    const white = 255 - Math.max(old, next), neutral = common * 0.26;
-    const colorChange = common > 24 && Math.abs(removed - added) <= 24
-      && Math.max(Math.abs(older[i] - newer[i]), Math.abs(older[i+1] - newer[i+1]), Math.abs(older[i+2] - newer[i+2])) > 40;
-    if (changes) changes[i/4] = Number(added > 8 || removed > 8 || colorChange);
-    if (colorChange) { recolored++; output[i] = white + common * 0.55; output[i+1] = white; output[i+2] = white + common * 0.65; output[i+3] = 255; continue; }
     output[i] = white + neutral + removed * 0.86;
     output[i+1] = white + neutral + removed * 0.32 + added * 0.48;
     output[i+2] = white + neutral + added * 0.27;
@@ -55,7 +91,7 @@ const emptyCounts = (): RevisionCounts => ({ additions: 0, removals: 0, recolore
 /** Read bounded strips, yielding between them on a large rendering. The nine areas are a map
  * for the reader, independent of how many tiny marks, additions or CAD lines the PDF contains. */
 export async function inspectRevisionInk(older: Uint8ClampedArray, newer: Uint8ClampedArray, output: Uint8ClampedArray,
-  changes: Uint8Array, width: number, height: number, signal: AbortSignal) {
+  changes: Uint8Array, width: number, height: number, signal: AbortSignal, resampled = false) {
   const counts = emptyCounts();
   const zones: RevisionZone[] = [];
   let tick = performance.now();
@@ -67,7 +103,7 @@ export async function inspectRevisionInk(older: Uint8ClampedArray, newer: Uint8C
       for (let y = top; y < bottom; y++) {
         const start = y * width + left, end = y * width + right;
         const strip = compareRevisionInk(older.subarray(4*start, 4*end), newer.subarray(4*start, 4*end),
-          output.subarray(4*start, 4*end), changes.subarray(start, end));
+          output.subarray(4*start, 4*end), changes.subarray(start, end), resampled ? { older, newer, width, start } : undefined);
         zone.additions += strip.additions; zone.removals += strip.removals; zone.recolored += strip.recolored;
         if (performance.now() - tick > 12) {
           if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();

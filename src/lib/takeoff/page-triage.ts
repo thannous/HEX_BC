@@ -21,7 +21,7 @@ export const TAKEOFF_PAGE_TYPE_LABELS: Record<TakeoffPageType, string> = {
   toiture: "Plan de toiture",
   masse: "Plan de masse",
   coupe: "Coupe",
-  schema: "Schéma",
+  schema: "Synoptique",
   facade: "Façade",
   detail: "Détail",
   piece_ecrite: "Pièce écrite",
@@ -29,7 +29,7 @@ export const TAKEOFF_PAGE_TYPE_LABELS: Record<TakeoffPageType, string> = {
 };
 
 /** Types proposed for exclusion when the answer is confident enough. */
-export const TAKEOFF_PAGE_TRIAGE_EXCLUDED_TYPES: readonly TakeoffPageType[] = ["coupe", "facade", "toiture", "masse", "piece_ecrite"];
+export const TAKEOFF_PAGE_TRIAGE_EXCLUDED_TYPES: readonly TakeoffPageType[] = ["facade", "toiture", "masse", "piece_ecrite"];
 
 /**
  * Minimum Decisions confidence to propose an exclusion. Started at 0.8 (as
@@ -41,7 +41,7 @@ export const TAKEOFF_PAGE_TRIAGE_UNKNOWN = "inconnu";
 const MAX_CANDIDATES = 100;
 
 export const TAKEOFF_PAGE_TRIAGE_REVIEW_REASONS = [
-  "low_confidence", "not_answered", "partial_answer", "call_failed", "unavailable", "exception",
+  "low_confidence", "not_answered", "partial_answer", "call_failed", "quota", "rate_limit", "document", "unavailable", "exception",
   "thumbnail_missing", "render_failed", "budget_reached", "time_limit", "stopped",
 ] as const;
 export type TakeoffPageTriageReviewReason = (typeof TAKEOFF_PAGE_TRIAGE_REVIEW_REASONS)[number];
@@ -51,14 +51,26 @@ export const TAKEOFF_PAGE_TRIAGE_REVIEW_REASON_LABELS: Record<TakeoffPageTriageR
   not_answered: "type non déterminé",
   partial_answer: "réponse partielle",
   call_failed: "échec de l'appel Decisions",
+  quota: "demande refusée, à reprendre",
+  rate_limit: "limite temporaire, à reprendre",
+  document: "page refusée, vérifier le format",
   unavailable: "Decisions indisponible",
   exception: "demande refusée avant l'envoi",
   thumbnail_missing: "vignette absente",
   render_failed: "page illisible",
   budget_reached: "plafond de jetons atteint",
   time_limit: "durée maximale du tri atteinte",
-  stopped: "tri arrêté après un échec",
+  stopped: "page non envoyée",
 };
+
+/** A triage can be resumed on request. Only an unanswered page is retried at unchanged inputs. */
+const RETRYABLE_REASONS = new Set<TakeoffPageTriageReviewReason>([
+  "quota", "rate_limit", "document", "call_failed", "unavailable", "exception", "budget_reached", "time_limit", "stopped", "render_failed",
+]);
+
+export function canResumeTriagePage(page: TakeoffPageTriagePage) {
+  return page.reason !== null && RETRYABLE_REASONS.has(page.reason);
+}
 
 const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/);
 const tokenSchema = z.string().trim().min(1).max(40);

@@ -226,7 +226,7 @@ export async function processItemListLevelC(input: {
     planFileId: planFile.plan_file_id, bytes: original && new Uint8Array(original.bytes), pages: readPages,
     pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens });
   const reading = await readPlanAgainstItemList({ call: input.call, job, items, listRevision: input.order.revision, model: input.model,
-    config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot, scopedAreas,
+    config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot, scopedAreas, planFileId: planFile.plan_file_id,
     // The scale retained for each sheet (confirmed or read in its title block), the one the vector reading measures it with.
     pageScale: (page) => preparationPageScale(sourceFile.preparationSnapshot,planFile.plan_file_id, page),
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage } });

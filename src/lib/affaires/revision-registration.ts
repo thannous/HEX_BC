@@ -2,14 +2,17 @@ import type { ImagePoint } from './plan-revision-overlay';
 
 export type RevisionAnchors = [ImagePoint, ImagePoint, ImagePoint, ImagePoint];
 export type RevisionImage = { width: number; height: number; data: Uint8ClampedArray };
-export type RevisionTranslation = { dx: number; dy: number; anchors: RevisionAnchors };
+export type RevisionRegistration = { anchors: RevisionAnchors };
+export type RevisionTranslation = RevisionRegistration & { dx: number; dy: number };
 
 // The reader renders at most 1800 px per side. The independent ceiling also bounds worker memory
 // if the reader's rendering policy changes. All candidate scores use at most 2048 points per page.
 export const REGISTRATION_MAX_SIDE = 2000;
 const SAMPLE_LIMIT = 2048;
 
-function inkOf({ width, height, data }: RevisionImage) {
+export function registrationInk({ width, height, data }: RevisionImage) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || Math.max(width, height) > REGISTRATION_MAX_SIDE
+    || Math.min(width, height) < 32 || data.length !== width * height * 4) return null;
   const ink = new Uint8Array(width * height);
   const cols = new Float64Array(width), rows = new Float64Array(height);
   let count = 0;
@@ -23,6 +26,7 @@ function inkOf({ width, height, data }: RevisionImage) {
       count++;
     }
   }
+  if (count < 64 || count > width * height * 0.30) return null;
   const points: ImagePoint[] = [];
   const stride = Math.max(1, count / SAMPLE_LIMIT);
   let seen = 0;
@@ -31,8 +35,10 @@ function inkOf({ width, height, data }: RevisionImage) {
       points.push({ x: p % width, y: Math.floor(p / width) });
     }
   }
-  return { ink, cols, rows, points, count };
+  return { width, height, ink, cols, rows, points };
 }
+
+export type RegistrationInk = NonNullable<ReturnType<typeof registrationInk>>;
 
 /** Peaks of the dot product of the horizontal/vertical ink projections. Keep separate peaks
  * so a repeated axis grid has to beat its neighbours in the 2-D verification. */
@@ -61,11 +67,13 @@ function agrees({x,y}: ImagePoint, dx: number, dy: number, target: Uint8Array, w
 /** Suggest translation only. Count unexplained ink on BOTH sheets, including displaced ink outside
  * their overlap. A repeated motif, sparse page or substantial change needs the user's landmarks. */
 export function suggestRevisionTranslation(older: RevisionImage, newer: RevisionImage): RevisionTranslation | null {
-  const { width, height } = older;
-  if (newer.width !== width || newer.height !== height || Math.max(width, height) > REGISTRATION_MAX_SIDE
-    || Math.min(width, height) < 32 || older.data.length !== width * height * 4 || newer.data.length !== older.data.length) return null;
-  const before = inkOf(older), after = inkOf(newer);
-  if (Math.min(before.count, after.count) < 64 || Math.max(before.count, after.count) > width * height * 0.30) return null;
+  const before = registrationInk(older), after = registrationInk(newer);
+  return before && after ? matchTranslation(before, after) : null;
+}
+
+export function matchTranslation(before: RegistrationInk, after: RegistrationInk): RevisionTranslation | null {
+  const { width, height } = before;
+  if (width !== after.width || height !== after.height) return null;
   const candidates: { dx: number; dy: number; score: number }[] = [];
   const ys = axisOffsets(before.rows, after.rows);
   for (const dx of axisOffsets(before.cols, after.cols)) {
@@ -82,6 +90,15 @@ export function suggestRevisionTranslation(older: RevisionImage, newer: Revision
     && other.score > best.score - 0.13)) return null;
   const { dx, dy } = best;
   const hits = before.points.filter(p => agrees(p, dx, dy, after.ink, width, height));
+  const pair = spreadLandmarks(hits, width, height);
+  if (!pair) return null;
+  const [start, end] = pair;
+  const normalized = (p: ImagePoint, shiftX: number, shiftY: number) => ({ x: (p.x + shiftX) / width, y: (p.y + shiftY) / height });
+  return { dx, dy, anchors: [normalized(start, 0, 0), normalized(start, dx, dy), normalized(end, 0, 0), normalized(end, dx, dy)] };
+}
+
+export function spreadLandmarks(hits: ImagePoint[], width: number, height: number) {
+  if (hits.length < 3) return null;
   const start = hits[0];
   let end = start;
   for (const p of hits) if (Math.hypot(p.x - start.x, p.y - start.y) > Math.hypot(end.x - start.x, end.y - start.y)) end = p;
@@ -90,6 +107,5 @@ export function suggestRevisionTranslation(older: RevisionImage, newer: Revision
   // that the proposal has independent support across the drawing (one long pipe is insufficient).
   if (distance < Math.max(width, height) * 0.2 || !hits.some(p => Math.abs((end.x - start.x) * (p.y - start.y)
     - (end.y - start.y) * (p.x - start.x)) > distance * Math.min(width, height) * 0.08)) return null;
-  const normalized = (p: ImagePoint, shiftX: number, shiftY: number) => ({ x: (p.x + shiftX) / width, y: (p.y + shiftY) / height });
-  return { dx, dy, anchors: [normalized(start, 0, 0), normalized(start, dx, dy), normalized(end, 0, 0), normalized(end, dx, dy)] };
+  return [start, end];
 }

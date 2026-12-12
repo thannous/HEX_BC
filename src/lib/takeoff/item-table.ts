@@ -94,6 +94,7 @@ export type ItemReviewedRow = { quantity: number; unit: string; isVerified: bool
 
 /** One stored answer of an item on a plan (its raw reading), with the anomalies the server found for its review. */
 export type ItemAnswerView = {
+  drawingPages?: Array<{ page: number; kind: import("./drawing-view").DrawingKind; observed?: true }>;
   answerId: string;
   /** The digest of the raw answer, as the database gives it; a command names the answer's id, which is unique. */
   revision: string;

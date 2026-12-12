@@ -51,10 +51,12 @@ describe("the takeoff item routes pass the list's origin on when asked", () => {
     const read = (query: string) => getItem(new Request(`http://localhost/api/affaires/${PROJECT}/takeoff/items/${ITEM}?${query}`),
       { params: Promise.resolve({ projectId: PROJECT, itemId: ITEM }) });
     expect((await read("detail=1&listOrigin=1")).status).toBe(200);
-    expect(vi.mocked(readAffaireItemLine)).toHaveBeenLastCalledWith(PROJECT, ITEM, true, true, false, false);
+    expect(vi.mocked(readAffaireItemLine)).toHaveBeenLastCalledWith(PROJECT, ITEM, true, true, false, false, false);
     await read("detail=1");
-    expect(vi.mocked(readAffaireItemLine)).toHaveBeenLastCalledWith(PROJECT, ITEM, true, false, false, false);
+    expect(vi.mocked(readAffaireItemLine)).toHaveBeenLastCalledWith(PROJECT, ITEM, true, false, false, false, false);
+    await read("detail=1&drawingPages=1");
+    expect(vi.mocked(readAffaireItemLine)).toHaveBeenLastCalledWith(PROJECT, ITEM, true, false, false, false, true);
     await read("detail=1&listOrigin=1&gapUnit=1");
-    expect(vi.mocked(readAffaireItemLine)).toHaveBeenLastCalledWith(PROJECT, ITEM, true, true, true, false);
+    expect(vi.mocked(readAffaireItemLine)).toHaveBeenLastCalledWith(PROJECT, ITEM, true, true, true, false, false);
   });
 });

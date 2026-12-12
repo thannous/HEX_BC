@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import type { DrawingKind } from "@/lib/takeoff/drawing-view";
 import { readEditableIntakeDocument } from "@/lib/affaires/intake-editable-document-server";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { badRequest, conflict, internalError, notFound } from "@/lib/http/api-response";
@@ -25,6 +26,7 @@ export async function reclassifyAffaireDocument(input: {
   projectId: string;
   documentId: string;
   category: AffaireIntakeDocumentKind;
+  drawingKind?: DrawingKind;
 }) {
   const { context, project } = await requireAffaireAccess(input.projectId, "write");
 
@@ -34,6 +36,8 @@ export async function reclassifyAffaireDocument(input: {
     throw conflict("Ce document n’est pas encore disponible pour le classement. Actualisez le dossier.");
   }
 
+  const drawingView = input.category === "plans" && input.drawingKind
+    ? { ...document.extracted_metadata.drawingView, kind: input.drawingKind, manual: true } : null;
   const classificationStatus = deriveAffaireIntakeClassificationStatus({
     documentKind: input.category,
     confidence: input.category === "a_classer" ? 0.4 : 1,
@@ -66,6 +70,7 @@ export async function reclassifyAffaireDocument(input: {
       .from("affaire_intake_documents")
       .update({
         document_kind: input.category,
+        ...(drawingView && { extracted_metadata: { ...document.extracted_metadata, drawingView } }),
         ...(input.category !== document.document_kind ? { document_priority: "secondary" } : {}),
         classification_status: classificationStatus,
         confidence: input.category === "a_classer" ? 0.4 : 1,
@@ -109,6 +114,7 @@ export async function reclassifyAffaireDocument(input: {
     eventType: "document.reclassified",
     beforePayload,
     afterPayload: {
+      ...(drawingView && { drawing_view: drawingView.kind }),
       document_kind: input.category,
       classification_status: classificationStatus,
       classification_source: "manual",

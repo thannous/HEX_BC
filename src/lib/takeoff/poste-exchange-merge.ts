@@ -1,3 +1,5 @@
+import { isSupportingView, type DrawingKind } from "./drawing-view";
+import { isTakeoffCountUnit } from "./units";
 import {
   PosteExchangeRefusal,
   posteStoredConfidence,
@@ -54,7 +56,7 @@ export const POSTE_CANDIDATE_REASON_TEXT = {
 
 /** The existing reservation per answer: the bounded explanations fit in it without reducing admission or vector coverage. */
 export const POSTE_WORKER_REASONS_RESERVED_BYTES = 13 * listEntryBytes(94);
-export type PosteReasonCode = PosteModelReason | PosteWorkerReason;
+export type PosteReasonCode = PosteModelReason | PosteWorkerReason | "SCHEMATIC_REFERENCE" | "SECTION_REFERENCE" | "MIXED_VIEWS";
 
 /** The key of the checks made on the merged plan, where no single call is at fault. */
 export const POSTE_MERGED_CHUNK = "plan";
@@ -361,7 +363,7 @@ const mergedRefusal = (code: "MISSING_ANSWER" | "PAGE_OUTSIDE_SLICE" | "UNPROCES
  * One item's readings over the calls that asked it (one per fragment of the plan, in its batch): each page counted by its
  * owner fragment, a disagreement on an overlap page kept.
  */
-function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentReading[]): Draft {
+function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentReading[], views?: ReadonlyMap<number, DrawingKind | undefined>): Draft {
   const fragments = allFragments.filter((fragment) => fragment.requestedItemIds.includes(item.id));
   const draft: Draft = { item, outcome: "not_found", modelReasons: [], workerReasons: [], observations: [], searched: new Set(),
     unreadable: new Set(), corroborated: new Set(),
@@ -374,6 +376,11 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
   const ownerOf = new Map<number, string>();
   for (const fragment of fragments) for (const value of fragment.ownedPages) ownerOf.set(value, fragment.chunkId);
   let uncertain = false;
+  // A second view of a run is useful evidence but not a second run. Keep the primary
+  // measurement on a mixed PDF, even if a model counted the symbols on both pages.
+  const primary = (page: number) => !isSupportingView(views?.get(page));
+  const hasPrimary = fragments.some(fragment => fragment.answers.find(row => row.itemId === item.id)?.observations
+    .some(entry => fragment.ownedPages.includes(entry.page) && primary(entry.page)));
   for (const fragment of fragments) {
     const answer = fragment.answers.find((entry) => entry.itemId === item.id);
     if (!answer) throw mergedRefusal("MISSING_ANSWER", { keys: [item.id] });
@@ -382,12 +389,19 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     fragment.unreadablePages.filter((value) => owned.has(value)).forEach((value) => draft.unreadable.add(value));
     if (answer.outcome === "uncertain") uncertain = true;
     if (answer.unusableFigure) flag(draft, "FIGURE_UNUSABLE", fragment.chunkId);
-    if (answer.outcome === "uncertain" || answer.outcome === "not_found") {
+    const reference = answer.observations.find(row => owned.has(row.page) && !primary(row.page));
+    if (reference && !hasPrimary && (answer.outcome === "measured" || answer.reasonCode === "OTHER")) {
+      // One reason per fragment, in place of its measurement or generic qualification.
+      uncertain = true;
+      const view = views?.get(reference.page);
+      const code = view === "synoptique" ? "SCHEMATIC_REFERENCE" : view === "coupe" ? "SECTION_REFERENCE" : "MIXED_VIEWS";
+      addModelReason(draft, { code, by: "worker", text: answer.reasonText, chunkId: fragment.chunkId });
+    } else if (answer.outcome === "uncertain" || answer.outcome === "not_found") {
       addModelReason(draft, { code: answer.reasonCode!, by: "model", text: answer.reasonText, chunkId: fragment.chunkId });
     }
     // A measure at a scale that is not its page's retained one, or that does not cite it: the answer is as the model's
     // SCALE_UNKNOWN, given in the place of this fragment's reason (a measured answer gives none).
-    if (answer.outcome === "measured" && answer.observations.some((entry) => owned.has(entry.page) && entry.countsAs === "distinct"
+    if (answer.outcome === "measured" && answer.observations.some((entry) => owned.has(entry.page) && primary(entry.page) && entry.countsAs === "distinct"
       && entry.method === "scaled_measure" && !COUNT_UNITS.has(unitCode(entry.unit) ?? "")
       && !scaledMeasureCitesItsScale(entry, draft.scales))) {
       uncertain = true;
@@ -396,6 +410,15 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     for (const entry of answer.observations) {
       // Only a distinct object of a measured reading, on a page its fragment owns, counts; another reading of an object
       // already observed, or of an overlap page, is an alternative.
+      if (!primary(entry.page)) {
+        const keepFigure = entry.method !== "scaled_measure" && (isTakeoffCountUnit(entry.unit)
+          || entry.method === "annotation" || entry.method === "table_reading");
+        draft.observations.push({ ...entry,
+          ...(!keepFigure && { quantity: null, quantityAsRead: null, unit: null }),
+          role: !owned.has(entry.page) || hasPrimary ? "alternative" : "candidate",
+          source: "model", chunkId: fragment.chunkId, vectorKey: null });
+        continue;
+      }
       const role: PosteObservationRole = !owned.has(entry.page) ? "alternative"
         : answer.outcome !== "measured" ? "candidate" : entry.countsAs === "distinct" ? "contribution" : "alternative";
       draft.observations.push({ ...entry, role, source: "model", chunkId: fragment.chunkId, vectorKey: null });
@@ -404,8 +427,12 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
   if (uncertain) draft.outcome = "uncertain";
   else if (draft.observations.some((entry) => entry.role === "contribution")) draft.outcome = "measured";
 
+  // Separate control pages may show the same equipment. Expose both readings without suggesting their sum.
+  if (!hasPrimary && new Set(draft.observations.filter(o => o.role === "candidate").map(o => o.page)).size > 1) {
+    for (const entry of draft.observations) entry.role = "alternative";
+  }
   // A reading declared of an object already observed repeats exactly one distinct reading of its page, and agrees with it.
-  for (const repeat of draft.observations.filter((entry) => entry.countsAs === "same_object" && entry.role === "alternative"
+  for (const repeat of draft.observations.filter((entry) => primary(entry.page) && entry.countsAs === "same_object" && entry.role === "alternative"
     && ownerOf.get(entry.page) === entry.chunkId)) {
     const repeated = draft.observations.filter((entry) => entry.role === "contribution" && entry.page === repeat.page
       && entry.chunkId === repeat.chunkId);
@@ -730,14 +757,16 @@ export function mergePosteReadings(input: {
   planPages: readonly number[];
   fragments: readonly PosteFragmentReading[];
   vectorReadings?: readonly PosteVectorReading[];
+  views?: ReadonlyMap<number, DrawingKind | undefined>;
 }): PostePlanReading {
   if (new Set(input.items.map((item) => item.id)).size !== input.items.length) throw new Error("An item is requested twice.");
-  const drafts = input.items.map((item) => mergeItem(item, input.fragments));
+  const drafts = input.items.map((item) => mergeItem(item, input.fragments, input.views));
   // Vector readings exist only for the plan's own pages; another page's reading is never this plan's. They take what the
   // answers without them leave of the bytes the publication stores (the brackets of the list included).
   const planPages = new Set(input.planPages);
   const budget = { left: TAKEOFF_ITEM_ANSWER_LIMITS.answersBytes - 2 - drafts.reduce((sum, draft) => sum + publishedDraftMaxBytes(draft), 0) };
-  const vectors = attachVectorReadings(drafts, (input.vectorReadings ?? []).filter((reading) => planPages.has(reading.page)), budget);
+  const vectors = attachVectorReadings(drafts, (input.vectorReadings ?? []).filter((reading) =>
+    planPages.has(reading.page) && !isSupportingView(input.views?.get(reading.page))), budget);
   const answers = drafts.map((draft) => finalize(draft, vectors.shared));
   assertExactPlanReading(answers, input.items, input.planPages);
   const findings = new Map<string, PostePlanReading["unlistedFindings"][number]>();

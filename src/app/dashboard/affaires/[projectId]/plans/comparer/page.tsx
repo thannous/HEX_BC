@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { ProjectPlanComparison } from "@/components/affaires/ProjectPlanComparison";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
@@ -36,12 +37,18 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
   const selectedReference = sets.find(set => set.id === search.reference)
     ?? sets.find(set => set.estimateId === selectedEstimate?.id && selectedEstimate);
   const comparison = await comparisonRead;
+  const context = comparison && !("error" in comparison) ? comparison.labels : null;
   const ready = estimates.length > 0 && sets.length >= 2;
   return (
     <div className="journey-page">
       <AffairePageHead projectId={projectId} projectName={choices.project.name} title="Comparer les jeux de plans"
         parents={[{ label: "Dossier", href: affaireSectionHref(projectId, "dossier") }, { label: "Plans", href: plansHref }]} />
-      {ready ? <form action={`${plansHref}/comparer`} className="grid gap-4 rounded-card border p-4 md:grid-cols-3">
+      {ready ? <Disclosure key={comparison && "sourceKey" in comparison ? comparison.sourceKey : "select"} folds={!!context}
+        label={context && <span className="break-words">
+          <span className="font-medium text-foreground">{context.reference} → {context.revised}</span>
+          {" · "}{context.estimate} · Modifier la sélection
+        </span>}>
+        <form action={`${plansHref}/comparer`} className="grid gap-4 rounded-card border p-4 md:grid-cols-3">
         <label className="grid gap-1 text-sm font-medium">Devis accepté
           <NativeSelect name="devis" required defaultValue={selectedEstimate?.id}>
             {estimates.map(estimate => <option key={estimate.id} value={estimate.id}>{estimate.label}</option>)}
@@ -60,7 +67,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
           </NativeSelect>
         </label>
         <Button type="submit" className="justify-self-start">Afficher la comparaison</Button>
-      </form> : <p>{!estimates.length ? "Un devis accepté est nécessaire pour chiffrer les écarts." : "Ajoutez des PDF à deux jeux de plans pour les comparer."}</p>}
+      </form></Disclosure> : <p>{!estimates.length ? "Un devis accepté est nécessaire pour chiffrer les écarts." : "Ajoutez des PDF à deux jeux de plans pour les comparer."}</p>}
       {!estimates.length && choices.canEdit && <p>Pour une vente réalisée ailleurs, classez la pièce en « Devis accepté » dans le{" "}
         <Link className="underline" href={affaireSectionHref(projectId, "dossier")}>dossier</Link> puis reprenez ses postes.</p>}
       {selectedEstimate?.documentId && <Link className="text-sm text-primary underline"

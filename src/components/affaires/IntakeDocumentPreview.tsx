@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+import { formatFileSize } from "@/lib/file-validation";
 import { affaireIntakeFileUrl, isAffaireIntakeCadDocument } from "@/lib/affaires/intake";
 
 import { useEffect, useState } from "react";
@@ -45,7 +47,12 @@ const IntakeCadPreview = dynamic(
   },
 );
 
-function DriveVersionNotice({ projectId, documentId }: { projectId: string; documentId: string }) {
+function DriveVersionNotice({ projectId, documentId, revision, onReview }: {
+  projectId: string;
+  documentId: string;
+  revision: string | null;
+  onReview?: () => void;
+}) {
   const [status, setStatus] = useState<DriveVersionStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,7 +84,13 @@ function DriveVersionNotice({ projectId, documentId }: { projectId: string; docu
   return (
     <div role="status" className="px-4 text-xs">
       {status === "newer" && (
-        <p className="py-2 font-semibold text-warning">Nouvelle version dans Google Drive.</p>
+        <div className="space-y-1 py-2">
+          <p className="font-semibold text-warning">Nouvelle version dans Google Drive.</p>
+          <p>{revision && `Révision ${revision} enregistrée dans le dossier. `}Le fichier ouvert depuis Drive peut différer des copies de travail.</p>
+          {onReview ? <Button variant="link" size="sm" type="button" className="h-auto p-0" onClick={onReview}>
+            Relire la version Drive
+          </Button> : <p>La relecture sera disponible une fois les opérations en cours terminées.</p>}
+        </div>
       )}
       {status === "unchanged" && <p className="py-2 text-muted-foreground">Même version que dans le dossier.</p>}
       {status === "unknown" && <p className="py-2 text-muted-foreground">Comparaison des versions Drive indisponible.</p>}
@@ -87,14 +100,20 @@ function DriveVersionNotice({ projectId, documentId }: { projectId: string; docu
 }
 
 export function IntakeDocumentPreview({
+  target,
   projectId,
   document,
   onQuoteCover,
+  onReviewDriveVersion,
+  onRelinkDrive,
   canManage = false,
 }: {
   projectId: string;
   document: DossierDocument;
+  target?: { page: number };
   onQuoteCover?: () => void;
+  onReviewDriveVersion?: () => void;
+  onRelinkDrive?: () => void;
   /** Whether the reader may add a file to the dossier, such as the plotted PDF of a drawing. */
   canManage?: boolean;
 }) {
@@ -106,6 +125,7 @@ export function IntakeDocumentPreview({
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [cadEnlargeable, setCadEnlargeable] = useState(false);
+  const detached = document.driveSource?.connectionAvailable === false;
   const format = dossierPreviewFormat(document);
   // A CAD original is read in the browser, where the other formats are shown as they come.
   const cad =
@@ -116,6 +136,7 @@ export function IntakeDocumentPreview({
   const endpoint = affaireIntakeFileUrl(projectId, document.documentId, "preview");
   useEffect(() => {
     if (
+      detached ||
       !format ||
       document.uploadStatus !== "uploaded" ||
       document.isBeingDeleted
@@ -150,6 +171,7 @@ export function IntakeDocumentPreview({
     };
   }, [
     endpoint,
+    detached,
     format,
     document.uploadStatus,
     document.isBeingDeleted,
@@ -157,6 +179,11 @@ export function IntakeDocumentPreview({
   ]);
 
   function canvas(large = false) {
+    if (detached) return <div className="document-preview-empty" role="status">
+      <FileText size={28} />
+      <p>Le compte Google de cette pièce a été retiré. Sélectionnez à nouveau ce fichier pour le rattacher.</p>
+      {onRelinkDrive && <Button variant="link" size="sm" type="button" className="h-auto p-0" onClick={onRelinkDrive}>Rattacher dans Drive</Button>}
+    </div>;
     if (error)
       return (
         <div className="document-preview-empty" role="alert">
@@ -194,7 +221,7 @@ export function IntakeDocumentPreview({
         </div>
       );
     if (resource.format === "pdf")
-      return <IntakePdfPreview url={resource.url} name={document.fileName} onQuoteCover={onQuoteCover} />;
+      return <IntakePdfPreview url={resource.url} name={document.fileName} target={target} onQuoteCover={onQuoteCover} />;
     if (resource.format === "image") {
       // A private object URL is deliberately rendered without the public image optimizer.
       return (
@@ -236,15 +263,17 @@ export function IntakeDocumentPreview({
           <Maximize2 size={17} />
         </button>
       </div>
-      {canManage && document.driveSource && document.uploadStatus === "uploaded" && !document.isBeingDeleted && (
+      {canManage && !detached && document.driveSource && document.uploadStatus === "uploaded" && !document.isBeingDeleted && (
         <DriveVersionNotice
           key={JSON.stringify([projectId, document.documentId, document.driveSource.revision, document.driveSource.connectionAvailable])}
           projectId={projectId}
+          revision={document.driveSource.revision}
+          onReview={onReviewDriveVersion}
           documentId={document.documentId}
         />
       )}
       <div className="document-preview-canvas">
-        {cad ? (
+        {cad && !detached ? (
           <IntakeCadPreview
             projectId={projectId}
             fileName={document.fileName}
@@ -263,6 +292,7 @@ export function IntakeDocumentPreview({
         document.uploadStatus === "uploaded" &&
         !document.isBeingDeleted && (
           <IntakeDocumentTranscription
+            linkedToDrive={Boolean(document.driveSource)}
             projectId={projectId}
             documentId={document.documentId}
             refreshKey={`${document.classificationStatus ?? ""}:${document.classificationUpdatedAt ?? ""}`}
@@ -274,7 +304,7 @@ export function IntakeDocumentPreview({
             ? "Fichier lié depuis Google Drive"
             : "Fichier déposé dans l’affaire"}
           {document.sizeBytes
-            ? ` · ${(document.sizeBytes / 1024 / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`
+            ? ` · ${formatFileSize(document.sizeBytes)}`
             : ""}
         </p>
         <div>
@@ -287,7 +317,7 @@ export function IntakeDocumentPreview({
               Agrandir
             </button>
           )}
-          {document.uploadStatus === "uploaded" && !document.isBeingDeleted && (
+          {!detached && document.uploadStatus === "uploaded" && !document.isBeingDeleted && (
             <a className="document-desk-button" href={`${endpoint}?download=1`}>
               <Download size={14} />
               Télécharger

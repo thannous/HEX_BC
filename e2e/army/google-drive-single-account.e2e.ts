@@ -202,6 +202,10 @@ test(
     await screen
       .getByRole("button", "Retirer le compte Google", { exact: true })
       .click();
+    await expect(screen.getByText("Retirer ce compte de toutes les affaires ?", { exact: true })).toBeVisible();
+    await screen.getByRole("button", "Annuler", { exact: true }).click();
+    await screen.getByRole("button", "Retirer le compte Google", { exact: true }).click();
+    await screen.getByRole("button", "Confirmer le retrait", { exact: true }).click();
     await expect(
       screen.getByText(
         "Compte fixture@example.invalid retiré de MergeOne et son accès Google révoqué. Les liens et copies restent dans les affaires.",

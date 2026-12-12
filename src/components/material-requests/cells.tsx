@@ -413,7 +413,7 @@ export function ChoiceCell({
    * For a searchable choice: what is typed and that no option names can be created, then chosen. `run` creates it
    * and answers its value, which must be among `options` by then; a refusal is said under the cell, nothing chosen.
    */
-  create?: { label: (name: string) => string; run: (name: string) => Promise<ChoiceCreation> };
+  create?: { label: (name: string) => ReactNode; run: (name: string) => Promise<ChoiceCreation> };
   /**
    * Shown in the search field of a searchable choice while nothing is chosen: the field itself stays empty, so typing
    * searches instead of adding to a « — ».

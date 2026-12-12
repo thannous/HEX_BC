@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { itemDetailPlanPdfSource, type ItemDetailPageFrame, type ItemDetailPlan } from "./ItemDetailPlanPane";
+import { TradeLabelSearch, useTradeLabels, type TradeTarget } from "./TradeLabelSearch";
 import styles from "./item-detail.module.css";
 
 /** The page of the plan shown that a sheet of this search is: its id ends with « #page ». */
@@ -71,7 +72,8 @@ export function useItemDetailPlanPageText(text: ItemDetailPlanText | null, page:
  * plan's tools. Ctrl+F / ⌘+F in the plan or the search focuses the field and opens its card, instead of the browser's
  * search, which does not read the plan; elsewhere on the page the browser's search stays (plan-search-shortcut.ts).
  */
-export function useItemDetailPlanSearch({ plan, enabled }: {
+export function useItemDetailPlanSearch({ plan, enabled, target }: {
+  target?: TradeTarget;
   plan: Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "onPage" | "bringOn">;
   /** Offered where the detail shows a plan it can read (a poste shown, its copy available). */
   enabled: boolean;
@@ -94,7 +96,8 @@ export function useItemDetailPlanSearch({ plan, enabled }: {
   const [asked, setAsked] = useState(false);
   const show = () => {
     setOpen(true);
-    setAsked(true);
+    // A trade lookup uses only the open page. Index the whole document for free text.
+    if (!target) setAsked(true);
   };
 
   const store = useMemo(() => detailPlanStore(sourceKey, pageCount), [pageCount, sourceKey]);
@@ -105,8 +108,11 @@ export function useItemDetailPlanSearch({ plan, enabled }: {
     store.start(Array.from({ length: pageCount }, (_, at) => detailPlanSource(sourceKey, href, at + 1)));
   }, [asked, href, pageCount, sourceKey, store]);
 
+  const trade = useTradeLabels(target, sourceKey, plan.page, open, index.indexes.get(`${sourceKey}#${plan.page}`));
+  const byPoste = !query && trade.label && sheets.length > 0;
   const groups = useMemo(() => searchPlanSheets(sheets, index.indexes, deferredQuery), [deferredQuery, index.indexes, sheets]);
-  const hits = useMemo(() => groups.flatMap((group) => group.hits), [groups]);
+  const freeHits = useMemo(() => groups.flatMap((group) => group.hits), [groups]);
+  const hits = byPoste ? (trade.result?.status === "ready" ? trade.result.hits : []) : freeHits;
   const current = hits.find((hit) => hit.id === currentId) ?? null;
 
   const go = (hit: PlanSearchHit) => {
@@ -130,17 +136,26 @@ export function useItemDetailPlanSearch({ plan, enabled }: {
   });
 
   const searched = compactSearchText(deferredQuery).length >= PLAN_SEARCH_MIN_LENGTH;
-  const count = searched && index.indexes.size > 0 ? hits.length : undefined;
+  const count = byPoste ? undefined : searched && index.indexes.size > 0 ? hits.length : undefined;
   const field = !offered ? null : (
     <ItemDetailPlanSearchField inputRef={input} query={query} count={count} open={open} onOpen={show}
-      onClose={() => setOpen(false)} step={step}
+      onClose={() => {
+        if (trade.result?.status === "loading") trade.reset();
+        setOpen(false);
+      }} step={step}
       onQuery={(value) => {
+        trade.reset();
+        if (value) setAsked(true);
         setQuery(value);
         setCurrentId(null);
         if (value) show();
       }}>
       {sheets.length === 0
         ? <p className="p-4 text-sm text-muted-foreground" role="status">Ouverture du plan…</p>
+        : byPoste && trade.label ? <TradeLabelSearch {...trade} label={trade.label} page={plan.page} current={current} go={go} step={step}
+          search={(imageOnly) => { setCurrentId(null); input.current?.focus(); void trade.search(imageOnly); }}
+          reset={() => { trade.reset(); setCurrentId(null); input.current?.focus(); }} />
+        : target && !query ? <p className="p-4 text-xs text-muted-foreground">Saisissez un repère, un réseau ou un diamètre.</p>
         : <PlanSearchPanel field={false} inputRef={input} query={query} setQuery={setQuery} groups={groups} hits={hits} current={current}
           index={index} sheets={sheets} go={go} step={step} back={null} />}
     </ItemDetailPlanSearchField>

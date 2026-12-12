@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, History } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 
@@ -37,14 +38,14 @@ async function fetchHistory(url: string): Promise<HistoryEvent[]> {
 function SnapshotRow({ label, snapshot }: { label: string; snapshot: LineSnapshot }) {
   return (
     <tr>
-      <th scope="row" className="px-cell-x py-cell-y text-left font-medium">{label}</th>
-      <td className="px-cell-x py-cell-y text-right tabular-nums">
+      <th scope="row" className="px-1 py-2 text-left font-medium">{label}</th>
+      <td className="px-1 py-2 text-right tabular-nums">
         {typeof snapshot.quantity === "number" ? formatOrderQuantity(snapshot.quantity) : "—"}
       </td>
-      <td className="px-cell-x py-cell-y">
+      <td className="px-1 py-2">
         {typeof snapshot.unit === "string" && snapshot.unit.trim() ? snapshot.unit : "Unité à confirmer"}
       </td>
-      <td className="px-cell-x py-cell-y text-right tabular-nums">
+      <td className="px-1 py-2 text-right tabular-nums">
         {typeof snapshot.unit_price_ht_cents === "number" ? formatEUR(snapshot.unit_price_ht_cents) : "—"}
         <p className="mt-1 text-xs text-muted-foreground">
           {typeof snapshot.price_unit === "string" && snapshot.price_unit.trim() ? `par ${snapshot.price_unit}` : "Unité du prix à confirmer"}
@@ -69,13 +70,17 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
 
   return (
     <details
-      className="no-print mt-6 rounded-control border border-border bg-surface p-4"
+      className="group min-w-0 rounded-card border border-border bg-surface shadow-card [overflow-wrap:anywhere]"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="cursor-pointer text-sm font-semibold">Historique des lignes</summary>
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-card p-4 text-sm font-semibold hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <History aria-hidden="true" className="size-4 text-muted-foreground" />
+        Historique des lignes
+        <ChevronDown aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-open:rotate-180" />
+      </summary>
       {open ? (
-        <div className="mt-4 space-y-4">
-          <p className="text-sm text-muted-foreground">
+        <div className="space-y-4 px-4 pb-4">
+          <p className="text-xs text-muted-foreground">
             Les corrections de quantité et de prix conservent l’origine des lignes. Elles ne modifient pas le reçu de préparation initial.
           </p>
           {isLoading ? <LoadingState label="Chargement de l’historique…" /> : null}
@@ -87,12 +92,12 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
               </button>
             </Alert>
           ) : null}
-          {events?.length === 0 ? <p className="text-sm text-muted-foreground">Aucune modification de ligne enregistrée.</p> : null}
+          {events?.length === 0 ? <p className="text-xs text-muted-foreground">Aucune modification de ligne enregistrée.</p> : null}
           {events?.map((event) => {
             const current = event.after ?? event.before;
             const designation = typeof current?.designation === "string" ? current.designation : "Article";
             return (
-              <article key={event.id} className="rounded-control border border-border-subtle p-4">
+              <article key={event.id} className="border-t border-border-subtle pt-2">
                 <h3 className="text-sm font-semibold">{operationLabels[event.operation]} — {designation}</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {event.actor_name?.trim() || "Utilisateur non renseigné"}{" · "}
@@ -101,14 +106,14 @@ export function OrderLineHistory({ orderId }: { orderId: string }) {
                   </time>
                 </p>
                 <div className="mt-2 overflow-x-auto">
-                  <table className="sheet-table w-full text-sm">
+                  <table className="sheet-table w-full text-xs">
                     <caption className="sr-only">Valeurs de la ligne {designation}</caption>
                     <thead className="text-xs text-muted-foreground">
                       <tr>
-                        <th scope="col" className="px-cell-x py-cell-y text-left">État</th>
-                        <th scope="col" className="px-cell-x py-cell-y text-right">Quantité</th>
-                        <th scope="col" className="px-cell-x py-cell-y text-left">Unité</th>
-                        <th scope="col" className="px-cell-x py-cell-y text-right">P.U. HT</th>
+                        <th scope="col" className="px-1 py-2 text-left">État</th>
+                        <th scope="col" className="px-1 py-2 text-right">Quantité</th>
+                        <th scope="col" className="px-1 py-2 text-left">Unité</th>
+                        <th scope="col" className="px-1 py-2 text-right">P.U. HT</th>
                       </tr>
                     </thead>
                     <tbody>

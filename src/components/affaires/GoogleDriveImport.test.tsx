@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { GoogleDriveImport, openGoogleDriveImport } from "./GoogleDriveImport";
+import { rememberDriveSelection, takeDriveSelection } from "./drive-selection";
 import { openGooglePicker } from "./google-picker";
 
 vi.mock("./google-picker", () => ({ openGooglePicker: vi.fn() }));
@@ -163,6 +164,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     folders = { [folder.id]: [plan, native] };
     answer = () => undefined;
     window.localStorage.clear();
+    window.sessionStorage.clear();
     window.history.replaceState(null, "", "/dashboard/affaires/project_demo");
     vi.stubGlobal(
       "fetch",
@@ -177,6 +179,124 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+  });
+
+  it("retains a cumulative selection across cancel and duplicate picks, and explains skipped Google Sheets", async () => {
+    state = { ...state, pickerRead: true, folder: null };
+    answer = request => request.action === "picker_read" ? response({}) : undefined;
+    vi.mocked(openGooglePicker).mockResolvedValueOnce([plan]).mockResolvedValueOnce([])
+      .mockResolvedValueOnce([plan, cctp, { ...native, mimeType: "application/vnd.google-apps.spreadsheet" }]);
+    render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} />);
+    await openPanel();
+    const picker = await screen.findByRole("button", { name: "Choisir les fichiers dans Google Drive" });
+    await userEvent.click(picker);
+    await userEvent.click(picker);
+    expect(screen.getByText("1 fichier sélectionné")).toBeVisible();
+    await userEvent.click(picker);
+    expect(screen.getByText("2 fichiers sélectionnés")).toBeVisible();
+    expect(screen.getByText(/Pour lier cette feuille Google Sheets/)).toHaveTextContent(".xlsx");
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
+    expect(posted("link_files")[0].files).toEqual([{ id: plan.id }, { id: cctp.id }]);
+  });
+
+  it("offers reconnection immediately on an expired picker and reopens after consent without posting the draft", async () => {
+    state = { ...state, pickerRead: true, folder: null };
+    answer = () => {
+      state = { ...state, connections: [{ ...connection(), status: "reconnect_required" }] };
+      return new Response(JSON.stringify({ error: { message: "Accès expiré" } }), { status: 401 });
+    };
+    const first = render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} />);
+    await openPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "Choisir les fichiers dans Google Drive" }));
+    expect(await screen.findByRole("link", { name: "Reconnecter ce compte" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retirer ce compte" })).toBeNull();
+    first.unmount();
+    rememberDriveSelection("project_demo", ACCOUNT, true, [{ file: plan }]);
+    state = { ...state, connections: [connection()] };
+    window.history.replaceState(null, "", `/dashboard/affaires/project_demo?view=dossier&drive=connected&driveConnection=${ACCOUNT}`);
+    render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} />);
+    expect(await screen.findByText(/Sélection retrouvée/)).toBeVisible();
+    expect(screen.getByText(plan.name)).toBeVisible();
+    expect(window.location.search).toBe("?view=dossier");
+    expect(takeDriveSelection("project_demo", state, ACCOUNT)).toEqual([]);
+    expect(posted("link_files")).toEqual([]);
+  });
+
+  it("discards drafts for another affaire, another account, a changed mode, expired storage or a refused return", () => {
+    const save = () => rememberDriveSelection("project_demo", ACCOUNT, false, [{ file: plan, folder }]);
+    save();
+    expect(takeDriveSelection("other", state, ACCOUNT)).toEqual([]);
+    save();
+    expect(takeDriveSelection("project_demo", state, null)).toEqual([]);
+    save();
+    expect(takeDriveSelection("project_demo", { ...state, pickerRead: true }, ACCOUNT)).toEqual([]);
+    save();
+    expect(takeDriveSelection("project_demo", { ...state, connections: [connection("other")] }, "other")).toEqual([]);
+    save();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 601000);
+    try { expect(takeDriveSelection("project_demo", state, ACCOUNT)).toEqual([]); }
+    finally { clock.mockRestore(); }
+    save();
+    expect(takeDriveSelection("project_demo", state, ACCOUNT)).toEqual([{
+      file: { id: plan.id, name: plan.name }, folder: { id: folder.id, name: folder.name },
+    }]);
+  });
+
+  it.each([true, false])("refreshes the account after a preview 401 before recommending reconnection (%s)", async expired => {
+    render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} />);
+    await openOnAffaireFolder();
+    if (expired) state = { ...state, connections: [{ ...connection(), status: "reconnect_required" }] };
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: { message: "Accès expiré" } }, { status: 401 }));
+    await userEvent.click(screen.getByRole("button", { name: "Lire plan.pdf" }));
+    if (expired) expect(await screen.findByRole("link", { name: "Reconnecter ce compte" })).toBeVisible();
+    else expect(await screen.findByText(/Rouvrez le fichier/)).toBeVisible();
+  });
+
+  it("only sends visible, eligible files when a filter is active", async () => {
+    folders[folder.id] = [plan, cctp, native];
+    render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} />);
+    await openOnAffaireFolder();
+    await userEvent.type(screen.getByRole("textbox", { name: "Rechercher dans le dossier Drive" }), "PLAN");
+    expect(screen.queryByRole("button", { name: "Sélectionner tout ce dossier" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Sélectionner les fichiers affichés (1)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
+    expect(posted("link_files")[0].files).toEqual([{ id: plan.id, folderId: folder.id }]);
+  });
+
+  it("shows failed names and only retries temporary errors, retaining the original receipt", async () => {
+    folders[folder.id] = [plan, cctp];
+    answer = request => request.action === "link_files" && request.files?.length === 2 ? response({
+      uploads: [], results: request.files.map(({ id }) => ({
+        fileId: id, name: id, status: "failed", message: id === plan.id ? "Quota" : "Introuvable", retryable: id === plan.id,
+      })),
+    }) : undefined;
+    render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} />);
+    await openOnAffaireFolder();
+    await userEvent.click(screen.getByRole("button", { name: "Sélectionner tout ce dossier" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
+    expect(await screen.findByText("Aucune pièce liée")).toBeVisible();
+    expect(screen.getByText(cctp.name, { selector: "strong" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Reprendre les fichiers en échec" }));
+    expect(posted("link_files")[1].files).toEqual([{ id: plan.id, folderId: folder.id }]);
+    expect(await screen.findByText(/1 lien enregistré · 0 déjà en place · 1 en échec/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Reprendre les fichiers en échec" })).toBeNull();
+  });
+
+  it("checks active links before offering to retry a lost server response", async () => {
+    const refresh = vi.fn();
+    answer = request => {
+      if (request.action !== "link_files") return;
+      answer = () => undefined;
+      return serve(request).then(() => { throw new TypeError("Connection lost"); });
+    };
+    render(<GoogleDriveImport projectId="project_demo" onUploadComplete={onUploadComplete} onRefresh={refresh} />);
+    await openOnAffaireFolder();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Sélectionner plan.pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lier à l’affaire" }));
+    expect(await screen.findByText(/Lien vérifié dans le dossier/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Reprendre les fichiers en échec" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Voir les documents de l’affaire" }));
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("lets a member review and remove files explicitly chosen in the read-only Picker", async () => {
@@ -285,7 +405,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     await userEvent.click(
       screen.getByRole("checkbox", { name: "Sélectionner cctp.pdf" }),
     );
-    expect(screen.getByText("2 fichier(s) sélectionné(s)")).toBeVisible();
+    expect(screen.getByText("2 fichiers sélectionnés")).toBeVisible();
     await userEvent.click(
       screen.getByRole("button", { name: "Retour au dossier parent" }),
     );
@@ -300,7 +420,7 @@ describe("GoogleDriveImport (route and Google simulated)", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Lier à l’affaire" }),
     );
-    await screen.findByText("cctp.pdf : Lien enregistré. Analyse en cours.");
+    expect((await screen.findByText(cctp.name, { selector: "strong" })).parentElement).toHaveTextContent("Lien enregistré. Analyse en cours.");
     // One lot, each file with the folder it was chosen in.
     expect(posted("link_files")[0].files).toEqual([
       { id: plan.id, folderId: folder.id },

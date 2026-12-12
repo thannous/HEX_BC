@@ -31,6 +31,7 @@
 .affaire-dossier > .journey-panel:first-child { flex: 999 1 480px; }
 .affaire-dossier > .journey-panel:last-child { flex: 1 1 360px; max-width: 360px; }
 .affaire-dossier-hint { margin: calc(-1 * var(--space-2)) var(--space-6) var(--space-4); font-size: var(--font-size-sm); line-height: var(--line-height-normal); color: var(--muted-foreground); }
+.affaire-piece-scroll { container-type: inline-size; }
 .affaire-pieces-table { width: 100%; min-width: 34rem; }
 .affaire-pieces-table .affaire-piece-check { width: 44px; padding-inline-end: 0; }
 .affaire-pieces-table input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
@@ -53,6 +54,16 @@
 .affaire-piece-error { max-width: 16rem; color: var(--danger); }
 .affaire-piece-revision { margin-block: var(--space-2); white-space: normal; }
 .affaire-dossier-foot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); }
+.affaire-piece-size { display: none; }
+/* Keep the name, classification and validation together in the narrow dossier column. */
+@container (max-width: 43rem) {
+  .affaire-pieces-table { min-width: 26rem; }
+  .affaire-pieces-table .affaire-piece-state { flex-direction: column; align-items: flex-start; gap: var(--space-1); padding-block: var(--space-1); }
+  .affaire-pieces-table .affaire-piece-state-word { white-space: normal; max-width: 9rem; }
+  .affaire-pieces-table .affaire-piece-select { width: 9rem; }
+  .affaire-pieces-table tr > [data-figure] { display: none; }
+  .affaire-piece-size { display: block; font-size: var(--font-size-micro); color: var(--muted-foreground); }
+}
 .affaire-piece-selection { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); width: 100%; font-size: var(--font-size-sm); }
 .affaire-piece-selection strong { margin-inline-end: auto; font-weight: 600; }
 .affaire-piece-selection-hint { flex-basis: 100%; color: var(--muted-foreground); }

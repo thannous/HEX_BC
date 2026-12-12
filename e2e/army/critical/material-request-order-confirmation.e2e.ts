@@ -112,17 +112,33 @@ armyTest(
     const { ids, requestId, one, screws, order } = await draftOrderOfAnAffaire({ app, screen, browser }, army, "confirmation");
     const today = parisToday();
 
-    // The draft says its next step, leads back to its request, and names apart the status changes without proof.
+    // The draft keeps its action group and request link without the progress banner.
     await browser.goto(`/dashboard/orders/${order.id}`, { waitUntil: "domcontentloaded" });
     const draftHead = screen.getByRole("region", "Envoyer le bon au fournisseur", { exact: true });
     await expect(draftHead).toBeVisible({ timeout: 60_000 });
-    await expect(draftHead.getByText("Étape 1 sur 3 · Envoyer", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("list", "Étapes du bon", { exact: true })).toHaveCount(0);
     const requestHref = `/dashboard/affaires/${ids.projectId}/demandes-materiel/${requestId}?etape=commande`;
     await expect(screen.getByRole("navigation", "Fil d'Ariane", { exact: true })
       .getByRole("link", /^Demande du \d{2}\/\d{2}\/\d{4}$/)).toHaveAttribute("href", requestHref);
     await expect(screen.getByLabel("Statut de la commande", { exact: true })).toHaveCount(0);
     await expect(draftHead.getByRole("button", "Annuler le bon…", { exact: true })).toBeVisible();
+    const viewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+    const orderLayout = () => browser.evaluate(() => {
+      const sheet = document.querySelector('[aria-label^="Bon de commande "] :is([data-layout] > section, .document-page)')!.getBoundingClientRect();
+      const actions = document.querySelector("[data-order-actions]")!.getBoundingClientRect();
+      const tools = document.querySelector('aside[aria-label="Documents et historique du bon"]')!.getBoundingClientRect();
+      return {
+        beside: actions.left >= sheet.right && tools.left >= sheet.right && tools.top < sheet.bottom,
+        pageWidth: Math.round(sheet.width),
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    await browser.setViewport({ width: 1600, height: 1100 });
+    await expect.poll(orderLayout).toEqual({ beside: true, pageWidth: 794, overflow: false });
     await app.screenshot("MR07-draft-next-step");
+    await browser.setViewport({ width: 390, height: 844 });
+    await expect.poll(orderLayout).toEqual({ beside: false, pageWidth: 794, overflow: false });
+    await browser.setViewport(viewport);
 
     // The supplier confirms the screws at 3,52 € the hundred (the quote said 3,42 €), with its acknowledgement.
     await screen.getByRole("button", "Confirmer la commande…", { exact: true }).tap({ timeout: 60_000 });

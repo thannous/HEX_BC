@@ -1148,6 +1148,7 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "sectionFacet", schema: z.literal("1"), description: "Joindre facets.sections à la réponse : les sections racines de la portée et leur nombre de postes." },
       { name: "listOrigin", schema: z.literal("1"), description: "Joindre listOrigin à la réponse : ce dont la dernière révision de la liste est issue (dpgf, template, dossier, other)." },
       { name: "gapUnit", schema: z.literal("1"), description: "Joindre unit à l’écart de chaque ligne (gap) : l’unité de la quantité à retenir. Sans ce paramètre, gap garde ses trois propriétés." },
+      { name: "drawingPages", schema: z.literal("1"), description: "Joindre aux lectures comparables le type des vues des pages observées et un témoin par type de vue recherché sans observation, sur les plans accessibles." },
       { name: "verticalPart", schema: z.literal("1"), description: "Joindre à chaque ligne de la portée de l’affaire la part verticale du poste (verticalPart) et sa révision dans ses cibles (targets.verticalRevision). Sans ce paramètre, le total compte la part sans la nommer." },
       { name: "location", schema: z.string().max(200), description: "Localisations de plans à garder (répétable)." },
       { name: "decision", schema: z.enum(ITEM_LINE_DECISIONS), description: "Décisions à garder (répétable)." },
@@ -1173,6 +1174,7 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "detail", schema: z.literal("1"), description: "Pour un poste sans lecture, inclure les plans de la préparation confirmée." },
       { name: "listOrigin", schema: z.literal("1"), description: "Joindre listOrigin à la réponse : ce dont la dernière révision de la liste est issue (dpgf, template, dossier, other)." },
       { name: "gapUnit", schema: z.literal("1"), description: "Joindre unit à l’écart de la ligne (gap) : l’unité de la quantité à retenir. Sans ce paramètre, gap garde ses trois propriétés." },
+      { name: "drawingPages", schema: z.literal("1"), description: "Joindre aux lectures comparables le type des vues des pages observées et un témoin par type de vue recherché sans observation, sur les plans accessibles." },
       { name: "verticalPart", schema: z.literal("1"), description: "Joindre la part verticale du poste (verticalPart) et sa révision dans les cibles de la ligne (targets.verticalRevision)." },
     ],
     success: [{ status: "200", description: "Le poste.", schema: {

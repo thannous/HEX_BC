@@ -1,0 +1,54 @@
+import { type buildTriage, propose, type Decision } from "@/lib/affaires/dce-triage";
+
+export type Row = ReturnType<typeof buildTriage>["rows"][number];
+
+export const decisions = ["review", "keep", "reference", "skip"] as const;
+export const formats = {
+  keep: "Retenues",
+  review: "À vérifier",
+  reference: "En référence",
+  skip: "Écartées",
+};
+
+export function counts(values: Decision[]) {
+  const result = { keep: 0, review: 0, reference: 0, skip: 0 };
+  for (const value of values) result[value]++;
+  return result;
+}
+
+// Strip a drawing code only if a descriptive title follows it. Never change the download name.
+export function fileTitle(path: string) {
+  const split = path.lastIndexOf("/");
+  const name = path.slice(split + 1);
+  const folder = path.slice(0, split < 0 ? 0 : split);
+  const suffix =
+    name.match(/(?:[_ -](?:rev(?:ision)?|ind(?:ice)?|[pc])[-_ ]?[a-z0-9]{1,4})?\.[a-z0-9]{1,8}$/i)?.[0] ?? "";
+  const stem = name.slice(0, name.length - suffix.length) || name;
+  const text = stem
+    .replace(/^(?:[a-z0-9]{1,10}[-_]){3,}\d{3,7}[-_ ]+(?:[pc]\d{1,3}[-_ ])?/i, "")
+    .replace(/^(?:[a-z]{2,6}[-_]){1,3}\d{2,6}[-_ ]+/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const readable = /\p{L}{3}/u.test(text) ? text : stem;
+  const title = readable
+    .replace(/\bfire safety layout\b/gi, "Plan de sécurité incendie")
+    .replace(/\bfire strategy\b/gi, "Stratégie incendie")
+    .replace(/\bdesign changes\b/gi, "Modifications de conception")
+    .replace(/\bdeviations\b/gi, "Dérogations")
+    .replace(/\b(?:ventilation )?ductwork calculation reports?\b/gi, "Notes de calcul des gaines")
+    .replace(/\blevel\s*(\d+)\b/gi, "Niveau $1")
+    .replace(/\bsheet (\d+) of (\d+)\b/gi, "Feuille $1 sur $2");
+  return { name, folder, title, stem, suffix: stem === name ? "" : suffix };
+}
+
+export function searchText(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+export function presentRow(row: Row, lots: string[]) {
+  const [decision, reason, group] = propose(row, lots);
+  const file = fileTitle(row.file.path);
+  return { ...row, ...file, decision, reason, group, search: searchText(file.title + " " + row.file.path) };
+}
+export type PresentedRow = ReturnType<typeof presentRow>;

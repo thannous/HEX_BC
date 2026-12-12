@@ -58,6 +58,11 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   }).toEqual({ railTop, editorBesideRail: true });
   await screen.getByRole("button", "Annuler", { exact: true }).click();
   await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible();
+  await app.open(`/dashboard/affaires/${projectId}?view=overview#details-site-address`);
+  await expect(screen.getByLabel("Adresse du chantier", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", "Ajouter un contact", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible();
   await navigation.getByRole("link", "Dossier", { exact: true }).click();
   await expect(screen.getByRole("heading", "Pièces du dossier", { exact: true })).toBeVisible();
   const documentButton = screen.getByRole("button", "ARMY-CCTP-reference.txt", { exact: true });
@@ -76,7 +81,10 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(brief).not.toBeVisible();
   await screen.getByRole("button", "Consulter le brief", { exact: true }).click();
   await expect(brief).toBeVisible();
-  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).toContainText("Ce que les pièces permettent d’identifier");
+  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).toContainText("regroupés par constat");
+  await expect(brief.getByRole("region", "Hypothèses", { exact: true })).not.toBeVisible();
+  await brief.getByRole("tab", /^Hypothèses/).click();
+  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).not.toBeVisible();
   await expect(brief.getByRole("region", "Hypothèses", { exact: true })).toContainText("Ce qu’on retient provisoirement pour chiffrer");
   await expect(screen.getByRole("region", "Préparer le métré", { exact: true })).not.toBeVisible();
   // The brief is now an exclusive dossier surface. Its URL and visible state

@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { SPEND_CODES } from "@/lib/ai/openai-spend-limit";
 import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 
 export const OPENAI_DECISIONS_MODEL = "gpt-6-luna";
@@ -58,6 +59,8 @@ export type OpenAiDecisionAnswer = {
 };
 export type OpenAiDecisionsResult = {
   status: "available" | "partial" | "unavailable" | "failed";
+  /** Safe failure classification. No provider text or request metadata leaves the adapter. */
+  failure?: "quota" | "rate_limit" | "document";
   capability: OpenAiDecisionsCapability;
   message: string;
   answers: OpenAiDecisionAnswer[];
@@ -210,11 +213,25 @@ export async function callOpenAiDecisions(input: {
       }),
       signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout, cache: "no-store",
     });
-    if (!response.ok) return { status: "failed", capability, answers: unresolved, provenance,
-      message: response.status === 429 ? "La limite API Decisions est atteinte. Continuez manuellement ou réessayez plus tard."
-        : response.status === 401 || response.status === 403 ? "L’accès API Decisions est indisponible. Vérifiez sa configuration serveur."
-        : "Decisions n’a pas répondu. La préparation reste disponible sans classement assisté.",
-    };
+    if (!response.ok) {
+      // A 402 is conclusive at headers, even if the body is missing or never arrives.
+      const error = response.status === 402 ? null : z.object({
+        error: z.object({ code: z.unknown().optional(), type: z.unknown().optional() }),
+      }).safeParse(await response.json().catch(() => null)).data?.error;
+      const codes = [error?.code, error?.type].filter((code): code is string => typeof code === "string");
+      const quota = response.status === 402 || codes.some((code) => SPEND_CODES.has(code)
+        || ["model_quota_exceeded", "model_spend_limit_exceeded", "quota_exceeded"].includes(code));
+      const document = [413, 415, 422].includes(response.status) || (response.status === 400 && codes.some((code) =>
+        ["invalid_image", "invalid_file", "invalid_pdf", "context_length_exceeded", "image_too_large"].includes(code)));
+      const failure = quota ? "quota" : response.status === 429 ? "rate_limit"
+        : document ? "document" : undefined;
+      return { status: "failed", failure, capability, answers: unresolved, provenance,
+        message: quota ? "Le quota de l’API Decisions est épuisé. Vérifiez le plafond du compte ou du modèle avant de reprendre."
+          : response.status === 429 ? "La limite API Decisions est temporairement atteinte. Réessayez plus tard."
+          : response.status === 401 || response.status === 403 ? "L’accès API Decisions est indisponible. Vérifiez sa configuration serveur."
+          : "Decisions n’a pas répondu. La préparation reste disponible sans classement assisté.",
+      };
+    }
     const payload: unknown = await response.json();
     const usage = z.object({ model: z.literal(OPENAI_DECISIONS_MODEL), usage: z.object({
       input_tokens: z.number().int().nonnegative(), output_tokens: z.number().int().nonnegative(), total_tokens: z.number().int().nonnegative(),

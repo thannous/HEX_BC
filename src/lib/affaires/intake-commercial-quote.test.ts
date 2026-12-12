@@ -26,6 +26,14 @@ async function sample(cover: string, detail = prices, documentNature: string | n
 beforeEach(() => { vi.stubEnv("MERGEONE_INTAKE_DECISIONS", "0"); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
+it.each(["Lot_01_implantation.pdf", "schema.pdf", "Synoptique.pdf"])("respects an explicit offer cover despite the view hint %s", async fileName => {
+  const input = await sample(offer);
+  const classification = await classifyAffaireIntakeDocument({ ...input, fileName, ai: { ...input.ai, source: "rules_only" } });
+  expect(input.ai.run).not.toHaveBeenCalled();
+  expect(classification.result.documentKind).toBe("commercial_quote");
+  expect(classification.result.extractedMetadata.drawingView).toBeUndefined();
+});
+
 it.each([true, false])("prefers the commercial cover over an 86%% DPGF guess and a price table (scans %s)", async readScans => {
   const input = await sample(offer);
   const classification = await classifyAffaireIntakeDocument({ ...input, readScans });
@@ -67,6 +75,19 @@ it("can use a scan's explicit nature without overriding a price schedule title",
 it("never combines signals from separate pages", async () => {
   const input = await sample("Offre de prix", "Référence devis Q-01\n" + prices);
   expect((await classifyAffaireIntakeDocument({ ...input, readScans: false })).result.documentKind).toBe("dpgf");
+});
+
+it("recognises three independent fields when a PDF emits the cover title after its details", async () => {
+  const details = "Pièce de référence du lot fictif. ".repeat(70);
+  const reverse = details + "Référence devis Q-42\nINFORMATIONS DE L’OFFRE\nPROPOSITION COMMERCIALE";
+  expect(hasCommercialQuoteCover(reverse)).toBe(true);
+  expect(hasCommercialQuoteCover(details + "Référence devis Q-42\nPROPOSITION COMMERCIALE")).toBe(false);
+  expect(hasCommercialQuoteCover("DPGF\n" + reverse)).toBe(false);
+  expect(hasCommercialQuoteCover("Règlement de consultation\n" + reverse)).toBe(false);
+  expect(hasCommercialQuoteCover(reverse + "\nBordereau des prix unitaires")).toBe(false);
+  expect(hasCommercialQuoteCover(reverse + "\nDemande de devis")).toBe(false);
+  const input = await sample(reverse);
+  expect((await classifyAffaireIntakeDocument(input)).result.documentKind).toBe("commercial_quote");
 });
 
 it.each([

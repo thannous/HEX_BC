@@ -28,6 +28,7 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   const label = "Vannes d’isolement";
   const fixture = await seedItemSendAffaire(owner, {
     name: `${army.runPrefix}-Métré et indices`, labels: [label], pages: [1],
+    calibration: { planName: previous, page: 1, referenceMetres: 5, paperMillimetres: 50 },
     plans: [{ name: previous, pdf: await sheet("A", 2), revision: "A", pageCount: 1, intakePiece: true,
       measures: { [label]: { quantity: 2, page: 1 } } }],
   });
@@ -37,6 +38,9 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   await querySql(`update public.affaire_intake_documents set content_sha256=null where id='${oldPlan.documentId}';`);
   const [answer] = await querySql(`select id from public.takeoff_item_answers where job_id='${oldPlan.jobId}' and plan_logical_id='${oldPlan.documentId}';`);
   expect(answer).toMatch(/^[a-f0-9-]{36}$/);
+  const calibration = async () => querySql(`select draft #>> '{conventions,calibration}' from public.takeoff_preparations where project_id='${fixture.projectId}';`);
+  const [initialScale] = await calibration();
+  expect(JSON.parse(initialScale)).toMatchObject({ reference_length: 5, measured_span: 50 });
   const url = `/dashboard/affaires/${fixture.projectId}?view=dossier`;
   await app.open(url);
   await expect(page.getByText(previous, { exact: true })).toBeVisible();
@@ -71,6 +75,7 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   await expect(page.getByRole("img", { name: `${previous}, page 1`, exact: true })).toBeVisible();
   const [quantity] = await querySql(`select quantity::text from public.takeoff_item_answers where id='${answer}';`);
   expect(Number(quantity)).toBe(2);
+  expect(await calibration()).toEqual([initialScale]);
   await recordEvidence(army, "PLAN-INDICE-POSTES", {
     projectId: fixture.projectId, oldIndex: "A", originalHadNoFingerprint: true, depositedIndex: "B", originalEvidenceOpened: true, quantityOnOriginalSheet: 2,
   });

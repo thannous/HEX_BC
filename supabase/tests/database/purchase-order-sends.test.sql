@@ -541,5 +541,25 @@ insert into public.estimate_projects (id,tenant_id,user_id,name) values
 select is((select estimate_reference from public.estimate_projects where id='a9370000-0000-4000-8000-000000000202'),
   'XYZ-DEV-'||to_char(statement_timestamp() at time zone 'Europe/Paris','YYMM')||'-1','DEV uses an independent counter');
 
+-- Opt in explicitly. Historical records and published files keep their original names.
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',
+  replace(replace(current_setting('test.save_naming'),',0,',',1,'),'{"quote":',
+    '{"codeRules":{"automatic":true,"target":6,"maximum":6},"quote":')),
+  'ok 1','the admin sets a shared length and automatic assignment');
+insert into public.suppliers (tenant_id,name) values
+  ('a9370000-0000-4000-8000-000000000101','Étalon'),
+  ('a9370000-0000-4000-8000-000000000101','Etalonnage'),
+  ('a9370000-0000-4000-8000-000000000101','Forges Générales');
+insert into public.customers (tenant_id,name) values ('a9370000-0000-4000-8000-000000000101','Étalon');
+insert into public.estimate_projects (tenant_id,user_id,name,reference) values
+  ('a9370000-0000-4000-8000-000000000101','a9370000-0000-4000-8000-000000000001','Chantier test','Étalon');
+select is((select string_agg(kind||':'||code, ',' order by kind,code) from private.document_codes
+  where tenant_id='a9370000-0000-4000-8000-000000000101'),
+  'customer:ETALON,project:ETALON,supplier:ALPHA,supplier:ETALO2,supplier:ETALON,supplier:FG2',
+  'automatic codes are unique within each category, capped, and avoid FG');
+select is(pg_temp.pos_run('a9370000-0000-4000-8000-000000000002',
+  replace(replace(current_setting('test.save_naming'),',0,',',2,'),'ALPHA','TOOLONG')),
+  '22023 DOCUMENT_CODE_TOO_LONG','legacy callers cannot bypass the configured limit');
+
 select * from finish();
 rollback;

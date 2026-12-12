@@ -320,7 +320,7 @@ function buildBriefGenerationPrompt(input: {
         fileName: document.file_name,
         detectedCategory: document.document_kind,
         confidence: document.confidence,
-        extractedMetadata: document.extracted_metadata,
+        extractedMetadata: { ...document.extracted_metadata, drawingNotes: undefined },
         issues: document.issues,
       })),
       null,

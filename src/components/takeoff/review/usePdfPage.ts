@@ -42,6 +42,8 @@ export type { PdfPageFailure } from "@/lib/takeoff/pdf-page-geometry";
 export type PdfPageSource = {
   /** The identity of the bytes: two sources with one key are the same document. */
   key: string;
+  /** Use the PDF glyph shapes for pixel comparisons, including pages rendered ahead. */
+  renderText?: "screen" | "outlines";
   /** The address of the bytes, asked when the document is loaded; null when there is none to show. */
   url: () => Promise<string | null>;
 };
@@ -152,7 +154,8 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
   /** The screen scale a page turned to is shown at, which the pages drawn ahead are drawn for; `scale` by default. */
   turnScale?: PdfPreviewScale;
 }): PdfPageState {
-  const key = source?.key ?? null;
+  const renderText = source?.renderText ?? "screen";
+  const key = source ? `${renderText}:${source.key}` : null;
   // The latest way to the bytes of this key: read when its document is loaded, never a reason to load again.
   const resolver = useRef(source?.url);
   resolver.current = source?.url;
@@ -287,7 +290,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       started.done = (async () => {
         const url = await (resolver.current?.() ?? Promise.resolve(null));
         if (!url || started.abandoned) return null;
-        const task = await openPlanPdf(url);
+        const task = await openPlanPdf(url, renderText);
         if (started.abandoned) {
           void task.destroy().catch(() => undefined);
           return null;
@@ -328,7 +331,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       // A load still under way goes on while no other key is asked (`pendingLoad`); this request no longer answers.
       active = false;
     };
-  }, [key, setPageFailure, setRendering]);
+  }, [key, renderText, setPageFailure, setRendering]);
 
   useEffect(() => {
     setShown(null);

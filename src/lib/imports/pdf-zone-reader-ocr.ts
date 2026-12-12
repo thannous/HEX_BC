@@ -17,12 +17,12 @@ const OCR_SCALE = 216 / 72;
 const OCR_MAX_SIDE = 4096;
 const OCR_MAX_PIXELS = 10_000_000;
 
-async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortSignal): Promise<ZoneRaster> {
+async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortSignal, minZoom = 1.5): Promise<ZoneRaster & { zoom: number }> {
   signal?.throwIfAborted();
   const w = region.right - region.left;
   const h = region.bottom - region.top;
   const zoom = Math.min(OCR_SCALE, OCR_MAX_SIDE / w, OCR_MAX_SIDE / h, Math.sqrt(OCR_MAX_PIXELS / (w * h)));
-  if (zoom < 1.5) throw new ZoneRasterTooLargeError();
+  if (zoom < minZoom) throw new ZoneRasterTooLargeError();
   const canvas = document.createElement("canvas");
   let onAbort: (() => void) | undefined;
   try {
@@ -41,7 +41,7 @@ async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortS
       throw error;
     }
     signal?.throwIfAborted();
-    return { width: canvas.width, height: canvas.height, rgba: context.getImageData(0, 0, canvas.width, canvas.height).data };
+    return { width: canvas.width, height: canvas.height, zoom, rgba: context.getImageData(0, 0, canvas.width, canvas.height).data };
   } finally {
     if (onAbort) signal?.removeEventListener("abort", onAbort);
     canvas.width = canvas.height = 0;
@@ -79,4 +79,11 @@ function recognize(raster: ZoneRaster, signal?: AbortSignal): Promise<ZoneToken[
 export async function readDpgfZoneImage(page: PDFPageProxy, region: Rect, signal?: AbortSignal) {
   const raster = await rasterizeRegion(page, region, signal);
   return { width: raster.width, tokens: await recognize(raster, signal) };
+}
+
+/** Large drawing titles can be read below 108 dpi. Keep the same memory and side limits as the table reader. */
+export async function readPlanSheetImage(page: PDFPageProxy, signal: AbortSignal) {
+  const size = page.getViewport({ scale: 1 });
+  const image = await rasterizeRegion(page, { left: 0, top: 0, right: size.width, bottom: size.height }, signal, 0.5);
+  return { width: image.width, height: image.height, zoom: image.zoom, tokens: await recognize(image, signal) };
 }
