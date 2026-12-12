@@ -33,6 +33,7 @@ import {
 } from "@/app/dashboard/affaires/_actions/intake";
 import {
   AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
+  intakeCoverCategory,
   type AffaireIntakeDocumentKind,
 } from "@/lib/affaires/intake";
 import {
@@ -42,6 +43,7 @@ import {
   dossierDocumentAiConfidence,
   dossierDocumentClassificationState,
   dossierDocumentState,
+  depositHint,
   hasPreviousDossierDocumentAnalysis,
   type DossierDocument,
 } from "@/lib/affaires/document-triage";
@@ -167,7 +169,7 @@ export function AffaireDocumentDesk({
   const focusedId = params.get("intakeDocument");
   const filtered = documents.filter(
     (document) =>
-      !uploadFeedback.files.some((file) => file.documentId === document.documentId) &&
+      !uploadFeedback.files.some((file) => file.phase !== "failed" && file.documentId === document.documentId) &&
       (filter === "all" || dossierDocumentState(document) === filter) &&
       document.fileName
         .toLocaleLowerCase("fr")
@@ -187,8 +189,11 @@ export function AffaireDocumentDesk({
     if (activeKey) setQuoteCovers(prior => new Set(prior).add(activeKey));
   }
   function categoryFor(document: DossierDocument) {
-    return drafts[document.documentId] ?? (coverCandidate(document) && quoteCovers.has(coverKey(document))
-      ? "commercial_quote" : document.detectedCategory);
+    const draft = drafts[document.documentId];
+    if (draft) return draft;
+    const hint = depositHint(document);
+    if (hint) return intakeCoverCategory(hint);
+    return coverCandidate(document) && quoteCovers.has(coverKey(document)) ? "commercial_quote" : document.detectedCategory;
   }
   const selectedDocuments = documents.filter(
     (document) =>
@@ -674,6 +679,8 @@ export function AffaireDocumentDesk({
                     : null;
                   const eligible =
                     canManage && canClassifyDossierDocument(document);
+                  const hint = eligible && !drafts[document.documentId] ? depositHint(document) : undefined;
+                  const hintId = hint ? "cover-hint-" + document.documentId : undefined;
                   const hasPreviousAnalysis = hasPreviousDossierDocumentAnalysis(document);
                   const analysisLabel = hasPreviousAnalysis ? "Relancer l’analyse" : "Analyser";
                   return (
@@ -729,6 +736,7 @@ export function AffaireDocumentDesk({
                         {eligible && (state !== "valid" || document.detectedCategory === "commercial_quote" || category !== document.detectedCategory) ? (
                           <select
                             aria-label={`Catégorie de ${document.fileName}`}
+                            aria-describedby={hintId}
                             disabled={busy}
                             value={category}
                             onChange={(event) => {
@@ -771,11 +779,14 @@ export function AffaireDocumentDesk({
                       <td>
                         <span
                           className={`document-desk-status document-desk-status-${aiConfidence !== null ? "ai" : state}`}
+                          id={hintId}
                           title={aiConfidence !== null ? "Confiance de l’IA dans la catégorie proposée" : undefined}
                         >
                           {state === "valid" && <Check size={12} />}
                           {state === "processing" && <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-                          {aiConfidence !== null ? <><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></> : stateLabels[state]}
+                          {aiConfidence !== null ? <><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></>
+                            : hint ? <><span className="sr-only">Catégorie proposée d’après la première page du PDF.</span>
+                              <span>{hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}</span></> : stateLabels[state]}
                         </span>
                       </td>
                       <td>

@@ -1616,7 +1616,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       </div>
     );
   }
-  return <ItemDetailPlanHost options={planOptions} shown={showItem} trail={statusTrail} onBack={backs ? back : undefined}>
+  return <ItemDetailPlanHost options={planOptions} shown={showItem}
+    poste={line && !hideItem ? { itemId: line.itemId, designation: line.label } : undefined} trail={statusTrail} onBack={backs ? back : undefined}>
     {renderWorkspace}
   </ItemDetailPlanHost>;
 }

@@ -1,3 +1,4 @@
+import { createCanvas } from "@napi-rs/canvas";
 import { createHash, randomUUID } from "node:crypto";
 import { zipSync } from "fflate";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -292,4 +293,113 @@ test("PLAN-INDICE the intake presents a new index and a same-index re-export of 
     rejectionReason: expect.stringContaining("contenu identique"),
   }] } });
   await recordEvidence(page.army, "intake-plan-revisions", { projectId, initial: "A", newer: "B", reexport: "B", distinct: "VP-126", exactDuplicateRejected: true });
+});
+
+test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder le classement après relecture", {
+  session: "army", tags: ["critical", "local"], timeout: 180_000,
+}, async ({ ui: page }) => {
+  await loginWithUi(page);
+  const created = await page.request.post("/api/estimates", { data: {
+    project: { name: page.army.runPrefix + "-Pièces" }, version: { title: "Dossier fictif", expected_calc_engine_version: 3 },
+  } });
+  expect(created.status()).toBe(201);
+  const { data: { project: { id } } } = await created.json() as { data: { project: { id: string } } };
+  const { client } = await localClient();
+  const documents = async () => {
+    const { data, error } = await client.from("affaire_intake_documents")
+      .select("file_name,classification_status,classification_source,document_kind")
+      .eq("project_id", id).eq("upload_status", "uploaded");
+    expect(error).toBeNull();
+    return data!;
+  };
+  const dir = path.resolve(".e2e/army/critical/artifacts/content-identity", page.army.runPrefix);
+  await mkdir(dir, { recursive: true });
+  const fixtures = [
+    ["001.pdf", "PLAN D'IMPLANTATION - PLOMBERIE", "Echelle 1/100", "plans"],
+    ["Plan-RDC.pdf", "NOMENCLATURE DES EQUIPEMENTS", "Repère   Désignation   Quantité", "annexes"],
+    ["002.pdf", "CAHIER DES CLAUSES TECHNIQUES PARTICULIERES", "Lot ventilation", "cctp"],
+    ["003.pdf", "BORDEREAU DES PRIX UNITAIRES", "Article   Désignation   Unité   Prix", "bpu_dqe"],
+    ["004.pdf", "DECOMPOSITION DU PRIX GLOBAL ET FORFAITAIRE", "Poste   Quantité   Montant", "dpgf"],
+    ["Plan-scan.pdf", "NOTICE D'ENTRETIEN", "Chaudière", "annexes"],
+  ] as const;
+  const paths: string[] = [];
+  for (const [name, title, caption] of fixtures) {
+    const pdf = await PDFDocument.create();
+    const sheet = pdf.addPage([600, 450]);
+    if (name === "Plan-scan.pdf") {
+      const scan = createCanvas(600, 450);
+      const pen = scan.getContext("2d");
+      pen.fillStyle = "white";
+      pen.fillRect(0, 0, 600, 450);
+      pen.fillStyle = "black";
+      pen.font = "18px sans-serif";
+      pen.fillText(title, 40, 50);
+      pen.fillText(caption, 40, 75);
+      sheet.drawImage(await pdf.embedPng(scan.toBuffer("image/png")), { x: 0, y: 0, width: 600, height: 450 });
+    } else {
+      sheet.drawText(title, { x: 40, y: 400, size: 17 });
+      sheet.drawText(caption, { x: 40, y: 370, size: 12 });
+      if (name === "001.pdf") {
+        sheet.drawRectangle({ x: 40, y: 90, width: 400, height: 200, borderWidth: 2 });
+        sheet.drawText("N° de plan : PLB-203\nIndice : B", { x: 485, y: 56, size: 9 });
+      }
+    }
+    const file = path.join(dir, name);
+    await writeFile(file, await pdf.save());
+    paths.push(file);
+  }
+  const duplicate = path.join(dir, "copie.pdf");
+  await writeFile(duplicate, await readFile(paths[0]));
+  const url = `/dashboard/affaires/${id}?view=dossier`;
+  await page.app.open(url);
+  await waitForHydration(page.browser);
+  const input = page.getByLabel("Ajouter des pièces à l'affaire", { exact: true });
+  const start = performance.now();
+  await input.setInputFiles([...paths, duplicate]);
+  await expect(page.getByText(/copie\.pdf — Ce document est déjà présent/)).toBeVisible({ timeout: 45_000 });
+  // Also available on the dossier itself, before opening the detailed register.
+  await expect(page.getByLabel("Catégorie de Plan-RDC.pdf", { exact: true })).toHaveValue("annexes");
+  const captureStart = performance.now();
+  await page.app.screenshot("DOS01-tableau");
+  const captureMs = performance.now() - captureStart;
+  await page.app.open(url + "#intake");
+  const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
+  await desk.getByRole("button", { name: /^Tous\s*6$/ }).click();
+  const category = (name: string) => desk.getByLabel("Catégorie de " + name, { exact: true });
+  // A plan-like filename cannot supply a category on a scan without readable text.
+  const proposed = ["plans", "annexes", "cctp", "bpu_dqe", "dpgf", "a_classer"];
+  for (const [index, [name]] of fixtures.entries()) await expect(category(name)).toHaveValue(proposed[index]);
+  const proposalsMs = performance.now() - start - captureMs;
+  expect((await documents()).every(row => row.document_kind === "a_classer" && row.classification_status === "awaiting_launch")).toBe(true);
+  await expect(desk.getByText("Nomenclature p. 1", { exact: true })).toBeVisible();
+  await page.app.screenshot("DOS01-propositions");
+
+  const review = performance.now();
+  let choices = 0;
+  await desk.getByRole("checkbox", { name: "Sélectionner les documents de cette page" }).click();
+  const validate = desk.getByRole("button", { name: "Valider la sélection", exact: true });
+  await expect(validate).toBeDisabled();
+  for (const [index, [name, , , kind]] of fixtures.entries()) {
+    if (proposed[index] === kind) continue;
+    await category(name).selectOption({ value: kind });
+    choices++;
+  }
+  expect(choices).toBe(1);
+  await validate.click();
+  await expect(desk.getByRole("button", { name: /^Validés\s*6$/ })).toBeVisible({ timeout: 45_000 });
+  const reviewMs = performance.now() - review;
+  await page.browser.reload();
+  await waitForHydration(page.browser);
+  const register = page.getByRole("table", { name: "Documents reçus", exact: true });
+  await expect(register).toBeVisible();
+  for (const [name, , , kind] of fixtures) {
+    await expect(register.getByLabel("Catégorie de " + name, { exact: true })).toHaveValue(kind);
+  }
+  await page.app.screenshot("DOS01-relecture");
+  const saved = await documents();
+  expect(saved).toHaveLength(fixtures.length);
+  for (const [name, , , kind] of fixtures) expect(saved.find(row => row.file_name === name))
+    .toMatchObject({ document_kind: kind, classification_source: "manual", classification_status: "classified" });
+  await recordEvidence(page.army, "dossier-cover", { proposalsMs, reviewMs, totalMs: proposalsMs + reviewMs,
+    choices, proposed, saved, duplicates: 1 });
 });

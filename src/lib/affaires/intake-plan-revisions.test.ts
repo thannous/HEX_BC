@@ -17,6 +17,22 @@ function drawing(id: number, revision: string, level: string | null = "rdc", has
 }
 
 describe("Indices des plans du dossier", () => {
+  it("écarte la nomenclature renommée comme un plan sans contredire un classement ou un cartouche", () => {
+    const initial = drawing(1, "A");
+    const file = { ...drawing(2, "B"), document_kind: "a_classer", file_name: "VP-125_B.pdf" };
+    const name = { source: "filename" as const, identity: readIndexedPlanFilename(file.file_name)! };
+    const schedule = { ...file, extracted_metadata: { coverHint: "nomenclature" as const, planRevisionProof: name } };
+    expect(noticesFor([initial, { ...file, extracted_metadata: { planRevisionProof: name } }]).get("2"))
+      .toMatchObject({ kind: "new_revision", inferredFromName: true });
+    const guarded = intakePlanRevisionHistory([initial, schedule]);
+    expect(guarded.notices.size).toBe(0);
+    expect(guarded.earlierCopies.size).toBe(0);
+    expect(noticesFor([initial, { ...schedule, document_kind: "plans" }]).get("2"))
+      .toMatchObject({ kind: "new_revision", inferredFromName: true });
+    expect(noticesFor([initial, { ...file, extracted_metadata: { ...file.extracted_metadata, coverHint: "cctp" } }]).get("2"))
+      .toMatchObject({ kind: "new_revision", previousDocumentId: "1" });
+  });
+
   it("compare les PDF Dalux scannés par feuille et dossier, même si seul le numéro de version est connu", () => {
     const scan = (id: number, version: string, folder: string, index?: string) => ({
       ...drawing(id, "X"), extracted_metadata: { planOrigin: { source: "dalux_box" as const, importId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",

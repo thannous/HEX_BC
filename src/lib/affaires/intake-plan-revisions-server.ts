@@ -2,6 +2,7 @@ import "server-only";
 
 import { AFFAIRE_INTAKE_BUCKET, type IntakePlanRevisionProof } from "@/lib/affaires/intake";
 import type { AffaireIntakeDocumentRow } from "@/lib/affaires/intake-rows";
+import { readIntakeCover } from "./intake-cover";
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { TAKEOFF_PAGE_TRIAGE_TEXT } from "@/lib/takeoff/page-triage-server";
 import { readIndexedPlanFilename, readPlanTitleBlock } from "@/lib/takeoff/plan-revision-identity";
@@ -14,11 +15,17 @@ const MAX_HISTORICAL_PDF_BYTES = 12 * 1024 * 1024;
 const HISTORY_READ_CONCURRENCY = 3;
 const MAX_HISTORICAL_READS = 6;
 
-export async function readIntakePlanIdentity(file: File, timeoutMs = 2000): Promise<IntakePlanRevisionProof | undefined> {
-  return (await readPlanIdentity(file, timeoutMs)).proof;
+export async function readIntakePdfDeposit(file: File, timeoutMs = 2000) {
+  const { proof, coverHint } = await readPlanIdentity(file, timeoutMs);
+  if (proof === undefined) return;
+  return { planRevisionProof: proof, ...(coverHint && { coverHint }) };
 }
 
-type PlanIdentityRead = { proof: IntakePlanRevisionProof | undefined; complete: boolean };
+export async function readIntakePlanIdentity(file: File, timeoutMs = 2000): Promise<IntakePlanRevisionProof | undefined> {
+  return (await readIntakePdfDeposit(file, timeoutMs))?.planRevisionProof;
+}
+
+type PlanIdentityRead = { proof: IntakePlanRevisionProof | undefined; complete: boolean; coverHint?: ReturnType<typeof readIntakeCover> };
 const UNREAD: PlanIdentityRead = { proof: undefined, complete: false };
 
 /** The identity of the first page, and whether its reading went to its end within the time limit. */
@@ -32,6 +39,13 @@ async function readPlanIdentity(file: File, timeoutMs: number): Promise<PlanIden
     alternateTextRegion: { x0: 0, y0: 0, x1: 1, y1: 0.25, maxChars: 2_000 },
     textItems: INTAKE_TITLE_BLOCK_ITEMS, limits: { maxPages: 1, timeoutMs, maxHeapMb: 384 },
   }).catch(() => null);
+  const identity = planIdentity(pdf, filename);
+  const first = pdf?.pages[0];
+  if (!identity.complete || !first || !pdf) return identity;
+  return { ...identity, coverHint: readIntakeCover(first, pdf.pageCount, identity.proof?.source === "title_block") };
+}
+
+function planIdentity(pdf: Awaited<ReturnType<typeof renderPdfPages>> | null, filename: ReturnType<typeof readIndexedPlanFilename>): PlanIdentityRead {
   const complete = pdf !== null && !pdf.timedOut;
   if ((pdf?.pageCount ?? 0) > 1) return { proof: null, complete };
   const first = pdf?.pages[0];
