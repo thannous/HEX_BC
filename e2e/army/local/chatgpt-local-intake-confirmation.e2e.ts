@@ -13,7 +13,7 @@ import { expect } from "e2e";
 import {
   apiRequest, createEstimateViaWizard, readEstimate, recordEvidence,
 } from "../critical/fixtures";
-import { hydratedUi } from "../critical/hydration-support";
+import { hydratedUi, waitForHydration } from "../critical/hydration-support";
 import { openAdvancedSettings, openPreparationStep, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { readPlanFiles, readPlanSets } from "../critical/plans-support";
 import {
@@ -321,6 +321,9 @@ if (!existsSync(liveProbePath)) test("AUTO13 a reviewed instruction proposes doc
     await uploadDossierPlan(ui, ids.projectId, `${prefix}-plan-toiture.pdf`, owner.email, "opened");
     await waitForDossierAnalysis(ui, ids.projectId);
     await ui.app.open(`/dashboard/affaires/${ids.projectId}#brief`);
+    // Changing only the fragment can leave the first plan's brief on screen after the second was published.
+    await browser.reload();
+    await waitForHydration(browser);
     const brief = screen.getByRole("region", "Brief affaire", { exact: true });
     await brief.getByRole("button", "Définir ma consigne", { exact: true }).click();
     await brief.getByLabel("Ma consigne de chiffrage", { exact: true }).fill("Atelier du RDC uniquement. Toiture pour information.");
