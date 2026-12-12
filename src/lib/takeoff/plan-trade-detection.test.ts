@@ -125,6 +125,18 @@ describe("définitions imprimées", () => {
       label(code + " : Axe", 590, 90)), [], code)).toEqual([]);
   });
 
+  it("finds the unique aligned description inside the padding of an OCR word box", () => {
+    const padded = { ...label("BS-1 ", 590, 65), width: 37 };
+    const description = label("BOUCHE SOUFFLAGE", 621, 65);
+    const index = sheet(key, title, padded, description, other);
+    const [group] = sources(index);
+    expect(group.hits.map(hit => hit.text)).toEqual(["BS-1 BOUCHE SOUFFLAGE", other.str]);
+    expect(sources(index, [3])).toEqual([]);
+    expect(sources(sheet(key, title, padded, { ...description, y: 69 }, other))).toEqual([]);
+    expect(sources(sheet(key, title, padded, description, label("EXTRACTION", 620, 65), other))).toEqual([]);
+    expect(sources(sheet(key, title, padded, { ...description, x: 610 }, other))).toEqual([]);
+  });
+
   it("uses the OCR token boundary when confident boxes overlap without splitting a longer code", () => {
     const index = sheet(key, title, label("BS-1", 590, 65), label("BOUCHE SOUFFLAGE", 609, 65), other);
     const [group] = sources(index);

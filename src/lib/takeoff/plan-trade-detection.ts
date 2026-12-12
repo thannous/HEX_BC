@@ -92,6 +92,26 @@ function readDefinition(text: string) {
   return match;
 }
 
+// The local OCR can pad a word enough to split a single printed row into
+// two overlapping boxes. Only consult a unique neighbour in the same schedule.
+// Never use this recovery for trade attribution or for a clipped word.
+function scanDefinitionPieces(key: string, row: Row, rows: Set<Row>) {
+  const [first, next] = row.pieces;
+  if (first.text !== key || first.angle !== 0) return null;
+  if (next) return /^\p{L}{3}/u.test(next.text) ? row.pieces : null;
+  let found: Row | undefined;
+  for (const other of rows) {
+    const { x, y, height, angle } = other.line;
+    const overlap = first.x + first.width - x;
+    if (other === row || angle !== 0 || x <= first.x + first.width / 2 || overlap < 0 ||
+      overlap > first.height || Math.abs(y - first.y) > 0.25 * first.height ||
+      Math.abs(height - first.height) > 0.3 * first.height) continue;
+    if (found || other.uncertain || !/^\p{L}{3}/u.test(other.line.str)) return null;
+    found = other;
+  }
+  return found ? [first, ...found.pieces] : null;
+}
+
 /** Only an exact, standalone key can offer the source chooser. Retain the
  * actual printed wording, including numerals, and never decide which is right. */
 export function conflictingDefinitions(groups: readonly PlanSearchGroup[], selected: PlanSearchHit,
@@ -105,17 +125,16 @@ export function conflictingDefinitions(groups: readonly PlanSearchGroup[], selec
     const index = (scan ? scans : indexes).get(sheet.id);
     if (!index) continue;
     const chains: Piece[][] = [];
-    for (const row of definitionRows(index)) {
+    const rows = definitionRows(index);
+    for (const row of rows) {
       if (row.uncertain) continue;
-      // OCR expands each word box. Two confident separate words can overlap
-      // slightly and lose their space when baselines are merged. Never split
-      // a token, infer a numerical suffix, or use this fallback for counting.
-      const [first, next] = row.pieces;
-      const match = readDefinition(row.line.str) ?? (scan && first.text === key && next && /^\p{L}{3}/u.test(next.text)
-        ? readDefinition(row.pieces.map(piece => piece.text).join(" ")) : null);
+      const printed = readDefinition(row.line.str);
+      const pieces = printed ? row.pieces : scan ? scanDefinitionPieces(key, row, rows) : null;
+      if (!pieces) continue;
+      const match = printed ?? readDefinition(pieces.map(piece => piece.text).join(" "));
       if (!match || match[1] !== key || !/\p{L}/u.test(match[2])) continue;
       meanings.add(match[2].trim().replace(/\s+/g, " ").toUpperCase());
-      chains.push(row.pieces);
+      chains.push(pieces);
     }
     if (!chains.length) continue;
     const hits = planSearchHits(index, chains).map(hit => ({ ...hit, id: "definition:" + hit.id }));
