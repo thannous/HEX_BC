@@ -61,6 +61,10 @@ export async function pilot(ui: NativeUi, fixture: Fixture) {
   const layer = ui.getByTestId("annotations-feuille");
   const palette = ui.getByTestId("annotations-palette");
   const stroke = ui.getByTestId("mesures-main-trait");
+  // The totals panel can collapse in portrait. Wait for the saved drawing on the sheet itself.
+  const drawing = ui.locator(
+    '[data-testid="mesures-main-calque"] [data-plan-traces] svg[viewBox] g > polyline:last-of-type',
+  );
   const button = (name: string) => detail.getByRole("button", name, exact).click();
   const tool = (name: string) => palette.getByRole("button", name, exact).click();
   const key = (name: string) => ui.keyboard.press(name);
@@ -160,7 +164,7 @@ export async function pilot(ui: NativeUi, fixture: Fixture) {
     ]);
     result.step = "Terminer la mesure";
     await button("Terminer");
-    await expect(detail).toContainText("tracés");
+    await expect(drawing).toHaveCount(1);
     const completed: Verify = (v) => [
       equal("Tracés terminés", 1, v.saved.length),
       ...intact(start.draft, v.saved[0] ?? []),
@@ -173,7 +177,7 @@ export async function pilot(ui: NativeUi, fixture: Fixture) {
     result.step = "Rouvrir le plan";
     await open(0, 4, width, height);
     await expect(layer).toContainText("Redescente à vérifier");
-    await expect(detail).toContainText("tracés");
+    await expect(drawing).toHaveCount(1);
     await check("retour", "Mesure après rechargement", completed);
 
     result.step = "Créer une bulle sur le premier poste";
