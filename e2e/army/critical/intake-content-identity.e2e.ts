@@ -80,8 +80,9 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:"Toutes (6)",exact:true}).click();
   const preview=async(name:string)=>{
     await search.fill(name);
-    await page.getByRole("button",{name:new RegExp("Aperçu de.*"+name)}).click();
-    return page.getByRole("dialog",{name:name.split(".")[0],exact:true});
+    const title = name.split(".")[0];
+    await page.getByRole("button",{name:new RegExp("^Aperçu de "+title+" ")}).click();
+    return page.getByRole("dialog",{name:title,exact:true});
   };
   const close=()=>page.getByRole("button",{name:"Fermer l’aperçu",exact:true}).click();
   const pdf=await preview("Dessin.pdf");
