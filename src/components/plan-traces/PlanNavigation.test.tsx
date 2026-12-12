@@ -71,9 +71,12 @@ describe("navigation des plans", () => {
     const { frame, sheet, tool, plot } = viewer(mode === "recadrage", cancel);
     const handle = screen.getByText("Sommet");
     const finger = { ...pointer, pointerType: "touch" };
-    fireEvent.pointerDown(mode.startsWith("premier") ? handle : tool, finger);
-    fireEvent.pointerDown(mode.startsWith("second") ? handle : tool, { ...finger, pointerId: 2, clientX: 160 });
-    fireEvent.pointerMove(frame, { ...finger, pointerId: 2, clientX: 200 });
+    const first = mode.startsWith("premier") ? handle : tool;
+    fireEvent.pointerDown(first, finger);
+    fireEvent.pointerMove(first, { ...finger, clientX: 140 });
+    // The span starts at 40 px from the current finger, not 60 px from its initial press.
+    fireEvent.pointerDown(mode.startsWith("second") ? handle : tool, { ...finger, pointerId: 2, clientX: 180 });
+    fireEvent.pointerMove(frame, { ...finger, pointerId: 2, clientX: 220 });
     expect(cancel).toHaveBeenCalledOnce();
     expect(sheet.style.width).toBe("200%");
     fireEvent.pointerUp(frame, finger);

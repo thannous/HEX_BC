@@ -122,8 +122,13 @@ export function usePlanNavigation({ frame, sheet, zoom, renderedZoom, setZoom, m
     }, capture);
     el.addEventListener("pointermove", e => {
       const before = contacts.get(e.pointerId);
-      if (!before || delegated) return;
+      if (!before) return;
       const after = pos(e);
+      if (delegated) {
+        // The tool keeps the move, but a second finger must pinch from the latest position.
+        contacts.set(e.pointerId, after);
+        return;
+      }
       if (!moving && distance(before, after) < 4) return;
       if (!moving) {
         moving = swallow = true;
