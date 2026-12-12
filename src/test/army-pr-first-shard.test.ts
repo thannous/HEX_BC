@@ -12,7 +12,7 @@ describe("assign a bounded first wave of PR shards to prepared runners", () => {
     expect(full.fullOnly.mode).toBe("all");
     expect(empty.mode).toBe("none");
     for (const suite of ["critical", "takeoff"] as const) {
-      expect(preparedSlots(full, suite)).toEqual(suite === "critical" ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6]);
+      expect(preparedSlots(full, suite)).toEqual(suite === "critical" ? [1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6]);
       expect(preparedSlots(empty, suite)).toEqual([]);
       const field = suite === "critical" ? "shards" : "takeoffShards";
       const small = { ...full, [field]: { ...full[field], shards: [{ ...full[field].shards[0], total: 1 }] } };
@@ -30,10 +30,10 @@ describe("assign a bounded first wave of PR shards to prepared runners", () => {
     for (const expected of [{ ...identity, run: "413" }, { ...identity, attempt: "1" }, { ...identity, revision: "b".repeat(40) }]) {
       expect(() => preparedShard(published, "critical", expected, 2)).toThrow(/expected run/u);
     }
-    for (const slot of [0, 1.5, 6]) {
+    for (const slot of [0, 1.5, 9]) {
       expect(() => preparedShard(published, "critical", identity, slot)).toThrow(/Invalid prepared/u);
     }
-    expect(() => preparedShard({ ...published, prepared: { critical: 6, takeoff: 1 } }, "critical", identity, 1)).toThrow(/Invalid prepared/u);
+    expect(() => preparedShard({ ...published, prepared: { critical: 9, takeoff: 1 } }, "critical", identity, 1)).toThrow(/Invalid prepared/u);
     expect(() => prMatrix({ ...empty, mode: "files" }, "critical")).toThrow(/Invalid critical shard plan/u);
   });
 

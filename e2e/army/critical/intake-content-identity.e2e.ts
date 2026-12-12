@@ -295,13 +295,14 @@ test("PLAN-INDICE the intake presents a new index and a same-index re-export of 
   }
 
   const table = page.getByRole("table", { name: "Documents reçus", exact: true });
-  const corrected = table.getByRole("row").filter({ hasText: "Plan corrigé.pdf" }).filter({ hasText: "Indice B au dépôt" });
-  await expect(corrected).toContainText("Indice B au dépôt · « Installation initiale.pdf » est à l’indice A");
-  await expect(table.getByRole("row").filter({ hasText: "Impression corrigée.pdf" }))
+  // A re-export mentions the previous filename too. Identify each row by
+  // its own document before checking the notice, independently of its text.
+  const rowFor = (name: string) => table.getByRole("row").filter({ has: page.getByRole("button", { name, exact: true }) });
+  await expect(rowFor("Autre installation.pdf")).toBeVisible();
+  await expect(rowFor("Plan corrigé.pdf")).toContainText("Indice B au dépôt · « Installation initiale.pdf » est à l’indice A");
+  await expect(rowFor("Impression corrigée.pdf"))
     .toContainText("Même plan et même indice que « Plan corrigé.pdf » · réexport probable");
-  const distinct = table.getByRole("row").filter({ hasText: "Autre installation.pdf" });
-  await expect(distinct).toBeVisible();
-  await expect(distinct).not.toContainText(/Indice B au dépôt|réexport probable/);
+  await expect(rowFor("Autre installation.pdf")).not.toContainText(/Indice B au dépôt|réexport probable/);
   const duplicate = await page.request.post(`/api/affaires/${projectId}/intake/files`, { multipart: { files: {
     name: "Photocopie du plan.pdf", mimeType: "application/pdf", buffer: await readFile(path.join(directory, fixtures[1].name)),
   } } });

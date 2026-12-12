@@ -97,16 +97,26 @@ async function readOlderPlanIdentity(supabase: SupabaseClient<Database>, doc: Af
  * for the process. Only an index the title block itself gave, from a reading that went to its end, is kept: a reading
  * cut short, a sheet without an index and an index taken from the file name are read again.
  */
-const titleBlockIndexes = new Map<string, IntakePlanRevisionProof>();
+// The dossier page and the intake API can load separate copies of this module
+// in the same Next server. Only a confirmed index of an already authorized,
+// immutable document may cross that boundary, never a request or a signed URL.
+const INDEXES = Symbol.for("mergeone.intake.titleBlockIndexes.v1");
+const titleBlockIndexes = ((globalThis as {
+  [INDEXES]?: Map<string, IntakePlanRevisionProof>;
+})[INDEXES] ??= new Map());
 const MAX_TITLE_BLOCK_INDEXES = 1_000;
 
 async function readOlderPlanIdentityOnce(supabase: SupabaseClient<Database>, doc: AffaireIntakeDocumentRow) {
-  const key = `${doc.id}:${doc.storage_path}:${doc.size_bytes}`;
+  const key = JSON.stringify([doc.tenant_id, doc.project_id, doc.id, doc.storage_path, doc.size_bytes,
+    doc.content_sha256, doc.plan_copy_generation]);
   const known = titleBlockIndexes.get(key);
   if (known) return known;
   const { proof, complete } = await readOlderPlanIdentity(supabase, doc);
+  // Another read may have finished while this download or render timed out.
+  const confirmed = titleBlockIndexes.get(key);
+  if (confirmed) return confirmed;
   if (complete && proof?.source === "title_block" && proof.identity.revision && !proof.indexSource) {
-    if (!titleBlockIndexes.has(key) && titleBlockIndexes.size >= MAX_TITLE_BLOCK_INDEXES) {
+    if (titleBlockIndexes.size >= MAX_TITLE_BLOCK_INDEXES) {
       titleBlockIndexes.delete(titleBlockIndexes.keys().next().value!);
     }
     titleBlockIndexes.set(key, proof);

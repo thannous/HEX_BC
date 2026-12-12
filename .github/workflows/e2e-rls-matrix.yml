@@ -134,6 +134,9 @@ jobs:
 
       - name: Validate and test the local database
         id: db_ci_local
+        env:
+          DB_CI_PARALLEL_PGTAP: "1"
+          NATIVE_STACK_WAIT_SECONDS: "120"
         if: needs.proof.outputs.source == '' && steps.rls_proof.outputs.reused != 'true'
         run: npm run db:ci:local
 

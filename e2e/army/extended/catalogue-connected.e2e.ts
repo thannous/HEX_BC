@@ -146,11 +146,14 @@ armyTest("CAT-C02 targeted offer edit persists without changing another offer or
   const productDialog = ui.screen.getByRole("dialog", "Modifier le produit");
   await expect(productDialog.getByLabel("Référence", { exact: true })).toHaveValue(product.reference);
   await productDialog.getByRole("button", "Fermer le formulaire produit").click();
+  await expect(productDialog).not.toBeVisible();
   await expect.poll(() => ui.browser.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
   await expect.poll(() => ui.browser.evaluate(() => Boolean(document.querySelector("main")?.closest("[inert]")))).toBe(false);
   await expect.poll(() => ui.browser.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
-  const scroll = await ui.browser.evaluate(() => ({ top: scrollY, height: document.documentElement.scrollHeight, width: innerWidth, viewport: innerHeight }));
-  await ui.browser.mouse.move(scroll.width * 0.75, scroll.viewport * 0.75);
+  // The products table has its own vertical scroll region on desktop. Wheel over
+  // the page heading and measure after hover has brought it into view.
+  await ui.screen.getByRole("heading", "Produits & prix de référence", { exact: true }).hover();
+  const scroll = await ui.browser.evaluate(() => ({ top: scrollY, height: document.documentElement.scrollHeight, viewport: innerHeight }));
   await ui.browser.mouse.wheel(0, scroll.top >= scroll.height - scroll.viewport - 2 ? -450 : 450);
   await expect.poll(() => ui.browser.evaluate(() => scrollY)).not.toBe(scroll.top);
   await recordEvidence(ui.army, "offer-targeted-persistence", { changed, untouchedBefore: untouched, untouchedAfter: offerValues(after.find(item => item.id === offers[1].id)!), beforeProduct, afterProduct, lookups, scrollBefore: scroll.top, scrollAfter: await ui.browser.evaluate(() => scrollY) });

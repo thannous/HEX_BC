@@ -850,14 +850,14 @@ describe("TesterArmy shard plans", () => {
     expect(unmapped.shards).toMatchObject(whole);
   });
 
-  it("produces main's byte-identical Critical matrix on the repository's actual files and weights", () => {
+  it("keeps Critical placement and starts the costliest whole-suite groups first", () => {
     // Replay the placement contract used by green main runs 45614367833 and 45617465771.
     // Read today's weights so the weekly duration refresh can legitimately change the matrix.
     const settings = durations.suites.critical;
     const setup = map.suite.setup;
     const weight = (file: string) => durations.seconds[file] ?? durations.defaultSeconds;
     const anonymous = new Set(map.suite.anonymous);
-    // Two workers per shard: a file that switches a database-wide setting has a shard of its own, after the others.
+    // Two workers per shard: a file that switches a database-wide setting has a shard of its own.
     const alone = criticalSuite.filter((file) => durations.aloneInShard?.includes(file)).sort((a, b) => weight(b) - weight(a));
     const business = criticalSuite.filter((file) => file !== setup && !alone.includes(file)).sort();
     const total = business.reduce((sum, file) => sum + weight(file), 0);
@@ -874,6 +874,8 @@ describe("TesterArmy shard plans", () => {
       lightest.seconds += weight(file);
     }
     for (const file of alone) expected.push({ files: [setup, file], seconds: weight(file) });
+    const cost = (entry: typeof expected[number]) => Math.max(entry.seconds / settings.workers, ...entry.files.slice(1).map(weight));
+    expected.sort((a, b) => cost(b) - cost(a));
     const matrix = expected.map((entry, index) => ({ shard: index + 1, total: count, files: count === 1 ? "" : entry.files.sort().join(",") }));
     const actual = selectFromRepository(root, { event: "push", forceFull: "whole Critical suite", repositoryFiles: files }).shards;
     expect(JSON.stringify(shardMatrix(actual))).toBe(JSON.stringify(matrix));
@@ -939,7 +941,8 @@ describe("TesterArmy shard plans", () => {
     ).sort();
     // The known journeys are a floor: a renamed import must not drop one from the exclusion group.
     expect(connectionServers).toEqual(expect.arrayContaining(CHATGPT_JOURNEYS));
-    expect(durations.neverTogether?.map((group) => [...group].sort())).toEqual([connectionServers]);
+    const servers = [...connectionServers, "e2e/army/local/profile-polish.e2e.ts", "e2e/army/local/takeoff-lab.e2e.ts"].sort();
+    expect(durations.neverTogether?.map((group) => [...group].sort())).toEqual([servers]);
     expect(criticalSuite).toEqual(expect.arrayContaining(connectionServers));
     const shardsOf = (plan: ShardPlan, file: string) => plan.shards.filter((shard) => shard.files.includes(file)).map((shard) => shard.shard);
     const expectApart = (plan: ShardPlan, label: string, journeys = connectionServers) => {
@@ -950,13 +953,13 @@ describe("TesterArmy shard plans", () => {
 
     // The plans of this tree: the whole critical suite, their shared fixture selection and the nightly full suite.
     const critical = selectFromRepository(root, { event: "pull_request", paths: ["scripts/run-tester-army-ci.ts"], repositoryFiles: files });
-    expectApart(critical.shards, "full critical suite");
+    expectApart(critical.shards, "full critical suite", servers);
     const fixture = selectFromRepository(root, { event: "pull_request", paths: ["e2e/army/local/chatgpt-provider-fixture.mjs"], repositoryFiles: files });
     expect(fixture.mode).toBe("files");
     expectApart(fixture.shards, "provider fixture selection");
     const intake = selectFromRepository(root, { event: "pull_request", paths: ["src/app/api/affaires/[projectId]/intake/route.ts"], repositoryFiles: files });
     expectApart(intake.shards, "intake route selection", CHATGPT_INTAKE);
-    expectApart(planFullSuite(root, { repositoryFiles: files }), "nightly full suite");
+    expectApart(planFullSuite(root, { repositoryFiles: files }), "nightly full suite", servers);
 
     const setup = map.suite.setup;
     const base = { suite: "critical" as const, setup, anonymous: map.suite.anonymous, accepts: CRITICAL_JOURNEY_FILE, wholeSuite: false };

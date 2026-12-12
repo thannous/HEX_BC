@@ -186,6 +186,8 @@ interface LocalSupabaseCiDependencies {
   verifyDatabaseTypes: (workdir: string) => void;
   /** File names under supabase/tests/database; the whole folder when absent. */
   pgTapFiles?: readonly string[];
+  /** Join the isolated helpers before measuring ceilings on the primary stack. */
+  pgTapGroup?: "helper" | (() => Promise<void>);
   skipRlsMatrix?: boolean;
   /**
    * The required check that runs pgTAP and the behavioral RLS matrix for this revision, when the caller is a job of
@@ -988,6 +990,10 @@ export async function runLocalSupabaseCi(
 ): Promise<void> {
   const dependencies = { ...defaultDependencies(), ...overrides };
   assertNoRemoteSupabaseEnvironment(dependencies.environment);
+  if (dependencies.pgTapGroup && (!dependencies.pgTapFiles?.length || dependencies.runApplication || dependencies.onStackStarted ||
+    Boolean(dependencies.skipRlsMatrix) !== (dependencies.pgTapGroup === "helper"))) {
+    throw new Error("Invalid isolated pgTAP group");
+  }
   if (dependencies.skipRlsMatrix && dependencies.runApplication) {
     throw new Error("--skip-rls applies to db:ci:local only, never to an application validation");
   }
@@ -1092,7 +1098,9 @@ export async function runLocalSupabaseCi(
     cancelRequested ??= signal;
   });
   const pgTapFiles = dependencies.pgTapFiles;
-  if (pgTapFiles || dependencies.skipRlsMatrix) {
+  if (dependencies.pgTapGroup) {
+    dependencies.log(`Isolated pgTAP group of ${pgTapFiles!.length} files.`);
+  } else if (pgTapFiles || dependencies.skipRlsMatrix) {
     dependencies.log(
       `Partial run (${pgTapFiles ? `pgTAP: ${pgTapFiles.join(", ")}` : "every pgTAP file"}; ` +
       `RLS matrix ${dependencies.skipRlsMatrix ? "skipped" : "kept"}): not a full db:ci:local proof.`
@@ -1129,7 +1137,9 @@ export async function runLocalSupabaseCi(
       dependencies.log("Generated database types match the migrated local schema.");
     };
     let migrationSource: NativeMigrationSource = "native-reset";
-    if (dependencies.useVerifiedStartupMigrations && project.canUseStartupMigrations && dependencies.delegatedDatabaseChecks === "rls-matrix") {
+    // Helpers need the verified fresh schema only. The primary still exercises db reset.
+    if (project.canUseStartupMigrations && (dependencies.pgTapGroup === "helper" ||
+        (dependencies.useVerifiedStartupMigrations && dependencies.delegatedDatabaseChecks === "rls-matrix"))) {
       try {
         verifySchema();
         migrationSource = "native-start";
@@ -1161,11 +1171,14 @@ export async function runLocalSupabaseCi(
       validatePgTapReport(pgTapOutput, expectedTestFiles);
       dependencies.log(pgTapOutput.trim());
       dependencies.log("Database pgTAP tests passed.");
+      if (typeof dependencies.pgTapGroup === "function") await dependencies.pgTapGroup();
       // Lot 3.1: the owner's CI/production maxima (a 1 000-operation copy into a v3: 3,5 s), single runs asserted
       // wherever the database checks run alone, CI included (E2E RLS Matrix). A caller that starts work alongside them
       // (onStackStarted: the Army production build) skips them: the same probe measured that build's load too, up to
       // 5,6 s (docs/testing/lot3-1-v3-copy-scale.md).
-      if (dependencies.onStackStarted) {
+      if (dependencies.pgTapGroup === "helper") {
+        dependencies.log("CI statement ceilings run on the primary stack after this group exits.");
+      } else if (dependencies.onStackStarted) {
         dependencies.log("CI statement ceilings skipped: work started alongside the database checks.");
       } else {
         checkpoint("run CI statement ceilings");
@@ -1184,7 +1197,7 @@ export async function runLocalSupabaseCi(
       // Wall-clock budgets are opt-in on an identified native host; a single-run
       // CI timing depends on the runner class drawn
       // (docs/testing/large-estimate-statement-budget.md).
-      if (dependencies.environment.DB_CI_STATEMENT_BUDGET === "enforce") {
+      if (dependencies.pgTapGroup !== "helper" && dependencies.environment.DB_CI_STATEMENT_BUDGET === "enforce") {
         activePhase = "run statement budgets";
         const budgetOutput = dependencies.supabase(withWorkdir([
           "test",
