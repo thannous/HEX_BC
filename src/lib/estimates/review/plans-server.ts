@@ -58,6 +58,16 @@ export async function planReview(projectId: string, query: ReviewQuery, signal: 
     const answers = data ?? [];
     if ((count ?? 0) > answers.length) notes.push(`Lecture partielle · ${answers.length} réponses sur ${count}.`);
     const ids = [...new Set(answers.map(a => a.item_id))];
+    if (query.theme === "reseaux") {
+      const parts = await supabase.from("takeoff_item_vertical_parts").select("item_id", { count:"exact" })
+        .match(scope).eq("active",true).order("item_id").limit(1000).abortSignal(signal);
+      if (parts.error) throw parts.error;
+      const seen = new Set(ids);
+      const extra = (parts.data ?? []).filter(row => !seen.has(row.item_id));
+      if ((parts.count ?? 0) > (parts.data?.length ?? 0) || ids.length + extra.length > 1000)
+        notes.push("Lecture partielle des liaisons verticales, limitée à 1 000 postes avec les relevés.");
+      ids.push(...extra.slice(0,1000-ids.length).map(row => row.item_id));
+    }
     const { lines } = ids.length ? await loadItemLines(access, { scope: { kind: "affaire" }, itemIds: ids }) : { lines: [] };
     const byId = new Map(lines.map(l => [l.itemId,l]));
     const seen = new Set<string>(), rows: Reading[] = [];
@@ -88,7 +98,7 @@ export async function planReview(projectId: string, query: ReviewQuery, signal: 
     }
     if (leftOut) notes.push(`${leftOut} lecture(s) écartée(s), remplacée(s) ou non ventilables par page.`);
     rows.sort((a,b) => a.sheet.localeCompare(b.sheet, "fr", { numeric: true }));
-    const links = new Map(lines.flatMap(l => l.verticalPart ? [[l.itemId,l.verticalPart] as const] : []));
+    const links = new Map(lines.flatMap(l => l.verticalPart?.active ? [[l.itemId,{...l.verticalPart,label:l.label}] as const] : []));
     result = query.theme === "repetitions" ? compareSheets(rows, query.recherche)
       : routes(rows, await loadTakeoffVerticalRegister({ projectId }), query.recherche, links);
   }

@@ -74,11 +74,19 @@ function ReviewBody({ projectId, versionId, token, lines, close, focus, settings
   async function run(more = false) {
     const query = more && last ? { ...last, debut: report?.suite, empreinte: report?.empreinte } : {
       theme, recherche: inputs.filter?.trim() || undefined, decision: inputs.decision?.trim() || undefined,
-      reference: inputs.reference || undefined, ligne: inputs.line || undefined, heuresParUnite: number(inputs.hours), barre: number(inputs.bar),
+      reference: inputs.reference || undefined, ligne: inputs.line || undefined, quantite: number(inputs.quantity),
+      heuresParUnite: number(inputs.hours), barre: number(inputs.bar),
       entraxe: number(inputs.spacing), calorifuge: inputs.wrap === "oui", conditions: supplierTerms(terms),
     };
     const parsed = reviewQuery.safeParse(query);
-    if (!parsed.success) { setError("Vérifiez les valeurs. Indiquez le port, même nul, pour chaque condition saisie."); return; }
+    if (!parsed.success) {
+      setError(theme === "achats" ? "Vérifiez les montants et indiquez le port, même nul, pour chaque fournisseur renseigné."
+        : "Vérifiez les valeurs. Saisissez au plus trois décimales pour les quantités et quatre pour les cadences.");
+      return;
+    }
+    if (!query.ligne && (query.quantite != null || (theme === "pose" && query.heuresParUnite != null))) {
+      setError("Choisissez la ligne à simuler."); return;
+    }
     if (!more && theme !== "achats") reset();
     setBusy(true); setError("");
     const controller = new AbortController();

@@ -60,3 +60,15 @@ it("refuse les résultats si la préparation a changé entre-temps", async () =>
   fixture.read.mockResolvedValueOnce({revision:1});
   await expect(planReview("projet",{theme:"reseaux"},signal)).rejects.toThrow("préparation a changé");
 });
+
+it("inclut les postes exclusivement verticaux et distingue une révision du registre devenue obsolète", async () => {
+  const part = {active:true,status:"counted",registerRevision:3,stackRevision:1,quantity:12,unit:"m",lines:[]};
+  fixture.get.mockResolvedValueOnce({data:[]}).mockResolvedValueOnce({data:[{item_id:"tube"}]});
+  fixture.lines.mockResolvedValue({lines:[{...line,readings:[],verticalPart:part}]});
+  fixture.register.mockResolvedValue({levels:[],verticals:[],shafts:[],revision:4,stack_revision:1});
+  const result = await planReview("projet",{theme:"reseaux"},signal);
+  expect(fixture.lines).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({itemIds:["tube"]}));
+  expect(result.cards[0].constat).toContain("à revalider");
+  expect(result.cards[0].constat).not.toContain("12 m");
+  expect(result.cards[0].verticales).toBe(true);
+});

@@ -11,7 +11,7 @@ export type Reading = {
 };
 const target = (row: Reading) => ({ poste: row.itemId, plan: row.key, page: row.page, lecture: row.job });
 
-export function routes(rows: Reading[], register: StoredVerticalRegister, filter?: string, links = new Map<string, ItemLineVerticalPart>()): Analysis {
+export function routes(rows: Reading[], register: StoredVerticalRegister, filter?: string, links = new Map<string, ItemLineVerticalPart & {label:string}>()): Analysis {
   const cards: Card[] = [];
   const levels = new Map(register.levels.map(l => [l.id, l]));
   for (const v of editableRegister(register).verticals) {
@@ -33,10 +33,13 @@ export function routes(rows: Reading[], register: StoredVerticalRegister, filter
           breakInRoute && "Jonction entre niveaux à vérifier", issue, ...reading.missing].filter(Boolean).join(" · ") });
     }
   }
-  for (const group of Map.groupBy(rows, r => r.itemId).values()) {
+  const grouped = Map.groupBy(rows, r => r.itemId);
+  for (const id of new Set([...grouped.keys(), ...links.keys()])) {
+    const group = grouped.get(id) ?? [];
     const first = group[0];
-    if (!matches(first.label, filter)) continue;
-    const link = links.get(first.itemId);
+    const link = links.get(id);
+    const label = first?.label ?? link?.label;
+    if (!label || !matches(label, filter)) continue;
     const sheets = [...new Set(group.map(row => row.sheet))];
     if (sheets.length > 1 || link) {
       const current = link?.active && link.status === "counted" && link.registerRevision === register.revision &&
@@ -45,8 +48,8 @@ export function routes(rows: Reading[], register: StoredVerticalRegister, filter
         current ? "Part verticale retenue · " + figure(link.quantity) + " " + link.unit : "Part verticale partielle ou à revalider",
         ...link.lines.map(l => [l.nature,l.material,l.diameter].filter(Boolean).join(" ")),
       ].join(" · ") : "Aucune liaison verticale active sur ce poste";
-      cards.push({ titre: "Parcours à vérifier · " + first.label, ...target(first), niveau: "controle",
-        constat: [vertical, sheets.join(" ↔ "), "Ordre des feuilles, sens de circulation à confirmer sur les coupes."].join("\n") });
+      cards.push({ titre: "Parcours à vérifier · " + label, ...(first ? target(first) : {verticales:true}), niveau: "controle",
+        constat: [vertical, sheets.length ? sheets.join(" ↔ ") + " · Sens à confirmer sur les coupes." : "Aucun relevé ventilable par feuille."].join("\n") });
     }
     const seen = new Set<string>();
     for (const r of group) {
