@@ -153,6 +153,32 @@ afterEach(() => {
   window.matchMedia = originalMatchMedia;
 });
 
+describe("Planning et heures", () => {
+  it.each(["admin", "engineer", "director", "viewer"])("shows the right entry on both menus for %s", async role => {
+    member.profile.tenant_role = role;
+    const user = userEvent.setup();
+    function check(nav: HTMLElement) {
+      const link = within(nav).queryByRole("link", { name: "Planning et heures" });
+      if (role === "admin") {
+        expect(link).toHaveAttribute("href", "/dashboard/planning");
+      } else {
+        expect(link).toBeNull();
+        expect(within(nav).getByRole("button", { name: /Planning et heures.*À venir/ })).toBeDisabled();
+      }
+    }
+    try {
+      renderShell("/dashboard", SIDEBAR_FROM + 4);
+      check(screen.getByRole("navigation", { name: "Navigation globale" }));
+      cleanup();
+      renderShell("/dashboard", RAIL_FROM / 2);
+      await user.click(screen.getByRole("button", { name: "Ouvrir le menu principal" }));
+      check(await screen.findByRole("navigation", { name: "Menu principal" }));
+    } finally {
+      member.profile.tenant_role = "admin";
+    }
+  });
+});
+
 describe("the shell without a header", () => {
   it("holds the new affaire, the affaire's way back and sections, the spaces and the account in the bottom bar's Menu", async () => {
     const user = userEvent.setup();

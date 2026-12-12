@@ -38,6 +38,7 @@ export type CommandGroup = {
 
 const NAVIGATION_KEYWORDS_BY_HREF: Readonly<Record<string, string[]>> = {
   "/dashboard/affaires": ["affaire", "project", "projet", "chiffrage", "devis"],
+  "/dashboard/planning": ["heures", "planning", "personnel", "régie", "équipes"],
   "/dashboard/orders": ["order", "commande", "bon"],
   "/dashboard/admin": ["admin", "parametres", "settings", "tenant"],
   "/dashboard/analytics": ["analytics", "tableau", "bord", "dashboard", "kpi", "statistiques"],

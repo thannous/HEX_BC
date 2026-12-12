@@ -5,6 +5,12 @@ import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 import { buildNavigationItemsFromNavGroups } from "./useCommandPalette";
 
 describe("command palette navigation", () => {
+  it.each(["admin", "director", "engineer", "viewer", null] as const)("limits the planning shortcut for %s", (role) => {
+    const groups = buildNavGroups({ role, uiMode: "simplified", featureFlags: { takeoffEnabled: false } });
+    const commands = buildNavigationItemsFromNavGroups(groups);
+    expect(commands.some(item => item.href === "/dashboard/planning")).toBe(role === "admin");
+  });
+
   it("finds the sections by the words of their pages", () => {
     const groups = buildNavGroups({ pathname: "/dashboard", role: "admin", uiMode: "expert", featureFlags: { takeoffEnabled: true } });
     const items = buildNavigationItemsFromNavGroups(groups);

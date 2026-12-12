@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CalendarDaysIcon } from "lucide-react";
 
 import type { UiMode } from "@/lib/ui-mode";
 import { REFERENTIEL_TABS, TARIFS_TABS } from "@/lib/navigation/section-tabs";
@@ -20,6 +21,8 @@ export type NavGroup = {
   label: string;
   /** The group's mark in the rail. */
   icon: ReactNode;
+  /** A disabled space has no destination, including in the command palette. */
+  comingSoon?: boolean;
   items: NavItem[];
 };
 
@@ -168,6 +171,17 @@ export function buildNavGroups(input: BuildNavGroupsInput): NavGroup[] {
 
   // --- Commandes (all roles) ---
   groups.push({ key: "commandes", label: "Commandes", icon: groupIcon(ShoppingCartIcon), items: [ORDERS_ITEM] });
+
+  const planning = {
+    label: "Planning et heures",
+    icon: groupIcon(CalendarDaysIcon),
+  };
+  groups.push({
+    key: "planning",
+    ...planning,
+    comingSoon: role !== "admin",
+    items: role === "admin" ? [{ ...planning, href: "/dashboard/planning" }] : [],
+  });
 
   // --- Validation (admin + director only) ---
   if (role === "admin" || role === "director") {

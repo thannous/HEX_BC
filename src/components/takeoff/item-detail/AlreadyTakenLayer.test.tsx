@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The plan's tools as the layers read them: idle unless a case arms one. pdfjs draws a one-page fictional sheet.
-const { tools, getDocument } = vi.hoisted(() => ({ tools: { marks: null as null | { mode: { kind: string } } }, getDocument: vi.fn() }));
+const { tools, getDocument } = vi.hoisted(() => ({ tools: { annotating: false, marks: null as null | { mode: { kind: string } } }, getDocument: vi.fn() }));
+vi.mock("@/components/takeoff/plan-annotations/AnnotationScope", () => ({ useAnnotations: () => ({ active: tools.annotating }) }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 vi.mock("@/components/takeoff/count-marks/CountMarksScope", () => ({ useCountMarks: () => tools.marks }));
 vi.mock("@/components/takeoff/count-marks/countMarksContext", async (original) => ({
@@ -114,6 +115,7 @@ async function shownLayer() {
 }
 
 beforeEach(() => {
+  tools.annotating = false;
   tools.marks = { mode: { kind: "idle" } };
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(answer(LAYERS));
@@ -234,12 +236,13 @@ describe("« Déjà pris »", () => {
     expect(screen.getByRole("img", { name: /lecture incomplète/ })).toBeInTheDocument();
   });
 
-  it("stays drawn but takes no press while another tool of the plan takes it", async () => {
+  it.each(["mark", "annotation"])("stays drawn but takes no press with the %s tool", async (tool) => {
     const { rerender } = render(<Screen />);
     await waitFor(() => expect(layer()).not.toBeNull());
     tapAt(0.2, 0.3);
     expect(card()).not.toBeNull();
-    tools.marks = { mode: { kind: "place" } };
+    if (tool === "annotation") tools.annotating = true;
+    else tools.marks = { mode: { kind: "place" } };
     await act(async () => { rerender(<Screen />); });
     expect(card()).toBeNull();
     expect(screen.getByRole("img", { name: /Déjà pris sur cette page/ })).toBeInTheDocument();
