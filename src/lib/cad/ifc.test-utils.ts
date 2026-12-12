@@ -44,7 +44,7 @@ export type IfcWriter = {
   element(cls: string, options: { name: string; objectType?: string; placement: string; shape?: string; more?: string[] }): string;
   contain(storey: string, elements: string[]): void;
   /** The ends an element connects by, placed from its own placement. */
-  ports(element: string, placement: string, at: [number, number, number][]): void;
+  ports(element: string, placement: string, at: [number, number, number][]): string[];
   /** A type of that class, « IFCPIPESEGMENTTYPE », given to these elements. */
   type(cls: string, name: string, elements: string[], predefined?: string): string;
   /** Base quantities of these elements: lengths in the unit of the model, areas in m², volumes in m³. */
@@ -144,6 +144,7 @@ export function ifcFile(build: (writer: IfcWriter) => void, options: IfcFileOpti
       // IFC4 nests the ports in their element; IFC2X3 connects each of them to it.
       if (schema === "IFC4") add(`IFCRELNESTS(${guid()},${owner},$,$,${element},(${ports.join(",")}))`);
       else for (const port of ports) add(`IFCRELCONNECTSPORTTOELEMENT(${guid()},${owner},$,$,${port},${element})`);
+      return ports;
     },
     type(cls, name, elements, predefined = ".NOTDEFINED.") {
       const type = add(`${cls}(${guid()},${owner},${ifcText(name)},$,$,$,$,$,$,${predefined})`);

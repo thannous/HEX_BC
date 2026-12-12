@@ -77,7 +77,7 @@ afterEach(() => {
 
 describe("choix des réseaux IFC", () => {
   const identity = { sha256: "a".repeat(64), catalogue: "b".repeat(64) };
-  const doc = { url: "/piece/ifc-selection", identity, canManage: true };
+  const doc = { url: "/piece/ifc-selection", identity, canManage: true, reloadOriginal: vi.fn() };
   const model: IfcModel = {
     ...MODEL,
     networks: { items: [
@@ -124,6 +124,18 @@ describe("choix des réseaux IFC", () => {
     write.mockRestore();
   });
 
+  it("ne copie pas un relevé dépassant la capacité de lecture du poste", async () => {
+    const user = userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const large = { ...model, rows: Array.from({ length: 1200 }, () => model.rows[0]), counted: 1200, elements: 1200 };
+    render(<Harness model={large} open />);
+    await user.click(button("Copier le relevé BIM"));
+    expect(screen.getByText(/Relevé trop volumineux/)).toBeInTheDocument();
+    expect(button(/Exporter les quantités/)).toBeEnabled();
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
+  });
+
   it("rétablit les choix en lecture seule et ne propose aucune écriture", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(result("0100")));
     mount({ ...doc, canManage: false });
@@ -156,8 +168,9 @@ describe("choix des réseaux IFC", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("a changé");
     expect(button(/Exporter les quantités/)).toBeDisabled();
     await user.click(button(/Abandonner mes modifications/));
-    expect(await screen.findByRole("checkbox", { name: /Sans réseau/ })).toBeChecked();
-    expect(view()).toHaveAttribute("data-shown", "0010");
+    expect(doc.reloadOriginal).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(button(/Exporter les quantités/)).toBeDisabled();
   });
 });
 

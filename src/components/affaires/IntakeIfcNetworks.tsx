@@ -9,7 +9,7 @@ import { ifcLengthLabel } from "@/lib/cad/ifc-quantities";
 import { ifcChoiceSchema, matchesIfcChoice, type IfcChoice, type IfcIdentity } from "@/lib/cad/ifc-selection";
 import { stripAccents } from "@/lib/text/fold";
 
-export type IfcDocument = { url: string; identity: IfcIdentity; canManage: boolean };
+export type IfcDocument = { url: string; identity: IfcIdentity; canManage: boolean; reloadOriginal: () => void };
 
 type State = { saved?: IfcChoice; draft?: boolean[]; saving?: boolean; error?: string; conflict?: boolean };
 const maskOf = (kept: boolean[]) => kept.map(on => on ? "1" : "0").join("");
@@ -69,7 +69,12 @@ export function useIfcChoice(model: IfcModel, document?: IfcDocument) {
   return {
     ...state, outdated, waiting, kept, dirty, save, canManage: document?.canManage,
     change: (draft: boolean[]) => set({ ...state, draft, error: state.conflict ? state.error : undefined }),
-    reload: () => { set({}); retry(n => n + 1); },
+    reload: () => {
+      // A conflict may concern the file itself. A fresh mask alone cannot validate a stale model.
+      if (state.conflict && document) return document.reloadOriginal();
+      set({});
+      retry(n => n + 1);
+    },
   };
 }
 

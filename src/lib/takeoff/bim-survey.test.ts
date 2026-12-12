@@ -47,6 +47,15 @@ describe("BIM survey quantities", () => {
     }
   });
 
+  it("préserve les fractions de millimètre à l’export avant de cumuler les réseaux", async () => {
+    const model = await readIfc(networksIfc());
+    const row = model.rows[0];
+    model.rows = Array.from({ length: 40 }, () => ({ ...row, length: 1.2345 }));
+    const csv = ifcQuantitiesCsv(model, { storey: null, shown: [] });
+    const { data, columns } = await sheetFrom(csv, "m");
+    expect(totalBimSurvey(data.rows, columns, "m")).toEqual({ quantity: 49.38, unit: "m" });
+  });
+
   it("takes the length column of an IFC quantity export for a line measured in metres", async () => {
     const { data, columns } = await sheetFrom("Classe IFC;Type;Niveau;Nombre;Longueur (m);Surface (m²)\r\nIfcPipeSegment;Tube;RDC;2;6,5;\r\n", "m");
     expect(data.headings[columns.quantity]).toBe("Longueur (m)");

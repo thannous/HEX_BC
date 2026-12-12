@@ -419,7 +419,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
     if (element === null || id === null || !portIds.has(id)) return;
     const known = portsOf.get(element);
     if (!known) portsOf.set(element, [id]);
-    else if (known.length < MAX_PORTS) known.push(id);
+    else known.push(id);
   };
   if (portIds.size > 0) {
     for (const id of reading.ids(web.IFCRELCONNECTSPORTTOELEMENT, false)) {
@@ -449,7 +449,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
   const linear = new Set([...flow, ...[web.IFCBEAM, web.IFCCOLUMN, web.IFCMEMBER, web.IFCPILE].flatMap((type) => reading.ids(type, true))]);
   const classIndex = new Map<number, number>(), classNames: string[] = [];
   const entries = new Map<number, Entry>();
-  const networks = readIfcNetworks(reading, typeOf, typeIds);
+  const networks = readIfcNetworks(reading, typeOf, typeIds, portsOf);
   for (const id of elementIds.slice(0, limits.maxElements)) {
     const line = reading.line(id);
     if (!line) continue;

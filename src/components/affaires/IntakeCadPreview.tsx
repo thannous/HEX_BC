@@ -455,7 +455,7 @@ export function IntakeCadPreview({
   if (state.original.kind === "ifc") {
     const { model, identity } = state.original;
     return <IntakeIfcModel key={JSON.stringify([url, identity])} model={model}
-      document={ifcSelectionUrl && identity ? { url: ifcSelectionUrl, identity, canManage } : undefined}
+      document={ifcSelectionUrl && identity ? { url: ifcSelectionUrl, identity, canManage, reloadOriginal: retry } : undefined}
       fileName={fileName} expanded={expanded} onExpandedChange={onExpandedChange} />;
   }
   if (state.original.kind === "summary") {

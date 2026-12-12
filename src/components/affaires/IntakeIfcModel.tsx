@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { downloadBlob } from "@/lib/browser-download";
 import type { IfcModel } from "@/lib/cad/ifc";
-import { ifcLengthLabel, ifcModelSummary, ifcQuantities, ifcQuantitiesCsv, ifcSectionLabel, ifcStoreyLabel, type IfcFilter, type IfcQuantityRow } from "@/lib/cad/ifc-quantities";
+import { ifcLengthLabel, ifcModelSummary, ifcQuantities, ifcQuantitiesCsv, ifcSectionLabel, ifcStoreyLabel, keptIfcGroup, type IfcFilter, type IfcQuantityRow } from "@/lib/cad/ifc-quantities";
 import { ifcShownGroups } from "@/lib/cad/ifc-view";
 import { cadQuantitiesFileName, formatCadQuantity } from "@/lib/cad/messages";
+import { ITEM_TEMPLATE_FILE_MAX_BYTES, ITEM_TEMPLATE_SHEET_ROWS } from "@/lib/takeoff/item-template-ids";
 import { IntakeIfcNetworks, useIfcChoice, type IfcDocument } from "./IntakeIfcNetworks";
 import { IntakeIfcCanvas } from "./IntakeIfcCanvas";
 
@@ -84,7 +85,14 @@ export function IntakeIfcModel({
 
   const copyQuantities = async () => {
     try {
-      await navigator.clipboard.writeText(ifcQuantitiesCsv(model, filter).slice(1));
+      let lines = 1; // header
+      const overflow = model.rows.some(row => keptIfcGroup(filter, row) && filter.shown[row.cls] !== false && ++lines > ITEM_TEMPLATE_SHEET_ROWS);
+      const csv = overflow ? "" : ifcQuantitiesCsv(model, filter).slice(1);
+      if (overflow || new Blob([csv]).size > ITEM_TEMPLATE_FILE_MAX_BYTES) {
+        setCopy({ filter, message: "Relevé trop volumineux pour la copie BIM. Réduisez les réseaux, les classes ou les niveaux sélectionnés. L’export CSV complet reste disponible." });
+        return;
+      }
+      await navigator.clipboard.writeText(csv);
       setCopy({ filter, message: "Relevé copié. Collez-le dans le relevé BIM du poste à mesurer." });
     } catch {
       setCopy({ filter, message: "Copie impossible. Exportez le CSV et ouvrez-le dans le relevé BIM du poste." });

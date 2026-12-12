@@ -34,13 +34,20 @@ function single(values?: Set<string>) {
   return values?.size === 1 ? values.values().next().value : undefined;
 }
 
+/** A long name must not alias another network sharing its first 200 characters. */
+function networkText(field: unknown) {
+  const name = textOf(field, 1025);
+  if (name.length > 1024) throw new CadReadError("ifc_network_limit");
+  return name;
+}
+
 /** Read the explicit system properties only. Shared sets must not cause a quadratic expansion. */
 function properties({ ids, line, kind, web }: Reading, typeIds: Set<number>) {
   const values = new Map<number, [Field, string]>();
   for (const id of ids(web.IFCPROPERTYSINGLEVALUE, false)) {
     const property = line(id);
     const key = fieldOf(textOf(property?.Name));
-    const value = key && textOf(property?.NominalValue);
+    const value = key && networkText(property?.NominalValue);
     if (key && value) values.set(id, [key, value]);
   }
   const attributes = new Map<number, Attributes>();
@@ -76,7 +83,7 @@ function properties({ ids, line, kind, web }: Reading, typeIds: Set<number>) {
   return attributes;
 }
 
-export function readIfcNetworks(reading: Reading, typeOf: Map<number, number>, typeIds: Set<number>) {
+export function readIfcNetworks(reading: Reading, typeOf: Map<number, number>, typeIds: Set<number>, portsOf: Map<number, number[]>) {
   const { web, line, ids, kind } = reading;
   const systems = new Set(ids(web.IFCSYSTEM, true));
   const groups = new Map<number, Set<number>>();
@@ -105,8 +112,8 @@ export function readIfcNetworks(reading: Reading, typeOf: Map<number, number>, t
     const group = line(id);
     const type = textOf(group?.PredefinedType);
     const predefined = type && type !== "NOTDEFINED" ? type : undefined;
-    const name = textOf(group?.Name) || textOf(group?.LongName) || single(attrs.get(id)?.get(fields[0]))
-      || predefined || textOf(group?.ObjectType) || `Système IFC #${id}`;
+    const name = networkText(group?.Name) || networkText(group?.LongName) || single(attrs.get(id)?.get(fields[0]))
+      || predefined || networkText(group?.ObjectType) || `Système IFC #${id}`;
     return {
       kind: "system", group: id, name, predefined,
       source: kind(id) === web.IFCDISTRIBUTIONSYSTEM ? "IfcDistributionSystem" : "IfcSystem",
@@ -120,26 +127,40 @@ export function readIfcNetworks(reading: Reading, typeOf: Map<number, number>, t
       if (!info) continue;
       for (const source of fields) {
         const names = info.get(source);
-        if (names?.size) return [...names].map(name => register(JSON.stringify([source, name]), () => ({
+        if (names?.size) return [...names].map(name => register(JSON.stringify([source, name, abbreviation]), () => ({
           kind: "system", name, source, abbreviation: source === fields[1] ? name : abbreviation,
         })));
       }
     }
-    const match = /^([^:=]+)[:=]\s*(.+)$/u.exec(textOf(element.ObjectType));
+    const match = /^([^:=]+)[:=]\s*(.+)$/u.exec(textOf(element.ObjectType, 1025));
     if (!match || fieldOf(match[1]) !== fields[0]) return [];
-    return [register(JSON.stringify(["ObjectType", match[2]]), () => ({ kind: "system", name: match[2], source: "ObjectType" }))];
+    if (match[0].length > 1024) throw new CadReadError("ifc_network_limit");
+    return [register(JSON.stringify(["ObjectType", match[2], abbreviation]), () => ({ kind: "system", name: match[2], source: "ObjectType" }))];
   }
 
   const codes = new Map<number, Set<string>>();
+  let remaining = 2_000_000;
   function assign(id: number, element: Record<string, unknown>) {
     const abbreviation = single(attrs.get(id)?.get(fields[1]) ?? attrs.get(typeOf.get(id) ?? 0)?.get(fields[1]));
-    const memberships = groups.has(id) ? [...groups.get(id)!].map(systemIndex) : fallback(id, element, abbreviation);
+    // A distribution port can be the sole member of a system. Count the host once,
+    // preserving distinct assignments at either end for the multiple-networks row.
+    const explicit = new Set(groups.get(id));
+    for (const port of portsOf.get(id) ?? []) {
+      for (const group of groups.get(port) ?? []) {
+        if (--remaining < 0) throw new CadReadError("ifc_network_limit");
+        explicit.add(group);
+      }
+    }
+    const assigned = explicit.size ? explicit : groups.get(typeOf.get(id) ?? 0);
+    const memberships = assigned?.size ? [...assigned].map(systemIndex) : fallback(id, element, abbreviation);
+    remaining -= memberships.length;
+    if (remaining < 0) throw new CadReadError("ifc_network_limit");
     byElement.set(id, memberships);
     if (!memberships.length) return register("none", () => ({ kind: "none", name: "Sans réseau", source: "À revoir" }));
     if (memberships.length > 1) return register("multiple", () => ({ kind: "multiple", name: "Plusieurs réseaux", source: "À revoir" }));
     const index = memberships[0];
     // Carry a consistent code from the elements when the group supplies none.
-    if (abbreviation && !attrs.get(items[index].group ?? 0)?.has(fields[1])) {
+    if (abbreviation && items[index].group && !attrs.get(items[index].group!)?.has(fields[1])) {
       const seen = codes.get(index) ?? new Set<string>();
       codes.set(index, seen.add(abbreviation));
       items[index].abbreviation = single(seen);

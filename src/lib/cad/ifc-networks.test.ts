@@ -44,6 +44,41 @@ describe("périmètre du relevé IFC", () => {
     expect(csv.trim().split("\n")).toHaveLength(2);
   });
 
+  it.each(["IFC4", "IFC2X3"] as const)("suit les appartenances des ports ou du type sans compter les ports en %s", async schema => {
+    const model = await readIfc(ifcFile(ifc => {
+      const place = ifc.placement([0, 0, 0]), four = schema === "IFC4";
+      const pipe = () => ifc.element(four ? "IFCPIPESEGMENT" : "IFCFLOWSEGMENT", { name: "Tube", placement: place, more: four ? ["$"] : [] });
+      const direct = pipe(), indirect = pipe(), byType = pipe(), mixed = pipe();
+      const ports = ifc.ports(indirect, place, [[0, 0, 0], [0, 0, 1000]]);
+      const shared = ifc.ports(mixed, place, [[0, 0, 0], [0, 0, 1000]]);
+      const type = ifc.type("IFCPIPESEGMENTTYPE", "Tube atelier", [byType]);
+      const link = (name: string, members: string[]) => {
+        const system = ifc.add(`IFCSYSTEM(${ifc.guid()},${ifc.owner},'${name}',$,$)`);
+        ifc.add(`IFCRELASSIGNSTOGROUP(${ifc.guid()},${ifc.owner},$,$,(${members.join(",")}),$,${system})`);
+      };
+      link("Incendie", [direct, ...ports, shared[0], type]);
+      link("Remplissage", [shared[1]]);
+    }, { schema }));
+    expect(model.counted).toBe(4);
+    const kept = (name: string) => ifcQuantities(model, { storey: null, shown: [], networks: model.networks!.items.map(n => n.name === name) }).totals.elements;
+    expect(kept("Incendie")).toBe(3);
+    expect(kept("Plusieurs réseaux")).toBe(1);
+    expect(kept("Sans réseau")).toBe(0);
+  });
+
+  it("distingue deux réseaux homonymes et les longues propriétés avant toute troncature", async () => {
+    const name = "a".repeat(200);
+    const model = await readIfc(ifcFile(ifc => {
+      for (const [label, code] of [["Circuit 1", "BLE"], ["Circuit 1", "ROU"], [name + "A", "A"], [name + "B", "A"]]) {
+        const id = ifc.element("IFCPIPESEGMENT", { name: "Tube", placement: ifc.placement([0, 0, 0]) });
+        ifcSystemProperties(ifc, [id], { "System Name": label, "System Abbreviation": code });
+      }
+    }));
+    expect(model.networks!.items).toHaveLength(4);
+    expect(model.networks!.items.filter(item => item.name === "Circuit 1").map(row => row.abbreviation)).toEqual(["BLE", "ROU"]);
+    expect(model.networks!.items.some(item => item.name === name + "B")).toBe(true);
+  });
+
   it("lit les champs explicites, sans déduire un réseau du nom d’un objet ni d’un groupe quelconque", async () => {
     const model = await readIfc(ifcFile(ifc => {
       const pipe = (objectType: string) => ifc.element("IFCPIPESEGMENT", { name: "Arrosage", objectType, placement: ifc.placement([0, 0, 0]), more: ["$"] });

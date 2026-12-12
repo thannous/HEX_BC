@@ -4,7 +4,6 @@
 
 import type { IfcModel, IfcRow, IfcSection } from "./ifc";
 import { formatCadQuantity } from "./messages";
-import { cadDimensionNumber } from "./model-quantities";
 import { cadCsvCell } from "./quantities";
 
 /** `storey`: its place in the model, -1 for what is in none, null for every storey. `shown`: by class; a class without a say is shown. */
@@ -102,7 +101,8 @@ export function ifcQuantities(model: IfcModel, filter: IfcFilter): IfcQuantities
   return { classes, rows: [...rows.values()], totals, columns };
 }
 
-const decimal = (value: number) => cadDimensionNumber(value, false);
+// The BIM importer adds millionths. Rounding each network to millimetres first shifts the final total.
+const decimal = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6, useGrouping: false }).format;
 
 /** The rows shown, storey by storey, as a CSV file Excel opens as is: semicolons, decimal commas, UTF-8 with its mark. */
 export function ifcQuantitiesCsv(model: IfcModel, filter: IfcFilter): string {

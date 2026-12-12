@@ -8,9 +8,9 @@ export function numberOf(field: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-export function textOf(field: unknown): string {
+export function textOf(field: unknown, limit = MAX_TEXT): string {
   const value = fieldValue(field);
-  return typeof value === "string" ? value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, MAX_TEXT).trimEnd() : "";
+  return typeof value === "string" ? value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, limit).trimEnd() : "";
 }
 
 export function refOf(field: unknown): number | null {
