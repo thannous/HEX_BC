@@ -61,6 +61,8 @@ describe("cadres de feuille", () => {
   it("garde les cadres après réanalyse et protège les reprises automatiques du détail", () => {
     const drawingView = { kind: "implantation" as const, scaleSheets: book };
     expect(detectDrawingKind("Plan de détail.pdf")).toBe("detail");
+    expect(detectDrawingKind("Détail B.pdf")).toBeUndefined();
+    expect(detectDrawingKind("Détail B")).toBe("detail");
     expect(isSupportingView("detail")).toBe(true);
     expect(detectDrawingKind("Détail quantitatif estimatif")).toBeUndefined();
     expect(detectDrawingKind("Détail des prix")).toBeUndefined();

@@ -29,7 +29,9 @@ export function detectDrawingKind(text: string): DrawingKind | undefined {
   const title = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[_’'–-]/g, " ").replace(/\s+/g, " ");
   const schematic = /\b(?:synoptiques?|schemas? (?:de principe|hydrauliques?|fonctionnels?|de raccordement|de distribution)|schema|schematique)\b/.test(title);
   const section = /\b(?:coupes?|sections? verticales?)\b/.test(title) && !/\bcoupe (?:feu|circuit)\b/.test(title);
-  const detail = /\b(?:plans? de details?|agrandissements?)\b|^details?(?:$|\.pdf$| (?:[a-z]|\d+|techniques?|constructifs?|ech(?:elle)?)\b)/.test(title);
+  // An index-only filename such as “Détail B.pdf” can be the revision that establishes the measured length.
+  const detail = /\b(?:plans? de details?|agrandissements?)\b|^details? (?:techniques?|constructifs?|ech(?:elle)?)\b/.test(title)
+    || (!/\.pdf$/.test(title) && /^details?(?:$| (?:[a-z]|\d+)\b)/.test(title));
   const layout = /\b(?:implantations?|vue en plan|plans? (?:de |des |du )?(?:niveau|plomberie|reseaux?|distribution|rez|rdc|r\+?\d|ss\s?\d|sous sol|local technique|aep|cvc|etage))\b/.test(title);
   if (Number(schematic) + Number(section) + Number(detail) + Number(layout) > 1 || /\bvues multiples\b/.test(title)) return "mixte";
   return schematic ? "synoptique" : section ? "coupe" : detail ? "detail" : layout ? "implantation" : undefined;
