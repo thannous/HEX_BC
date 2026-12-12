@@ -176,7 +176,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
     expect((await setup.storage.from("plan-files").upload(path, bytes, { contentType: "application/pdf" })).error).toBeNull();
     expect((await setup.from("plan_files").insert({
       id, tenant_id: tenantId, plan_set_id: planSetId, file_name: name, file_path: path, file_type: "application/pdf",
-      file_size_bytes: bytes.length, file_hash: createHash("sha256").update(bytes).digest("hex"), page_count: 4,
+      file_size_bytes: bytes.length, file_hash: createHash("sha256").update(bytes).digest("hex"), page_count: 5,
     })).error).toBeNull();
   }
 
@@ -258,6 +258,22 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   // The added length crosses the middle column and the two removed valves are inside it.
   const addedZone = zones.getByRole("button", "Centre · ajout, retrait", { exact: true });
   await expect(zones.getByRole("button", /^(Haut|Bas|Milieu gauche)/)).toHaveCount(0);
+  await expect(zones.getByRole("button", /couleur/)).toHaveCount(0);
+  // A black label must stay visible and neutral, even on a runner using LCD text.
+  const textVisible = await browser.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('section[aria-labelledby="plan-comparison-reader"] canvas[hidden]');
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return false;
+    const scale = canvas.width / 600;
+    const { data } = context.getImageData(68 * scale, 306 * scale, 76 * scale, 18 * scale);
+    let dark = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] !== data[i + 1] || data[i] !== data[i + 2]) return false;
+      if (data[i] < 128) dark++;
+    }
+    return dark > 20;
+  });
+  expect(textVisible).toBe(true);
   await addedZone.click();
   await expect(addedZone).toHaveAttribute("aria-pressed", "true");
   await confirmProposal.click();

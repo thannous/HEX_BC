@@ -28,9 +28,9 @@ type Mode = "diff" | "previous" | "current";
 const registrationNumber = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const MODES = { diff: "Superposition", previous: "Plan précédent", current: "Plan déposé" };
 
-function useRevision(version: ComparisonPdf, page: number, canvas: RefObject<HTMLCanvasElement | null>) {
+function useRevision(version: ComparisonPdf, page: number, canvas: RefObject<HTMLCanvasElement | null>, renderText: "screen" | "outlines" = "screen") {
   const [scale, setScale] = useState(1);
-  const read = usePdfPage({ canvas, scale, page, source: { key: version.url, url: version.resolveUrl ?? (async () => version.url) } });
+  const read = usePdfPage({ canvas, scale, page, source: { key: version.url, renderText, url: version.resolveUrl ?? (async () => version.url) } });
   useEffect(() => {
     if (read.size) setScale(Math.min(3, 1800 / Math.max(read.size.width, read.size.height)));
   }, [read.size]);
@@ -67,7 +67,7 @@ export function PlanPdfComparison({ previous, current, transfer, review }: { pre
   const [beforePage, setBefore] = useState(1), [afterPage, setAfter] = useState(1);
   const before = review?.before ?? beforePage, after = review?.after ?? afterPage;
   const oldCanvas = useRef<HTMLCanvasElement>(null), newCanvas = useRef<HTMLCanvasElement>(null);
-  const old = useRevision(previous, before, oldCanvas), next = useRevision(current, after, newCanvas);
+  const old = useRevision(previous, before, oldCanvas, "outlines"), next = useRevision(current, after, newCanvas, "outlines");
   const ready = old.painted && next.painted;
   return <div className="grid min-h-0 min-w-0 gap-2 overflow-auto text-sm">
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-2">

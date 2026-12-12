@@ -7,7 +7,7 @@ import { cartoucheScale, readPageScale, parseCote } from "./vectors/scale";
 /** The reader of each opened plan's pages set in a font coded by glyph index (glyph-index-reader.ts). */
 const glyphIndexReaders = new WeakMap<PDFDocumentLoadingTask, GlyphIndexReader>();
 
-export async function openPlanPdf(url: string): Promise<PDFDocumentLoadingTask> {
+export async function openPlanPdf(url: string, renderText: "screen" | "outlines" = "screen"): Promise<PDFDocumentLoadingTask> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
     "pdfjs-dist/build/pdf.worker.min.mjs",
@@ -15,7 +15,10 @@ export async function openPlanPdf(url: string): Promise<PDFDocumentLoadingTask> 
   ).toString();
   const root = new URL("/assets/pdfjs/", window.location.origin).href;
   const options = {
-    useSystemFonts: true,
+    // In a pixel comparison, LCD antialiasing can add coloured edges to black text.
+    // Use PDF outlines (including the bundled standard fonts) at every zoom and rotation.
+    useSystemFonts: renderText === "screen",
+    disableFontFace: renderText === "outlines",
     cMapUrl: root + "cmaps/",
     cMapPacked: true,
     standardFontDataUrl: root + "standard_fonts/",

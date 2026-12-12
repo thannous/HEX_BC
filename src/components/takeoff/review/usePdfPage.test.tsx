@@ -162,6 +162,19 @@ async function wait(ms: number) {
 }
 
 describe("usePdfPage", () => {
+  it("uses PDF glyph outlines only for comparisons, even when switching modes for the same file", async () => {
+    documents.set("plans.pdf", { pages: 1 });
+    stubPdfjs();
+    const source = sourceOf("plans.pdf");
+    const { rerender } = render(<Reader source={source} page={1} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    expect(getDocument).toHaveBeenLastCalledWith(expect.objectContaining({ useSystemFonts: true, disableFontFace: false }));
+    rerender(<Reader source={{ ...source, renderText: "outlines" }} page={1} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    expect(getDocument).toHaveBeenLastCalledWith(expect.objectContaining({ useSystemFonts: false, disableFontFace: true }));
+    expect(destroyed).toEqual(["plans.pdf"]);
+  });
+
   it("keeps the document's layer reader across page turns and drops it on source change", async () => {
     documents.set("plans.pdf", { pages: 2 });
     documents.set("revision.pdf", { pages: 2 });
