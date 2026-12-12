@@ -8,6 +8,7 @@ import { ChevronDown, CircleHelp } from "lucide-react";
 
 import { RevisionQuantities } from "@/components/takeoff/contribution-revision/RevisionQuantities";
 import type { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
+import { prepareItemDetailScreen } from "@/components/takeoff/item-detail/ItemDetailScreenEntry";
 import { rememberItemDetailOpener } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -213,7 +214,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
     // The destination owns loading errors and the user's retry.
     const screen = new URL(href, document.baseURI).searchParams.get("revue") === "affaire"
       ? import("@/components/takeoff/AffaireQuantityReview")
-      : import("@/components/takeoff/item-detail/TakeoffItemDetailScreen");
+      : prepareItemDetailScreen();
     void screen.catch(() => undefined);
   };
   const sent: ReactNode[] = line.readings.filter((reading) => reading.sent && reading.answer).flatMap((reading) =>
