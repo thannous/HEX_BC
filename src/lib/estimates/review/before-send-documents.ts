@@ -24,7 +24,11 @@ const separatePrice = /\b(?:non|pas|jamais) (?:compris|inclus)(?:e|es)?\b/;
 function disposition(text: string): Demand["treatment"] {
   const words = foldWords(text).replace(/\b(non|pas|jamais) exclu(es|e|s)?\b/g, "");
   if (/\b(hors lot|exclu(e|es|s)?|exclusions?|a la charge (du|de l) (autre lot|client)|ne pas (prevoir|fournir|installer))\b/.test(words)) return "excluded";
-  if (separatePrice.test(words)) return /\b(lot|perimetre|offre)\b/.test(words) ? "excluded" : undefined;
+  if (separatePrice.test(words)) {
+    // « non compris dans le prix du poste » can still be due in a separate line of the same lot.
+    return /\b(?:non|pas|jamais) (?:compris|inclus)(?:e|es)? (?:dans |au |a )?(?:le |l |ce |notre |la )?(?:present |presente )?(?:lot|perimetre|offre)\b/.test(words)
+      ? "excluded" : undefined;
+  }
   if (/\b(variante|option|pse|prestation supplementaire eventuelle)\b/.test(words.replace(/\b(sans|aucune|pas de) (variante|option)s?\b/g, ""))) return "variant";
   if (/\b(compris(e|es)?|inclus(e|es)?) (au|dans|avec) (le |la |un |une |autre |l )*(poste|prix|article|rubrique)\b/.test(words)) return "included";
 }

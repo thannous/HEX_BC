@@ -36,9 +36,9 @@ export async function beforeSend(input: Input): Promise<Analysis> {
   const money = moneyFor(currency);
   const dossier = await beforeSendSources(projectId, versionId, items, signal, local);
   signal.throwIfAborted();
-  const usable = lines.map(line => input.missingRates.has(line.id) ? { ...line, pu: undefined } : line);
+  const { cards, checks, notes, gapCards, incomplete } = reviewPrices(items, lines, versionId, money, input.missingRates);
+  const usable = lines.map(line => incomplete.has(line.id) ? { ...line, pu: undefined } : line);
   crossCheck(dossier, items, usable, clauses, money);
-  const { cards, checks, notes, gapCards } = reviewPrices(items, usable, versionId, money, input.missingRates);
   if (local) {
     try {
       await reviewCatalogue(input, cards);
@@ -60,7 +60,7 @@ export async function beforeSend(input: Input): Promise<Analysis> {
   }
   if (input.missingRates.size) notes.push("Taux horaire manquant. Le total est incomplet. Les lignes concernées sont exclues des comparaisons de prix.");
   if (!lines.length) notes.push("Aucune ligne de devis à comparer.");
-  if (!input.missingRates.size && stored != null && stored !== calculated) cards.push({
+  if (!incomplete.size && stored != null && stored !== calculated) cards.push({
     titre: "Total HT à contrôler", niveau: "alerte", impactHtCentimes: Math.abs(stored - calculated),
     constat: "Total du devis enregistré " + money(stored) + ", total recalculé " + money(calculated) + ". Vérifiez les paramètres et les remises.",
   });

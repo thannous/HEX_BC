@@ -124,6 +124,15 @@ describe("Revue des pièces avant envoi", () => {
     expect(cards.some(c => c.impactHtCentimes != null)).toBe(false);
   });
 
+  it("réserve l’exclusion au périmètre directement visé et laisse les prix séparés à contrôler", () => {
+    const demands = documentDemands("CCTP", "cctp.pdf", { page: 6 },
+      "Les vannes non incluses dans le prix du poste sont à chiffrer séparément au présent lot. " +
+      "Les raccords ne sont pas compris au prix du poste et restent dus dans l’offre. " +
+      "Les pompes ne sont pas comprises dans le présent lot. Les capteurs sont non inclus dans l’offre.");
+    expect(demands.map(d => d.treatment)).toEqual([undefined, undefined, "excluded", "excluded"]);
+    expect(run([], demands).cards.map(c => c.niveau)).toEqual(["controle", "controle", "info", "info"]);
+  });
+
   it("réserve les exceptions aux prestations compatibles et distingue les motifs incertains", () => {
     const demand: Demand = { ...cctp, title: "Conduite acier DN32", treatment: "excluded" };
     const result = run([tube], [demand]);

@@ -129,8 +129,7 @@ async function takeoff(dossier: Dossier, access: AffaireAccess, plans: Selection
   for (const row of result.data) {
     const source = plans.index.get(row.plan_file_id);
     if (source && source.content_hash === row.plan_content_sha256)
-      proofs.set(row.id, { pages: source.pages.length ? source.pages :
-        Array.from({ length: source.sealed_page_count ?? source.page_count ?? 0 }, (_, i) => i + 1), label: pieceLabel(source) });
+      proofs.set(row.id, { pages: source.pages, pageCount: source.sealed_page_count ?? source.page_count, label: pieceLabel(source) });
   }
   if (lines.length < total) dossier.notes.push("Métré · contrôle limité à " + lines.length + " postes sur " + total + ".");
   if (listRevision != null) dossier.pieces.push("Liste de métré · révision " + listRevision);

@@ -1,5 +1,7 @@
 import { decimalFromInteger, decimalFromLiteral, multiply, roundHalfUp } from "@/lib/estimates/engine-v3/decimal";
-import { ESTIMATE_LINE_NATURE_LABELS, resolveEstimateLineNature } from "@/lib/estimates/line-nature";
+import {
+  ESTIMATE_LINE_NATURE_LABELS, lineNatureExpectsLabor, lineNatureExpectsSupply, resolveEstimateLineNature,
+} from "@/lib/estimates/line-nature";
 import { findPriceGaps, type PriceGap } from "@/lib/estimates/price-gaps";
 import { consultationDn, consultationMaterial } from "@/lib/estimates/price-proposal-consultation";
 import { isLineWithoutPrice } from "@/lib/estimates/price-proposal-plan";
@@ -66,12 +68,19 @@ function progression(points: Point[], cards: Card[], money: Money) {
 export function reviewPrices(items: Item[], lines: Line[], versionId: string, money: Money, missingRates = new Set<string>()) {
   const cards: Card[] = [], notes: string[] = [];
   const byId = new Map(items.map(item => [item.id, item]));
+  const incomplete = new Set(missingRates);
   const points: Point[] = [];
   const duplicates = new Map<string, Line[]>();
   let uncertain = 0;
   const amount = (n: number | null | undefined) => n == null ? "absent" : money(n);
   for (const line of lines) {
     const item = byId.get(line.id)!;
+    if (line.priced) {
+      const key = JSON.stringify([line.parent, normalizeDimensionText(line.name).trim(), item.description, line.unit, line.nature, line.qty]);
+      const peers = duplicates.get(key) ?? [];
+      peers.push(line);
+      duplicates.set(key, peers);
+    }
     if (missingRates.has(line.id)) {
       cards.push({ titre: "Taux horaire manquant · " + line.name, ligne: line.id, niveau: "alerte",
         constat: "Complétez le taux de main-d’œuvre avant de comparer ce prix." });
@@ -82,6 +91,20 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
         constat: (line.qty ?? "?") + " " + line.unit + " · PU HT " + amount(line.pu) + ". Vérifiez le prix ou le statut." });
     }
     if (!line.priced) continue;
+    // A positive computed PU can be only half of "fournitures + pose". An imposed selling
+    // price is independent of the breakdown. cadence combines workshop and site if split.
+    const nature = resolveEstimateLineNature(item);
+    if (line.pu && !line.imposed) {
+      const supply = lineNatureExpectsSupply(nature) || (nature === "labor_only" && item.product_id);
+      const missing = supply && !(Number(item.unit_price_ht_cents) > 0) ? "Coût de fourniture manquant"
+        : lineNatureExpectsLabor(nature) && !(Number(line.cadence) > 0) ? "Temps de pose manquant" : null;
+      if (missing) {
+        incomplete.add(line.id);
+        cards.push({ titre: missing + " · " + line.name, ligne: line.id, niveau: "alerte",
+          constat: ESTIMATE_LINE_NATURE_LABELS[nature] + " · PU HT incomplet. Vérifiez la nature du poste et complétez le chiffrage." });
+        continue;
+      }
+    }
     if (item.pu_ht_cents !== line.pu || item.line_total_ht_cents !== line.net) {
       cards.push({ titre: "Montant HT à rapprocher · " + line.name, ligne: line.id, niveau: "alerte",
         constat: "PU HT enregistré " + amount(item.pu_ht_cents) + ", recalculé " + amount(line.pu) +
@@ -94,10 +117,6 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
       constat: "Vente nette HT " + money(line.net) + " pour " + money(line.cost) + " de déboursé.",
       impactHtCentimes: line.cost - line.net,
     });
-    const key = JSON.stringify([line.parent, normalizeDimensionText(line.name).trim(), item.description, line.unit, line.nature, line.qty]);
-    const peers = duplicates.get(key) ?? [];
-    peers.push(line);
-    duplicates.set(key, peers);
     if (!consultationDn(line.name)) continue;
     const point = pricePoint(item, line);
     if (point) points.push(point);
@@ -111,7 +130,7 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
       constat: group.length + " lignes de " + first.qty + " " + first.unit + " dans la même rubrique. Vérifiez le cumul et les variantes." });
   }
   const projected = new Map(lines.map(l => [l.id, l.pu]));
-  const gaps = findPriceGaps(items.filter(i => !missingRates.has(i.id)).map(i =>
+  const gaps = findPriceGaps(items.filter(i => !incomplete.has(i.id)).map(i =>
     projected.has(i.id) ? { ...i, pu_ht_cents: projected.get(i.id) ?? null } : i), versionId, true);
   const gapCards = new Map<PriceGap, Card>();
   for (const gap of gaps) {
@@ -129,10 +148,11 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
     ambiguous += checked.ambiguous;
     if (!checked.pairs) outside += group.length;
   }
-  const checks = [(lines.length - missingRates.size) + " lignes · prix, cumul possible, PU et montants HT recalculés avec les remises du devis.",
+  const checks = [(lines.length - incomplete.size) + " lignes · prix, cumul possible, PU et montants HT recalculés avec les remises du devis.",
     pairs + " paires de DN voisins · toute baisse et toute hausse d’au moins 50 % du PU HT avant remise, à prestation comparable."];
   if (uncertain) notes.push(uncertain + " ligne(s) à DN non comparables. Vérifiez famille, matière, dimensions, prix et unité.");
   if (ambiguous) notes.push(ambiguous + " DN à plusieurs prix. Aucune progression déduite à partir de ces prix.");
   if (outside) notes.push(outside + " ligne(s) sans autre diamètre comparable à prix unique.");
-  return { cards, checks, notes, gapCards };
+  if (incomplete.size > missingRates.size) notes.push("Coût de fourniture ou temps de pose manquant. Le prix calculé est incomplet. Les lignes concernées sont exclues des comparaisons de prix.");
+  return { cards, checks, notes, gapCards, incomplete };
 }

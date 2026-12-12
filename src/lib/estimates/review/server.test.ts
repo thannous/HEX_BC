@@ -60,17 +60,23 @@ it("recalcule le vrai PU HT, classe les alertes, sépare l’agent et invalide l
     query: { ...query, debut: 24, empreinte: initial.empreinte } })).rejects.toThrow("changé");
   expect(mocks.sources).toHaveBeenLastCalledWith("projet", "devis", input, signal, true);
 });
-it("écarte la pose sans taux des prix comparés, y compris pour les quantités de métré", async () => {
+it.each([
+  { cause: "Taux horaire", patch: { labor_role_id: null } },
+  { cause: "Temps de pose", patch: { h_mo_per_unit: null } },
+  { cause: "Temps de pose", patch: { h_mo_per_unit: 0 } },
+  { cause: "Coût de fourniture", patch: { unit_price_ht_cents: 0, h_mo_per_unit: 0.6 } },
+])("écarte le prix incomplet des comparaisons par DN et des écarts de métré · $cause", async ({ cause, patch }) => {
   const dossier = dossierReview();
-  const incomplete = { ...line, title: "Conduite acier DN40", labor_role_id: null, unit_price_ht_cents: 2400 };
+  const incomplete = { ...line, title: "Conduite acier DN40", unit_price_ht_cents: 2400, ...patch };
   dossier.demands.push({ kind: "Métré", title: incomplete.title, source: "Plan", access: { page: 1 }, quantity: 8, unit: "m" });
   mocks.sources.mockResolvedValue(dossier);
   mocks.items.mockResolvedValue([{ ...line, id: "00000000-0000-4000-8000-000000000002",
     title: "Conduite acier DN32", unit_price_ht_cents: 2100, pu_ht_cents: 4100, line_total_ht_cents: 16400 }, incomplete]);
   const { observations, limites } = await assistantReview("projet", "devis", { theme: "avant_envoi" }, signal);
   expect(observations.some(c => c.titre.includes("Baisse") || c.impactHtCentimes != null)).toBe(false);
-  expect(observations).toContainEqual(expect.objectContaining({ niveau: "alerte", ligne: line.id, titre: expect.stringContaining("Taux horaire") }));
-  expect(limites.join(" ")).toContain("Taux horaire");
+  expect(observations).toContainEqual(expect.objectContaining({ niveau: "alerte", ligne: line.id, titre: expect.stringContaining(cause) }));
+  expect(observations.some(c => c.constat.includes("Quantité") && c.constat.includes("8 m"))).toBe(true);
+  expect(limites.join(" ")).toContain("incomplet");
 });
 it("signale le contrôle incomplet quand le catalogue est indisponible", async () => {
   const product_id = "00000000-0000-4000-8000-000000000008";

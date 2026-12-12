@@ -41,6 +41,13 @@ describe("Pièces de métré avant envoi", () => {
     expect(dossier.notes.join(" ")).toContain("métré");
   });
 
+  it.each([2, 1, 3, null, 2_000_000])("confirme la lecture du plan entier uniquement si sa pagination est prouvée · %s", pageCount => {
+    const { page } = fixtureItemTable({ items: [item], readings: [reading] });
+    const dossier = dossierReview();
+    reviewTable(dossier, page.lines, new Map([[answer.answerId, { label: "Plan", pages: [], pageCount }]]), [linked], true);
+    expect(dossier.demands).toHaveLength(pageCount === 2 ? 1 : 0);
+  });
+
   it("n’attribue pas la saisie de l’affaire à la page d’une ancienne lecture", () => {
     const [line] = fixtureItemTable({ items: [item], readings: [reading] }).page.lines;
     const dossier = dossierReview();

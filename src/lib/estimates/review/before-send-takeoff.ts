@@ -52,7 +52,7 @@ export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[]
   if (!normalized.validLines.length) dossier.notes.push("DPGF sans article exploitable. Impossible de vérifier son périmètre.");
 }
 
-export type PlanProofs = Map<string, { label: string; pages: number[] }>;
+export type PlanProofs = Map<string, { label: string; pages: number[]; pageCount?: number | null }>;
 export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], proofs: PlanProofs, items: Item[], mapped: boolean,
   register?: { revision: number; stack_revision: number }) {
   const links = targets(items, meta => toNonEmptyString(asRecord(meta.takeoff_item_send)?.item_id));
@@ -76,7 +76,13 @@ export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], pr
       const source = proofs.get(r.answer.answerId);
       if (!source) return false;
       const searched = new Set(r.answer.searchedPages);
-      if (source.pages.length && (searched.size !== source.pages.length || !source.pages.every(p => searched.has(p)))) return false;
+      if (source.pages.length) {
+        if (searched.size !== source.pages.length || !source.pages.every(p => searched.has(p))) return false;
+      } else {
+        // A whole-plan reading needs a known extent. Do not materialize 1..n for each answer.
+        if (!source.pageCount || searched.size !== source.pageCount) return false;
+        for (const p of searched) if (!Number.isInteger(p) || p < 1 || p > source.pageCount) return false;
+      }
       const used = r.quantityDecision?.source === "verified_count" ? r.verifiedMarks?.pages ?? [] :
         r.answer.observations.filter(o => o.role === "contribution" && !o.row?.isExcluded).map(o => o.page);
       return (r.answer.outcome !== "measured" || used.length > 0) && used.every(p => p != null && searched.has(p));

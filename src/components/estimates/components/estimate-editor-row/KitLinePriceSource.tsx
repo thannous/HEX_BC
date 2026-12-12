@@ -16,7 +16,10 @@ import {
 } from "@/lib/estimates/kit-price-sources";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { referenceQuantityWarning, type PriceSelectionOptions } from "@/lib/estimates/reference-quantity";
+import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 
+type PriceLine = Pick<EstimateItem, "id" | "version_id" | "title" | "selected_supplier_price_id"> &
+  Partial<Pick<EstimateItem, "quantity" | "unit_code" | "description">>;
 type PatchItem = (itemId: string, patch: ItemPatch, options?: PriceSelectionOptions) => void;
 type LoadSources = (versionId: string, itemId: string) => Promise<EstimateLinePriceSources>;
 
@@ -39,8 +42,7 @@ export function KitLinePriceSource({
   loadSources = fetchEstimateLinePriceSources,
   today = localDay(),
 }: {
-  item: Pick<EstimateItem, "id" | "version_id" | "title" | "product_id" | "selected_supplier_price_id" | "selected_supplier_details"> &
-    Partial<Pick<EstimateItem, "quantity">>;
+  item: PriceLine & Pick<EstimateItem, "product_id" | "selected_supplier_details">;
   isV3: boolean;
   isReadOnly: boolean;
   hideEditingActions?: boolean;
@@ -106,7 +108,7 @@ export function KitLinePriceSource({
 }
 
 function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClose }: {
-  item: Pick<EstimateItem, "id" | "version_id" | "title" | "selected_supplier_price_id"> & Partial<Pick<EstimateItem, "quantity">>;
+  item: PriceLine;
   isV3: boolean;
   loadSources: LoadSources;
   onPatchItem: PatchItem;
@@ -140,7 +142,8 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
     ? sources.current
     : null;
   const currentExpiredSince = current && sources ? selectedTariffExpiredSince(current, sources.day) : null;
-  const warning = sources?.reference_price ? referenceQuantityWarning(item.quantity, sources.unit, sources.reference_price) : null;
+  const warning = sources?.reference_price
+    ? referenceQuantityWarning(item.quantity, estimateLineUnit(item, isV3 ? 3 : 1), sources.reference_price) : null;
 
   const apply = () => {
     if (!sources || !choice) return;

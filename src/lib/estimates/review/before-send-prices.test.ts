@@ -11,7 +11,7 @@ const run = (items: Item[], changes: Partial<Line> = {}) => {
   const lines = items.map(i => ({
     id: i.id, name: i.title, priced: i.pricing_status === "priced", status: i.pricing_status,
     unit: i.unit_code, qty: i.quantity, pu: i.pu_ht_cents, gross: i.quantity! * i.pu_ht_cents!,
-    net: i.line_total_ht_cents, nature: i.line_nature, ...changes,
+    net: i.line_total_ht_cents, nature: i.line_nature, cadence: i.h_mo_per_unit, ...changes,
   } as Line));
   return reviewPrices(items, lines, "devis", moneyFor("EUR"));
 };
@@ -37,6 +37,23 @@ describe("Prix avant envoi", () => {
     const { cards, checks } = run([make(25, 3200), make(32, 4100), make(40, 6150)]);
     expect(cards.find(c => c.titre.includes("Hausse"))?.constat).toContain("+50 %");
     expect(checks.join(" ")).toContain("50 %");
+  });
+
+  it.each([
+    ["pose_only", 0, 0.4, false], ["labor_only", 0, 0.4, false],
+    ["supply_and_labor", 2400, 0.5, false], ["supply_and_labor", 0, 0, true],
+  ] as const)("garde la série %s autorisée avec une cadence ventilée ou un PU imposé", (line_nature, unit_price_ht_cents, cadence, imposed) => {
+    const data = { line_nature, unit_price_ht_cents, h_mo_chantier_per_unit: cadence };
+    const { cards } = run([make(32, 4100, data), make(40, 2400, data)], { split: true, cadence, imposed });
+    expect(cards.some(c => c.titre.includes("Baisse"))).toBe(true);
+  });
+
+  it("ne compare pas deux PU de même DN si la pose manque sur l’un des deux", () => {
+    const data = { line_nature: "supply_and_labor" as const, h_mo_per_unit: 0.5 };
+    const items = [make(32, 4100, data), make(32, 2400, { ...data, id: "incomplet", h_mo_per_unit: 0 })];
+    const { cards } = run(items);
+    expect(cards.some(c => c.titre.includes("DN identique"))).toBe(false);
+    expect(cards.filter(c => c.titre.includes("Temps de pose")).map(c => c.ligne)).toEqual(["incomplet"]);
   });
 
   it.each([

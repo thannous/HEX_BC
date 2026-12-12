@@ -49,7 +49,7 @@ describe("KitLinePriceSource", () => {
   it.each(["dialogue", "raccourci"])("garde le volume de référence après un tarif expiré depuis le %s", async path => {
     const onPatchItem = vi.fn();
     const price = { product_id: id("121"), unit: "m", unit_price_cents: 1000, reference_quantity: 800 };
-    const item = { ...line({ id: id("303"), valid_from: "2026-07-01", valid_to: "2026-12-05" }), quantity: 30 };
+    const item = { ...line({ id: id("303"), valid_from: "2026-07-01", valid_to: "2026-12-05" }), quantity: 30, unit_code: "ml" };
     render(<KitLinePriceSource item={item} isV3 isReadOnly={false} onPatchItem={onPatchItem} today="2026-12-09"
       loadSources={async () => parseEstimateLinePriceSources({ ...sources(expiredCurrent), reference_price: price })} />);
     if (path === "dialogue") {
@@ -63,6 +63,22 @@ describe("KitLinePriceSource", () => {
     await waitFor(() => expect(onPatchItem).toHaveBeenCalledWith(id("701"),
       expect.objectContaining({ unit_price_ht_cents: 1000, selected_supplier_price_id: null }),
       { persist: true, referencePrice: price }));
+  });
+
+  it.each([true, false])("compare la quantité à l’unité de l’éditeur pendant l’enregistrement · v3 %s", async isV3 => {
+    const price = { product_id: id("121"), unit: "m", unit_price_cents: 1000, reference_quantity: 800 };
+    const loadSources = async () => parseEstimateLinePriceSources({ ...sources(null), reference_price: price });
+    const display = (unit: string | null) => <KitLinePriceSource isV3={isV3} isReadOnly={false}
+      item={{ ...line(null), quantity: 30, unit_code: isV3 ? unit : "ml", description: isV3 ? "ml" : unit }}
+      onPatchItem={vi.fn()} loadSources={loadSources} />;
+    const { rerender } = render(display("u"));
+    fireEvent.click(screen.getByRole("button", { name: "Source du prix de Tube" }));
+    expect(await screen.findByRole("radio", { name: /Prix de référence/ })).toBeVisible();
+    expect(screen.queryByText(/Référence validée pour/)).toBeNull();
+    rerender(display("m"));
+    expect(screen.getByText("Prix à vérifier pour 30 m. Référence validée pour 800 m.")).toBeVisible();
+    rerender(display(null));
+    expect(screen.queryByText(/Référence validée pour/)).toBeNull();
   });
 
   it("says nothing more than « Source du prix » while the line's tariff is valid", () => {
