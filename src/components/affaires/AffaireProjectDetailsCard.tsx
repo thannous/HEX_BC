@@ -1,5 +1,6 @@
 "use client";
 
+import { SheetCode } from "@/components/SheetCode";
 import { CreationCode } from "@/components/CreationCode";
 import "./AffaireProjectDetailsCard.css";
 
@@ -128,6 +129,8 @@ function SiteContactsEditor({
 
 type AffaireProjectDetailsCardProps = {
   mode: "view" | "edit";
+  projectId?: string;
+  onCodeDirtyChange?: (dirty: boolean) => void;
   title?: string;
   description?: string;
   values: AffaireProjectDetailsValues;
@@ -160,6 +163,8 @@ function renderValue(value: string, fallback: string) {
 
 export function AffaireProjectDetailsCard({
   mode,
+  projectId,
+  onCodeDirtyChange,
   values,
   iconKey = "building",
   iconSlot,
@@ -197,13 +202,16 @@ export function AffaireProjectDetailsCard({
               aria-describedby={projectNameError ? "details-project-name-error" : undefined}
               autoFocus={autoFocusName}
             />
-            {autoFocusName && <CreationCode kind="project" name={values.reference.trim() || values.projectName} />}
+            {autoFocusName && <CreationCode kind="project" name={values.projectName} reference={values.reference} />}
             {projectNameError && (
               <p id="details-project-name-error" className="affaire-fiche-error" role="alert">
                 <StateSign kind="blocking" />{projectNameError}
               </p>
             )}
           </div>
+          {projectId && <div className="affaire-fiche-field affaire-fiche-wide">
+            <SheetCode onDirtyChange={onCodeDirtyChange} entity={{ id: projectId, kind: "project", name: values.projectName, reference: values.reference }} />
+          </div>}
           {onCustomerChange ? (
             <AffaireCustomerField
               inputId="details-client"

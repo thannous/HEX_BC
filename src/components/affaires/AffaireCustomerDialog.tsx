@@ -1,5 +1,6 @@
 "use client";
 
+import { SheetCode } from "@/components/SheetCode";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { PencilIcon, Plus, Trash2 } from "lucide-react";
 
@@ -159,6 +160,7 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
   onClose: (outcome: AffaireCustomerDialogOutcome) => void;
 }>) {
   const ids = useId();
+  const [codeDirty, setCodeDirty] = useState(false);
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState(customer.name);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -274,8 +276,8 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
           bodyLabel="Fiche client"
           showCloseButton={!pending}
           footerNote={status || undefined}
-          footerReassurance="Chaque modification est enregistrée aussitôt."
-          actions={<Button size="lg" disabled={pending} onClick={close}>Terminer</Button>}
+          footerReassurance="Enregistrez chaque modification dans sa section."
+          actions={<Button size="lg" disabled={pending || codeDirty} onClick={close}>Terminer</Button>}
         >
           <p className="m-0 text-sm text-muted-foreground" role="note">
             Cette fiche est partagée par toutes les affaires qui y sont liées. Un devis déjà émis garde l’interlocuteur
@@ -314,6 +316,7 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
                 </p>
               ) : null}
             </form>
+            <SheetCode onDirtyChange={setCodeDirty} entity={{ kind: "customer", id: customer.id, name }} />
           </TaskSection>
 
           <TaskSection id={contactsTitleId} title="Interlocuteurs" count={customer.contacts.length}>
