@@ -296,3 +296,25 @@ it("refuses a different plan grant between display and acceptance before reservi
   expect(rpc).not.toHaveBeenCalled();
   expect(after).not.toHaveBeenCalled();
 });
+
+it("permits rules for a verified Drive-only retry without refreshing plan copies or the brief", async () => {
+  vi.stubEnv("MERGEONE_INTAKE_DECISIONS", "0");
+  const rules = { source: "rules_only" } as const;
+  const input = { projectId, choice: rules, documentIds: [second, third] };
+  const drive = { id: second, file_name: "plan.pdf", source_provider: "google_drive", storage_path: null };
+  vi.mocked(readAllRowsInChunks).mockResolvedValueOnce({ data: [drive, { id: third, file_name: "local.pdf" }], error: null });
+  await expect(retryAffaireDocumentAnalysis(input)).resolves.toMatchObject({ analyzedDocumentIds: [], batchId: null });
+  expect(rpc).not.toHaveBeenCalled();
+  vi.mocked(readAllRowsInChunks).mockResolvedValueOnce({ data: [drive, { ...drive, id: third }], error: null });
+  vi.mocked(resolveIntakeAiSelection).mockResolvedValue(rules);
+  vi.mocked(readIntakeAiBatch).mockResolvedValue({ ...batch, selection: rules });
+  vi.mocked(createIntakeAiRunner).mockReturnValue({ ...rules, run: vi.fn() });
+  rpc.mockResolvedValue({ data: [{ outcome: "retry", batch_id: batchId, piece_count: 0 }] });
+  vi.mocked(retryDocument).mockResolvedValue({
+    uploadId: batchId, analyzed: true, usedFallback: false, preservedManualClassification: true, failure: undefined, warning: null,
+  });
+  await expect(retryAffaireDocumentAnalysis(input)).resolves.toMatchObject({ analyzedDocumentIds: [second, third], batchId: null });
+  expect(after).not.toHaveBeenCalled();
+  expect(refreshAffaireIntakeFromActiveDocuments).not.toHaveBeenCalled();
+  vi.unstubAllEnvs();
+});

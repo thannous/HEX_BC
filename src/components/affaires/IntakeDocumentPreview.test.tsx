@@ -102,3 +102,28 @@ describe("IntakeDocumentPreview", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("Aperçu de la pièce du dossier.");
   });
 });
+
+describe("Drive version and connection", () => {
+  const driveSource = { provider: "google_drive", sourceName: "plan.xlsx", revision: "1", sourceUrl: "https://example.invalid",
+    connectionAvailable: true, fileId: "plan", linkedAt: "2026-02-01", folderId: null, folderName: null } as const;
+  it("names the recorded version and does not launch a new analysis without a click", async () => {
+    const review = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { versionStatus: "newer" } })));
+    render(<IntakeDocumentPreview projectId={PROJECT} canManage onReviewDriveVersion={review}
+      document={dossierDocument("plan.xlsx", "application/octet-stream", { driveSource })} />);
+    expect(await screen.findByText(/Révision 1 enregistrée/)).toBeVisible();
+    expect(review).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Relire la version Drive" }));
+    expect(review).toHaveBeenCalledOnce();
+  });
+  it("replaces broken actions with a reattachment path for a detached file", async () => {
+    const relink = vi.fn();
+    const fetch = installFetch();
+    render(<IntakeDocumentPreview projectId={PROJECT} canManage onRelinkDrive={relink}
+      document={dossierDocument("cctp.txt", "text/plain", { driveSource: { ...driveSource, connectionAvailable: false } })} />);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Télécharger" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Rattacher dans Drive" }));
+    expect(relink).toHaveBeenCalledOnce();
+  });
+});

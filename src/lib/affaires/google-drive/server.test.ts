@@ -291,6 +291,9 @@ describe("Drive accounts kept on the server and pieces linked without copies (Go
     google.responses.set("cctp_demo", 404);
 
     const receipt = await link([{ id: "plan_demo" }, { id: "cctp_demo" }]);
+    expect(receipt.results.find(item => item.fileId === "cctp_demo")).toMatchObject({ retryable: false });
+    google.responses.set("cctp_demo", 429);
+    expect((await link([{ id: "cctp_demo" }])).results[0]).toMatchObject({ status: "failed", retryable: true });
     expect(receipt.results.map(({ fileId, status }) => [fileId, status]))
       .toEqual([["plan_demo", "linked"], ["cctp_demo", "failed"]]);
     expect([...backend.rows("affaire_intake_documents").values()].map((row) => row.drive_file_id))

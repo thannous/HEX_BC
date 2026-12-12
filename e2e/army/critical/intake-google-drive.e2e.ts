@@ -168,10 +168,10 @@ driveTest("DRV03 links 45 Drive files, retries three failures and refreshes the 
   await app.open(`/dashboard/affaires/${ids.projectId}`);
   await screen.getByRole("button", "Choisir dans Drive", { exact: true }).click();
   await screen.getByRole("checkbox", "Sélectionner le dossier Projet", { exact: true }).click();
-  await expect(screen.getByText("45 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
+  await expect(screen.getByText("45 fichiers sélectionnés", { exact: true })).toBeVisible();
   await expect(screen.getByText(/1 fichier.*ignoré/)).toBeVisible();
   await screen.getByRole("checkbox", "Sélectionner le dossier Autre", { exact: true }).click();
-  await expect(screen.getByText("65 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
+  await expect(screen.getByText("65 fichiers sélectionnés", { exact: true })).toBeVisible();
   await expect(screen.getByText("Réduisez la sélection à 64 fichiers avant de la lier.", { exact: true })).toBeVisible();
   await expect(screen.getByRole("button", "Lier à l’affaire", { exact: true })).toBeDisabled();
   await screen.getByRole("checkbox", "Sélectionner le dossier Autre", { exact: true }).click();
@@ -186,7 +186,7 @@ driveTest("DRV03 links 45 Drive files, retries three failures and refreshes the 
   expect(openedFiles).toEqual([account.id]);
   expect(batches).toHaveLength(0);
   await preview.getByRole("button", "Fermer", { exact: true }).click();
-  await expect(screen.getByText("45 fichier(s) sélectionné(s)", { exact: true })).toBeVisible();
+  await expect(screen.getByText("45 fichiers sélectionnés", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Lier à l’affaire", { exact: true }).click();
   await expect(screen.getByText("Liens enregistrés avec des fichiers à reprendre", { exact: true })).toBeVisible();
   expect((await store.readDriveLinks(access)).length).toBe(42);
@@ -257,7 +257,7 @@ armyTest("DRV01 Google Drive POC stays disabled until OAuth approval and links n
   // A fresh affaire offers Drive beside the computer in its next step; a press before hydration is lost.
   await waitForHydration(browser);
   await screen.getByRole("button", "Choisir dans Drive", { exact: true }).click();
-  await expect(screen.getByText("Connexion réelle en attente de validation OAuth pour ce POC. Aucun accès Google activé.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Google Drive est indisponible sur cet environnement. Vous pouvez ajouter des fichiers depuis votre ordinateur.", { exact: true })).toBeVisible();
   await expect(screen.getByRole("link", "Ajouter un compte Google", { exact: true })).toHaveCount(0);
   const blocked = await browser.evaluate(async (projectId) => {
     const call = async (body: unknown) => {

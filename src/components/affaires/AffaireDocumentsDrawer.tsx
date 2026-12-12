@@ -1,7 +1,7 @@
 "use client";
 
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
-import type { RefObject } from "react";
+import { useState, type RefObject } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { AffaireDocumentDesk } from "./AffaireDocumentDesk";
 import type { IntakeUploadFeedbackState } from "./IntakeUploadFeedback";
@@ -23,13 +23,16 @@ export function AffaireDocumentsDrawer({ open, onOpenChange, projectId, projectN
   uploadRequestId: number;
   onReload: () => Promise<void>;
 }) {
-  return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetContent side="right" keepMounted finalFocus={returnFocus} className="affaire-documents-drawer">
+  // Google's picker lives outside both dialogs. Release both focus traps until it closes.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const hidden = pickerOpen ? { visibility: "hidden" as const } : undefined;
+  return <Sheet open={open} modal={!pickerOpen} onOpenChange={next => { if (!pickerOpen) onOpenChange(next); }}>
+    <SheetContent side="right" keepMounted style={hidden} overlayProps={{ style: hidden }} finalFocus={returnFocus} className="affaire-documents-drawer">
       <SheetHeader>
         <SheetTitle>Documents du dossier</SheetTitle>
         <SheetDescription>{projectName}</SheetDescription>
       </SheetHeader>
-      <AffaireDocumentDesk key={documentScope} projectId={projectId} projectName={projectName} workspace={workspace} canManage={canManage} onImportDpgf={onImportDpgf} onOverview={onOverview} initialAddFiles={initialAddFiles} uploadFeedback={uploadFeedback} uploadRequestId={uploadRequestId} onReload={onReload} />
+      <AffaireDocumentDesk onPickerOpenChange={setPickerOpen} key={documentScope} projectId={projectId} projectName={projectName} workspace={workspace} canManage={canManage} onImportDpgf={onImportDpgf} onOverview={onOverview} initialAddFiles={initialAddFiles} uploadFeedback={uploadFeedback} uploadRequestId={uploadRequestId} onReload={onReload} />
     </SheetContent>
   </Sheet>;
 }

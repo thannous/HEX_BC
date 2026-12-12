@@ -19,6 +19,8 @@ export function withAffaireAiCategoryProposal(result: AffaireIntakeClassificatio
 export function buildAffaireIntakeReanalysisUpdate(input: {
   document: { document_kind: AffaireIntakeDocumentKind; extracted_metadata: AffaireIntakeExtractedMetadata };
   preserveManualClassification: boolean;
+  rulesApplied?: boolean;
+  preservePlan?: boolean;
   classification: { result: AffaireIntakeClassificationResult; source: AffaireIntakeClassificationSource; analysisSucceeded?: boolean };
   now: string;
 }) {
@@ -36,27 +38,32 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
     drawingNotes: reading.drawingNotes, drawingPartial: reading.drawingPartial,
   } : {};
   const localQuote = classification.source === "heuristic" && classification.result.documentKind === "commercial_quote";
-  const metadata = localQuote ? classification.result.extractedMetadata
+  const metadata = localQuote || input.rulesApplied ? { ...reading }
     : withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata;
+  // Rules can start with the previous metadata. A proposal from the old version no longer applies.
+  if (input.rulesApplied) delete metadata.aiCategoryProposal;
   const resultIssues = classification.result.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE);
-  const status = preserveManualClassification && document.document_kind !== "a_classer" ? "classified" : "ambiguous";
-  const origin = localQuote ? "Vérification locale" : "Analyse IA relancée";
-  const manualNotice = analysisSucceeded
-    ? `${origin} : catégorie proposée « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[classification.result.documentKind]} ». Classement manuel « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.document_kind]} » conservé.`
-    : "L’analyse IA n’a pas abouti. Le classement manuel et les informations précédentes sont conservés.";
-  const issues = preserveManualClassification ? [manualNotice, ...resultIssues].slice(0, 10) : resultIssues;
+  const keepCategory = preserveManualClassification || input.preservePlan;
+  const status = keepCategory && document.document_kind !== "a_classer" ? "classified" : "ambiguous";
+  const origin = input.rulesApplied ? "Règles du dossier" : localQuote ? "Vérification locale" : "Analyse IA relancée";
+  const kept = preserveManualClassification ? "Classement manuel" : "Classement du plan";
+  const manualNotice = analysisSucceeded || input.rulesApplied
+    ? `${origin} : catégorie proposée « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[classification.result.documentKind]} ». ${kept} « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.document_kind]} » conservé.`
+    : preserveManualClassification ? "L’analyse IA n’a pas abouti. Le classement manuel et les informations précédentes sont conservés."
+    : "La relecture n’a pas abouti. Le plan conserve son classement précédent.";
+  const issues = keepCategory ? [manualNotice, ...resultIssues].slice(0, 10) : resultIssues;
   return {
     analysisSucceeded,
     values: {
       classification_status: status,
-      ...(!preserveManualClassification ? {
+      ...(!keepCategory ? {
         document_kind: classification.result.documentKind,
         ...(classification.result.documentKind !== document.document_kind ? { document_priority: "secondary" as const } : {}),
         confidence: classification.result.confidence, classification_source: classification.source,
         classified_at: input.now,
       } : {}),
       issues,
-      extracted_metadata: analysisSucceeded || (localQuote && !preserveManualClassification)
+      extracted_metadata: analysisSucceeded || input.rulesApplied || (localQuote && !preserveManualClassification)
         ? { ...metadata, ...intakeDocumentSourceMetadata(previous), ...drawing }
         : { ...previous, ...drawing },
     },

@@ -15,7 +15,7 @@ type PickerApi = { DocsView: new (viewId: string) => DocsView; PickerBuilder: ne
 type GoogleWindow = Window & { gapi?: { load: (name: string, options: { callback: () => void; onerror: () => void;
   timeout: number; ontimeout: () => void }) => void }; google?: { picker?: PickerApi } };
 
-const fileSchema = z.object({ id: driveIdSchema, name: z.string().min(1).max(255) });
+const fileSchema = z.object({ id: driveIdSchema, name: z.string().min(1).max(255), mimeType: z.string().optional() });
 let library: Promise<PickerApi> | undefined;
 
 function loadPicker(): Promise<PickerApi> {
