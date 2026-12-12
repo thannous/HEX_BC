@@ -141,7 +141,7 @@ function open(initial: ItemDetailAddress, options: Parameters<typeof fixtureItem
         </TakeoffToolViewContext.Provider>
       </PageStatusProvider>
     </SWRConfig>);
-  return { ...view, reader, calls, onBack, onGesture, onRefused, setAddress: (next: ItemDetailAddress) => act(() => set(next)) };
+  return { ...view, reader, calls, onBack, onGesture, onRefused, setAddress: (next: ItemDetailAddress) => act(async () => set(next)) };
 }
 
 const evidence = () => within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }));
@@ -180,7 +180,8 @@ function posteActions() {
  * where neither the menu nor the link is offered.
  */
 function actionLink(name: string) {
-  const button = screen.queryByRole("toolbar", { name: "Fenêtres" }) ? rail("Fenêtres").queryByRole("button", { name: "Actions" }) : null;
+  const windows = screen.queryByRole("toolbar", { name: "Fenêtres" });
+  const button = windows && within(windows).queryByRole("button", { name: "Actions" });
   if (!button) return null;
   fireEvent.click(button);
   const link = screen.queryByRole("menuitem", { name });
@@ -2965,23 +2966,31 @@ describe("TakeoffItemDetail, the workshop's room tool from « Actions »", () =>
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  // Wait for each addressed item, so an absent link cannot pass while the next poste is still loading.
+  async function visit() {
+    const tools = createTakeoffToolViewStore();
+    const { setAddress } = await act(async () => open(address({}), { views: read() }, undefined, tools));
+    return async (itemId: string) => {
+      await setAddress(address({ itemId }));
+      expect(tools.read().detail).toMatchObject({ line: { itemId } });
+      return link();
+    };
+  }
+
   // Written with the fix (review of the rails): the read's key fell to null with each item that had no observation on the
   // page, and each return to the item read the whole reading's vector pages again.
   it("reads a job's vector pages once for the visit, across items with and without an observation on the page", async () => {
     const reads = () => fetches.filter((url) => url.includes("/vector-pages"));
     vectorPages([{ plan_file_id: COPY_RDC, source_page: 2, surface_sheet: sheet }]);
-    const { setAddress } = open(address({}), { views: read() });
-    await settle();
-    await waitFor(() => expect(link()).not.toBeNull());
+    const linkAt = await visit();
+    expect(link()).not.toBeNull();
     expect(reads()).toEqual([`/api/takeoff/jobs/${JOB_RDC}/vector-pages`]);
     // The same job's answer without an observation (nothing found), an item never read, an item read by another job, and
     // back each time: no shortcut on them, and the job is never read again. A job no shortcut ever showed on is not read.
     for (const itemId of [ITEMS.notFound, ITEMS.basin, ITEMS.toMeasure, ITEMS.basin, ITEMS.homonym, ITEMS.basin, ITEMS.notFound, ITEMS.basin]) {
-      await setAddress(address({ itemId }));
-      await settle();
-      await settle();
-      if (itemId === ITEMS.basin) await waitFor(() => expect(link()).not.toBeNull());
-      else expect(link()).toBeNull();
+      const offered = await linkAt(itemId);
+      if (itemId === ITEMS.basin) expect(offered).not.toBeNull();
+      else expect(offered).toBeNull();
     }
     expect(reads()).toEqual([`/api/takeoff/jobs/${JOB_RDC}/vector-pages`]);
   });
@@ -2993,14 +3002,10 @@ describe("TakeoffItemDetail, the workshop's room tool from « Actions »", () =>
       fetches.push(String(input));
       return Response.json({ ok: false, error: { code: "not_found", message: "Lecture introuvable." } }, { status: 404 });
     }));
-    const { setAddress } = open(address({}), { views: read() });
-    await settle();
-    await waitFor(() => expect(fetches.filter((url) => url.includes("/vector-pages"))).toHaveLength(1));
+    const linkAt = await visit();
+    expect(fetches.filter((url) => url.includes("/vector-pages"))).toHaveLength(1);
     for (const itemId of [ITEMS.toMeasure, ITEMS.basin, ITEMS.notFound, ITEMS.basin]) {
-      await setAddress(address({ itemId }));
-      await settle();
-      await settle();
-      expect(link()).toBeNull();
+      expect(await linkAt(itemId)).toBeNull();
     }
     expect(fetches.filter((url) => url.includes("/vector-pages"))).toEqual([`/api/takeoff/jobs/${JOB_RDC}/vector-pages`]);
     expect(screen.queryByRole("alert")).toBeNull();
