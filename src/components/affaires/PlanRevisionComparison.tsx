@@ -24,6 +24,7 @@ type ReviewOverlay = {
   onInvalidate(): void;
 };
 type Mode = "diff" | "previous" | "current";
+const registrationNumber = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const MODES = { diff: "Superposition", previous: "Plan précédent", current: "Plan déposé" };
 
 function useRevision(version: ComparisonPdf, page: number, canvas: RefObject<HTMLCanvasElement | null>) {
@@ -123,9 +124,11 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
   const [error, setError] = useState(""), [zoom, setZoom] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [comparison, setComparison] = useState<{ raster: RevisionRaster & { newer: Affine }; zones: RevisionZone[]; fit: Affine | null } | null>(null);
+  const [raw, setRaw] = useState(false);
+  const transformed = matrix && (matrix[0] !== 1 || matrix[1] !== 0);
   const [showLandmarks, setShowLandmarks] = useState(false);
   const [selectedZone, setSelectedZone] = useState<RevisionZone | null>(null);
-  const shown = anchors ? (anchors.length % 2 === 0 ? "previous" : "current") : mode;
+  const shown = anchors ? (anchors.length % 2 === 0 ? "previous" : "current") : mode === "diff" && !matched && !matrix ? "previous" : mode;
   const result = comparison && comparison.fit === matrix && shown === "diff" ? comparison : null;
   const awaitingDecision = search.status === "proposed" || search.status === "working" || search.status === "unavailable";
   useEffect(() => {
@@ -133,7 +136,9 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
     if (!target || !ctx) return;
     const controller = new AbortController();
     async function paint(target: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
-      setComparison(null); setSelectedZone(null); setError("");
+      // Toggling edge smoothing must not unmount a transfer prepared for the same fit.
+      setComparison(previous => shown === "diff" && previous?.fit === matrix ? previous : null);
+      setSelectedZone(null); setError("");
       if (shown !== "diff") {
         const source = shown === "previous" ? older : newer;
         target.width = source.width; target.height = source.height;
@@ -148,16 +153,19 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       const image = ctx.createImageData(frame.width, frame.height);
       const changes = new Uint8Array(frame.width*frame.height);
       const diff = await inspectRevisionInk(readInk(older, frame.older, frame.width, frame.height),
-        readInk(newer, frame.newer, frame.width, frame.height), image.data, changes, frame.width, frame.height, controller.signal);
+        readInk(newer, frame.newer, frame.width, frame.height), image.data, changes, frame.width, frame.height, controller.signal, !!transformed && !raw);
       if (!diff || controller.signal.aborted) return;
       ctx.putImageData(image, 0, 0);
       setComparison({raster: {...frame, changes}, zones: diff.zones, fit: matrix});
     }
     void paint(target, ctx).catch(() => {
-      if (!controller.signal.aborted) setError("Impossible de produire la superposition de ces deux pages.");
+      if (!controller.signal.aborted) {
+        setComparison(null);
+        setError("Impossible de produire la superposition de ces deux pages.");
+      }
     });
     return () => controller.abort();
-  }, [older, newer, shown, matched, anchors, matrix]);
+  }, [older, newer, shown, matched, anchors, matrix, transformed, raw]);
   function place(point: ImagePoint) {
     if (!anchors) return;
     const points = [...anchors, point];
@@ -175,7 +183,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
         {Object.entries(MODES).map(([value,label]) => <option key={value} value={value} disabled={value === "diff" && !matched && !matrix}>{label}</option>)}
       </NativeSelect></label>
       {!anchors && <Button variant="outline" size="sm" disabled={search.status === "working"} onClick={() => {
-        review?.onInvalidate(); setMode(matched ? "diff" : "previous"); propose(matched);
+        review?.onInvalidate(); setMode("diff"); propose();
       }}>Proposer un calage</Button>}
       {anchors ? <Button variant="outline" size="sm" onClick={() => { setAnchors(null); setError(""); }}>Annuler le calage</Button>
         : <Button variant="outline" size="sm" onClick={() => { reset(); review?.onInvalidate(); setAnchors([]); setCoordinates({ x: "", y: "" }); setError(""); }}>Recaler sur deux repères</Button>}
@@ -206,6 +214,11 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       <Button variant="outline" size="sm" disabled={Object.values(coordinates).some(v => !v.trim() || !Number.isFinite(+v) || +v < 0 || +v > 100)}
         onClick={() => place({ x: +coordinates.x / 100, y: +coordinates.y / 100 })}>Placer le repère</Button>
     </fieldset>}
+    {shown === "diff" && transformed && <div className="flex flex-wrap items-center gap-2">
+      <p>Rotation de {registrationNumber.format(Math.atan2(matrix[1], matrix[0]) * 180 / Math.PI)}° et taille de {registrationNumber.format(Math.hypot(matrix[0], matrix[1]) * 100)} % pour la superposition uniquement.
+        {!raw && " Les écarts d’un pixel sur les bords des traits sont atténués."}</p>
+      <Button size="sm" variant="outline" aria-pressed={raw} onClick={() => setRaw(value => !value)}>Voir les écarts bruts</Button>
+    </div>}
     {shown === "diff" && <p role="status">Orange · retiré. Vert · ajouté. Violet · couleur modifiée. Gris · commun.{" "}
       {result ? result.zones.length ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution." : "Comparaison en cours…"}</p>}
     {result && result.zones.length > 0 && <fieldset className="flex flex-wrap items-center gap-2">

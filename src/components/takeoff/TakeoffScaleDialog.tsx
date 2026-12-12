@@ -15,7 +15,8 @@ import { QUANTITY_FORMAT as formatDistance } from "@/lib/format/fr";
 import { formatDecimalInput, parseDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatSheetScaleDenominator, SHEET_SCALE_DENOMINATOR_MAX } from "@/lib/takeoff/sheet-scale-input";
 import type { CheckedSheetScale } from "@/lib/takeoff/sheet-scale-retained";
-import { MM_PER_POINT, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import { pointedView, type PrintedViews } from "@/lib/takeoff/printed-scale-views";
+import { MM_PER_POINT, pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 
 
@@ -93,6 +94,8 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
   const [reference, setReference] = useState<BriefTakeoffCalibration["referenceLine"]>();
   const [measuredSpan, setMeasuredSpan] = useState<number | null>(null);
   const [pointing, setPointing] = useState(false);
+  const [reading, setReading] = useState<PrintedViews | null>(null);
+  const [points, setPoints] = useState<Point[]>([]);
   const declaredDenominator = parseDecimalInput(declared);
   const parsed = briefTakeoffCalibrationSchema.safeParse({
     documentId: target.documentId,
@@ -104,15 +107,23 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
   });
   const result = parsed.success ? checkBriefTakeoffScale(parsed.data) : null;
   const conflict = result?.comparison?.consistent === false;
-  const effectiveDenominator = declared.trim() ? declaredDenominator : result?.denominator;
+  // A local preview never fills the page field or the calibration submitted for retention.
+  const proposal = pointedView(reading, points);
+  const previewRatio = !declared.trim() && !result ? proposal?.ratio : null;
+  const typedRatio = declared.trim() ? declaredDenominator : null;
+  const effectiveDenominator = reading
+    ? result?.denominator ?? (proposal?.ratio ? typedRatio ?? previewRatio : null)
+    : typedRatio ?? result?.denominator;
   // Retained as typed from the plan, never as measured: the pointing checks a ratio, it does not replace it by « 1/100,2 ».
-  const retainable = onRetain && reference && result?.comparison?.consistent && declaredDenominator !== null
+  const retainable = onRetain && !reading && reference && result?.comparison?.consistent && declaredDenominator !== null
     && declaredDenominator <= SHEET_SCALE_DENOMINATOR_MAX ? declaredDenominator : null;
   const realDistance = measuredSpan !== null && effectiveDenominator && effectiveDenominator > 0
     ? pointsToMetres(measuredSpan, effectiveDenominator) : null;
 
   function changeOpen(next: boolean) {
     if (next) {
+      setReading(null);
+      setPoints([]);
       setLength(calibration ? formatDecimalInput(calibration.referenceLength) : "");
       setUnit(calibration?.referenceUnit ?? "m");
       setDeclared(formatDecimalInput(calibration?.declaredDenominator));
@@ -143,6 +154,7 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
           <p role="status">{realDistance !== null && effectiveDenominator
             ? `${formatDistance.format(realDistance)} m à 1/${formatDenominator(effectiveDenominator)}`
             : measuredSpan === null ? "—" : "Renseignez l’échelle"}</p>
+          {previewRatio && <p className="text-xs text-muted-foreground">{proposal?.title} · Aperçu à confirmer</p>}
         </div>
         <label className="min-w-0 space-y-1">
           <span className="block font-medium">Longueur réelle de la référence</span>
@@ -157,12 +169,34 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
       </div>
       {pointing ? <TakeoffCalibrationReferencePicker projectId={projectId} documentId={target.documentId} page={target.page}
         requireSinglePagePdf={target.requireSinglePagePdf} fillHeight
-        onMeasure={(span) => { setMeasuredSpan(span); setReference(undefined); }}
+        reading={reading} onReading={onRetain ? next => {
+          // Enter local mode immediately. A page ratio typed before the OCR started has no known frame.
+          if (next === "pending") {
+            if (!result) setDeclared("");
+            setReading({ views: [] });
+          } else setReading(next);
+        } : undefined}
+        onMeasure={(span, next = []) => {
+          // A typed correction follows a dragged point inside its view, never a new drawing.
+          if (reading && points.length === 2 && (!proposal || pointedView(reading, next) !== proposal)) {
+            setDeclared("");
+            setLength("");
+          }
+          setPoints(next);
+          setMeasuredSpan(span);
+          setReference(undefined);
+        }}
         onUse={setReference} onClose={() => setPointing(false)} />
         : <div className="flex flex-wrap items-center gap-2">
           {reference && <span>Référence pointée sur cette page.</span>}
           <Button type="button" size="sm" variant="outline" onClick={() => {
             setReference(undefined);
+            if (reading) {
+              setDeclared("");
+              setLength("");
+              setReading(null);
+            }
+            setPoints([]);
             setMeasuredSpan(null);
             setPointing(true);
           }}>
@@ -173,9 +207,10 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, on
         Échelle calculée à partir du pointage · 1:{formatDenominator(result.denominator)}.
         {conflict ? " Elle diffère de l’échelle saisie. Vérifiez le pointage, la longueur et le cartouche."
           : result.comparison ? " Elle correspond à l’échelle saisie dans la tolérance de mesure."
-            : onRetain ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
+            : onRetain && !reading ? " Saisissez l’échelle indiquée sur le plan pour la retenir pour cette feuille." : ""}
       </p>}
       <DialogFooter className="shrink-0">
+        {reading && <p className="text-xs text-muted-foreground">Le contrôle par vue ne modifie pas l’échelle de la feuille.</p>}
         <DialogClose render={<Button type="button" variant="outline" />}>Retour à la préparation</DialogClose>
         {onApply && <Button type="button" disabled={!result || conflict} onClick={() => {
           if (!parsed.success || !result || conflict) return;

@@ -2,7 +2,8 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({ proposeTakeoffPageTriageAction: vi.fn() }));
+const request = vi.hoisted(() => vi.fn());
+vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({ proposeTakeoffPageTriageAction: request }));
 
 import { TakeoffPageTriage } from "@/components/takeoff/TakeoffPageTriage";
 import type { TakeoffPageTriage as Triage } from "@/lib/takeoff/page-triage";
@@ -38,7 +39,7 @@ function show(value: TakeoffPreparation, onChange = vi.fn()) {
   return onChange;
 }
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); request.mockReset(); });
 
 describe("TakeoffPageTriage", () => {
   it("reads each proposed page as one row: page, type, proposal and status, with its retained box", () => {
@@ -69,6 +70,45 @@ describe("TakeoffPageTriage", () => {
     expect(live).toBeEmptyDOMElement();
     await userEvent.click(screen.getByRole("button", { name: "Proposer le tri des pages" }));
     expect(await within(live as HTMLElement).findByText(/Le tri des pages a échoué/)).toBeInTheDocument();
+  });
+
+  it("reports a quota once and leaves the next document unsent", async () => {
+    const value = draft();
+    value.processing = { level: "C", provider: "chatgpt" };
+    const source = { ...value.sources[0], page_triage: null };
+    value.sources = [source, { ...source, document_id: "file-b", document_name: "B.pdf" }];
+    const state = { revision: 4 };
+    request.mockResolvedValueOnce({ ok: true, data: { state, outcome: { message: "Quota épuisé.", stop_reason: "quota" } } });
+    const adopt = vi.fn();
+    render(<TakeoffPageTriage projectId="p" draft={value} availability={{ status: "available", message: "", model: "gpt-6-luna", max_pages: 60 }}
+      onChange={vi.fn()} save={vi.fn().mockResolvedValue(3)} adopt={adopt} disabled={false} onBusyChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Proposer le tri des pages" }));
+    expect(await screen.findAllByText(/Quota épuisé.*B.pdf/)).toHaveLength(1);
+    expect(adopt).toHaveBeenCalledWith(state);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith({ projectId: "p", expectedRevision: 3, documentId: "file-a" });
+  });
+
+  it("resumes the interrupted document and the next one after reload, without sending the finished one", async () => {
+    const value = draft();
+    value.processing = { level: "C", provider: "chatgpt" };
+    const interrupted = triage();
+    interrupted.pages[2].reason = "quota";
+    value.sources.push({ ...value.sources[0], document_id: "file-b", document_name: "B.pdf", page_triage: interrupted },
+      { ...value.sources[0], document_id: "file-c", document_name: "C.pdf", page_triage: null });
+    for (const revision of [4, 5]) {
+      request.mockResolvedValueOnce({ ok: true, data: { state: { revision }, outcome: { message: "Tri proposé.", stop_reason: null } } });
+    }
+    render(<TakeoffPageTriage projectId="p" draft={value} availability={{ status: "available", message: "", model: "gpt-6-luna", max_pages: 60 }}
+      onChange={vi.fn()} save={vi.fn().mockResolvedValue(3)} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} />);
+    expect(screen.getByText("Page à reprendre · 3")).toBeInTheDocument();
+    expect(screen.getByText(/quota de l’API Decisions était épuisé/)).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Reprendre le tri des pages" }));
+    expect(request.mock.calls).toEqual([
+      [{ projectId: "p", expectedRevision: 3, documentId: "file-b" }],
+      [{ projectId: "p", expectedRevision: 4, documentId: "file-c" }],
+    ]);
   });
 
   it("turns a page the estimator unticks into his own correction", async () => {

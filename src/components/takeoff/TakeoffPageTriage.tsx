@@ -11,6 +11,7 @@ import type { TakeoffPageTriageAvailability } from "@/components/takeoff/useTake
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import {
   acceptTakeoffPageTriage,
+  canResumeTriagePage,
   setTakeoffSourcePageRetained,
   TAKEOFF_PAGE_TRIAGE_REVIEW_REASON_LABELS,
   TAKEOFF_PAGE_TYPE_LABELS,
@@ -53,7 +54,10 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
   const [messages, setMessages] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const targets = draft.sources.filter(isTriageable);
+  const active = draft.sources.filter(isTriageable);
+  const resume = active.some((source) => source.page_triage?.pages.some(canResumeTriagePage));
+  const targets = resume ? active.filter((source) => !source.page_triage || source.page_triage.pages.some(canResumeTriagePage)) : active;
+  const quota = targets.some((source) => source.page_triage?.pages.some((page) => page.reason === "quota"));
   const blocked = !availability ? "La disponibilité du tri des pages n’a pas pu être vérifiée. La sélection manuelle reste disponible."
     : availability.status !== "available" ? `${availability.message}${availability.status === "disabled" ? "" : " La sélection manuelle des pages reste disponible."}`
       : draft.processing.level !== "C" ? "Le tri des pages s’applique à l’analyse détaillée. Sélectionnez les pages manuellement."
@@ -75,10 +79,12 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
         const result: Proposal = unwrapTakeoffActionResult(await proposeTakeoffPageTriageAction({ projectId, expectedRevision: revision, documentId: source.document_id }));
         adopt(result.state);
         revision = result.state.revision ?? revision;
-        collected.push(`${source.document_name} : ${result.outcome.message}`);
+        const stopped = result.outcome.stop_reason === "quota" || result.outcome.stop_reason === "call_failed";
+        const pending = stopped ? targets.slice(index + 1).map((target) => target.document_name) : [];
+        collected.push(`${source.document_name} · ${result.outcome.message}`
+          + (pending.length ? ` Le tri reste à faire pour ${pending.join(", ")}.` : ""));
         setMessages([...collected]);
-        // No retry and no other provider: a Decisions failure stops before the next document.
-        if (result.outcome.stop_reason === "call_failed") break;
+        if (stopped) break;
       }
     } catch (cause) {
       setError(cause instanceof TakeoffActionError ? cause.message : "Le tri des pages a échoué. Votre sélection est conservée ; continuez manuellement.");
@@ -104,22 +110,28 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
         <div aria-live="polite" className="space-y-1 text-sm">
           {blocked && <p className="text-muted-foreground">{blocked}</p>}
           {progress && <p role="status" className="text-muted-foreground">Tri des pages : document {progress.index} sur {progress.total} · {progress.name}</p>}
-          {messages.map((message) => <p key={message} className="text-muted-foreground">{message}</p>)}
+          {messages.map((message, index) => <p key={targets[index]?.document_id ?? index} className="text-muted-foreground">{message}</p>)}
+          {!busy && !messages.length && quota && <p className="text-warning">Le quota de l’API Decisions était épuisé. Vérifiez le plafond du compte ou du modèle avant de reprendre.</p>}
+          {!busy && resume && <p>Les réponses obtenues sont conservées. Seules les pages sans réponse ou modifiées seront envoyées à la reprise.</p>}
           {error && <p className="text-warning">{error} Aucune autre IA n’est sollicitée.</p>}
         </div>
       </div>
       <button type="button" className={buttonVariants({ variant: "outline", className: "h-10 shrink-0" })} disabled={disabled || busy || blocked !== null} onClick={() => void propose()}>
-        {busy ? "Tri des pages en cours…" : "Proposer le tri des pages"}
+        {busy ? "Tri des pages en cours…" : resume ? "Reprendre le tri des pages" : "Proposer le tri des pages"}
       </button>
     </div>
     {triaged.map((source) => {
       const triage = source.page_triage!;
       const retained = takeoffSourceRetainedPages(source);
+      const remaining = triage.pages.filter(canResumeTriagePage).map((page) => page.page);
       return <div key={source.document_id} className="takeoff-triage-source">
         <div className="takeoff-triage-source-head">
           <OneLine as="p" className="flex-1 text-sm font-medium">{source.document_name}</OneLine>
           <Badge variant={triage.accepted ? "success" : "warning"}>{triage.accepted ? "Tri accepté" : "Proposition à accepter"}</Badge>
         </div>
+        {source.active && remaining.length > 0 && <p className="takeoff-prep-note">
+          {remaining.length === 1 ? "Page à reprendre" : "Pages à reprendre"} · {remaining.join(", ")}
+        </p>}
         <div className="takeoff-prep-table table-scroll">
           <table aria-label={`Tri proposé pour ${source.document_name}`} className="register-table takeoff-triage-table">
             {/* Level, zone and confidence are what the triage proposes from: never dropped for room (the table scrolls). */}

@@ -7,6 +7,7 @@ import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
 import { Button } from "@/components/ui/button";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { pointedView, type PrintedViews } from "@/lib/takeoff/printed-scale-views";
 import type { Point } from "@/lib/takeoff/vectors/geometry";
 import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
 import { cn } from "@/lib/utils";
@@ -18,13 +19,15 @@ const movement: Record<string, readonly [number, number]> = {
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 16;
 
-export function TakeoffCalibrationReferencePicker({ projectId, documentId, page, requireSinglePagePdf = false, fillHeight = false, onMeasure, onUse, onClose }: {
+export function TakeoffCalibrationReferencePicker({ projectId, documentId, page, requireSinglePagePdf = false, fillHeight = false, onMeasure, onUse, onClose, reading, onReading }: {
   projectId: string;
   documentId: string;
   page: number;
   requireSinglePagePdf?: boolean;
   fillHeight?: boolean;
-  onMeasure?: (span: number | null) => void;
+  onMeasure?: (span: number | null, points: Point[]) => void;
+  reading?: PrintedViews | null;
+  onReading?: (reading: PrintedViews | "pending" | null) => void;
   onUse: (line: ReferenceLine) => void;
   onClose: () => void;
 }) {
@@ -56,6 +59,31 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
   } });
   const size = plan.size;
   const pageWidth = size?.width;
+  const [readingScales, setReadingScales] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), [plan.pdfPage]);
+  const view = pointedView(reading ?? null, points);
+  async function readScales() {
+    const sheet = plan.pdfPage, surface = plan.drawnCanvas.current;
+    if (!sheet || !surface || !onReading || readingScales) return;
+    const { signal } = controller.current = new AbortController();
+    setError("");
+    setReadingScales(true);
+    onReading("pending");
+    try {
+      const { readPrintedViews } = await import("@/lib/takeoff/read-printed-views");
+      signal.throwIfAborted();
+      const result = await readPrintedViews(sheet, surface, signal);
+      if (!signal.aborted) onReading(result);
+    } catch {
+      if (!signal.aborted) {
+        onReading(null);
+        setError("Impossible de lire les échelles. Vérifiez la vue sur une cote connue.");
+      }
+    } finally {
+      if (!signal.aborted) setReadingScales(false);
+    }
+  }
   useEffect(() => {
     const element = viewport.current;
     if (!fillHeight || !element || !pageWidth || typeof ResizeObserver === "undefined") return;
@@ -110,7 +138,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
   function changePoints(next: Point[]) {
     setPoints(next);
     const span = next.length === 2 ? dimensionSpan([next[0], next[1]]) : 0;
-    onMeasure?.(span > 0 ? span : null);
+    onMeasure?.(span > 0 ? span : null, next);
     setError("");
   }
   function removePoint(index: number) {
@@ -204,10 +232,25 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       <Button type="button" size="xs" variant="outline" aria-label="Agrandir le plan de calibration" disabled={zoom >= MAX_ZOOM}
         onClick={() => setZoom(value => Math.min(MAX_ZOOM, value * 2))}>+</Button>
       {fillHeight && <Button type="button" size="xs" variant="outline" onClick={() => setZoom(1)}>Ajuster à la largeur</Button>}
+      {onReading && (!reading || readingScales) && <Button type="button" size="xs" className="min-h-11" variant="outline"
+        disabled={!plan.painted || saving || readingScales} onClick={readScales}>
+        {readingScales ? "Lecture des échelles…" : "Repérer les échelles par vue"}
+      </Button>}
       {first && <Button type="button" size="xs" variant="ghost" disabled={saving}
         onClick={() => { changePoints([]); setSelected(null); setCursor(null); }}>Reprendre le pointage</Button>}
       <Button type="button" size="xs" variant="ghost" onClick={onClose}>Fermer le pointage</Button>
     </div>
+    {reading && !readingScales && <div role="status" className="max-h-24 shrink-0 space-y-1 overflow-auto text-xs">
+      <ul className="flex flex-wrap gap-x-4 gap-y-1">
+        {reading.views.map((item, index) => <li key={index} className={cn("wrap-anywhere", item === view && "font-semibold")}>
+          {item.ocr ? "Lecture OCR" : "Texte PDF"} · {item.title} · {item.issue ?? "1/" + item.ratio}
+        </li>)}
+      </ul>
+      <p>{!reading.views.length || (second && !view)
+        ? "Aucune vue unique. Confirmez l’échelle sur une cote du même dessin."
+        : view?.issue ? "Échelle incertaine. Confirmez-la sur une cote de cette vue."
+        : "Pointez deux extrémités dans un même cadre. Vérifiez l’échelle sur une cote avant de retenir une mesure."}</p>
+    </div>}
     <div ref={viewport} role="region" aria-label="Vue du plan de calibration"
       className={cn("overflow-auto rounded-control border border-border-subtle bg-surface-subtle", fillHeight ? "min-h-0 flex-1" : "max-h-80")}
       onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
@@ -219,6 +262,12 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
         {size && <svg aria-hidden className="pointer-events-none absolute inset-0" width={size.width * scale} height={size.height * scale}
           viewBox={`0 0 ${size.width} ${size.height}`}>
+          {reading?.views.map(({ bounds, mention }, index) => <g key={index} stroke="var(--color-info)" fill="none">
+            <rect x={bounds.x0} y={bounds.y0} width={bounds.x1 - bounds.x0} height={bounds.y1 - bounds.y0}
+              strokeWidth={view?.bounds === bounds ? 3 : 1} strokeDasharray="6 3" vectorEffect="non-scaling-stroke" />
+            {mention && <rect x={mention.x0 - 2} y={mention.y0 - 2} width={mention.x1 - mention.x0 + 4}
+              height={mention.y1 - mention.y0 + 4} strokeWidth={2} vectorEffect="non-scaling-stroke" />}
+          </g>)}
           {first && second && <line x1={first.x} y1={first.y} x2={second.x} y2={second.y}
             stroke="var(--color-info)" strokeWidth={2} vectorEffect="non-scaling-stroke" />}
           {cursor && !second && <circle cx={cursor.x} cy={cursor.y} r={6 / scale} fill="none" stroke="var(--color-info)" vectorEffect="non-scaling-stroke" />}

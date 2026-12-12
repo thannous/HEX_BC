@@ -185,6 +185,28 @@ describe("page triage run", () => {
     expect(run.triage?.pages.map((page) => [page.page, page.proposal, page.reason])).toEqual([[1, "review", "render_failed"], [2, "keep", null]]);
   });
 
+  it("does not overwrite an acquired answer or send the pending page if a resume cannot render the acquired page", async () => {
+    const bytes = await fictionalPdf(["PLAN R+1", "FACADE NORD"]);
+    const first = await base(bytes, async (input) => input.evidence.page === 1
+      ? { ...answer(input), status: "failed", answers: [], failure: "quota" }
+      : answer(input));
+    expect(first.triage?.pages.map((page) => page.proposal)).toEqual(["review", "exclude"]);
+
+    // Keep the stored source version but simulate a transient render failure on the classified sheet.
+    const damaged = await PDFDocument.load(bytes);
+    damaged.getPage(1).node.set(PDFName.of("Contents"), damaged.context.register(damaged.context.stream("/Im9 Do")));
+    const sent: number[] = [];
+    const decide: TakeoffPageTriageDecide = async (input) => { sent.push(Number(input.evidence.page)); return answer(input); };
+    const interrupted = await base(await damaged.save(), decide, { previous: first.triage });
+    expect(interrupted).toMatchObject({ triage: null, calls: [], stop: { reason: "render_failed", message: expect.stringContaining("page 2") } });
+    expect(sent).toEqual([]);
+
+    const resumed = await base(bytes, decide, { previous: first.triage });
+    expect(sent).toEqual([1]);
+    expect(resumed.triage?.pages.map((page) => page.proposal)).toEqual(["keep", "exclude"]);
+    expect(resumed.calls.map((call) => call.status)).toEqual(["available", "cached"]);
+  });
+
   it("returns no triage when every page is unreadable", async () => {
     const pdf = await PDFDocument.create();
     for (let index = 0; index < 2; index += 1) {
@@ -195,6 +217,54 @@ describe("page triage run", () => {
     const run = await base(new Uint8Array(await pdf.save()), async (input) => { calls += 1; return answer(input); });
     expect(run).toMatchObject({ triage: null, stop: { reason: "render_failed" } });
     expect(calls).toBe(0);
+  });
+
+  it.each([1, 5])("stops a global quota refusal on page %i, drains pending pages and retries only missing answers", async (at) => {
+    const bytes = await fictionalPdf(Array.from({ length: 10 }, (_, index) => `PLAN ${index + 1}`));
+    const sent: number[] = [];
+    const first = await base(bytes, async (input) => {
+      const page = Number(input.evidence.page);
+      sent.push(page);
+      if (page === at) return { ...answer(input), status: "failed", answers: [], failure: "quota",
+        message: "Quota épuisé", provenance: { ...answer(input).provenance, usage: null } };
+      return answer(input);
+    }, { concurrency: 4 });
+    expect(sent).toEqual(Array.from({ length: at + 3 }, (_, index) => index + 1));
+    expect(first.stop).toEqual({ reason: "quota", message: "Quota épuisé", in_flight: [at + 1, at + 2, at + 3] });
+    expect(first.triage?.pages[at - 1].reason).toBe("quota");
+    expect(first.triage?.pages[at + 1].proposal).toBe("keep");
+    expect(first.triage?.pages[at + 3].reason).toBe("stopped");
+    const repeated: number[] = [];
+    const resumed = await base(bytes, async (input) => {
+      repeated.push(Number(input.evidence.page));
+      return answer(input);
+    }, { previous: first.triage });
+    expect(repeated).toEqual([at, ...Array.from({ length: 7 - at }, (_, index) => at + 4 + index)]);
+    expect(resumed.stop).toBeNull();
+    expect(resumed.triage?.usage.total_tokens).toBe(50);
+    expect(resumed.triage?.pages.every((page) => page.proposal === "keep")).toBe(true);
+  });
+
+  it("keeps the first quota snapshot, even after another refusal and a concurrent budget stop", async () => {
+    const bytes = await fictionalPdf(["A", "B", "C", "D"]);
+    const run = await base(bytes, async (input) => ({ ...answer(input), status: "failed", answers: [],
+      failure: "quota", message: "Quota épuisé", provenance: { ...answer(input).provenance, usage: null } }),
+    { concurrency: 4, budget: createDecisionsTokenBudget(20, 10), stopOnFailure: false });
+    expect(run.stop).toMatchObject({ reason: "quota", in_flight: [2] });
+    expect(run.calls.map((call) => call.status)).toEqual(["failed", "failed", "skipped", "skipped"]);
+  });
+
+  it("continues after one rejected sheet or a transient 429 and isolates a different user, tenant or project", async () => {
+    const bytes = await fictionalPdf(["A", "B", "C"]);
+    const first = await base(bytes, async (input) => input.evidence.page === 3 ? answer(input)
+      : { ...answer(input), status: "failed", answers: [], failure: input.evidence.page === 1 ? "document" : "rate_limit" },
+    { concurrency: 1 });
+    expect(first.stop).toBeNull();
+    expect(first.triage?.pages.map((page) => page.reason)).toEqual(["document", "rate_limit", null]);
+    for (const context of [{ owner: { ...owner, userId: "user-b" } }, { owner: { ...owner, tenantId: "tenant-b" } }, { projectId: "project-b" }]) {
+      const next = await base(bytes, async (input) => answer(input), { previous: first.triage, ...context });
+      expect(next.calls.map((call) => call.status)).toEqual(["available", "available", "available"]);
+    }
   });
 
   it("stops at the first failed call and leaves the remaining pages to review", async () => {
