@@ -112,9 +112,16 @@ function withAmountDefaults<T extends Omit<LineObject, "id"> & { id?: string | n
 
 export const purchaseOrderLineSchema = purchaseOrderLineObject.superRefine(checkLine).transform(withAmountDefaults);
 
+const manualDeliverySchema = z.object({
+  address: z.string().trim().min(1).max(1000),
+  contactName: z.string().trim().max(120),
+  contactPhone: z.string().trim().max(40),
+}).strict();
+
 const headerShape = {
+  manualDelivery: manualDeliverySchema.optional(),
   supplierId: z.string().uuid(UUID_ERROR_MESSAGE),
-  deliverySiteId: z.string().uuid(UUID_ERROR_MESSAGE),
+  deliverySiteId: z.string().uuid(UUID_ERROR_MESSAGE).optional(),
   expectedDeliveryDate: expectedDeliveryDateSchema.optional(),
   notes: z.string().trim().nullable().optional(),
 };
@@ -129,20 +136,26 @@ function requireNewLineUnit(items: z.infer<typeof purchaseOrderLineSchema>[], co
 
 export const createPurchaseOrderSchema = z.object({
   template: choiceSchema.optional(),
+  projectId: z.string().uuid(UUID_ERROR_MESSAGE).nullable().optional(),
   ...headerShape,
   items: z.array(purchaseOrderLineObject.omit({ id: true }).superRefine(checkLine).transform(withAmountDefaults))
     .min(1).max(1000),
-}).strict().superRefine((payload, context) => requireNewLineUnit(payload.items, context));
+}).strict().superRefine((payload, context) => {
+  requireNewLineUnit(payload.items, context);
+  if (payload.manualDelivery ? payload.projectId === undefined || payload.deliverySiteId : !payload.deliverySiteId || payload.projectId !== undefined) {
+    context.addIssue({ code: "custom", path: [payload.manualDelivery ? "projectId" : "deliverySiteId"], message: "Destination invalide." });
+  }
+});
 
 export const updatePurchaseOrderSchema = z.object({
   ...headerShape,
   supplierId: headerShape.supplierId.optional(),
-  // An order made from a material request may have no site (its delivery mode says how it is delivered): left out,
-  // the order keeps what it has.
-  deliverySiteId: headerShape.deliverySiteId.optional(),
   items: z.array(purchaseOrderLineSchema).min(1).max(1000).optional(),
   expectedRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 }).strict().superRefine((payload, context) => {
+  if (payload.manualDelivery && payload.deliverySiteId) {
+    context.addIssue({ code: "custom", path: ["deliverySiteId"], message: "Destination en double." });
+  }
   if (payload.items) requireNewLineUnit(payload.items, context);
 });
 
@@ -176,6 +189,9 @@ export const purchaseOrderDocumentHeaderSchema = z.object({
   edit_revision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   total_ht_cents: z.number().int(), total_tax_cents: z.number().int(), total_ttc_cents: z.number().int(),
   // An order made from a material request may have no site.
+  // Stored text has already passed PostgreSQL character limits (code points, not UTF-16 units).
+  // Do not trim or reject an otherwise valid document on read.
+  manual_delivery: z.object({ address: z.string(), contactName: z.string(), contactPhone: z.string() }).nullable().optional(),
   suppliers: orderLookupSchema.nullable(), delivery_sites: orderLookupSchema.nullable(),
   /** TI-691: the affaire of an order made from a material request (project: null when the caller cannot read it). */
   project_id: z.string().uuid().nullable(),

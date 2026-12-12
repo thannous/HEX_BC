@@ -6,6 +6,7 @@ import { formatEUR } from "@/lib/money";
 import {
   formatOrderDate,
   relatedName,
+  orderDestination,
   statusClass,
   statusLabel,
   type PurchaseOrderListRow,
@@ -49,8 +50,8 @@ export function OrdersCardList({ orders, renderActions, empty }: OrdersCardListP
               <dd className="mt-1 truncate font-medium text-foreground">{relatedName(order.suppliers)}</dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">Chantier</dt>
-              <dd className="mt-1 truncate text-foreground-secondary">{relatedName(order.delivery_sites)}</dd>
+              <dt className="text-xs text-muted-foreground">Livraison</dt>
+              <dd className="mt-1 truncate text-foreground-secondary">{orderDestination(order)}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted-foreground">Création</dt>

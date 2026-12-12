@@ -30,6 +30,7 @@ type OrderRow = {
   suppliers: { name: string } | null;
   delivery_sites: { name: string } | null;
   // TI-691: an order made from a material request may have no site; it says how it is delivered, and its affaire.
+  manual_delivery: import("@/lib/purchase-orders/delivery").ManualDelivery | null;
   delivery_mode: "site" | "office" | "counter" | null;
   project: { name: string } | null;
   purchase_order_items: OrderItemRow[];
@@ -99,7 +100,8 @@ const documentColors = BUSINESS_DOCUMENT_THEME.colors;
 
 function buildOrderHtml(order: OrderRow, items: OrderItemRow[]) {
   const supplierName = order.suppliers?.name ?? "Fournisseur";
-  const siteName = order.delivery_sites?.name
+  const delivery = order.manual_delivery;
+  const siteName = delivery ? [delivery.address, delivery.contactName, delivery.contactPhone].filter(Boolean).join(" · ") : order.delivery_sites?.name
     ?? (order.delivery_mode ? PURCHASE_ORDER_DELIVERY_MODE_LABELS[order.delivery_mode] : null)
     ?? "Chantier";
   const affaireName = order.project?.name?.trim() ?? "";
@@ -305,7 +307,7 @@ export async function GET(
   const order = await getAccessiblePurchaseOrderOrNull<OrderRow>(
     supabase,
     id,
-    "id, reference, order_number, edit_revision, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, suppliers!purchase_orders_supplier_id_fkey ( name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name ), delivery_mode, project:estimate_projects!purchase_orders_project_id_fkey ( name ), purchase_order_items!purchase_order_items_purchase_order_id_fkey ( designation, reference, position, quantity, unit, price_unit, price_per, unit_price_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents )"
+    "id, reference, order_number, edit_revision, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, suppliers!purchase_orders_supplier_id_fkey ( name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name ), manual_delivery, delivery_mode, project:estimate_projects!purchase_orders_project_id_fkey ( name ), purchase_order_items!purchase_order_items_purchase_order_id_fkey ( designation, reference, position, quantity, unit, price_unit, price_per, unit_price_ht_cents, line_total_ht_cents, line_tax_cents, line_total_ttc_cents )"
   );
 
   if (!order) {

@@ -1,3 +1,4 @@
+import { manualDeliverySite, type ManualDelivery } from "@/lib/purchase-orders/delivery";
 import "server-only";
 
 import { render } from "@react-email/components";
@@ -48,7 +49,7 @@ import { renderPurchaseOrderPdf, type PurchaseOrderPdfData } from "./send-docume
  */
 
 const ORDER_SELECT =
-  "id, tenant_id, supplier_id, delivery_site_id, document_template, edit_revision, document_filename, reference, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( tenant_id, name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( tenant_id, name, address, city, postal_code, email, phone, contact_name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( tenant_id, name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per)";
+  "id, tenant_id, supplier_id, delivery_site_id, document_template, edit_revision, document_filename, reference, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, project_id, manual_delivery, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( tenant_id, name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( tenant_id, name, address, city, postal_code, email, phone, contact_name ), delivery_sites!purchase_orders_delivery_site_id_fkey ( tenant_id, name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per)";
 
 type OrderForSend = OrderCompanyRead & {
   document_template: unknown;
@@ -64,6 +65,7 @@ type OrderForSend = OrderCompanyRead & {
   total_tax_cents: number;
   total_ttc_cents: number;
   project_id: string | null;
+  manual_delivery: ManualDelivery | null;
   delivery_mode: string | null;
   estimate_projects: { tenant_id: string; name: string; site_address: string | null } | null;
   suppliers: {
@@ -134,7 +136,7 @@ function readEmailConfiguration(): { apiKey: string; from: string; routing: Outg
 function pdfData(order: OrderForSend): PurchaseOrderPdfData {
   const layout = readOrderTemplate(order.document_template);
   const supplier = order.suppliers;
-  const site = order.delivery_sites;
+  const site = order.manual_delivery ? manualDeliverySite(order.manual_delivery) : order.delivery_sites;
   // As the printed order names its issuer: a profile whose name is an e-mail address reads as a name.
   const issuer = normalizeDocumentIssuerDisplay({
     issuerName: order.profiles?.full_name, issuerRole: order.profiles?.job_title, issuerEmail: order.profiles?.work_email,

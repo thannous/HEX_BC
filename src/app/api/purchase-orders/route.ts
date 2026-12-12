@@ -42,7 +42,9 @@ export async function POST(request: Request) {
   const args = {
     p_header: {
       supplier_id: payload.supplierId,
-      delivery_site_id: payload.deliverySiteId,
+      ...(payload.manualDelivery
+        ? { project_id: payload.projectId, manual_delivery: payload.manualDelivery }
+        : { delivery_site_id: payload.deliverySiteId }),
       expected_delivery_date: payload.expectedDeliveryDate ?? null,
       notes: payload.notes || null,
     },

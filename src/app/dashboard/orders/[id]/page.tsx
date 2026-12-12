@@ -1,3 +1,4 @@
+import { manualDeliverySite, type ManualDelivery } from "@/lib/purchase-orders/delivery";
 import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -106,6 +107,7 @@ type PurchaseOrder = {
   profiles: UserProfile | null;
   /** TI-691: the affaire of an order made from a material request, and how it is delivered without a site. */
   project_id: string | null;
+  manual_delivery: ManualDelivery | null;
   delivery_mode: string | null;
   estimate_projects: { name: string; site_address: string | null } | null;
   purchase_order_items: PurchaseOrderItem[];
@@ -177,7 +179,7 @@ export default async function OrderPage({
   const { data: orderData, error: orderError } = await supabase
     .from("purchase_orders")
     .select(
-      "id, tenant_id, document_template, template_locked, edit_revision, internal_validation_revision, document_filename, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, checkout_pending_discount_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey ( position, request_id, material_requests ( project_id, requested_on ) ))"
+      "id, tenant_id, document_template, template_locked, edit_revision, internal_validation_revision, document_filename, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, checkout_pending_discount_cents, total_tax_cents, total_ttc_cents, currency, project_id, manual_delivery, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey ( position, request_id, material_requests ( project_id, requested_on ) ))"
     )
     .eq("id", id)
     .single();
@@ -188,7 +190,9 @@ export default async function OrderPage({
 
   const order = orderData as unknown as PurchaseOrder;
   const template = readOrderTemplate(order.document_template);
-  const fromRequest = order.project_id !== null;
+  // All affaire purchases share the SQL confirmation workflow, including manually entered ones.
+  const affaireOrder = order.project_id !== null;
+  const fromRequest = affaireOrder && !order.manual_delivery;
   const affaire = storedOrderAffaire(order.estimate_projects);
   try {
     await assertCompletePurchaseOrderSnapshot(supabase, id, order.edit_revision, order.purchase_order_items.length);
@@ -209,10 +213,10 @@ export default async function OrderPage({
   const devisResult = await devisPromise;
 
   const items = [...order.purchase_order_items].sort((left, right) => left.position - right.position);
-  const showOnlineBasket = fromRequest && order.status === "draft" && items.some((item) => item.line_kind === "article");
+  const showOnlineBasket = affaireOrder && order.status === "draft" && items.some((item) => item.line_kind === "article");
 
   const supplierDb = order.suppliers;
-  const deliverySiteDb = order.delivery_sites;
+  const deliverySiteDb = order.manual_delivery ? manualDeliverySite(order.manual_delivery) : order.delivery_sites;
   const userProfile = order.profiles;
 
   const supplier: SupplierData | null = supplierDb
@@ -312,7 +316,7 @@ export default async function OrderPage({
       })}
       attachmentFilename={order.document_filename ?? purchaseOrderPdfFilename(order.reference)}
       routing={sendRouting()}
-      primary={fromRequest}
+      primary={affaireOrder}
     />
   ) : null;
   const lifecycleLines: OrderLifecycleLine[] = items.map((item) => ({
@@ -330,7 +334,7 @@ export default async function OrderPage({
   }));
 
   // TI-691: an order of an affaire leads back to the request it comes from, through its affaire.
-  const origin = order.project_id ? orderRequestOrigin(order.project_id, items) : null;
+  const origin = order.project_id && fromRequest ? orderRequestOrigin(order.project_id, items) : null;
   const breadcrumbs = order.project_id && affaire
     ? [
         { label: "Affaires", href: "/dashboard/affaires" },
@@ -368,6 +372,7 @@ export default async function OrderPage({
                 </span>
               </>
             ) : null}
+            {order.manual_delivery && !order.project_id && <span>· Frais généraux</span>}
             {order.project_id && affaire ? (
               <>
                 <span aria-hidden="true" className="text-subtle-foreground">·</span>
@@ -383,13 +388,13 @@ export default async function OrderPage({
         }
         actions={
           <>
-            {fromRequest ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status}
+            {affaireOrder ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status}
               statuses={needsValidation || (naming.data && order.status === "canceled") ? ["draft", "canceled"] : undefined} />}
-            {fromRequest ? null : sendAction}
+            {affaireOrder ? null : sendAction}
             {showOnlineBasket ? <OnlineBasket orderId={order.id} /> : null}
             {isDraft ? (
               <Link
-                className={fromRequest ? quietAction : buttonVariants({ variant: "accent", size: "lg" })}
+                className={affaireOrder ? quietAction : buttonVariants({ variant: "accent", size: "lg" })}
                 href={`/dashboard/orders/${order.id}/edit`}
               >
                 <PencilIcon aria-hidden="true" />
@@ -397,7 +402,7 @@ export default async function OrderPage({
               </Link>
             ) : null}
             <Link
-              className={fromRequest ? quietAction : buttonVariants({ variant: "primary", size: "lg" })}
+              className={affaireOrder ? quietAction : buttonVariants({ variant: "primary", size: "lg" })}
               href={`/dashboard/orders/${order.id}/print?print=1`}
             >
               <PrinterIcon aria-hidden="true" />
@@ -413,7 +418,7 @@ export default async function OrderPage({
       {approved && <p className="no-print mx-auto mb-4 max-w-[210mm] text-sm text-muted-foreground">
         Toute modification demandera une nouvelle validation interne. Le numéro restera identique.
       </p>}
-      {fromRequest ? (
+      {affaireOrder ? (
         <div className="no-print mx-auto mb-4 w-full max-w-[210mm]">
           <OrderLifecycle
             orderId={order.id}

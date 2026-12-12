@@ -2120,6 +2120,18 @@
     },
     {
       "date": "2026-12-12",
+      "title": "Bons de commande et modèles par entreprise",
+      "migrations": ["20261211221129_purchase_order_templates"],
+      "checks": [
+        "La PR #1319 a été revue et fusionnée dans main au commit 20394ff8c1fc0ebe7cd8115bea466d5f9ee31430 après réussite des six contrôles obligatoires. https://github.com/thannous/HEX_BC/pull/1319",
+        "Le rapprochement de 515 fichiers et 567 entrées distantes a retrouvé les deux migrations d’octobre sous leurs alias historiques. La décision d’abandon 20261201083015 et la migration hors périmètre 20261210055241 restent inchangées. Les fonctions de création, de contrôle d’accès et de validation interne étaient présentes. Aucun verrou en attente sur purchase_orders.",
+        "Seule la migration des modèles a été appliquée. Les 568 entrées incluent la version distante 20261211233558 en un bloc de SHA-256 385065c471e71599cab860997c4da2479a04864aeaf02f3ac13c5145ce594f7e, identique au fichier de main.",
+        "Le déclencheur z_pin_order_template est actif. Le nombre de bons sans modèle et verrouillés après migration correspond au nombre total de bons avant migration. Aucune banque personnalisée créée. Les trois fonctions publiques sont exécutables par authenticated et interdites à anon. Les deux fonctions privées ne sont exécutables par aucun de ces rôles.",
+        "La cible est restée ACTIVE_HEALTHY. Les avis de sécurité passent de 218 à 221. Le nouvel avis INFO concerne la table privée sous RLS sans politique, sans accès direct pour authenticated. Les deux nouveaux WARN concernent les fonctions de lecture et d’enregistrement à privilèges du propriétaire. Elles vérifient l’entreprise active et l’appartenance. L’enregistrement exige le rôle administrateur."
+      ]
+    },
+    {
+      "date": "2026-12-12",
       "title": "Dossier · reprise d’un devis accepté hors MergeOne",
       "migrations": ["20261211221451_affaire_accepted_quotes"],
       "checks": [
@@ -2129,6 +2141,18 @@
         "La contrainte de catégorie validée admet accepted_quote. La clé étrangère composite de l’affaire, l’unicité du document et la clé primaire sont validées. Les trois index sont valides. Le déclencheur check_accepted_quote_source est actif avant insertion. Sa fonction utilise les droits de l’appelant et un search_path vide. Les rôles anon et authenticated ne peuvent pas l’exécuter directement.",
         "La RLS est active. L’unique politique SELECT d’authenticated vérifie le périmètre de l’affaire. Les ACL donnent SELECT à authenticated et SELECT et INSERT à service_role. PUBLIC et anon n’ont aucun droit sur la table.",
         "La cible est restée ACTIVE_HEALTHY. Les 221 avis de sécurité (57 INFO et 164 WARN) sont stables en nombre par catégorie. Aucun ne vise la nouvelle table. Les avis de performance passent de 775 à 776. Le nouvel avis INFO unused_index concerne affaire_accepted_quotes_project_idx, encore inutilisé au moment du contrôle."
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Bons manuels · affaire, frais généraux et livraison modifiable",
+      "migrations": ["20261212005624_manual_order_delivery"],
+      "checks": [
+        "La PR #1335 a été revue et fusionnée dans main au commit b87d5ddbbe1acf54e3a52dee05c668905579348d après réussite des six contrôles obligatoires. https://github.com/thannous/HEX_BC/pull/1335",
+        "Le rapprochement de 517 fichiers avec 569 entrées distantes a retrouvé les deux migrations d’octobre sous leurs alias historiques. La décision d’abandon de 20261201083015 et la migration hors périmètre 20261210055241 restent inchangées. Les huit fragments attendus étaient présents une seule fois chacun, les deux contraintes existaient et aucun verrou n’était en attente sur les deux tables.",
+        "Seule la migration des livraisons manuelles a été appliquée. Les 570 entrées incluent la version distante 20261212014028 en un bloc de SHA-256 4509188d674c15b4c1e58866984715d6445683a3fb272570912b21f358792b0e, identique au fichier de main.",
+        "Les volumes des commandes et des lignes sont inchangés. Tous les bons existants gardent leur mode de livraison historique. Les deux contraintes sont validées, la garde est active et les six fonctions actualisées ne sont pas exécutables par anon.",
+        "La RLS reste active sur les deux tables. La cible reste ACTIVE_HEALTHY et les 221 avis de sécurité restent stables par catégorie (57 INFO et 164 WARN)."
       ]
     }
   ]
