@@ -30,8 +30,8 @@ function summaryText(report: Report, decisions: Record<number, Decision>) {
 function Summary({ report, money }: { report: Report; money(cents: number): string }) {
   const { bilan, limites } = report;
   if (!bilan) return null;
-  return <section className="grid gap-2 rounded-control bg-surface-subtle p-3 [overflow-wrap:anywhere]">
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+  return <section className="grid gap-2 rounded-control bg-surface-subtle p-4 [overflow-wrap:anywhere]">
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
       <h3 className="font-semibold">Version {bilan.numero} · {money(bilan.montantHtCentimes)} HT</h3>
       <span className="text-xs text-muted-foreground">Enregistrée le {new Date(report.revision).toLocaleString("fr-FR")}</span>
     </div>
@@ -41,13 +41,13 @@ function Summary({ report, money }: { report: Report; money(cents: number): stri
       <Badge>{bilan.informations} information{bilan.informations > 1 ? "s" : ""}</Badge>
     </div>
     <Disclosure label="Pièces, indices et contrôles réalisés" count={bilan.pieces.length + " pièce" + (bilan.pieces.length > 1 ? "s" : "")}>
-      <ul className="ml-5 mt-1 list-disc space-y-1">
+      <ul className="ml-4 mt-1 list-disc space-y-1">
         {[...bilan.pieces, ...bilan.controles].map((text, i) => <li key={i}>{text}</li>)}
       </ul>
     </Disclosure>
     {limites.length > 0 && <Disclosure label={<span className="text-warning">Revue partielle</span>}
       count={limites.length + " limite" + (limites.length > 1 ? "s" : "")}>
-      <ul className="ml-5 mt-1 list-disc space-y-1">{limites.map((text, i) => <li key={i}>{text}</li>)}</ul>
+      <ul className="ml-4 mt-1 list-disc space-y-1">{limites.map((text, i) => <li key={i}>{text}</li>)}</ul>
     </Disclosure>}
   </section>;
 }
@@ -118,7 +118,7 @@ export function BeforeSendReview(props: Props) {
           Afficher la suite · {report.observations.length} sur {report.total}
         </Button>}
       </DialogBody>}
-      <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
         {report && !stale && !error && count > 0 && <Button type="button" variant="outline" disabled={!!loading}
           onClick={() => void copy(summaryText(report, result.decisions), "Décisions copiées.")}>
           <ClipboardList />Copier les décisions ({count})

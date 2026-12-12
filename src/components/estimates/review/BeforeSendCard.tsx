@@ -18,9 +18,9 @@ function sources(c: Card, projectId: string, versionId: string) {
   const links: [string, string][] = [];
   const page = c.page ? "#page=" + c.page : "";
   const label = c.page ? "Voir la page " + c.page : "Voir la pièce";
-  if (c.copie) links.push([label, "/api/estimates/" + versionId + "/source-review/copies/" + c.copie + "/content" + page]);
-  else if (c.piece) links.push([label, "/api/affaires/" + projectId + "/intake/files/" + c.piece + "/preview" + page]);
-  if (c.exigence) links.push(["Voir l’exigence", "/dashboard/estimates/" + versionId + "/source-review/requirements?requirementId=" + encodeURIComponent(c.exigence)]);
+  if (c.copie) links.push([label, `/api/estimates/${versionId}/source-review/copies/${c.copie}/content${page}`]);
+  else if (c.piece) links.push([label, `/api/affaires/${projectId}/intake/files/${c.piece}/preview${page}`]);
+  if (c.exigence) links.push(["Voir l’exigence", `/dashboard/estimates/${versionId}/source-review/requirements?requirementId=${encodeURIComponent(c.exigence)}`]);
   if (c.registre) links.push(["Voir le registre", buildAffaireRegisterHubHref({ projectId, focusEntryId: c.registre }) + "#register"]);
   if (c.poste) links.push(["Voir le métré", takeoffItemDetailHref({ projectId, versionId,
     itemId: c.poste, planKey: c.plan, jobId: c.lecture, page: c.page })]);
@@ -35,7 +35,7 @@ export function BeforeSendCard({ card, projectId, versionId, decision, decide, l
   const links = sources(card, projectId, versionId);
   const ids = [...new Set([card.ligne, ...(card.lignes ?? [])].filter((id): id is string => !!id))];
   const [variant, label] = levels[card.niveau];
-  return <article className="grid min-w-0 gap-2 rounded-control border border-border p-3 [overflow-wrap:anywhere]">
+  return <article className="grid min-w-0 gap-2 rounded-control border border-border p-4 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-2">
       <Badge variant={variant}>{label}</Badge>
       <h3 className="min-w-0 flex-1 basis-52 font-semibold">{card.titre}</h3>
