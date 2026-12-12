@@ -370,7 +370,7 @@ describe("Repérage par poste dans la recherche du plan", () => {
 
 test("POSTE-RECHERCHE la barre de comptage laisse le résultat de recherche cliquable", OPTIONS, async ({ ui }) => {
   const { app, army, browser, screen } = ui;
-  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "RECHERCHE" });
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "CHERCHE" });
   const name = "comptage.pdf";
   const document = await PDFDocument.create();
   document.addPage([2384, 1684]).drawText("TESTLECTURE", { x: 31, y: 28, size: 12 });
