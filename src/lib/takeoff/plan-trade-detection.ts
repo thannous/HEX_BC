@@ -1,0 +1,118 @@
+import { foldWords } from "@/lib/text/fold";
+import { compactSearchText, planSearchHits, planSearchNeighbours, type PlanSearchHit, type PlanSearchSheetIndex } from "./plan-search";
+import { matchesTarget, posteTarget, printedTarget, targetLabel } from "./plan-trade-detection-target";
+import type { TradeScanIndex } from "./plan-trade-ocr";
+import type { VectorText } from "./vectors/extraction";
+import { textFrame } from "./vectors/geometry";
+import { mergeTextLineRuns } from "./vectors/labels";
+import { airNetworkOfLegendCode, networkOfLegendCode } from "./vectors/vocabulary";
+
+type Piece = PlanSearchSheetIndex["pieces"][number];
+type Row = { line: VectorText; pieces: Piece[]; uncertain: boolean };
+type Target = NonNullable<ReturnType<typeof printedTarget>>;
+
+/** The scope displayed to the estimator, including any network and size we will require. */
+export function tradeSearchLabel(designation: string): string | null {
+  const target = posteTarget(designation);
+  return target ? targetLabel(target) : null;
+}
+
+// A label can straddle fonts. Use exactly the same baselines as the vector reader, and
+// keep all source pieces so that the reader highlights the complete printed constraint.
+function sheetRows(index: PlanSearchSheetIndex & Partial<Pick<TradeScanIndex, "uncertain">>): Row[] {
+  const source = new Map<VectorText, Piece>();
+  for (const piece of index.pieces) {
+    const { text: str, x, y, angle, width, height } = piece;
+    source.set({ str, x, y, angle, width, height }, piece);
+  }
+  return mergeTextLineRuns([...source.keys()]).map(({ line, runs }) => {
+    const pieces = runs.map((run) => source.get(run.text)!);
+    return { line, pieces, uncertain: pieces.some((piece) => index.uncertain?.has(piece.id)) };
+  });
+}
+
+const heading = /^(?:legendes?|nomenclatures?|tableaux?|bordereaux?|cartouche|details? types?|designations?|quantites?|qte|reperes? (?:type|description|designation))\b/;
+
+// A label printed in a schedule describes the key, not another installation. Follow only
+// consecutive rows in the heading's own direction, stopping at a break in the column.
+function schedules(rows: Row[]) {
+  const excluded = new Set<Row>();
+  const legends = new Set<Row>();
+  for (const title of rows) {
+    if (!/^[a-z]/.test(title.pieces[0].compact)) continue;
+    const name = foldWords(title.line.str);
+    if (!heading.test(name)) continue;
+    const { height, width, angle, x, y } = title.line;
+    const axes = textFrame(angle);
+    const column: Array<{ row: Row; down: number }> = [];
+    for (const row of rows) {
+      const dx = row.line.x - x, dy = row.line.y - y;
+      const along = axes.along(dx, dy), down = -axes.up(dx, dy);
+      if (along < -2 * height || along > Math.max(width + height, 16 * height) || down < -height / 2) continue;
+      column.push({ row, down });
+    }
+    let bottom = 0;
+    for (const { row, down } of column.sort((a, b) => a.down - b.down)) {
+      if (down - bottom > 4 * height) break;
+      excluded.add(row);
+      if (!title.uncertain && /^legendes?\b/.test(name) && down > height / 2) legends.add(row);
+      bottom = down;
+    }
+  }
+  return { excluded, legends };
+}
+
+// Never infer a trade from ambiguous initials on their own. A printed key under
+// « Légende » may define them, once, for this sheet alone. Conflicting keys veto it.
+function legendCodes(legends: Set<Row>) {
+  const codes = new Map<string, Target | null>();
+  for (const { line, uncertain } of legends) {
+    const entry = /^([A-Z]{1,5}(?:-?\d{1,3})?)\s*(?:[:=–—-]\s*|\s+)(.+)$/u.exec(line.str);
+    if (!entry) continue;
+    const code = compactSearchText(entry[1]);
+    if (code.length < 2 || networkOfLegendCode(code) || airNetworkOfLegendCode(entry[1]) || /^(?:dn|ba)\d+$/.test(code)) continue;
+    const target = uncertain ? null : printedTarget(entry[2]);
+    const old = codes.get(code);
+    codes.set(code, old === undefined || (old && target && targetLabel(old) === targetLabel(target)) ? target : null);
+  }
+  return codes;
+}
+
+function detectRows(index: PlanSearchSheetIndex) {
+  const rows = sheetRows(index);
+  const { excluded, legends } = schedules(rows);
+  const codes = legendCodes(legends);
+  const starts = new Map(rows.map((row) => [row.pieces[0], row]));
+  const found: Array<{ row: Row; target: Target }> = [];
+  for (const row of rows) {
+    const first = row.pieces[0];
+    if (row.uncertain || excluded.has(row) || !/^[a-z]/.test(first.compact)) continue;
+    const code = codes.size && /^[A-Z]{1,5}(?:-?\d{1,3})?$/.test(row.line.str) ? compactSearchText(row.line.str) : null;
+    const target = printedTarget(row.line.str) ?? (code && codes.get(code));
+    if (!target) continue;
+    // Some exporters paint a label more than once. Keep the first impression;
+    // when two readings at the same origin disagree, neither can be trusted.
+    const overprint = planSearchNeighbours(index, first).some((other) => {
+      const printed = starts.get(other);
+      if (!printed || Math.hypot(other.x - first.x, other.y - first.y) > 0.25 * first.height) return false;
+      return printed.uncertain || other.id < first.id || compactSearchText(printed.line.str) !== compactSearchText(row.line.str);
+    });
+    if (!overprint) found.push({ row, target });
+  }
+  return found;
+}
+
+const bySheet = new WeakMap<PlanSearchSheetIndex, ReturnType<typeof detectRows>>();
+
+/** Navigation only. No quantity, mark or answer is inferred from a label or its repetitions. */
+export function detectTradeLabels(index: PlanSearchSheetIndex, designation: string): PlanSearchHit[] {
+  const wanted = posteTarget(designation);
+  if (!wanted) return [];
+  let found = bySheet.get(index);
+  if (!found) {
+    found = detectRows(index);
+    bySheet.set(index, found);
+  }
+  const matches = found.filter(({ target }) => matchesTarget(wanted, target));
+  return planSearchHits(index, matches.map(({ row }) => row.pieces)).filter((hit) => !hit.zone);
+}

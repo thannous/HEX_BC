@@ -1,5 +1,5 @@
 import { isSamePlanIdentity, readIndexedPlanFilename, type PlanIdentity } from "@/lib/takeoff/plan-revision-identity";
-import type { IntakePlanRevisionProof } from "./intake";
+import type { IntakeCoverHint, IntakePlanRevisionProof } from "./intake";
 import type { PlanExportOrigin } from "./plan-export-origin";
 import type { RevisionContribution } from "./intake-revision-contribution";
 
@@ -36,13 +36,18 @@ export function formatIntakePlanRevisionNotice(notice: IntakePlanRevisionNotice)
 
 type PlanDocument = { id: string; created_at: string; file_name: string; document_kind: string; upload_status: string;
   storage_path: string | null; deletion_token: string | null; drive_file_id: string | null; content_sha256?: string | null;
-  extracted_metadata: { planRevisionProof?: IntakePlanRevisionProof; planOrigin?: PlanExportOrigin } };
+  extracted_metadata: { coverHint?: IntakeCoverHint; planRevisionProof?: IntakePlanRevisionProof; planOrigin?: PlanExportOrigin } };
 
 /** Punctuation around an otherwise identical drawing number varies between names and cartouches. */
 export const intakeDrawingNumber = (number: string) => number.toLowerCase().trim().replace(/[\s._/-]+/g, "-")
   .replace(/^([a-z]{1,14})-([0-9]+[a-z]?)$/, "$1$2");
 
 export function isIntakePlanCandidate(document: PlanDocument) {
+  // A schedule can be exported under the drawing number. A title alone may
+  // disqualify a filename match, never a classified plan or its own cartouche.
+  const { coverHint, planRevisionProof } = document.extracted_metadata;
+  if (document.document_kind === "a_classer" && coverHint && coverHint !== "plans"
+    && planRevisionProof?.source !== "title_block") return false;
   return document.upload_status === "uploaded" && Boolean(document.storage_path) && !document.deletion_token && !document.drive_file_id
     && /\.pdf$/i.test(document.file_name.trim()) && ["plans", "a_classer"].includes(document.document_kind);
 }

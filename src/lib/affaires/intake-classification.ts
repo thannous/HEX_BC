@@ -19,6 +19,7 @@ import {
   isAffaireIntakeCadDocument,
   affaireIntakeClassificationAiResultSchema,
   getHeuristicAffaireDocumentClassification,
+  intakeCoverCategory,
   mergeAffaireDocumentClassificationWithHeuristic,
   type AffaireIntakeClassificationResult,
   type AffaireIntakeClassificationSource,
@@ -127,6 +128,13 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
     mimeType: input.mimeType,
   });
   if (input.existingMetadata) heuristicResult.extractedMetadata = input.existingMetadata;
+  // A local title can correct a misleading filename. Never treat it as a confirmed classification.
+  const hint = input.existingMetadata?.coverHint;
+  if (hint && intakeCoverCategory(hint) !== heuristicResult.documentKind && input.mimeType === "application/pdf") {
+    heuristicResult.documentKind = intakeCoverCategory(hint);
+    heuristicResult.confidence = 0.6;
+    heuristicResult.issues = ["Catégorie proposée d’après la première page du PDF. Vérifiez le titre."];
+  }
 
   if (isAffaireIntakeCadDocument(input.fileName)) return { result: heuristicResult, source: "heuristic",
     analysisFailure: { code: "UNSUPPORTED_FORMAT", message: "Ce format CAO/BIM n’est pas lisible par l’IA. Ajoutez un export PDF pour les plans.", scope: "document" } };

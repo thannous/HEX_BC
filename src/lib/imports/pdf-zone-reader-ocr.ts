@@ -17,7 +17,7 @@ const OCR_SCALE = 216 / 72;
 const OCR_MAX_SIDE = 4096;
 const OCR_MAX_PIXELS = 10_000_000;
 
-async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortSignal, minZoom = 1.5): Promise<ZoneRaster> {
+async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortSignal, minZoom = 1.5): Promise<ZoneRaster & { zoom: number }> {
   signal?.throwIfAborted();
   const w = region.right - region.left;
   const h = region.bottom - region.top;
@@ -41,7 +41,7 @@ async function rasterizeRegion(page: PDFPageProxy, region: Rect, signal?: AbortS
       throw error;
     }
     signal?.throwIfAborted();
-    return { width: canvas.width, height: canvas.height, rgba: context.getImageData(0, 0, canvas.width, canvas.height).data };
+    return { width: canvas.width, height: canvas.height, zoom, rgba: context.getImageData(0, 0, canvas.width, canvas.height).data };
   } finally {
     if (onAbort) signal?.removeEventListener("abort", onAbort);
     canvas.width = canvas.height = 0;
@@ -85,5 +85,5 @@ export async function readDpgfZoneImage(page: PDFPageProxy, region: Rect, signal
 export async function readPlanSheetImage(page: PDFPageProxy, signal: AbortSignal) {
   const size = page.getViewport({ scale: 1 });
   const image = await rasterizeRegion(page, { left: 0, top: 0, right: size.width, bottom: size.height }, signal, 0.5);
-  return { width: image.width, height: image.height, tokens: await recognize(image, signal) };
+  return { width: image.width, height: image.height, zoom: image.zoom, tokens: await recognize(image, signal) };
 }

@@ -204,6 +204,11 @@ const intakePlanRevisionProofSchema = z.object({
 }).strict().nullable();
 export type IntakePlanRevisionProof = z.infer<typeof intakePlanRevisionProofSchema>;
 
+// A deposit hint is not a classification or an assertion that a quotation was accepted.
+const intakeCoverHintSchema = z.enum(["plans", "cctp", "bpu_dqe", "dpgf", "nomenclature", "commercial_quote"]);
+export type IntakeCoverHint = z.infer<typeof intakeCoverHintSchema>;
+export const intakeCoverCategory = (hint: IntakeCoverHint) => hint === "nomenclature" ? "annexes" : hint;
+
 export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchema.extend({
   dce: z.object({ id: z.string().regex(/^[a-f0-9]{64}$/), index: z.number().int().nonnegative() }).optional(),
   dceScopes: z.array(z.object({
@@ -214,6 +219,7 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
   drawingPartial: z.boolean().optional(),
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
   planRevisionProof: intakePlanRevisionProofSchema.optional(),
+  coverHint: intakeCoverHintSchema.optional(),
   planOrigin: planExportOriginSchema.optional(),
 }).strict();
 
@@ -544,15 +550,17 @@ export function normalizeAffaireIntakeExtractedMetadata(
   }
 
   if (value && typeof value === "object") {
-    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, ...facts } = value as Record<string, unknown>;
+    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, ...facts } = value as Record<string, unknown>;
     const base = affaireIntakeAiMetadataSchema.safeParse(facts);
     const category = affaireIntakeCategoryProposalSchema.safeParse(proposal);
     const plan = intakePlanRevisionProofSchema.safeParse(proof);
     const origin = planExportOriginSchema.safeParse(planOrigin);
+    const cover = intakeCoverHintSchema.safeParse(coverHint);
     return { ...(base.success ? base.data : createEmptyAffaireIntakeExtractedMetadata()),
       ...(base.success && category.success && { aiCategoryProposal: category.data }),
       ...(plan.success && { planRevisionProof: plan.data }),
-      ...(origin.success && { planOrigin: origin.data }) };
+      ...(origin.success && { planOrigin: origin.data }),
+      ...(cover.success && { coverHint: cover.data }) };
   }
   return createEmptyAffaireIntakeExtractedMetadata();
 }
@@ -564,6 +572,7 @@ export function intakeDocumentSourceMetadata(metadata: AffaireIntakeExtractedMet
     ...(metadata.dceScopes && { dceScopes: metadata.dceScopes }),
     ...(metadata.planRevisionProof !== undefined && { planRevisionProof: metadata.planRevisionProof }),
     ...(metadata.planOrigin && { planOrigin: metadata.planOrigin }),
+    ...(metadata.coverHint && { coverHint: metadata.coverHint }),
   };
 }
 

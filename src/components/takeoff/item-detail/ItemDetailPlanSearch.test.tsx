@@ -1,3 +1,6 @@
+import { indexPlanSheet } from "@/lib/takeoff/plan-search";
+import { readTradeScan } from "@/lib/takeoff/plan-trade-ocr";
+import type { TradeTarget } from "./TradeLabelSearch";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -5,6 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // pièces » opened a measure, and the workshop's search was nowhere on the poste's screen. Ways it fails, written before
 // the code: no way to open it from the review (no window, Ctrl+F the browser's); a hit on another page of the plan
 // brings nothing; the hit is not marked on the plan.
+
+vi.mock("@/lib/takeoff/plan-trade-ocr", () => ({ readTradeScan: vi.fn() }));
 
 const { opened, destroyed, pageTexts } = vi.hoisted(() => ({
   opened: [] as string[],
@@ -41,8 +46,8 @@ function fakePlan(overrides: Partial<FakePlan> = {}): FakePlan {
 
 const frameOf = (page: number) => ({ page, size: { width: 1000, height: 500 }, scale: 2 }) as unknown as ItemDetailPageFrame;
 
-function Review({ plan }: { plan: FakePlan }) {
-  const search = useItemDetailPlanSearch({ plan: plan as unknown as ItemDetailPlan, enabled: true });
+function Review({ plan, target }: { plan: FakePlan; target?: TradeTarget }) {
+  const search = useItemDetailPlanSearch({ plan: plan as unknown as ItemDetailPlan, enabled: true, target });
   return (
     <>
       {search.field}
@@ -68,6 +73,7 @@ const settle = () => act(async () => {
 });
 
 afterEach(() => {
+  vi.mocked(readTradeScan).mockReset();
   opened.length = 0;
   destroyed.length = 0;
   pageTexts.clear();
@@ -221,5 +227,91 @@ describe("useItemDetailPlanPageText", () => {
     shown.unmount();
     await settle();
     expect(destroyed).toEqual(opened);
+  });
+});
+
+const targetFor = (page: number, designation = "Vanne EF DN 20"): TradeTarget => ({
+  itemId: designation, designation, pdfPage: { pageNumber: page, page } as unknown as TradeTarget["pdfPage"],
+});
+const locate = async () => fireEvent.click(await screen.findByRole("button", { name: "Repérer ce poste" }));
+const sampleScan = (id: string) => indexPlanSheet(id, [
+  { str: "VANNE EF DN20", x: 25, y: 70, width: 76, height: 9, angle: 0 },
+  { str: "VANNE ECS DN20", x: 25, y: 90, width: 76, height: 9, angle: 0 },
+], { width: 1000, height: 500 });
+
+describe("repérage du poste", () => {
+  it("uses the current drawing only, marks a compatible label, then restores literal search when typing", async () => {
+    const plan = fakePlan();
+    pageTexts.set(1, [{ str: "ROBINET D'ARRET EF DN20", x: 50, y: 60 }, { str: "VANNE EF DN200", x: 50, y: 245 }]);
+    pageTexts.set(2, [{ str: "VANNE EF DN200", x: 80, y: 180 }]);
+    render(<Review plan={plan} target={targetFor(1)} />);
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.pointerDown(field);
+    await locate();
+    const verb = await screen.findByRole("button", { name: "ROBINET D'ARRET EF DN20" });
+    expect(screen.getByRole("status")).toHaveTextContent("1 mention à vérifier · Texte PDF");
+    expect(readTradeScan).not.toHaveBeenCalled();
+    expect(opened).toEqual([]);
+    expect(plan.bringOn).not.toHaveBeenCalled();
+    fireEvent.click(verb);
+    expect(plan.bringOn).toHaveBeenCalledWith(1, expect.anything(), { outline: true });
+    fireEvent.change(field, { target: { value: "DN200" } });
+    expect(await screen.findByText("2 résultats sur 2 feuilles")).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Mentions du poste" })).toBeNull();
+    expect(document.querySelector("[data-plan-search-hit]")).toBeNull();
+  });
+
+  it("reads a scan on demand, reuses it for this sheet only and never shares the reading across copies", async () => {
+    const plan = fakePlan();
+    vi.mocked(readTradeScan).mockImplementation(async (_, id) => sampleScan(id));
+    const { rerender } = render(<Review plan={plan} target={targetFor(1)} />);
+    fireEvent.pointerDown(screen.getByRole("searchbox", FIELD));
+    await screen.findByRole("button", { name: "Repérer ce poste" });
+    expect(readTradeScan).not.toHaveBeenCalled();
+    await locate();
+    const found = () => screen.findByRole("button", { name: "VANNE EF DN20" });
+    fireEvent.click(await found());
+    fireEvent.click(screen.getByRole("button", { name: "Effacer" }));
+    expect(document.querySelector("[data-plan-search-hit]")).toBeNull();
+    await locate();
+    await found();
+    expect(readTradeScan).toHaveBeenCalledTimes(1);
+    rerender(<Review plan={{ ...plan, page: 2 }} target={targetFor(2)} />);
+    await locate();
+    await found();
+    rerender(<Review plan={fakePlan()} target={targetFor(1)} />);
+    await locate();
+    await found();
+    expect(readTradeScan).toHaveBeenCalledTimes(3);
+  });
+
+  it("offers image reading for a mixed sheet only after a miss and lets a failed reading be retried", async () => {
+    const plan = fakePlan();
+    pageTexts.set(1, [{ str: "Titre", x: 50, y: 40 }]);
+    vi.mocked(readTradeScan).mockRejectedValueOnce(Error("worker")).mockImplementation(async (_, id) => sampleScan(id));
+    render(<Review plan={plan} target={targetFor(1)} />);
+    fireEvent.pointerDown(screen.getByRole("searchbox", FIELD));
+    await locate();
+    const image = await screen.findByRole("button", { name: "Lire l’image de la page" });
+    expect(readTradeScan).not.toHaveBeenCalled();
+    fireEvent.click(image);
+    fireEvent.click(await screen.findByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByText(/1 mention à vérifier · Lecture du scan/)).toBeVisible();
+    expect(readTradeScan).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborts a late result on a poste switch and never shows results of another target", async () => {
+    const plan = fakePlan();
+    const pending = Promise.withResolvers<ReturnType<typeof sampleScan>>();
+    vi.mocked(readTradeScan).mockReturnValueOnce(pending.promise);
+    const { rerender } = render(<Review plan={plan} target={targetFor(1)} />);
+    fireEvent.pointerDown(screen.getByRole("searchbox", FIELD));
+    await locate();
+    await vi.waitFor(() => expect(readTradeScan).toHaveBeenCalledOnce());
+    rerender(<Review plan={plan} target={targetFor(1, "Bloc-porte")} />);
+    expect(vi.mocked(readTradeScan).mock.calls[0][2].aborted).toBe(true);
+    await act(async () => pending.resolve(sampleScan("obsolete#1")));
+    expect(screen.queryByText("VANNE EF DN20")).toBeNull();
+    expect(screen.getByText(/Bloc-porte/)).toBeVisible();
   });
 });

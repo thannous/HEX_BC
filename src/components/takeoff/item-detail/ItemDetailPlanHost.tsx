@@ -22,6 +22,7 @@ export type ItemPlanWorkspace = {
 
 type WorkspaceProps = {
   shown: boolean;
+  poste?: { itemId: string; designation: string };
   /** Where the page stands, said in the shell's status bar before the plan and its page; its parent step is the way back. */
   trail?: readonly PageTrailItem[] | null;
   /** The way back, which the trail's parent step takes on a plain press. */
@@ -32,11 +33,12 @@ type WorkspaceProps = {
 // A gesture settles and the PDF is repainted entirely inside the host. The list of postes and
 // their panels only need the document, page and search results, which stay the same during a zoom.
 const PlanWorkspace = memo(function PlanWorkspace({
-  view, page, pageCount, onPage, bringOn, shown, trail, onBack, children, planAreasVerified, planAreasWrongCopy,
-}: WorkspaceProps & Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "onPage" | "bringOn" | "planAreasVerified" | "planAreasWrongCopy">) {
+  view, page, pageCount, onPage, bringOn, shown, trail, onBack, children, planAreasVerified, planAreasWrongCopy, poste, pdfPage, optionalContent,
+}: WorkspaceProps & Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "pdfPage" | "optionalContent" | "onPage" | "bringOn" | "planAreasVerified" | "planAreasWrongCopy">) {
   const sheetFacts = shown && view ? { sheet: view.plan.name, page: pagePosition(page, pageCount) } : null;
   usePageStatus(trail || sheetFacts ? { trail, ...sheetFacts } : null, onBack);
-  const search = useItemDetailPlanSearch({ plan: { view, page, pageCount, onPage, bringOn }, enabled: shown });
+  const search = useItemDetailPlanSearch({ plan: { view, page, pageCount, onPage, bringOn }, enabled: shown,
+    target: poste && { ...poste, pdfPage, optionalContent } });
   return children({ search, pageCount, planAreasVerified, planAreasWrongCopy });
 });
 
@@ -45,7 +47,7 @@ export function ItemDetailPlanHost({ options, ...workspace }: WorkspaceProps & {
 }) {
   const plan = useItemDetailPlan(options);
   return <PlanContext.Provider value={plan}>
-    <PlanWorkspace {...workspace} view={plan.view} page={plan.page} pageCount={plan.pageCount}
+    <PlanWorkspace {...workspace} view={plan.view} pdfPage={plan.pdfPage} optionalContent={plan.optionalContent} page={plan.page} pageCount={plan.pageCount}
       onPage={plan.onPage} bringOn={plan.bringOn} planAreasVerified={plan.planAreasVerified} planAreasWrongCopy={plan.planAreasWrongCopy} />
   </PlanContext.Provider>;
 }

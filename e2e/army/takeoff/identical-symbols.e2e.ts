@@ -1,3 +1,5 @@
+import { createCanvas } from "@napi-rs/canvas";
+import { PDFDocument, rgb } from "pdf-lib";
 import { randomUUID } from "node:crypto";
 
 import { apiRequest, recordEvidence } from "../critical/fixtures";
@@ -32,7 +34,7 @@ const written = (projectId: string) => querySql(`select jsonb_build_array(
   (select count(*) from public.takeoff_count_marks where project_id = '${projectId}'),
   (select count(*) from public.takeoff_count_mark_commands where project_id = '${projectId}'),
   (select count(*) from public.takeoff_count_mark_events where project_id = '${projectId}'),
-  (select jsonb_agg(jsonb_build_array(id, reading_revision) order by id) from public.takeoff_item_answers
+  (select jsonb_agg(to_jsonb(answer) order by id) from public.takeoff_item_answers answer
     where project_id = '${projectId}'))::text;`);
 
 describe("Symboles identiques sur le plan", () => {
@@ -242,5 +244,123 @@ describe("Symboles identiques sur le plan", () => {
       expect(await written(seeded.projectId)).toEqual(before);
       await recordEvidence(army, "SYMBOLES-IDENTIQUES01", { projectId: seeded.projectId, plan: plan.fileId, page: PAGE,
         counted: ON_PAGE, legend: 1, sizes: SIZES, unchanged: before, screenshots: shots });
+    });
+});
+
+// The same four trades printed as PDF text and as pixels. Two relevant labels per row,
+// a similar but incompatible label, and a second copy of the first label inside the legend.
+// Seeded quantities deliberately differ from the number of printed labels.
+const TRADES = [
+  ["Vanne EF DN 20", "VANNE EF DN20", "ROBINET D'ARRET EF DN20", "VANNE ECS DN20"],
+  ["Bouche de soufflage", "BOUCHE DE SOUFFLAGE", "BOUCHE SOUFFLAGE", "BOUCHE EXTRACTION"],
+  ["Cloison BA13", "CLOISON BA13", "CLOISON EN BA 13", "CLOISON BA18"],
+  ["Bloc-porte", "BLOC PORTE", "BLOC-PORTE", "FENETRE"],
+] as const;
+
+async function tradeSheets() {
+  const pdf = await PDFDocument.create();
+  const width = 1200, height = 720;
+  const vector = pdf.addPage([width, height]);
+  const image = createCanvas(width * 2, height * 2);
+  const pen = image.getContext("2d");
+  pen.scale(2, 2);
+  pen.fillStyle = "white";
+  pen.fillRect(0, 0, width, height);
+  pen.fillStyle = "black";
+  pen.font = "17px sans-serif";
+  const label = (text: string, x: number, y: number) => {
+    vector.drawText(text, { x, y: height - y, size: 17 });
+    pen.fillText(text, x, y);
+  };
+  const rect = (x: number, y: number, w: number, h: number) => {
+    vector.drawRectangle({ x, y: height - y - h, width: w, height: h, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+    pen.strokeRect(x, y, w, h);
+  };
+  rect(25, 45, 870, 630);
+  rect(924, 45, 252, 265);
+  label("LEGENDE", 945, 88);
+  TRADES.forEach(([, first, second, other], row) => {
+    const y = 131 + row * 150;
+    label(first, 65, y);
+    label(second, 340, y);
+    label(other, 666, y);
+    label(first, 945, 133 + row * 46);
+    for (const x of [65, 340, 666]) rect(x, y + 20, 130, 23);
+  });
+  const raster = pdf.addPage([width, height]);
+  raster.drawImage(await pdf.embedPng(image.toBuffer("image/png")), { x: 0, y: 0, width, height });
+  return Buffer.from(await pdf.save());
+}
+
+describe("Repérage par poste dans la recherche du plan", () => {
+  test("POSTE-LIB01 retrouver les libellés de quatre lots sur le dessin et sur son scan sans modifier le métré",
+    OPTIONS, async ({ ui }) => {
+      const { app, army, browser, screen } = ui;
+      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LIB" });
+      const name = "Atelier-rdc.pdf";
+      const labels = TRADES.map(([label]) => label);
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-LIBELLES`, labels, pages: [1, 2],
+        itemUnits: { "Cloison BA13": "m2" },
+        plans: [{ name, pageCount: 2, pdf: await tradeSheets(),
+          measures: Object.fromEntries(labels.map((label, i) => [label, { quantity: 5 + i, page: 1 }])) }] });
+      const before = await written(seeded.projectId);
+      const results = [];
+      const field = screen.getByRole("searchbox", "Rechercher dans le plan", { exact: true });
+      const card = screen.getByRole("region", "Résultats de la recherche dans le plan");
+      const lines = ui.locator('[aria-label="Résultats de la recherche dans le plan"] li button');
+      for (const [row, [designation]] of TRADES.entries()) {
+        await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?poste=${seeded.items[designation]}&plan=${seeded.plans[0].fileId}&page=1`);
+        for (const page of [1, 2]) {
+          if (page === 2) await screen.getByRole("button", "Page suivante", { exact: true }).click();
+          await expect(screen.getByRole("img", `${name}, page ${page}`, { exact: true })).toBeVisible();
+          await expect(screen.getByLabel("Rendu du plan", { exact: true })).toHaveCount(0);
+          const start = performance.now();
+          await field.click();
+          const find = card.getByRole("button", "Repérer ce poste", { exact: true });
+          await find.click();
+          const source = page === 1 ? "Texte PDF" : "Lecture du scan";
+          await expect(card).toContainText("2 mentions à vérifier · " + source, { timeout: 45_000 });
+          const ms = performance.now() - start;
+          await expect(lines).toHaveCount(2);
+          const names = await browser.evaluate(() => Array.from(
+            document.querySelectorAll('[aria-label="Résultats de la recherche dans le plan"] li button'), el => el.textContent));
+          const centres: { x: number; y: number }[] = [];
+          for (let i = 0; i < 2; i++) {
+            await lines.nth(i).click();
+            await expect(lines.nth(i)).toHaveAttribute("aria-current", "true");
+            await expect(ui.locator("[data-plan-search-hit]")).toHaveCount(1);
+            // Verify against the drawing, independently from the text matcher, after any pan or zoom.
+            const centre = await browser.evaluate(() => {
+              const canvas = document.querySelector('canvas[role="img"]:not([hidden])')!.getBoundingClientRect();
+              const box = document.querySelector("[data-plan-search-hit]")!.getBoundingClientRect();
+              return { x: 1200 * (box.x + box.width / 2 - canvas.x) / canvas.width,
+                y: 720 * (box.y + box.height / 2 - canvas.y) / canvas.height };
+            });
+            centres.push(centre);
+          }
+          centres.sort((left, right) => left.x - right.x);
+          expect(centres[0].x).toBeGreaterThan(65);
+          expect(centres[0].x).toBeLessThan(305);
+          expect(centres[1].x).toBeGreaterThan(340);
+          expect(centres[1].x).toBeLessThan(600);
+          for (const centre of centres) expect(Math.abs(centre.y - (123 + row * 150))).toBeLessThan(14);
+          if (row === 0) {
+            await card.getByRole("button", "Mention précédente").click();
+            await expect(lines.first()).toHaveAttribute("aria-current", "true");
+            await expect(screen.getByLabel("Rendu du plan", { exact: true })).toHaveCount(0);
+            await app.screenshot("POSTE-LIB01-" + page);
+          }
+          await card.getByRole("button", "Effacer", { exact: true }).click();
+          await expect(ui.locator("[data-plan-search-hit]")).toHaveCount(0);
+          const again = performance.now();
+          await find.click();
+          await expect(card).toContainText("2 mentions à vérifier · " + source);
+          results.push({ row, page, designation, ms, names, onSheet: 2, centres, againMs: performance.now() - again });
+          await browser.keyboard.press("Escape");
+          await expect(card).toHaveCount(0);
+        }
+      }
+      expect(await written(seeded.projectId)).toEqual(before);
+      await recordEvidence(army, "trade-labels", { results });
     });
 });

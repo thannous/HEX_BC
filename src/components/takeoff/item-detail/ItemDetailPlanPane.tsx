@@ -827,6 +827,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const fitArea = insets !== undefined ? { x: free.left, y: free.top, width: freeWidth, height: freeHeight } : null;
   return {
     resolution, view, page, pageCount, pageChoices, pagesOfInterest, previous, next, onPage, rendering, message, unavailable,
+    pdfPage, optionalContent,
     canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea, bringOn, planAreasVerified, selecting, setSelecting,
     planAreasWrongCopy: Boolean(hashPlan && areaCheck?.hashPlan === hashPlan && areaCheck.expected === expectedAreaHash && !areaCheck.matches),
     /** The plan is being panned (a drag past its slop, or the middle button held): the frame shows the grabbing hand. */
