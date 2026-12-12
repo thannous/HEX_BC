@@ -2,9 +2,9 @@
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { PlanDocumentTools } from "./PlanDocumentTools";
-import { NativeSelect } from "@/components/ui/native-select";
+import { scaleSummary, type SheetZone } from "@/lib/takeoff/sheet-zones";
 import { DrawingComparison } from "./DrawingComparison";
-import { drawingKindSchema, drawingLabels, drawingMethod, type DrawingKind } from "@/lib/takeoff/drawing-view";
+import { detectDrawingKind, drawingKindSchema, drawingLabels, drawingMethod, type DrawingKind } from "@/lib/takeoff/drawing-view";
 import { canBeCommercialQuote } from "@/lib/affaires/intake-commercial-quote";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
@@ -80,6 +80,26 @@ const categories = Object.entries(AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS) as [
   AffaireIntakeDocumentKind,
   string,
 ][];
+function categoryOptions(bulk = false) {
+  return <>
+    <optgroup label="Plans">
+      <option value="plans">Plan</option>
+      {drawingKindSchema.options.filter(kind => kind !== "autre").map(kind =>
+        <option key={kind} value={`plans:${kind}`}>{drawingLabels[kind]}</option>)}
+    </optgroup>
+    <optgroup label="Documents">
+      {categories.filter(([value]) => value !== "plans" && !(bulk && value === "a_classer"))
+        .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </optgroup>
+  </>;
+}
+
+function decodeChoice(value: string) {
+  const [category, kind] = value.split(":");
+  return { category: category as AffaireIntakeDocumentKind,
+    kind: category === "plans" && kind ? drawingKindSchema.parse(kind) : undefined };
+}
+
 const stateLabels = {
   awaiting_launch: AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL,
   review: "À vérifier",
@@ -144,9 +164,9 @@ export function AffaireDocumentDesk({
     Record<string, AffaireIntakeDocumentKind>
   >({});
   const [viewDrafts, setViewDrafts] = useState<Record<string, DrawingKind>>({});
-  const [bulkCategory, setBulkCategory] = useState<
-    AffaireIntakeDocumentKind | ""
-  >("");
+  const [bulkCategory, setBulkCategory] = useState("");
+  const [zoneDrafts] = useState(() => new Map<string, SheetZone[]>());
+  const [scaleLabels, setScaleLabels] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
@@ -293,7 +313,7 @@ export function AffaireDocumentDesk({
   }
   async function classify(
     items: DossierDocument[],
-    category?: AffaireIntakeDocumentKind,
+    choice?: string,
   ) {
     if (!canManage || running.current || busy) return;
     running.current = true;
@@ -304,9 +324,10 @@ export function AffaireDocumentDesk({
       const editable = items.filter(canClassifyDossierDocument);
       const changes = editable.map(document => {
         const { documentId } = document;
-        const target = category ?? categoryFor(document);
+        const { category: target, kind } = choice ? decodeChoice(choice) :
+          { category: categoryFor(document), kind: viewDrafts[documentId] };
         return { documentId, category: target,
-          ...(target === "plans" && viewDrafts[documentId] && { drawingKind: viewDrafts[documentId] }) };
+          ...(target === "plans" && kind && { drawingKind: kind }) };
       });
       const { successful, failures } = await saveDocumentClassifications(projectId, changes, setProgress);
       const failed = editable.filter(doc => failures[doc.documentId])
@@ -562,20 +583,10 @@ export function AffaireDocumentDesk({
                 aria-label="Catégorie de la sélection"
                 disabled={busy}
                 value={bulkCategory}
-                onChange={(event) =>
-                  setBulkCategory(
-                    event.target.value as AffaireIntakeDocumentKind | "",
-                  )
-                }
+                onChange={event => setBulkCategory(event.target.value)}
               >
                 <option value="">Catégories actuelles</option>
-                {categories
-                  .filter(([value]) => value !== "a_classer")
-                  .map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
+                {categoryOptions(true)}
               </select>
               <button
                 className="document-desk-button document-desk-primary"
@@ -664,7 +675,11 @@ export function AffaireDocumentDesk({
                 {rows.map((document) => {
                   const state = dossierDocumentState(document);
                   const category = categoryFor(document);
-                  const view = viewDrafts[document.documentId] ?? document.extractedMetadata.drawingView?.kind ?? "autre";
+                  const view = viewDrafts[document.documentId] ?? document.extractedMetadata.drawingView?.kind ?? detectDrawingKind(document.fileName) ?? "autre";
+                  const plan = category === "plans";
+                  const saved = document.extractedMetadata.drawingView?.scaleSheets?.sheets;
+                  const scaleLabel = scaleLabels[coverKey(document)] ?? (saved?.length === 1 && saved[0].page === 1
+                    ? scaleSummary(saved[0].zones) : "Échelles");
                   const viewChanged = category === "plans" && Boolean(viewDrafts[document.documentId]);
                   const aiConfidence = category === document.detectedCategory
                     ? dossierDocumentAiConfidence(document)
@@ -709,6 +724,10 @@ export function AffaireDocumentDesk({
                         {document.sizeBytes !== undefined && (
                           <small className="document-desk-file-size">
                             {formatFileSize(document.sizeBytes)}
+                            {plan && /\.pdf$/i.test(document.fileName) && <> · <Button type="button" variant="link" size="xs"
+                              className="max-w-full text-left text-xs font-medium whitespace-normal text-primary hover:underline" title={scaleLabel}
+                              aria-label={`Voir les échelles de ${document.fileName}`}
+                              onClick={() => setActiveId(document.documentId)}>{scaleLabel}</Button></>}
                           </small>
                         )}
                         {canManage && state === "valid" && document.detectedCategory === "accepted_quote" && (
@@ -721,41 +740,31 @@ export function AffaireDocumentDesk({
                           impacts={document.planRevisionImpacts} className="mt-1" />}
                       </td>
                       <td>
-                        {eligible && (state !== "valid" || document.detectedCategory === "commercial_quote" || category !== document.detectedCategory) ? (
+                        {eligible && (state !== "valid" || plan || document.detectedCategory === "plans" ||
+                          document.detectedCategory === "commercial_quote" || category !== document.detectedCategory) ? (
                           <select
                             aria-label={`Catégorie de ${document.fileName}`}
                             aria-describedby={hintId}
+                            data-drawing-kind={plan ? view : undefined}
+                            title={plan ? drawingMethod[view] : AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[category]}
                             disabled={busy}
-                            value={category}
-                            onChange={(event) => {
-                              setDrafts((prior) => ({
-                                ...prior,
-                                [document.documentId]: event.target
-                                  .value as AffaireIntakeDocumentKind,
-                              }));
+                            value={plan && view !== "autre" ? `plans:${view}` : category}
+                            onChange={event => {
+                              const choice = decodeChoice(event.target.value);
+                              setDrafts(prior => ({ ...prior, [document.documentId]: choice.category }));
+                              setViewDrafts(prior => {
+                                const next = { ...prior };
+                                if (choice.kind) next[document.documentId] = choice.kind;
+                                else if (choice.category === "plans" && plan) next[document.documentId] = "autre";
+                                else delete next[document.documentId];
+                                return next;
+                              });
                               setActiveId(document.documentId);
                             }}
                           >
-                            {categories.map(([value, label]) => (
-                              <option key={value} value={value}>
-                                {label}
-                              </option>
-                            ))}
+                            {categoryOptions()}
                           </select>
-                        ) : (
-                          AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[
-                            document.detectedCategory
-                          ]
-                        )}
-                        {category === "plans" && /\.pdf$/i.test(document.fileName) && (eligible ?
-                          <NativeSelect data-drawing-kind="" size="sm" wrapperClassName="mt-1" className="pr-8!" aria-label={`Type de vue de ${document.fileName}`} title={drawingMethod[view]}
-                            value={view} disabled={busy} onChange={(event) => {
-                              const kind = drawingKindSchema.parse(event.target.value);
-                              setViewDrafts(prior => ({ ...prior, [document.documentId]: kind }));
-                              setActiveId(document.documentId);
-                            }}>
-                            {drawingKindSchema.options.map(kind => <option key={kind} value={kind}>{drawingLabels[kind]}</option>)}
-                          </NativeSelect> : <div>{drawingLabels[view]}</div>)}
+                        ) : plan ? drawingLabels[view] : AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.detectedCategory]}
                         {document.extractedMetadata.aiCategoryProposal && document.extractedMetadata.aiCategoryProposal.category !== document.detectedCategory && (
                           <button type="button" className="mt-1 block text-left text-xs text-primary underline" disabled={busy}
                             aria-label={`Voir la proposition IA pour ${document.fileName}`} onClick={() => setDetailsId(document.documentId)}>
@@ -881,6 +890,12 @@ export function AffaireDocumentDesk({
                 document={active}
                 onReviewDriveVersion={canManage && !busy && canAnalyzeSelectedDocument(active) ? () => setRetrySelection([active]) : undefined}
                 onRelinkDrive={canManage && !busy ? () => openGoogleDriveImport(projectId, DRIVE_HOST) : undefined}
+                planScales={categoryFor(active) === "plans" ? {
+                  drafts: zoneDrafts,
+                  editable: canManage && !busy && canClassifyDossierDocument(active) && active.detectedCategory === "plans",
+                  onSummary: label => setScaleLabels(prior => prior[coverKey(active)] === label ? prior :
+                    { ...prior, [coverKey(active)]: label }),
+                } : undefined}
                 target={previewTarget?.id === active.documentId ? previewTarget : undefined}
                 canManage={canManage}
                 onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}

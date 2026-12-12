@@ -17,6 +17,10 @@ import type {
 import { pdfCanvasPixels, pdfCanvasScale, type PdfPageSize } from "@/lib/takeoff/pdf-page-geometry";
 import { hasCommercialQuoteCover } from "@/lib/affaires/intake-commercial-quote";
 
+import dynamic from "next/dynamic";
+import type { PlanScaleSource } from "./PlanZoneEditor";
+
+const PlanZoneEditor = dynamic(() => import("./PlanZoneEditor"), { ssr: false });
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
 const FITTED_VIEW: {
@@ -25,7 +29,7 @@ const FITTED_VIEW: {
 } = { zoom: 1, anchor: null };
 
 /** Canvas rendering also works in browsers that do not provide a native PDF plugin. */
-export function IntakePdfPreview({ url, name, target, onQuoteCover }: { url: string; name: string; target?: { page: number }; onQuoteCover?: () => void }) {
+export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { scales?: PlanScaleSource; url: string; name: string; target?: { page: number }; onQuoteCover?: () => void }) {
   const instructionsId = useId();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
@@ -330,6 +334,8 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover }: { url: str
           </button>
         </div>
       </div>
+      {scales && ready && paintedPage && pdf && <PlanZoneEditor key={page + "/" + scales.updatedAt}
+        source={scales} canvas={canvas} pdf={pdf} page={paintedPage} />}
       <span className="sr-only" id={instructionsId}>Utilisez la molette pour zoomer. Maintenez Espace et faites glisser le plan à la souris pour le déplacer.</span>
       <div className="document-pdf-pages" ref={container} tabIndex={ready ? 0 : -1} role="region" aria-label="Aperçu PDF"
         aria-describedby={instructionsId}>
@@ -344,6 +350,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover }: { url: str
             {error}
           </p>
         )}
+        <div className="document-pdf-sheet" style={{ width: currentPage ? currentPage.size.width * scale : 0 }}>
         <canvas
           ref={canvas}
           role="img"
@@ -352,6 +359,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover }: { url: str
             width: currentPage ? currentPage.size.width * scale : 0,
             height: currentPage ? currentPage.size.height * scale : 0 }}
         />
+        </div>
       </div>
     </div>
   );

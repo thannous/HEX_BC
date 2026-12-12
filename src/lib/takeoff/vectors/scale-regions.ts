@@ -1,11 +1,13 @@
-import { isMeasuredNetwork, type GroupClass } from "./classify";
+import { zoneCheck, type ZoneSheet } from "../sheet-zones";
+import { groupsToReview, isMeasuredNetwork, type GroupClass } from "./classify";
 import type { VectorPageExtraction, VectorText } from "./extraction";
-import { boxArea, boxContains, boxesOverlap, pointScaleZone as zoneAt, segmentScaleZone as segmentZone, textCentre, type Box, type SegmentIndex } from "./geometry";
+import { boxArea, boxContains, boxesOverlap, pointScaleZone as zoneAt, polylineLength, segmentScaleZone as segmentZone, textCentre, type Box, type SegmentIndex } from "./geometry";
 import type { LabelBlock } from "./labels";
 import type { PageLegend } from "./legend";
 import { drawingFrames, measureNetworks, type NetworkMeasure } from "./measure";
 import { buildPageModel, type PageModel } from "./page-model";
 import { cartoucheScale, CROSSING_PREVIEW_LIMIT, findCotes, SCALE_ZONE_LIMIT, type PageScale, type ScaleZone } from "./scale";
+import { readRoomSurfaces, type RoomSurface } from "./surfaces";
 
 export const DETAIL_TITLE = /^\s*(?:d[ée]tail|agrandissement|enlarged\s+(?:view|plan))\b/iu;
 
@@ -41,18 +43,42 @@ function readZones(model: PageModel, classes: readonly GroupClass[], index: Segm
   return new Set(zones.map(zone => zone.denominator)).size > 1 ? zones : null;
 }
 
+/** Reviewed rectangles are exclusive. The uncovered paper is never a measured main view. */
+export function reviewedScaleZones(sheet: ZoneSheet, extraction: VectorPageExtraction, index: SegmentIndex): ScaleZone[] {
+  const outside: ScaleZone = { title: "Hors des cadres", bounds_pt: null, denominator: 1, status: "no_dimension", cotes: [] };
+  if (sheet.page !== extraction.page || Math.abs(sheet.width - extraction.width) > .02 ||
+    Math.abs(sheet.height - extraction.height) > .02) return [outside];
+  const frames = sheet.zones.map(zone => zone.bounds);
+  const local = sheet.zones.map((zone, i): ScaleZone => {
+    const checked = zoneCheck(zone);
+    const printed = findCotes(extraction.texts.filter(t => boxContains(zone.bounds, textCentre(t))), index, zone.ratio,
+      ([a, b]) => segmentZone(frames, { x0: a.x, y0: a.y, x1: b.x, y1: b.y }) === i + 1);
+    const cotes = printed.map(({ text, value_m, measured_m, consistent }) => ({ text, value_m, measured_m, consistent }));
+    if (checked && zone.reference) cotes.unshift({ text: "Cote pointée", value_m: zone.reference.metres,
+      measured_m: checked.measured, consistent: checked.consistent });
+    return { title: "Zone " + (i + 1) + (zone.include ? "" : " · hors métré"), bounds_pt: zone.bounds, denominator: zone.ratio,
+      status: cotes.some(c => !c.consistent) ? "dimension_mismatch" : zone.include && checked?.consistent ? "verified" : "no_dimension",
+      cotes };
+  });
+  return [outside, ...local];
+}
+
 /** Partition printed paths before the length engine joins strokes or propagates a diameter. A polyline is indivisible. */
 export function measureAtLocalScales(input: {
+  sheet?: ZoneSheet;
   model: PageModel; classes: GroupClass[]; index: SegmentIndex; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
   /** Labels held at a detached tint (label-votes.ts), offered to the runs as fallback evidence of their size. */
   tintHeldLabels?: readonly LabelBlock[];
-}): { scale: PageScale; networks: NetworkMeasure } | null {
+}): { scale: PageScale; networks: NetworkMeasure; surfaces?: RoomSurface[]; toReview?: number } | null {
   const { model, classes } = input;
-  if (input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
-  const zones = readZones(model, classes, input.index);
+  if (!input.sheet && input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
+  const zones = input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : readZones(model, classes, input.index);
   if (!zones) return null;
   const frames = zones.flatMap(zone => zone.bounds_pt ? [zone.bounds_pt] : []);
   const paths: VectorPageExtraction["paths"][] = zones.map(() => []);
+  const excluded = (i: number) => i > 0 && input.sheet?.zones[i - 1]?.include === false;
+  const scope = zones.some((_, i) => excluded(i)) ? { ...model, visibleLength_pt: 0,
+    groups: model.groups.map(group => ({ ...group, visibleLength_pt: 0 })) } : undefined;
   const crossings: NonNullable<PageScale["crossings"]> = { paths: 0, networks: [], segments_pt: [] };
   model.extraction.paths.forEach((path, pathId) => {
     const start = model.pathSegment[pathId];
@@ -60,6 +86,13 @@ export function measureAtLocalScales(input: {
     const zone = segmentZone(frames, model.segments[start]);
     let crosses = zone < 0;
     for (let j = 1; !crosses && j < path.count - 1; j++) crosses = segmentZone(frames, model.segments[start + j]) !== zone;
+    if (!crosses && excluded(zone)) return;
+    // Unknown ink still counts outside the frames and on crossings, even when a detail was discarded.
+    if (scope && !model.segmentNearWhite[start]) {
+      const length = polylineLength(model.extraction.points, path.start, path.count);
+      scope.visibleLength_pt += length;
+      scope.groups[model.segmentGroup[start]].visibleLength_pt += length;
+    }
     if (!crosses) {
       paths[zone].push(path);
     } else if (!model.segmentNearWhite[start]) {
@@ -72,17 +105,28 @@ export function measureAtLocalScales(input: {
       for (let j = 0; j < take; j++) crossings.segments_pt.push(model.segments[start + j]);
     }
   });
-  const result = zones.map((zone, i) => {
-    const localModel = buildPageModel({ ...model.extraction, paths: paths[i] });
+  const surfaces: RoomSurface[] | undefined = input.sheet ? [] : undefined;
+  const result = zones.flatMap((zone, i) => {
+    // Intentionally omitted details contribute neither quantities nor missing-network warnings.
+    // Keep zone zero and unresolved included frames for the partial-coverage check.
+    if (excluded(i)) return [];
+    const texts = input.sheet ? model.extraction.texts.filter(t => zoneAt(frames, textCentre(t)) === i) : model.extraction.texts;
+    const localModel = buildPageModel({ ...model.extraction, paths: paths[i], texts });
+    const denominator = zone.status === "verified" ? zone.denominator : null;
+    if (surfaces) {
+      for (const room of readRoomSurfaces(localModel.extraction, denominator, { model: localModel, classes })) {
+        surfaces.push({ ...room, scale_zone: i });
+      }
+    }
     const measured = measureNetworks({ model: localModel, classes, legend: input.legend, viewFrame: zone.bounds_pt,
-      labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator: zone.status === "verified" ? zone.denominator : null,
+      labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator,
       tintHeldLabels: input.tintHeldLabels?.filter(label => zoneAt(frames, label.centre) === i) });
     if (zone.status !== "verified") {
       zone.unmeasured_networks = [...new Set(measured.runs.flatMap(run => run.network ? [run.network] : run.candidates))];
     }
     for (const run of measured.runs) run.scale_zone = i;
     for (const total of measured.totals) total.scale_zone = i;
-    return measured;
+    return [measured];
   });
   const networks = result[0];
   for (const other of result.slice(1)) {
@@ -94,5 +138,7 @@ export function measureAtLocalScales(input: {
   }
   const scopeReview = new Set(result.flatMap(view => view.scopeReviewNetworks ?? []));
   if (scopeReview.size) networks.scopeReviewNetworks = [...scopeReview].sort();
-  return { scale: { ...input.scale, status: "zoned", reason: null, denominator: null, zones, crossings }, networks };
+  surfaces?.sort((a, b) => a.anchor.y - b.anchor.y || a.anchor.x - b.anchor.x);
+  return { scale: { ...input.scale, status: "zoned", reason: null, denominator: null, zones, crossings }, networks, surfaces,
+    toReview: scope ? groupsToReview(scope, classes) : undefined };
 }

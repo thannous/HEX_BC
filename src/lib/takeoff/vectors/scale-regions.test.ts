@@ -151,3 +151,43 @@ it("keeps the affected EF totals for review when a printed polyline crosses the 
   expect(ef.map(item => item.quantity).sort((a,b) => a-b)).toEqual([8.2, 45]);
   for (const item of ef) expect(item.metadata).toMatchObject({ quantity_source: { exploitable: false }, arrival_evidence: false });
 });
+
+it("uses the reviewed frames only and rejects crossings and unretained duplicate details", () => {
+  const box = readVectorPage(sheet).scale.zones?.[1].bounds_pt;
+  if (!box) throw new Error("Missing detail");
+  const zones = [
+    { ratio: 100, include: true, bounds: { x0: 0, x1: box.x0 - 1, y0: 0, y1: sheet.height },
+      reference: { from: { x: 100, y: 100 }, to: { x: 280, y: 100 }, metres: 6.35 } },
+    { ratio: 50, include: true, bounds: box,
+      reference: { from: { x: box.x0 + 5, y: box.y0 + 5 }, to: { x: box.x0 + 185, y: box.y0 + 5 }, metres: 3.175 } },
+  ];
+  const options = { sheet: { page: 1, width: sheet.width, height: sheet.height, zones }, calibration };
+  const group = sheet.groups.findIndex(g => g.color === "#2176d2");
+  const raw = { ...sheet, paths: [...sheet.paths, { group, start: sheet.points.length / 2, count: 2, closed: false }],
+    points: new Float32Array([...sheet.points, 850, 440, 960, 440]) };
+  const reading = readVectorPage(raw, options);
+  expect(vectorPageRecord(reading, location).scale).toMatchObject({ status: "zoned", denominator: null, calibration: null, crossings: { paths: 1 } });
+  const lengths = () => vectorItemRecords(readVectorPage(raw, options), location).map(row => row.geometry.length_m).sort();
+  expect(lengths()).toEqual([45, 36.2, 43.614, 8.2, 6.55, 9.65].sort());
+  zones[1].include = false;
+  expect(lengths()).toEqual([45, 36.2, 43.614].sort());
+  const background = new Map(reading.groups.filter(g => !g.class && !g.candidates.length).map(g => [g.id, "fond" as const]));
+  // An unrelated style confined to the discarded detail must not disqualify the main measurement.
+  const withUnknown = (x: number) => readVectorPage({ ...sheet,
+    groups: [...sheet.groups, { layer: null, color: "#bc791f", width: 1.15, dash: null }],
+    paths: [...sheet.paths, { group: sheet.groups.length, start: sheet.points.length / 2, count: 2, closed: false }],
+    points: new Float32Array([...sheet.points, x, box.y0 + 25, x + 180, box.y0 + 25]) },
+  { ...options, correspondences: background });
+  expect(withUnknown(100).counts.to_review).toBeGreaterThan(0);
+  const retained = withUnknown(box.x0 + 5);
+  expect(retained.counts.to_review).toBe(0);
+  const record = vectorPageRecord(retained, location);
+  expect(record.scale.zones?.[2].unmeasured_networks).toBeUndefined();
+  const stored = buildTakeoffVectorPersistence([{ document: { kind: "job_upload", job_id: "9f000000-0000-4000-8000-000000000001" },
+    fileName: "PF-05.pdf", page: 1, record, items: vectorItemRecords(retained, location), error: null, anchors: null }], [], { arrivalPolicy: true });
+  expect(stored.items.find(item => item.designation.startsWith("EF "))).toMatchObject({
+    quantity: 45, metadata: { quantity_source: { exploitable: true } },
+  });
+  options.sheet.width += 10;
+  expect(lengths()).toEqual([]);
+});

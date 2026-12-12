@@ -15,7 +15,7 @@ describe("méthodes de lecture", () => {
       sourcePageNumbersByPage: [3, 7, 1] }, { index: 1, startPage: 2, endPage: 3 });
     expect(views).toEqual(["synoptique", "coupe"]);
     expect(viewInstructions(views)).toContain("Pages 1 du fragment · Synoptique");
-    expect(viewInstructions(views)).toContain("Pages 2 du fragment · Coupe");
+    expect(viewInstructions(views)).toContain("Pages 2 du fragment · Plan de coupe");
     const plan = { document_name: "Plan RDC.pdf", page_triage: { accepted: true, pages: [{ page: 1, type: "schema", proposal: "keep" }] } };
     expect(drawingPageKind(plan, 1)).toBe("synoptique");
     expect(drawingPageKind({ ...plan, drawing_view: { kind: "coupe", manual: true } }, 1)).toBe("coupe");

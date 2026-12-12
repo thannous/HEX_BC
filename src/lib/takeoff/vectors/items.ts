@@ -135,9 +135,11 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
   }
   for (const surface of reading.surfaces) {
     if (surface.polygon_m2 === null || surface.polygon_m2 <= 0) continue;
+    const zone = surface.scale_zone === undefined ? undefined : reading.scale.zones?.[surface.scale_zone];
+    const scale = zone ? `1/${zone.denominator} · ${zone.title}` : pageScale;
     doubts.push([]);
     items.push({
-      designation: `Surface « ${surface.room} »`, quantity: pricedSurfaceQuantity(surface, reading.scale.status)!, unit: "m2", ...surfaceWording(surface, pageScale),
+      designation: `Surface « ${surface.room} »`, quantity: pricedSurfaceQuantity(surface, zone?.status ?? reading.scale.status)!, unit: "m2", ...surfaceWording(surface, scale),
       source_page: reading.page, source_file: sourceFile, confidence: VECTOR_ITEM_CONFIDENCE.labelled,
     });
   }

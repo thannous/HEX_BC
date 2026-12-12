@@ -146,12 +146,14 @@ export const SEGMENT_INDEX_BOX_CELLS = 4096;
 export const SEGMENT_INDEX_CROSSED_CELLS = 65_536;
 
 export class SegmentIndex {
+  readonly segments: readonly Segment[];
   readonly cell: number;
   private readonly cells = new Map<number, number[]>();
   private readonly everywhere: number[] = [];
 
   // `width` is kept for callers; cells are keyed on a fixed grid that also holds coordinates off the page.
-  constructor(readonly segments: readonly Segment[], width: number, cell = 24) {
+  constructor(segments: readonly Segment[], width: number, cell = 24) {
+    this.segments = segments;
     void width;
     this.cell = cell;
     const add = (cx: number, cy: number, id: number) => {

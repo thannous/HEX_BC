@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { detectDrawingKind, drawingPageKind, type DrawingKind, type DrawingView } from "../takeoff/drawing-view.ts";
+import { detectDrawingKind, drawingPurpose, type DrawingKind, type DrawingView } from "../takeoff/drawing-view.ts";
 
 export const drawingNoteSchema = z.strictObject({
   page: z.int().positive().max(100000),
@@ -56,7 +56,7 @@ export function inspectDrawing(input: {
   for (const page of input.pages) {
     const lines = page.text.split(/[\n\r]+/).map(line => line.trim()).filter(Boolean);
     const titles = lines.filter(line => line.length <= 130 &&
-      /^(?:(?:titre|objet|intitulé)\s*[:–-]\s*)?(?:synoptique|schéma|schema|plan |implantation|coupe |vue en plan)/i.test(line));
+      /^(?:(?:titre|objet|intitulé)\s*[:–-]\s*)?(?:synoptique|schéma|schema|d[ée]tail|agrandissement|plan |implantation|coupe |vue en plan)/i.test(line));
     const kind = detectDrawingKind(titles.join(" "));
     if (kind) byPage.push({ page: page.page, kind });
     if (page.textTruncated || !lines.length) partial = true;
@@ -69,6 +69,7 @@ export function inspectDrawing(input: {
   const suggested = kinds.size > 1 ? "mixte" : byPage[0]?.kind ?? fallback;
   const view: DrawingView = {
     kind: input.manual?.manual ? input.manual.kind : suggested ?? "autre",
+    ...(input.manual?.scaleSheets && { scaleSheets: input.manual.scaleSheets }),
     ...(input.manual?.manual && { manual: true }),
     ...(byPage.length && { pages: byPage }),
   };
@@ -117,10 +118,10 @@ export function compareDrawings(documents: Piece[]) {
     if (!view) continue;
     const plan = { document_name: fileName, drawing_view: view };
     roles.add(view.kind);
-    for (const page of view.pages ?? []) roles.add(drawingPageKind(plan, page.page)!);
+    for (const page of view.pages ?? []) roles.add(drawingPurpose(plan, page.page)!);
     partial ||= metadata.drawingPartial !== false;
     for (const note of metadata.drawingNotes ?? []) {
-      const kind = drawingPageKind(plan, note.page);
+      const kind = drawingPurpose(plan, note.page);
       if (!kind || kind === "autre" || kind === "mixte") continue;
       const mark = readDrawingMark(note.text);
       if (!mark) continue;
