@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import * as converter from "@/lib/cad/dwg-conversion-server";
 import { readFile } from "node:fs/promises";
 import * as XLSX from "xlsx";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -132,7 +133,7 @@ it("transfers 4,000 long paths in bounded requests and checks the whole inventor
   }
 }, 15000);
 
-async function officeFixture(name: string, bytes: Buffer) {
+async function officeFixture(name: string, bytes: Buffer, preview = "office") {
   const projectId = randomUUID();
   const entry = { path: name, size: bytes.length, parts: [createHash("sha256").update(bytes).digest("hex")] };
   const { id } = (await dceAction(projectId, { action: "begin", files: [entry] })) as { id: string };
@@ -146,7 +147,7 @@ async function officeFixture(name: string, bytes: Buffer) {
       new Request(
         "http://localhost/api/affaires/" +
           projectId +
-          "/intake/dce?preview=office&id=" +
+          "/intake/dce?preview=" + preview + "&id=" +
           id +
           "&index=0&sheet=" +
           sheet,
@@ -155,6 +156,31 @@ async function officeFixture(name: string, bytes: Buffer) {
       { params: Promise.resolve({ projectId }) },
     );
 }
+
+it("converts only the requested DWG in its own project, without storing a drawing", async () => {
+  const convert = vi.spyOn(converter, "convertDwgToDxf").mockResolvedValue(new Uint8Array([7, 9]));
+  try {
+    const wrong = await officeFixture("plan.ifc", Buffer.from("AC1032"), "drawing");
+    const get = await officeFixture("plan.DWG", Buffer.from("AC1032"), "drawing");
+    const before = objects.size;
+    expect((await wrong()).status).toBe(400);
+    expect((await get(0, false)).status).toBe(400);
+    tenant = "other";
+    expect((await get()).status).toBe(404);
+    expect(convert).not.toHaveBeenCalled();
+    tenant = "a";
+    const response = await get();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("content-disposition")).toContain("attachment");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([7, 9]));
+    expect(convert).toHaveBeenCalledTimes(1);
+    expect(objects.size).toBe(before);
+    expect(createAffaireIntakeUpload).not.toHaveBeenCalled();
+  } finally {
+    convert.mockRestore();
+  }
+});
 
 it.each(["doc", "docx"])("previews Word text without approving a %s original", async (ext) => {
   const get = await officeFixture("notice." + ext, await readFile("e2e/fixtures/word/intake-word." + ext));

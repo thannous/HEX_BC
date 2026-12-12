@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Dossier } from "@/lib/affaires/dce-client";
 import { identify } from "@/lib/affaires/dce-triage";
-import { fileTitle } from "./dce-presentation";
+import { fileTitle, matchingPdf } from "./dce-presentation";
 import { DceSelection } from "./DceSelection";
 import { DceWorkspace } from "./DceWorkspace";
 import * as client from "@/lib/affaires/dce-client";
@@ -35,6 +35,39 @@ function Example({ submit, source = dossier }: { submit: () => void; source?: Do
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Dossier de consultation", () => {
+  it("only offers one PDF with the complete original drawing name and revision", () => {
+    const drawing = "Réseau_indA.dwg";
+    const same = { name: "Réseau_indA.PDF".normalize("NFD") };
+    const other = { name: "Réseau_indB.pdf" };
+    expect(matchingPdf(drawing, [same, other])).toBe(same);
+    expect(matchingPdf(drawing, [other])).toBeUndefined();
+    expect(matchingPdf(drawing, [same, { name: "réseau_inda.pdf" }])).toBeUndefined();
+    expect(matchingPdf("Réseau_indA.ifc", [same])).toBeUndefined();
+  });
+
+  it("limits the two CAD formats independently and leaves NWD in details", async () => {
+    const user = userEvent.setup();
+    const originals = ["Plan A.dwg", "Plan B.IFC", "Plan C.nwd"].map((path, i) => ({
+      path, size: 400 * 1024 ** 2, parts: [String(i).repeat(64)],
+    }));
+    const source: Dossier = {
+      ...dossier, files: originals, signals: originals.map(f => identify(f.path)),
+      choice: { lots: [lot], decisions: ["reference", "reference", "reference"],
+        operation: "a", receipt: "r", done: [], finished: true },
+    };
+    const submit = vi.fn();
+    render(<DceSelection project="demo" dossier={source} view="dossier" submit={submit} disabled={false} navigate={vi.fn()} />);
+    await user.type(screen.getByRole("searchbox"), "plan");
+    expect(screen.queryByRole("button", { name: /Aperçu de.*Plan C/ })).toBeNull();
+    await user.click(button(/Aperçu de.*Plan A/));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText(/dépasse 50 Mio/)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Pièce suivante" }));
+    expect(await dialog.findByText(/dépasse 384 Mio/)).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Pièce suivante" })).toBeDisabled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it("limits large previews and closes the sheet on history navigation without losing the filter", async () => {
     const user = userEvent.setup();
     const large = ["Plan A.pdf", "Plan B.png"].map((path, i) => ({
