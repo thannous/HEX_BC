@@ -59,12 +59,12 @@ export const ORDER_EXPORT_COLUMNS: ExportColumn<ExportOrder>[] = [
   {
     key: "delivery_sites",
     header: "Chantier",
-    formatter: (value) => relatedName(value as PurchaseOrderListRow["delivery_sites"]),
+    formatter: (value, row) => row.manual_delivery?.address ?? relatedName(value as PurchaseOrderListRow["delivery_sites"]),
   },
   {
     key: "project",
     header: "Affaire",
-    formatter: (value) => relatedName((value ?? null) as PurchaseOrderListRow["delivery_sites"]),
+    formatter: (value, row) => row.manual_delivery && !row.project_id ? "Frais généraux" : relatedName((value ?? null) as PurchaseOrderListRow["delivery_sites"]),
   },
   {
     key: "expected_delivery_date",
@@ -145,8 +145,8 @@ export function buildItemsExportRows(
       order_reference: order.reference,
       order_created_at: order.created_at,
       supplier: relatedName(order.suppliers),
-      delivery_site: relatedName(order.delivery_sites),
-      affaire: relatedName(order.project ?? null),
+      delivery_site: order.manual_delivery?.address ?? relatedName(order.delivery_sites),
+      affaire: order.manual_delivery && !order.project_id ? "Frais généraux" : relatedName(order.project ?? null),
       expected_delivery_date: order.expected_delivery_date,
       status: order.status,
       order_total_ht_cents: order.total_ht_cents,

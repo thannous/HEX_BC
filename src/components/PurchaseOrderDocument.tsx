@@ -40,6 +40,9 @@ export type SupplierData = {
   contact_name?: string | null;
   phone?: string | null;
   email?: string | null;
+  siret?: string | null;
+  vat_number?: string | null;
+  payment_terms?: string | null;
 };
 
 export type DeliverySiteData = {
@@ -106,6 +109,7 @@ export type PurchaseOrderDocumentProps = {
   onSupplierCreate?: () => void;
   isSupplierCreateDisabled?: boolean;
 
+  deliveryEditor?: React.ReactNode;
   deliverySite: DeliverySiteData | null;
   deliverySiteId?: string;
   onDeliverySiteChange?: (id: string) => void;
@@ -215,6 +219,7 @@ function OrderFormOrLegacyDocument({
   supplierOptions = [],
   onSupplierCreate,
   isSupplierCreateDisabled = false,
+  deliveryEditor,
   deliverySite,
   deliverySiteId,
   onDeliverySiteChange,
@@ -372,7 +377,29 @@ function OrderFormOrLegacyDocument({
                 {supplier?.name ?? "-"}
               </p>
             )}
-            {supplier && (
+            {editable && supplier ? (
+              <div aria-live="polite" className="mt-4 space-y-4 break-words text-sm text-foreground">
+                <div>
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Adresse</p>
+                  <p className="whitespace-pre-line">{[supplier.address, [supplier.postal_code, supplier.city].filter(Boolean).join(" ")]
+                    .filter(Boolean).join("\n") || "Adresse non renseignée"}</p>
+                </div>
+                <div>
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Contact fournisseur</p>
+                  <p className="font-semibold">{supplier.contact_name || "Nom non renseigné"}</p>
+                  <p>{supplier.phone || "Téléphone non renseigné"}</p>
+                  <p>{supplier.email || "E-mail non renseigné"}</p>
+                </div>
+                {(supplier.siret || supplier.vat_number || supplier.payment_terms) && <div>
+                  {supplier.siret && <p>SIRET · {supplier.siret}</p>}
+                  {supplier.vat_number && <p>TVA · {supplier.vat_number}</p>}
+                  {supplier.payment_terms && <p>Règlement · {supplier.payment_terms}</p>}
+                </div>}
+                <Link href="/dashboard/suppliers" target="_blank" rel="noopener" className="inline-block text-xs font-semibold text-primary hover:underline">
+                  Gérer les fournisseurs ↗
+                </Link>
+              </div>
+            ) : supplier && (
               <>
                 {supplier.address && (
                   <p className="text-[15px] font-semibold leading-snug text-secondary-foreground print:text-xs">{supplier.address}</p>
@@ -460,7 +487,7 @@ function OrderFormOrLegacyDocument({
                 </div>
               ) : null}
             </div>
-            <div>
+            {deliveryEditor ?? <div>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {deliveredByMode ? "mode de livraison" : "adresse"}
               </p>
@@ -526,7 +553,7 @@ function OrderFormOrLegacyDocument({
                   )}
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </div>
       </div>

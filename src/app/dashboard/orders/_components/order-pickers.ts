@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { DeliverySiteCreateResult } from "@/components/DeliverySiteCreateModal";
-import type { SupplierCreateResult } from "@/components/SupplierCreateModal";
+import { readAllRows } from "@/lib/supabase/read-all";
+import { readAffaireSiteContacts } from "@/lib/affaires/site-contacts";
 import type { Database } from "@/types/database";
 
 type BrowserClient = SupabaseClient<Database>;
@@ -16,13 +17,13 @@ type BrowserClient = SupabaseClient<Database>;
 export async function readOrderSuppliers(supabase: BrowserClient, tenantId: string) {
   const { data, error } = await supabase
     .from("suppliers")
-    .select("id, name, address, postal_code, city, contact_name, phone, email")
+    .select("id, name, address, postal_code, city, contact_name, phone, email, siret, vat_number, payment_terms")
     .eq("tenant_id", tenantId)
     .eq("is_active", true)
     .order("name", { ascending: true });
 
   if (error) throw error;
-  return (data ?? []) as SupplierCreateResult[];
+  return data ?? [];
 }
 
 export async function readOrderSites(supabase: BrowserClient, tenantId: string) {
@@ -44,4 +45,19 @@ export function orderSuppliersKey(tenantId: string | null | undefined) {
 
 export function orderSitesKey(tenantId: string | null | undefined) {
   return tenantId ? (["po-sites-full", tenantId] as const) : null;
+}
+
+// Same scope as can_access_affaire_intake_project, rechecked on insert under lock.
+export async function readOrderProjects(supabase: BrowserClient, tenantId: string, owner: string | null) {
+  const { data, error } = await readAllRows(() => {
+    const query = supabase.from("estimate_projects")
+      .select("id, name, reference, site_address, site_contacts", { count: "exact" })
+      .eq("tenant_id", tenantId).eq("is_archived", false);
+    return owner ? query.eq("user_id", owner) : query;
+  });
+  if (error) throw error;
+  return (data ?? []).map((p) => ({
+    id: p.id, label: [p.reference, p.name].filter(Boolean).join(" · "),
+    address: p.site_address ?? "", contacts: readAffaireSiteContacts(p.site_contacts),
+  })).sort((a,b) => a.label.localeCompare(b.label, "fr", { numeric: true }));
 }
