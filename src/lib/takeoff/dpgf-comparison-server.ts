@@ -9,6 +9,7 @@ import {
   type TakeoffDpgfComparisonContext,
 } from "@/lib/takeoff/dpgf-comparison-context-server";
 import {
+  buildDpgfQuantityBatch,
   buildTakeoffDpgfComparison,
   prepareTakeoffDpgfComparison,
   TAKEOFF_DPGF_COMPARE_DEFAULT_PAGE_SIZE,
@@ -73,15 +74,12 @@ export async function fetchDpgfTakeoffComparison(
   return fetchDpgfTakeoffComparisonForContext(context, input);
 }
 
-/** The quantity projection has no side effects. Keep the same authorized sources and
- * the same assignment across its bounded group of ordinary 200-line pages. */
-export async function prepareDpgfQuantityPages(jobId: string, input: TakeoffDpgfComparisonQuery) {
+export async function fetchDpgfQuantityBatch(jobId: string, input: TakeoffDpgfComparisonQuery) {
   const context = await loadTakeoffDpgfComparisonContext({ jobId, versionId: input.version_id });
-  return prepareTakeoffDpgfComparison({
+  return buildDpgfQuantityBatch({
     ...context.comparisonInput,
     threshold: input.threshold,
-    pageSize: TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE,
-    view: "all",
+    cursor: input.cursor,
   });
 }
 

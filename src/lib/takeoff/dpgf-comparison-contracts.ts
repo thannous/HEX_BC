@@ -5,6 +5,7 @@ import {
   TAKEOFF_COMPARE_MAX_THRESHOLD,
   TAKEOFF_COMPARE_MIN_THRESHOLD,
   TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE,
+  TAKEOFF_DPGF_QUANTITY_BATCH_SIZE,
 } from "@/lib/takeoff/limits";
 
 const uuid = z.string().uuid();
@@ -195,7 +196,15 @@ export type TakeoffDpgfComparisonResponse = z.infer<typeof takeoffDpgfComparison
 
 export const DPGF_QUANTITIES_MEDIA_TYPE = "application/vnd.mergeone.dpgf-quantities+json";
 
-const QUANTITY_PAGES = 10;
+const quantityPagination = takeoffDpgfComparisonResponseSchema.shape.pagination.extend({
+  page_size: z.number().int().min(1).max(TAKEOFF_DPGF_QUANTITY_BATCH_SIZE),
+}).strict();
+
+// Reuse all row, proof and cross-reference checks once for the complete batch.
+const quantitySourceSchema = takeoffDpgfComparisonResponseSchema.safeExtend({
+  view: z.literal("all"),
+  pagination: quantityPagination,
+});
 
 export const takeoffDpgfQuantitiesResponseSchema = z.object({
   projection: z.literal("quantities"),
@@ -203,9 +212,7 @@ export const takeoffDpgfQuantitiesResponseSchema = z.object({
   version_id: uuid,
   view: z.literal("all"),
   rows: z.array(z.object({ line_id: uuid, retained_quantity: quantity.nullable() }).strict()),
-  pagination: takeoffDpgfComparisonResponseSchema.shape.pagination.extend({
-    page_size: z.number().int().min(1).max(QUANTITY_PAGES * TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE),
-  }).strict(),
+  pagination: quantityPagination,
 }).strict().superRefine(({ rows, pagination }, context) => {
   if (rows.length > pagination.page_size || rows.length > pagination.total ||
       (pagination.next_cursor !== null && (!rows.length || rows.length >= pagination.total)) ||
@@ -216,32 +223,15 @@ export const takeoffDpgfQuantitiesResponseSchema = z.object({
 
 // Keep one entry per line so pagination, omissions and duplicates remain checkable.
 // The quote quantity itself comes from the current editor, including unsaved edits.
-export function projectDpgfQuantities(
-  first: TakeoffDpgfComparisonResponse,
-  readNext?: (cursor: string) => TakeoffDpgfComparisonResponse
-) {
-  const rows: { line_id: string; retained_quantity: number | null }[] = [];
-  const seen = new Set<string>();
-  let page = first;
-  while (true) {
-    for (const row of page.rows) {
-      rows.push({
-        line_id: row.line_id,
-        retained_quantity: !row.linked_takeoff_items.length || row.applied_decision?.decision === "out_of_scope"
-          ? null : dpgfRowRetainedQuantity(row),
-      });
-    }
-    const next = page.pagination.next_cursor;
-    if (!readNext || !next || seen.size + 1 >= QUANTITY_PAGES) break;
-    if (seen.has(next)) throw new Error("Curseur de quantités dupliqué.");
-    seen.add(next);
-    page = readNext(next);
-    if (page.pagination.total !== first.pagination.total) throw new Error("Nombre de quantités incohérent.");
-  }
+export function projectDpgfQuantities(page: TakeoffDpgfComparisonResponse) {
   return {
-    projection: "quantities" as const, job_id: first.job_id, version_id: first.version_id, view: first.view,
-    pagination: { ...page.pagination, page_size: first.pagination.page_size * (readNext ? QUANTITY_PAGES : 1) },
-    rows,
+    projection: "quantities" as const, job_id: page.job_id, version_id: page.version_id, view: page.view,
+    pagination: page.pagination,
+    rows: page.rows.map(row => ({
+      line_id: row.line_id,
+      retained_quantity: !row.linked_takeoff_items.length || row.applied_decision?.decision === "out_of_scope"
+        ? null : dpgfRowRetainedQuantity(row),
+    })),
   };
 }
 
@@ -290,8 +280,9 @@ export function parseTakeoffDpgfSummaryResponse(payload: unknown, identity: {
 
 export function parseTakeoffDpgfComparisonResponse(payload: unknown, identity: {
   jobId: string; versionId: string; view?: TakeoffDpgfComparisonView; cursor?: string | null;
-}): TakeoffDpgfComparisonResponse {
-  const result = takeoffDpgfComparisonResponseSchema.safeParse(payload);
+}, source: "page" | "quantity_batch" = "page"): TakeoffDpgfComparisonResponse {
+  const schema = source === "quantity_batch" ? quantitySourceSchema : takeoffDpgfComparisonResponseSchema;
+  const result = schema.safeParse(payload);
   if (!result.success || !sameUuid(result.data.job_id, identity.jobId) || !sameUuid(result.data.version_id, identity.versionId)
     || result.data.view !== (identity.view ?? "all")
     || (identity.cursor != null && result.data.pagination.next_cursor === identity.cursor)) {

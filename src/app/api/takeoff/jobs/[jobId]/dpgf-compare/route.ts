@@ -9,7 +9,7 @@ import {
   fetchTakeoffActiveRiskAlerts,
   fetchDpgfTakeoffComparison,
   parseTakeoffDpgfComparisonQuery,
-  prepareDpgfQuantityPages,
+  fetchDpgfQuantityBatch,
 } from "@/lib/takeoff/server";
 import { searchParamsObject } from "@/lib/http/request";
 
@@ -27,10 +27,9 @@ export async function GET(
         message: "Les quantités nécessitent le mode lecture et la vue complète.",
       });
     }
-    const [source, alerts] = await Promise.all([
-      accept === DPGF_QUANTITIES_MEDIA_TYPE && query.page_size === undefined
-        ? prepareDpgfQuantityPages(jobId, query)
-        : fetchDpgfTakeoffComparison(jobId, query),
+    const batch = accept === DPGF_QUANTITIES_MEDIA_TYPE && query.page_size === undefined;
+    const [data, alerts] = await Promise.all([
+      batch ? fetchDpgfQuantityBatch(jobId, query) : fetchDpgfTakeoffComparison(jobId, query),
       fetchTakeoffActiveRiskAlerts(jobId, {
         version_id: query.version_id,
       }),
@@ -39,21 +38,14 @@ export async function GET(
       alerts.filter((item) => item.scope_type === "line")
     );
 
-    const identity = { jobId, versionId: query.version_id, view: query.view };
-    // Validate every ordinary page and its proofs, including data omitted by the projection.
-    const readPage = (cursor?: string) => {
-      const data = typeof source === "function" ? source(cursor) : source;
-      return parseTakeoffDpgfComparisonResponse({
-        ...data,
-        rows: data.rows.map(row => ({ ...row, risk: lineRiskByLineId.get(row.line_id) ?? row.risk })),
-      }, { ...identity, cursor });
-    };
-    const page = readPage(query.cursor);
+    const identity = { jobId, versionId: query.version_id, view: query.view, cursor: query.cursor };
+    // Validate the full source including all proofs before projecting any rows.
+    const page = parseTakeoffDpgfComparisonResponse({
+      ...data,
+      rows: data.rows.map(row => ({ ...row, risk: lineRiskByLineId.get(row.line_id) ?? row.risk })),
+    }, identity, batch ? "quantity_batch" : "page");
     const result = accept === DPGF_QUANTITIES_MEDIA_TYPE
-      ? ok(parseTakeoffDpgfQuantitiesResponse(
-        projectDpgfQuantities(page, typeof source === "function" ? readPage : undefined),
-        { ...identity, cursor: query.cursor }
-      ))
+      ? ok(parseTakeoffDpgfQuantitiesResponse(projectDpgfQuantities(page), identity))
       : accept === DPGF_SUMMARY_MEDIA_TYPE ? ok(projectDpgfSummary(page)) : ok(page);
     if (accept === DPGF_QUANTITIES_MEDIA_TYPE || accept === DPGF_SUMMARY_MEDIA_TYPE) {
       result.headers.set("Content-Type", accept);

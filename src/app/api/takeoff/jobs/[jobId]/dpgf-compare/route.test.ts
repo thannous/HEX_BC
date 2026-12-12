@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DPGF_QUANTITIES_MEDIA_TYPE, DPGF_SUMMARY_MEDIA_TYPE, projectDpgfSummary } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { comparisonFixture, decisionFixture, JOB_ID, LINE_ID, VERSION_ID } from "@/lib/takeoff/read-contracts.test-fixtures";
-import { prepareTakeoffDpgfComparison } from "@/lib/takeoff/dpgf-compare";
-import { fetchDpgfTakeoffComparison, prepareDpgfQuantityPages, fetchTakeoffActiveRiskAlerts } from "@/lib/takeoff/server";
+import { buildDpgfQuantityBatch } from "@/lib/takeoff/dpgf-compare";
+import { fetchDpgfTakeoffComparison, fetchDpgfQuantityBatch, fetchTakeoffActiveRiskAlerts } from "@/lib/takeoff/server";
 import { GET } from "./route";
 
 vi.mock("@/lib/takeoff/server", async () => ({
   parseTakeoffDpgfComparisonQuery: (await import("@/lib/takeoff/query-parsers")).parseTakeoffDpgfComparisonQuery,
   fetchDpgfTakeoffComparison: vi.fn(),
-  prepareDpgfQuantityPages: vi.fn(),
+  fetchDpgfQuantityBatch: vi.fn(),
   fetchTakeoffActiveRiskAlerts: vi.fn(),
 }));
 
@@ -24,42 +24,44 @@ describe("DPGF comparison representations", () => {
     vi.mocked(fetchTakeoffActiveRiskAlerts).mockResolvedValue([]);
   });
 
-  it("bounds a read-only request to ten ordinary pages and resumes exactly at the next line", async () => {
+  it("bounds a read-only batch with 2,001 candidates and resumes exactly at the next line", async () => {
     const lines = Array.from({ length: 2001 }, (_, index) => ({
       estimate_item_id: "c3333333-3333-4333-8333-" + String(index).padStart(12, "0"),
-      title: "Ligne " + index, description: null, quantity: 3, unit: "u", position: index,
+      title: "Vanne", description: null, quantity: 3, unit: "u", position: index,
       source_page: null, source_file_name: "DPGF.xlsx",
     }));
-    const read = vi.fn(prepareTakeoffDpgfComparison({
-      jobId: JOB_ID, versionId: VERSION_ID, dpgfLines: lines, takeoffLines: [], view: "all", pageSize: 200,
+    const takeoffLines = lines.map((row, i) => ({
+      item_id: "d4444444-4444-4444-8444-" + String(i).padStart(12, "0"),
+      designation: row.title, quantity: 5, unit: row.unit, source_page: 1 + Math.floor(i / 12),
+      source_file_name: "Plans.pdf", confidence: .9, evidence: "Lecture de la vanne", metadata: {},
     }));
-    vi.mocked(prepareDpgfQuantityPages).mockResolvedValue(read);
+    vi.mocked(fetchDpgfQuantityBatch).mockImplementation(async (jobId, query) =>
+      buildDpgfQuantityBatch({ jobId, versionId: query.version_id, dpgfLines: lines, takeoffLines, cursor: query.cursor }));
     const first = await (await request(DPGF_QUANTITIES_MEDIA_TYPE, "&mode=lecture", "")).json();
     expect(first.data.pagination).toEqual({ page_size: 2000, total: 2001, next_cursor: expect.any(String) });
     expect(first.data.rows).toHaveLength(2000);
-    expect(read).toHaveBeenCalledTimes(10);
-    expect(prepareDpgfQuantityPages).toHaveBeenCalledOnce();
+    expect(first.data.rows.every((row: { retained_quantity: number }) => row.retained_quantity === 5)).toBe(true);
+    expect(fetchDpgfQuantityBatch).toHaveBeenCalledOnce();
     expect(fetchTakeoffActiveRiskAlerts).toHaveBeenCalledOnce();
     expect(fetchDpgfTakeoffComparison).not.toHaveBeenCalled();
     const cursor = encodeURIComponent(first.data.pagination.next_cursor);
     const last = await (await request(DPGF_QUANTITIES_MEDIA_TYPE, "&mode=lecture&cursor=" + cursor, "")).json();
     expect(last.data.pagination.next_cursor).toBeNull();
-    expect(last.data.rows).toEqual([{ line_id: lines[2000].estimate_item_id, retained_quantity: null }]);
-    expect(read).toHaveBeenCalledTimes(11);
+    expect(last.data.rows).toEqual([{ line_id: lines[2000].estimate_item_id, retained_quantity: 5 }]);
+    expect(fetchDpgfQuantityBatch).toHaveBeenCalledTimes(2);
   });
 
-  it("validates the last ordinary page before returning a quantity batch", async () => {
-    const read = (cursor?: string | null) => {
-      const page = comparisonFixture();
-      page.summary.total_lines = 2;
-      page.pagination = { total: 2, page_size: 1, next_cursor: cursor ? null : "suite" };
-      if (cursor) {
-        page.rows[0].line_id = page.rows[0].dpgf.estimate_item_id = VERSION_ID;
-        page.manual_link_candidates = [];
-      }
-      return page;
-    };
-    vi.mocked(prepareDpgfQuantityPages).mockResolvedValue(read);
+  it("validates the last row before returning a quantity batch", async () => {
+    const page = comparisonFixture();
+    page.summary.total_lines = 201;
+    page.pagination = { total: 201, page_size: 2000, next_cursor: null };
+    page.rows = Array.from({ length: 201 }, (_, i) => {
+      const row = structuredClone(page.rows[0]);
+      row.line_id = row.dpgf.estimate_item_id = "c3333333-3333-4333-8333-" + String(i).padStart(12, "0");
+      return row;
+    });
+    page.rows[200].linked_takeoff_items[0].item_id = VERSION_ID;
+    vi.mocked(fetchDpgfQuantityBatch).mockResolvedValue(page);
     const response = await request(DPGF_QUANTITIES_MEDIA_TYPE, "&mode=lecture", "");
     expect(response.status).toBeGreaterThanOrEqual(500);
     expect(await response.json()).toMatchObject({ ok: false });
@@ -99,7 +101,7 @@ describe("DPGF comparison representations", () => {
     expect((await request(DPGF_QUANTITIES_MEDIA_TYPE, extra)).status).toBe(400);
     expect(fetchDpgfTakeoffComparison).not.toHaveBeenCalled();
     expect(fetchTakeoffActiveRiskAlerts).not.toHaveBeenCalled();
-    expect(prepareDpgfQuantityPages).not.toHaveBeenCalled();
+    expect(fetchDpgfQuantityBatch).not.toHaveBeenCalled();
   });
 
   it("only sends counters and identity for an explicit summary request", async () => {

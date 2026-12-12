@@ -27,7 +27,7 @@ import { levenshteinDistance, normalizeCompareText } from "@/lib/text/fuzzy-comp
 import { prepareLabelDistance } from "./label-distance";
 
 export const TAKEOFF_DPGF_COMPARE_DEFAULT_PAGE_SIZE = 50;
-import { TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE } from "@/lib/takeoff/limits";
+import { TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE, TAKEOFF_DPGF_QUANTITY_BATCH_SIZE } from "@/lib/takeoff/limits";
 
 export { TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE };
 
@@ -1011,8 +1011,17 @@ export function computeTakeoffDpgfRows(input: BuildTakeoffDpgfComparisonInput) {
 
 /** One authorized snapshot, scoped to this request. All pages share the same global assignment. */
 export function prepareTakeoffDpgfComparison(input: BuildTakeoffDpgfComparisonInput) {
+  return prepareComparison(input, normalizePageSize(input.pageSize));
+}
+
+// Only the read-only quantities projection consumes this wider internal page.
+// It must never be returned as a full comparison.
+export function buildDpgfQuantityBatch(input: BuildTakeoffDpgfComparisonInput) {
+  return prepareComparison({ ...input, view: "all" }, TAKEOFF_DPGF_QUANTITY_BATCH_SIZE)(input.cursor);
+}
+
+function prepareComparison(input: BuildTakeoffDpgfComparisonInput, pageSize: number) {
   const { rows, normalizedTakeoffLines, usedTakeoffIds, threshold } = computeTakeoffDpgfRows(input);
-  const pageSize = normalizePageSize(input.pageSize);
   const view = normalizeView(input.view);
   const manualLinkCandidates = buildManualLinkCandidates(normalizedTakeoffLines);
   const unusedTakeoffItems = buildUnusedTakeoffItems(normalizedTakeoffLines, usedTakeoffIds);
