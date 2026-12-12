@@ -8,7 +8,7 @@ import { cadDimensionNumber } from "./model-quantities";
 import { cadCsvCell } from "./quantities";
 
 /** `storey`: its place in the model, -1 for what is in none, null for every storey. `shown`: by class; a class without a say is shown. */
-export type IfcFilter = { storey: number | null; shown: readonly boolean[] };
+export type IfcFilter = { storey: number | null; shown: readonly boolean[]; networks?: readonly boolean[] };
 
 /** The elements of one class, one type and one section, over the storeys kept. */
 export type IfcQuantityRow = Omit<IfcRow, "storey">;
@@ -77,14 +77,17 @@ export function ifcModelSummary(model: IfcModel): string {
   return [model.schema, elements, ...(model.storeys.length > 0 ? [`${model.storeys.length.toLocaleString("fr-FR")} ${model.storeys.length > 1 ? "niveaux" : "niveau"}`] : [])].join(" · ");
 }
 
-const kept = (filter: IfcFilter, row: IfcRow) => filter.storey === null || row.storey === filter.storey;
+export function keptIfcGroup(filter: IfcFilter, row: Pick<IfcRow, "storey" | "network">) {
+  return (filter.storey === null || row.storey === filter.storey)
+    && (!filter.networks || (row.network !== undefined && filter.networks[row.network] === true));
+}
 
 export function ifcQuantities(model: IfcModel, filter: IfcFilter): IfcQuantities {
   const classes: IfcClassQuantity[] = model.classes.map((name, cls) => ({ cls, name, label: ifcClassLabel(name), count: 0 }));
   const rows = new Map<string, IfcQuantityRow>();
   const totals = { elements: 0, length: 0 }, columns = { area: false, volume: false };
   for (const entry of model.rows) {
-    if (!kept(filter, entry)) continue;
+    if (!keptIfcGroup(filter, entry)) continue;
     if (classes[entry.cls]) classes[entry.cls].count += entry.count;
     if (filter.shown[entry.cls] === false) continue;
     const key = `${entry.cls}|${entry.section?.join("x") ?? ""}|${entry.type}`;
@@ -103,13 +106,17 @@ const decimal = (value: number) => cadDimensionNumber(value, false);
 
 /** The rows shown, storey by storey, as a CSV file Excel opens as is: semicolons, decimal commas, UTF-8 with its mark. */
 export function ifcQuantitiesCsv(model: IfcModel, filter: IfcFilter): string {
-  const lines = ["Classe IFC;Nature;Type;Section;Niveau;Nombre;Longueur (m);Longueurs approchées;Surface (m²);Volume (m³)"];
+  const withNetworks = model.networks?.items.some(item => item.kind === "system");
+  const lines = ["Classe IFC;Nature;Type;Section;Niveau;Nombre;Longueur (m);Longueurs approchées;Surface (m²);Volume (m³)"
+    + (withNetworks ? ";Réseau;Abréviation;Source du réseau;Groupe IFC" : "")];
   for (const row of model.rows) {
-    if (!kept(filter, row) || filter.shown[row.cls] === false) continue;
+    if (!keptIfcGroup(filter, row) || filter.shown[row.cls] === false) continue;
     const name = model.classes[row.cls] ?? "";
+    const network = model.networks?.items[row.network ?? -1];
     lines.push([
       cadCsvCell(name), cadCsvCell(ifcClassLabel(name)), cadCsvCell(row.type), ifcSectionLabel(row.section), cadCsvCell(ifcStoreyLabel(model, row.storey)), row.count,
       row.lengths > 0 ? decimal(row.length) : "", row.approximate > 0 ? row.approximate : "", row.areas > 0 ? decimal(row.area) : "", row.volumes > 0 ? decimal(row.volume) : "",
+      ...(withNetworks ? [cadCsvCell(network?.name ?? ""), cadCsvCell(network?.abbreviation ?? ""), cadCsvCell(network?.source ?? ""), network?.group ?? ""] : []),
     ].join(";"));
   }
   return `\uFEFF${lines.join("\r\n")}\r\n`;

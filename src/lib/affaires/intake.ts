@@ -1,3 +1,4 @@
+import { ifcSelectionSchema } from "../cad/ifc-selection.ts";
 import { scopeInstructionSchema } from "./scope-instruction.ts";
 import { z } from "zod";
 import { drawingNotesSchema } from "./drawing-evidence.ts";
@@ -65,11 +66,11 @@ export function isAffaireIntakeCadDocument(fileName: string) {
 /** A DXF is read in MergeOne (view, quantities, plotted PDF), and so is a DWG once converted; a FreeCAD document shows its objects and its sketches; an IFC model is seen in 3D and counted; an RVT is only kept. */
 export const AFFAIRE_INTAKE_DXF_NOTICE = "Original DXF conservé. Ouvrez-le pour visualiser le plan et relever ses quantités ; ajoutez son tracé PDF au dossier pour le métré.";
 export const AFFAIRE_INTAKE_FCSTD_NOTICE = "Original FreeCAD conservé. Ouvrez-le pour voir l’aperçu de la maquette, ses objets avec leurs dimensions et ses esquisses ; pour le métré, ajoutez le tracé PDF de ses esquisses ou un export PDF de ses plans.";
-export const AFFAIRE_INTAKE_IFC_NOTICE = "Maquette IFC conservée. Ouvrez-la pour la voir en 3D et relever ses quantités par classe, type et niveau.";
+export const AFFAIRE_INTAKE_IFC_NOTICE = "Maquette IFC conservée. Ouvrez-la pour la voir en 3D et relever ses quantités par réseau, classe, type et niveau.";
 export const AFFAIRE_INTAKE_DWG_NOTICE = "Original DWG conservé. Ouvrez-le pour visualiser le plan et relever ses quantités (formats AutoCAD R13 à 2018) ; ajoutez son tracé PDF au dossier pour le métré.";
 
 /** Where the browser asks for a piece of the dossier: the piece itself (`preview`), or the DXF the server converts a DWG into (`drawing`). */
-export function affaireIntakeFileUrl(projectId: string, documentId: string, part: "preview" | "drawing" | "transcription"): string {
+export function affaireIntakeFileUrl(projectId: string, documentId: string, part: "preview" | "drawing" | "transcription" | "ifc-selection"): string {
   return `/api/affaires/${encodeURIComponent(projectId)}/intake/files/${encodeURIComponent(documentId)}/${part}`;
 }
 
@@ -216,6 +217,7 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
     id: z.string().regex(/^[a-f0-9]{64}$/), receipt: z.string().regex(/^[a-f0-9]{64}$/),
     date: z.string().datetime(), lots: z.array(z.string().max(160)).max(20),
   })).optional(),
+  ifcSelection: ifcSelectionSchema.optional(),
   drawingView: drawingViewSchema.optional(),
   drawingPartial: z.boolean().optional(),
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
@@ -552,16 +554,18 @@ export function normalizeAffaireIntakeExtractedMetadata(
   }
 
   if (value && typeof value === "object") {
-    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, ...facts } = value as Record<string, unknown>;
+    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, coverHint, ifcSelection, ...facts } = value as Record<string, unknown>;
     const base = affaireIntakeAiMetadataSchema.safeParse(facts);
     const category = affaireIntakeCategoryProposalSchema.safeParse(proposal);
     const plan = intakePlanRevisionProofSchema.safeParse(proof);
     const origin = planExportOriginSchema.safeParse(planOrigin);
     const cover = intakeCoverHintSchema.safeParse(coverHint);
+    const selection = ifcSelectionSchema.safeParse(ifcSelection);
     return { ...(base.success ? base.data : createEmptyAffaireIntakeExtractedMetadata()),
       ...(base.success && category.success && { aiCategoryProposal: category.data }),
       ...(plan.success && { planRevisionProof: plan.data }),
       ...(origin.success && { planOrigin: origin.data }),
+      ...(selection.success && { ifcSelection: selection.data }),
       ...(cover.success && { coverHint: cover.data }) };
   }
   return createEmptyAffaireIntakeExtractedMetadata();
@@ -570,6 +574,7 @@ export function normalizeAffaireIntakeExtractedMetadata(
 /** Source facts belong to the deposit and survive every classification of its bytes. */
 export function intakeDocumentSourceMetadata(metadata: AffaireIntakeExtractedMetadata) {
   return {
+    ...(metadata.ifcSelection && { ifcSelection: metadata.ifcSelection }),
     ...(metadata.dce && { dce: metadata.dce }),
     ...(metadata.dceScopes && { dceScopes: metadata.dceScopes }),
     ...(metadata.planRevisionProof !== undefined && { planRevisionProof: metadata.planRevisionProof }),

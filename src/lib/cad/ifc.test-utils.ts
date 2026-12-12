@@ -227,5 +227,37 @@ export function boilerRoomIfc(options: IfcFileOptions = {}): Uint8Array {
   }, options);
 }
 
+/** Network properties of an element or of the system itself. */
+export function ifcSystemProperties(ifc: IfcWriter, ids: string[], fields: Record<string, string>) {
+  const members = Object.entries(fields).map(([field, value]) =>
+    ifc.add(`IFCPROPERTYSINGLEVALUE(${ifcText(field)},$,IFCLABEL(${ifcText(value)}),$)`));
+  const set = ifc.add(`IFCPROPERTYSET(${ifc.guid()},${ifc.owner},'Circuits',$,(${members.join(",")}))`);
+  ifc.add(`IFCRELDEFINESBYPROPERTIES(${ifc.guid()},${ifc.owner},$,$,(${ids.join(",")}),${set})`);
+}
+
+/** Five identical pipes, with five different lengths. Only the networks tell them apart. */
+export function networksIfc(options: IfcFileOptions = {}) {
+  return ifcFile((ifc) => {
+    const four = ifc.schema === "IFC4";
+    const pipes = Array.from({ length: 5 }, (_, i) =>
+      ifc.element(four ? "IFCPIPESEGMENT" : "IFCFLOWSEGMENT", {
+        name: `Tronçon ${i + 1}`, objectType: "Tube atelier", placement: ifc.placement([500 * i, 0, 0]),
+        shape: ifc.shape([ifc.extrusion(ifc.circle(25), (i + 1) * 1000)]), more: four ? ["$"] : [],
+      }));
+    ifc.contain(ifc.storey("Galerie", 0), pipes);
+    const cold = ifc.add(`IFCSYSTEM(${ifc.guid()},${ifc.owner},'Eau froide du jardin',$,$)`);
+    const fire = ifc.add(four
+      ? `IFCDISTRIBUTIONSYSTEM(${ifc.guid()},${ifc.owner},'Sprinkler atelier',$,$,$,.FIREPROTECTION.)`
+      : `IFCSYSTEM(${ifc.guid()},${ifc.owner},'Sprinkler atelier',$,$)`);
+    const link = (group: string, ids: string[]) =>
+      ifc.add(`IFCRELASSIGNSTOGROUP(${ifc.guid()},${ifc.owner},$,$,(${ids.join(",")}),$,${group})`);
+    link(cold, [pipes[0], pipes[3]]);
+    link(cold, [pipes[0]]);
+    link(fire, [pipes[1], pipes[3]]);
+    ifcSystemProperties(ifc, [cold], { "Abréviation du système": "JAR" });
+    ifcSystemProperties(ifc, [pipes[4]], { "System Name": "Boucle test", "System Abbreviation": "BCL", "System Type": "Circuit" });
+  }, options);
+}
+
 /** The reading of `boilerRoomIfc`, whatever its schema: what a test or a journey expects of it. */
 export const BOILER_ROOM_IFC = { elements: 12, storeys: ["Sous-sol", "Rez-de-chaussée"] } as const;
