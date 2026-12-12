@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Maximize, Minimize, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,11 @@ import { decisions, type PresentedRow } from "./dce-presentation";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 import { ImageView, OfficeView } from "./DcePreviewContent";
 import "./AffaireDocumentDesk.css";
+
+const DceCadPreview = dynamic(() => import("./DceCadPreview"), {
+  ssr: false,
+  loading: () => <p className="m-auto p-4">Ouverture du lecteur…</p>,
+});
 
 export default function DcePreview({
   items,
@@ -138,7 +144,9 @@ export default function DcePreview({
           </p>
         </div>
         <div key={source} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-surface-subtle">
-          {row.file.size > AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES ? (
+          {kind === "dwg" || kind === "ifc" ? (
+            <DceCadPreview url={source} name={row.name} size={row.file.size} kind={kind} />
+          ) : row.file.size > AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES ? (
             <p className="m-auto p-4 text-center" role="status">
               Cette pièce dépasse 50 Mio. Téléchargez l’original pour la consulter.
             </p>

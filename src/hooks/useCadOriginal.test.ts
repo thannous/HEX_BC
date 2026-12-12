@@ -52,6 +52,28 @@ afterEach(() => {
 });
 
 describe("useCadOriginal", () => {
+  it("transfers the complete IFC to the deposit reader and aborts it on close", async () => {
+    const workers = installWorkers();
+    const get = vi.fn(async (_url: string, _init: RequestInit) => new Response("abc"));
+    vi.stubGlobal("fetch", get);
+    const { unmount } = renderHook(() => useCadOriginal({ url: "/dce", fileName: "Salle.IFC", depositSize: 3 }));
+    const request = await lastRequest(() => workers[0]);
+    expect(request).toMatchObject({ type: "read", preview: "ifc" });
+    if (request.type !== "read") throw new Error("read expected");
+    expect(new TextDecoder().decode(request.buffer)).toBe("abc");
+    unmount();
+    expect(get.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(workers[0].terminate).toHaveBeenCalledOnce();
+  });
+
+  it("does not display an incomplete model", async () => {
+    const workers = installWorkers();
+    vi.stubGlobal("fetch", async () => new Response("abc"));
+    const { result } = renderHook(() => useCadOriginal({ url: "/dce", fileName: "Salle.ifc", depositSize: 4 }));
+    await waitFor(() => expect(result.current.state.status).toBe("error"));
+    expect(workers).toHaveLength(0);
+  });
+
   it("does nothing without a CAD original", () => {
     const workers = installWorkers(), fetchMock = installFetch();
     const { result } = renderHook(() => useCadOriginal(null));
@@ -237,6 +259,20 @@ describe("useCadOriginal", () => {
       vi.stubGlobal("fetch", fetchMock);
       return fetchMock;
     }
+
+    it("keeps the thumbnail while converting a deposit and releases the read-only worker", async () => {
+      const workers = installWorkers(), fetchMock = installDwgFetch(() => ({ ok: true, arrayBuffer: async () => dxf }));
+      const { result } = renderHook(() => useCadOriginal({ ...dwg, depositSize: 8 }));
+      const first = await lastRequest(() => workers[0]);
+      await answer(workers[0], { requestId: first.requestId, ok: true, type: "read", original: summary });
+      expect(result.current.state).toMatchObject({ status: "loading", converting: true, summary: { format: "dwg" } });
+      const second = await lastRequest(() => workers[0], 2);
+      expect(second).toMatchObject({ preview: "drawing" });
+      expect(fetchMock.mock.calls[1][1]?.headers).toEqual({ "X-MergeOne-DCE": "1" });
+      await answer(workers[0], { requestId: second.requestId, ok: false, type: "read", reason: "failed" });
+      await waitFor(() => expect(result.current.state).toMatchObject({ status: "ready", original: summary }));
+      expect(workers[0].terminate).toHaveBeenCalledOnce();
+    });
 
     it("asks the server for its DXF and reads it with the worker that read the DWG", async () => {
       const workers = installWorkers(), fetchMock = installDwgFetch(() => ({ ok: true, arrayBuffer: async () => dxf }));
