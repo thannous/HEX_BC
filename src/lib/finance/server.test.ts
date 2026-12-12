@@ -24,7 +24,7 @@ describe("Accès aux finances", () => {
       tenantId: "societe",
       userId: "membre",
       tenantRole: "director",
-      supabase: { from: mocks.from },
+      supabase: { from: mocks.from, rpc: async () => ({ data: false }) },
     });
   });
   it.each(["viewer", "engineer", "director", "admin"] as const)(
@@ -34,7 +34,11 @@ describe("Accès aux finances", () => {
       const enabled = role === "director" || role === "admin";
       expect(groups.flatMap((g) => g.items).some((i) => i.href === "/dashboard/finance")).toBe(enabled);
       if (!enabled) {
-        mocks.auth.mockResolvedValue({ tenantId: "societe", tenantRole: role, supabase: { from: mocks.from } });
+        mocks.auth.mockResolvedValue({
+          tenantId: "societe",
+          tenantRole: role,
+          supabase: { from: mocks.from, rpc: async () => ({ data: false }) },
+        });
         await expect(financeData()).rejects.toThrow("404");
         await expect(writeFinancePlan("societe", null, plan)).rejects.toThrow("404");
         expect(mocks.from).not.toHaveBeenCalled();

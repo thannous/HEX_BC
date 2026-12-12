@@ -10,13 +10,21 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { invoiceAmounts, planSchema, type Company, type Invoice, type Plan } from "@/lib/finance/plan";
+import {
+  invoiceAmounts,
+  planSchema,
+  type Company,
+  type Invoice,
+  type Plan,
+  type DocumentNumbers,
+} from "@/lib/finance/plan";
 import { posts, postKeys } from "@/lib/finance/metrics";
 import { centsEditorValue, parseEuroToCents } from "@/lib/money";
 import { formatDecimalInput, parseQuantity } from "@/lib/numeric-input/parsers";
 import { eur, muted, releaseNames, stateNames, type Edit } from "./shared";
 
 const titles = {
+  credits: "Avoir sur facture",
   company: "Données entreprise",
   jobs: "Suivi de rentabilité",
   flows: "Flux de trésorerie",
@@ -202,7 +210,57 @@ function InvoicePreview({ invoice }: { invoice: Invoice | undefined }) {
   );
 }
 
-function Fields({ edit, plan }: { edit: Edit; plan: Plan }) {
+function InvoiceIdentity({ invoice, plan, numbered }: { invoice?: Invoice; plan: Plan; numbered: boolean }) {
+  const [jobId, setJobId] = useState(invoice?.jobId ?? "");
+  const linked = plan.jobs.find((j) => j.id === jobId);
+  return (
+    <>
+      {plan.jobs.length > 0 && (
+        <label className="grid gap-1 text-sm">
+          Affaire suivie
+          <NativeSelect
+            name="jobId"
+            value={jobId}
+            disabled={!!invoice?.jobId && numbered}
+            onChange={(e) => setJobId(e.target.value)}
+          >
+            <option value="">Saisie libre</option>
+            {plan.jobs.map((j) => (
+              <option key={j.id} value={j.id}>
+                {j.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+      )}
+      {linked ? (
+        <input type="hidden" name="name" value={linked.name} />
+      ) : (
+        <Field label="Affaire ou client" name="name" kind="text" value={invoice?.name} required />
+      )}
+    </>
+  );
+}
+
+function Fields({ edit, plan, numbers }: { edit: Edit; plan: Plan; numbers: DocumentNumbers }) {
+  if (edit.kind === "credits") {
+    const invoice = plan.invoices.find((i) => i.id === edit.invoiceId);
+    return (
+      <>
+        <p className={muted}>
+          Facture {invoice?.reference} · {invoice?.name}
+        </p>
+        <Group title="Avoir déjà imputé">
+          <Field label="Référence de l’avoir" name="reference" kind="text" value={edit.item?.reference} required />
+          <Field label="Montant déduit du solde TTC (€)" name="value" value={edit.item?.value} required />
+        </Group>
+        <p className={muted}>
+          Saisissez le montant net imputé au solde client. L’avoir réduit la créance, sans encaissement. La retenue
+          et le marché signé restent inchangés.
+        </p>
+      </>
+    );
+  }
   if (edit.kind === "company") return <CompanyFields c={plan.company} />;
   if (edit.kind === "jobs") return <JobFields {...edit} />;
   if (edit.kind === "flows")
@@ -228,14 +286,33 @@ function Fields({ edit, plan }: { edit: Edit; plan: Plan }) {
   return (
     <>
       <Group title="Identification">
-        <Field label="Affaire ou client" name="name" kind="text" value={i?.name} required />
-        <Field label="Référence unique" name="reference" kind="text" value={i?.reference} required />
+        {edit.kind === "invoices" ? (
+          <InvoiceIdentity invoice={edit.item} plan={plan} numbered={!!(i && numbers[i.id])} />
+        ) : (
+          <Field label="Affaire ou client" name="name" kind="text" value={i?.name} required />
+        )}
+        <Field
+          label={edit.kind === "invoices" ? "Référence d’origine" : "Référence unique"}
+          name="reference"
+          kind="text"
+          value={i?.reference}
+          required
+        />
       </Group>
       {edit.kind === "invoices" ? (
         <>
           <InvoicePreview invoice={edit.item} />
           <Group title="Suivi du règlement · sans émission ni envoi">
-            <Choice label="État" name="state" options={stateNames} value={edit.item?.state} />
+            <Choice
+              label="État"
+              name="state"
+              options={
+                edit.item && edit.item.state !== "draft" && numbers[edit.item.id]?.FAC
+                  ? { issued: stateNames.issued, dispute: stateNames.dispute }
+                  : stateNames
+              }
+              value={edit.item?.state}
+            />
             <Field label="Échéance contractuelle" name="due" kind="date" value={edit.item?.due} />
             <Field label="Encaissement prévu" name="expected" kind="date" value={edit.item?.expected} />
           </Group>
@@ -285,6 +362,13 @@ function draft(edit: Edit, data: FormData) {
       signedHours: number("signedHours", true),
       contribution: number("contribution"),
     };
+  if (edit.kind === "credits")
+    return {
+      id: edit.item?.id ?? crypto.randomUUID(),
+      invoiceId: edit.invoiceId,
+      reference: text("reference"),
+      value: number("value"),
+    };
   const common = { id: edit.item?.id ?? crypto.randomUUID(), name: text("name") };
   if (edit.kind === "flows") {
     const value = number("value");
@@ -318,6 +402,7 @@ function draft(edit: Edit, data: FormData) {
   if (edit.kind === "guarantees") return { ...doc, kind: text("kind"), value: number("value") };
   return {
     ...doc,
+    jobId: data.has("jobId") ? text("jobId") || undefined : edit.item?.jobId,
     ht: number("ht"),
     vat: number("vat"),
     retention: number("retention"),
@@ -329,12 +414,16 @@ function draft(edit: Edit, data: FormData) {
 }
 
 export function Editor({
+  numbers,
+  numbering,
   edit,
   plan,
   close,
   save,
   example,
 }: {
+  numbers: DocumentNumbers;
+  numbering: boolean;
   edit: Edit;
   plan: Plan;
   close: () => void;
@@ -353,7 +442,7 @@ export function Editor({
       let input: unknown;
       if (edit.kind === "company") input = { ...plan, company: row };
       else {
-        const rows = plan[edit.kind];
+        const rows = plan[edit.kind] ?? [];
         input = {
           ...plan,
           [edit.kind]: edit.item
@@ -393,14 +482,25 @@ export function Editor({
           <DialogTitle>{titles[edit.kind]}</DialogTitle>
           <DialogDescription>
             {example
-              ? "Exemple fictif · Modifications temporaires."
+              ? "Exemple fictif · Numéros simulés et modifications temporaires."
               : "Données partagées avec la direction de votre société."}{" "}
             {edit.kind === "company" ? "Laissez vides les données inconnues." : ""}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={submit} autoComplete="off">
           <fieldset className="min-w-0 space-y-4" disabled={busy || removing}>
-            <Fields edit={edit} plan={plan} />
+            {numbering && (edit.kind === "invoices" || edit.kind === "credits") && (
+              <p className={muted}>
+                {edit.item && numbers[edit.item.id]
+                  ? "Suivi interne · " + Object.values(numbers[edit.item.id]).join(" · ")
+                  : edit.item
+                    ? "Référence d’origine conservée."
+                    : "Le numéro de suivi interne est attribué à l’enregistrement."}
+                {edit.kind === "invoices" &&
+                  " Une situation à facturer reçoit un numéro SIT. Le suivi d’une facture émise reçoit un numéro FAC."}
+              </p>
+            )}
+            <Fields edit={edit} plan={plan} numbers={numbers} />
           </fieldset>
           <div className="sticky -bottom-6 -mx-1 space-y-2 border-t border-border bg-surface px-1 py-2">
             {error && (
@@ -411,6 +511,10 @@ export function Editor({
             {removing && (
               <p role="alert" className="text-sm">
                 Retirer cette ligne et ses effets du suivi financier ?
+                {edit.kind !== "company" &&
+                  edit.item &&
+                  numbers[edit.item.id] &&
+                  " Son numéro sera définitivement retiré du suivi et ne sera pas réutilisé."}
               </p>
             )}
             <DialogFooter>

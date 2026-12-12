@@ -12,9 +12,12 @@ armyTest("NOM01 the admin previews document numbers, short codes and the annual 
   await screen.getByLabel("Code entreprise").fill("xyz");
   const types = screen.getByRole("group", "Type de document", { exact: true });
   await expect(types.getByRole("button", /Avenant/)).toHaveCount(0);
-  for (const title of ["Facture", "Situation de travaux", "Avoir", "Bon de livraison"]) {
-    await expect(types.getByRole("button", title, { exact: true })).toBeDisabled();
+  await expect(types.getByRole("button", "Bon de livraison", { exact: true })).toBeDisabled();
+  for (const code of ["SIT", "FAC", "AVO"]) {
+    await types.getByRole("button", new RegExp(code)).click();
+    await expect(screen.getByText(new RegExp("^XYZ-" + code + "-\\d{4}-\\d+$"))).toBeVisible();
   }
+  await types.getByRole("button", /Bon de commande/).click();
   await expect(screen.getByText(/^XYZ-COM-\d{4}-\d+_ORION_TUBEX\.pdf$/)).toBeVisible();
   await expect(screen.getByText("Confirmation de commande", { exact: true })).toBeVisible();
   await app.screenshot("NOM01-fiche");

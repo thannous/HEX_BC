@@ -16,6 +16,8 @@ const data = {
   revision: null,
   updated: null,
   sources: [],
+  numbering: false,
+  numbers: {},
 };
 const button = (name: string) => screen.getByRole("button", { name });
 
@@ -64,6 +66,58 @@ describe("Tableau Finance", () => {
     expect(await screen.findByText(/8,55 %/)).toHaveTextContent(/5,25 %.*1 028,51.*50 €/);
   });
 
+  it("conserve la référence source et impute un avoir sans paiement", async () => {
+    const user = userEvent.setup();
+    const initial = emptyPlan(data.today);
+    const id = crypto.randomUUID();
+    initial.invoices = [
+      {
+        id,
+        name: "Orme",
+        reference: "ORI-19",
+        state: "issued",
+        due: "2026-11-01",
+        expected: null,
+        ht: 100000,
+        vat: 0,
+        retention: 0,
+        paid: 0,
+        release: "watch",
+        releaseDay: null,
+      },
+    ];
+    const numbers = { [id]: { SIT: "XYZ-SIT-2611-1", FAC: "XYZ-FAC-2612-1", project: "ORME" } };
+    vi.mocked(saveFinance).mockResolvedValueOnce({ revision: "new", updated: "2026-12-11T12:00:00Z", numbers });
+    render(<FinanceDashboard data={{ ...data, initial, numbers, numbering: true }} />);
+    await user.click(screen.getByRole("tab", { name: "Facturation" }));
+    expect(screen.getByText(/XYZ-SIT-2611-1.*XYZ-FAC-2612-1.*ORME/)).toBeVisible();
+    await user.click(button("Ajouter un avoir · ORI-19"));
+    await user.type(screen.getByLabelText("Référence de l’avoir"), "NC-1");
+    await user.type(screen.getByLabelText(/Montant déduit/), "250");
+    await user.click(button("Enregistrer"));
+    expect(await screen.findByText("NC-1 · 250 €")).toBeVisible();
+    expect(saveFinance).toHaveBeenCalledWith(
+      data.tenantId,
+      null,
+      expect.objectContaining({
+        credits: [expect.objectContaining({ invoiceId: id, reference: "NC-1", value: 25000 })],
+      }),
+    );
+    expect(screen.getByRole("cell", { name: "750 €" })).toBeVisible();
+  });
+  it("simule le passage de situation à facture sans perdre la première référence", async () => {
+    vi.clearAllMocks();
+    const user = userEvent.setup();
+    render(<FinanceDashboard data={data} />);
+    await user.click(button("Essayer un exemple"));
+    await user.click(screen.getByRole("tab", { name: "Facturation" }));
+    await user.click(button("Atrium · S-08"));
+    await user.selectOptions(screen.getByLabelText("État"), "issued");
+    await user.type(screen.getByLabelText("Échéance contractuelle"), "2027-01-30");
+    await user.click(button("Appliquer à l’exemple"));
+    expect(await screen.findByText(/BRL-SIT-2612-1 · BRL-FAC-2612-3/)).toBeVisible();
+    expect(saveFinance).not.toHaveBeenCalled();
+  });
   it("ne substitue pas une feuille vide à une lecture défaillante", () => {
     render(<FinanceDashboard data={{ ...data, initial: null }} />);
     expect(screen.getByRole("alert")).toHaveTextContent("indisponible");

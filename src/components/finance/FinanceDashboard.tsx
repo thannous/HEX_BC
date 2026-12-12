@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { examplePlan } from "@/lib/finance/example";
 import { calculate } from "@/lib/finance/metrics";
-import type { Plan } from "@/lib/finance/plan";
+import { previewExampleNumbers } from "@/lib/finance/numbering";
+import type { DocumentNumbers, Plan } from "@/lib/finance/plan";
 import type { FinanceData } from "@/lib/finance/server";
 import { Cash } from "./Cash";
 import { Editor } from "./Editor";
@@ -19,7 +20,10 @@ import { date, muted, tabs, type Edit, type Tab } from "./shared";
 export function FinanceDashboard({ data }: { data: FinanceData }) {
   const [live, setLive] = useState(data.initial);
   const [revision, setRevision] = useState(data.revision);
+  const [numbers, setNumbers] = useState(data.numbers);
+  const [numberError, setNumberError] = useState(false);
   const [updated, setUpdated] = useState(data.updated);
+  const [demoNumbers, setDemoNumbers] = useState<DocumentNumbers>({});
   const [example, setExample] = useState<Plan | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const [editor, setEditor] = useState<Edit | null>(null);
@@ -34,10 +38,13 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
     Object.entries(live.company).every(([key, value]) => key === "day" || value === null);
   const toggleExample = () => {
     setTab("overview");
-    setExample(example ? null : examplePlan());
+    const sample = example ? null : examplePlan();
+    setDemoNumbers(sample ? previewExampleNumbers(sample) : {});
+    setExample(sample);
   };
   async function save(next: Plan) {
     if (example) {
+      setDemoNumbers((current) => previewExampleNumbers(next, current));
       setExample(next);
       return;
     }
@@ -46,6 +53,8 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
       throw new Error(result?.error ?? "Enregistrement impossible. Vérifiez la connexion puis réessayez.");
     setRevision(result.revision);
     setUpdated(result.updated);
+    setNumberError(!result.numbers);
+    setNumbers(result.numbers ?? {});
     setLive(next);
   }
   const header = (
@@ -88,10 +97,19 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
         </p>
       </>
     );
-  const view = { plan, metrics: calculate(plan), edit: setEditor };
+  const view = {
+    numbers: example ? demoNumbers : numbers,
+    numbering: !!example || data.numbering,
+    plan,
+    metrics: calculate(plan),
+    edit: setEditor,
+  };
   return (
     <div className="min-w-0">
       {header}
+      {numberError && !example && (
+        <p role="alert">Enregistré. Rechargez la page pour actualiser les numéros de suivi.</p>
+      )}
       <Tabs
         key={example ? "example" : "live"}
         value={tab}
@@ -130,7 +148,15 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
         </TabsContent>
       </Tabs>
       {editor && (
-        <Editor edit={editor} plan={plan} example={!!example} close={() => setEditor(null)} save={save} />
+        <Editor
+          numbers={view.numbers}
+          numbering={view.numbering}
+          edit={editor}
+          plan={plan}
+          example={!!example}
+          close={() => setEditor(null)}
+          save={save}
+        />
       )}
     </div>
   );

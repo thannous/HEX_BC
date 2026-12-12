@@ -3,7 +3,16 @@ import type { ReactNode } from "react";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { cn } from "@/lib/utils";
 import type { Metrics } from "@/lib/finance/metrics";
-import type { Job, Invoice, Flow, Guarantee, Plan, ProjectSource } from "@/lib/finance/plan";
+import type {
+  Credit,
+  DocumentNumbers,
+  Job,
+  Invoice,
+  Flow,
+  Guarantee,
+  Plan,
+  ProjectSource,
+} from "@/lib/finance/plan";
 
 export const tabs = {
   overview: "Synthèse",
@@ -14,13 +23,20 @@ export const tabs = {
 };
 export type Tab = keyof typeof tabs;
 export type Edit =
+  | { kind: "credits"; item?: Credit; invoiceId: string }
   | { kind: "company" }
   | { kind: "jobs"; item?: Job; source?: ProjectSource }
   | { kind: "flows"; item?: Flow }
   | { kind: "invoices"; item?: Invoice }
   | { kind: "guarantees"; item?: Guarantee };
 
-export type View = { plan: Plan; metrics: Metrics; edit: (view: Edit) => void };
+export type View = {
+  numbers: DocumentNumbers;
+  numbering: boolean;
+  plan: Plan;
+  metrics: Metrics;
+  edit: (view: Edit) => void;
+};
 
 export const stateNames = { draft: "À facturer", issued: "Émise", dispute: "En litige" };
 export const releaseNames = {

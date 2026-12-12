@@ -16,8 +16,20 @@ import {
   type View,
 } from "./shared";
 
-export function Invoices({ metrics: m, plan, edit }: View) {
-  const source = "Situations et factures saisies dans Finance au " + date(plan.company.day, true) + ".";
+function Tracking({ numbers, id }: { numbers: View["numbers"]; id: string }) {
+  const row = numbers[id];
+  if (!row) return null;
+  return (
+    <span className="block text-xs text-muted-foreground">
+      {[row.SIT, row.FAC, row.AVO, row.project && "Aff. " + row.project, row.customer && "Client " + row.customer]
+        .filter(Boolean)
+        .join(" · ")}
+    </span>
+  );
+}
+export function Invoices({ metrics: m, plan, edit, numbers, numbering }: View) {
+  const credited = sum(m.credits, (c) => c.value);
+  const source = "Situations, factures et avoirs saisis dans Finance au " + date(plan.company.day, true) + ".";
   const invoice = (id: string) => edit({ kind: "invoices", item: plan.invoices.find((i) => i.id === id) });
   const open = sum(m.open, (i) => i.outstanding);
   const draft = sum(m.drafts, (i) => i.ht);
@@ -38,16 +50,18 @@ export function Invoices({ metrics: m, plan, edit }: View) {
         <Figure
           label="Reste à encaisser"
           value={eur(open)}
-          note="Net des retenues et règlements"
+          note="Net des retenues, règlements et avoirs"
           help={{
             meaning: "Créances sur les factures émises, y compris les litiges.",
-            formula: "Total TTC émis − retenues − règlements reçus.",
+            formula: "Total TTC émis − retenues − règlements reçus − avoirs imputés.",
             detail:
               eur(sum(m.issued, (i) => i.gross)) +
               " − " +
               eur(sum(m.issued, (i) => i.retained)) +
               " − " +
-              eur(sum(m.issued, (i) => i.paid)),
+              eur(sum(m.issued, (i) => i.paid)) +
+              " − " +
+              eur(credited),
             source,
           }}
         />
@@ -72,7 +86,16 @@ export function Invoices({ metrics: m, plan, edit }: View) {
         />
       </Figures>
       <Panel
-        title="Situations et factures"
+        title="Situations, factures et avoirs"
+        help={{
+          meaning:
+            "Le numéro de suivi interne identifie la pièce dans Finance. Conservez la référence d’origine du document comptable.",
+          formula:
+            "Après activation dans Nomenclature, chaque série suit le format entreprise – série – AAMM – compteur annuel. La situation SIT reste attachée à la facture FAC. Un avoir AVO s’impute sur son solde.",
+          detail:
+            "L’enregistrement réserve un numéro. Les modifications conservent ce numéro et les codes de l’affaire et du client. L’exemple utilise des numéros fictifs.",
+          source: "Administration · Nomenclature · Numérotation",
+        }}
         actions={
           <Button variant="outline" onClick={() => edit({ kind: "invoices" })}>
             Ajouter une situation
@@ -80,13 +103,25 @@ export function Invoices({ metrics: m, plan, edit }: View) {
         }
       >
         <p className={muted}>
-          Suivi interne. Enregistrez les règlements reçus à la date de situation. Seul un solde émis, hors litige,
-          avec une date d’encaissement future alimente la prévision.
+          {numbering
+            ? "Les numéros de suivi SIT, FAC et AVO complètent les références d’origine."
+            : "Les références d’origine sont conservées."}{" "}
+          Finance n’émet aucun document. Seules les factures émises, hors litige, avec une date d’encaissement
+          future alimentent la prévision.
         </p>
         {m.invoices.length > 0 && (
           <Table
             title="Factures clients"
-            headers={["Affaire", "État", "HT", "Net à payer", "Solde", "Échéance", "Prévu le"]}
+            headers={[
+              "Affaire et référence",
+              "État",
+              "HT",
+              "Net à payer",
+              "Solde",
+              "Échéance",
+              "Prévu le",
+              "Avoirs",
+            ]}
           >
             {m.invoices.map((i) => (
               <tr key={i.id}>
@@ -94,6 +129,7 @@ export function Invoices({ metrics: m, plan, edit }: View) {
                   <Button variant="link" onClick={() => invoice(i.id)}>
                     {i.name} · {i.reference}
                   </Button>
+                  <Tracking numbers={numbers} id={i.id} />
                 </th>
                 <td className={cn(i.overdue && i.outstanding > 0 && "text-danger")}>
                   {i.state !== "draft" && !i.outstanding
@@ -108,7 +144,7 @@ export function Invoices({ metrics: m, plan, edit }: View) {
                     {eur(i.net)}
                     <Explain
                       title={"Net à payer · " + i.reference}
-                      meaning="Montant dû par le client avant déduction des paiements déjà reçus."
+                      meaning="Montant initial dû par le client avant déduction des règlements et des avoirs."
                       formula="HT + TVA − retenue sur le TTC. Chaque montant est arrondi au centime."
                       detail={
                         eur(i.ht) +
@@ -125,7 +161,10 @@ export function Invoices({ metrics: m, plan, edit }: View) {
                         ") = " +
                         eur(i.net) +
                         ". Reçu · " +
-                        eur(i.paid)
+                        eur(i.paid) +
+                        (i.credited
+                          ? " · Avoirs imputés · " + eur(i.credited) + " · Solde · " + eur(i.outstanding)
+                          : "")
                       }
                       source={source}
                     />
@@ -134,6 +173,37 @@ export function Invoices({ metrics: m, plan, edit }: View) {
                 <td>{i.state === "draft" ? "—" : eur(i.outstanding)}</td>
                 <td>{date(i.due, true)}</td>
                 <td>{m.expected.some((e) => e.id === i.id) ? date(i.expected, true) : "—"}</td>
+                <td>
+                  {i.state === "draft" ? (
+                    "—"
+                  ) : (
+                    <>
+                      {m.credits
+                        .filter((c) => c.invoiceId === i.id)
+                        .map((c) => (
+                          <div key={c.id}>
+                            <Button
+                              variant="link"
+                              onClick={() => edit({ kind: "credits", invoiceId: i.id, item: c })}
+                            >
+                              {c.reference} · {eur(c.value)}
+                            </Button>
+                            <Tracking numbers={numbers} id={c.id} />
+                          </div>
+                        ))}
+                      {i.outstanding > 0 && (
+                        <Button
+                          variant="link"
+                          aria-label={"Ajouter un avoir · " + i.reference}
+                          onClick={() => edit({ kind: "credits", invoiceId: i.id })}
+                        >
+                          Ajouter un avoir
+                        </Button>
+                      )}
+                      {!i.outstanding && !i.credited && "—"}
+                    </>
+                  )}
+                </td>
               </tr>
             ))}
           </Table>
@@ -143,7 +213,7 @@ export function Invoices({ metrics: m, plan, edit }: View) {
   );
 }
 
-export function Guarantees({ metrics: m, plan, edit }: View) {
+export function Guarantees({ metrics: m, plan, edit, numbers }: View) {
   const source = "Retenues sur factures émises et garanties ajoutées manuellement.";
   const confirmed = m.retained.filter(
     (g) => g.release === "confirmed" && g.releaseDay && g.releaseDay > plan.company.day,
@@ -213,7 +283,10 @@ export function Guarantees({ metrics: m, plan, edit }: View) {
                   <td>{eur(g.value)}</td>
                   <td className={cn(g.release === "blocked" && "text-danger")}>{releaseNames[g.release]}</td>
                   <td>{date(g.releaseDay, true)}</td>
-                  <td>{i ? "Facture" : "Saisie"}</td>
+                  <td>
+                    {i ? "Facture" : "Saisie"}
+                    <Tracking numbers={numbers} id={g.id} />
+                  </td>
                 </tr>
               );
             })}

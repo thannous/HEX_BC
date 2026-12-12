@@ -12,7 +12,7 @@ import {
 } from "@/lib/auth/tenant-context";
 import { readFreshV3CostSubtotalCents } from "@/lib/estimates/effective-margin";
 import { readAllRows } from "@/lib/supabase/read-all";
-import { emptyPlan, planSchema, type ProjectSource } from "./plan";
+import { documentNumbersSchema, emptyPlan, planSchema, type ProjectSource } from "./plan";
 
 function checkRole(context: AuthenticatedTenantContext) {
   if (context.tenantRole !== "director" && context.tenantRole !== "admin") notFound();
@@ -111,9 +111,10 @@ export async function financeData() {
   const context = await getAuthenticatedTenantContext();
   checkRole(context);
   const { tenantId, supabase } = context;
-  const [sources, { data, error }] = await Promise.all([
+  const [sources, { data, error }, naming] = await Promise.all([
     readSources(context).catch(() => null),
-    supabase.from("finance_plans").select("revision,updated_at,plan").eq("tenant_id", tenantId).maybeSingle(),
+    supabase.from("finance_plans").select("*").eq("tenant_id", tenantId).maybeSingle(),
+    supabase.rpc("document_naming_enabled"),
   ]);
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
   const parsed = planSchema.safeParse(data ? data.plan : emptyPlan(today));
@@ -122,6 +123,8 @@ export async function financeData() {
     name: context.tenantName,
     today,
     sources,
+    numbering: naming.data === true && (!data || "document_numbers" in data),
+    numbers: documentNumbersSchema.parse(data?.document_numbers ?? {}),
     initial: !error && parsed.success ? parsed.data : null,
     revision: data?.revision ?? null,
     updated: data?.updated_at ?? null,
@@ -148,8 +151,22 @@ export async function writeFinancePlan(tenantId: string, revision: string | null
       ...(revision === null ? {} : { p_expected: revision }),
     })
     .maybeSingle();
+  if (error?.message === "FINANCE_PROJECT_INVALID")
+    return { error: "Affaire indisponible ou rattachement modifié. Rechargez la page." };
+  if (error?.message === "FINANCE_DOCUMENT_FROZEN")
+    return { error: "Le numéro est déjà attribué. Conservez la facture et son rattachement." };
+  if (error?.code === "23514" && error.message.includes("document_counters"))
+    return { error: "Série annuelle épuisée. Consultez la nomenclature." };
   if (error) return { error: "Enregistrement impossible. Réessayez." };
   if (!data)
     return { error: "Une autre version existe. Rechargez la page avant de reprendre cette modification." };
-  return { revision: data.saved_revision, updated: data.saved_at };
+  const { data: record, error: readError } = await context.supabase
+    .from("finance_plans")
+    .select("document_numbers")
+    .eq("tenant_id", tenantId)
+    .eq("revision", data.saved_revision)
+    .maybeSingle();
+  // During a rolling upgrade the original worksheet may still lack its number index.
+  const result = documentNumbersSchema.safeParse(readError?.code === "42703" ? {} : record?.document_numbers);
+  return { revision: data.saved_revision, updated: data.saved_at, numbers: result.success ? result.data : null };
 }

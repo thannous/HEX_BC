@@ -4,6 +4,41 @@ import { after, calculate, simulate } from "./metrics";
 import { emptyPlan, invoiceAmounts, planSchema } from "./plan";
 
 describe("Finance – montants de la direction", () => {
+  it("déduit les avoirs une seule fois du solde, du retard et de la semaine prévue", () => {
+    const plan = examplePlan();
+    const bill = plan.invoices[0];
+    const credit = { id: crypto.randomUUID(), invoiceId: bill.id, reference: "N-010", value: 1200000 };
+    const before = calculate(plan);
+    plan.credits = [credit, { ...credit, id: crypto.randomUUID(), reference: "N-011" }];
+    const m = calculate(planSchema.parse(plan));
+    expect(m.late.find((i) => i.id === bill.id)?.outstanding).toBe(6000000);
+    expect(m.expected[0].outstanding).toBe(6000000);
+    expect(m.weeks[12].balance).toBe(before.weeks[12].balance! - 2400000);
+    expect(m.invoices[0].paid).toBe(0);
+    expect(m.forecast).toBe(before.forecast);
+    for (const invalid of [
+      { ...credit, value: 8400001 },
+      { ...credit, reference: bill.reference.toLowerCase() },
+      { ...credit, invoiceId: plan.invoices[2].id },
+      { ...credit, invoiceId: crypto.randomUUID() },
+    ]) {
+      expect(planSchema.safeParse({ ...plan, credits: [invalid] }).success).toBe(false);
+    }
+  });
+  it("conserve le lien avec le chantier et différencie restitution et règlement", () => {
+    const plan = examplePlan();
+    Object.assign(plan.invoices[0], {
+      jobId: plan.jobs[0].id,
+      retention: 500,
+      release: "confirmed",
+      releaseDay: "2027-01-08",
+    });
+    const m = calculate(planSchema.parse(plan));
+    expect(m.invoices[0].name).toBe(plan.jobs[0].name);
+    const ids = m.weeks.flatMap((w) => w.movements.map((f) => f.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(planSchema.safeParse({ ...plan, jobs: [] }).success).toBe(false);
+  });
   it("distingue l’inconnu d’un solde nul", () => {
     const plan = emptyPlan("2026-12-11");
     expect(calculate(plan)).toMatchObject({ lowest: { balance: null }, load: null, result: null, change: null });

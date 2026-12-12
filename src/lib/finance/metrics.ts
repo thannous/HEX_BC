@@ -47,11 +47,22 @@ export function calculate(plan: Plan, delayedId?: string) {
   const result = c.realized !== null && c.remaining !== null && c.closing ? c.realized + c.remaining : null;
   const change = c.capital !== null && c.previousCapital !== null ? c.capital - c.previousCapital : null;
   const load = c.signedHours !== null && c.capacity ? c.signedHours / c.capacity : null;
-  const invoices = plan.invoices.map((i) => ({
-    ...i,
-    ...invoiceAmounts(i),
-    overdue: i.state !== "draft" && i.due !== null && i.due < c.day,
-  }));
+  const credits = plan.credits ?? [];
+  const deductions = new Map<string, number>();
+  for (const c of credits) deductions.set(c.invoiceId, (deductions.get(c.invoiceId) ?? 0) + c.value);
+  const names = new Map(plan.jobs.map((j) => [j.id, j.name]));
+  const invoices = plan.invoices.map((i) => {
+    const amounts = invoiceAmounts(i);
+    const credited = deductions.get(i.id) ?? 0;
+    return {
+      ...i,
+      ...amounts,
+      credited,
+      name: (i.jobId && names.get(i.jobId)) || i.name,
+      outstanding: amounts.outstanding - credited,
+      overdue: i.state !== "draft" && i.due !== null && i.due < c.day,
+    };
+  });
   const issued = invoices.filter((i) => i.state !== "draft");
   const open = issued.filter((i) => i.outstanding > 0);
   const late = open.filter((i) => i.overdue);
@@ -85,7 +96,12 @@ export function calculate(plan: Plan, delayedId?: string) {
   }
   for (const g of retained) {
     if (g.release === "confirmed" && g.releaseDay) {
-      entries.push({ id: g.id, name: "Retenue · " + g.reference, value: g.value, day: g.releaseDay });
+      entries.push({
+        id: "retention-" + g.id,
+        name: "Retenue · " + g.reference,
+        value: g.value,
+        day: g.releaseDay,
+      });
     }
   }
   let balance = c.balance;
@@ -113,6 +129,7 @@ export function calculate(plan: Plan, delayedId?: string) {
     change,
     load,
     invoices,
+    credits,
     issued,
     open,
     late,

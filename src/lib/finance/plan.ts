@@ -60,10 +60,27 @@ const job = z.strictObject({
 
 const flow = z.strictObject({ id, name: label, day, value: amount.refine((v) => v !== 0) });
 
+// Bank receipts and credits stay separate. A credit is the TTC amount
+// actually allocated to an issued balance, after any retention adjustment.
+const credit = z.strictObject({ id, invoiceId: id, reference: label, value: positive });
+export type Credit = z.infer<typeof credit>;
+export const documentNumbersSchema = z.record(
+  id,
+  z.object({
+    SIT: label.optional(),
+    FAC: label.optional(),
+    AVO: label.optional(),
+    project: label.optional(),
+    customer: label.optional(),
+  }),
+);
+export type DocumentNumbers = z.infer<typeof documentNumbersSchema>;
+
 const invoiceFields = z.strictObject({
   id,
   name: label,
   reference: label,
+  jobId: id.optional(),
   state: z.enum(["draft", "issued", "dispute"]),
   due: day.nullable(),
   expected: day.nullable(),
@@ -115,14 +132,37 @@ export const planSchema = z
     jobs: z.array(job).max(500),
     flows: z.array(flow).max(1000),
     invoices: z.array(invoice).max(1000),
+    credits: z.array(credit).max(1000).optional(),
     guarantees: z.array(guarantee).max(500),
   })
   .superRefine((plan, ctx) => {
     const unique = (values: string[], message: string) => {
       if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message });
     };
+    const credits = plan.credits ?? [];
+    const jobs = new Set(plan.jobs.map((j) => j.id));
+    const invoices = new Map(plan.invoices.map((i) => [i.id, i]));
+    const applied = new Map<string, number>();
+    for (const c of credits) {
+      const bill = invoices.get(c.invoiceId);
+      if (!bill || bill.state === "draft") {
+        ctx.addIssue({
+          code: "custom",
+          message: "Un avoir doit rester lié à une facture émise. Retirez d’abord les avoirs associés.",
+        });
+        break;
+      }
+      const total = (applied.get(c.invoiceId) ?? 0) + c.value;
+      if (total > invoiceAmounts(bill).outstanding) {
+        ctx.addIssue({ code: "custom", message: "Les avoirs et règlements dépassent le net à payer." });
+        break;
+      }
+      applied.set(c.invoiceId, total);
+    }
+    if (plan.invoices.some((i) => i.jobId && !jobs.has(i.jobId)))
+      ctx.addIssue({ code: "custom", message: "Une situation ou facture est encore liée à cette affaire." });
     unique(
-      [...plan.jobs, ...plan.flows, ...plan.invoices, ...plan.guarantees].map((row) => row.id),
+      [...plan.jobs, ...plan.flows, ...plan.invoices, ...plan.guarantees, ...credits].map((row) => row.id),
       "Ligne en double.",
     );
     unique(
@@ -134,8 +174,8 @@ export const planSchema = z
       "Cette référence de facture existe déjà.",
     );
     unique(
-      [...plan.guarantees, ...plan.invoices].map((i) => i.reference.toUpperCase()),
-      "Cette référence existe déjà dans les factures ou les garanties.",
+      [...plan.guarantees, ...plan.invoices, ...credits].map((i) => i.reference.toUpperCase()),
+      "Cette référence existe déjà dans les factures, avoirs ou garanties.",
     );
   });
 
