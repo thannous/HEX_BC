@@ -214,6 +214,12 @@ export function itemDetailOpeningPage(input: { requested: number | null; answer:
 /** Where a line is in the frozen queue: its index over every page, and the lines before and after it, when loaded. */
 export type ItemDetailQueuePosition = { index: number; total: number; previous: string | null; next: string | null };
 
+export function itemDetailPosition(page: ItemDetailQueuePage["page"] | undefined, index: number | undefined): ItemDetailQueuePosition | null {
+  if (!page || index === undefined) return null;
+  return { index: page.offset + index, total: page.total, previous: page.lines[index - 1]?.itemId ?? null,
+    next: page.lines[index + 1]?.itemId ?? null };
+}
+
 /** A review keeps its original order, with the items not found grouped at the end, across page boundaries. */
 export function reviewFoundCount({ page, notFoundCount }: Pick<AnalysisReviewPage, "page" | "notFoundCount">) {
   return page.total - notFoundCount;
@@ -280,14 +286,6 @@ export class ItemDetailQueue {
     if (!other) return { offset };
     const line = step > 0 ? other.page.lines[0] : other.page.lines.at(-1);
     return line ? { itemId: line.itemId } : null;
-  }
-
-  position(itemId: string): ItemDetailQueuePosition | null {
-    const found = this.find(itemId);
-    if (!found) return null;
-    const { page, index } = found;
-    return { index: page.page.offset + index, total: page.page.total, previous: page.page.lines[index - 1]?.itemId ?? null,
-      next: page.page.lines[index + 1]?.itemId ?? null };
   }
 }
 

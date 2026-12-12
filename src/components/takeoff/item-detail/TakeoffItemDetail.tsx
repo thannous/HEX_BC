@@ -112,6 +112,7 @@ import {
   itemDetailNavigation,
   itemDetailOpeningPage,
   itemDetailPagesOfInterest,
+  itemDetailPosition,
   itemTotalPlanCount,
   type ItemDetailLine,
   type ItemDetailLineRead,
@@ -455,7 +456,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   }
   const names = useMemo(() => ({ ...(context?.names ?? {}), ...(outside?.names ?? {}) }), [context, outside]);
   const planNames = useMemo(() => Object.fromEntries((plans ?? []).map(({ key, name }) => [key, name])), [plans]);
-  const position = queue.position(itemId);
+  const position = useMemo(() => itemDetailPosition(found?.page.page, found?.index), [found?.page.page, found?.index]);
   const { index: queueIndex, total: navigationTotal, hidden: hideItem, notFound, listTotal, previous, next: hasNext } = useMemo(
     () => itemDetailNavigation(position, analysis?.initial, showNonFound), [position, analysis?.initial, showNonFound]);
 
