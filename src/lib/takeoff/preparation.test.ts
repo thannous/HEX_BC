@@ -135,6 +135,38 @@ describe("human scope instruction", () => {
     expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
   });
 
+  it.each([0, 0.6])("keeps an interior island measurable despite an excluded perimeter (angle %s)", (angle) => {
+    const draft = countingPreparation();
+    draft.scope.instruction = rule;
+    const frame = { ...area, id: "c85115f5-4024-4920-ad2d-241b14a30002", mode: "exclude" as const,
+      outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 0.2 }, { x: 0.2, y: 0.2 },
+        { x: 0.2, y: 0.4 }, { x: 1, y: 0.4 }, { x: 1, y: 1 }, { x: 0, y: 1 }] };
+    const strip = { ...frame, id: "c85115f5-4024-4920-ad2d-241b14a30003",
+      outline: rectangleOutline({ x: 0.35, y: 0 }, { x: 1, y: 1 }) };
+    const blocked = () => {
+      draft.scope.plan_areas = [area, frame, strip].map(region => ({ ...region, outline: region.outline.map(({ x, y }) => ({
+        x: 0.5 + 0.5 * ((x - 0.5) * Math.cos(angle) - (y - 0.5) * Math.sin(angle)),
+        y: 0.5 + 0.5 * ((y - 0.5) * Math.cos(angle) + (x - 0.5) * Math.sin(angle)),
+      })) }));
+      return blockerCodes(draft).includes("scope_instruction_conflict");
+    };
+    expect(blocked()).toBe(false);
+    strip.outline = rectangleOutline({ x: 0.2, y: 0 }, { x: 1, y: 1 }).reverse();
+    expect(blocked()).toBe(true);
+  });
+
+  it("checks the union of nine strips even when their individual areas exceed the included area in total", () => {
+    const draft = countingPreparation();
+    draft.scope.instruction = rule;
+    const strips = Array.from({ length: 9 }, (_, i) => ({ ...area, mode: "exclude" as const,
+      id: "c85115f5-4024-4920-ad2d-241b14a3001" + i,
+      outline: rectangleOutline({ x: i / 10, y: 0 }, { x: (i + 1) / 10, y: 1 }) }));
+    draft.scope.plan_areas = [{ ...area, outline: rectangleOutline({ x: 0, y: 0.1 }, { x: 0.9, y: 0.8 }) }, ...strips];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    strips[4].outline = rectangleOutline({ x: 0.401, y: 0 }, { x: 0.5, y: 1 });
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+  });
+
   it("requires a real filter, checks exclusions and withholds prices from the reading", () => {
     const draft = countingPreparation();
     draft.scope = { ...createEmptyTakeoffPreparation().scope, instruction: { ...rule, mode: "filters" },

@@ -1,6 +1,6 @@
 import { networksNamedAnywhere } from "./vectors/vocabulary";
 import { extractTakeoffLevelZoneCandidates, leadingTakeoffLevel, TAKEOFF_LEVEL_PATTERNS, takeoffLevelRank } from "./page-triage";
-import { polylineInRegion, surfaceInside } from "./shared-bands/geometry";
+import { surfaceInside, type BandOutline } from "./shared-bands/geometry";
 import type { TakeoffPlanArea } from "./plan-areas";
 import { drawingPurpose } from "./drawing-view";
 import { scopePassage } from "./plan-reading-passages";
@@ -96,6 +96,41 @@ function isRestriction(value: string) {
     && !/^(?:tou[ts]|toutes?)(?: les?| la)?(?: plans?| dossier| ouvrages?| zones?| pages?| reseaux?| lots?| niveaux?| batiments?| mesurer)?$/.test(label);
 }
 
+/**
+ * For non-convex or numerous exclusions, the outer boundary alone cannot prove full coverage.
+ * Every positive-area remainder has a nonvertical edge with the remainder just above it (increasing y).
+ * Sweep along each such supporting line, counting crossings on that side only. This also finds enclosed
+ * islands, without raster sampling or enumerating subsets of the exclusions.
+ */
+function hasMeasurableInterior(surface: BandOutline, exclusions: BandOutline[]) {
+  const edges = [surface, ...exclusions].flatMap((ring, id) =>
+    ring.map((a, i) => ({ a, b: ring[(i + 1) % ring.length], id })));
+  const tolerance = 1e-12;
+  for (const { a, b } of edges) {
+    if (a.x === b.x) continue;
+    const length = Math.hypot(b.x - a.x, b.y - a.y) * Math.sign(b.x - a.x);
+    const dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
+    const height = (p: BandOutline[number]) => (p.y - a.y) * dx - (p.x - a.x) * dy;
+    const crossings: { position: number; id: number }[] = [];
+    for (const { a: p, b: q, id } of edges) {
+      const hp = height(p), hq = height(q);
+      // The half-open rule selects the side immediately above a coincident edge, even at shared vertices.
+      if ((hp > tolerance) === (hq > tolerance)) continue;
+      const t = Math.abs(hp) <= tolerance ? 0 : Math.abs(hq) <= tolerance ? 1 : hp / (hp - hq);
+      crossings.push({ position: (p.x + t * (q.x - p.x)) * dx + (p.y + t * (q.y - p.y)) * dy, id });
+    }
+    crossings.sort((left, right) => left.position - right.position);
+    const inside = new Set<number>();
+    let last = -Infinity;
+    for (const { position, id } of crossings) {
+      if (position - last > tolerance && inside.size === 1 && inside.has(0)) return true;
+      if (!inside.delete(id)) inside.add(id);
+      last = position;
+    }
+  }
+  return false;
+}
+
 /** A free-text rule never authorizes measuring the entire dossier. Check the actual selection again after sealing. */
 export function scopeConflict({ scope, sources }: TakeoffPreparation, dispatchedUnit = false) {
   const rule = scope.instruction;
@@ -117,12 +152,7 @@ export function scopeConflict({ scope, sources }: TakeoffPreparation, dispatched
     const outlines = holes.map(hole => hole.outline);
     const size = { width: 1, height: 1 };
     const coverage = surfaceInside(area.outline, outlines, size);
-    if (!coverage.exact) {
-      // A boundary segment outside all closed exclusions proves there is still a part to measure.
-      const remaining = polylineInRegion([...area.outline, area.outline[0]], [], outlines, size);
-      if (remaining.inside <= 1e-10) return "Les exclusions recouvrent le contour de « " + area.label +
-        " ». Simplifiez les exclusions ou ajustez la zone à chiffrer.";
-    } else if (coverage.inside >= coverage.total - 1e-10) {
+    if (coverage.exact ? coverage.inside >= coverage.total - 1e-10 : !hasMeasurableInterior(area.outline, outlines)) {
       return "La zone à chiffrer « " + area.label + " » est entièrement exclue. Vérifiez les contours du plan.";
     }
   }
