@@ -192,6 +192,12 @@ describe("TesterArmy critical impact map", () => {
     expect(routes).not.toContain("src/app/api/affaires/[projectId]/takeoff/reperage/detect/route.ts");
   });
 
+  it("links the DCE client to its upload route without making it a caller of every affaire API", () => {
+    const client = "src/lib/affaires/dce-client.ts";
+    const routes = [...graph.apiCallers].filter(([, callers]) => callers.has(client)).map(([route]) => route);
+    expect(routes).toEqual(["src/app/api/affaires/[projectId]/intake/dce/route.ts"]);
+  });
+
   it("keeps the DPGF interceptor, material request client and dev warmups on the routes they use", () => {
     const callers = (path: string) => graph.apiCallers.get(`src/app/api/affaires/[projectId]/${path}/route.ts`);
     const editor = "e2e/army/critical/editor-idle-requests.e2e.ts";

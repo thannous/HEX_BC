@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
   type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, Shapes } from "lucide-react";
 
-import { shownPageStrokesReader, type ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
+import { createShownPageStrokesReader, type ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
 import { shownPageLabelsReader, type ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
 import { captureOn, usePlanPan } from "@/components/takeoff/usePlanPan";
@@ -601,7 +601,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas: drawnCanvas as RefObject<HTMLCanvasElement | null> }
     : undefined, [attestedAnswerId, drawnCanvas]);
   const { pdfPage, optionalContent } = reader;
-  const drawnStrokes = useMemo(() => pdfPage ? shownPageStrokesReader(pdfPage, optionalContent) : undefined, [pdfPage, optionalContent]);
+  const strokesForPage = useMemo(() => createShownPageStrokesReader(optionalContent), [optionalContent]);
+  const drawnStrokes = useMemo(() => pdfPage ? strokesForPage(pdfPage) : undefined, [pdfPage, strokesForPage]);
   const printedLabels = useMemo(() => pdfPage ? shownPageLabelsReader(pdfPage, optionalContent) : undefined, [pdfPage, optionalContent]);
   // Pins the fitted view (its basis) once, so that later changes of what the panels leave free do not move the plan.
   const latestChange = useRef(change);

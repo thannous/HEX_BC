@@ -224,7 +224,7 @@ const portalAndProcurementContracts: RouteContract[] = [
     description: "Crée atomiquement un brouillon et ses lignes. Quantités positives à trois décimales, unité explicite, arrondi HT puis TVA par ligne.",
     tags: ["Achats"],
     rawErrors: true,
-    body: { schema: purchaseOrderCreateSchema, description: "Fournisseur, chantier, lignes et choix facultatif du modèle avec sa révision. Sans choix, le modèle par défaut de l’entreprise est conservé sur le bon." },
+    body: { schema: purchaseOrderCreateSchema, description: "Fournisseur, lignes et choix facultatif du modèle avec sa révision. Fournir soit deliverySiteId, soit manualDelivery et projectId (identifiant d’affaire ou null pour les frais généraux). Sans choix, le modèle par défaut de l’entreprise est conservé sur le bon." },
     success: [
       {
         status: "200",
@@ -247,7 +247,7 @@ const portalAndProcurementContracts: RouteContract[] = [
     tags: ["Achats"],
     rawErrors: true,
     pathParameters: [{ name: "id", schema: uuidSchema, description: "Identifiant du bon de commande." }],
-    body: { schema: purchaseOrderUpdateSchema, description: "Champs et lignes a remplacer." },
+    body: { schema: purchaseOrderUpdateSchema, description: "Champs et lignes à remplacer. La livraison manuelle reste modifiable en brouillon. Le rattachement est définitif." },
     success: [{ status: "200", description: "Bon de commande modifié.", rawJson: true,
       schema: { schemaName: "PurchaseOrderUpdatedResponse", io: "output", schema: z.object({ success: z.literal(true), id: uuidSchema, editRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }) },
     }],

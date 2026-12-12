@@ -377,6 +377,12 @@ export async function prepareBusinessJourneyFixtures(context: CalcV3FixtureConte
     // and its estimate is independent from the review/correction journey.
     const access = await purchaseBase({ ...ownedContext, owner: { ...ownedContext.owner, userId: observer.userId } }, prefix("REVOKED"), [decimalValues[0]]);
     const purchase = await purchaseBase(context, prefix("LIFECYCLE"), [decimalValues[0]]);
+    await checked("purchase site details", context.admin.from("estimate_projects").update({
+      site_address: "9 rue des Fleurs", site_contacts: [{ name: "Camille Test", phone: "0102030405" }],
+    }).eq("tenant_id", context.owner.tenantId).eq("id", purchase.projectId).select("id").single());
+    await checked("purchase supplier contact", context.admin.from("suppliers").update({
+      contact_name: "Lou Test", email: "lou@example.test", address: "2 place des Pins",
+    }).eq("tenant_id", context.owner.tenantId).eq("id", purchase.supplierId).select("id").single());
     await publish("business-lifecycle", "E2E_BUSINESS_LIFECYCLE_FIXTURE_PATH", {
       status: "ready", apiUrl: context.backend, approval: { ...approval, ruleId }, access, purchase,
       actors: Object.fromEntries(Object.entries(actors).map(([label, actor]) => [label,

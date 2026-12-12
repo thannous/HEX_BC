@@ -121,7 +121,7 @@ export function PurchaseOrderPdf({ order }: Readonly<{ order: PurchaseOrderPdfDa
   const supplier = order.supplier;
   const site = order.deliverySite;
   const delivery = site
-    ? lines(site.name, site.projectCode && `Code chantier : ${site.projectCode}`, site.address,
+    ? lines(order.affaire && `Affaire : ${order.affaire.name}`, site.name, site.projectCode && `Code chantier : ${site.projectCode}`, site.address,
       [site.postalCode, site.city].filter(Boolean).join(" "), site.contactName && `Contact : ${site.contactName}`, site.contactPhone)
     : lines(order.deliveryMode && PURCHASE_ORDER_DELIVERY_MODE_LABELS[order.deliveryMode], order.affaire && `Affaire : ${order.affaire.name}`,
       order.deliveryMode === "site" && order.affaire?.address);

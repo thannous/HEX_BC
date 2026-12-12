@@ -69,6 +69,16 @@ describe("contextual plan review", () => {
         + `&lectureAnalyse=request%3A${VERSION_ID}&planSuivi=${JOB_ID}#metre` });
   });
 
+  it("preserves only an explicit, unambiguous pending plans filter on the way back", () => {
+    const back = (filter: string) => {
+      const url = new URL(planReviewHref({ ...ids, selectionKey, returnQuery: `view=takeoff&${filter}` }), "http://localhost");
+      return readPlanReviewContext(PROJECT_ID, JOB_ID, url.searchParams)?.returnHref;
+    };
+    expect(back("plansAVerifier=1")).toContain("plansAVerifier=1");
+    expect(back("plansAVerifier=1&plansAVerifier=1")).not.toContain("plansAVerifier");
+    expect(back("plansAVerifier=0")).not.toContain("plansAVerifier");
+  });
+
   it("drops ambiguous resume hints and does not accept a mismatched standalone reading", () => {
     const url = new URL(planReviewHref({ ...ids, selectionKey: `job:${JOB_ID}`, itemId: LINE_ID, returnQuery: "tab=jobs" }), "http://localhost");
     url.searchParams.append(PLAN_REVIEW_RESUME_ITEM, LINE_ID);

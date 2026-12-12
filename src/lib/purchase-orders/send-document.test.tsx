@@ -44,6 +44,17 @@ async function textOf(data: PurchaseOrderPdfData): Promise<string> {
 }
 
 describe("purchase order PDF sent to the supplier", () => {
+  it("prints the manual destination and its contact without reverting to the project address", async () => {
+    const text = await textOf({ ...order, deliveryMode: null, deliverySite: {
+      name: "", address: "Retrait comptoir", city: null, postalCode: null, projectCode: null,
+      contactName: "Camille Test", contactPhone: "0102030405",
+    } });
+    expect(text).toContain("Retrait comptoir");
+    expect(text).toContain("Affaire inventée");
+    expect(text).toContain("Camille Test");
+    expect(text).not.toContain("75000 Paris");
+  });
+
   it("uses the saved company, signature area, message and line taxes in the attachment", async () => {
     const template = readOrderTemplate({ version: 1, preset: "visa", tenantName: "Atelier test", hydro: false })!;
     template.company.additional = "Mention enregistrée";

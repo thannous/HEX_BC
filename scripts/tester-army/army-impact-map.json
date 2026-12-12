@@ -320,6 +320,10 @@
       "paths": [
         "e2e/army/local/affaire-plan-comparison.e2e.ts",
         "src/app/dashboard/affaires/[projectId]/plans/{_actions/comparison.ts,comparer/**}",
+        "src/app/dashboard/affaires/[projectId]/devis-accepte/**",
+        "src/app/dashboard/affaires/_actions/accepted-quote.ts",
+        "src/components/affaires/AcceptedQuoteReview.tsx",
+        "src/lib/affaires/accepted-quote*.ts",
         "src/components/affaires/{PlanComparisonPosts,PlanRevisionComparison,ProjectPlanComparison,AffaireDossierOverview,AffaireHub,AffaireHubActionBar}.tsx",
         "src/components/affaires/useRevisionRegistration.ts",
         "src/lib/affaires/{plan-revision-overlay,revision-registration,revision-registration.worker}.ts",
@@ -910,7 +914,7 @@
     },
     {
       "id": "takeoff-reperage",
-      "note": "Repérage des verticales : calage présumé, superposition et confirmation par niveau.",
+      "note": "Repérage des verticales, de l’import des plans et de la préparation du métré au calage et à la confirmation par niveau.",
       "paths": [
         "src/lib/takeoff/reperage/**",
         "src/components/takeoff/reperage/**",
@@ -922,6 +926,8 @@
         "e2e/army/takeoff/reperage-plan-fixture.ts"
       ],
       "journeys": [
+        "e2e/army/critical/hub-launch-metre.e2e.ts",
+        "e2e/army/local/intake-cad.e2e.ts",
         "e2e/army/takeoff/reperage-vertical-links.e2e.ts",
         "e2e/army/takeoff/vertical-exports.e2e.ts"
       ]
@@ -1303,8 +1309,9 @@
     },
     {
       "id": "takeoff-hand-measures",
-      "note": "MAIN01 pose l’échelle à la main, trace et suit un parcours sur un poste en longueur incertain, retient le total par la saisie et le relit après rechargement.",
+      "note": "MAIN01 pose l’échelle à la main, trace et suit un parcours puis retient le total. SUIVI01 suit un chemin sur un réseau dense et vérifie le total avec un tracé sur un scan après rechargement.",
       "paths": [
+        "src/workers/drawn-follow.worker.ts",
         "src/components/takeoff/hand-measures/**",
         "src/components/plan-traces/**",
         "src/components/takeoff/item-detail/**",
@@ -1323,7 +1330,8 @@
         "e2e/army/takeoff/poste-send-support.ts"
       ],
       "journeys": [
-        "e2e/army/takeoff/poste-hand-measure.e2e.ts"
+        "e2e/army/takeoff/poste-hand-measure.e2e.ts",
+        "e2e/army/takeoff/poste-suivi-dense.e2e.ts"
       ]
     },
     {

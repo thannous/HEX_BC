@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
-import { createDrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
+import type { DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
+import { createDrawnSelectionIndex, type DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import { HAND_MEASURE_SENTENCES as SAY } from "@/lib/takeoff/plan-traces/hand-measures";
 
 import type { HandStrokes } from "./handMeasuresContext";
@@ -16,6 +17,7 @@ import type { HandStrokes } from "./handMeasuresContext";
  */
 
 type Strokes = Promise<HandStrokes>;
+const indexes = new WeakMap<DrawnStrokes, DrawnSelectionIndex>();
 const strokesRead = new WeakMap<ReadShownPageStrokes, Strokes>();
 
 function readStrokes(reader: ReadShownPageStrokes): Strokes {
@@ -24,8 +26,13 @@ function readStrokes(reader: ReadShownPageStrokes): Strokes {
   const reading: Strokes = reader(new AbortController().signal).then((read): HandStrokes => {
     if (read.status === "too_dense") return { status: "refused", sentence: read.refusal, reason: "too_dense" };
     if (read.strokes.count === 0) return { status: "refused", sentence: SAY.noStrokes, reason: "no_strokes" };
-    return { status: "read", index: createDrawnSelectionIndex(read.strokes) };
-  }, (): HandStrokes => {
+    let index = indexes.get(read.strokes);
+    if (!index) {
+      index = createDrawnSelectionIndex(read.strokes);
+      indexes.set(read.strokes, index);
+    }
+    return { status: "read", index };
+  }).catch((): HandStrokes => {
     strokesRead.delete(reader);
     return { status: "refused", sentence: SAY.strokesFailed, reason: "failed", retry: true };
   });

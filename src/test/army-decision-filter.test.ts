@@ -263,6 +263,15 @@ describe("the decision filter behind its guards", () => {
     expect(calls).toEqual([[file, journey].sort()]);
   });
 
+  it("keeps plan intake and measurement preparation for vertical surveys even at a low rating", async () => {
+    const tests = [candidate("e2e/army/critical/hub-launch-metre.e2e.ts"), candidate("e2e/army/local/intake-cad.e2e.ts")];
+    const { filter, calls } = recording(Object.fromEntries(tests.map(({ id }) => [id, "1% likely affected"])));
+    const paths = ["src/lib/takeoff/reperage/detect-passages.ts"];
+    const result = await filter.filter(tests, context(paths));
+    expect(calls).toEqual([paths]);
+    expect(result.exclude).toEqual({});
+  });
+
   it("keeps a journey a map rule ties to a changed file, a rating at the threshold and a reason it cannot read", async () => {
     const { file, journeys: tied } = ruledFile();
     const others = journeys.filter((journey) => !tied.includes(journey));
@@ -385,6 +394,9 @@ describe("small-selection bypass of the decision model", () => {
     durationsSha256?: string | null;
   }): Selection => {
     const base = partialSelection();
+    // The synthetic shard lists below replace the measured plans, including their latency-only split flags.
+    delete base.shards.fitsSingleCampaignShard;
+    delete base.takeoffShards.fitsSingleCampaignShard;
     const sha = input.durationsSha256 === undefined ? "d".repeat(64) : input.durationsSha256;
     const crit = input.criticalShards ?? [];
     const take = input.takeoffShards ?? [];
@@ -424,7 +436,13 @@ describe("small-selection bypass of the decision model", () => {
     expect(decisionSkipped(makeSelection({ mode: "none", takeoffShards: [{ seconds: 90 }] }))).toContain("selection already small");
   });
 
-  it("still asks the decision model when above the budget, multi-shard, full, or unmeasured", () => {
+  it("treats a small campaign split only for latency as one shard", () => {
+    const selection = makeSelection({ criticalShards: [{ seconds: 50 }], takeoffShards: [{ seconds: 50 }, { seconds: 50 }] });
+    selection.takeoffShards.fitsSingleCampaignShard = true;
+    expect(decisionSkipped(selection)).toContain("selection already small");
+  });
+
+  it("still asks the decision model when above the budget, requiring multiple shards, full, or unmeasured", () => {
     expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: DECISION_SKIP_MAX_SECONDS + 1 }] }))).toBeNull();
     expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: 150 }], takeoffShards: [{ seconds: 101 }] }))).toBeNull();
     expect(decisionSkipped(makeSelection({ criticalShards: [{ seconds: 50 }, { seconds: 50 }] }))).toBeNull();

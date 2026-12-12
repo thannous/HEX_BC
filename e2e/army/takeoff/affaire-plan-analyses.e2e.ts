@@ -407,6 +407,10 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await app.open(`/dashboard/affaires/${seeded.projectId}?view=takeoff`);
   const [plan] = seeded.plans;
   const reviewPlan = plans.getByRole("row").filter({hasText:plan.name}).getByRole("link","Ouvrir le plan",{exact:true});
+  const pendingOnly = screen.getByRole("group", "Filtrer les plans", { exact: true })
+    .getByRole("button", /^À vérifier/);
+  await pendingOnly.click();
+  await expect(pendingOnly).toHaveAttribute("aria-pressed", "true");
   await reviewPlan.click();
   // From 64rem the review opens on its « Poste sélectionné » window alone: the list is a window of the rail at the right.
   const postesWindow = screen.getByRole("button", "Liste des postes", { exact: true });
@@ -419,11 +423,18 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
     .getByRole("link", "Suivi des analyses", { exact: true }).click();
   await expect(plans).toBeVisible();
   await expect(reviewPlan).toBeFocused();
-  await reviewPlan.click();
+  await expect(pendingOnly).toHaveAttribute("aria-pressed", "true");
+  // An interruption: the browser returns to the filtered sheet, with the last plan and poste ready to resume.
+  await browser.reload();
+  await expect(pendingOnly).toHaveAttribute("aria-pressed", "true");
+  const resume = screen.getByRole("link", /^Reprendre /).filter({ hasText: plan.name });
+  await expect(resume).toHaveAttribute("href", new RegExp(`posteRepris=${seeded.items[unlocated]}`));
+  const screenshotFilter = await app.screenshot("takeoff-pending-resume");
+  await resume.click();
   // A saved position uses a soft resume hint; the reader checks that this poste still belongs to the plan.
   await expect.poll(async () => new URL(await browser.url()).searchParams.get("posteAnalyse")).toBe(plan.jobId);
   await expect(screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true })
     .getByRole("heading", unlocated, { exact: true })).toBeVisible();
   const screenshotResumed = await app.screenshot("takeoff-resume-saved-poste");
-  await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing, screenshotResumed] });
+  await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing, screenshotFilter, screenshotResumed] });
 });

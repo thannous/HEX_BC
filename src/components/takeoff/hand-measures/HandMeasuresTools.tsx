@@ -230,7 +230,7 @@ function instruction(hand: HandMeasuresContextValue, tip: HandTip, uiText: Trans
     if (strokes.status === "refused") return uiText(strokes.sentence);
     const shown = follow.shown;
     if (!shown) return uiText(SAY.followHelp);
-    if (shown.reading) return uiText("Lecture des traits de ce style…");
+    if (shown.reading) return uiText(shown.kind === "style" ? "Lecture des traits de ce style…" : "Recherche du chemin…");
     const counted = { index: shown.candidate + 1, count: shown.candidates };
     const what = shown.kind === "style" ? uiFill(shown.polylines.length > 1 ? uiText("{count} traits de ce style") : uiText("{count} trait de ce style"),
       { count: shown.polylines.length })
@@ -359,6 +359,9 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
         <p role="status" className="px-1 text-xs text-warning" data-testid="mesures-main-place">
           Cette page n’a plus la place pour toute cette sélection : la prise s’arrêtera avant la fin.
         </p>
+      ) : null}
+      {shown?.reading && shown.kind !== "style" ? (
+        <Button size="sm" variant="ghost" className={touch} onClick={follow.clear}>Annuler</Button>
       ) : null}
       {shown && !shown.reading ? (
         <>

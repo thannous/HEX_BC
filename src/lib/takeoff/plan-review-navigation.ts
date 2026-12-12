@@ -7,6 +7,7 @@ const SELECTION = PLAN_REVIEW_CONTEXT_PARAMS.selection;
 const RETURN_QUERY = PLAN_REVIEW_CONTEXT_PARAMS.returnQuery;
 export const PLAN_REVIEW_RESUME_ITEM = PLAN_REVIEW_CONTEXT_PARAMS.resumeItem;
 export const PLAN_REVIEW_RETURN_JOB = "planSuivi";
+export const PLAN_SHEET_PENDING = "plansAVerifier";
 export const PLAN_REVIEW_RETURN_FILE = "copieSuivie";
 
 export const TAKEOFF_ACTIVITY_FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
@@ -14,11 +15,17 @@ const RETURN_FILTERS = ["tab", ...TAKEOFF_ACTIVITY_FILTER_KEYS, "request", "job"
 type Progress = { jobId: string; itemId: string };
 const unavailableStorage = new Map<string, Progress>();
 
+export function pendingPlansOnly(query: Pick<URLSearchParams, "getAll">) {
+  const values = query.getAll(PLAN_SHEET_PENDING);
+  return values.length === 1 && values[0] === "1";
+}
+
 function returnFilters(query: string) {
   const source = new URLSearchParams(query);
   const filters = new URLSearchParams();
   if (source.get("view") === "takeoff") filters.set("view", "takeoff");
   if (source.get("metreDetails") === "1") filters.set("metreDetails", "1");
+  if (pendingPlansOnly(source)) filters.set(PLAN_SHEET_PENDING, "1");
   for (const name of RETURN_FILTERS) {
     const values = source.getAll(name);
     if (values.length === 1 && values[0] && values[0].length <= 128) filters.set(name, values[0]);
