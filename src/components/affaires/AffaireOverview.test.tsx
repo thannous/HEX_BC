@@ -148,6 +148,27 @@ describe("the affaire's overview, from the plan to the price", () => {
     expect(within(card).getByText("Bases du devis")).toBeVisible();
   });
 
+  it("asks to classify a new upload before refreshing an old brief", () => {
+    const documents = [piece({ ...PLAN, classificationStatus: "awaiting_launch" })];
+    mount(<AffaireOverview {...overviewProps({
+      intakeWorkspace: { documents, missingPieces: [], briefDraft: BRIEF, briefOutdated: true } as never,
+      onOpenDocuments: vi.fn(),
+    })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByText("1 à classer")).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Ouvrir les documents" })).toBeVisible();
+    expect(within(card).queryByRole("link", { name: "Actualiser le brief" })).toBeNull();
+  });
+
+  it("keeps an automatic classification in review until someone verifies it", () => {
+    const documents = [piece({ ...PLAN, classificationSource: "ai" })];
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: { documents, missingPieces: [], briefDraft: null },
+      onOpenDocuments: vi.fn() })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByRole("button", { name: "Ouvrir les documents" })).toBeVisible();
+    expect(within(card).queryByRole("link", { name: "Préparer le brief" })).toBeNull();
+  });
+
   it("shows the plan reading while it runs, and links every step done to its place", () => {
     render(<AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: PLANS, takeoffZone: ZONE, takeoffEnabled: true })} />);
     const card = screen.getByRole("region", { name: "Du plan au prix" });

@@ -504,7 +504,7 @@ export function PricesManager({
         aria-label="Liste des prix fournisseurs"
         data-slot="card"
         className={cn(
-          "min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card transition-opacity",
+          "@container min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card transition-opacity",
           isValidating && data && "opacity-70"
         )}
         aria-busy={isValidating}

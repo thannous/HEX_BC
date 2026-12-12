@@ -1051,7 +1051,7 @@ export function AffaireHub({
     doc.uploadStatus === "uploaded" && doc.detectedCategory === "plans").length ?? 0;
   const takeoffDossierState = intakeWorkspace ? getAffaireDossierState({
     documents: intakeWorkspace.documents.filter((document) => !document.isBeingDeleted),
-    briefStatus: intakeWorkspace.briefDraft?.status ?? null,
+    briefStatus: intakeWorkspace.briefOutdated ? null : intakeWorkspace.briefDraft?.status ?? null,
   }) : null;
   // One ink per page: the Chiffrage section's own step (the métré zone's, or « Démarrer ») quiets the version bar.
   const sectionInk = affaireEstimateSectionHasInk({ zone: takeoffEnabled && liveDossier && showTakeoffZone ? { projectId: summary.project.id, data: takeoffZone ?? null, dossier: takeoffDossierState, receivedPlanCount, planFileCount: plansSummary?.planFileCount ?? 0, canOperate: !isReadOnlyReview } : null, versionsCount: summary.versionsCount, timelineShown: !isFreshStartState && (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") });
@@ -1393,6 +1393,7 @@ export function AffaireHub({
                 initialOptionsOpen={takeoffOptionsRequested}
                 initialPlanSetId={takeoffOptionsPlanSetId}
                 briefDraft={briefDraft}
+                briefOutdated={intakeWorkspace?.briefOutdated}
                 viewerProfileId={viewerProfileId}
                 reviewedBriefSections={briefReview.reviewedSections}
                 onOpenOptions={openTakeoffPreparation}

@@ -70,6 +70,7 @@ type AffaireTakeoffZoneProps = {
   initialOptionsOpen?: boolean;
   initialPlanSetId?: string | null;
   briefDraft?: AffaireIntakeBriefDraft | null;
+  briefOutdated?: boolean;
   viewerProfileId?: string | null;
   reviewedBriefSections?: BriefReviewSection[];
   onOpenOptions: () => void;
@@ -235,7 +236,10 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       </header>
       {leaveError && <Alert variant="danger"><AlertDescription>{leaveError}</AlertDescription></Alert>}
       <PreparationHeaderSlot.Provider value={headerSlot}>
-      {props.briefDraft?.status === "a_confirmer" ? <BriefTakeoffPreparation
+      {props.briefOutdated ? <div className="flex flex-wrap items-center gap-2 text-sm">
+        <p>Le dossier a changé. Vérifiez le classement des pièces et actualisez le brief avant de préparer le métré.</p>
+        <Button variant="outline" onClick={() => void leavePreparation(props.onReviewBrief)}>Revoir le brief</Button>
+      </div> : props.briefDraft?.status === "a_confirmer" ? <BriefTakeoffPreparation
         projectId={projectId}
         profileId={props.viewerProfileId}
         brief={props.briefDraft}

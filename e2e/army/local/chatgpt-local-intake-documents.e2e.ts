@@ -94,7 +94,10 @@ test("INTDPGF01 imports the dossier spreadsheet from the IPv4 loopback page", {
     .toMatchObject({ document_kind: "dpgf", classification_status: "classified" });
   const documentId = (await document()).data!.id;
   await ui.app.open(`/dashboard/affaires/${projectId}?intakeDocument=${documentId}#intake`);
-  const launch = screen.getByRole("button", "Importer cette DPGF", { exact: true });
+  const preview = screen.getByRole("dialog", "Documents du dossier", { exact: true })
+    .getByRole("complementary", "Aperçu de la pièce sélectionnée", { exact: true });
+  await expect(preview.getByRole("heading", fileName, { exact: true })).toBeVisible();
+  const launch = preview.getByRole("button", "Importer cette DPGF", { exact: true });
   await expect(launch).toBeEnabled();
   const pageOrigin = await browser.evaluate(() => location.origin);
   expect(pageOrigin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -287,6 +290,9 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
     expect(events.data).toHaveLength(1);
     expect(events.data![0].after_payload).toMatchObject({ document_kind: "plans", proposed_document_kind: "plans", analysis_source: "ai" });
     await screen.getByRole("button", "Détails de sample-plan.pdf", { exact: true }).click();
+    // The retry result precedes the dossier refresh. The card hides its issues and
+    // « Reclasser » while it still shows « Classification en cours… ».
+    await expect(details.getByRole("button", "Reclasser", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(details.getByText(/Classement manuel « Plans » conservé/)).toBeVisible();
     await details.getByRole("button", "Fermer", { exact: true }).click();
     await setDecisionsControl({ timeoutWriting: true });

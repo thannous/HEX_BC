@@ -1,4 +1,4 @@
-import { isAffaireIntakeDocumentNeedingReview, isAffaireIntakeDocumentProcessing } from "@/lib/affaires/intake";
+import { dossierDocumentState } from "@/lib/affaires/document-triage";
 import type { AffaireHubFinishLineSummaryResult } from "@/lib/affaires/server";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
 import {
@@ -29,8 +29,10 @@ export type JourneyInput = {
 /** Presentation only. Sending, approval and purchase writes keep their server gates. */
 export function buildAffaireJourney(input: JourneyInput) {
   const documents = input.intakeWorkspace?.documents ?? [];
-  const reviewCount = documents.filter(isAffaireIntakeDocumentNeedingReview).length;
-  const processingCount = documents.filter(isAffaireIntakeDocumentProcessing).length;
+  const states = documents.map(dossierDocumentState);
+  const waitingCount = states.filter(state => state === "awaiting_launch").length;
+  const reviewCount = states.filter(state => state === "review").length;
+  const processingCount = states.filter(state => state === "processing").length;
   const briefConfirmed = !input.intakeWorkspace?.briefOutdated && input.intakeWorkspace?.briefDraft?.status === "confirme";
   const issued = input.currentVersion?.status === "sending" || input.currentVersion?.status === "sent" || input.currentVersion?.status === "accepted" || input.currentVersion?.status === "archived";
   const accepted = input.currentVersion?.status === "accepted";
@@ -48,7 +50,7 @@ export function buildAffaireJourney(input: JourneyInput) {
     [null, "validated", "applied"].includes(input.dpgfSource.mappingStatus);
   const cadrageReady = input.intakeWorkspace !== null && (documents.length === 0
     ? input.lineCount > 0 || linkedDpgfReady || (input.plansSummary?.planFileCount ?? 0) > 0
-    : reviewCount === 0 && processingCount === 0 && !documents.some(doc => doc.classificationStatus === "awaiting_launch") && briefConfirmed);
+    : reviewCount === 0 && processingCount === 0 && waitingCount === 0 && briefConfirmed);
   const canShowOutput = issued || (cadrageReady && structureReady && !takeoffNeedsWork);
   const readiness = input.finishLineSummary?.readyToSend;
   const needsPricing = input.lineCount > 0 && (input.totalHtCents === 0 ||
@@ -62,5 +64,5 @@ export function buildAffaireJourney(input: JourneyInput) {
     { key: "remise" as const, label: "Remise" as const, description: "Validation, PDF et email client" },
     ...(showPurchases ? [{ key: "achats" as const, label: "Achats" as const, description: "Brouillons de commandes fournisseurs" }] : []),
   ];
-  return { current, briefOutdated: Boolean(input.intakeWorkspace?.briefOutdated), needsPricing, readyForClient, stages, reviewCount, processingCount, briefConfirmed, canShowOutput, showPurchases, issued, accepted };
+  return { current, briefOutdated: Boolean(input.intakeWorkspace?.briefOutdated), needsPricing, readyForClient, stages, waitingCount, reviewCount, processingCount, briefConfirmed, canShowOutput, showPurchases, issued, accepted };
 }

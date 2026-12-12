@@ -258,7 +258,7 @@ export function BriefDraftCard({
       )}
 
       {briefDraft && (
-        <BriefReviewPanel projectId={projectId} briefDraft={briefDraft} sourceLookup={sourceLookup}
+        <BriefReviewPanel projectId={projectId} briefOutdated={briefOutdated} briefDraft={briefDraft} sourceLookup={sourceLookup}
           documents={documents}
           reviewedSections={reviewedSections} onToggleReview={!isReadOnly && requiresConfirmation ? toggleReview : undefined}
           reviewPending={isPending || isEditing} hasPlans={hasPlans} canPrepare={Boolean(onPrepareTakeoff && !isReadOnly && !briefOutdated)}
@@ -277,7 +277,7 @@ export function BriefDraftCard({
 
       {briefDraft ? <footer className="brief-review-footer">
         <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>
-          {briefOutdated ? "Le dossier ou son responsable a changé. Dans le dossier, choisissez « Actualiser le brief »."
+          {briefOutdated ? "Le dossier ou son responsable a changé. Vérifiez le classement des pièces avant de choisir « Actualiser le brief »."
             : "Le brief confirmé sert de référence au chiffrage."}
         </span></p>
         <div className="brief-review-actions">

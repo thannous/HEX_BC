@@ -246,6 +246,8 @@ it.each(["confirme", "a_confirmer"] as const)("requires a refresh for an outdate
   if (status === "a_confirmer") await review(user);
   card.rerender(view(true));
   expect(screen.getByText("À actualiser")).toBeVisible();
+  expect(screen.getAllByRole("tab", { name: /à actualiser$/ })).toHaveLength(4);
+  expect(screen.queryByRole("tab", { name: /validée$/ })).toBeNull();
   expect(screen.getByText(/Actualiser le brief/)).toBeVisible();
   expect(screen.queryByText(/^(Confirmé|Brief de référence|À confirmer)/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Confirmer|Préparer le métré|Valider la rubrique/ })).not.toBeInTheDocument();

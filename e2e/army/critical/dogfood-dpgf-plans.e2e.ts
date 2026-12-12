@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { expect } from "e2e";
+import { expect, type Screen } from "e2e";
 
 import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence } from "./fixtures";
 import { readPlanFiles, readPlanSets } from "./plans-support";
@@ -33,6 +33,14 @@ async function requireOwnedApplication(ui: Parameters<typeof createEstimateViaWi
 }
 
 type OwnedClient = Awaited<ReturnType<typeof localClient>>["client"];
+
+// The overview also offers this action, but it is inert while the drawer is open.
+async function importSelectedDpgf(screen: Screen, fileName: string) {
+  const preview = screen.getByRole("dialog", "Documents du dossier", { exact: true })
+    .getByRole("complementary", "Aperçu de la pièce sélectionnée", { exact: true });
+  await expect(preview.getByRole("heading", fileName, { exact: true })).toBeVisible();
+  await preview.getByRole("button", "Importer cette DPGF", { exact: true }).click();
+}
 
 // Seeds one stored dossier copy as the local upload leaves it, without running the
 // classifier: a ready lot, its document row, then the bytes under the RLS-checked path.
@@ -108,7 +116,7 @@ armyTest("DOG01 stored dossier DPGF feeds structured import and uploaded plans r
     if (route.request.method === "POST") submitted += 1;
     await route.fallback();
   });
-  await screen.getByRole("button", "Importer cette DPGF", { exact: true }).click();
+  await importSelectedDpgf(screen, file.name);
   await expect.poll(() => submitted).toBe(1);
   await expect(screen.getByText(/DPGF · exemple-dpgf\.xlsx/)).toBeVisible({ timeout: 30_000 });
   const selectedDpgfScreenshot = await app.screenshot("DOG01-dpgf-selection");
@@ -412,7 +420,7 @@ armyTest("DPGFZONE02 importe la zone texte de la page physique 2 depuis la DPGF 
 
   const exact = { exact: true } as const;
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${copy.documentId}#intake`);
-  await screen.getByRole("button", "Importer cette DPGF", exact).click();
+  await importSelectedDpgf(screen, filename);
   await expect(screen.getByText(/DPGF du dossier.*dpgf-fictive-dossier\.pdf/)).toBeVisible({ timeout: 30_000 });
   await expect(screen.getByRole("button", "Lire une zone du PDF", exact)).toBeVisible({ timeout: 30_000 });
   const nativeTables = screen.getByRole("checkbox", /p\.2 · tableau/);

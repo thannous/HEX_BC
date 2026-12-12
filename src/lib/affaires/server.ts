@@ -1125,7 +1125,7 @@ async function fetchAffaireHubSummaryWithContext(
 
     if (intakeResult) {
       structureContinuation = resolveAffairePreliminaryStructureCapability({
-        briefDraft: intakeResult.briefDraft,
+        briefDraft: intakeResult.briefOutdated ? null : intakeResult.briefDraft,
         documents: intakeResult.documents,
       });
     }
@@ -1133,7 +1133,7 @@ async function fetchAffaireHubSummaryWithContext(
     if (intakeResult && registerGateSummaryResult) {
       hubReadiness = buildAffaireHubReadinessSnapshot({
         lineCount,
-        briefStatus: intakeResult.briefDraft?.status ?? null,
+        briefStatus: intakeResult.briefOutdated ? null : intakeResult.briefDraft?.status ?? null,
         preliminaryStructureCanOpen: structureContinuation?.canOpen ?? false,
         intakeReadiness: intakeResult.readiness
           ? {
@@ -1161,7 +1161,7 @@ async function fetchAffaireHubSummaryWithContext(
 
     if (intakeResult) {
       structureContinuation = resolveAffairePreliminaryStructureCapability({
-        briefDraft: intakeResult.briefDraft,
+        briefDraft: intakeResult.briefOutdated ? null : intakeResult.briefDraft,
         documents: intakeResult.documents,
       });
     }
@@ -1169,7 +1169,7 @@ async function fetchAffaireHubSummaryWithContext(
     if (intakeResult && registerGateSummaryResult) {
       hubReadiness = buildAffaireHubReadinessSnapshot({
         lineCount: 0,
-        briefStatus: intakeResult.briefDraft?.status ?? null,
+        briefStatus: intakeResult.briefOutdated ? null : intakeResult.briefDraft?.status ?? null,
         preliminaryStructureCanOpen: structureContinuation?.canOpen ?? false,
         intakeReadiness: intakeResult.readiness
           ? {

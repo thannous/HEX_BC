@@ -306,7 +306,7 @@ function WorkbookColumnChoices({ view, allowEmpty = false, onChange }: Readonly<
     <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter}
       onDragEnd={({ active, over }) => move(String(active.id), over ? String(over.id) : undefined)}>
       <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-        <fieldset className="max-h-[min(55dvh,24rem)] space-y-1 overflow-y-auto overscroll-contain">
+        <fieldset className={allowEmpty ? "space-y-1" : "max-h-[min(55dvh,24rem)] space-y-1 overflow-y-auto overscroll-contain"}>
           <legend className="sr-only">Colonnes de l’aperçu</legend>
           {pickerColumns.map((column, index) => {
             const checked = visibleIds.has(column.id);
@@ -326,7 +326,8 @@ function WorkbookColumnChoices({ view, allowEmpty = false, onChange }: Readonly<
  * Offered on a first workbook, before any display was chosen. Display only: closing it keeps the default display
  * and still shows the preview of the file read, with its header mappings.
  */
-export function WorkbookPreviewColumnDialog({ fileName, rows, inspection, preferences, onCancel, onConfirm }: Readonly<{
+export function WorkbookPreviewColumnDialog({ fileName, originalHeader, rows, inspection, preferences, onCancel, onConfirm }: Readonly<{
+  originalHeader?: readonly unknown[];
   fileName: string;
   rows: CostingWorkbookRows;
   inspection: CostingWorkbookColumnInspection;
@@ -348,12 +349,16 @@ export function WorkbookPreviewColumnDialog({ fileName, rows, inspection, prefer
           </DialogDescription>
         </DialogHeader>
         {inspection.headerRow !== null && (
-          <div className="min-w-0 overflow-x-auto">
+          <div className="min-w-0 shrink-0 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <caption className="pb-2 text-left font-semibold">Colonnes reconnues pour l’import · premières lignes du fichier</caption>
-              <thead><tr>{inspection.found.map(({ index, column }) => (
-                <th scope="col" className="whitespace-nowrap px-2 py-1" key={index}>{column}</th>
-              ))}</tr></thead>
+              <thead><tr>{inspection.found.map(({ index, column }) => {
+                const source = String(originalHeader?.[index] ?? "").trim();
+                return <th scope="col" className="max-w-64 px-2 py-1 align-top wrap-anywhere" key={index}>
+                  {source || column}
+                  {source && source !== column && <span className="block font-normal text-muted-foreground">→ {column}</span>}
+                </th>;
+              })}</tr></thead>
               <tbody>
                 {rows.slice(inspection.headerRow, inspection.headerRow + 3).map((row, i) => (
                   <tr key={i} className="border-t border-border">
@@ -373,8 +378,10 @@ export function WorkbookPreviewColumnDialog({ fileName, rows, inspection, prefer
           <Button size="xs" variant="outline" disabled={view.visibleColumns.length === 0}
             onClick={() => view.selectAll(false)}>Tout désélectionner</Button>
         </div>
-        <WorkbookColumnChoices view={view} allowEmpty />
-        <DialogFooter>
+        <div className="min-h-32 overflow-y-auto overscroll-contain">
+          <WorkbookColumnChoices view={view} allowEmpty />
+        </div>
+        <DialogFooter className="shrink-0">
           <Button variant="ghost" className="sm:mr-auto" onClick={view.reset}>Rétablir</Button>
           <Button variant="outline" onClick={onCancel}>Garder l’affichage par défaut</Button>
           <Button disabled={view.visibleColumns.length === 0} onClick={() => onConfirm(draft)}>Afficher l’aperçu</Button>

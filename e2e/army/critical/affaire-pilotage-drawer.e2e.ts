@@ -79,7 +79,7 @@ test("Parcours opens its real documents in a right drawer and preserves classifi
   await trigger.click();
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true })).toBeChecked();
-  await drawer.getByRole("button", { name: "Valider", exact: true }).click();
+  await drawer.getByRole("button", { name: "Valider la sélection", exact: true }).click();
   await expect(drawer.getByText("1 document enregistré.", { exact: true })).toBeVisible();
   const stored = await client.from("affaire_intake_documents").select("classification_status,document_kind")
     .eq("id", documentId).single();

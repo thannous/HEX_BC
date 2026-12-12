@@ -145,6 +145,7 @@ type Replacement = {
 type RecognisedColumn = CostingWorkbookRecognisedColumn & { row: number };
 type PendingColumnChoice = {
   fileName: string;
+  originalHeader: readonly unknown[];
   rows: CostingWorkbookRows;
   inspection: ReturnType<typeof inspectCostingWorkbookColumns>;
   showPreview: () => void;
@@ -693,11 +694,11 @@ export function CostingWorkbookImport({
   function offerColumnChoice(fileName: string, workbook: CostingWorkbookRows, rows: CostingWorkbookRows, showPreview: () => void) {
     if (layoutWorkbook.current === workbook || columnsChosen) return false;
     const inspection = inspectCostingWorkbookColumns(rows, { costingShape: workbookFileCostingShape(workbook) });
-    if (inspection.missingRequired.length > 0) return false;
+    if (inspection.missingRequired.length > 0 || inspection.headerRow === null) return false;
     setReplacement(null);
     setPhase("choosing-columns");
     setColumnChoice({
-      fileName, rows, inspection,
+      fileName, rows, inspection, originalHeader: workbook[inspection.headerRow - 1] ?? [],
       showPreview: () => { layoutWorkbook.current = workbook; showPreview(); },
     });
     return true;
@@ -1231,7 +1232,7 @@ export function CostingWorkbookImport({
           waiting={previewQueue.pending} onApply={excludeRows} />
       ) : null}
       {visible && columnChoice ? (
-        <WorkbookPreviewColumnDialog fileName={columnChoice.fileName} rows={columnChoice.rows}
+        <WorkbookPreviewColumnDialog originalHeader={columnChoice.originalHeader} fileName={columnChoice.fileName} rows={columnChoice.rows}
           inspection={columnChoice.inspection} preferences={columnPreferences}
           onCancel={() => {
             // Closed without a choice: the default display is kept and saved, so the dialog is offered once.

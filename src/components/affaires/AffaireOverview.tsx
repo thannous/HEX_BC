@@ -344,7 +344,8 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   const importedLines = props.structureMode?.importedLineCount ?? 0;
   const lines = plural(props.lineCount, "ligne", "lignes");
   const statuses = [
-    ["Pièces", documents === null ? "Indisponibles" : journey.reviewCount ? `${journey.reviewCount} à classer`
+    ["Pièces", documents === null ? "Indisponibles" : journey.waitingCount ? `${journey.waitingCount} à classer`
+      : journey.reviewCount ? `${journey.reviewCount} à vérifier`
       : journey.processingCount ? "En traitement" : plural(keptDocuments(documents).length, "reçue", "reçues")],
     ["Brief", intakeWorkspace?.briefOutdated ? "À actualiser" : journey.briefConfirmed ? "Confirmé" : intakeWorkspace?.briefDraft ? "À relire" : "À préparer"],
     ["Métré", !props.takeoffEnabled ? "Non utilisé" : props.plansError ? "Indisponible"

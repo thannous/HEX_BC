@@ -300,7 +300,7 @@ export function buildPilotageExceptions(input: {
     });
   }
 
-  if (input.intakeWorkspace?.briefDraft?.status === "a_confirmer" && allowSurfaceActions) {
+  if (!input.intakeWorkspace?.briefOutdated && input.intakeWorkspace?.briefDraft?.status === "a_confirmer" && allowSurfaceActions) {
     exceptions.push({
       id: "brief-confirm",
       title: "Confirmer le brief affaire",

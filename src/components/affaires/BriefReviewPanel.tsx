@@ -123,11 +123,12 @@ export function BriefReceivedPieces({ projectId, pieces, onOpenDocuments }: {
 
 export function BriefReviewPanel({
   documents,
-  projectId, briefDraft, sourceLookup, hasPlans, onResolvePlanGap, canPrepare,
+  projectId, briefDraft, briefOutdated = false, sourceLookup, hasPlans, onResolvePlanGap, canPrepare,
   reviewedSections, onToggleReview, reviewPending, onEdit, editingSection, editor,
 }: {
   projectId: string;
   briefDraft: AffaireIntakeBriefDraft;
+  briefOutdated?: boolean;
   documents?: readonly DossierDocument[];
   reviewedSections: readonly BriefReviewSection[];
   onToggleReview?: (key: BriefReviewSection) => void;
@@ -146,7 +147,7 @@ export function BriefReviewPanel({
     BRIEF_REVIEW_SECTIONS.find(section => section === sourceBlock) ?? null);
   const tabList = useRef<HTMLDivElement>(null);
   const confirmed = briefDraft.status === "confirme";
-  const isValidated = (key: BriefReviewSection) => confirmed || reviewedSections.includes(key);
+  const isValidated = (key: BriefReviewSection) => !briefOutdated && (confirmed || reviewedSections.includes(key));
   const reviewGroups = [
     { key: "scope", label: "Périmètre", items: briefDraft.scope, empty: "Périmètre à préciser.",
       help: null },
@@ -214,7 +215,7 @@ export function BriefReviewPanel({
             const validated = isValidated(group.key);
             return (
               <TabsTrigger key={group.key} value={group.key} data-section={group.key}
-                aria-label={`${group.label}, ${group.items.length} élément${group.items.length > 1 ? "s" : ""}, ${validated ? "validée" : "à valider"}`}
+                aria-label={`${group.label}, ${group.items.length} élément${group.items.length > 1 ? "s" : ""}, ${briefOutdated ? "à actualiser" : validated ? "validée" : "à valider"}`}
                 disabled={Boolean(editingSection && group.key !== activeSection)}
                 className="brief-review-tab" data-validated={validated}>
                 <span className="brief-step" aria-hidden="true">{validated ? <CheckIcon /> : index + 1}</span>
@@ -266,7 +267,7 @@ export function BriefReviewPanel({
                     {onToggleReview && (
                       <Button variant={validated ? "outline" : "primary"} size="md" disabled={reviewPending} onClick={() => toggleSection(group.key)}
                         aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} – ${group.label}`}>
-                        {validated ? "Annuler la validation" : group.key !== "scope" && !group.items.length ? "Confirmer l’absence de point" : "Valider la rubrique"}
+                        {validated ? "Annuler la validation" : "Valider la rubrique"}
                       </Button>
                     )}
                   </footer>

@@ -37,20 +37,23 @@ const DEFAULT_COLUMNS: ReadonlySet<PriceColumnId> = new Set(DEFAULT_PRICE_COLUMN
 
 /**
  * Header classes of the default columns: the table keeps a fixed layout so that it fits its region, the narrow
- * columns bounded and the article taking the rest; on a narrow screen the supplier reference and the validity are
- * left out (the state stays). A chosen set shows every column it holds and the table scrolls sideways.
+ * columns bounded and the article taking the rest. Measure the list itself: the expanded navigation reduces
+ * its width. Keep at least 10rem for Article as validity and supplier reference appear. A chosen column set
+ * still shows every column it holds and the table scrolls sideways.
  */
+const VALIDITY = "hidden @min-[56rem]:table-cell";
+const SUPPLIER_REFERENCE = "hidden @min-[66rem]:table-cell";
 const DEFAULT_HEADER_CLASS: Partial<Record<PriceColumnId, string>> = {
-  supplier: "w-[30%] sm:w-40 lg:w-48",
+  supplier: "w-40 @min-[70rem]:w-48",
   article: "w-auto",
-  supplierReference: "hidden w-36 lg:table-cell",
-  price: "w-[28%] text-right sm:w-36",
-  validity: "hidden w-48 md:table-cell",
-  state: "w-[22%] sm:w-32",
+  supplierReference: cn("w-36", SUPPLIER_REFERENCE),
+  price: "w-44 text-right",
+  validity: cn("w-48", VALIDITY),
+  state: "w-32",
 };
 const DEFAULT_CELL_CLASS: Partial<Record<PriceColumnId, string>> = {
-  supplierReference: "hidden lg:table-cell",
-  validity: "hidden md:table-cell",
+  supplierReference: SUPPLIER_REFERENCE,
+  validity: VALIDITY,
 };
 
 const STATE_VARIANT: Record<SupplierOfferValidityState, NonNullable<BadgeProps["variant"]>> = {
@@ -177,7 +180,7 @@ export function PricesTable({
           <td key={id} className={cellClass(id)}>
             {dense ? (
               <div className="flex min-w-0 max-w-[60ch] items-center gap-2" title={item._productName}>
-                {reference ? <span className="shrink-0 font-mono text-xs text-foreground-secondary">{reference}</span> : null}
+                {reference ? <span className="max-w-[40%] shrink-0 truncate font-mono text-xs text-foreground-secondary" title={reference}>{reference}</span> : null}
                 <span className="truncate text-sm font-semibold text-foreground">{item._productName}</span>
               </div>
             ) : (
@@ -295,7 +298,7 @@ export function PricesTable({
 
   return (
     <TableScrollRegion label="Prix fournisseurs">
-      <table className={cn("data-table", defaultLayout ? "table-fixed" : "table-auto")} data-density={density}>
+      <table className={cn("data-table", defaultLayout ? "min-w-[44rem] table-fixed" : "table-auto")} data-density={density}>
         <thead className="sticky top-0 z-10">
           <tr>
             {columns.map((column) => {

@@ -26,6 +26,7 @@ export type AffaireFlowHierarchyPanelProps = {
   intakeWorkspace?:
     | (Pick<AffaireIntakeWorkspace, "missingPieces" | "documents"> & {
         briefDraft?: AffaireIntakeWorkspace["briefDraft"];
+        briefOutdated?: boolean;
       })
     | null;
   registerSummary?: AffaireRegisterSummary | null;
@@ -268,7 +269,7 @@ function isReadyLinkedDpgfSource(dpgfSource: AffaireFlowHierarchyPanelProps["dpg
 }
 
 function describePreliminaryStructureContext(intakeWorkspace: AffaireFlowHierarchyPanelProps["intakeWorkspace"]) {
-  const briefDraft = intakeWorkspace?.briefDraft ?? null;
+  const briefDraft = intakeWorkspace?.briefOutdated ? null : intakeWorkspace?.briefDraft ?? null;
   const preliminaryStructure = resolveAffairePreliminaryStructureCapability({
     briefDraft,
     documents: intakeWorkspace?.documents ?? [],
@@ -402,7 +403,7 @@ export function buildAffaireFlowPanelModel(input: Readonly<AffaireFlowHierarchyP
   const hasPlans = hasDetectedDocumentKind(input.intakeWorkspace, "plans");
   const hasCctp = hasDetectedDocumentKind(input.intakeWorkspace, "cctp");
   const reviewDocument = sortReviewDocuments(documents, missingPieces)[0] ?? null;
-  const briefDraft = input.intakeWorkspace?.briefDraft ?? null;
+  const briefDraft = input.intakeWorkspace?.briefOutdated ? null : input.intakeWorkspace?.briefDraft ?? null;
   const hasMissingPrimaryDpgf = hasExplicitMissingPrimary(documents, "dpgf");
   const hasMissingPrimaryCctp = hasExplicitMissingPrimary(documents, "cctp");
   const hasDocumentReservations = documentReadinessFlags.length > 0 || hasOpenCriticalRegisterDocumentRisk(input.registerSummary);
@@ -952,7 +953,7 @@ export function buildAffaireFlowPanelModel(input: Readonly<AffaireFlowHierarchyP
     allowSecondaryAides &&
     input.currentVersion?.status === "draft" &&
     isEstimateAiDraftEnabled() &&
-    (input.versionZeroSummary?.activeDraft || input.versionZeroSummary?.canGenerate)
+    (input.versionZeroSummary?.activeDraft || (!input.intakeWorkspace?.briefOutdated && input.versionZeroSummary?.canGenerate))
   ) {
     aides.push(
       toHrefAction({

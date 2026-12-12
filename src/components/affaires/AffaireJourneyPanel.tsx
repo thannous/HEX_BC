@@ -101,13 +101,19 @@ export function JourneyStageContent({ stage, journey, hash = "", underStep = fal
   if (stage === "cadrage" && !intakeWorkspace) return <StageContent title={titled("Dossier indisponible")}
     sentence="Rechargez la page pour vérifier les documents et le brief de l'affaire."
     action={<Button size="lg" onClick={() => window.location.reload()}>Recharger</Button>} />;
+  if (stage === "cadrage" && journey.waitingCount > 0) {
+    return <StageContent title={titled("Pièces à classer")}
+      sentence="Classez les nouvelles pièces avant de revoir le brief."
+      action={onOpenDocuments ? <Button size="lg" onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight aria-hidden="true" /></Button>
+        : <JourneyLink href={affaireSectionHref(projectId, "dossier")}>Voir le dossier</JourneyLink>} />;
+  }
   if (stage === "cadrage" && intakeWorkspace?.briefOutdated && !journey.reviewCount && !journey.processingCount) {
     return <StageContent title={titled("Brief à actualiser")}
       sentence="Le dossier ou son responsable a changé. Actualisez le brief avant le métré."
       action={<JourneyLink href={affaireSectionHref(projectId, "dossier")}>Actualiser le brief</JourneyLink>} />;
   }
   if (stage === "cadrage" && intakeWorkspace?.briefDraft && !journey.briefConfirmed &&
-    !journey.reviewCount && !journey.processingCount && !documents.some(doc => doc.classificationStatus === "awaiting_launch")) {
+    !journey.reviewCount && !journey.processingCount) {
     return <StageContent title={titled("Vérifier le périmètre")}
       sentence={intakeWorkspace.briefDraft.scope[0] || "Vérifiez les lots, les hypothèses et les pièces manquantes."}
       action={onOpenSurface
@@ -115,19 +121,21 @@ export function JourneyStageContent({ stage, journey, hash = "", underStep = fal
         : <JourneyLink href="#brief">Consulter le brief</JourneyLink>}
       secondary={onOpenDocuments ? <Button variant="ghost" onClick={onOpenDocuments}>Ouvrir les documents</Button> : undefined} />;
   }
-  if (stage === "cadrage" && !intakeWorkspace?.briefDraft && documents.length > 0 &&
+  if (stage === "cadrage" && !intakeWorkspace?.briefDraft && documents.length > 0 && !journey.reviewCount && !journey.processingCount &&
     documents.every(doc => doc.classificationStatus === "classified")) {
     return <StageContent title={titled("Préparer le brief")}
       sentence="Les pièces sont classées. Précisez les lots et les consignes pour l’équipe."
-      action={<JourneyLink href={affaireSectionHref(projectId, "dossier")}>Préparer le brief</JourneyLink>} />;
+      action={<JourneyLink href={affaireSectionHref(projectId, "dossier")}>Préparer le brief</JourneyLink>}
+      secondary={onOpenDocuments ? <Button variant="ghost" onClick={onOpenDocuments}>Ouvrir les documents</Button> : undefined} />;
   }
   if (stage === "cadrage") return <StageContent
     title={titled(documents.length === 0 ? "Documents de l'affaire" : journey.reviewCount ? "Vérifier les documents reçus" : journey.processingCount ? AFFAIRE_INTAKE_PROCESSING_LABEL : journey.briefConfirmed ? "Dossier confirmé" : "Confirmer le brief de l'affaire")}
-    sentence={journey.reviewCount ? underStep ? <UiText value="Classez ces pièces avant de confirmer le périmètre de l'étude." /> : `${journey.reviewCount} pièce${journey.reviewCount > 1 ? "s restent" : " reste"} à classer avant de confirmer le périmètre de l'étude.`
+    sentence={journey.reviewCount ? underStep ? <UiText value="Vérifiez le classement des pièces avant de confirmer le périmètre." /> : `${journey.reviewCount} pièce${journey.reviewCount > 1 ? "s restent" : " reste"} à classer avant de confirmer le périmètre de l'étude.`
       : journey.processingCount ? underStep ? <UiText value="Vous pouvez déjà consulter les pièces reçues." /> : "Le classement se poursuit. Vous pouvez consulter les pièces déjà reçues."
         : journey.briefConfirmed ? underStep ? <UiText value="Les documents restent consultables." /> : "Le périmètre de l'étude a été confirmé. Les documents restent consultables."
           : "Confirmez le classement des pièces pour préparer le brief."}
     action={onOpenDocuments ? <Button size="lg" onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight aria-hidden="true" /></Button> : null}
+    secondary={intakeWorkspace?.briefDraft ? <JourneyLink href="#brief">Consulter le brief</JourneyLink> : null}
   />;
   if (stage === "etude") return <StageContent
     title={titled(props.lineCount > 0 ? "Poursuivre le chiffrage" : "Structurer le devis")}

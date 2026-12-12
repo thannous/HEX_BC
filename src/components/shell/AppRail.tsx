@@ -277,7 +277,7 @@ export function AppRail({
 
         <div id={APP_RAIL_MENU_ID} className={styles.railMenu}>
           <div className={cn(styles.railGroup, styles.railTools)}>
-            <Button variant="ghost" className={styles.action} aria-label="Recherche rapide" aria-keyshortcuts="Control+K Meta+K" onClick={search.onOpen}>
+            <Button variant="ghost" className={styles.action} aria-keyshortcuts="Control+K Meta+K" onClick={search.onOpen}>
               <SearchIcon strokeWidth={1.75} aria-hidden="true" />
               <span className={styles.railLabel}>Rechercher</span>
               <kbd className={styles.railKey} aria-hidden="true">{search.shortcut}</kbd>
