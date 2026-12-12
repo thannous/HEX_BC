@@ -463,7 +463,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
                 <p role="status" className="mb-4 text-xs text-muted-foreground">{loadingFolder ? "Chargement du dossier…" : `Contenu affiché : ${folderCount} ${folderCount === 1 ? "dossier" : "dossiers"} · ${fileCount} ${fileCount === 1 ? "fichier" : "fichiers"}.`}</p>
                 <p className="mb-4 text-xs text-muted-foreground">{filter ? "Le filtre porte sur les fichiers chargés. Effacez-le pour sélectionner un dossier entier." : "Cocher un dossier inclut ses sous-dossiers. Mémoriser un dossier enregistre seulement son emplacement."}</p>
                 <label className="mb-4 flex items-center gap-2 rounded-control border border-border px-4 py-2 text-muted-foreground"><SearchIcon size={14} aria-hidden="true" /><input className="min-w-0 flex-1 bg-transparent text-xs outline-none" aria-label="Rechercher dans le dossier Drive" placeholder="Rechercher dans ce dossier" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-                {filter && <div className="mb-3 flex flex-wrap gap-3 text-xs">
+                {filter && <div className="mb-4 flex flex-wrap gap-4 text-xs">
                   <Button variant="link" size="sm" type="button" className="h-auto p-0 text-xs" disabled={busy || !visibleChoices.length} onClick={selectVisible}>Sélectionner les fichiers affichés ({visibleChoices.length})</Button>
                   <Button variant="link" size="sm" type="button" className="h-auto p-0 text-xs" onClick={() => setSearch("")}>Effacer le filtre</Button>
                   {!visible.length && <span>Aucun résultat parmi les éléments chargés.</span>}
@@ -507,7 +507,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
               </div>
             </div>
           </>}
-          {!results.length && selected.length > 0 && <section ref={selectionHeading} tabIndex={-1} aria-label="Récapitulatif de la sélection" className="border-t border-border bg-surface-subtle px-6 py-3">
+          {!results.length && selected.length > 0 && <section ref={selectionHeading} tabIndex={-1} aria-label="Récapitulatif de la sélection" className="border-t border-border bg-surface-subtle px-6 py-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <strong>{selected.length} {selected.length > 1 ? "fichiers sélectionnés" : "fichier sélectionné"}</strong>
               <Button variant="link" size="sm" type="button" disabled={busy} className="h-auto p-0 text-xs" onClick={() => {
@@ -516,7 +516,7 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
             </div>
             <ul aria-label="Fichiers à lier" className="mt-2 max-h-48 divide-y divide-border overflow-y-auto">
               {selected.map(({ file, folder }) => (
-                <li key={file.id} className="flex items-center justify-between gap-3 py-1 text-sm">
+                <li key={file.id} className="flex items-center justify-between gap-4 py-1 text-sm">
                   <span className="min-w-0 break-words">{file.name}
                     {folder && <small className="block text-muted-foreground">{folder.name}</small>}
                     {orphanIds.has(file.id) && <small className="block text-muted-foreground">À rattacher à votre compte</small>}
@@ -536,11 +536,11 @@ export function GoogleDriveImport({ projectId, onUploadComplete, onRefresh, show
           {notice && <p role="status" className="mx-6 my-4 rounded-control border border-success-border bg-success-subtle p-4 text-sm text-success">{notice}</p>}
           {message && <p role="alert" className="mx-6 my-4 rounded-control border border-warning/30 bg-warning-subtle p-4 text-sm text-warning">{message}</p>}
           {busy && !loadingFolder && <p role="status" className="px-6 py-4 text-sm text-primary">Opération en cours…</p>}
-          {!results.length && state?.enabled && <p className="px-6 py-3 text-xs leading-reading text-muted-foreground">Les pièces liées sont partagées avec les membres habilités de l’entreprise et peuvent être envoyées au fournisseur d’IA configuré pour leur classement. <Link className="text-primary underline" href="/confidentialite">Confidentialité et traitement des documents</Link>.</p>}
+          {!results.length && state?.enabled && <p className="px-6 py-2 text-xs leading-reading text-muted-foreground">Les pièces liées sont partagées avec les membres habilités de l’entreprise et peuvent être envoyées au fournisseur d’IA configuré pour leur classement. <Link className="text-primary underline" href="/confidentialite">Confidentialité et traitement des documents</Link>.</p>}
           {open && state && state.links.length > 0 && <details className="mx-6 mb-4 rounded-control border border-border p-4 text-xs"><summary className="cursor-pointer font-medium">Fichiers Drive liés à l’affaire</summary><ul className="mt-4 space-y-4">{state.links.map(({ documentId, source }) => <li key={documentId}><a href={source.sourceUrl} target="_blank" rel="noreferrer" className="text-primary underline">{source.sourceName}</a>{!source.connectionAvailable && <strong> · À rattacher en choisissant ce fichier dans Drive</strong>}{source.revision && <> · révision {source.revision}</>}<p className="mt-1 text-muted-foreground">Lié le {new Date(source.linkedAt).toLocaleString("fr-FR")}{source.folderName && <> · dossier {source.folderName}</>}</p></li>)}</ul></details>}
         </div>
         <div className="border-t border-border px-6 py-4">
-          {!results.length && state?.enabled && <p className="mb-3 flex gap-2 text-micro text-muted-foreground">
+          {!results.length && state?.enabled && <p className="mb-4 flex gap-2 text-micro text-muted-foreground">
             <ShieldCheckIcon size={14} className="shrink-0" aria-hidden="true" />
             PDF, PNG/JPEG/WebP, TXT, CSV, EML, XLS/XLSX, DOC/DOCX, DWG/DXF/RVT/IFC/FCStd · 50 Mo / fichier · {DRIVE_MAX_FILES} fichiers par lien.
             Une copie de travail peut être conservée pour le métré ou l’import DPGF.
