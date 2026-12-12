@@ -56,12 +56,13 @@ describe("reading a mixed sheet with reviewed frames", () => {
   }
   const input = { job: JOB, listRevision: 5, model: "controlled", config: CONFIG, pageScale: () => 100 };
   type Proof = ReturnType<typeof localProof> | string;
-  async function run(proofs: Proof[][], lastRatio = 10) {
-    const items = proofs.map((_, i) => poste(i + 10, `Réseau ${i + 1}`, "m"));
+  async function run(proofs: Proof[][], lastRatio = 10, unit = "m") {
+    const items = proofs.map((_, i) => poste(i + 10, `Réseau ${i + 1}`, unit));
     const call = controlledPosteCall(({ key, owned }) => ({
       post_id: key, outcome: "measured", searched_pages: owned, reason_code: null, reason_text: null,
-      observations: proofs[Number(key.slice(1)) - 1].map(evidence => ({ page: 1, evidence, quantity: 3.5, unit: "m",
-        method: "scaled_measure", measurement_basis: "axe", confidence: 0.95, basis_as_requested: true, counts_as: "distinct" })),
+      observations: proofs[Number(key.slice(1)) - 1].map(evidence => ({ page: 1, evidence, quantity: 3.5, unit,
+        method: evidence === "Cote complémentaire" ? "annotation" : "scaled_measure", measurement_basis: "axe",
+        confidence: 0.95, basis_as_requested: true, counts_as: "distinct" })),
     }));
     const setup = await mixedPlan(1, plan(1), lastRatio);
     const reading = await readPlanAgainstItemList({ ...input, ...setup, call, items });
@@ -108,6 +109,26 @@ describe("reading a mixed sheet with reviewed frames", () => {
     expect(both.observations.map(row => row.quantity)).toEqual([3.5, 3.5]);
     expect(partial).toMatchObject({ outcome: "uncertain", quantity: null });
     expect(partial.observations.map(row => row.quantity)).toEqual([3.5, null]);
+  });
+
+  it("holds repeated geometry and separate indications for review, even when their labels differ", async () => {
+    const line = localProof(1, 50, 0.1);
+    const { answers: [duplicate, incomplete, fitting, separate] } = await run([
+      [line, { ...line, text: "Départ EF au 1/50" }], [line, "Cote complémentaire"],
+      [{ ...line, text: "Manchon 1/2 pouce au 1/50" }], [line, { ...line, y0: 0.2, y1: 0.2, text: "Retour EF au 1/50" }],
+    ]);
+    for (const answer of [duplicate, incomplete]) expect(answer).toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+    expect(duplicate.reasons[0].code).toBe("DUPLICATE_READING");
+    expect(incomplete.reasons[0].code).toBe("MIXED_VIEWS");
+    expect(fitting.quantity?.value).toBe(3.5);
+    expect(separate.quantity?.value).toBe(7);
+  });
+
+  it("requires a two-dimensional extent for a surface", async () => {
+    const line = localProof(1, 50, 0.1);
+    const { answers: [flat, room] } = await run([[line], [{ ...line, y1: 0.2 }]], 10, "m²");
+    expect(flat).toMatchObject({ outcome: "uncertain", quantity: null, candidate: null });
+    expect(room.quantity?.value).toBe(3.5);
   });
 
   it("maps reviewed frames to the attached page in each overlapping chunk of a retained PDF", async () => {

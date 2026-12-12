@@ -138,7 +138,7 @@ export type PosteFragmentReading = {
       page: number; evidence: string; method: PosteObservationMethod; confidence: number;
       quantity: number | null; quantityAsRead: number | null; unit: string | null; measurementBasis: string | null;
       countsAs: "distinct" | "same_object"; basisAsRequested: boolean;
-      viewId?: string; viewRejected?: boolean;
+      viewId?: string; extentKey?: string; viewRejected?: boolean;
     }>;
   }>;
   unlistedFindings: Array<{ page: number; designation: string; evidence: string }>;
@@ -199,13 +199,17 @@ export function remapPosteFragmentReading(call: PosteExchangeCall, output: Poste
         const frames = call.manifest.view_scales ?? [];
         const frame = proof && locatedScale(frames, entry.page, proof);
         const local = proof !== null || (entry.method === "scaled_measure" && frames.some(row => row.page === entry.page));
-        const valid = frame && proof && entry.method === "scaled_measure" && TOLERANT_UNITS.has(unitCode(entry.unit) ?? "")
+        const unit = unitCode(entry.unit) ?? "";
+        const valid = frame && proof && entry.method === "scaled_measure" && TOLERANT_UNITS.has(unit)
+          && (!AREA_UNITS.has(unit) || (proof.x1 > proof.x0 && proof.y1 > proof.y0))
           && citesOnlyRatio(proof.text, frame.scale);
         const figure = entry.unit !== null && (!local || valid) ? entry.quantity : null;
         const text = typeof entry.evidence === "string" ? entry.evidence : entry.evidence.text;
         return {
           page: original(entry.page), evidence: valid ? `Vue ${frame.view_id.split("-")[1]} · ${text}` : text,
-          ...(valid ? { viewId: frame.view_id } : local ? { viewRejected: true } : {}),
+          ...(valid ? { viewId: frame.view_id,
+            extentKey: [frame.view_id, ...[proof.x0, proof.y0, proof.x1, proof.y1].map(n => n.toFixed(6))].join("|") }
+            : local ? { viewRejected: true } : {}),
           method: entry.method, confidence: posteStoredConfidence(entry.confidence),
           quantity: figure === null ? null : posteStoredQuantity(figure), quantityAsRead: figure,
           unit: figure === null ? null : entry.unit, measurementBasis: entry.measurement_basis,
@@ -237,6 +241,7 @@ const unitsOf = (...dimensions: string[]) => new Set(MEASUREMENT_UNITS.filter((u
   .map((unit) => unit.code));
 const COUNT_UNITS = unitsOf("count");
 const TOLERANT_UNITS = unitsOf("length", "area");
+const AREA_UNITS = unitsOf("area");
 const unitCode = (unit: string | null) => normalizeMeasurementUnit(unit).unitCode;
 /** A length or a surface agrees within 1 %; every other unit (pieces, volumes, masses, sets…) exactly. */
 const agree = (left: number, right: number, unit: string | null) => TOLERANT_UNITS.has(unit ?? "")
@@ -327,12 +332,14 @@ type Draft = {
   /** The original pages with a retained scale (« 1/50 »), and those where a vector reading corroborates the model's measure. */
   scales: Map<number, string>;
   corroborated: Set<number>;
+  conflictingViews?: boolean;
 };
 
 /** A ratio an evidence cites (« 1/50 », « 1 : 100 », « 1/49,87 »): its denominator. A smaller one is no drawing's scale (« 1/2" »). */
 const CITED_RATIO = /(?<![\d.,])1\s*[/:]\s*(\d+(?:[.,]\d+)?)(?!\d)/gu;
 function citesOnlyRatio(evidence: string, scale: string) {
-  const ratios = [...evidence.matchAll(CITED_RATIO)];
+  // Fitting sizes such as « 1/2 pouce » are not scale citations.
+  const ratios = [...evidence.replace(/\b1\s*\/\s*[2348]\s*(?:["″]|pouces?\b|inch(?:es)?\b)/giu, "").matchAll(CITED_RATIO)];
   return ratios.length > 0 && ratios.every(match => Number(match[1].replace(",", ".")) === Number(scale.slice(2)));
 }
 const citedRatios = (evidence: string) => [...evidence.matchAll(CITED_RATIO)]
@@ -397,14 +404,16 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
   // measurement on a mixed PDF, even if a model counted the symbols on both pages.
   const ownedObservations = fragments.flatMap(fragment => fragment.answers.find(row => row.itemId === item.id)?.observations
     .filter(entry => fragment.ownedPages.includes(entry.page)) ?? []);
-  const onPlan = ownedObservations.some(entry => !entry.viewRejected && !isSupportingView(views?.get(entry.page)));
-  // Two distinct frames may show the same pipe. Keep both readings separate for review, never suggest their sum.
-  const differentViews = new Set(ownedObservations.flatMap(entry =>
-    entry.viewId && entry.countsAs === "distinct" ? [entry.viewId] : [])).size > 1;
+  const distinct = ownedObservations.filter(row => row.countsAs === "distinct" && row.quantity !== null);
+  const located = distinct.filter(row => row.viewId);
+  // Two views may show the same pipe. Neither a sum nor a partial main-plan total is justified.
+  const differentViews = located.length > 0 && distinct.some(row => row.viewId !== located[0].viewId);
+  const duplicate = new Set(located.map(row => row.extentKey)).size < located.length;
+  draft.conflictingViews = differentViews || duplicate;
+  if (duplicate) flag(draft, "DUPLICATE_READING");
   const primary = (entry: { page: number; viewId?: string; viewRejected?: boolean }) => !entry.viewRejected &&
-    (entry.viewId ? !onPlan && !differentViews : !isSupportingView(views?.get(entry.page)));
-  const hasPrimary = fragments.some(fragment => fragment.answers.find(row => row.itemId === item.id)?.observations
-    .some(entry => fragment.ownedPages.includes(entry.page) && primary(entry)));
+    (Boolean(entry.viewId) || !isSupportingView(views?.get(entry.page)));
+  const hasPrimary = ownedObservations.some(primary);
   for (const fragment of fragments) {
     const answer = fragment.answers.find((entry) => entry.itemId === item.id);
     if (!answer) throw mergedRefusal("MISSING_ANSWER", { keys: [item.id] });
@@ -419,6 +428,10 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
       uncertain = true;
       addModelReason(draft, { code: "SCALE_UNKNOWN", by: "worker", chunkId: fragment.chunkId,
         text: "La mesure ne correspond pas à une seule vue vérifiée et à son échelle." });
+    } else if (answer.outcome === "measured" && differentViews && answer.observations.some(row => row.viewId && owned.has(row.page))) {
+      uncertain = true;
+      addModelReason(draft, { code: "MIXED_VIEWS", by: "worker", chunkId: fragment.chunkId,
+        text: "Vérifiez si les différentes vues représentent le même ouvrage avant de retenir une quantité." });
     } else if (reference && !hasPrimary && (answer.outcome === "measured" || answer.reasonCode === "OTHER")) {
       // One reason per fragment, in place of its measurement or generic qualification.
       uncertain = true;
@@ -440,12 +453,16 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     for (const entry of answer.observations) {
       // Only a distinct object of a measured reading, on a page its fragment owns, counts; another reading of an object
       // already observed, or of an overlap page, is an alternative.
+      if (draft.conflictingViews && primary(entry)) {
+        draft.observations.push({ ...entry, role: "alternative", source: "model", chunkId: fragment.chunkId, vectorKey: null });
+        continue;
+      }
       if (!primary(entry)) {
-        const keepFigure = entry.viewId || entry.method !== "scaled_measure" && (isTakeoffCountUnit(entry.unit)
+        const keepFigure = entry.method !== "scaled_measure" && (isTakeoffCountUnit(entry.unit)
           || entry.method === "annotation" || entry.method === "table_reading");
         draft.observations.push({ ...entry,
           ...(!keepFigure && { quantity: null, quantityAsRead: null, unit: null }),
-          role: !owned.has(entry.page) || hasPrimary || (entry.viewId && differentViews) ? "alternative" : "candidate",
+          role: !owned.has(entry.page) || hasPrimary ? "alternative" : "candidate",
           source: "model", chunkId: fragment.chunkId, vectorKey: null });
         continue;
       }
@@ -454,7 +471,7 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
       draft.observations.push({ ...entry, role, source: "model", chunkId: fragment.chunkId, vectorKey: null });
     }
   }
-  if (uncertain) draft.outcome = "uncertain";
+  if (uncertain || draft.conflictingViews) draft.outcome = "uncertain";
   else if (draft.observations.some((entry) => entry.role === "contribution")) draft.outcome = "measured";
 
   // Separate control pages may show the same equipment. Expose both readings without suggesting their sum.
@@ -700,6 +717,7 @@ function candidateTotal(observations: readonly PosteReadingObservation[]) {
 }
 
 function findCandidate(draft: Draft, sharedVectorReadings: ReadonlySet<string>) {
+  if (draft.conflictingViews) return null;
   const model = draft.observations.filter((entry) => entry.source === "model" && entry.quantity !== null);
   const owned = model.filter((entry) => entry.role !== "alternative");
   const vectors = draft.observations.filter((entry) => entry.source === "vector" && entry.role === "candidate");
