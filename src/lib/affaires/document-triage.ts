@@ -32,6 +32,13 @@ export function dossierDocumentState(document: DossierDocument) {
     ? "review"
     : state;
 }
+/** A suggestion for an editable select only. It never replaces a classification or a user's choice. */
+export function depositHint(document: DossierDocument) {
+  if (dossierDocumentState(document) !== "awaiting_launch" || document.detectedCategory !== "a_classer"
+    || document.classificationSource === "manual" || document.manuallyOverriddenAt) return;
+  return document.extractedMetadata.coverHint;
+}
+
 export function dossierDocumentAiConfidence(document: DossierDocument): number | null {
   if (
     document.classificationSource !== "ai" ||

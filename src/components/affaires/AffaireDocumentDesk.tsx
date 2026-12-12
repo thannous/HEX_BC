@@ -43,6 +43,7 @@ import {
   dossierDocumentAiConfidence,
   dossierDocumentClassificationState,
   dossierDocumentState,
+  depositHint,
   hasPreviousDossierDocumentAnalysis,
   type DossierDocument,
 } from "@/lib/affaires/document-triage";
@@ -86,12 +87,6 @@ const stateLabels = {
   unavailable: "Indisponible",
 };
 const PAGE_SIZE = 30;
-
-function depositHint(document: DossierDocument) {
-  if (dossierDocumentState(document) !== "awaiting_launch" || document.detectedCategory !== "a_classer"
-    || document.classificationSource === "manual" || document.manuallyOverriddenAt) return;
-  return document.extractedMetadata.coverHint;
-}
 
 function coverCandidate(document: DossierDocument) {
   return dossierDocumentState(document) === "review" && !document.manuallyOverriddenAt &&

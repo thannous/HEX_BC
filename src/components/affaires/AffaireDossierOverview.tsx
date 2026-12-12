@@ -16,8 +16,8 @@ import { NumberedItems } from "@/components/ui/numbered-items";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { formatFileSize } from "@/lib/file-validation";
-import { AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL, AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
-import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
+import { AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL, AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, intakeCoverCategory, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
+import { canClassifyDossierDocument, depositHint, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { AFFAIRE_REGISTER_KIND_LABELS, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
 import { customerContactLabel, customerContactReach, type AffaireCustomerContact } from "@/lib/customers/contracts";
@@ -74,7 +74,11 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   const selectableDocuments = canManage ? visibleDocuments.filter(canClassifyDossierDocument) : [];
   const selectedDocuments = selectableDocuments.filter((document) => selection.includes(document.documentId));
   const allSelected = selectableDocuments.length > 0 && selectedDocuments.length === selectableDocuments.length;
-  const selectionNeedsCategory = selectedDocuments.some((document) => (drafts[document.documentId] ?? document.detectedCategory) === "a_classer");
+  function categoryFor(document: DossierDocument) {
+    const hint = canManage && depositHint(document);
+    return drafts[document.documentId] ?? (hint ? intakeCoverCategory(hint) : document.detectedCategory);
+  }
+  const selectionNeedsCategory = selectedDocuments.some((document) => categoryFor(document) === "a_classer");
   const brief = workspace?.briefDraft;
   const critical = registerEntries.filter((entry) => entry.severity === "critical" && ["open", "clarify_with_client"].includes(entry.status));
   const criticalCount = registerSummary?.criticalOpenCount ?? 0;
@@ -83,7 +87,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   const scope = brief?.lots.length ? brief.lots.join(", ") : brief?.scope[0] || "À préciser à partir des pièces reçues";
   function classify(items: DossierDocument[]) {
     if (!workspace || !canManage || pending || running.current || items.length === 0 || items.some((document) =>
-      !canClassifyDossierDocument(document) || (drafts[document.documentId] ?? document.detectedCategory) === "a_classer")) return;
+      !canClassifyDossierDocument(document) || categoryFor(document) === "a_classer")) return;
     running.current = true;
     setErrors({});
     setMessage("");
@@ -97,7 +101,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
           try {
             await reclassifyAffaireDocument({
               projectId: workspace.projectId, documentId: document.documentId,
-              category: drafts[document.documentId] ?? document.detectedCategory,
+              category: categoryFor(document),
             });
             successful.push(document.documentId);
           } catch (cause) {
@@ -139,7 +143,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
       >
         {canManage && workspace ? <SupplierDocumentsHint className="affaire-dossier-hint" /> : null}
         {documents.length > 0 ? (
-          <div className="table-scroll">
+          <div className="table-scroll affaire-piece-scroll">
             <table className="register-table affaire-pieces-table" data-register="synthese" aria-label="Documents reçus">
               <thead>
                 <tr>
@@ -159,7 +163,9 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
               </thead>
               <tbody>
                 {visibleDocuments.map((document) => {
-                  const category = drafts[document.documentId] ?? document.detectedCategory;
+                  const category = categoryFor(document);
+                  const hint = canManage && !drafts[document.documentId] && depositHint(document);
+                  const hintId = hint && !errors[document.documentId] ? "piece-hint-" + document.documentId : undefined;
                   const changed = category !== document.detectedCategory;
                   const aiConfidence = changed ? null : dossierDocumentAiConfidence(document);
                   const documentState = dossierDocumentState(document);
@@ -180,6 +186,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                         <Button type="button" variant="link" className="affaire-piece-open" onClick={() => onOpenDocument(document.documentId)} disabled={document.isBeingDeleted}>
                           <OneLine>{document.fileName}</OneLine>
                         </Button>
+                        {typeof document.sizeBytes === "number" && <span className="affaire-piece-size">{formatFileSize(document.sizeBytes)}</span>}
                       </th>
                       <td>
                         <span className="affaire-piece-category">
@@ -187,11 +194,12 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                             size="sm"
                             wrapperClassName="affaire-piece-select"
                             aria-label={`Catégorie de ${document.fileName}`}
+                            aria-describedby={hintId}
                             value={category}
                             disabled={pending}
                             onChange={(event) => {
                               const value = event.target.value as AffaireIntakeDocumentKind;
-                              setDrafts((prior) => value === document.detectedCategory
+                              setDrafts((prior) => value === document.detectedCategory && !depositHint(document)
                                 ? Object.fromEntries(Object.entries(prior).filter(([id]) => id !== document.documentId))
                                 : { ...prior, [document.documentId]: value });
                               setErrors({});
@@ -207,7 +215,10 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                         <span className="affaire-piece-state">
                           {errors[document.documentId]
                             ? <span className="affaire-piece-error" role="alert"><StateSign kind="blocking" /><OneLine>{errors[document.documentId]}</OneLine></span>
-                            : <span className="affaire-piece-state-word"><StateSign kind={state.sign} />{state.label}</span>}
+                            : hint ? <span className="affaire-piece-state-word" id={hintId}>
+                              <StateSign kind="proposed" /><span className="sr-only">Catégorie proposée d’après la première page du PDF.</span>
+                              {hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}
+                            </span> : <span className="affaire-piece-state-word"><StateSign kind={state.sign} />{state.label}</span>}
                           {editable && !validated ? <Button
                             type="button" variant="outline" size="sm"
                             aria-label={`Valider la classification de ${document.fileName}`}

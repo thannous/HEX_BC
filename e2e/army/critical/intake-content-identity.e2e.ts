@@ -357,6 +357,11 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   const start = performance.now();
   await input.setInputFiles([...paths, duplicate]);
   await expect(page.getByText(/copie\.pdf — Ce document est déjà présent/)).toBeVisible({ timeout: 45_000 });
+  // Also available on the dossier itself, before opening the detailed register.
+  await expect(page.getByLabel("Catégorie de Plan-RDC.pdf", { exact: true })).toHaveValue("annexes");
+  const captureStart = performance.now();
+  await page.app.screenshot("DOS01-tableau");
+  const captureMs = performance.now() - captureStart;
   await page.app.open(url + "#intake");
   const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
   await desk.getByRole("button", { name: /^Tous\s*6$/ }).click();
@@ -364,7 +369,7 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   // A plan-like filename cannot supply a category on a scan without readable text.
   const proposed = ["plans", "annexes", "cctp", "bpu_dqe", "dpgf", "a_classer"];
   for (const [index, [name]] of fixtures.entries()) await expect(category(name)).toHaveValue(proposed[index]);
-  const proposalsMs = performance.now() - start;
+  const proposalsMs = performance.now() - start - captureMs;
   expect((await documents()).every(row => row.document_kind === "a_classer" && row.classification_status === "awaiting_launch")).toBe(true);
   await expect(desk.getByText("Nomenclature p. 1", { exact: true })).toBeVisible();
   await page.app.screenshot("DOS01-propositions");
@@ -384,7 +389,11 @@ test("DOS01 vérifier six PDF renommés, choisir la catégorie du scan et garder
   await expect(desk.getByRole("button", { name: /^Validés\s*6$/ })).toBeVisible({ timeout: 45_000 });
   const reviewMs = performance.now() - review;
   await page.browser.reload();
-  await desk.getByRole("button", { name: /^Validés\s*6$/ }).click();
+  await waitForHydration(page.browser);
+  for (const [name, , , kind] of fixtures) {
+    await expect(page.getByLabel("Catégorie de " + name, { exact: true })).toHaveValue(kind);
+  }
+  await page.app.screenshot("DOS01-relecture");
   const saved = await documents();
   expect(saved).toHaveLength(fixtures.length);
   for (const [name, , , kind] of fixtures) expect(saved.find(row => row.file_name === name))
