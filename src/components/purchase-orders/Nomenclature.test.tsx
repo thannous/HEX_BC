@@ -20,11 +20,18 @@ describe("Nomenclature de l’entreprise", () => {
       { id: tenantId, name: "Bâtiment", kind: "customer" },
     ]} />);
     expect(screen.getByText("XYZ-COM-2612-10_ORION_TUBEX.pdf")).toBeVisible();
-    fireEvent.change(screen.getByLabelText("Code émetteur"), { target: { value: "acm" } });
+    expect(screen.queryByRole("button", { name: /Avenant/ })).not.toBeInTheDocument();
+    for (const name of ["Facture", "Situation de travaux", "Avoir", "Bon de livraison"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    fireEvent.change(screen.getByLabelText("Code entreprise"), { target: { value: "acm" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Devis/ }));
+    expect(screen.getByText("ACM-DEV-2612-1_ORION_BATI_PLOMBERIE_V2.pdf")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Avenant/ }));
     fireEvent.change(screen.getByLabelText("Affaire de la série DEV"), { target: { value: projectId } });
     fireEvent.change(screen.getByLabelText("N° d’avenant", { selector: 'input[type="number"]' }), { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Codes courts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Code entreprise" }));
+    expect(screen.getByLabelText("Code entreprise")).toHaveValue("ACM");
     const field = screen.getByLabelText("Affaire Orme");
     fireEvent.change(field, { target: { value: "fg" } });
     const save = screen.getByRole("button", { name: "Enregistrer" });

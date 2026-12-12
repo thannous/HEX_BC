@@ -14,6 +14,9 @@
 .caption {font-weight:650;letter-spacing:var(--tracking-widest);text-transform:uppercase;font-size:var(--font-size-micro);color:var(--muted-foreground);margin:var(--space-2) var(--space-2) var(--space-2)}
 .types button {height:auto;justify-content:flex-start;width:100%;padding:var(--space-4) var(--space-2);border-radius:var(--radius-control);font-weight:550;font-size:var(--font-size-sm)}
 @media (hover:hover) { .types button:hover {background:var(--background)} }
+.types button:disabled {opacity:.78;color:var(--muted-foreground);font-weight:400}
+.types button:disabled svg {opacity:.65}
+.types button + .caption {margin-top:var(--space-2);border-top:1px solid var(--border);padding-top:var(--space-4)}
 .types button[aria-pressed=true] {background:var(--wash);color:var(--ink);font-weight:650}
 .types code {margin-inline-start:auto;font-size:var(--font-size-2xs)}
 .block {padding:var(--space-6);min-width:0}
@@ -45,12 +48,16 @@
   .types {display:flex;flex-wrap:wrap}
   .types .caption {width:100%}
   .types button {flex:1;min-width:13rem}
+  .types button:disabled {padding-block:var(--space-2);min-width:min(100%, 12rem)}
   .split aside {grid-template-columns:1fr 1fr}
   .types {grid-column:1/-1}
 }
 @media (max-width: 44rem) {
   .split aside {grid-template-columns:1fr}
-  .tabs {column-gap:var(--space-4);row-gap:0}
+  .tabs {column-gap:var(--space-2);row-gap:0;justify-content:space-between}
+  .tabs button {font-size:var(--font-size-xs)}
+  .types button:disabled {flex:0 1 50%;min-width:0;white-space:normal;text-align:left;font-size:var(--font-size-xs)}
+  .types button:disabled svg {flex:none}
   .tabs svg,.head {display:none}
   .block,.panel {padding:var(--space-4)}
   .steps li {flex-direction:row;max-width:none;text-align:left}
