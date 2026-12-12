@@ -278,7 +278,7 @@ armyTest("UX31 planning preview keeps the tab strip stable and separates payroll
   await browser.evaluate(async () => { await document.fonts.ready; return true; });
   const initial = await top();
   await expect(browser.locator("main tbody tr th[scope=row]")).toHaveCount(50);
-  await tabs.getByRole("tab", "Contrôle").click();
+  await tabs.getByRole("tab", /^Contrôle\s*3$/).click();
   await button("Compléter").click();
   await button("Transmettre au contrôle").click();
   await button("Contrôler").click();
