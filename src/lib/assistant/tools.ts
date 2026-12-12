@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import { agentQuery, reviewDescription } from "@/lib/estimates/review/contract";
 
 import { listAffaireDocuments, loadAffaireDocument, readAffaireBriefAndRegister } from "@/lib/assistant/affaire-reading-server";
 import { AssistantDocumentLedger, DOCUMENT_READ_LIMITS } from "@/lib/assistant/document-citations";
@@ -47,6 +48,16 @@ export function buildAssistantTools(scope: {
   const reading = (versionId: string) => loadEstimateReading({ versionId, projectId: scope.projectId, cache: readings });
 
   const tools: AssistantTool[] = [
+    {
+      name: "analyser_brouillon", activity: "Revue du chiffrage",
+      description: reviewDescription,
+      input: z.strictObject({ versionId: id, ...agentQuery.shape }),
+      run: async (raw, signal) => {
+        const { versionId, ...query } = raw as { versionId: string } & z.infer<typeof agentQuery>;
+        const { assistantReview } = await import("@/lib/estimates/review/server");
+        return assistantReview(scope.projectId, versionId, query, signal);
+      },
+    },
     {
       name: "lister_devis", activity: "Liste des devis de l’affaire",
       description: "Liste les versions de devis de l’affaire (identifiant, version, statut). À utiliser quand aucun devis n’est ouvert ou pour comparer deux versions.",

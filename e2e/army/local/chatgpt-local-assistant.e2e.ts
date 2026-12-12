@@ -1782,6 +1782,20 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
   if (!await preparePlanFixture()) throw new Error("ASSIST12 requires its own temporary ChatGPT fixture for its written requests.");
   try {
     await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
+    const beforeReview = (await readEstimate(browser, ids.versionId)).version.total_ht_cents;
+    await screen.getByTestId("estimate-page-toolbar-more-actions-button").click(DEV_SERVER_WORK);
+    await screen.getByRole("menuitem", "Revue du chiffrage", exact).click(DEV_SERVER_WORK);
+    const review = screen.getByRole("dialog", "Revue du chiffrage", exact);
+    await review.getByRole("button", "Lancer le contrôle", exact).click(DEV_SERVER_WORK);
+    await expect(review).toContainText("Prix manquant", DEV_SERVER_WORK);
+    await review.getByRole("tab", /Dossier et achats/).click();
+    await expect(review).toContainText("Rapprochez les prescriptions");
+    await review.getByRole("tab", /Métré et réseaux/).click();
+    await expect(review).toContainText("Suivez chaque poste");
+    await review.getByRole("button", "Fermer la revue", exact).click();
+    await expect.poll(async () => (await call("analyser_brouillon", { theme:"risques" }))?.version, DEV_SERVER_WORK).toBe(ids.versionId);
+    expect(await call("analyser_brouillon", {theme:"detail"})).toMatchObject({erreur:expect.any(String)});
+    expect((await readEstimate(browser, ids.versionId)).version.total_ht_cents).toBe(beforeReview);
     await showLeftColumns(screen);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     await expect(assistant.getByText("Forfait ChatGPT", exact)).toBeVisible(DEV_SERVER_WORK);

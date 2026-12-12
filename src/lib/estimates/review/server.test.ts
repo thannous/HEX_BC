@@ -1,0 +1,80 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { AuthenticatedContext } from "@/lib/estimates/server-context";
+import { reviewDraft, assistantReview } from "./server";
+
+const mocks = vi.hoisted(() => ({
+  access: vi.fn(), affaire: vi.fn(), items: vi.fn(), unchanged: vi.fn(), plans: vi.fn(), coverage: vi.fn(),
+}));
+vi.mock("@/lib/estimates/server-context", () => ({ getVersionAccessOrThrow:mocks.access }));
+vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: mocks.affaire }));
+vi.mock("@/lib/estimates/read-all-items-server", () => ({ readAllEstimateItems:mocks.items, assertEstimateVersionUnchanged:mocks.unchanged }));
+vi.mock("@/lib/estimates/version-totals", () => ({ resolveEstimateV3LineContext:async () => ({laborRatesById:new Map([["plombier",4000]]),laborSplitEnabled:false}) }));
+vi.mock("@/lib/estimates/source-coverage-server", () => ({readSourceCoverage:mocks.coverage}));
+vi.mock("@/lib/estimates/supplier-comparison-server", () => ({getEstimateSupplierComparisons:vi.fn()}));
+vi.mock("./plans-server", () => ({planReview:mocks.plans}));
+
+const member = {tenantId:"t", userId:"u", supabase:{}} as AuthenticatedContext;
+const version = { id:"devis", project_id:"projet", calc_engine_version:3, currency:"EUR", status:"draft", updated_at:"2026-10-22T13:00:00.001113Z",
+  sale_coefficient_fo:1, sale_coefficient_mo:1, discount_bp:0, tax_rate_bp:2000, rounding_mode:"none" };
+const project = {id:"projet",user_id:"u"};
+const line = {id:"00000000-0000-4000-8000-000000000001", item_type:"line", title:"Tube DN 20", line_nature:"supply_and_labor",
+  quantity:4, unit_code:"m", unit_price_ht_cents:500, labor_role_id:"plombier", h_mo_per_unit:0.5, pricing_status:"priced"};
+const signal = new AbortController().signal;
+const scope = {projectId:"projet", versionId:"devis", signal, query:{theme:"risques" as const}};
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.access.mockResolvedValue({version,project});
+  mocks.affaire.mockResolvedValue({context:member});
+  mocks.items.mockResolvedValue([line]);
+});
+it("demande l'accès propriétaire ou administrateur avant toute lecture et refuse les autres affaires", async () => {
+  await expect(reviewDraft(member,{...scope, projectId:"autre"})).rejects.toThrow("affaire");
+  expect(mocks.access).toHaveBeenCalledWith(member.supabase, "devis", member, expect.objectContaining({mode:"owner_or_admin"}));
+  expect(mocks.items).not.toHaveBeenCalled();
+});
+it("s'arrête sur une révision périmée à la microseconde ou une version déjà envoyée", async () => {
+  await expect(reviewDraft(member,{...scope,token:"2026-10-22T13:00:00.001114Z"})).rejects.toThrow("changé");
+  mocks.access.mockResolvedValue({project,version:{...version,status:"sent"}});
+  await expect(reviewDraft(member, scope)).rejects.toThrow("brouillon");
+  expect(mocks.items).not.toHaveBeenCalled();
+});
+it("recalcule le scénario de pose avec le vrai moteur et les mêmes rôles sans muter la ligne", async () => {
+  const result = await assistantReview("projet","devis",{theme:"pose",ligne:line.id,heuresParUnite:1},signal);
+  expect(mocks.affaire).toHaveBeenCalledWith("projet","read");
+  expect(mocks.unchanged).toHaveBeenCalledWith({supabase:member.supabase,version});
+  expect(result.observations[0].constat).toMatch(/2.000 → 4.000 h.*100,00.*180,00.*80,00/);
+  expect(line.h_mo_per_unit).toBe(0.5);
+});
+it("refuse une simulation avec une référence extérieure ou un tracé manuel demandé par le modèle", async () => {
+  await expect(assistantReview("projet","devis",{theme:"detail"},signal)).rejects.toThrow("écran");
+  expect(mocks.plans).not.toHaveBeenCalled();
+  mocks.access.mockResolvedValueOnce({project,version}).mockResolvedValueOnce({version:{...version,id:"ancien",project_id:"autre",status:"accepted"}});
+  await expect(assistantReview("projet","devis",{theme:"pose",reference:"ancien"},signal)).rejects.toThrow("même affaire");
+});
+it("rejette toute lecture devenue obsolète en cours de calcul", async () => {
+  mocks.unchanged.mockRejectedValue(new Error("Version modifiée"));
+  await expect(reviewDraft(member,scope)).rejects.toThrow("Version modifiée");
+});
+it("ne concatène pas deux analyses produites sur des métrés différents", async () => {
+  const cards = Array.from({length:25},(_,i) => ({titre:String(i),niveau:"info",constat:"Tuyauterie"}));
+  mocks.plans.mockResolvedValue({cards,notes:[]});
+  const first = await assistantReview("projet","devis",{theme:"reseaux"},signal);
+  expect(first.suite).toBe(24);
+  const query = {theme:"reseaux" as const, debut:first.suite!, empreinte:first.empreinte};
+  const second = await assistantReview("projet","devis",query,signal);
+  expect(second.observations).toHaveLength(1);
+  cards[0].constat = "Nouveau métré";
+  await expect(assistantReview("projet","devis",query,signal)).rejects.toThrow("changé");
+});
+it("interrompt la revue si la référence du CCTP change entre deux pages", async () => {
+  mocks.coverage.mockResolvedValueOnce({referenceRevision:1,activeCopyId:"a",requirements:[],nextAfterId:"r"})
+    .mockResolvedValueOnce({referenceRevision:2,activeCopyId:"b",requirements:[],nextAfterId:null});
+  await expect(reviewDraft(member,{...scope,query:{theme:"contradictions"}})).rejects.toThrow("CCTP");
+});
+
+it("chiffre une décision à prix constant sans appliquer la quantité", async () => {
+  mocks.coverage.mockResolvedValue({requirements:[],nextAfterId:null});
+  const result = await assistantReview("projet","devis",{theme:"decision",decision:"Tube supplémentaire",ligne:line.id,quantite:6},signal);
+  expect(result.observations[0].constat).toMatch(/4 → 6 m.*2.000 → 3.000 h.*100,00.*150,00.*50,00/);
+  expect(line.quantity).toBe(4);
+});

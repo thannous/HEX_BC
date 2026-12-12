@@ -20,6 +20,31 @@ Pour un alias DNS ou un tunnel, définir le nom d’hôte exact dans
 
 Les appels Decisions relèvent d’une facturation distincte.
 
+## Revue du chiffrage
+
+Dans un **brouillon au moteur 3**, ouvrez **Plus d’actions → Revue du chiffrage** après la sauvegarde. Ce menu est proposé au propriétaire de l’affaire ou à un administrateur quand l’assistant local ou WebMCP est déjà actif. Les calculs de la fenêtre ne déclenchent aucun appel au modèle. Dans une conversation, l’assistant peut utiliser le même outil de lecture, `analyser_brouillon`, et confronter les résultats aux pièces du dossier.
+
+### 1 · Fiabiliser le chiffrage
+
+- **Prix des ensembles** regroupe les composants d’un kit, signale les écarts entre kits de même nom et les postes aussi facturés séparément. Relisez le détail des offres pour vérifier les inclusions.
+- **Temps de pose** compare les cadences du même article dans la même unité pour la même prestation. Après un premier contrôle, sélectionnez au besoin une version envoyée ou acceptée de la même affaire. Sur une ligne sans ventilation atelier et chantier, simulez une autre cadence.
+- **Risques prioritaires** commence par les pertes calculables sur les ventes nettes de remise, puis liste les montants à vérifier. Une ligne peut figurer dans les deux groupes.
+- **Offre client** compare au brouillon jusqu’à quatre PDF ou classeurs XLSX de 20 Mio chacun. Le texte du PDF et les cellules restent dans l’onglet. Contrôlez les pages scannées et la mise en page sur les originaux. La vérification des montants par ligne utilise les colonnes du DPGF client MergeOne.
+
+### 2 · Dossier et achats
+
+- **Contradictions du DCE** rapproche les exigences actives, les lignes du devis et les précisions. Demandez ensuite à l’assistant de citer les passages du CCTP et les plans qui confirment ou infirment chaque écart.
+- **Paniers fournisseurs** compare le coût, le regroupement et un compromis qui pénalise chaque fournisseur de 1 % pour le classement. Les montants affichés excluent cette pénalité. Filtrez la rubrique pour rester à 200 lignes au plus. Précisez le port, le franco après remise, la remise et les indisponibilités, puis recalculez. Les frais inconnus rendent le résultat indicatif.
+- **Effets d’une décision** rapproche une décision des postes, exigences et clauses. Sélectionnez une ligne et une quantité pour calculer son effet à prix constant. Retenez un constat pour proposer le texte de la décision dans les précisions. Relisez-le avant de l’ajouter puis d’enregistrer.
+
+### 3 · Métré et réseaux
+
+- **Parcours des réseaux** rassemble les observations par poste et présente les tronçons du registre des verticales. Vérifiez les jonctions sur les coupes, notamment quand plusieurs vues représentent le même ouvrage.
+- **Étages et zones similaires** confronte les relevés des feuilles à une feuille témoin. Une mesure inconnue, une unité différente ou un poste absent demande un arbitrage.
+- **Sous-détail des tracés** utilise les longueurs étalonnées. Renseignez la longueur des barres, l’entraxe maximal et la cadence. Vérifiez chaque raccord proposé et les supports aux extrémités. Les mesures manuelles restent réservées au chiffreur.
+
+La sélection est temporaire. Copiez-la avant de changer de contrôle. Les propositions ne modifient directement ni le devis ni le métré. Si les données changent pendant la pagination, relancez le contrôle.
+
 ## Analyse en attente du Mac autorisé
 
 Avant toute reprise, vérifier que le Mac associé à l’analyse est réveillé, connecté et disponible. Un travail en file peut encore démarrer.

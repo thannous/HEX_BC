@@ -14,6 +14,7 @@ import {
 } from "@/components/estimates/editor/estimate-line-focus-context";
 import { EstimateEditorAlerts } from "@/components/estimates/editor/EstimateEditorAlerts";
 import { EstimateEditorHistoryFeedback } from "@/components/estimates/editor/EstimateEditorHistoryFeedback";
+import { editorHasPendingChanges, editorIsWritable } from "./editor-write-state";
 import { EstimateEditorToolbar } from "@/components/estimates/editor/EstimateEditorToolbar";
 import { EstimateV3GridProvider } from "@/components/estimates/v3/V3LineCells";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -50,6 +51,8 @@ type EstimateEditorPageProps = {
 
 // Dialogs and the settings drawer only open on demand: they load after hydration instead of
 // weighing on the editor's initial bundle (performance budget in config/performance-budgets.json).
+const ReviewDialog = dynamic(() => import("../review/ReviewDialog").then(module => module.ReviewDialog), { ssr: false });
+const ReviewTools = dynamic(() => import("../review/ReviewTools").then(module => module.ReviewTools), { ssr: false });
 const EstimatePageTools = dynamic(() => import("./EstimatePageTools").then(module => module.EstimatePageTools), { ssr: false });
 const VersionZeroDraftDialog = dynamic(
   () =>
@@ -188,6 +191,21 @@ export function EstimateEditorPage({
   const projectId = readyMeta?.projectId ?? null;
   useAssistantScreen(projectId ? { projectId, screen: { screen: "estimate_editor", versionId } } : null);
   const editorTableProps = readyMeta?.editorTableProps ?? null;
+  const [review, setReview] = useState<string | null>(null);
+  const reviewAllowed = canReadSendControl && readyMeta?.v3Grid && toolbarProps?.status === "draft";
+  const reviewToken = reviewAllowed && !editorHasPendingChanges(readyMeta) && !historyController.state.isExecuting &&
+    historyController.state.feedback?.kind !== "pending" && !historyController.state.recovery &&
+    toolbarProps.autoSaveStatus !== "error" && toolbarProps.autoSaveStatus !== "offline" ? readyMeta.getVersionToken() : null;
+  const reviewKey = reviewToken && projectId ? [profile?.tenant_id, profile?.id, projectId, versionId, reviewToken].join("/") : null;
+  const proposalKey = reviewAllowed && projectId && editorIsWritable(readyMeta, profile?.tenant_role) &&
+    readyMeta.getVersionToken() && toolbarProps.autoSaveStatus !== "error" && toolbarProps.autoSaveStatus !== "offline" &&
+    !historyController.state.isExecuting && !historyController.state.recovery
+    ? [profile?.tenant_id, profile?.id, projectId, versionId, readyMeta.getVersionToken()].join("/") : null;
+  const liveReview = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    liveReview.current = proposalKey;
+    return () => { liveReview.current = null; };
+  }, [proposalKey]);
   const pasteProposal = useRef<PasteProposal | null>(null);
   const [exclusions, setExclusions] = useState<ExclusionsProposal | null>(null);
   const gridColumns = useRef(essentialColumns);
@@ -300,6 +318,8 @@ export function EstimateEditorPage({
       toolbarProps && summaryBarProps ? (
         <EstimateEditorToolbar
           {...toolbarProps}
+          onReview={reviewAllowed ? () => setReview(reviewKey) : undefined}
+          reviewDisabled={!reviewKey}
           {...(toolbarProps.autoSaveStatus !== "error" && toolbarProps.autoSaveStatus !== "offline" && historyFeedback?.kind === "pending" ? {
             autoSaveStatus: "saving" as const,
             autoSaveStatusLabel: historyFeedback.message,
@@ -312,7 +332,7 @@ export function EstimateEditorPage({
           projectId={projectId}
         />
       ) : null,
-    [historyFeedback, historyRecovery, projectId, summaryBarProps, toolbarProps]
+    [historyFeedback, historyRecovery, projectId, summaryBarProps, toolbarProps, reviewAllowed, reviewKey]
   );
   // Les totaux de la version sont lus au pied du tableau, là où ses colonnes s'additionnent.
   const totalsFooter = useMemo(
@@ -371,7 +391,7 @@ export function EstimateEditorPage({
     const clear = () => setExclusions(null);
     exclusions.session.signal.addEventListener("abort", clear);
     return () => exclusions.session.signal.removeEventListener("abort", clear);
-  }, [readyMeta?.drawerProps.isOpen, exclusions, versionId]);
+  }, [readyMeta?.drawerProps.isOpen, exclusions, versionId, proposalKey]);
 
   const drawerRegion = useMemo(
     () =>
@@ -433,6 +453,23 @@ export function EstimateEditorPage({
 
   return (
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
+      {reviewAllowed && projectId && webMcpEnabled &&
+        <ReviewTools key={[profile?.id, profile?.tenant_id, versionId, projectId].join("/")} projectId={projectId} versionId={versionId} token={reviewToken} />}
+      {reviewToken && projectId && review && review === reviewKey &&
+        <ReviewDialog key={reviewKey} projectId={projectId} versionId={versionId} token={reviewToken}
+          lines={readyMeta.editorTableProps.items.filter(item => item.item_type === "line").map(item => ({ id: item.id, title: item.title }))}
+          close={() => setReview(null)} focus={id => { setReview(null); showLine(id); }}
+          prepare={proposalKey === reviewKey && !readyMeta.drawerProps.isOpen && !exclusions ? text => {
+            if (liveReview.current !== reviewKey || readyMeta.getVersionToken() !== reviewToken) return;
+            const controller = new AbortController();
+            setExclusions({ text, session: {
+              token: reviewToken, signal: controller.signal, finish: () => controller.abort(),
+              valid: () => !controller.signal.aborted && liveReview.current === reviewKey && readyMeta.getVersionToken() === reviewToken,
+            } });
+            setReview(null);
+            readyMeta.summaryBarProps.onOpenSettings("exclusions");
+          } : undefined}
+          settings={() => { setReview(null); readyMeta.summaryBarProps.onOpenSettings("exclusions"); }} />}
       {(webMcpEnabled || (assistant && canReadSendControl)) && <EstimatePageTools comparableLine={comparableLine} gridSelection={gridSelection} onlySendControl={!webMcpEnabled} canReadSendControl={canReadSendControl} role={profile?.tenant_role} pasteProposal={pasteProposal} proposeExclusions={setExclusions} gridColumns={gridColumns} offerCache={offerCache} meta={readyMeta} versionId={versionId} showLine={showLine} />}
       {/* The pricing round reads the comparator's offers: the same owner-or-admin read (canReadSendControl). */}
       {canReadSendControl && (webMcpEnabled || assistant) && <EstimatePricingRound meta={readyMeta} versionId={versionId} role={profile?.tenant_role}
