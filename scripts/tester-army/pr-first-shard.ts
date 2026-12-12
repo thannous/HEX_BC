@@ -11,7 +11,7 @@ type Suite = "critical" | "takeoff";
 type Producer = { run: string; attempt: string; revision: string };
 type Published = Selection & { producer: Producer; prepared: Record<Suite, number> };
 // Keep room for Calc, its build and the quality jobs on the shared runner pool.
-const MAX_PREPARED = { critical: 5, takeoff: 6 };
+const MAX_PREPARED = { critical: 8, takeoff: 6 };
 
 export function prMatrix(selection: Selection, suite: Suite) {
   const critical = suite === "critical";

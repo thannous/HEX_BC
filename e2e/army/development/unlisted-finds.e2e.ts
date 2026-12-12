@@ -149,7 +149,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await ui.app.open(`/dashboard/affaires/${project}/takeoff/${next.id}/review`);
       await waitForHydration(ui.browser);
       await button("Autres ouvrages repérés").click();
-      const workshopFinds = ui.screen.getByRole("region", "Autres ouvrages repérés", { exact: true });
+      const workshopFinds = ui.screen.getByRole("tabpanel", "Autres ouvrages repérés", { exact: true });
       const findRow = (name: string) => workshopFinds.getByRole("listitem").filter({ hasText: name });
       // Two finds of this reading are left to sort: each one judged, none ticked for all at once.
       await expect(workshopFinds.getByRole("checkbox")).toHaveCount(2);

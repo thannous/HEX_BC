@@ -16,6 +16,7 @@ import {
   validatePgTapReport,
   validateRlsMatrixReport,
 } from "@/test/local-supabase-ci";
+import { pgTapGroups, reservedSiblingPorts } from "./pg-tap-groups";
 import { isSupabaseSeedEnabled } from "@/test/supabase-migrations";
 import {
   assertLocalOnlySupabaseArgs,
@@ -437,6 +438,53 @@ describe("local Supabase CI", () => {
       }),
     })).rejects.toThrow("Phase failed: run CI statement ceilings");
     expect(over.dependencies.runRls).not.toHaveBeenCalled();
+  });
+
+  it("partitions every SQL file once, including newly added files, and separates the longest tests", () => {
+    const files = [...fs.readdirSync("supabase/tests/database").filter(file => file.endsWith(".sql")), "new.test.sql"];
+    const reserved = [0, 1, 2].map(reservedSiblingPorts);
+    for (const port of [1024, 1025, 1026, 54321, 65535]) {
+      expect(reserved.filter(ports => !ports.has(port))).toHaveLength(1);
+    }
+    const groups = pgTapGroups(files);
+    expect(groups).toHaveLength(3);
+    expect(groups.flat().sort()).toEqual([...files].sort());
+    expect(pgTapGroups(files.reverse())).toEqual(groups);
+    expect(groups.findIndex(group => group.includes("takeoff-item-send-race.test.sql")))
+      .not.toBe(groups.findIndex(group => group.includes("takeoff-vertical-registers.test.sql")));
+    expect(() => pgTapGroups([...files, files[0]])).toThrow("inventory");
+  });
+
+  it("keeps the ceilings, RLS and integration tests on the primary after every helper passes", async () => {
+    const pgTapFiles = ["example.test.sql"];
+    const first = createDependencies();
+    await runLocalSupabaseCi({ ...first.dependencies, pgTapFiles, skipRlsMatrix: true, pgTapGroup: "helper" });
+    expect(first.calls.filter(call => call.startsWith("test db"))).toHaveLength(1);
+    expect(first.dependencies.runRls).not.toHaveBeenCalled();
+    expect(first.dependencies.runDatabaseIntegration).not.toHaveBeenCalled();
+    expect(first.release).toHaveBeenCalledOnce();
+
+    const primary = createDependencies();
+    const join = vi.fn(async () => {
+      expect(primary.calls.filter(call => call.startsWith("test db"))).toHaveLength(1);
+      expect(primary.dependencies.runRls).not.toHaveBeenCalled();
+    });
+    await runLocalSupabaseCi({ ...primary.dependencies, pgTapFiles, pgTapGroup: join });
+    expect(join).toHaveBeenCalledOnce();
+    expect(primary.calls.filter(call => call.includes("ceiling"))).toHaveLength(1);
+    expect(primary.dependencies.runRls).toHaveBeenCalledOnce();
+    expect(primary.dependencies.runDatabaseIntegration).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a missing helper result or an incomplete primary, even if its own SQL passed", async () => {
+    const { dependencies, release } = createDependencies();
+    const pgTapFiles = ["example.test.sql"];
+    const join = async () => { throw new Error("Missing helper"); };
+    await expect(runLocalSupabaseCi({ ...dependencies, pgTapFiles, pgTapGroup: join })).rejects.toThrow("Missing helper");
+    expect(release).toHaveBeenCalledOnce();
+    expect(dependencies.runRls).not.toHaveBeenCalled();
+    await expect(runLocalSupabaseCi({ ...dependencies, pgTapGroup: "helper" })).rejects.toThrow("Invalid isolated");
+    await expect(runLocalSupabaseCi({ ...dependencies, pgTapFiles, skipRlsMatrix: true, pgTapGroup: join })).rejects.toThrow("Invalid isolated");
   });
 
   it("runs only the selected pgTAP files, counts them, keeps RLS unless skipped and says the run is partial", async () => {
