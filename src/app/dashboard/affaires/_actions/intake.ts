@@ -235,6 +235,7 @@ export async function retryAffaireDocumentAnalysis(input: {
   const attempts: IntakeAnalysisAttempt[] = [];
   const analyzedDocumentIds: string[] = [];
   const selectedForSync = new Set<string>();
+  let primaryDemoted = false;
   let uploadId: string | undefined;
   let remaining: string[] = [];
   let stopped = false;
@@ -246,6 +247,7 @@ export async function retryAffaireDocumentAnalysis(input: {
         ai, readAi: readBatch, defer: (effect) => deferred.push(effect),
       });
       if (result.analyzed) {
+        if (result.primaryDemoted) primaryDemoted = true;
         uploadId = result.uploadId;
         selectedForSync.add(document.id);
       }
@@ -269,7 +271,7 @@ export async function retryAffaireDocumentAnalysis(input: {
   }
   const includesFirstAnalysis = documentIds.some(id => firstAnalysisIds.has(id));
   const refreshDossier = Boolean(uploadId && (!stopped || includesFirstAnalysis));
-  const hasDeferred = deferred.length > 0 || refreshDossier;
+  const hasDeferred = deferred.length > 0 || refreshDossier || primaryDemoted;
   const finish = async () => {
     const { error } = await service.rpc("finish_affaire_intake_ai_retry", { ...intakeAiScopeArgs(scope), p_batch_id: batchId });
     if (error) console.error("Impossible de clôturer le lot de relance.", { batchId });
@@ -281,6 +283,14 @@ export async function retryAffaireDocumentAnalysis(input: {
       const readings = await Promise.allSettled(deferred.map(async effect => effect()));
       for (const reading of readings) {
         if (reading.status === "rejected") console.error("Impossible de clôturer une transcription de la relance.", { batchId });
+      }
+      // Changing priority touches updated_at, which fences each reading until it settles.
+      if (primaryDemoted) {
+        try {
+          await syncAffaireIntakeDocumentPriorities({ supabase: context.supabase, projectId: project.id });
+        } catch {
+          console.error("Impossible de recalculer les priorités après la relance.", { batchId });
+        }
       }
       if (refreshDossier && uploadId) {
         try {

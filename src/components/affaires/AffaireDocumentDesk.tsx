@@ -2,6 +2,7 @@
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { PlanDocumentTools } from "./PlanDocumentTools";
+import { canBeCommercialQuote } from "@/lib/affaires/intake-commercial-quote";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
 import { useEffect, useRef, useState } from "react";
@@ -81,6 +82,15 @@ const stateLabels = {
   unavailable: "Indisponible",
 };
 const PAGE_SIZE = 30;
+
+function coverCandidate(document: DossierDocument) {
+  return dossierDocumentState(document) === "review" && !document.manuallyOverriddenAt &&
+    document.classificationSource !== "manual" && canBeCommercialQuote(document.detectedCategory);
+}
+
+function coverKey(document: DossierDocument) {
+  return `${document.documentId}:${document.classificationUpdatedAt ?? ""}`;
+}
 /** This desk's Drive dialog, told from the dossier's on the same affaire. */
 const DRIVE_HOST = "documents";
 
@@ -166,6 +176,15 @@ export function AffaireDocumentDesk({
   );
   const active =
     filtered.find((document) => document.documentId === activeId) ?? rows[0];
+  const [quoteCovers, setQuoteCovers] = useState<Set<string>>(() => new Set());
+  const activeKey = active && coverCandidate(active) ? coverKey(active) : null;
+  function rememberCover() {
+    if (activeKey) setQuoteCovers(prior => new Set(prior).add(activeKey));
+  }
+  function categoryFor(document: DossierDocument) {
+    return drafts[document.documentId] ?? (coverCandidate(document) && quoteCovers.has(coverKey(document))
+      ? "commercial_quote" : document.detectedCategory);
+  }
   const selectedDocuments = documents.filter(
     (document) =>
       selection.includes(document.documentId) &&
@@ -274,8 +293,7 @@ export function AffaireDocumentDesk({
       for (let index = 0; index < items.length; index++) {
         const document = items[index];
         if (!canClassifyDossierDocument(document)) continue;
-        const target =
-          category ?? drafts[document.documentId] ?? document.detectedCategory;
+        const target = category ?? categoryFor(document);
         setProgress(`Enregistrement ${index + 1} sur ${items.length}…`);
         try {
           await reclassifyAffaireDocument({
@@ -553,9 +571,7 @@ export function AffaireDocumentDesk({
                   busy ||
                   (!bulkCategory &&
                     selectedDocuments.some(
-                      (document) =>
-                        (drafts[document.documentId] ??
-                          document.detectedCategory) === "a_classer",
+                      (document) => categoryFor(document) === "a_classer",
                     ))
                 }
                 onClick={() =>
@@ -635,8 +651,7 @@ export function AffaireDocumentDesk({
                 </tr>)}
                 {rows.map((document) => {
                   const state = dossierDocumentState(document);
-                  const category =
-                    drafts[document.documentId] ?? document.detectedCategory;
+                  const category = categoryFor(document);
                   const aiConfidence = category === document.detectedCategory
                     ? dossierDocumentAiConfidence(document)
                     : null;
@@ -694,7 +709,7 @@ export function AffaireDocumentDesk({
                           impacts={document.planRevisionImpacts} className="mt-1" />}
                       </td>
                       <td>
-                        {eligible && (state !== "valid" || category !== document.detectedCategory) ? (
+                        {eligible && (state !== "valid" || document.detectedCategory === "commercial_quote" || category !== document.detectedCategory) ? (
                           <select
                             aria-label={`Catégorie de ${document.fileName}`}
                             disabled={busy}
@@ -840,8 +855,17 @@ export function AffaireDocumentDesk({
                 projectId={projectId}
                 document={active}
                 canManage={canManage}
+                onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}
               />
-              {canManage && active.detectedCategory === "dpgf" &&
+              {canManage && categoryFor(active) === "commercial_quote" && (
+                <div className="document-desk-preview-actions">
+                  <p className="text-sm">
+                    {activeKey && quoteCovers.has(activeKey) ? "Offre commerciale repérée en première page. " : ""}
+                    Si le client a accepté ce devis, choisissez « Devis accepté » puis validez.
+                  </p>
+                </div>
+              )}
+              {canManage && active.detectedCategory === "dpgf" && categoryFor(active) === "dpgf" &&
                 dossierDocumentClassificationState(active) === "valid" && (
                   <div className="document-desk-preview-actions">
                     <button

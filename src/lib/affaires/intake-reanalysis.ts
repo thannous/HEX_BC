@@ -24,25 +24,29 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
 }) {
   const { document, classification, preserveManualClassification } = input;
   const analysisSucceeded = classification.analysisSucceeded ?? classification.source === "ai";
+  const localQuote = classification.source === "heuristic" && classification.result.documentKind === "commercial_quote";
+  const metadata = localQuote ? classification.result.extractedMetadata
+    : withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata;
   const resultIssues = classification.result.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE);
   const status = preserveManualClassification && document.document_kind !== "a_classer" ? "classified" : "ambiguous";
-  const issues = preserveManualClassification
-    ? [analysisSucceeded
-      ? `Analyse IA relancée : catégorie proposée « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[classification.result.documentKind]} ». Classement manuel « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.document_kind]} » conservé.`
-      : "L’analyse IA n’a pas abouti. Le classement manuel et les informations précédentes sont conservés.", ...resultIssues].slice(0, 10)
-    : resultIssues;
+  const origin = localQuote ? "Vérification locale" : "Analyse IA relancée";
+  const manualNotice = analysisSucceeded
+    ? `${origin} : catégorie proposée « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[classification.result.documentKind]} ». Classement manuel « ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.document_kind]} » conservé.`
+    : "L’analyse IA n’a pas abouti. Le classement manuel et les informations précédentes sont conservés.";
+  const issues = preserveManualClassification ? [manualNotice, ...resultIssues].slice(0, 10) : resultIssues;
   return {
     analysisSucceeded,
     values: {
       classification_status: status,
       ...(!preserveManualClassification ? {
         document_kind: classification.result.documentKind,
+        ...(classification.result.documentKind !== document.document_kind ? { document_priority: "secondary" as const } : {}),
         confidence: classification.result.confidence, classification_source: classification.source,
         classified_at: input.now,
       } : {}),
       issues,
-      extracted_metadata: analysisSucceeded ? { ...withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata,
-        ...intakeDocumentSourceMetadata(document.extracted_metadata) }
+      extracted_metadata: analysisSucceeded || (localQuote && !preserveManualClassification)
+        ? { ...metadata, ...intakeDocumentSourceMetadata(document.extracted_metadata) }
         : document.extracted_metadata,
     },
   };

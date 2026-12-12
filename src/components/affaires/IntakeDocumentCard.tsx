@@ -75,6 +75,7 @@ function getFileTypeIcon(fileName: string) {
 
 const CATEGORY_LABELS: Record<AffaireIntakeDocumentKind, string> = {
   dpgf: "DPGF",
+  commercial_quote: "Devis / offre",
   accepted_quote: "Devis accepté",
   plans: "Plans",
   cctp: "CCTP",
@@ -86,6 +87,7 @@ const CATEGORY_LABELS: Record<AffaireIntakeDocumentKind, string> = {
 
 const CATEGORY_OPTIONS: AffaireIntakeDocumentKind[] = [
   "dpgf",
+  "commercial_quote",
   "accepted_quote",
   "plans",
   "cctp",

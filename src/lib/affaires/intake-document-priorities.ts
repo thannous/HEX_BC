@@ -1,6 +1,6 @@
 import { readAllRows } from "@/lib/supabase/read-all";
 import { internalError } from "@/lib/http/api-response";
-import { isAffaireIntakePrimaryEligibleKind, type AffaireIntakeDocumentPriority } from "@/lib/affaires/intake";
+import { isAffaireIntakePrimaryEligibleKind, isAffaireIntakeReanalysisPending, type AffaireIntakeDocumentPriority } from "@/lib/affaires/intake";
 import {
   type AffaireIntakeDocumentRow,
   type AffaireIntakeSupabaseClient,
@@ -28,7 +28,9 @@ function pickPrimaryDocumentForKind(
     return existingPrimary;
   }
 
-  return [...docsForKind].sort((left, right) => {
+  // Another batch can still hold a reading reservation on a secondary document.
+  return docsForKind.filter(document => document.classification_status !== "processing" &&
+    !isAffaireIntakeReanalysisPending(document)).sort((left, right) => {
     if (left.created_at !== right.created_at) {
       return left.created_at.localeCompare(right.created_at);
     }
@@ -103,6 +105,7 @@ export async function syncAffaireIntakeDocumentPriorities(input: {
           document_priority: nextPriority,
         } as never)
         .eq("id", document.id)
+        .eq("updated_at", document.updated_at)
     );
 
     if (updateError) {

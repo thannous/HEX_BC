@@ -308,3 +308,58 @@ armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis é
   expect((await setup.from("estimate_versions").select("id").eq("project_id", projectId)).data).toEqual([]);
   await recordEvidence(army, "external-quote", { soldCents: 227000, discountCents: 1000, impactCents: 36000 });
 });
+
+armyTest("TKPC03 reconnaître une offre classée DPGF sans présumer la vente", {
+  session: "army", trace: "off", tags: ["critical", "takeoff-worker", "local"], timeout: 120_000,
+}, async ({ app, screen, browser, army }) => {
+  const setup = comparisonFixture();
+  await app.open("/dashboard/affaires");
+  const { tenantId, userId } = await signUpWorkerOwner({ app, screen, browser, army }, "CO");
+  const projectId = randomUUID();
+  expect((await setup.from("estimate_projects").insert({
+    id: projectId, tenant_id: tenantId, user_id: userId, name: `${army.runPrefix} offre fictive`,
+  })).error).toBeNull();
+  (army.ownedTakeoffAffaires ??= []).push(projectId);
+  const dir = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
+  await mkdir(dir, { recursive: true });
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText("PROPOSITION COMMERCIALE\nClient fictif\nINFORMATIONS DE L'OFFRE\nRéférence devis Q-42", { x: 45, y: 680, size: 15 });
+  pdf.addPage().drawText("DPGF - Désignation Quantité PU HT Total HT", { x: 45, y: 680, size: 12 });
+  const file = path.join(dir, "Lot_42.pdf");
+  await writeFile(file, await pdf.save());
+  const page = `/dashboard/affaires/${projectId}?view=dossier`;
+  await app.open(page);
+  await waitForHydration(browser);
+  // An empty dossier already displays the drop surface.
+  await screen.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
+  const stored = async () => (await setup.from("affaire_intake_documents").select("document_kind,classification_source,upload_status")
+    .eq("project_id", projectId).eq("file_name", "Lot_42.pdf").single()).data;
+  await expect.poll(async () => (await stored())?.upload_status).toBe("uploaded");
+  // Leave the deposit page before seeding the historical analysis. A hash-only
+  // navigation would keep the pre-analysis document in the mounted drawer.
+  await app.open("/dashboard/affaires");
+  expect((await setup.from("affaire_intake_documents").update({
+    classification_status: "classified", classification_source: "ai", document_kind: "dpgf",
+    confidence: 0.86, document_priority: "primary", classified_at: new Date().toISOString(),
+  }).eq("project_id", projectId).eq("file_name", "Lot_42.pdf")).error).toBeNull();
+
+  expect(await stored()).toMatchObject({ document_kind: "dpgf", classification_source: "ai" });
+  await app.open(`/dashboard/affaires/${projectId}?view=overview#intake`);
+  const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
+  await expect(drawer.getByRole("button", /^À vérifier\s*1$/)).toBeVisible();
+  const choice = drawer.getByLabel("Catégorie de Lot_42.pdf");
+  await expect(choice).toHaveValue("commercial_quote");
+  await expect(drawer.getByText(/Offre commerciale repérée en première page/)).toBeVisible();
+  await expect(drawer.getByText(/86\s*%/)).toHaveCount(0);
+  await expect(drawer.getByRole("button", "Importer cette DPGF")).toHaveCount(0);
+  expect(await stored()).toMatchObject({ document_kind: "dpgf", classification_source: "ai" });
+  await drawer.getByRole("button", "Valider", { exact: true }).click();
+  await expect.poll(async () => (await stored())?.document_kind).toBe("commercial_quote");
+  await drawer.getByRole("button", /^Tous\s*1$/).click();
+  await expect(drawer.getByRole("link", "Reprendre le devis")).toHaveCount(0);
+  await choice.selectOption({ label: "Devis accepté" });
+  await drawer.getByRole("button", "Enregistrer", { exact: true }).click();
+  await expect(drawer.getByRole("link", "Reprendre le devis")).toBeVisible();
+  expect(await stored()).toMatchObject({ document_kind: "accepted_quote", classification_source: "manual" });
+  await recordEvidence(army, "commercial-offer", { previous: "dpgf", suggested: "commercial_quote", confirmed: "accepted_quote" });
+});

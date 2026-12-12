@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { isDpgfSourceImported } from "@/components/affaires/AffaireFlowHierarchyPanel.model";
+import { getReviewProbableCategories } from "./AffaireFlowHierarchyPanel.review-logic";
 import type { AffaireHubDpgfSourceResult } from "@/lib/affaires/server";
+
+it("offers the detected commercial quote first in the review panel, with explicit acceptance available", () => {
+  const categories = getReviewProbableCategories({
+    fileName: "Lot.pdf", detectedCategory: "commercial_quote",
+  } as NonNullable<Parameters<typeof getReviewProbableCategories>[0]>);
+  expect(categories[0]).toBe("commercial_quote");
+  expect(categories).toContain("accepted_quote");
+  expect(categories).not.toContain("plans");
+});
 
 // TI-670. The hub reads the newest `dpgf_imports` row of the affaire (`fetchAffaireHubDpgfSourceWithContext`
 // orders by `created_at desc limit 1`), so a replaced DPGF is described by its latest import. The table below is

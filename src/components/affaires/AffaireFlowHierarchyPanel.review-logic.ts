@@ -78,6 +78,7 @@ export function getFileIllustrationTone(fileName: string) {
 }
 
 export function getCategoryIllustrationLabel(category: string) {
+  if (category === "commercial_quote") return "Devis / offre";
   if (category === "accepted_quote") return "Devis accepté";
   if (category === "dpgf") return "DPGF";
   if (category === "plans") return "Plans";
@@ -93,6 +94,10 @@ export function getReviewProbableCategories(
 ): AffaireIntakeDocumentKind[] {
   if (!document) {
     return ["plans", "cctp", "annexes"];
+  }
+
+  if (document.detectedCategory === "commercial_quote") {
+    return ["commercial_quote", "accepted_quote", "dpgf", "annexes"];
   }
 
   const extension = getFileExtension(document.fileName);
@@ -188,7 +193,7 @@ export function getReviewEvidenceHints(
             : "Pièce reçue";
 
   const missingKinds = getMissingReviewKinds(missingPieces);
-  const liftedBlockingHint = getReviewProbableCategories(document).find(
+  const liftedBlockingHint = document.detectedCategory !== "commercial_quote" && getReviewProbableCategories(document).find(
     (category) => missingKinds.has(category),
   );
   const liftHint =
@@ -247,6 +252,7 @@ export function getReviewChoiceConsequence(input: {
       ? "La pièce sera ajoutée comme DPGF complémentaire sans remplacer le principal."
       : "La pièce deviendra le DPGF principal pour la structure et le chiffrage.";
   }
+  if (category === "commercial_quote") return "L’offre sera conservée au dossier. Si le client l’a acceptée, choisissez « Devis accepté » pour reprendre les postes vendus.";
   if (category === "accepted_quote") return "Vérifiez les postes et le montant vendu avant de figer la référence pour les plans.";
   if (category === "bpu_dqe") {
     return "La pièce restera exploitable comme base de prix ou de quantités.";

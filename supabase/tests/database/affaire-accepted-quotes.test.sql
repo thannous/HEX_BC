@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(9);
+select plan(10);
 
 create function pg_temp.fixture(n integer) returns uuid language sql immutable as $$
   select ('9cf10000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
@@ -42,6 +42,13 @@ $$;
 set local role service_role;
 select throws_ok($$select pg_temp.confirm_quote(0,2,false)$$, '23514', null, 'non-owner cannot confirm');
 select throws_ok($$select pg_temp.confirm_quote(0,1,true)$$, '23514', null, 'stale document');
+reset role;
+update public.affaire_intake_documents set document_kind = 'commercial_quote' where id = pg_temp.fixture(40);
+set local role service_role;
+select throws_ok($$select pg_temp.confirm_quote(0,1,false)$$, '23514', null, 'a classified offer is not an accepted quote');
+reset role;
+update public.affaire_intake_documents set document_kind = 'accepted_quote' where id = pg_temp.fixture(40);
+set local role service_role;
 select pg_temp.confirm_quote(0,1,false);
 select pg_temp.confirm_quote(1,3,false);
 select throws_ok($$select pg_temp.confirm_quote(0,1,false)$$, '23505', null, 'one sale per document');

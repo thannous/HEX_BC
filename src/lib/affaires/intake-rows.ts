@@ -78,8 +78,8 @@ export function areAffaireIntakeDocumentsValidated(documents: readonly AffaireIn
     !isAffaireIntakeReanalysisPending(document));
 }
 
-type AffaireIntakeSupabaseMutationQuery = {
-  eq: (column: string, value: string) => PromiseLike<unknown>;
+type AffaireIntakeSupabaseMutationQuery = PromiseLike<unknown> & {
+  eq: (column: string, value: string) => AffaireIntakeSupabaseMutationQuery;
 };
 
 type AffaireIntakeSupabaseInsertTable = {

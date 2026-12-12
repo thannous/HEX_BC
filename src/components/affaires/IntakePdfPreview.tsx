@@ -15,6 +15,7 @@ import type {
   RenderTask,
 } from "pdfjs-dist";
 import { pdfCanvasPixels, pdfCanvasScale, type PdfPageSize } from "@/lib/takeoff/pdf-page-geometry";
+import { hasCommercialQuoteCover } from "@/lib/affaires/intake-commercial-quote";
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
@@ -24,7 +25,7 @@ const FITTED_VIEW: {
 } = { zoom: 1, anchor: null };
 
 /** Canvas rendering also works in browsers that do not provide a native PDF plugin. */
-export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
+export function IntakePdfPreview({ url, name, onQuoteCover }: { url: string; name: string; onQuoteCover?: () => void }) {
   const instructionsId = useId();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
@@ -42,6 +43,27 @@ export function IntakePdfPreview({ url, name }: { url: string; name: string }) {
   const currentPage = loadedPage && loadedPage.pdf === pdf && loadedPage.number === page ? loadedPage : null;
   const scale = currentPage && width > 0 ? Math.max(0.05, (width - 32) / currentPage.size.width) * zoom : 0;
   const ready = currentPage !== null && paintedPage === currentPage.source && !error;
+
+  // Reuse the displayed PDF for older proposals. No second request or persisted change.
+  useEffect(() => {
+    if (!onQuoteCover || page !== 1 || !ready || !paintedPage?.streamTextContent) return;
+    const reader = paintedPage.streamTextContent().getReader();
+    let active = true;
+    async function readCover() {
+      let text = "";
+      while (active && text.length < 6000) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        for (const item of value.items) {
+          if ("str" in item) text += item.str.slice(0, 6000) + " ";
+          if (text.length >= 6000) break;
+        }
+      }
+      if (active && hasCommercialQuoteCover(text)) onQuoteCover?.();
+    }
+    void readCover().catch(() => undefined).finally(() => reader.cancel().catch(() => undefined));
+    return () => { active = false; void reader.cancel().catch(() => undefined); };
+  }, [onQuoteCover, page, ready, paintedPage]);
 
   const changeZoom = useCallback((update: (zoom: number) => number, point?: { clientX: number; clientY: number }) => {
     const rect = point ? canvas.current?.getBoundingClientRect() : undefined;
