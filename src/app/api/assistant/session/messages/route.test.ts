@@ -212,6 +212,49 @@ it("routes one explicit action without replaying history or reporting an amount 
   expect(mocks.readLine).not.toHaveBeenCalled();
 });
 
+it("hands an explicit pipe search to the open reader once, without re-reading a fixed snapshot", async () => {
+  vi.stubEnv("NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", "1");
+  mocks.takeoffRight.mockResolvedValue(true);
+  const content = "Trace la conduite EF DN20 sur cette feuille et montre-moi les indices qui permettent de vérifier son diamètre. Ne valide aucune quantité.";
+  const request = { content, businessActions: true, page: "takeoff", pipeSheet: lineId,
+    context: { kind: "project", projectId, screen: { screen: "takeoff_review" } },
+    history: [{ role: "user", content: "DN32 sur un autre plan" }] };
+  const call = "proposer_trace_conduite";
+  const search = { dn: 20, network: "EF" };
+  script = { call: [call, search], answer: () => { throw new Error("Unnecessary model call"); } };
+  const sent = await events(await ask(request));
+  expect(offered).toEqual([call]);
+  expect(sentInput).toEqual([{ role: "user", content }]);
+  expect(sent.filter(event => event.type === "workflow").map(event => event.workflow))
+    .toEqual([{ kind: "pipe_trace_proposal", sheet: lineId, search }]);
+  expect(sent.at(-1)).toMatchObject({ type: "done", message: { status: "complete", content: expect.stringContaining("lecteur") } });
+  expect(sent.at(-1)).not.toHaveProperty("command");
+  for (const invalid of [{ dn: 32, network: "EF" }, { dn: 20 }, { ...search, entre_reperes: true }]) {
+    script.call = [call, invalid];
+    const refused = await events(await ask(request));
+    expect(refused.some(event => event.type === "workflow")).toBe(false);
+    expect(refused.at(-1).message.content).toContain("Précisez");
+  }
+});
+
+it.each([
+  ["Trace la conduite EF DN20.", "0", lineId],
+  ["Trace la conduite EF DN20.", "1", undefined],
+  ["Ne trace pas la conduite EF DN20.", "1", lineId],
+  ["Trace la conduite EF DN20 et la DN40.", "1", lineId],
+  ["Trace la conduite EF DN20 et chiffre le devis.", "1", lineId],
+  ["Trace la conduite EF DN20 entre les repères A et B.", "1", lineId],
+] as const)("keeps the existing page scope for %s (flag %s, sheet %s)", async (content, flag, pipeSheet) => {
+  vi.stubEnv("NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", flag);
+  mocks.takeoffRight.mockResolvedValue(true);
+  script = { call: ["lire_page_assistant", {}], answer: () => "Contexte de la page." };
+  const sent = await events(await ask({ content, pipeSheet, page: "takeoff", businessActions: true,
+    context: { kind: "project", projectId, screen: { screen: "takeoff_review" } } }));
+  expect(offered).toContain("lire_page_assistant");
+  expect(offered.includes("proposer_trace_conduite")).toBe(Boolean(pipeSheet && flag === "1"));
+  expect(sent.some(event => event.type === "workflow")).toBe(false);
+});
+
 it("keeps a fabricated project out of the result, and keeps WebMCP home questions on their own path", async () => {
   const content = "Ouvre le devis de l’affaire « Atelier Azur ».";
   const options = { content, context: { kind: "home" }, businessActions: true };

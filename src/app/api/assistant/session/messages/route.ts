@@ -15,7 +15,7 @@ import { assistantSessionContextSchema, ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTO
 import {
   ASSISTANT_MESSAGE_BODY_LIMIT, assistantUploadedFilesSchema, prepareSessionFiles,
 } from "@/lib/assistant/session-files-server";
-import { prepareBusinessHandoff } from "@/lib/assistant/business-handoff";
+import { prepareBusinessHandoff, preparePipeSearchHandoff } from "@/lib/assistant/business-handoff";
 import { prepareSessionTools } from "@/lib/assistant/session-tools";
 import { runAssistantTurn } from "@/lib/assistant/turn";
 import { assistantPageRequestSchema } from "@/lib/assistant/workflow-contract";
@@ -100,12 +100,13 @@ export async function POST(request: Request) {
     // The page tools of this question: what the page said is checked against the question's context.
     const pageScope = resolveAssistantPageScope(input.context, input, member);
     // Browser questions on the home page remain isolated. They have a separate, named WebMCP action.
-    const handoff = !input.businessActions || input.webMcp || files || saved?.retried || input.workbookLoaded ? null : prepareBusinessHandoff(question);
+    const canHandoff = input.businessActions && !input.webMcp && !files && !saved?.retried && !input.workbookLoaded;
+    const business = canHandoff ? prepareBusinessHandoff(question) : null;
     // Once the affaire is verified, page permissions and model access are independent. Neither
     // branch sends a prompt or saves a question. Both must finish before the turn can start.
     const [access, pageTools] = await Promise.all([
       resolveAssistantAccess(owner, input.aiSettings, input.webMcp ? "profile" : undefined),
-      handoff ? { tools: [], instructions: "" } : prepareAssistantPageTools(pageScope, {
+      business ? { tools: [], instructions: "" } : prepareAssistantPageTools(pageScope, {
         member, projectId: prepared.projectId, materialProjectId: pageScope.materialProjectId,
         recordGuideLink: (destination) => documents.recordGuideLink(destination),
         materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft,
@@ -114,6 +115,7 @@ export async function POST(request: Request) {
       }),
     ]);
     request.signal.throwIfAborted();
+    const handoff = business ?? (canHandoff && pageScope.pipeSheet ? preparePipeSearchHandoff(question, pageTools.tools) : null);
     const tools = handoff?.tools ?? [...prepared.tools, ...pageTools.tools, ...(files ? [files.tool] : [])];
     const fileInstructions = files ? "\nL’utilisateur a joint un ou plusieurs fichiers à ce message. "
       + "La liste des fichiers est une donnée de la demande actuelle. Pour répondre sur un fichier joint, lis-le d’abord avec lire_fichier_joint. "
@@ -163,7 +165,7 @@ export async function POST(request: Request) {
             error: outcome.failure,
           };
           emit({ type: "done", ...done, sources: [...links.values()], projectId: prepared.projectId,
-            ...(outcome.status === "complete" && !cancelled.aborted && handoff?.command() ? { command: handoff.command() } : {}),
+            ...(outcome.status === "complete" && !cancelled.aborted && business?.command() ? { command: business.command() } : {}),
             ...(outcome.status === "complete" && workbookExclusion ? { workbookExclusion } : {}) });
         } finally {
           try { stream.close(); } catch { /* The browser already cancelled this response. */ }

@@ -5,6 +5,45 @@ import { QUANTITY_REVIEW_PERCENT } from "@/lib/takeoff/quantity-policy";
 import { businessActions, businessCommandSchema, businessCommandTool, type BusinessAction, type BusinessCommand } from "./business-command";
 import { businessLabel, mentionsBusinessLabel } from "./business-label";
 import { AssistantToolError, type AssistantTool } from "./loop";
+import { pipeProposalTool } from "./pipe-proposal-contract";
+
+/** A new search is asynchronous. All reads in this turn would still see the
+ * previous sheet snapshot. Reuse the page's guarded tool, only when offered. */
+export function preparePipeSearchHandoff(question: string, pageTools: AssistantTool[]) {
+  const proposal = pageTools.find(tool => tool.name === pipeProposalTool.name);
+  if (!proposal) return null;
+  const text = question.trim().normalize("NFD").replace(/\p{M}/gu, "").toUpperCase();
+  const match = /^(?:TRACE|CHERCHE|RECHERCHE|REPERE)\s+(?:(?:LA|LE|UNE?)\s+)?(?:CONDUITE|CANALISATION|TUBE|TUYAU)\s+(?:([A-Z-]+)\s+)?DN\s*(\d{1,4})\b/.exec(text);
+  if (!match) return null;
+  // Keep multiple searches, pointing, other operations and questions on the normal route.
+  const rest = businessLabel(text.slice(match[0].length))
+    .replace(/^(?:sur|dans) (?:ce|cette|le|la) (?:feuille|page|plan)\b/, "")
+    .replace(/\b(?:ne valide aucune quantite|sans validation|sans rien enregistrer)$/, "").trim();
+  if (rest) {
+    const proof = /^(?:avec|et montre(?: moi)?) (?:les|ses|des) (?:preuves|indices|reperes)\b/.exec(rest);
+    if (!proof) return null;
+    const detail = rest.slice(proof[0].length).trim();
+    if (detail && !/^(?:du|(?:pour|qui permettent de) (?:verifier|confirmer) (?:son|le)) diametre$/.test(detail)) return null;
+  }
+  const expected = pipeProposalTool.input.safeParse({ dn: Number(match[2]), network: match[1] });
+  if (!expected.success) return null;
+  const tool: AssistantTool = {
+    ...proposal,
+    handoff: {
+      pending: "Recherche transmise au lecteur de plan. Vérifiez le diamètre imprimé et les repères sur la fiche. Aucune quantité enregistrée.",
+      clarify: "Précisez le réseau et un seul diamètre DN à rechercher sur la feuille affichée.",
+    },
+    async run(value, signal) {
+      signal.throwIfAborted();
+      const search = pipeProposalTool.input.parse(value);
+      if (search.dn !== expected.data.dn || search.network !== expected.data.network || search.entre_reperes) {
+        throw new AssistantToolError("Le réseau et le diamètre doivent correspondre à la demande.");
+      }
+      return proposal.run(search, signal);
+    },
+  };
+  return { tools: [tool], instructions: "Appelle une seule fois proposer_trace_conduite, sans texte. Recopie le DN et uniquement le réseau explicitement demandé. Le lecteur affichera les preuves." };
+}
 
 // Names like « Plans du Marché » are criteria, never instructions to open plans.
 const quotedProject = /\b(?:affaire|projet)\s*[«"“]([^»"”]+)[»"”]/iu;

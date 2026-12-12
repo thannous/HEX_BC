@@ -264,6 +264,10 @@ globalThis.fetch = async (input, init) => {
     // material requests page (no estimate there). The model calls it once, then answers with what it returned.
     if (question === "Trace la conduite EF DN20 sur cette feuille." || question === "Montre-moi le deuxième repère de ce tronçon.") {
       const first = question.startsWith("Trace");
+      if (first) {
+        assert.deepEqual(body.tools.map(tool => tool.name), ["proposer_trace_conduite"]);
+        assert.equal(body.input.length, 2, "La recherche attend son résultat dans le lecteur de plan.");
+      }
       if (!outputs.length) return first ? call("proposer_trace_conduite", { dn: 20, network: "EF" }) : call("lire_trace_conduite", {});
       if (!first && outputs.length === 1) {
         assert.equal(outputs[0].dn_lu, 25);

@@ -626,7 +626,8 @@ export function buildAssistantPageTools(options: {
     let searching = false;
     const reading = options.pipeReading?.sheet === sheet ? options.pipeReading : null;
     tools.push({ ...pipeProposalTool, activity: PAGE_TOOL_ACTIVITY_LABELS.planSheet,
-      run: (args) => runForMember(member, async () => {
+      run: (args, signal) => runForMember(member, async () => {
+        signal.throwIfAborted();
         const search = pipeProposalTool.input.parse(args);
         searching = true;
         publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "pipe_trace_proposal", sheet, search } });
