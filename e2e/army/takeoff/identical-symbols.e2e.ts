@@ -368,6 +368,37 @@ describe("Repérage par poste dans la recherche du plan", () => {
     });
 });
 
+test("POSTE-RECHERCHE la barre de comptage laisse le résultat de recherche cliquable", OPTIONS, async ({ ui }) => {
+  const { app, army, browser, screen } = ui;
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "RECHERCHE" });
+  const name = "comptage.pdf";
+  const document = await PDFDocument.create();
+  document.addPage([2384, 1684]).drawText("TESTLECTURE", { x: 31, y: 28, size: 12 });
+  const seeded = await seedItemSendAffaire(owner, {
+    name: `${army.runPrefix}-RECHERCHE`, labels: ["Lavabo"], pages: [1],
+    plans: [{ name, pageCount: 1, measures: { Lavabo: { quantity: 2, page: 1 } }, pdf: Buffer.from(await document.save()) }],
+  });
+  await browser.setViewport({ width: 1280, height: 800 });
+  await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${seeded.plans[0].fileId}`);
+  await screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
+  await expect(screen.getByRole("img", name + ", page 1", { exact: true })).toBeVisible();
+  await expect(screen.getByLabel("Rendu du plan", { exact: true })).toHaveCount(0);
+  const frame = screen.getByRole("button", "Encadrer le symbole", { exact: true });
+  await expect(frame).toBeVisible();
+  const field = screen.getByRole("searchbox", "Rechercher dans le plan", { exact: true });
+  await field.fill("testlecture");
+  const card = screen.getByRole("region", "Résultats de la recherche dans le plan");
+  const result = card.getByRole("button", "TESTLECTURE", { exact: true });
+  await result.click();
+  await expect(result).toHaveAttribute("aria-current", "true");
+  await expect(ui.locator("[data-plan-search-hit]")).toHaveCount(1);
+
+  await browser.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await frame.click();
+  await expect(screen.getByRole("button", "Annuler le rectangle", { exact: true })).toBeVisible();
+});
+
 test("POSTE-OCR01 relire le scan depuis deux postes et retrouver un repère libre sur chaque feuille", OPTIONS, async ({ ui }) => {
   const { app, army, browser, screen } = ui;
   const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "LECTURE" });
