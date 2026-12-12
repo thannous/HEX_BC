@@ -73,13 +73,15 @@ export function TakeoffPlanAreas({ projectId, plans, areas, disabled, onChange, 
   </section>;
 }
 
-function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave, include, instruction }: Pick<Props, "projectId" | "plans" | "areas" | "instruction"> & {
+export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave, include, instruction, initialTarget }: Pick<Props, "projectId" | "plans" | "areas" | "instruction"> & {
   include: boolean;
+  initialTarget?: { document_id: string; page: number };
   area: TakeoffPlanArea | null;
   onClose: () => void;
   onSave: (area: TakeoffPlanArea) => void;
 }) {
   const [target] = useState(() => {
+    if (initialTarget) return initialTarget;
     if (!area && include) {
       for (const plan of plans) {
         const { page } = outlineTarget(plan, areas);

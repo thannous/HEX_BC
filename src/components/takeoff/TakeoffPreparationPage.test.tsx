@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRefreshItemList } from "@/components/takeoff/TakeoffItemListActions";
 import { TakeoffPreparationPanel } from "@/components/takeoff/TakeoffPreparationPanel";
 import { UserProvider, useUserContext, type UserProfile } from "@/lib/auth/user-context";
-import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation, takeoffPreparationSourceSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
+import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation, takeoffPreparationSchema, takeoffPreparationSourceSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import type { TakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance";
 import type { RelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
@@ -88,7 +88,7 @@ let storedConfirmedAt: string | null;
 let needsSave: boolean;
 let availableSources: TakeoffPreparation["sources"];
 function state() {
-  return { draft: structuredClone(stored), revision: storedRevision, availableSources, changedSourceIds: [], needsSave, confirmedAt: storedConfirmedAt, confirmedBy: storedConfirmedAt ? "user" : null, sourceFingerprint: "files-a", readiness: evaluateTakeoffPreparation(stored) };
+  return { draft: structuredClone(stored), revision: storedRevision, availableSources, changedSourceIds: [], needsSave, confirmedAt: storedConfirmedAt, confirmedBy: storedConfirmedAt ? "user" : null, sourceFingerprint: "files-a", briefUpdatedAt: "2026-12-01T00:00:00Z", readiness: evaluateTakeoffPreparation(stored) };
 }
 
 /** What the server checks before sealing a page launch (preparation-server.ts, requireExplicitConfirmations). */
@@ -154,6 +154,76 @@ async function validatePreparation(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("TakeoffPreparationPanel as a page", () => {
+  it("opens the outstanding selected page from the alert even from the last step, skipping supporting views", async () => {
+    stored.sources = [{ ...SOURCE, drawing_view: { kind: "synoptique" } },
+      { ...SECOND_PLAN, pages: [2, 4], page_count: 5, drawing_view: { kind: "mixte", pages: [{ page: 2, kind: "coupe" }] } }];
+    stored.scope.instruction = { mode: "areas", text: "Atelier uniquement" };
+    availableSources = stored.sources;
+    actions.preview.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    await user.click(step("Vérifier et lancer"));
+    await user.click(screen.getByRole("button", { name: "Délimiter sur le plan" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("combobox", { name: "Plan" })).toHaveValue(SECOND_PLAN.document_id);
+    expect(dialog.getByRole("combobox", { name: "Page du plan" })).toHaveValue("4");
+    expect(dialog.getByRole("combobox", { name: "Règle" })).toHaveValue("include");
+    await user.keyboard("{Escape}");
+    expect(screen.getByText(/Métré bloqué · La consigne du brief/)).toBeVisible();
+    expect(actions.assist).not.toHaveBeenCalled();
+    expect(actions.confirm).not.toHaveBeenCalled();
+  });
+
+  it("previews roles on request, lets the user correct them and preserves the scope blocker", async () => {
+    stored = buildDeducedTakeoffPreparation({ sources: [SOURCE, SECOND_PLAN], planSetId: PLAN_SET_ID });
+    stored.scope.instruction = { mode: "areas", text: "Atelier uniquement, conserver le plan du R+2 pour information" };
+    availableSources = stored.sources;
+    // The first save serializes the scope in schema order, including a freshly attached instruction.
+    actions.save.mockImplementation(async ({ draft }) => {
+      stored = takeoffPreparationSchema.parse(draft);
+      storedRevision = (storedRevision ?? 0) + 1;
+      needsSave = false;
+      return success(state());
+    });
+    actions.assist.mockResolvedValue(success({ ...ASSISTANCE, document_roles: { id: "roles:fixture", rows: [
+      { document_id: SOURCE.document_id, role: "measure", explanation: "Atelier à délimiter" },
+      { document_id: SECOND_PLAN.document_id, role: "review", explanation: "Garder ce niveau pour information ?" },
+    ] } }));
+    const user = userEvent.setup();
+    const onLaunch = vi.fn();
+    render(<TakeoffPreparationPanel {...props} onLaunch={onLaunch} />);
+    await steps();
+    await user.click(step("Mes documents"));
+    const second = () => screen.getByLabelText(`Utiliser ${SECOND_PLAN.document_name}`);
+    const ask = () => screen.getByRole("button", { name: "Proposer les rôles avec l’IA" });
+    expect(actions.assist).not.toHaveBeenCalled();
+    await user.click(ask());
+    expect(actions.assist).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 6, briefReview: { documentIds: ["plan-1", "plan-2"], sourceFingerprint: "files-a", briefUpdatedAt: "2026-12-01T00:00:00Z", instruction: stored.scope.instruction } });
+    const apply = () => screen.getByRole("button", { name: "Appliquer au brouillon" });
+    expect(await screen.findByText("Précisez le rôle de chaque pièce.")).toBeVisible();
+    expect(apply()).toBeDisabled();
+    await user.selectOptions(screen.getByRole("combobox", { name: SECOND_PLAN.document_name }), "consult");
+    expect(second()).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Ignorer" }));
+    expect(second()).toBeChecked();
+    await user.click(ask());
+    await user.click(second());
+    expect(await screen.findByText(/Redemandez une proposition/)).toBeVisible();
+    expect(screen.queryByText("Appliquer au brouillon")).toBeNull();
+    await user.click(second());
+    await user.click(ask());
+    await user.selectOptions(await screen.findByRole("combobox", { name: SECOND_PLAN.document_name }), "consult");
+    await user.selectOptions(screen.getByRole("combobox", { name: SOURCE.document_name }), "consult");
+    expect(apply()).toBeDisabled();
+    await user.selectOptions(screen.getByRole("combobox", { name: SOURCE.document_name }), "measure");
+    await user.click(apply());
+    expect(second()).not.toBeChecked();
+    expect(screen.getByText(/Métré bloqué · La consigne du brief/)).toBeVisible();
+    expect(actions.confirm).not.toHaveBeenCalled();
+    expect(onLaunch).not.toHaveBeenCalled();
+  });
+
   it("blocks the launch even with the recap checked until the brief restriction is met", async () => {
     stored.scope.instruction = { mode: "filters", text: "Atelier uniquement" };
     const user = userEvent.setup();

@@ -238,6 +238,7 @@ export type TakeoffPreparationIssue = {
   path: string;
   message: string;
   source_document_id?: string;
+  outline_page?: number;
 };
 
 export type TakeoffPreparationReadiness = {
@@ -332,7 +333,9 @@ export function evaluateTakeoffPreparation(
     block("scope_required", "scope", "Précisez les lots, réseaux ou zones à analyser, ou indiquez explicitement tout le dossier.");
   }
   const conflict = scopeConflict(preparation, dispatchedUnit);
-  if (conflict) block("scope_instruction_conflict", "scope", conflict);
+  if (typeof conflict === "string") block("scope_instruction_conflict", "scope", conflict);
+  else if (conflict) blockers.push({ code: "scope_instruction_conflict", path: "scope", message: conflict.message,
+    source_document_id: conflict.documentId, outline_page: conflict.page });
   if ((!implicitDossierConfirmation || scope.instruction) && !scope.confirmed) {
     block("scope_confirmation_required", "scope", "Confirmez le périmètre et ses exclusions.");
   }

@@ -11,7 +11,8 @@ import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot } from 
 import { applyTakeoffPreparationProposal, attachTakeoffPreparationAssistanceProvenance, type TakeoffPreparationAssistance, type TakeoffPreparationProposal } from "@/lib/takeoff/preparation-assistance";
 import { confirmedPreparationFixture, fictionalPlanPdf } from "@/lib/takeoff/preparation.test-utils";
 import { isTakeoffHandAnalysisEnabled } from "@/lib/takeoff/feature-flags";
-import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, loadTakeoffExecutionPreview, loadTakeoffPreparation, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
+import { generateTakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance-server";
+import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, assistTakeoffPreparation, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, loadTakeoffExecutionPreview, loadTakeoffPreparation, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
 import type { PreparationRecordRow } from "@/lib/takeoff/preparation-repository";
 import { toPreparationPlanSource, toPreparationIntakeSource, type PreparationPlanFile, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
 import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy-provenance-server";
@@ -59,7 +60,7 @@ function fixture() {
         return { data: ids.map((id) => ({ id })), error: null, count: ids.length };
       },
       plan_files: () => ({ data: files, error: null, count: files.length }),
-      affaire_briefs: () => ({ data: { generation_metadata: metadata }, error: null }),
+      affaire_briefs: () => ({ data: { generation_metadata: metadata, updated_at: "2026-10-29T00:00:00Z" }, error: null }),
       affaire_intake_documents: () => ({ data: intake, error: null, count: intake.length }),
       takeoff_preparations: () => ({ data: record, error: missingMigration ? { code: "42P01", message: "missing table" } : null }),
     },
@@ -146,6 +147,37 @@ beforeEach(() => {
 });
 
 describe("persisted preparation server boundary", () => {
+  it("binds a role request to the displayed brief and sources even when the draft revision did not change", async () => {
+    const f = fixture();
+    const instruction = { mode: "areas" as const, text: "Atelier uniquement" };
+    f.metadata.scope_instruction = instruction;
+    const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, expectedRevision: null, draft: {
+      ...f.ready, scope: { ...f.ready.scope, instruction },
+    } });
+    const briefReview = { documentIds: [f.file.id], sourceFingerprint: saved.sourceFingerprint,
+      briefUpdatedAt: saved.briefUpdatedAt!, instruction };
+    const ask = (review = briefReview) => assistTakeoffPreparation({
+      projectId: M3_PROJECT_ID, expectedRevision: saved.revision, briefReview: review,
+    });
+    const generate = vi.mocked(generateTakeoffPreparationAssistance);
+    generate.mockClear();
+    await expect(ask({ ...briefReview, briefUpdatedAt: "2026-10-28T00:00:00Z" })).rejects.toThrow("brief");
+    f.metadata.scope_instruction = { ...instruction, text: "Hall uniquement" };
+    await expect(ask()).rejects.toThrow("consigne");
+    f.metadata.scope_instruction = instruction;
+    const previous = f.file.updated_at;
+    f.file.updated_at = "2026-11-02T00:00:00Z";
+    await expect(ask()).rejects.toThrow("pièces");
+    expect(generate).not.toHaveBeenCalled();
+    f.file.updated_at = previous;
+    generate.mockImplementationOnce(async () => {
+      f.metadata.scope_instruction = { ...instruction, text: "Bureau" };
+      return {} as TakeoffPreparationAssistance;
+    });
+    await expect(ask()).rejects.toThrow("consigne");
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ briefDocumentIds: [f.file.id] }));
+  });
+
   it("binds the human perimeter to the brief, rejects a stale launch and blocks an unbounded dossier", async () => {
     const f = fixture();
     const previous = await confirmPlanSet(M3_PLAN_SET_ID);

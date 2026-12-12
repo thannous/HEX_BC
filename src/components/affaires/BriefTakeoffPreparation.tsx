@@ -141,6 +141,7 @@ export function BriefTakeoffPreparation({
       onBusyChange={setPreparing}
       onRegisterSave={registerSave}
       briefConfirmation={{
+        reviewedAt: canConfirm ? brief.updatedAt : null,
         plans: choices?.plans,
         notice: choices?.notice ?? null,
         onReload: () => { void mutate(); },

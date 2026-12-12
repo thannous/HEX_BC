@@ -1,4 +1,4 @@
-import { reviewedSections } from "../critical/brief-review-support";
+import { reviewedSections, reviewBriefSections } from "../critical/brief-review-support";
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch } from "../takeoff/plan-dispatch-support";
 import { readFile, rm } from "node:fs/promises";
@@ -301,6 +301,48 @@ if (!existsSync(liveProbePath)) test("AUTO03 a confirmer whose ChatGPT connectio
     // The next journey signs its own account in: leave no session of these owners.
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
     await deactivateOwnedPlanDispatch();
+    await rm(store, { force: true });
+  }
+});
+
+if (!existsSync(liveProbePath)) test("AUTO13 a reviewed instruction proposes document roles without launching or sending plans", {
+  tags: ["critical", "local", "chatgpt", "intake", "premetre"], session: "army", trace: "off", timeout: 240_000,
+}, async ({ app, screen, browser }) => {
+  const owner = await createLocalChatGptOwner();
+  const store = await writePlanFixture(owner.email, null, false);
+  try {
+    await signInAs({ app, screen, browser }, owner.email);
+    const prefix = `ARMY-roles-${Date.now()}`;
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    const ids = await createEstimateViaWizard(ui, { projectName: prefix, title: "Atelier de menuiserie" }, army);
+    await uploadDossierPlan(ui, ids.projectId, `${prefix}-plan-rdc.pdf`, owner.email);
+    await waitForDossierAnalysis(ui, ids.projectId);
+    await uploadDossierPlan(ui, ids.projectId, `${prefix}-plan-toiture.pdf`, owner.email, "opened");
+    await waitForDossierAnalysis(ui, ids.projectId);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}#brief`);
+    const brief = screen.getByRole("region", "Brief affaire", { exact: true });
+    await brief.getByRole("button", "Définir ma consigne", { exact: true }).click();
+    await brief.getByLabel("Ma consigne de chiffrage", { exact: true }).fill("Atelier du RDC uniquement. Toiture pour information.");
+    await brief.getByRole("button", "Enregistrer la consigne", { exact: true }).click();
+    await expect(brief.getByRole("button", "Modifier la consigne", { exact: true })).toBeEnabled();
+    await reviewBriefSections(screen);
+    await brief.getByRole("button", "Confirmer le brief", { exact: true }).click();
+    const page = takeoffPreparationPage({ screen });
+    await openPreparationStep(page, "Mes documents");
+    const roof = page.getByRole("checkbox", /Utiliser .*plan-toiture\.pdf/);
+    await expect(roof).toBeChecked();
+    const reads = await planReads();
+    await page.getByRole("button", "Proposer les rôles avec l’IA", { exact: true }).click();
+    await expect(page.getByText("Toiture donnée pour information.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(roof).toBeChecked();
+    await page.getByRole("button", "Appliquer au brouillon", { exact: true }).click();
+    await expect(roof).not.toBeChecked();
+    await expect(page.getByRole("checkbox", /Utiliser .*plan-rdc\.pdf/)).toBeChecked();
+    await expect(page.getByRole("button", "Délimiter sur le plan", { exact: true })).toBeVisible();
+    expect(await planReads()).toBe(reads);
+    expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
+  } finally {
     await rm(store, { force: true });
   }
 });
