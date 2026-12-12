@@ -84,7 +84,8 @@ process.stdin.on('end', async () => {
     const text = [doc.getBody(), doc.getHeaders({includeFooters:false}), doc.getFooters(),
       doc.getFootnotes(), doc.getEndnotes(), doc.getTextboxes()].filter(Boolean).join('\n').trim();
     if (!text) return fail('WORD_EMPTY');
-    process.stdout.write(JSON.stringify({ text: text.slice(0,12000), truncated: text.length > 12000 }));
+    const limit = process.argv[1] === "preview" ? 500000 : 12000;
+    process.stdout.write(JSON.stringify({ text: text.slice(0,limit), truncated: text.length > limit }));
   } catch (error) {
     fail(['WORD_INVALID','WORD_PROTECTED'].includes(error.message) ? error.message : 'WORD_INVALID');
   }

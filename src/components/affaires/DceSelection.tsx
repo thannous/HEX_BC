@@ -189,6 +189,7 @@ export function DceSelection({
       {selection && !editing && (
         <div hidden={overview}>
           <DceReview
+            active={!overview}
             project={project}
             id={id}
             rows={presented}
