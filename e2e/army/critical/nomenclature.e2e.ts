@@ -9,20 +9,28 @@ armyTest("NOM01 the admin previews document numbers, short codes and the annual 
   await app.open("/dashboard/admin");
   await screen.getByRole("link", /Nomenclature/).click();
   await expect(screen.getByRole("heading", "Nomenclature", { level: 1 })).toBeVisible();
-  await screen.getByLabel("Code émetteur").fill("xyz");
+  await screen.getByLabel("Code entreprise").fill("xyz");
+  const types = screen.getByRole("group", "Type de document", { exact: true });
+  await expect(types.getByRole("button", /Avenant/)).toHaveCount(0);
+  for (const title of ["Facture", "Situation de travaux", "Avoir", "Bon de livraison"]) {
+    await expect(types.getByRole("button", title, { exact: true })).toBeDisabled();
+  }
   await expect(screen.getByText(/^XYZ-COM-\d{4}-\d+_ORION_TUBEX\.pdf$/)).toBeVisible();
   await expect(screen.getByText("Confirmation de commande", { exact: true })).toBeVisible();
   await app.screenshot("NOM01-fiche");
   await screen.getByRole("checkbox", "Fournisseur").click();
   await expect(screen.getByText(/^XYZ-COM-\d{4}-\d+_ORION\.pdf$/)).toBeVisible();
-  await screen.getByRole("button", /Avenant/).click();
+  await types.getByRole("button", /^Devis/).click();
+  await screen.getByRole("button", "Avenant", { exact: true }).click();
   await expect(screen.getByText(/^XYZ-DEV-.*_AVT_1_/)).toBeVisible();
-  await screen.getByRole("button", "Codes courts").click();
+  await screen.getByRole("button", "Code entreprise", { exact: true }).click();
+  await expect(screen.getByLabel("Code entreprise")).toHaveValue("XYZ");
+  await screen.getByLabel("Code entreprise").fill("abc");
   await screen.getByRole("button", "Fournisseurs").click();
   await expect(screen.getByLabel("Rechercher une fiche")).toBeVisible();
   await screen.getByRole("button", "Numérotation").click();
   await screen.getByRole("button", "Simuler janvier prochain").click();
-  await expect(screen.getByText(/^XYZ-COM-\d{2}01-1$/)).toBeVisible();
+  await expect(screen.getByText(/^ABC-COM-\d{2}01-1$/)).toBeVisible();
   await screen.getByRole("button", "Annuler", { exact: true }).click();
   await browser.setViewport({ width: 390, height: 844 });
   await screen.getByRole("button", "Documents", { exact: true }).click();

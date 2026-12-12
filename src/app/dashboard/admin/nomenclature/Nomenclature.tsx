@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import {
   ArrowRight, CalendarDays, Check, Copy, FileCheck2, Files, FileText, Hash, Info,
-  LockKeyhole, PackageCheck, Pencil, Send, ShoppingCart, Tags,
+  ClipboardList, FileMinus2, LockKeyhole, PackageCheck, Pencil, ReceiptText, Send, ShoppingCart, Tags, Truck,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -17,11 +17,17 @@ import {
 } from "./model";
 import styles from "./nomenclature.module.css";
 
-const kinds = Object.keys(documentLabels) as DocumentKind[];
-const icons = { quote: FileText, order: ShoppingCart, amendment: Files };
+const kinds = ["quote", "order"] as const;
+const icons = { quote: FileText, order: ShoppingCart };
+const upcoming = [
+  { title: "Facture", icon: ReceiptText },
+  { title: "Situation de travaux", icon: ClipboardList },
+  { title: "Avoir", icon: FileMinus2 },
+  { title: "Bon de livraison", icon: Truck },
+];
 const tabs = [
   { title: "Documents", icon: Files },
-  { title: "Codes courts", icon: Tags },
+  { title: "Code entreprise", icon: Tags },
   { title: "Numérotation", icon: Hash },
 ];
 
@@ -68,7 +74,8 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
   const [month, setMonth] = useState(naming.month);
   const nextJanuary = String(Number(naming.month.slice(0, 2)) + 1).padStart(2, "0").slice(-2) + "01";
   const { parts, filename } = preview(kind, draft, naming.month, naming.counters);
-  const Icon = icons[kind];
+  const family = kind === "amendment" ? "quote" : kind;
+  const Icon = icons[family];
   const fields = draft.options[kind];
   const matches = entities.filter(entity => entity.kind === group &&
     [entity.name, draft.codes[group + ":" + entity.id], entity.reference].some(
@@ -81,8 +88,8 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
   }
   function save() {
     if (!/^[A-Z0-9]{1,5}$/.test(draft.issuer)) {
-      setTab(0);
-      setError("Saisissez un code émetteur de 1 à 5 lettres ou chiffres.");
+      setTab(1);
+      setError("Saisissez un code entreprise de 1 à 5 lettres ou chiffres.");
       return;
     }
     const seen = new Set<string>();
@@ -124,6 +131,16 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
     });
   }
 
+  const issuerField = (
+    <div>
+      <label htmlFor="issuer">Code entreprise</label>
+      <Input className="my-2 font-mono" id="issuer" name="issuer" maxLength={5} value={draft.issuer}
+        aria-describedby="issuer-hint" autoComplete="off" spellCheck={false} autoCorrect="off"
+        onChange={event => edit({ issuer: event.target.value.toUpperCase() })} />
+      <p id="issuer-hint" className="text-xs text-muted-foreground">{company} · 1 à 5 lettres ou chiffres</p>
+    </div>
+  );
+
   return <form className={styles.root} onSubmit={event => { event.preventDefault(); save(); }}>
     <PageHeader title="Nomenclature" breadcrumbs={[{ label: "Administration", href: "/dashboard/admin" }, { label: "Nomenclature" }]}
       description="Références et noms de fichiers des documents de l’entreprise."
@@ -147,34 +164,44 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
       </nav>
       {tab === 0 && <div className={styles.split}>
         <aside className="grid gap-4">
-          <div className={styles.types}>
+          <div className={styles.types} role="group" aria-label="Type de document">
             <p className={styles.caption}>Type de document</p>
             {kinds.map(key => {
               const TypeIcon = icons[key];
-              return <Button variant="ghost" key={key} type="button" aria-pressed={key === kind} onClick={() => setKind(key)}>
+              return <Button variant="ghost" key={key} type="button" aria-pressed={key === family} onClick={() => setKind(key)}>
                 <TypeIcon size={18} aria-hidden="true" />{documentLabels[key]}<code>{key === "order" ? "COM" : "DEV"}</code>
               </Button>;
             })}
+            <p className={styles.caption}>À venir</p>
+            {upcoming.map(({ title, icon: TypeIcon }) => (
+              <Button key={title} variant="ghost" type="button" disabled>
+                <TypeIcon size={18} aria-hidden="true" />{title}
+              </Button>
+            ))}
           </div>
           <div className={styles.panel}>
-            <label htmlFor="issuer">Code émetteur</label>
-            <Input className="my-2 font-mono" id="issuer" name="issuer" maxLength={5} value={draft.issuer}
-              aria-describedby="issuer-hint" autoComplete="off" spellCheck={false} autoCorrect="off"
-              onChange={event => edit({ issuer: event.target.value.toUpperCase() })} />
-            <p id="issuer-hint" className="text-xs text-muted-foreground">{company} · 1 à 5 lettres ou chiffres</p>
-          </div>
-          <div className="p-4">
-            <h3>Codes courts</h3>
-            <p className="my-1 text-sm text-muted-foreground">Affaires, clients et fournisseurs</p>
-            <Button type="button" variant="link" onClick={() => setTab(1)}>Gérer les codes <ArrowRight aria-hidden="true" /></Button>
+            {issuerField}
+            <Button type="button" className="mt-2" variant="link" onClick={() => setTab(1)}>
+              Gérer les codes <ArrowRight aria-hidden="true" />
+            </Button>
           </div>
         </aside>
         <div className={styles.card}>
           <div className={styles.block}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2><Icon size={22} aria-hidden="true" />{documentLabels[kind]}</h2>
+              <h2><Icon size={22} aria-hidden="true" />{documentLabels[family]}</h2>
               <Button type="button" variant="link" onClick={() => setTab(2)}><CalendarDays aria-hidden="true" /> Compteur annuel</Button>
             </div>
+            {family === "quote" && (
+              <div role="group" aria-label="Réglages du devis" className="mt-4 flex flex-wrap gap-1">
+                {(["quote", "amendment"] as const).map(key => (
+                  <Button key={key} type="button" variant={kind === key ? "accent" : "ghost"}
+                    aria-pressed={kind === key} onClick={() => setKind(key)}>
+                    {key === "quote" ? "Devis initial" : "Avenant"}
+                  </Button>
+                ))}
+              </div>
+            )}
             <div className={styles.preview}>
               <p className={styles.caption}>Exemple de référence officielle</p>
               <div className={styles.parts}>
@@ -225,36 +252,47 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
           <Steps kind={kind} />
         </div>
       </div>}
-      {tab === 1 && <section className={styles.panel}>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2>Codes courts</h2>
-          <div className="flex flex-wrap gap-1">
-            {(Object.keys(groups) as Entity["kind"][]).map(key => <Button key={key} type="button"
-              variant={group === key ? "accent" : "ghost"} aria-pressed={group === key}
-              onClick={() => { setGroup(key); setLimit(40); setSearch(""); }}>{groups[key]}</Button>)}
+      {tab === 1 && <div className="grid gap-4">
+        <div className={styles.panel}>
+          <div className="flex flex-wrap items-center gap-4">
+            {issuerField}
+            <p className="max-w-md text-sm text-muted-foreground">
+              Ce code apparaît au début des nouvelles références de devis et de bons de commande.
+              Les numéros déjà attribués restent inchangés.
+            </p>
           </div>
         </div>
-        <p className="my-4 text-sm text-muted-foreground">1 à 10 caractères par code. Lettres, chiffres et tirets. FG est réservé aux frais généraux.
-          Sans code, le nom de fichier reprend les 10 premiers caractères de la référence ou du nom.</p>
-        <div role="search"><Input name="search" type="search" aria-label="Rechercher une fiche" placeholder="Nom, référence ou code"
-          value={search} onChange={event => { setSearch(event.target.value); setLimit(40); }} /></div>
-        <div className={styles.head}><span>Nom complet</span><span>Code court</span><span>Suggestion</span></div>
-        {matches.slice(0, limit).map(entity => {
-          const key = group + ":" + entity.id;
-          const suggestion = suggestCode(entity.reference?.trim() || entity.name);
-          const changeCode = (code: string) => edit({ codes: { ...draft.codes, [key]: code.toUpperCase() } });
-          return <div key={key} className={styles.entry}>
-            <label htmlFor={key}>{entity.name}</label>
-            <Input id={key} name={key} maxLength={10} value={draft.codes[key] ?? ""} autoComplete="off"
-              spellCheck={false} autoCorrect="off" className="font-mono" onChange={e => changeCode(e.target.value)} />
-            <code>{suggestion}</code>
-            <Button type="button" variant="outline" disabled={!suggestion || suggestion === "FG" || draft.codes[key] === suggestion}
-              aria-label={"Appliquer la suggestion pour " + entity.name} onClick={() => changeCode(suggestion)}>Appliquer</Button>
-          </div>;
-        })}
-        {!matches.length && <p className="py-6 text-muted-foreground">Aucune fiche trouvée.</p>}
-        {limit < matches.length && <Button type="button" variant="outline" onClick={() => setLimit(limit + 40)}>Afficher la suite</Button>}
-      </section>}
+        <section className={styles.panel}>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2>Codes abrégés</h2>
+            <div className="flex flex-wrap gap-1">
+              {(Object.keys(groups) as Entity["kind"][]).map(key => <Button key={key} type="button"
+                variant={group === key ? "accent" : "ghost"} aria-pressed={group === key}
+                onClick={() => { setGroup(key); setLimit(40); setSearch(""); }}>{groups[key]}</Button>)}
+            </div>
+          </div>
+          <p className="my-4 text-sm text-muted-foreground">1 à 10 caractères par code. Lettres, chiffres et tirets. FG est réservé aux frais généraux.
+            Sans code, le nom de fichier reprend les 10 premiers caractères de la référence ou du nom.</p>
+          <div role="search"><Input name="search" type="search" aria-label="Rechercher une fiche" placeholder="Nom, référence ou code"
+            value={search} onChange={event => { setSearch(event.target.value); setLimit(40); }} /></div>
+          <div className={styles.head}><span>Nom complet</span><span>Code court</span><span>Suggestion</span></div>
+          {matches.slice(0, limit).map(entity => {
+            const key = group + ":" + entity.id;
+            const suggestion = suggestCode(entity.reference?.trim() || entity.name);
+            const changeCode = (code: string) => edit({ codes: { ...draft.codes, [key]: code.toUpperCase() } });
+            return <div key={key} className={styles.entry}>
+              <label htmlFor={key}>{entity.name}</label>
+              <Input id={key} name={key} maxLength={10} value={draft.codes[key] ?? ""} autoComplete="off"
+                spellCheck={false} autoCorrect="off" className="font-mono" onChange={e => changeCode(e.target.value)} />
+              <code>{suggestion}</code>
+              <Button type="button" variant="outline" disabled={!suggestion || suggestion === "FG" || draft.codes[key] === suggestion}
+                aria-label={"Appliquer la suggestion pour " + entity.name} onClick={() => changeCode(suggestion)}>Appliquer</Button>
+            </div>;
+          })}
+          {!matches.length && <p className="py-6 text-muted-foreground">Aucune fiche trouvée.</p>}
+          {limit < matches.length && <Button type="button" variant="outline" onClick={() => setLimit(limit + 40)}>Afficher la suite</Button>}
+        </section>
+      </div>}
       {tab === 2 && <section className={styles.panel}>
         <h2>Numérotation annuelle</h2>
         <p className="my-4 text-muted-foreground">Les compteurs repartent à 1 le 1er janvier. Les devis et les avenants partagent la série DEV.</p>
