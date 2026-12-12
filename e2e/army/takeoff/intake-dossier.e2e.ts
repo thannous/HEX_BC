@@ -121,6 +121,8 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await expect.poll(async () => (await documents()).filter((doc) => doc.document_kind === "cctp" && doc.document_priority === "primary").map((doc) => doc.id)).toEqual([ambiguous.id]);
   const sets = await readPlanSets(browser, ids.projectId);
   expect(sets).toHaveLength(1);
+  expect(sets[0].project_id).toBe(ids.projectId);
+  (army.ownedPlanSets ??= []).push({ projectId: ids.projectId, planSetId: sets[0].id, tenantId: sets[0].tenant_id });
   const plans = await readPlanFiles(browser, sets[0].id);
   expect(plans).toHaveLength(1);
   expect(plans[0]).toMatchObject({ file_name: fixtures[1].name, file_size_bytes: fixtures[1].bytes.length });
@@ -145,7 +147,8 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const instruction = "Atelier technique uniquement";
   await brief.getByLabel("Ma consigne de chiffrage", { exact: true }).fill(instruction);
   await brief.getByRole("button", "Enregistrer la consigne", { exact: true }).click();
-  await expect(brief.getByText(instruction, { exact: true })).toBeVisible();
+  // Text inside the editor is visible before the save finishes. Wait for the persisted view.
+  await expect(brief.getByRole("button", "Modifier la consigne", { exact: true })).toBeEnabled();
   await browser.reload();
   await expect(brief.getByText(instruction, { exact: true })).toBeVisible();
   await brief.getByRole("link", "Délimiter le périmètre sur le plan", { exact: true }).click();
