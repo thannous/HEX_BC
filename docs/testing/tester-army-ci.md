@@ -2,7 +2,7 @@
 
 ## PR en échec
 
-Garder l’échec, le run et les deux SHA.
+Garder l’échec initial, le run et les deux SHA. Diagnostiquer manuellement.
 
 - Corriger le diff en cause et pousser.
 - Si incident ou succès ailleurs au même SHA, joindre la preuve et lancer
