@@ -281,6 +281,13 @@ export function DashboardShell({
   // The space's pages in the compact menu, less those the page's own navigation already names.
   const spaceMenuGroups = (hiddenLabels: ReadonlySet<string>) => navGroups.map(group => (
     <div key={group.key} className={styles.menuGroup}>
+      {group.comingSoon && (
+        <Button type="button" variant="ghost" disabled className={cn(styles.menuItem, "text-muted-foreground")}>
+          {group.icon}
+          <span>{group.label}</span>
+          <span className="ml-auto text-xs">À venir</span>
+        </Button>
+      )}
       {group.items.length > 1 && group.items[0]?.label !== group.label && <p className="px-4 font-semibold">{group.label}</p>}
       {group.items.filter(item => !hiddenLabels.has(item.sourceLabel)).map(item => {
         const current = !hasPageNavigation && isDashboardNavPage(pathname, item.href, item.navId);

@@ -274,6 +274,12 @@ export function AppRail({
 
           <nav className={cn(styles.navigation, styles.wideOnly)} aria-label="Navigation globale">
             {groups.map((group) => {
+              if (group.comingSoon) return (
+                <Button key={group.key} type="button" variant="ghost" disabled className={styles.railItem} title={group.label + " · À venir"}>
+                  {group.icon}
+                  <span className={styles.railLabel}>{group.label} <span className="ml-1 text-xs">À venir</span></span>
+                </Button>
+              );
               const [first] = group.items;
               if (!first) return null;
               const active = group.key === activeKey;

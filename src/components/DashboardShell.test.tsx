@@ -467,6 +467,30 @@ describe("the shell without a header", () => {
     expect(fold).toHaveAttribute("aria-expanded", "true");
   });
 
+  it.each(["director", "engineer", "viewer"])("marks Finance as coming soon without a link for %s", async (role) => {
+    const user = userEvent.setup();
+    const profile = member.profile;
+    profile.tenant_role = role;
+    try {
+      const desktop = renderShell("/dashboard", RAIL_FROM * 2);
+      expect(screen.getByRole("button", { name: "Finance À venir" })).toBeDisabled();
+      expect(screen.queryByRole("link", { name: "Finance" })).not.toBeInTheDocument();
+      desktop.unmount();
+      renderShell("/dashboard", RAIL_FROM / 2);
+      await user.click(screen.getByRole("button", { name: "Ouvrir le menu principal" }));
+      const menu = await screen.findByRole("dialog", { name: "MergeOne — Menu" });
+      expect(within(menu).getByRole("button", { name: "Finance À venir" })).toBeDisabled();
+      expect(within(menu).queryByRole("link", { name: "Finance" })).not.toBeInTheDocument();
+    } finally {
+      profile.tenant_role = "admin";
+    }
+  });
+
+  it("opens Finance from the rail for the company admin", () => {
+    renderShell("/dashboard", RAIL_FROM * 2);
+    expect(screen.getByRole("link", { name: "Finance" })).toHaveAttribute("href", "/dashboard/finance");
+  });
+
   it("keeps the account and the sign-out in the bottom bar's Menu for a member without a role in the organisation", async () => {
     const user = userEvent.setup();
     const profile = member.profile as { tenant_role: string | null };

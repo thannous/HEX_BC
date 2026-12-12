@@ -86,7 +86,13 @@
   block-size: var(--shell-icon-size);
 }
 
-.railRoot :is(.railItem, .action):is(:hover, [aria-expanded="true"], [data-active="true"]) {
+.railRoot .railItem:disabled {
+  color: var(--muted-foreground);
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.railRoot :is(.railItem, .action):not(:disabled):is(:hover, [aria-expanded="true"], [data-active="true"]) {
   background: var(--muted);
   color: var(--foreground);
 }
