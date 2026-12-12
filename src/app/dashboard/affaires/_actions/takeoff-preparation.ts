@@ -51,7 +51,7 @@ export async function confirmTakeoffPreparationForHandMeasureAction(input: {
   return runSafeTakeoffAction(() => confirmTakeoffPreparationForHandMeasure(input));
 }
 
-export async function assistTakeoffPreparationAction(input: { projectId: string; expectedRevision: number | null; instruction?: string }) {
+export async function assistTakeoffPreparationAction(input: Parameters<typeof assistTakeoffPreparation>[0]) {
   return runSafeTakeoffAction(() => assistTakeoffPreparation(input));
 }
 

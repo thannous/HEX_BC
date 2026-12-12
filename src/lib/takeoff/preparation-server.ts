@@ -2,6 +2,7 @@ import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import "server-only";
 import { sameInstruction, type ScopeInstruction } from "@/lib/affaires/scope-instruction";
 import { readScopeBrief } from "./scope-brief-server";
+import { briefRoleRequestSchema, type BriefRoleRequest } from "./brief-document-roles";
 
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { resolveTakeoffPayment, sealTakeoffPayment, takeoffSelectionFingerprint } from "@/lib/takeoff/payment-server";
@@ -158,7 +159,7 @@ export async function loadPreparation(context: Pick<AuthenticatedTenantContext, 
   const storedSelection = (record?.confirmed_snapshot as { execution_selection?: unknown } | null)?.execution_selection;
   const confirmedWithoutExecution = Boolean(confirmedAt && draft.provenance && storedSelection === undefined);
   return {
-    draft, revision: record?.revision ?? null, availableSources, changedSourceIds, needsSave,
+    draft, revision: record?.revision ?? null, availableSources, changedSourceIds, needsSave, briefUpdatedAt: data.updatedAt,
     confirmedAt,
     confirmedBy: confirmedAt ? record?.confirmed_by ?? null : null,
     sourceFingerprint: getPreparationSourcesFingerprint(availableSources),
@@ -775,10 +776,11 @@ export async function confirmTakeoffPreparation(input: {
     retainedPlanFileIds: snapshot.preparation.sources.filter((source) => source.kind === "plan" && source.active).map((source) => source.document_id) };
 }
 
-export async function assistTakeoffPreparation(input: { projectId: string; expectedRevision: number | null; instruction?: string }) {
+export async function assistTakeoffPreparation(input: { projectId: string; expectedRevision: number | null; instruction?: string; briefReview?: BriefRoleRequest }) {
   projectIdSchema.parse(input.projectId);
   revisionSchema.nullable().parse(input.expectedRevision);
   const instruction = z.string().trim().max(2000).optional().parse(input.instruction);
+  const review = briefRoleRequestSchema.optional().parse(input.briefReview);
   const context = await getAuthenticatedContext();
   await assertPreparationProjectAccess(context, input.projectId, true);
   const state = await loadPreparation(context, input.projectId);
@@ -788,12 +790,20 @@ export async function assistTakeoffPreparation(input: { projectId: string; expec
     .eq("project_id" as never, input.projectId as never).abortSignal(new AbortController().signal).maybeSingle();
   const { data: briefData, error: briefError } = await readBrief();
   if (briefError) throw mapSupabaseError(briefError, "Impossible de charger le brief de l'affaire.");
-  const brief = briefData as { summary?: string; scope?: unknown; lots?: unknown } | null;
+  const brief = briefData as { summary?: string; scope?: unknown; lots?: unknown; updated_at?: string } | null;
+  if (review) {
+    // Merging a newer brief or PDF into a stored draft need not increment the preparation revision.
+    checkInstruction(state.draft, review.instruction);
+    if (review.sourceFingerprint !== state.sourceFingerprint || review.briefUpdatedAt !== state.briefUpdatedAt ||
+        review.briefUpdatedAt !== brief?.updated_at) {
+      preparationConflict("Le brief ou les pièces ont changé. Rechargez la préparation avant de demander une proposition.");
+    }
+  }
   const result = await generateTakeoffPreparationAssistance({
     owner: { tenantId: context.tenantId, userId: context.userId }, projectId: input.projectId,
     preparation: state.draft, sources: state.availableSources, revision: state.revision,
     sourceFingerprint: state.sourceFingerprint,
-    instruction,
+    instruction, briefDocumentIds: review?.documentIds,
     ...(brief ? { brief: {
       summary: brief.summary,
       scope: Array.isArray(brief.scope) ? brief.scope.filter((entry): entry is string => typeof entry === "string").join("\n") : undefined,

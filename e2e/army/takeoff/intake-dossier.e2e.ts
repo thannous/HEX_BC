@@ -157,7 +157,9 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await browser.keyboard.press("Escape");
   const preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
   await expect(preparation.getByText(/Métré bloqué · La consigne du brief/)).toBeVisible();
-  await preparation.getByRole("button", "Délimiter une zone", { exact: true }).click();
+  const roleProposal = preparation.getByRole("button", "Proposer les rôles avec l’IA", { exact: true });
+  await expect(roleProposal).toHaveCount(0);
+  await preparation.getByRole("button", "Délimiter sur le plan", { exact: true }).click();
   await contour.getByLabel("Nom de la zone", { exact: true }).fill("Atelier");
   const drawing = contour.getByRole("button", "Pointer sur le plan, page 1", { exact: true });
   await expect(drawing).toBeEnabled({ timeout: 45_000 });
@@ -173,7 +175,8 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   const confirm = screen.getByRole("button", /^Confirmer le brief(?: affaire)?$/).first();
   if (await confirm.isVisible()) await confirm.click();
   else await screen.getByRole("link", "Confirmer le brief", { exact: true }).first().click();
-  await screen.getByRole("region", "Préparer le métré", { exact: true }).getByRole("button", "Confirmer le brief sans lancer", { exact: true }).click();
+  await expect(roleProposal).toBeVisible();
+  await preparation.getByRole("button", "Confirmer le brief sans lancer", { exact: true }).click();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();
   await browser.reload();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();

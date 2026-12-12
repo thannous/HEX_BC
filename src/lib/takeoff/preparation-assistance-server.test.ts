@@ -44,6 +44,57 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("structured preparation assistance", () => {
+  it("proposes reading roles from the brief only for retained documents and asks for review on ambiguity", async () => {
+    const request = input();
+    const rule = { mode: "areas" as const, text: "Atelier uniquement, garder le niveau pour information." };
+    request.preparation.scope.instruction = rule;
+    const plan = request.sources[0];
+    request.sources.push(
+      { ...plan, document_id: "support", document_name: "Schéma.pdf", drawing_view: { kind: "synoptique" } },
+      { ...plan, document_id: "niveau" },
+      { ...plan, document_id: "locked", confirmed: true },
+      { ...plan, document_id: "ambiguous", drawing_view: { kind: "coupe" } },
+      { ...plan, document_id: "duplicate" },
+      { ...plan, document_id: "missing" },
+      { ...plan, document_id: "prescriptions", kind: "cctp" },
+      { ...plan, document_id: "unselected", document_name: "Autre.pdf", active: false },
+    );
+    const roles = [["plan-a", "measure"], ["niveau", "consult"], ["support", "cross_check"], ["locked", "consult"],
+      ["ambiguous", "measure"], ["duplicate", "measure"], ["duplicate", "consult"], ["foreign", "measure"], ["prescriptions", "reference"]]
+      .map(([document_id, role]) => ({ document_id, role, explanation: "Selon le périmètre" }));
+    vi.mocked(callStructuredAi).mockResolvedValue({ data: { roles }, provider: "chatgpt", model: "fixture-model", tokenCount: 10 } as never);
+    const before = structuredClone(request.preparation);
+    const briefDocumentIds = request.sources.filter(s => s.active).map(s => s.document_id);
+    const answer = await generateTakeoffPreparationAssistance({ ...request, brief: { summary: "Aménagement" }, briefDocumentIds });
+    expect(answer.status).toBe("available");
+    expect(answer.document_roles?.rows.map(r => [r.document_id, r.role])).toEqual([
+      ["plan-a", "measure"], ["support", "cross_check"], ["niveau", "consult"], ["locked", "review"],
+      ["ambiguous", "review"], ["duplicate", "review"], ["missing", "review"], ["prescriptions", "reference"],
+    ]);
+    expect(answer.provenance.prompt_version).toBe("brief_document_roles_v1");
+    expect(request.preparation).toEqual(before);
+    const prompt = vi.mocked(callStructuredAi).mock.calls[0][0].prompt;
+    expect(prompt).toContain(rule.text);
+    expect(prompt).toContain("Aménagement");
+    expect(prompt).not.toMatch(/Autre.pdf|private-storage/);
+    expect(callStructuredAi).toHaveBeenCalledTimes(1);
+    expect(callOpenAiDecisions).not.toHaveBeenCalled();
+    expect(keyAccess.execute).not.toHaveBeenCalled();
+  });
+
+  it("rejects stale or unselected documents and missing instructions before any model call", async () => {
+    const request = input();
+    const ask = (briefDocumentIds: string[]) => generateTakeoffPreparationAssistance({ ...request, briefDocumentIds });
+    expect((await ask(["plan-a"])).status).toBe("unavailable");
+    request.preparation.scope.instruction = { mode: "areas", text: "Atelier uniquement" };
+    expect((await ask(["plan-a", "foreign"])).status).toBe("unavailable");
+    expect((await ask(["plan-a", "plan-a"])).status).toBe("unavailable");
+    request.sources = [{ ...request.sources[0], source_version: "updated" }];
+    expect((await ask(["plan-a"])).status).toBe("unavailable");
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(callOpenAiDecisions).not.toHaveBeenCalled();
+  });
+
   it("returns sourced proposals only, without modifying or confirming existing preparation", async () => {
     const request = input();
     request.preparation.scope.levels = ["RDC"];

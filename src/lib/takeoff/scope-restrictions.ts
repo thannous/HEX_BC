@@ -168,8 +168,9 @@ export function scopeConflict({ scope, sources }: TakeoffPreparation, dispatched
     if (!plan.pages.length && count > 2000) return "Sélectionnez les pages à mesurer avant de délimiter le périmètre.";
     const { page, measuring } = outlineTarget(plan, included);
     if (page) {
-      return "La consigne du brief limite le métré. Délimitez la zone à chiffrer sur « " + plan.document_name +
-        " » (p. " + page + ") ou retirez cette page dans Mes documents.";
+      return { documentId: plan.document_id, page,
+        message: "La consigne du brief limite le métré. Délimitez la zone à chiffrer sur « " + plan.document_name +
+          " » (p. " + page + ") ou retirez cette page dans Mes documents." };
     }
     bounded ||= measuring;
   }

@@ -53,6 +53,7 @@ export type TakeoffPreparationAssistance = {
   status: "available" | "unavailable" | "failed";
   message: string;
   capabilities: TakeoffPreparationAssistanceCapabilities;
+  document_roles?: { id: string; rows: import("./brief-document-roles").BriefRoleProposal[] };
   proposals: TakeoffPreparationProposal[];
   questions: TakeoffPreparationQuestionProposal[];
   provenance: {
@@ -135,7 +136,7 @@ export function attachTakeoffPreparationAssistanceProvenance(
   acceptedProposalId: string,
 ): TakeoffPreparation {
   const proposal = [...assistance.proposals, ...assistance.questions].find((candidate) => candidate.id === acceptedProposalId);
-  if (!proposal) return preparation;
+  if (!proposal && assistance.document_roles?.id !== acceptedProposalId) return preparation;
   const current = preparation.assistance;
   const sameRequest = current?.provenance.preparation_fingerprint === assistance.provenance.preparation_fingerprint;
   const ids = [...new Set([...(sameRequest ? current.accepted_proposal_ids : []), acceptedProposalId])].slice(0, 200);
