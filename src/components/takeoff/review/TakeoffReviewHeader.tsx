@@ -30,6 +30,7 @@ export const TAKEOFF_REVIEW_TITLE = "Revue des exceptions & preuves";
  */
 export function TakeoffReviewHeader({
   projectId,
+  takeoffHref,
   projectName,
   fileName,
   versionNumber,
@@ -42,6 +43,7 @@ export function TakeoffReviewHeader({
   targetedReview,
 }: Readonly<{
   projectId: string;
+  takeoffHref: string;
   projectName: string | null;
   fileName: string | null;
   versionNumber: number | null;
@@ -54,7 +56,6 @@ export function TakeoffReviewHeader({
   /** Shown only when lines wait there and leaving would drop nothing. */
   targetedReview: { href: string; count: number } | null;
 }>) {
-  const takeoffHref = `/dashboard/affaires/${projectId}/takeoff`;
   const plan = fileName ?? "Extraction";
   const facts = [
     level ? getBusinessLevelLabel(level) : null,

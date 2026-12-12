@@ -26,7 +26,7 @@ import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
 import { readPlanSheet } from "@/lib/takeoff/plan-sheet-server";
-import { TakeoffPlanSheet } from "@/components/takeoff/TakeoffPlanSheet";
+import { PlanSheetItemsLink, TakeoffPlanSheet } from "@/components/takeoff/TakeoffPlanSheet";
 import { TakeoffItemTable } from "@/components/takeoff/item-table/TakeoffItemTable";
 import { ItemDetailOpenerFocus } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
 import { PLAN_REVIEW_RETURN_JOB, TAKEOFF_ACTIVITY_FILTER_KEYS } from "@/lib/takeoff/plan-review-navigation";
@@ -107,10 +107,10 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const listAddress = new URLSearchParams(search);
   listAddress.set("postes", "liste");
   const listLink = (overviewOnly || (versionsResult.status === "fulfilled" && versions.length > 0)) && !listAsked ? (
-    <Link href={`${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer`}
+    <PlanSheetItemsLink href={`${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer`}
       className={buttonVariants({ variant: "primary", size: "sm" })}>
       Liste des postes
-    </Link>
+    </PlanSheetItemsLink>
   ) : null;
   const parameters = launchRequestsActive ? (
     <Link href={canOpenOptions ? takeoffOptionsHref : affaireTakeoffZoneHref(projectId)}

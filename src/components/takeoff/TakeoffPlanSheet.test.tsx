@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PlanSheet } from "@/lib/takeoff/plan-sheet";
+import { rememberPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
+import { rememberReviewedPlan } from "./last-reviewed-plan";
 import { TakeoffPlanSheet } from "./TakeoffPlanSheet";
 
 import { TakeoffZoneShown } from "./takeoff-zone-shown";
@@ -12,11 +14,11 @@ vi.mock("./useTakeoffPaymentSettings", () => ({ useTakeoffPaymentSettings: () =>
 }) }));
 vi.mock("./TakeoffPaymentFields", () => ({ TakeoffPaymentFields: () => null }));
 vi.mock("@/lib/takeoff/item-table-client", () => ({ fetchItemLine: readLine }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("./useTakeoffActivityFeed", () => ({
   useTakeoffActivityFeed: () => ({}), useFollowTakeoffActivity: () => {}, viewerOfKey: () => ({}),
 }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear(); window.history.replaceState(null, "", "/"); });
 
 function openProposal(pages: number[]) {
   const sheet: PlanSheet = {
@@ -141,11 +143,97 @@ it("garde les raccourcis nommés et distingue zéro poste d’un décompte incon
   expect(screen.getByRole("button", { name: `Bâtiment et niveau de ${name}` })).toBeVisible();
   expect(screen.getByRole("button", { name: `Envoyer ce plan au devis : « ${name} »` })).toBeVisible();
   expect(screen.getByRole("button", { name: "Relancer ce plan" })).toBeVisible();
-  expect(screen.queryByText(/plan avec des postes/)).toBeNull();
+  expect(screen.getByRole("button", { name: "À vérifier 0" })).toBeVisible();
   view.rerender(display(7));
-  expect(screen.getByText("1 plan avec des postes à vérifier")).toBeVisible();
+  expect(screen.getByRole("button", { name: "À vérifier 1" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "7" })).toBeVisible();
   view.rerender(display(null));
-  expect(screen.queryByText(/plan avec des postes/)).toBeNull();
+  expect(screen.getByRole("button", { name: "À vérifier 0" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "Indéterminé" })).toBeVisible();
+});
+
+const jobId = "11111111-1111-4111-8111-111111111111";
+const itemId = "22222222-2222-4222-8222-222222222222";
+const fileId = "33333333-3333-4333-8333-333333333333";
+
+function reviewed(name: string, pending: number | null, id = jobId, anchor?: string): PlanSheet["rows"][number] {
+  return {
+    ...fresh.rows[0], id: name, name, pending, confirmed: true,
+    attempts: [{
+      id, anchor: anchor ? { id: anchor, name } : null,
+      createdAt: "2026-10-12", endedAt: null, state: "succeeded", versionId: null,
+      requestId: null, listRevisionId: null, reason: null, revision: 1, objective: "count",
+      sendAction: null, itemLabels: [], choices: null, pages: [],
+    }],
+  };
+}
+
+function plans(rows: PlanSheet["rows"], viewerKey = "tenant:member", projectId = "projet") {
+  return <TakeoffPlanSheet sheet={{ ...fresh, rows }} projectId={projectId} viewerKey={viewerKey} canLaunch />;
+}
+
+it("filtre en conservant l’ordre, la vue et le périmètre de Tout relire, puis permet de sortir d’un filtre vide", () => {
+  window.history.replaceState(null, "", "/affaire?view=takeoff&postes=liste#metre");
+  const rows = [reviewed("RDC", 3), reviewed("Annexe", null), reviewed("Hall", 0), fresh.rows[0], reviewed("Étage", 1)];
+  const view = render(plans(rows));
+  fireEvent.click(screen.getByRole("button", { name: "À vérifier 2" }));
+  expect(location.search).toContain("plansAVerifier=1");
+  view.rerender(plans(rows));
+  expect(screen.getAllByRole("rowheader").map((row) => row.querySelector("span")?.textContent)).toEqual(["RDC", "Étage"]);
+  expect(screen.getByRole("button", { name: "Tout relire (5)" })).toBeVisible();
+  expect(screen.getAllByRole("link", { name: "Ouvrir le plan" })[0]).toHaveAttribute("href", expect.stringContaining("plansAVerifier%3D1"));
+  view.rerender(plans([reviewed("Hall", 0)]));
+  expect(screen.getByRole("status")).toHaveTextContent("Aucun plan avec des postes à vérifier");
+  fireEvent.click(screen.getByRole("button", { name: "Voir tous les plans" }));
+  expect(location.pathname + location.search + location.hash).toBe("/affaire?view=takeoff&postes=liste#metre");
+});
+
+it("retrouve le poste du dernier plan même terminé sans le réintroduire dans la liste filtrée", () => {
+  window.history.replaceState(null, "", "?plansAVerifier=1");
+  rememberPlanReviewProgress("tenant:member", "projet", `job:${jobId}`, { jobId, itemId });
+  rememberReviewedPlan("tenant:member", "projet", jobId);
+  const rows = [reviewed("Plan A", 0), reviewed("Plan B", 5, fileId)];
+  const view = render(plans(rows));
+  expect(screen.getByRole("link", { name: "Reprendre Plan A" })).toHaveAttribute("href", expect.stringContaining(`posteRepris=${itemId}`));
+  expect(screen.getByRole("rowheader")).toHaveTextContent("Plan B");
+  for (const other of [plans(rows, "tenant:other"), plans(rows, "tenant:member", "autre"), plans(rows.slice(1))]) {
+    view.rerender(other);
+    expect(screen.queryByRole("link", { name: /Reprendre/ })).toBeNull();
+  }
+});
+
+it("identifie le bon PDF d’une lecture groupée et écarte les liens obsolètes", () => {
+  rememberReviewedPlan("tenant:member", "projet", jobId, fileId);
+  const view = render(plans([reviewed("Est", 1, jobId, itemId), reviewed("Ouest", 0, jobId, fileId)]));
+  const link = screen.getByRole("link", { name: "Reprendre Ouest" });
+  expect(link).toHaveAttribute("href", expect.stringContaining(`planLu=${fileId}`));
+  expect(link.getAttribute("href")).not.toContain("posteRepris");
+  view.rerender(plans([reviewed("Ouest", 1, itemId, fileId)]));
+  expect(screen.queryByRole("link", { name: /Reprendre/ })).toBeNull();
+});
+
+it("actualise la reprise entre onglets sans accepter une cible arbitraire", () => {
+  rememberReviewedPlan("tenant:member", "projet", jobId);
+  render(plans([reviewed("Est", 2), reviewed("Ouest", 4, fileId)]));
+  expect(screen.getByRole("link", { name: "Reprendre Est" })).toBeVisible();
+  const key = localStorage.key(0)!;
+  localStorage.setItem(key, `${fileId}/`);
+  fireEvent(window, new Event("storage"));
+  expect(screen.getByRole("link", { name: "Reprendre Ouest" })).toBeVisible();
+  localStorage.setItem(key, "https://example.org/");
+  fireEvent(window, new Event("storage"));
+  expect(screen.queryByRole("link", { name: /Reprendre/ })).toBeNull();
+});
+
+it("propose la mesure manuelle déjà ouverte seulement si elle reste proposée au membre", () => {
+  const manual: PlanSheet = { ...fresh, handOffered: true, rows: [{
+    ...fresh.rows[0], hand: { state: "analysed", job_id: jobId, plan_file_id: "copie", plan_key: "plan-a",
+      name: "Feuille fictive", page_count: 2, pages: null, reason: null },
+  }] };
+  rememberReviewedPlan("tenant:member", "projet", jobId);
+  const view = render(<TakeoffPlanSheet sheet={manual} projectId="projet" viewerKey="tenant:member" canLaunch />);
+  expect(screen.getByRole("link", { name: "Reprendre Feuille fictive" })).toHaveAttribute("href",
+    screen.getByRole("link", { name: "Mesurer ce plan à la main" }).getAttribute("href"));
+  view.rerender(plans(manual.rows));
+  expect(screen.queryByRole("link", { name: /Reprendre/ })).toBeNull();
 });
