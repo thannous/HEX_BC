@@ -755,6 +755,25 @@ describe("undoing a take across several batches", () => {
     await screen.findByText("150 parcours retirés.");
     expect(state.pages[0].traces).toEqual([]);
   });
+
+  it("waits for a successful read after replay before offering to undo the rest", async () => {
+    const { state, client, apply } = await take150();
+    state.answer = async command => {
+      state.answer = null;
+      await apply(command);
+      throw new TakeoffApiError("Réponse perdue.", 0, null, null);
+    };
+    undo();
+    await screen.findByRole("button", { name: "Réessayer" });
+    vi.mocked(client.read).mockRejectedValueOnce(new Error("Panne de lecture."));
+    retry();
+    await waitFor(() => expect(state.commands).toHaveLength(5));
+    state.pages[0].traces = [];
+    state.pages[0].revision++;
+    fireEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+  });
 });
 
 describe("a printed line too detailed to be followed", () => {

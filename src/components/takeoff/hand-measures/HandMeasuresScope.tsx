@@ -777,13 +777,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         const next = await read();
         if (latest.current.identity !== at) return false;
         const count = after.removedBefore + after.through;
-        if (!here()) {
+        if (!here() || (!complete && !next)) {
           if (!complete) pauseUndo(command.page.page, { ids: after.ids.slice(after.through), removedBefore: count });
           return false;
         }
         // A replay confirms our own batch, not concurrent removals in the unsent tail.
         const live = new Set(next?.pages.find(row => row.page === command.page.page)?.traces.map(t => t.id));
-        const undo = after.ids.slice(after.through).filter(id => !next || (next.edit.allowed && live.has(id)));
+        const undo = after.ids.slice(after.through).filter(id => next?.edit.allowed && live.has(id));
         const text = !undo.length
           ? uiFill(count > 1 ? uiText("{count} parcours retirés.") : uiText("{count} parcours retiré."), { count })
           : uiFill(uiText("{count} parcours retirés sur {total}. Vous pouvez annuler le reste."), { count, total: count + undo.length });
