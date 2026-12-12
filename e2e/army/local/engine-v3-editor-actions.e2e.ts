@@ -824,7 +824,7 @@ armyTest("V3E26 la revue du brouillon retrouve le CCTP et une baisse du PU par D
         throw new Error("Identifiants de la pièce fictive invalides.");
       // Local fixture only, as the worker classifying incoming pieces is disabled in this suite.
       const assigned = await querySql("update public.affaire_intake_documents set document_kind='cctp', classification_status='classified'," +
-        " confidence=1, issues='[]', classification_source='manual', classified_at=now(), manually_overridden_at=now()" +
+        " confidence=1, issues=ARRAY[]::text[], classification_source='manual', classified_at=now(), manually_overridden_at=now()" +
         " where id='" + documentId + "' and project_id='" + projectId + "' and tenant_id='" + draft.owner.tenantId +
         "' and created_by='" + draft.owner.userId + "' and upload_status='uploaded' returning id;");
       expect(assigned).toContain(documentId);
