@@ -105,7 +105,7 @@ export function TradeLabelSearch({ label, page, result, available, search, reset
 }) {
   const hits = result?.status === "ready" ? result.hits : [];
   const position = current ? hits.indexOf(current) + 1 : 0;
-  return <div className="space-y-2 p-3">
+  return <div className="space-y-2 p-4">
     <div className="flex items-center justify-between gap-2">
       <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{label} · p. {page}</span>
       {result?.status === "loading" || result?.status === "ready"
