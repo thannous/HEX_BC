@@ -257,12 +257,13 @@ function signatureKey(signature: Signature) {
 export function singleDnArticle(title: string) {
   const text = normalize(title);
   const matches = [...text.matchAll(/\bdn\s*-?\s*(\d+(?:\.\d+)?)\b/g)];
-  if (matches.length !== 1 || /\bdn\s*-?\s*\d+(?:\.\d+)?\s*(?:[x/–—-]|a)\s*\d|\b(?:entree|sortie|amont|aval|vers|par|contre|sur|sous|depuis|remplac\w*)\b|[→←]/.test(text)) return null;
+  if (matches.length !== 1 || /\bdn\s*-?\s*\d+(?:\.\d+)?\s*(?:[x/–—-]|a|au|jusqu a)\s*\d|\b(?:entree|sortie|amont|aval|vers|contre|depuis|remplac\w*)\b|[→←]/.test(text)) return null;
   const dn = Number(matches[0][1]);
   const signature = signatureOf(title);
   if (!Number.isFinite(dn) || dn <= 0 || !signature.dnKey || signature.onlyDimensions || signature.combinedGenders ||
       signature.multiEndTitle || signature.dimensions.has("dn_sequence")) return null;
-  const key = signatureKey({ ...signature, dimensionKeys: signature.dimensionKeys.filter(k => k !== "dn") });
+  const ordered = /\b(?:sur|sous|par)\b/.test(text) ? text.replace(matches[0][0], "dn").match(/[a-z]+|\d+(?:\.\d+)?/g) : null;
+  const key = JSON.stringify([signatureKey({ ...signature, dimensionKeys: signature.dimensionKeys.filter(k => k !== "dn") }), ordered]);
   return { dn, key, words: signature.words };
 }
 

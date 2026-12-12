@@ -72,4 +72,19 @@ describe("Prix avant envoi", () => {
     expect(wrong.cards).toContainEqual(expect.objectContaining({ niveau: "alerte", impactHtCentimes: 300 }));
     expect(run([make(25, 1000)], { pu: 750, gross: 2250, net: 2250 }).cards[0].constat).toMatch(/PU.*10.*7,50/);
   });
+
+  it("montre chaque poste au même prix avec sa propre quantité, quel que soit l’ordre", () => {
+    const items = [make(32, 4100), make(40, 2400, { quantity: 1, line_total_ht_cents: 2400 }),
+      make(40, 2400, { id: "autre", quantity: 100, line_total_ht_cents: 240000 })];
+    for (const list of [items, [...items].reverse()]) {
+      expect(run(list).cards.filter(c => c.titre.includes("Baisse")).map(c => c.impactHtCentimes).sort((a,b) => a! - b!))
+        .toEqual([1700, 170000]);
+    }
+  });
+
+  it.each([["sous dalle", true], ["sur support", true], ["par soudure", true], ["au 50", false]])(
+    "respecte la précision %s", (term, compare) => {
+      const { cards } = run([make(32, 4100, { title: "Tube acier DN32 " + term }), make(40, 2400, { title: "Tube acier DN40 " + term })]);
+      expect(cards.some(c => c.titre.includes("Baisse"))).toBe(compare);
+    });
 });

@@ -21,9 +21,9 @@ export type Dossier = ReturnType<typeof dossierReview>;
 
 function disposition(text: string): Demand["treatment"] {
   const words = foldWords(text);
-  if (/\b(variante|option|pse|prestation supplementaire eventuelle)\b/.test(words)) return "variant";
-  if (/\b(hors lot|exclu(e|es|s)?|exclusions?|non compris(e|es)?|a la charge (du|de l) (autre lot|client)|par le lot)\b/.test(words)) return "excluded";
-  if (/\b(compris(e|es)?|inclus(e|es)?) (au|dans|avec)\b/.test(words)) return "included";
+  if (/\b(hors lot|exclu(e|es|s)?|exclusions?|non compris(e|es)?|a la charge (du|de l) (autre lot|client)|ne pas (prevoir|fournir|installer))\b/.test(words)) return "excluded";
+  if (/\b(variante|option|pse|prestation supplementaire eventuelle)\b/.test(words.replace(/\b(sans|aucune|pas de) (variante|option)s?\b/g, ""))) return "variant";
+  if (/\b(compris(e|es)?|inclus(e|es)?) (au|dans|avec) (le |la |un |une |autre |l )*(poste|prix|article|rubrique)\b/.test(words)) return "included";
 }
 
 /** Screen the text layer and dated transcriptions only. A sentence is a lead, never a coverage decision. */
@@ -34,10 +34,10 @@ export function documentDemands(kind: "CCTP" | "Additif", name: string, access: 
     if (title.length < 6) continue;
     const treatment = disposition(title);
     const words = foldWords(title);
-    if (!treatment && !/\b(devra|devront|doit|doivent|comprend|comprendra|exigee?|obligatoire|a prevoir|prevoir|fournir|fourniture et pose|installation de|ajouter|remplacer|supprimer|a la charge du titulaire)\b/.test(words)) continue;
+    if (!treatment && !/\b(devra|devront|doit|doivent|comprend|comprendra|exigee?|obligatoire|a prevoir|prevoir|fournir|fourniture et pose|installation de|ajouter|remplacer|supprimer|modifier|a la charge du titulaire|present lot|par le lot)\b/.test(words)) continue;
     if (words.split(" ").length < 2) continue;
     demands.push({ kind, title: title.slice(0, 360), access, treatment,
-      source: name + (access.page ? " · p. " + access.page : ""), uncertain: /\b(remplacer|supprimer|modifier)\b/.test(words) });
+      source: name + (access.page ? " · p. " + access.page : ""), uncertain: /\b(remplacer|supprimer|modifier|par le lot)\b/.test(words) });
   }
   return demands;
 }
@@ -45,20 +45,27 @@ export function documentDemands(kind: "CCTP" | "Additif", name: string, access: 
 const stop = new Set(("aux avec cette cet compris comprend comprendra dans devra devront doivent doit des est et exige " +
   "fourni fourniture fournir installation installer les lot obligatoire par pose pour prevoir prix prestation sera seront suivant " +
   "titulaire tous toutes une ajout ajouter article hors exclus exclu exclusion non variante option inclus " +
-  "article entreprise charge prevu necessaire compris ensemble").split(" "));
+  "entreprise charge prevu necessaire comprise incluses incluse present").split(" "));
 
 /** Keep the trade words apart from DN and materials, so « acier DN 25 » alone cannot join a support to a pipe. */
 function identity(title: string) {
   const clean = normalizeDimensionText(title);
-  const words = foldWords(clean.replace(/\b(?:dn|pn)\s*-?\s*\d+(?:\.\d+)?/g, " ")).split(" ")
+  const other = clean.replace(/\b(?:dn|pn)\s*-?\s*\d+(?:\.\d+)?/g, " ");
+  const words = foldWords(other).split(" ")
     .filter(w => w.length >= 3 && /[a-z]/.test(w) && !stop.has(w) && !consultationMaterial(w))
     .map(w => w.length > 4 ? w.replace(/s$/, "") : w);
-  return { key: foldWords(clean), words: [...new Set(words)], dn: consultationDn(title), material: consultationMaterial(title) };
+  const pn = [...clean.matchAll(/\bpn\s*-?\s*(\d+(?:\.\d+)?)/g)].map(m => "PN " + m[1]).join(" / ");
+  const sizes = other.match(/\d+(?:\.\d+)?/g)?.join(" · ") ?? "";
+  return { key: foldWords(clean), words: [...new Set(words)], dn: consultationDn(title), material: consultationMaterial(title), pn, sizes };
 }
 type Identity = ReturnType<typeof identity>;
 function sameWork(expected: Identity, actual: Identity) {
-  return (expected.key && expected.key === actual.key) || (expected.words.length > 0 && expected.words.every(w => actual.words.includes(w)));
+  return (expected.key && expected.key === actual.key) || (expected.words.length > 0 && expected.words.length === actual.words.length &&
+    expected.words.every(w => actual.words.includes(w)));
 }
+
+const sameSpecs = (a: Identity, b: Identity) =>
+  a.dn === b.dn && a.material === b.material && a.pn === b.pn && a.sizes === b.sizes;
 
 function indexLines(lines: Line[]) {
   const index = new Map<string, Line[]>(), byId = new Map<string, Line>(), identities = new Map<string, Identity>();
@@ -82,7 +89,7 @@ function indexLines(lines: Line[]) {
     if (exact.length) return exact;
     const technical = candidates.filter(l => {
       const match = identities.get(l.id)!;
-      return (!wanted.dn || wanted.dn === match.dn) && (!wanted.material || wanted.material === match.material);
+      return sameSpecs(wanted, match);
     });
     return technical.length ? technical : candidates;
   };
@@ -94,19 +101,25 @@ function discrepancy(d: Demand, line: Line, item: Item, money: Money) {
   const issues: string[] = [];
   const expected = identity(d.title), actual = identity(line.name);
   let impactHtCentimes: number | undefined;
+  if (!sameWork(expected, actual)) issues.push("Libellé à rapprocher du poste lié");
   if (expected.material && actual.material !== expected.material) issues.push("Matière " + expected.material + " → " + (actual.material ?? "à préciser"));
   if (expected.dn && actual.dn !== expected.dn) issues.push("Diamètre " + expected.dn + " → " + (actual.dn ?? "à préciser"));
+  if (expected.pn && expected.pn !== actual.pn) issues.push("Pression " + expected.pn + " → " + (actual.pn || "à préciser"));
+  if (expected.sizes && expected.sizes !== actual.sizes) issues.push("Caractéristiques " + expected.sizes + " → " + (actual.sizes || "à préciser"));
+  const text = foldWords(d.title);
+  if (/\b(fourniture|fournir)\b/.test(text) && ["labor_only", "pose_only"].includes(item.line_nature ?? "")) issues.push("Fourniture à retrouver");
+  if (/\b(pose|installer|installation)\b/.test(text) && item.line_nature === "supply_only") issues.push("Pose à retrouver");
   if (d.unit && !sameTakeoffDpgfUnit(d.unit, line.unit)) {
     issues.push("Unité ou quantité " + (d.quantity ?? "?") + " " + d.unit + " → " + (line.qty ?? "?") + " " + (line.unit || "sans unité"));
   } else if (d.quantity != null) {
     if (!d.unit) issues.push("Quantité de " + figure(d.quantity) + " sans unité de référence");
     else if (line.qty == null || Math.round(d.quantity * 1000) !== Math.round(line.qty * 1000)) {
-      if (!issues.length && line.pu && line.qty != null) impactHtCentimes = grossDifference(d.quantity - line.qty, line.pu);
+      if (!issues.length && !d.uncertain && d.treatment !== "provisional" && line.pu && line.qty != null)
+        impactHtCentimes = grossDifference(d.quantity - line.qty, line.pu);
       issues.push("Quantité " + figure(d.quantity) + " " + d.unit + " → " + (line.qty == null ? "absente" : figure(line.qty) + " " + line.unit) +
         (impactHtCentimes != null ? " au PU HT de " + money(line.pu!) + " avant remise" : ""));
     }
   }
-  if (d.targets?.length && !sameWork(expected, actual) && !issues.length) issues.push("Libellé à rapprocher du poste lié");
   if (item.pricing_status === "not_priced") issues.push("Ligne non chiffrée");
   return { issues, impactHtCentimes };
 }
@@ -140,14 +153,16 @@ export function crossCheck(dossier: Dossier, items: Item[], lines: Line[], claus
       for (const l of group) supported.add(l.id);
       continue;
     }
+    const wanted = identity(demand.title);
+    const match = qualifications.find(q => sameWork(wanted, q.id) && sameSpecs(wanted, q.id));
     if (!line) {
-      const match = qualifications.find(q => sameWork(identity(demand.title), q.id));
       if (match) flag("controle", "Précision à confirmer", "Aucun poste relié. Le devis précise « " + match.text.slice(0, 190) + " ».");
       else if (demand.uncertain || treatment === "provisional") flag("controle", "Périmètre à confirmer", "Vérifiez la portée et la version de cette demande.");
       else flag("alerte", "Poste à retrouver", "Aucune ligne correspondante repérée. Vérifiez un éventuel regroupement ou un oubli.");
       continue;
     }
-    if (group.length > 1) {
+    if (match && group.some(l => l.priced)) flag("controle", "Précision à confronter au prix", "Le devis précise « " + match.text.slice(0, 190) + " ».");
+    if (group.length > 1 || new Set(demand.targets).size > group.length) {
       flag("controle", "Répartition à confirmer", group.length + " lignes possibles. Contrôlez les quantités par zone et les variantes.");
       continue;
     }

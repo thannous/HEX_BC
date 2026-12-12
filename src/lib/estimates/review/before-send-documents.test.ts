@@ -70,6 +70,41 @@ describe("Revue des pièces avant envoi", () => {
     expect(cards.filter(c => c.niveau === "alerte")).toHaveLength(2);
   });
 
+  it("n'écarte ni le présent lot ni une affectation de lot incertaine", () => {
+    const demands = documentDemands("CCTP", "cctp.pdf", { page: 4 },
+      "La fourniture du disconnecteur est comprise dans le présent lot. Fourniture et pose de robinets par le lot plomberie.");
+    expect(run([], demands).cards.map(c => c.niveau)).toEqual(["alerte", "controle"]);
+  });
+
+  it("distingue dépose, prestation incomplète et PN et ne valorise pas un lien incertain", () => {
+    const work: Demand = { ...cctp, title: "Le titulaire devra prévoir une conduite acier DN 25", unit: "m", quantity: 10 };
+    expect(run([item("a", "Dépose de conduite acier DN 25")], [work]).cards[0].niveau).toBe("alerte");
+    const price = item("a", "Conduite acier DN25 PN10", { line_nature: "supply_only" });
+    const wrong = run([price], [{ ...work, title: "Fourniture et pose de conduites acier DN 25 PN16" }]).cards[0];
+    expect(wrong.constat).toMatch(/PN 16.*PN 10.*pose/i);
+    for (const point of [wrong, run([item("a", "Support acier DN25")], [{ ...work, targets: ["a"] }]).cards[0],
+      run([tube], [{ ...work, targets: ["a", "b"] }]).cards[0]]) {
+      expect(point.impactHtCentimes).toBeUndefined();
+    }
+  });
+
+  it("tient compte du DN d’une exclusion et relève la contradiction avec le devis", () => {
+    const clause = "Hors lot : conduite acier DN25";
+    expect(run([], [{ ...cctp, title: "Conduite acier DN32" }], clause).cards[0].niveau).toBe("alerte");
+    expect(run([tube], [{ ...cctp, title: tube.title }], clause).cards[0].constat).toContain(clause);
+  });
+
+  it.each([["Réduction DN40x25", "Réduction DN40x32"], ["Tube inox 316L", "Tube inox 304L"],
+    ["Ballon 500 L", "Ballon 200 L"]])("conserve les autres caractéristiques de %s", (title, actual) => {
+    expect(run([item("c", actual)], [{ ...cctp, title }]).cards[0].niveau).not.toBe("info");
+  });
+
+  it("lit les négations explicites", () => {
+    const demands = documentDemands("CCTP", "cctp.pdf", { page: 7 },
+      "Ne pas prévoir de robinets supplémentaires. Le titulaire devra prévoir une purge sans variante.");
+    expect(run([], demands).cards.map(c => c.niveau)).toEqual(["info", "alerte"]);
+  });
+
   it("extrait les exigences des pages et indique les variantes et exclusions sans les présenter comme des oublis", () => {
     const demands = documentDemands("CCTP", "cctp.pdf", { piece: "f", page: 4 },
       "Article 3.2 – Le titulaire devra prévoir un disconnecteur à clapets.\nHors lot : isolation des conduites.\nVariante : robinetterie en bronze.\nPage 4");

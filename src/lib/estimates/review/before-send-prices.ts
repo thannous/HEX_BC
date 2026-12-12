@@ -34,25 +34,25 @@ function progression(points: Point[], cards: Card[], money: Money) {
   const groups = Map.groupBy(points, p => p.dn);
   const sizes = [...groups.keys()].sort((a, b) => a - b);
   const series = sizes.map(dn => {
-    const tier = groups.get(dn)!;
+    const tier = groups.get(dn)!.sort((a, b) => a.line.id.localeCompare(b.line.id));
     return tier.some(p => p.cents !== tier[0].cents) ? null : tier[0];
   });
   const label = (p: Point) => "DN " + figure(p.dn) + " · " + money(p.cents) + "/" + p.unit;
   let pairs = 0;
   for (let i = 1; i < series.length; i++) {
-    const left = series[i - 1], right = series[i];
+    const left = series[i - 1], next = series[i];
     // Multiple prices on one DN: never choose one price or bridge that gap.
-    if (!left || !right) continue;
+    if (!left || !next) continue;
     pairs++;
-    const delta = right.cents - left.cents;
+    const delta = next.cents - left.cents;
     if (delta >= 0 && delta * 2 < left.cents) continue;
     const percent = Math.abs(delta) / left.cents * 100;
     const variation = percent < 0.05 ? "baisse de moins de 0,1 %" :
       (delta < 0 ? "−" : "+") + percentage.format(percent) + " %";
     const peers = series.slice(Math.max(0, i - 4), i + 4).filter(p => p !== null);
-    cards.push({
+    for (const right of groups.get(next.dn)!) cards.push({
       titre: (delta < 0 ? "Baisse" : "Hausse inhabituelle") + " du PU HT · " + right.line.name,
-      niveau: "controle", ligne: right.line.id, lignes: peers.map(p => p.line.id),
+      niveau: "controle", ligne: right.line.id, lignes: peers.map(p => p === next ? right.line.id : p.line.id),
       impactHtCentimes: grossDifference(right.line.qty, delta),
       constat: right.scope + " · " + peers.map(label).join(" → ") + "\n" +
         label(left) + " → " + label(right) + " (" + variation + "). Écart indicatif sur " +
