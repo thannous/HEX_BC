@@ -12,11 +12,12 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { saveNaming } from "./actions";
 import {
-  codePattern, defaults, documentLabels, groups, preview, suggestCode,
+  annualCapacity, codePattern, defaults, documentLabels, groups, preview, suggestCode,
   type DocumentKind, type Entity, type Naming, type Settings,
 } from "./model";
 import styles from "./nomenclature.module.css";
 
+const numbers = new Intl.NumberFormat("fr-FR");
 const kinds = ["quote", "order"] as const;
 const icons = { quote: FileText, order: ShoppingCart };
 const upcoming = [
@@ -73,7 +74,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
   const [error, setError] = useState("");
   const [month, setMonth] = useState(naming.month);
   const nextJanuary = String(Number(naming.month.slice(0, 2)) + 1).padStart(2, "0").slice(-2) + "01";
-  const { parts, filename } = preview(kind, draft, naming.month, naming.counters);
+  const { parts, filename, remaining, maxLength } = preview(kind, draft, naming.month, naming.counters);
   const family = kind === "amendment" ? "quote" : kind;
   const Icon = icons[family];
   const fields = draft.options[kind];
@@ -208,13 +209,22 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
                 {parts.map((part, index) => <div key={index}><b>{part}</b>
                   <span>{["Émetteur", "Nature", "Année et mois", "Compteur"][index]}</span></div>)}
               </div>
-              <div className={styles.file}>
-                <FileText size={17} aria-hidden="true" /><code>{filename}</code>
+              <p className="mx-4 mb-4 text-center text-xs">
+                {remaining ? <>Référence de {parts.join("-").length} caractères · {maxLength} maximum {draft.issuer ? "avec ce code" : ""}</>
+                  : <>Série {parts[1]} épuisée pour cette année</>}
+                <br />Compteur de 1 à 5 chiffres · {numbers.format(remaining)} sur {numbers.format(annualCapacity)} disponibles
+              </p>
+              {remaining > 0 && <div className={styles.file}>
+                <FileText size={17} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <code>{filename}</code>
+                  <p className="mt-1 text-xs">Exemple de {filename.length} caractères · 80 conseillés au maximum, .pdf inclus</p>
+                </div>
                 <Button type="button" variant="ghost" size="icon" aria-label="Copier le nom du fichier" onClick={async () => {
                   try { await navigator.clipboard.writeText(filename); setMessage("Nom du fichier copié."); }
                   catch { setError("Copie indisponible. Sélectionnez le nom du fichier pour le copier."); }
                 }}><Copy aria-hidden="true" /></Button>
-              </div>
+              </div>}
             </div>
           </div>
           <fieldset className={styles.block}>
@@ -295,15 +305,30 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
       </div>}
       {tab === 2 && <section className={styles.panel}>
         <h2>Numérotation annuelle</h2>
-        <p className="my-4 text-muted-foreground">Les compteurs repartent à 1 le 1er janvier. Les devis et les avenants partagent la série DEV.</p>
+        <p className="my-4 text-muted-foreground">Chaque série dispose de {numbers.format(annualCapacity)} numéros par entreprise et par an.
+          Le compteur continue d’un mois à l’autre et repart à 1 le 1er janvier. L’aperçu ne réserve aucun numéro.</p>
         <div className="mb-4 flex flex-wrap gap-2">
           {[naming.month, nextJanuary].map(value => <Button key={value} type="button" variant={month === value ? "accent" : "outline"}
             onClick={() => setMonth(value)}>{value === naming.month ? "Ce mois" : "Simuler janvier prochain"}</Button>)}
         </div>
-        {(["quote","order"] as const).map(key => <div key={key} className="flex flex-wrap justify-between gap-4 border-t border-border py-4">
-          <span>{key === "quote" ? "Prochain devis ou avenant" : "Prochaine commande"}</span>
-          <code>{preview(key, draft, month, month === naming.month ? naming.counters : {}).parts.join("-")}</code>
-        </div>)}
+        {kinds.map(key => {
+          const next = preview(key, draft, month, month === naming.month ? naming.counters : {});
+          return <div key={key} className="border-t border-border py-4">
+            <div className="flex flex-wrap justify-between gap-2">
+              <span>{key === "quote" ? "Prochain devis ou avenant" : "Prochaine commande"}</span>
+              <code>{next.remaining ? next.parts.join("-") : "Série épuisée"}</code>
+            </div>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {numbers.format(next.remaining)} sur {numbers.format(annualCapacity)} disponibles · {key === "quote"
+                ? "Les devis et avenants partagent la série DEV. Une nouvelle version conserve son numéro."
+                : "La validation interne attribue le numéro COM. Un brouillon ne consomme aucun numéro."}
+            </p>
+          </div>;
+        })}
+        <h3 className="mt-4 font-semibold">Quelle longueur prévoir ?</h3>
+        <p className="mt-2 text-sm">Prévoyez 20 caractères pour la référence, tirets compris. Avec un code entreprise de 3 caractères, 18 suffisent.</p>
+        <p className="mt-2 text-sm">Pour garder des noms de fichiers lisibles, visez 80 caractères maximum, extension comprise.
+          Préférez des codes de 3 à 6 caractères pour les affaires, clients et fournisseurs (10 maximum) et un objet de 20 caractères (35 maximum).</p>
       </section>}
     </fieldset>
   </form>;

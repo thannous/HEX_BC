@@ -10,6 +10,23 @@ const projectId = "a9370000-0000-4000-8000-000000000201";
 const tenantId = "a9370000-0000-4000-8000-000000000101";
 
 describe("Nomenclature de l’entreprise", () => {
+  it("shows the last available number and distinguishes exhausted series from January", () => {
+    render(<Nomenclature company="Exemple" tenantId={tenantId} naming={{
+      issuer: "ABCDE", options: null, revision: 3, counters: { COM: 99998, DEV: 99999 }, month: "2612",
+      amendments: {}, codes: {},
+    }} entities={[]} />);
+    expect(screen.getByText(/Référence de 20 caractères · 20 maximum/)).toBeVisible();
+    expect(screen.getByText(/ABCDE-COM-2612-99999_/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^Devis/ }));
+    expect(screen.getByText(/Série DEV épuisée/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Copier/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Compteur annuel/ }));
+    expect(screen.getByText("Série épuisée")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Simuler janvier prochain" }));
+    expect(screen.getByText("ABCDE-DEV-2701-1")).toBeVisible();
+    expect(screen.getByText("ABCDE-COM-2701-1")).toBeVisible();
+  });
+
   it("keeps the form after a conflict and only sends changed short codes with the loaded revision", async () => {
     vi.mocked(saveNaming).mockResolvedValueOnce({ error: "La nomenclature a changé." }).mockResolvedValueOnce({ revision: 4 });
     render(<Nomenclature company="Exemple" tenantId={tenantId} naming={{
