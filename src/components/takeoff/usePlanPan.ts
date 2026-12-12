@@ -31,6 +31,7 @@ export function usePlanPan(onMiddlePress: (event: ReactPointerEvent<HTMLElement>
   const hovered = useRef<HTMLElement | null>(null);
   const space = useRef(false);
   const spaceDrag = useRef(false);
+  const spaceTap = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal, capture: true };
@@ -39,14 +40,12 @@ export function usePlanPan(onMiddlePress: (event: ReactPointerEvent<HTMLElement>
       const element = hovered.current;
       if (!element?.isConnected || event.code !== "Space" || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable=true],[role=textbox]")) return;
+      if (!event.repeat) spaceTap.current = event.target === element;
       space.current = true;
-      if (event.target === element || event.target === document.body) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
+      if (event.target === element || event.target === document.body) event.preventDefault();
     }, options);
     window.addEventListener("keyup", event => { if (event.code === "Space") reset(); }, options);
-    window.addEventListener("blur", reset, options);
+    window.addEventListener("blur", () => { reset(); spaceTap.current = false; }, options);
     return () => controller.abort();
   }, []);
   const grab = useCallback((pointerId: number) => {
@@ -61,6 +60,11 @@ export function usePlanPan(onMiddlePress: (event: ReactPointerEvent<HTMLElement>
   const end = (event: ReactPointerEvent<HTMLElement>) => release(event.pointerId);
   return {
     panning,
+    consumeSpaceTap: () => {
+      const tap = spaceTap.current;
+      spaceTap.current = false;
+      return tap;
+    },
     grab,
     release,
     /** Spread on the frame. A frame with its own onPointerDownCapture calls this one first: true when it took the press. */
@@ -75,7 +79,10 @@ export function usePlanPan(onMiddlePress: (event: ReactPointerEvent<HTMLElement>
       onPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => {
         spaceDrag.current = space.current && event.button === 0;
         if (!spaceDrag.current && !isMiddleButtonPan(event.pointerType, event.button)) return false;
-        if (spaceDrag.current) event.currentTarget.focus({ preventScroll: true });
+        if (spaceDrag.current) {
+          spaceTap.current = false;
+          event.currentTarget.focus({ preventScroll: true });
+        }
         event.preventDefault();
         event.stopPropagation();
         captureOn(event.currentTarget, event.pointerId);

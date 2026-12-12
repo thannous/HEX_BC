@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from "react";
+import { useRef, type MouseEvent, type PointerEvent } from "react";
 import { boxContains, type Box, type Point } from "@/lib/takeoff/vectors/geometry";
 import { scaleSummary, zoneCheck, type SheetZone } from "@/lib/takeoff/sheet-zones";
 
@@ -25,7 +25,7 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
   pointing: Point[] | null; onPoint: (p: Point | null) => void;
 }) {
   const drag = useRef<{ index: number; id: number; start: Point; box: Box; corner?: Corner } | null>(null);
-  const position = (e: PointerEvent) => {
+  const position = (e: MouseEvent) => {
     const rect = e.currentTarget.closest(".plan-zone-layer")!.getBoundingClientRect();
     return { x: width * (e.clientX - rect.left) / rect.width, y: height * (e.clientY - rect.top) / rect.height };
   };
@@ -43,7 +43,7 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
       update(current.index, adjustBounds(current.box, width, height, p.x - current.start.x, p.y - current.start.y, current.corner));
     }}
     onLostPointerCapture={() => { drag.current = null; }}
-    onPointerDown={e => {
+    onClick={e => {
       if (!pointing || e.button !== 0 || e.currentTarget.closest("[data-hand]")) return;
       const p = position(e);
       onPoint(boxContains(zones[active].bounds, p, -0.01) ? p : null);
@@ -55,7 +55,7 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
         style={{ left: x0 / width * 100 + "%", top: y0 / height * 100 + "%",
           width: (x1 - x0) / width * 100 + "%", height: (y1 - y0) / height * 100 + "%" }}>
         {/* eslint-disable-next-line mergeone/no-raw-primitive -- A frame captures exact sheet coordinates and must never scale or shift on press. */}
-        <button type="button" className="plan-zone-target" aria-label={`Zone ${i + 1} · ${scaleSummary([zone])}`}
+        <button type="button" className="plan-zone-target" data-plan-handle={editable && i === active && !pointing ? "" : undefined} aria-label={`Zone ${i + 1} · ${scaleSummary([zone])}`}
           title="Flèches pour déplacer, Maj ou Alt et flèches pour redimensionner"
           aria-pressed={i === active} disabled={Boolean(pointing)}
           onPointerDown={e => start(e, i)} onClick={() => select(i)}
@@ -69,7 +69,7 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
           <span>{i + 1} · {zone.ratio ? scaleSummary([zone]) : "?"}</span>
         </button>
         {editable && !pointing && i === active && corners.map(corner => <span key={corner} data-corner={corner}
-          className="plan-zone-handle" onPointerDown={e => start(e, i, corner)} />)}
+          className="plan-zone-handle" data-plan-handle="" onPointerDown={e => start(e, i, corner)} />)}
       </div>;
     })}
     {active >= 0 && <svg className="pointer-events-none absolute inset-0 z-10 size-full" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">

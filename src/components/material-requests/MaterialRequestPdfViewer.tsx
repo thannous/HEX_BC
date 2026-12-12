@@ -2,7 +2,6 @@
 
 import { usePlanNavigation, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
-
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, LoaderCircle, Minus, Plus } from "lucide-react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
@@ -101,7 +100,7 @@ export function MaterialRequestPdfViewer({
         if (!active) return;
         const base = source.getViewport({ scale: 1 });
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
-        const scale = Math.max(0.05, (width - 24) / base.width) * zoom;
+        const scale = Math.max(0.05, (width - 32) / base.width) * zoom;
         const viewport = source.getViewport({ scale: scale * ratio });
         element.width = Math.ceil(viewport.width);
         element.height = Math.ceil(viewport.height);
@@ -183,7 +182,7 @@ export function MaterialRequestPdfViewer({
         </div>
       </div>
       <div ref={container} {...navigation.viewport} role="region" aria-label={name}
-        className={planViewportClass + " relative min-h-0 flex-1 cursor-grab p-3"}>
+        className={planViewportClass + " relative min-h-0 flex-1 cursor-grab p-4"}>
         {loading ? (
           <div role="status" className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
             <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />

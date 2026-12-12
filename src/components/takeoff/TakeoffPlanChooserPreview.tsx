@@ -1,6 +1,6 @@
 "use client";
-import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
+import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -52,7 +52,7 @@ function PdfPreview({ href, name, firstPage }: Omit<Props, "href"> & { href: str
       <div ref={frame} {...navigation.viewport} role="region" aria-label="Vue du plan"
         className={planViewportClass + " relative h-[clamp(12rem,50dvh,34rem)] min-w-0 rounded-control border border-border-subtle bg-surface-subtle md:h-[clamp(18rem,61dvh,44rem)]"}>
         <div className="grid min-h-full w-max min-w-full place-items-center">
-        <canvas ref={canvas} role="img" aria-label={`Aperçu de ${name}`} className={reader.size && !failure ? "block max-w-none" : "hidden"} />
+          <canvas ref={canvas} role="img" aria-label={`Aperçu de ${name}`} className={reader.size && !failure ? "block max-w-none" : "hidden"} />
         </div>
         {!reader.painted && (failure || !reader.size) ? <p role="status" className="px-2 text-center text-sm text-muted-foreground">
           {failure ? "Impossible d’afficher cet aperçu PDF." : "Chargement de l’aperçu…"}

@@ -976,7 +976,14 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     <div ref={frame} data-workshop-frame={contextual || undefined} data-plan-search-scope="" tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
       className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pan.panning ? "cursor-grabbing" : pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
-      {...pan.frame} onKeyDown={onPointKey} onPointerDownCapture={(event) => { moving.current?.cancel(); pan.frame.onPointerDownCapture(event); }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      {...pan.frame}
+      onKeyDown={event => {
+        // A held Space arms the hand. Decide whether it was just a keyboard tap on release.
+        if (event.code === "Space" && event.defaultPrevented) return;
+        onPointKey(event);
+      }}
+      onKeyUp={event => { if (event.code === "Space" && pan.consumeSpaceTap()) onPointKey(event); }}
+      onPointerDownCapture={(event) => { moving.current?.cancel(); pan.frame.onPointerDownCapture(event); }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerLeave={() => { pan.frame.onPointerLeave(); releaseDrag(); }} onPointerCancel={releaseDrag}
       onClick={(event) => {
         if (!drawMode) return;

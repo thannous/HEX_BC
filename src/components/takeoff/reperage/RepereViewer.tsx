@@ -1,4 +1,5 @@
 "use client";
+
 import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";

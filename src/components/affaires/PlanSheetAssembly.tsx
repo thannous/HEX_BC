@@ -74,12 +74,12 @@ function PointPicker({
         {sheet.name} · page {sheet.page} · {points.length}/3 repères
       </p>
       <PlanViewport label={"Calage de " + sheet.name}>
-      <canvas
-        ref={ref}
-        className="block h-auto w-full"
-        aria-label={"Placer les repères sur " + sheet.name}
-        onClick={(e) => add(pointOn(e, sheet.width, sheet.height))}
-      />
+        <canvas
+          ref={ref}
+          className="block h-auto w-full"
+          aria-label={"Placer les repères sur " + sheet.name}
+          onClick={(e) => add(pointOn(e, sheet.width, sheet.height))}
+        />
       </PlanViewport>
       <div className="flex flex-wrap gap-2">
         <label>
@@ -198,12 +198,12 @@ function AssemblyCanvas({
         pour tracer le réseau.
       </p>
       <PlanViewport label="Feuilles assemblées">
-      <canvas
-        ref={canvas}
-        className="block h-auto w-full"
-        aria-label="Tracer sur les feuilles assemblées"
-        onClick={(e) => setPath([...path, pointOn(e, assembly.width, assembly.height)])}
-      />
+        <canvas
+          ref={canvas}
+          className="block h-auto w-full"
+          aria-label="Tracer sur les feuilles assemblées"
+          onClick={(e) => setPath([...path, pointOn(e, assembly.width, assembly.height)])}
+        />
       </PlanViewport>
       <p role="status">
         Longueur du réseau · {QUANTITY_FORMAT.format(length)} m
