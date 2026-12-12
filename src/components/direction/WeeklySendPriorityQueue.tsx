@@ -68,7 +68,6 @@ export function WeeklySendPriorityQueue({ items, ownerOptions }: Readonly<Props>
     <PageSection
       title="À envoyer cette semaine"
       id="direction-weekly-queue"
-      description="Traitez en premier les dossiers proches de l’envoi et encore fragiles."
       flush
     >
       <div

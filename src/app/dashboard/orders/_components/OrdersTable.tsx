@@ -50,8 +50,8 @@ export function OrdersTable({
             <th scope="col">Référence</th>
             <th scope="col">Création</th>
             <th scope="col">Fournisseur</th>
-            <th scope="col">Livraison</th>
-            <th scope="col">Livraison</th>
+            <th scope="col">Destination</th>
+            <th scope="col">Livraison prévue</th>
             <th scope="col">Statut</th>
             <th scope="col" className="text-right">Total HT</th>
             <th scope="col" className="text-right">Actions</th>

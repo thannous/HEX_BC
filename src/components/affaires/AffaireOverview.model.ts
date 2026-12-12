@@ -7,7 +7,6 @@ import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-ser
 import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { affaireSectionHref } from "@/lib/affaires/sections";
-import { formatEUR } from "@/lib/money";
 import { takeoffDpgfExceptionsHref } from "@/lib/takeoff/review-href";
 import { affaireItemsToDecideHref } from "@/lib/takeoff/review-link";
 import {
@@ -57,7 +56,7 @@ export type OverviewStep = {
    * Where the step stands, in facts. What is left to do (`tasks`) is listed under the row, never in it, whether the step
    * is the current one or the work went past it; the current step's content adds its action.
    */
-  detail: string | readonly OverviewPhrase[];
+  detail: string | readonly OverviewPhrase[] | null;
   tasks?: OverviewTask[];
   /** The figure or the date at the row's end; null when the affaire has none yet. */
   value: string | null;
@@ -316,11 +315,11 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const noDossier = input.documents !== null && documents.length === 0;
   const takeoffSkipped = !input.takeoffEnabled || (reading.phase === "none" && passed("revue"));
   const skippedWhy: Partial<Record<OverviewStepId, string>> = {
-    ...(noDossier && passed("brief") ? { pieces: "Chiffrée sans dossier", brief: "Sans dossier, pas de brief" } : {}),
+    ...(noDossier && passed("brief") ? { pieces: "Chiffrée sans dossier", brief: "Chiffrée sans dossier" } : {}),
     ...(takeoffSkipped ? {
       preparation: !input.takeoffEnabled ? "Métré non utilisé pour cette affaire" : planFileCount ? "Chiffrée sans métré" : "Aucun plan au dossier",
-      lecture: !input.takeoffEnabled ? "Métré non utilisé" : "Aucune lecture des plans",
-      revue: !input.takeoffEnabled ? "Métré non utilisé" : "Aucune quantité proposée",
+      lecture: input.takeoffEnabled ? "Aucune lecture des plans" : "Métré non utilisé pour cette affaire",
+      revue: input.takeoffEnabled ? "Aucune quantité proposée" : "Métré non utilisé pour cette affaire",
     } : {}),
   };
   const stateOf = (id: OverviewStepId, done: boolean): StepState => done ? "done"
@@ -335,8 +334,6 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const review = reviewFacts({ projectId, reading, reviewed, plansSummary: input.plansSummary });
   const reviewHref = takeoffZone?.latestReview?.reviewHref ?? null;
   const coverage = reviewed?.coveragePercent ?? null;
-  const versionStatus = currentVersion ? VERSION_STATUS_WORDS[currentVersion.status] : null;
-  const total = currentVersion && (currentVersion.totalHtCents !== 0 || input.lineCount > 0) ? formatEUR(currentVersion.totalHtCents) : null;
   // Without a version the step creates one: only for a member who may create an estimate.
   const estimateStepHref = currentVersion || input.canCreateEstimate ? estimateHref(projectId, currentVersion) : null;
 
@@ -372,7 +369,8 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
         : reading.phase === "running" ? reading.message ?? "Lecture en cours"
           : reading.phase === "done" ? reading.message ?? (reading.finishedAt ? `Terminée le ${shortDate(reading.finishedAt)}` : "Lecture terminée")
             : "À lancer après la préparation",
-      value: progress ? `${Math.round(progress.value * 100)} %` : null,
+      // The progress bar already prints the percentage when it has no plan count.
+      value: progress?.valueText ? `${Math.round(progress.value * 100)} %` : null,
       href: input.takeoffEnabled && started ? affaireSectionHref(projectId, "takeoff") : null,
       progress,
     }),
@@ -387,8 +385,9 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     step({
       id: "chiffrage", title: currentVersion ? `Chiffrage V${currentVersion.versionNumber}` : "Chiffrage",
       state: stateOf("chiffrage", journey.canShowOutput || journey.issued),
-      detail: currentVersion ? `${versionStatus![0].toUpperCase()}${versionStatus!.slice(1)}, ${plural(input.lineCount, "ligne", "lignes")}` : "Aucun devis",
-      value: total, href: estimateStepHref,
+      // The total card carries the amount and status, including a missing or empty estimate.
+      detail: currentVersion && input.lineCount > 0 ? plural(input.lineCount, "ligne", "lignes") : null,
+      value: null, href: estimateStepHref,
     }),
     step({
       id: "remise", title: "Remise", state: stateOf("remise", remiseDone),

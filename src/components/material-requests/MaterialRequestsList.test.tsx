@@ -195,6 +195,10 @@ describe("MaterialRequestsList", () => {
       ["Bons de commande faits"],
       [],
     ]);
+    expect(rows[0]).not.toHaveTextContent("Aucune ligne");
+    expect(rows[3]).toHaveTextContent("2 lignes sans bon de commande");
+    expect(rows[4]).not.toHaveTextContent("Toutes les lignes ont leur bon de commande");
+    expect(rows[5]).not.toHaveTextContent(/commander|bon de commande/);
   });
 
   it("reads the list again when a request of this affaire is saved from the assistant's chatbox, and only then (TI-744)", async () => {

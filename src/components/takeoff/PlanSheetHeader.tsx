@@ -64,7 +64,8 @@ export function PlanSheetHeader({ plans, listSize, filter, sort, onFilter, onSor
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="font-semibold wrap-anywhere">Reprendre · {resume.plan.row.location ?? resume.plan.row.name}</span>
             <span id={hint} className="flex min-w-0 flex-[1_1_22rem] flex-wrap items-baseline gap-x-4 gap-y-1 text-foreground-secondary">
-              {resume.plan.row.location && <span className="truncate text-xs" title={resume.plan.row.name}>{resume.plan.row.name}</span>}
+              {resume.plan.row.location && resume.plan.row.location !== resume.plan.row.name &&
+                <span className="truncate text-xs" title={resume.plan.row.name}>{resume.plan.row.name}</span>}
               {resume.item && <span className="font-medium wrap-anywhere">{resume.item}</span>}
               {resume.plan.remaining !== null && <span className="text-xs tabular-nums">{resume.plan.remaining} {resume.plan.remaining === 1 ? "poste" : "postes"} à vérifier</span>}
             </span>

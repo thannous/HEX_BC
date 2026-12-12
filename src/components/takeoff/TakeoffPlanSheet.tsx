@@ -1,5 +1,5 @@
 "use client";
-import { useContext, useEffect, useRef, useState, useTransition } from "react";
+import { useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { FileText, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import styles from "./TakeoffPlanSheet.module.css";
@@ -124,6 +124,9 @@ export function TakeoffPlanSheet({
     itemId: last.itemId, selectionKey: `job:${last.jobId}`, returnQuery: search.toString(),
   });
   const canLaunchPrepared = canLaunch && sheet.rows.some((row) => row.confirmed);
+  const readingHintId = useId();
+  const showReadingHint = !canLaunchPrepared && displayed.some(({ row, effective }) =>
+    !effective && !row.attempts.some((attempt) => attempt.sendAction));
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
   const returnedFile = search.get(PLAN_REVIEW_RETURN_FILE);
   useEffect(() => {
@@ -156,7 +159,7 @@ export function TakeoffPlanSheet({
       {notice && <p role="status">{notice}</p>}
       {!sheet.rows.length ? (
         <>
-          <p>Aucun plan dans le jeu de plans du métré.</p>
+          <p>Aucun plan dans ce jeu.</p>
           {emptyAction}
         </>
       ) : !displayed.length ? (
@@ -168,7 +171,13 @@ export function TakeoffPlanSheet({
         </p>
       ) : (
         <div className={styles.frame}>
-          <table ref={table} className="sheet-table w-full table-fixed text-left text-sm" aria-labelledby="plans-metre-titre">
+          {showReadingHint && (
+            <p id={readingHintId} className="px-cell-edge pb-3 text-sm text-muted-foreground">
+              {sheet.canPrepare || emptyAction ? "La lecture attend la préparation du métré." : "La lecture est réservée aux membres habilités."}
+            </p>
+          )}
+          <table ref={table} className="sheet-table w-full table-fixed text-left text-sm" aria-labelledby="plans-metre-titre"
+            aria-describedby={showReadingHint ? readingHintId : undefined}>
             <thead className="border-y border-border-subtle text-xs">
               <tr>
                 <th scope="col">Plan</th>
@@ -199,7 +208,7 @@ export function TakeoffPlanSheet({
                         <FileText aria-hidden className="mt-1 size-4 shrink-0 text-muted-foreground" />
                         <div className="min-w-0">
                           <span className="font-semibold">{row.location || row.name}</span>
-                          {row.location && <p title={row.name} className="line-clamp-2 text-xs text-muted-foreground">{row.name}</p>}
+                          {row.location && row.location !== row.name && <p title={row.name} className="line-clamp-2 text-xs text-muted-foreground">{row.name}</p>}
                         </div>
                       </div>
                     </th>
@@ -302,11 +311,6 @@ export function TakeoffPlanSheet({
                             onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })}>
                             {title}
                           </Button>
-                        )}
-                        {!canLaunchPrepared && !review && !send && (
-                          <span className="flex-1 text-sm text-muted-foreground">
-                            {sheet.canPrepare || emptyAction ? "La lecture attend la préparation du métré." : "La lecture est réservée aux membres habilités."}
-                          </span>
                         )}
                         {sheet.handOffered && row.hand?.state === "open" && (
                           <HandAnalysisOpenControl projectId={projectId} className="max-w-full whitespace-normal"

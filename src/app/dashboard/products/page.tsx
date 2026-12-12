@@ -728,6 +728,7 @@ export default function ProductsPage() {
         sortState={{ key: sort, direction }}
         filteredCount={totalItems}
         totalCount={globalTotal}
+        totalInHeader={Boolean(data) && stats.active === globalTotal}
         resultCountLabel="produits"
         isPending={isValidating || searchInput !== querySearch}
         onSearchChange={setSearchInput}
@@ -758,12 +759,12 @@ export default function ProductsPage() {
         )}
         aria-busy={isValidating}
       >
-        <div className="flex items-center justify-between gap-4 border-b border-border px-card py-2">
-          <p className="min-w-0 text-xs text-muted-foreground">
-            {totalItems > 0
-              ? `${pageStart}–${pageEnd} sur ${totalItems.toLocaleString("fr-FR")} produits`
-              : "Identité, caractéristiques et prix de référence."}
-          </p>
+        <div className="flex items-center justify-end gap-4 border-b border-border px-card py-2">
+          {totalPages > 1 ? (
+            <p className="mr-auto min-w-0 text-xs text-muted-foreground">
+              Lignes {pageStart}–{pageEnd}
+            </p>
+          ) : null}
           <div className="flex shrink-0 items-center gap-1">
             <TableDensityControl value={density} onChange={setDensity} />
             <Link
@@ -896,7 +897,6 @@ export default function ProductsPage() {
               dir: nextSortDirection({ key: sort, direction }, key, PRODUCT_SORT_OPTIONS.find((option) => option.key === key)?.defaultDirection),
             });
           }}
-          onCreate={openCreateForm}
           onTemplateImport={openTemplateImport}
           workbookImportHref={`/dashboard/products/import-workbook${productReturnQuery ? `?${productReturnQuery}` : ""}`}
           onEdit={openEditForm}

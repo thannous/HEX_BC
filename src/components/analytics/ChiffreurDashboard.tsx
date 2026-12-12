@@ -271,16 +271,16 @@ function TopAffairesTable({ items }: { items: AnalyticsTopAffaire[] }) {
   );
 }
 
-function OwnerSelectorInner({
-  owners,
-}: {
+type OwnerSelectorProps = {
   owners: AnalyticsOwnerOption[];
-}) {
+  ownerUserId: string | null;
+};
+
+function OwnerSelectorInner({ owners, ownerUserId }: OwnerSelectorProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
-  const currentOwner = searchParams.get("owner") ?? "all";
 
   const handleChange = useCallback(
     (e: ChangeEvent<HTMLSelectElement>) => {
@@ -297,7 +297,7 @@ function OwnerSelectorInner({
 
   return (
     <NativeSelect
-      value={currentOwner}
+      value={ownerUserId ?? "all"}
       onChange={handleChange}
       size="sm"
       wrapperClassName="w-full sm:w-64"
@@ -305,6 +305,9 @@ function OwnerSelectorInner({
       aria-busy={isPending || undefined}
     >
       <option value="all">Tous les chiffreurs</option>
+      {ownerUserId && !owners.some(owner => owner.ownerUserId === ownerUserId) ? (
+        <option value={ownerUserId} disabled>Chiffreur hors liste</option>
+      ) : null}
       {owners.map((o) => (
         <option key={o.ownerUserId} value={o.ownerUserId}>
           {o.ownerName} ({o.activeAffairesCount})
@@ -314,10 +317,10 @@ function OwnerSelectorInner({
   );
 }
 
-function OwnerSelector({ owners }: { owners: AnalyticsOwnerOption[] }) {
+function OwnerSelector(props: OwnerSelectorProps) {
   return (
     <Suspense fallback={<Skeleton className="h-9 w-full sm:w-64" />}>
-      <OwnerSelectorInner owners={owners} />
+      <OwnerSelectorInner {...props} />
     </Suspense>
   );
 }
@@ -333,20 +336,15 @@ export function ChiffreurDashboard({ initialData }: Readonly<Props>) {
   // Other members' estimates change the figures: refresh them while the page is in view, never in a hidden tab.
   useRefreshWhileVisible(() => router.refresh(), 60_000);
 
-  const scopeLabel =
-    scope.mode === "all"
-      ? "Tous les chiffreurs"
-      : owners.find((o) => o.ownerUserId === scope.ownerUserId)?.ownerName ??
-        "Mon activité";
+  const showSelector = scope.isAdmin && (owners.length > 0 || scope.ownerUserId !== null);
+  const scopeLabel = scope.mode === "all" ? "Tous les chiffreurs" : "Mon activité";
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Performances"
-        description={scopeLabel}
-        actions={
-          scope.isAdmin && owners.length > 0 ? <OwnerSelector owners={owners} /> : null
-        }
+        description={showSelector ? undefined : scopeLabel}
+        actions={showSelector ? <OwnerSelector owners={owners} ownerUserId={scope.ownerUserId} /> : null}
       />
 
       <StatGrid label="Indicateurs clés">

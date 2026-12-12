@@ -61,11 +61,11 @@ const COMPACT_HEADER_CLASS: Partial<Record<ProductColumnId, string>> = {
 /** Columns read as amounts, aligned on the right. */
 const RIGHT_ALIGNED = new Set<ProductColumnId>(["price", "suppliers"]);
 
-function NotFilled() {
+function NotFilled({ label = "Non renseigné" }: { label?: string }) {
   return (
     <>
       <span aria-hidden="true" className="text-muted-foreground">—</span>
-      <span className="sr-only">Non renseigné</span>
+      <span className="sr-only">{label}</span>
     </>
   );
 }
@@ -74,19 +74,18 @@ function TextValue({ value }: { value: string | null | undefined }) {
   return value ? <span className="text-foreground">{value}</span> : <NotFilled />;
 }
 
-function characteristicsMain(product: ProductView) {
-  return [product.material, product.grade].filter(Boolean).join(" ") || "Non renseigné";
-}
-
-function characteristicsDetails(product: ProductView) {
-  return (
-    [product._supplyTypeName, product.product_type, product.dimensions, product.standard].filter(Boolean).join(" · ") ||
-    "Sans caractéristique"
-  );
-}
-
-function characteristicsTitle(product: ProductView) {
-  return `${characteristicsMain(product)} · ${characteristicsDetails(product)}`;
+function characteristics(product: ProductView, visible: ReadonlySet<ProductColumnId>) {
+  const main = [
+    !visible.has("material") && product.material,
+    !visible.has("grade") && product.grade,
+  ].filter(Boolean).join(" ");
+  const details = [
+    !visible.has("family") && product._supplyTypeName,
+    !visible.has("type") && product.product_type,
+    !visible.has("dimensions") && product.dimensions,
+    !visible.has("standard") && product.standard,
+  ].filter(Boolean).join(" · ");
+  return { main, details };
 }
 
 /**
@@ -119,7 +118,6 @@ type ProductsTableProps = {
   /** The list's sort; with `onSort`, the headers of the columns that have a sort key sort the list. */
   sort?: TableSort;
   onSort?: (key: string) => void;
-  onCreate: () => void;
   onTemplateImport: () => void;
   /** The costing workbook import: offered on an empty base to an office that already keeps one. */
   workbookImportHref?: string;
@@ -144,7 +142,6 @@ export function ProductsTable({
   density = "comfortable",
   sort,
   onSort,
-  onCreate,
   onTemplateImport,
   workbookImportHref,
   onEdit,
@@ -221,12 +218,9 @@ export function ProductsTable({
               colSpan={COLUMN_COUNT}
               icon={<PackageIcon />}
               title="Construisez votre première base articles"
-              description="Ajoutez un produit manuellement, partez du modèle officiel pour importer produits et tarifs, ou reprenez votre classeur de chiffrage."
+              description="Le modèle permet d’importer des produits et leurs tarifs ensemble."
               action={
                 <>
-                  <Button leftIcon={<PlusIcon aria-hidden="true" />} onClick={onCreate}>
-                    Ajouter un produit
-                  </Button>
                   <a
                     className={buttonVariants({ variant: "outline", size: "md" })}
                     href={MERGEONE_TEMPLATE_URL}
@@ -245,7 +239,6 @@ export function ProductsTable({
                   {workbookImportHref ? (
                     // Its own line under the actions that start from nothing: they stay first.
                     <p className="basis-full text-sm text-muted-foreground">
-                      Vos articles sont déjà dans un classeur Excel ?{" "}
                       <Link className={buttonVariants({ variant: "link", size: "md" })} href={workbookImportHref}>
                         J’ai déjà un classeur de chiffrage
                       </Link>
@@ -266,21 +259,24 @@ export function ProductsTable({
             products.map((product) => {
               const isUpdating = updatingStatusId === product.id;
               const isDraft = product.catalogue_status === "draft";
-              const marks = (
+              const showDraft = isDraft && !visibleColumns.has("validation");
+              const showNew = isDraft && product.created_from_material_request;
+              const showArchived = !product.is_active && !visibleColumns.has("status");
+              const marks = showDraft || showNew || showArchived ? (
                 <>
-                  {isDraft ? (
+                  {showDraft ? (
                     <Badge variant="warning" size="sm">
                       Brouillon
                     </Badge>
                   ) : null}
-                  {isDraft && product.created_from_material_request ? (
+                  {showNew ? (
                     <Badge variant="info" size="sm" title="Créé depuis une demande de matériel">
                       Nouveau
                     </Badge>
                   ) : null}
-                  {!product.is_active ? <Badge size="sm">Archivé</Badge> : null}
+                  {showArchived ? <Badge size="sm">Archivé</Badge> : null}
                 </>
-              );
+              ) : null;
 
               return (
                 <tr key={product.id}>
@@ -340,29 +336,31 @@ export function ProductsTable({
                                     {product.reference || "Sans référence"}
                                   </div>
                                 ) : null}
-                                {isDraft || !product.is_active ? <div className="mt-1 flex flex-wrap gap-1">{marks}</div> : null}
+                                {marks ? <div className="mt-1 flex flex-wrap gap-1">{marks}</div> : null}
                               </>
                             )}
                           </td>
                         );
-                      case "characteristics":
+                      case "characteristics": {
+                        const { main, details } = characteristics(product, visibleColumns);
                         return (
                           <td key={column.id} className={defaultLayout ? "hidden min-[700px]:table-cell" : undefined}>
-                            {dense ? (
-                              <div className="max-w-[48ch] truncate" title={characteristicsTitle(product)}>
-                                <span className="font-medium text-foreground">{characteristicsMain(product)}</span>
-                                <span className="ml-2 text-xs text-muted-foreground">{characteristicsDetails(product)}</span>
+                            {main || details ? (
+                              <div
+                                className={cn(dense ? "max-w-[48ch] truncate" : !defaultLayout && "min-w-48")}
+                                title={dense ? [main, details].filter(Boolean).join(" · ") : undefined}
+                              >
+                                <span className="font-medium text-foreground">{main || details}</span>
+                                {main && details ? (
+                                  <span className={cn("text-xs text-muted-foreground", dense ? "ml-2" : "mt-1 block")}>
+                                    {details}
+                                  </span>
+                                ) : null}
                               </div>
-                            ) : (
-                              <>
-                                <div className={cn("font-medium text-foreground", !defaultLayout && "min-w-48")}>
-                                  {characteristicsMain(product)}
-                                </div>
-                                <div className="mt-1 text-xs text-muted-foreground">{characteristicsDetails(product)}</div>
-                              </>
-                            )}
+                            ) : <NotFilled label="Aucune autre caractéristique" />}
                           </td>
                         );
+                      }
                       case "family":
                         return <td key={column.id} className="whitespace-nowrap"><TextValue value={product._supplyTypeName} /></td>;
                       case "type":

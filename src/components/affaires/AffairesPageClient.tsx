@@ -602,13 +602,13 @@ export function AffairesPageClient({
       <JourneyPageHeader
         meta={tenantName ?? "Espace personnel"}
         title="Affaires"
-        context={`${data.counters.totalCount} affaire${data.counters.totalCount > 1 ? "s" : ""}`}
-        actions={
+        context={emptyVariant === "no-data" ? undefined : `${data.counters.totalCount} affaire${data.counters.totalCount > 1 ? "s" : ""}`}
+        actions={emptyVariant === "no-data" ? undefined : (
           <Link href="/dashboard/affaires/new" className={buttonVariants({ variant: "primary", size: "lg" })}>
             <PlusIcon aria-hidden="true" />
             Nouvelle affaire
           </Link>
-        }
+        )}
       />
 
       <div className={cn(styles.filters, "mb-4 flex flex-wrap items-center gap-2")}>
