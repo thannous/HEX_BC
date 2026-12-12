@@ -71,7 +71,7 @@ export function describePreparedMethod(conventions: TakeoffPreparation["conventi
 /** « Tous les ouvrages des plans retenus », « Lot plomberie · R+1, sauf Local technique »: the preparation's own words. */
 export function describePreparedScope(scope: TakeoffPreparation["scope"]) {
   const defaultInclusion = scope.inclusions.length === 1 && scope.inclusions[0] === DEFAULT_DOSSIER_SCOPE_INCLUSION;
-  const said = [[...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
+  const said = [[...(scope.instruction ? [scope.instruction.text] : []), ...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
     ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || "tous les ouvrages des plans retenus",
   scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : ""].filter(Boolean).join(", ");
   return said.charAt(0).toLocaleUpperCase("fr") + said.slice(1);

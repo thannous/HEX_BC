@@ -1,4 +1,6 @@
 import "server-only";
+import { sameInstruction } from "@/lib/affaires/scope-instruction";
+import { readScopeBrief } from "./scope-brief-server";
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -78,6 +80,9 @@ async function sealAutomaticSnapshot(service: Service, input: {
   const { selectedPlans, briefFraming } = input;
   const draft = briefFraming ? structuredClone(briefFraming.preparation)
     : selectedPlans ? scopeBriefTakeoffDraft(loaded.draft, Object.keys(selectedPlans)) : structuredClone(loaded.draft);
+  if (!sameInstruction(draft.scope.instruction, loaded.draft.scope.instruction)) {
+    return { state: "blocked", reason: "PREPARATION_NEEDS_REVIEW", pieces: [] };
+  }
   const requireExplicitConfirmations = briefFraming?.choice.useSavedPreparation === true;
   if (requireExplicitConfirmations) {
     if (draft.destination.kind !== "analysis_only" || draft.destination.estimate_version_id !== null) {
@@ -181,6 +186,10 @@ async function sealAutomaticSnapshot(service: Service, input: {
     // A key's mandate seals dollars only: the manifest's tokens stay the tenant's figure, an estimate nothing enforces on it.
     budget: { tokens: config.maxTotalTokens,
       cost_cents: input.apiMandate ? input.apiMandate.maxNanoUsd / TAKEOFF_NANO_USD_PER_CENT : config.maxCostCents }, order: order.order });
+  const current = await readScopeBrief({ supabase: service, tenantId: input.tenantId }, input.projectId);
+  if (!sameInstruction(draft.scope.instruction, current.instruction)) {
+    return { state: "blocked", reason: "PREPARATION_NEEDS_REVIEW", pieces: [] };
+  }
   return { snapshot, manifest, sourceFile, pageCounts: sealed.planPageCounts, items: order.items };
 }
 

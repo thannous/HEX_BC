@@ -15,6 +15,7 @@ vi.mock("@/lib/affaires/register-sync-server", () => ({
   syncAffaireRegisterMissingPieces: vi.fn(),
 }));
 
+import { normalizeAffaireBriefDraftFromRows, persistAffaireBriefDraft } from "./intake-brief-store";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { syncAffaireRegisterFromBrief } from "@/lib/affaires/register-sync-server";
 import {
@@ -264,6 +265,35 @@ describe("affaire intake server brief regressions", () => {
     const { confirmAffaireBriefWithTakeoff } = await import("@/lib/takeoff/launch-request-server");
     expect(vi.mocked(confirmAffaireBriefWithTakeoff)).toHaveBeenCalledWith(expect.objectContaining({
       projectId: PROJECT_ID, expectedUpdatedAt: "2026-01-01T00:00:00.000Z", notice: null }));
+  });
+
+  it("keeps the existing instruction on regeneration, ignoring any instruction from a generator", async () => {
+    const rule = { text: "Atelier uniquement", mode: "areas" } as const;
+    const brief = { ...createBriefRow(), generation_metadata: { scope_instruction: rule } };
+    const draft = normalizeAffaireBriefDraftFromRows({ brief, sources: [] });
+    expect(draft.scopeInstruction).toEqual(rule);
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    const result = await persistAffaireBriefDraft({
+      supabase: createSupabaseContext().context.supabase as never, service: { rpc } as never, project: createProjectRow(),
+      uploadId: UPLOAD_ID, expectedRevision: "test", expectedBriefUpdatedAt: NOW, leaseToken: null,
+      existing: { brief, sources: [], draft },
+      draft: { ...draft, scope: ["Ensemble des locaux"], scopeInstruction: { mode: "filters", text: "Tous les lots" } },
+    });
+    expect(result?.scopeInstruction).toEqual(rule);
+    expect(rpc).toHaveBeenCalledWith("publish_affaire_intake_brief", expect.objectContaining({
+      p_draft: expect.objectContaining({ generation_metadata: expect.objectContaining({ scope_instruction: rule }) }),
+    }));
+  });
+
+  it("saves the human instruction separately from the generated observations", async () => {
+    const { context, rpc } = createSupabaseContext();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    const scopeInstruction = { mode: "areas", text: "Atelier uniquement" } as const;
+    await updateAffaireBrief({ projectId: PROJECT_ID, scopeInstruction });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("save_affaire_brief_edit", expect.objectContaining({
+      p_changes: expect.objectContaining({ scope: ["Lot Alpha", "Lot Beta"],
+        generation_metadata: expect.objectContaining({ scope_instruction: scopeInstruction }) }),
+    }));
   });
 
   it("keeps both document associations when the brief scope is reordered", async () => {

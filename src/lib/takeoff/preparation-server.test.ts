@@ -36,6 +36,7 @@ function assertConfirmedTakeoffPreparation(input: Omit<Parameters<typeof assertC
 
 function fixture() {
   let record: PreparationRecordRow | null = null;
+  const metadata: Record<string, unknown> = {};
   let targetProjectId = M3_PROJECT_ID;
   let missingMigration = false;
   let onDownload = () => {};
@@ -58,7 +59,7 @@ function fixture() {
         return { data: ids.map((id) => ({ id })), error: null, count: ids.length };
       },
       plan_files: () => ({ data: files, error: null, count: files.length }),
-      affaire_briefs: () => ({ data: null, error: null }),
+      affaire_briefs: () => ({ data: { generation_metadata: metadata }, error: null }),
       affaire_intake_documents: () => ({ data: intake, error: null, count: intake.length }),
       takeoff_preparations: () => ({ data: record, error: missingMigration ? { code: "42P01", message: "missing table" } : null }),
     },
@@ -90,7 +91,7 @@ function fixture() {
   ready.processing = { level: "B", provider: "auto" };
   ready.sources = [{ ...toPreparationPlanSource(file), active: true, confirmed: true }];
   return {
-    user, server, context, file, files, contents, intakeContents, ready, content, intake, getRecord: () => record,
+    user, server, context, metadata, file, files, contents, intakeContents, ready, content, intake, getRecord: () => record,
     seedRecord: (row: PreparationRecordRow) => { record = row; },
     setPlanDispatch: (active: boolean | "unreadable") => { planDispatch = active; },
     setTargetProject: (id: string) => { targetProjectId = id; },
@@ -145,6 +146,41 @@ beforeEach(() => {
 });
 
 describe("persisted preparation server boundary", () => {
+  it("binds the human perimeter to the brief, rejects a stale launch and blocks an unbounded dossier", async () => {
+    const f = fixture();
+    const previous = await confirmPlanSet(M3_PLAN_SET_ID);
+    const rule = { text: "Atelier uniquement", mode: "areas" };
+    f.metadata.scope_instruction = rule;
+    const updated = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    expect(updated.confirmedAt).toBeNull();
+    expect(updated.draft.scope).toMatchObject({ instruction: rule, confirmed: false });
+    expect(updated.readiness.blockers).toContainEqual(expect.objectContaining({ code: "scope_instruction_conflict" }));
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, previous.revision)).rejects.toThrow("consigne");
+    await expect(saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: previous.draft, expectedRevision: updated.revision }))
+      .rejects.toThrow("consigne");
+    updated.draft.scope.confirmed = true;
+    const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: updated.draft, expectedRevision: updated.revision });
+    await expect(confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! })).rejects.toThrow("Délimitez");
+    saved.draft.scope.plan_areas = [{
+      id: "88888888-8888-4888-8888-888888888888", document_id: f.file.id,
+      source_sha256: createHash("sha256").update(f.content).digest("hex"), page: 1, mode: "include", label: "Atelier",
+      outline: [{ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.1 }, { x: 0.8, y: 0.6 }],
+    }];
+    const bounded = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: saved.draft, expectedRevision: saved.revision });
+    const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: bounded.revision! });
+    const snapshot = await launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision);
+    expect(snapshot.preparation.scope.instruction).toEqual(rule);
+    f.metadata.scope_instruction = null;
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision)).rejects.toThrow("consigne");
+  });
+
+  it("rejects a brief instruction changed while checking the PDF", async () => {
+    const f = fixture();
+    f.onDownload(() => { f.metadata.scope_instruction = { text: "Atelier uniquement", mode: "areas" }; });
+    await expect(confirmPlanSet(M3_PLAN_SET_ID)).rejects.toThrow("consigne");
+    expect(f.getRecord()?.confirmed_at).toBeNull();
+  });
+
   it.each([
     ["sources", "Confirmez la source"],
     ["objective", "Confirmez le résultat attendu."],

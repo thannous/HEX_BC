@@ -118,6 +118,7 @@ export async function updateAffaireBrief(input: {
   expectedUpdatedAt?: string;
   summary?: string;
   scope?: string[];
+  scopeInstruction?: AffaireIntakeBriefDraft["scopeInstruction"] | null;
   vigilancePoints?: string[];
   assumptions?: string[];
   missingElements?: string[];
@@ -146,6 +147,7 @@ export async function updateAffaireBrief(input: {
   const nextDraft = affaireIntakeBriefDraftSchema.parse({
     ...existing.draft,
     summary: input.summary?.trim() ?? existing.draft.summary,
+    scopeInstruction: input.scopeInstruction === undefined ? existing.draft.scopeInstruction : input.scopeInstruction ?? undefined,
     scope: editedList(input.scope, existing.draft.scope),
     vigilancePoints: editedList(input.vigilancePoints, existing.draft.vigilancePoints),
     assumptions: editedList(input.assumptions, existing.draft.assumptions),
@@ -180,7 +182,8 @@ export async function updateAffaireBrief(input: {
       vigilance_points: nextDraft.vigilancePoints,
       assumptions: nextDraft.assumptions,
       missing_elements: missingElements,
-      generation_metadata: { ...existing.brief.generation_metadata, resolved_plan_gap_indexes: resolvedPlanGapIndexes } as Json,
+      generation_metadata: { ...existing.brief.generation_metadata, resolved_plan_gap_indexes: resolvedPlanGapIndexes,
+        ...(input.scopeInstruction !== undefined && { scope_instruction: nextDraft.scopeInstruction ?? null }) } as Json,
     },
     p_sources: nextSources,
   });

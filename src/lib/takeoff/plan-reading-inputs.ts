@@ -1,3 +1,4 @@
+import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
 import { hasPassageContent, prescriptionPassage, scopePassage } from "@/lib/takeoff/plan-reading-passages";
 import type {
@@ -323,10 +324,13 @@ export function planReadingScope(scope: TakeoffPreparation["scope"]) {
     const transmitted = scopePassage(value);
     return transmitted ? [transmitted] : [];
   });
+  const instruction = scope.instruction && scopePassage(scope.instruction.text);
+  const inclusions = instruction ? scope.inclusions.filter(value => value !== DEFAULT_DOSSIER_SCOPE_INCLUSION) : scope.inclusions;
   return {
+    ...(instruction && { instruction }),
     ...(scope.buildings ? { buildings: passages(scope.buildings) } : {}),
     lots: passages(scope.lots), networks: passages(scope.networks), levels: passages(scope.levels), zones: passages(scope.zones),
-    inclusions: passages(scope.inclusions), exclusions: passages(scope.exclusions), confirmed: scope.confirmed,
+    inclusions: passages(inclusions), exclusions: passages(scope.exclusions), confirmed: scope.confirmed,
   };
 }
 

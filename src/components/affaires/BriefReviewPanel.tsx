@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { useSearchParams } from "next/navigation";
 import { useState, useRef, type ReactNode } from "react";
 import { SquarePenIcon, CheckIcon, ChevronDownIcon, FileTextIcon } from "lucide-react";
@@ -117,7 +119,7 @@ export function BriefReceivedPieces({ projectId, pieces, onOpenDocuments }: {
 }
 
 export function BriefReviewPanel({
-  projectId, briefDraft, sourceLookup, hasPlans, onResolvePlanGap,
+  projectId, briefDraft, sourceLookup, hasPlans, onResolvePlanGap, canPrepare,
   reviewedSections, onToggleReview, reviewPending, onEdit, editingSection, editor,
 }: {
   projectId: string;
@@ -125,8 +127,9 @@ export function BriefReviewPanel({
   reviewedSections: readonly BriefReviewSection[];
   onToggleReview?: (key: BriefReviewSection) => void;
   reviewPending: boolean;
-  onEdit?: (section: BriefReviewSection | "summary") => void;
-  editingSection?: BriefReviewSection | "summary";
+  canPrepare?: boolean;
+  onEdit?: (section: BriefReviewSection | "summary" | "instruction") => void;
+  editingSection?: BriefReviewSection | "summary" | "instruction";
   editor: ReactNode;
   sourceLookup: Map<string, AffaireIntakeBriefSource[]>;
   hasPlans: boolean;
@@ -141,14 +144,15 @@ export function BriefReviewPanel({
   const isValidated = (key: BriefReviewSection) => confirmed || reviewedSections.includes(key);
   const reviewGroups = [
     { key: "scope", label: "Périmètre", items: briefDraft.scope, empty: "Périmètre à préciser.",
-      help: "Zones, niveaux et lots regroupés par constat. Les limites de mesure se règlent dans la préparation du métré." },
+      help: null },
     { key: "assumptions", label: "Hypothèses", items: briefDraft.assumptions, empty: "Aucune hypothèse formulée.",
       help: "Ce qu’on retient provisoirement pour chiffrer." },
     { key: "vigilance_points", label: "Points de vigilance", items: briefDraft.vigilancePoints, empty: "Aucun point de vigilance signalé.", help: null },
     { key: "missing_elements", label: "Réserves", items: briefDraft.missingElements, empty: "Aucune réserve signalée.", help: null },
   ] as const;
 
-  const activeSection = editingSection && editingSection !== "summary" ? editingSection
+  const instruction = briefDraft.scopeInstruction;
+  const activeSection = editingSection === "instruction" ? "scope" : editingSection && editingSection !== "summary" ? editingSection
     : selected ?? reviewGroups.find(group => !isValidated(group.key))?.key ?? "scope";
 
   function toggleSection(key: BriefReviewSection) {
@@ -221,6 +225,24 @@ export function BriefReviewPanel({
                   <h3>{group.label}</h3>
                   {group.help && <p className="brief-section-explanation">{group.help}</p>}
                 </header>
+                {group.key === "scope" && <>
+                  {editingSection === "instruction" ? editor : (onEdit || instruction) && (
+                    <div className="grid gap-2 rounded-control border border-border bg-surface-subtle p-4">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h4 className="font-semibold">Ma consigne de chiffrage</h4>
+                        {onEdit && <Button variant="outline" size="sm" disabled={reviewPending} data-edit-section="instruction"
+                          onClick={() => onEdit("instruction")}>{instruction ? "Modifier la consigne" : "Définir ma consigne"}</Button>}
+                      </div>
+                      {instruction && <p className="whitespace-pre-line wrap-anywhere font-semibold text-primary">{instruction.text}</p>}
+                      <p className="text-muted-foreground">{instruction
+                        ? "Prioritaire sur les constats. " + (instruction.mode === "areas" ? "Un contour est requis sur chaque page à mesurer." : "Un filtre de métré est requis.")
+                        : "Indiquez ici ce qui doit être chiffré. Votre consigne prime sur les constats du dossier."}</p>
+                      {canPrepare && !reviewPending && <Link className="journey-text-action justify-self-start" prefetch={false}
+                        href={affaireTakeoffZoneHref(projectId, { outline: true })}>Délimiter le périmètre sur le plan</Link>}
+                    </div>
+                  )}
+                  <h4 className="font-semibold">Zones, niveaux et lots regroupés par constat</h4>
+                </>}
                 {editingSection === group.key ? editor : group.items.length > 0 ? renderEntries(group.key, group.items) : <p className="brief-empty-text">{group.empty}</p>}
                 {editingSection !== group.key && (onEdit || onToggleReview) && (
                   <footer>

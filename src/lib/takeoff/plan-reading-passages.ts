@@ -129,9 +129,9 @@ const CHARACTERISTICS: readonly RegExp[] = [
 // A spelled-out location needs a boundary. This keeps « bâtiment 24 bouches » subject to the quantity check.
 const SCOPE_NUMBER = `\\d{1,3}${NOT_A_QUANTITY}[a-z]?`;
 const SCOPE_NOUN = "(?:batiment|niveau|etage|zone|sous-sol)";
-const LOCATION_BOUNDARY = "(?=$|\\s*[,.;:()!?/«»\"]|\\s+(?:nord|sud|est|ouest|et|ou|a|au|aux|du|des|de|dans|en|hors|sauf|vers|sur|sous|avec|sans|seulement)(?![a-z0-9]))";
+const LOCATION_BOUNDARY = "(?=$|\\s*[,.;:()!?/«»\"]|\\s+(?:nord|sud|est|ouest|et|ou|a|au|aux|du|des|de|dans|en|hors|sauf|vers|sur|sous|avec|sans|seulement|uniquement)(?![a-z0-9]))";
 const NUMBERED_SCOPE_LOCATION = new RegExp(
-  `${START}(?:r\\s*[+-]\\s*\\d{1,2}|z${SCOPE_NUMBER}|${SCOPE_NOUN}\\s+(?:[a-z]\\s*)?[+-]?${SCOPE_NUMBER}${LOCATION_BOUNDARY})(?![a-z0-9])${NOT_A_QUANTITY}`, "g",
+  `${START}(?:r\\s*[+-]\\s*\\d{1,2}|(?:z|ss)${SCOPE_NUMBER}|${SCOPE_NOUN}\\s+(?:[a-z]\\s*)?[+-]?${SCOPE_NUMBER}${LOCATION_BOUNDARY})(?![a-z0-9])${NOT_A_QUANTITY}`, "g",
 );
 
 /** The numbering that opens a title or a list item: « 3.2.1 », « 3. », « 4) ». Never transmitted. */

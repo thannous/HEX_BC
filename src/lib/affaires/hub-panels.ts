@@ -11,9 +11,10 @@ export const AFFAIRE_WORKBENCH_SECTION_IDS: readonly AffaireWorkbenchSection[] =
 
 export const AFFAIRE_TAKEOFF_ZONE_ID = "metre";
 
-export function affaireTakeoffZoneHref(projectId: string, options?: { openOptions?: boolean; planSetId?: string }) {
+export function affaireTakeoffZoneHref(projectId: string, options?: { openOptions?: boolean; planSetId?: string; outline?: boolean }) {
   const query = new URLSearchParams({ view: "takeoff" });
-  if (options?.openOptions) query.set("metreOptions", "1");
+  if (options?.openOptions || options?.outline) query.set("metreOptions", "1");
+  if (options?.outline) query.set("metreEtape", "perimetre");
   if (options?.planSetId) query.set("launchPlanSet", options.planSetId);
   return `/dashboard/affaires/${projectId}?${query}#${AFFAIRE_TAKEOFF_ZONE_ID}`;
 }

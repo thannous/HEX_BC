@@ -1,3 +1,4 @@
+import { readScopeInstruction } from "./scope-instruction";
 import type { IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import type { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readAllRows, type CompleteRowsQuery } from "@/lib/supabase/read-all";
@@ -204,6 +205,7 @@ export function normalizeAffaireBriefDraftFromRows(input: {
     summary: input.brief.summary,
     projectObject: input.brief.project_object,
     scope: input.brief.scope,
+    scopeInstruction: readScopeInstruction(input.brief.generation_metadata),
     lots: input.brief.lots,
     receivedPieces: input.brief.received_pieces,
     assumptions: input.brief.assumptions,
@@ -232,6 +234,7 @@ export function getComparableBriefPayload(brief: AffaireIntakeBriefDraft) {
     summary: brief.summary,
     projectObject: brief.projectObject,
     scope: brief.scope,
+    scopeInstruction: brief.scopeInstruction,
     lots: brief.lots,
     receivedPieces: brief.receivedPieces,
     assumptions: brief.assumptions,
@@ -331,13 +334,16 @@ export async function persistAffaireBriefDraft(input: {
   actorUserId?: string | null;
   aiReceipt?: IntakeAiReceipt;
 }) {
-  const { draft, existing } = input;
+  const { existing } = input;
+  const scopeInstruction = existing?.draft.scopeInstruction;
+  const draft = input.draft && { ...input.draft, scopeInstruction };
   const payload = draft ? {
     status: existing?.brief.status ?? "a_confirmer",
     summary: draft.summary, project_object: draft.projectObject, scope: draft.scope, lots: draft.lots,
     received_pieces: draft.receivedPieces, assumptions: draft.assumptions,
     vigilance_points: draft.vigilancePoints, missing_elements: draft.missingElements,
     generation_metadata: { prompt_version: AFFAIRE_BRIEF_PROMPT_VERSION, generated_from_upload_id: input.uploadId,
+      ...(scopeInstruction && { scope_instruction: scopeInstruction }),
       input_revision: input.expectedRevision, regenerated_by: input.actorUserId ?? null,
       ...(input.aiReceipt ? { ai: input.aiReceipt } : {}) },
     last_generated_at: draft.lastGeneratedAt,

@@ -1,0 +1,51 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
+import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
+
+export function ScopeInstructionEditor({ draft, pending, error, onSave, onCancel }: {
+  draft: AffaireIntakeBriefDraft;
+  pending: boolean;
+  error: string | null;
+  onSave: (instruction?: ScopeInstruction) => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState(draft.scopeInstruction?.text ?? "");
+  const [mode, setMode] = useState<ScopeInstruction["mode"]>(draft.scopeInstruction?.mode ?? "areas");
+  const candidates = draft.scope.filter((_, index) =>
+    !draft.sources.some(source => source.blockKey === "scope" && source.entryIndex === index));
+  useEffect(() => { field.current?.focus(); }, []);
+
+  return <form className="grid gap-4 rounded-control border border-border p-4"
+    onSubmit={event => { event.preventDefault(); if (text.trim()) onSave({ text: text.trim(), mode }); }}>
+    <fieldset className="grid min-w-0 gap-2" disabled={pending}>
+      <label className="font-semibold" htmlFor={id}>Ma consigne de chiffrage</label>
+      <p className="text-muted-foreground" id={id + "-help"}>Elle prime sur les constats du dossier. Décrivez le périmètre sans prix ni quantité.</p>
+      <Textarea id={id} ref={field} aria-describedby={id + "-help"} maxLength={900} required value={text}
+        placeholder="Ex. Local technique uniquement" onChange={event => setText(event.target.value)} />
+      {!text.trim() && candidates.map(item => (
+        <Button type="button" className="h-auto justify-self-start whitespace-normal text-left wrap-anywhere" size="sm" variant="outline"
+          key={item} onClick={() => { setText(item); field.current?.focus(); }}>Reprendre comme consigne · {item}</Button>
+      ))}
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 font-semibold">Comment limiter le métré ?</legend>
+        <label className="flex items-center gap-2"><input type="radio" name={id} checked={mode === "areas"}
+          onChange={() => setMode("areas")} />Par un contour sur le plan</label>
+        <label className="flex items-center gap-2"><input type="radio" name={id} checked={mode === "filters"}
+          onChange={() => setMode("filters")} />Par des filtres de lot, réseau, niveau ou ouvrage</label>
+      </fieldset>
+    </fieldset>
+    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    <div className="flex flex-wrap justify-end gap-2">
+      {draft.scopeInstruction && <Button type="button" size="sm" variant="ghost" disabled={pending}
+        onClick={() => onSave()}>Retirer la consigne</Button>}
+      <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onCancel}>Annuler</Button>
+      <Button type="submit" size="sm" disabled={pending || !text.trim()} loading={pending}>Enregistrer la consigne</Button>
+    </div>
+  </form>;
+}

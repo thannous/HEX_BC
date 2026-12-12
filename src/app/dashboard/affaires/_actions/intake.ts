@@ -1,5 +1,6 @@
 "use server";
 
+import { scopeInstructionSchema } from "@/lib/affaires/scope-instruction";
 import { takeoffPaymentChoiceSchema, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { takeoffPaymentRefusal } from "@/lib/takeoff/action-errors-server";
 
@@ -93,6 +94,7 @@ const updateAffaireBriefInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
   expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
   summary: z.string().trim().min(1, "Le résumé est requis.").max(900).optional(),
+  scopeInstruction: scopeInstructionSchema.nullish(),
   scope: z.array(z.string()).max(12).optional(),
   vigilancePoints: z.array(z.string()).max(12).optional(),
   assumptions: z.array(z.string()).max(12).optional(),

@@ -399,7 +399,8 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
           </label>;
         })}
       </div>
-      {measureAll && <p className="text-xs text-muted-foreground">Comptages à vérifier un par un. Longueurs et surfaces à relire.</p>}
+      {scope.instruction && <p className="wrap-anywhere text-sm"><strong>Consigne prioritaire du brief</strong> · {scope.instruction.text}</p>}
+    {measureAll && <p className="text-xs text-muted-foreground">Comptages à vérifier un par un. Longueurs et surfaces à relire.</p>}
     </fieldset>
     <div className="grid gap-4 sm:grid-cols-2">
       <ListField label="Réseaux" values={scope.networks} onChange={(values) => changeScope("networks", values)} placeholder="Ex. Eau froide, Eau chaude sanitaire" />
@@ -450,7 +451,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
   </div>;
 
   const summarizedObjectives = measureAll ? TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES : objectives;
-  const scopeDetails = [...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones];
+  const scopeDetails = [...(scope.instruction ? [scope.instruction.text] : []), ...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones];
   const scopeSummary = defaultScope
     ? scopeDetails.join(" · ") || "Tous les ouvrages des plans retenus"
     : [...scopeDetails, ...scope.inclusions].join(" · ") || "À préciser";

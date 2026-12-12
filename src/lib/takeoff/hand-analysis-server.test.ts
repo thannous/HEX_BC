@@ -50,6 +50,7 @@ const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
 let replay: { id: string; intent: string; manifest: unknown } | null;
 let confirmedAreas: TakeoffPlanArea[];
 const serviceRows: Record<string, () => unknown> = {
+  affaire_briefs: () => null,
   takeoff_launch_requests: () => replay,
   takeoff_jobs: () => (replay ? { id: JOB } : null),
   takeoff_item_answer_publications: () => (replay ? { answer_count: 5 } : null),

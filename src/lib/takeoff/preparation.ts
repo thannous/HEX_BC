@@ -7,6 +7,8 @@ import { findPlanRevisionConflicts, hasCyclicPlanRevisionDecisions, planIdentity
 import { chatGptPreferencesSchema } from "@/lib/ai/chatgpt-model-preferences";
 import { calibrationLineSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
+import { scopeInstructionSchema } from "@/lib/affaires/scope-instruction";
+import { scopeConflict } from "./scope-restrictions";
 import { areasForPlan, takeoffPlanAreasSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
 export const TAKEOFF_PREPARATION_OBJECTIVES = {
@@ -118,6 +120,7 @@ const scopeSchema = z.object({
   inclusions: listSchema,
   exclusions: listSchema,
   plan_areas: takeoffPlanAreasSchema.optional(),
+  instruction: scopeInstructionSchema.optional(),
   confirmed: z.boolean(),
 }).strict();
 
@@ -304,7 +307,7 @@ export function getUnresolvedRevisionReading(source: Pick<TakeoffPreparationSour
 
 export function evaluateTakeoffPreparation(
   preparation: TakeoffPreparation,
-  { sealed = false, requireExplicitConfirmations = false }: { sealed?: boolean; requireExplicitConfirmations?: boolean } = {},
+  { sealed = false, requireExplicitConfirmations = false, dispatchedUnit = false }: { sealed?: boolean; requireExplicitConfirmations?: boolean; dispatchedUnit?: boolean } = {},
 ): TakeoffPreparationReadiness {
   const blockers: TakeoffPreparationIssue[] = [];
   const reservations: TakeoffPreparationIssue[] = [];
@@ -327,7 +330,9 @@ export function evaluateTakeoffPreparation(
     && !scope.plan_areas?.some((area) => area.mode === "include")) {
     block("scope_required", "scope", "Précisez les lots, réseaux ou zones à analyser, ou indiquez explicitement tout le dossier.");
   }
-  if (!implicitDossierConfirmation && !scope.confirmed) {
+  const conflict = scopeConflict(preparation, dispatchedUnit);
+  if (conflict) block("scope_instruction_conflict", "scope", conflict);
+  if ((!implicitDossierConfirmation || scope.instruction) && !scope.confirmed) {
     block("scope_confirmation_required", "scope", "Confirmez le périmètre et ses exclusions.");
   }
 
@@ -577,11 +582,12 @@ export function createTakeoffPreparationSnapshot(input: {
   revision: number;
   executionSelection?: TakeoffExecutionSelection;
   reviewPlanAreas?: readonly TakeoffPlanArea[];
+  dispatchedUnit?: boolean;
   /** What the confirmation read of the CCTP; kept by every snapshot derived from the confirmed one. */
   referenceCoverage?: TakeoffPreparationReferenceCoverage;
 }): TakeoffPreparationSnapshot {
   const preparation = takeoffPreparationSchema.parse(input.preparation);
-  const readiness = evaluateTakeoffPreparation(preparation, { sealed: true });
+  const readiness = evaluateTakeoffPreparation(preparation, { sealed: true, dispatchedUnit: input.dispatchedUnit });
   if (!readiness.can_launch) throw new TakeoffPreparationNotReadyError(readiness);
   if (!input.confirmedBy.trim() || !Number.isFinite(Date.parse(input.confirmedAt)) || !Number.isInteger(input.revision) || input.revision < 1) {
     throw new Error("L'auteur, la date et la révision de confirmation sont requis.");
@@ -613,7 +619,7 @@ export const takeoffPreparationProfileSchema = z.object({
   name: textSchema,
   version: z.number().int().positive(),
   objective: takeoffObjectiveSchema,
-  scope: scopeSchema.omit({ levels: true, zones: true, plan_areas: true, confirmed: true }),
+  scope: scopeSchema.omit({ levels: true, zones: true, plan_areas: true, instruction: true, confirmed: true }),
   conventions: conventionsSchema.omit({ calibration: true, confirmed: true }),
 }).strict();
 export type TakeoffPreparationProfile = z.infer<typeof takeoffPreparationProfileSchema>;

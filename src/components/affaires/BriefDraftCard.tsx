@@ -31,6 +31,8 @@ import { ArrowRightIcon, FileIcon, InfoIcon } from "lucide-react";
 import "./BriefDraftCard.css";
 
 import type { useBriefSectionReview } from "./useBriefSectionReview";
+import { ScopeInstructionEditor } from "./ScopeInstructionEditor";
+import { sameInstruction, type ScopeInstruction } from "@/lib/affaires/scope-instruction";
 import { BriefSectionEditor } from "./BriefSectionEditor";
 
 type BriefDraftCardProps = {
@@ -79,7 +81,7 @@ export function BriefDraftCard({
 }: Readonly<BriefDraftCardProps>) {
   const router = useRouter();
   const toast = useToast();
-  type EditableSection = BriefReviewSection | "summary";
+  type EditableSection = BriefReviewSection | "summary" | "instruction";
   const [editor, setEditor] = useState<{
     section: EditableSection; projectId: string; initial: string[]; revision?: string;
   } | null>(null);
@@ -147,7 +149,7 @@ export function BriefDraftCard({
   function startEdit(section: EditableSection) {
     if (!briefDraft || isReadOnly || isPending || activeEditor) return;
     setError(null);
-    const initial = section === "summary" ? [briefDraft.summary] : briefDraft[BRIEF_REVIEW_FIELDS[section]];
+    const initial = section === "instruction" ? [] : section === "summary" ? [briefDraft.summary] : briefDraft[BRIEF_REVIEW_FIELDS[section]];
     setEditor({ section, initial, projectId, revision: briefDraft.updatedAt });
   }
 
@@ -156,18 +158,20 @@ export function BriefDraftCard({
     requestAnimationFrame(() => sectionRef.current?.querySelector<HTMLButtonElement>(`[data-edit-section="${section}"]`)?.focus());
   }
 
-  function saveSection(items: string[]) {
+  function saveSection(items: string[], instruction?: ScopeInstruction) {
     if (!activeEditor || isPending) return;
     const { section, initial, revision: expectedUpdatedAt } = activeEditor;
     const values = section === "summary" ? [items[0].trim()]
       : normalizeAffaireIntakeTextList(items, { maxItems: 12, maxLength: 280 });
-    if (JSON.stringify(values) === JSON.stringify(initial)) {
+    if (section === "instruction" ? sameInstruction(instruction, briefDraft?.scopeInstruction)
+      : JSON.stringify(values) === JSON.stringify(initial)) {
       closeEditor(section);
       return;
     }
     startTransition(async () => {
       try {
-        const changes = section === "summary" ? { summary: values[0] } : { [BRIEF_REVIEW_FIELDS[section]]: values };
+        const changes = section === "instruction" ? { scopeInstruction: instruction ?? null }
+          : section === "summary" ? { summary: values[0] } : { [BRIEF_REVIEW_FIELDS[section]]: values };
         await updateAffaireBrief({ projectId, expectedUpdatedAt, ...changes });
         closeEditor(section);
         setError(null);
@@ -244,9 +248,13 @@ export function BriefDraftCard({
       {briefDraft && (
         <BriefReviewPanel projectId={projectId} briefDraft={briefDraft} sourceLookup={sourceLookup}
           reviewedSections={reviewedSections} onToggleReview={!isReadOnly && requiresConfirmation ? toggleReview : undefined}
-          reviewPending={isPending || isEditing} hasPlans={hasPlans}
+          reviewPending={isPending || isEditing} hasPlans={hasPlans} canPrepare={Boolean(onPrepareTakeoff && !isReadOnly)}
           onEdit={!isReadOnly ? startEdit : undefined} editingSection={activeEditor?.section}
-          editor={activeEditor && <BriefSectionEditor key={activeEditor.section} section={activeEditor.section}
+          editor={activeEditor?.section === "instruction"
+            ? <ScopeInstructionEditor draft={briefDraft} pending={isPending} error={error}
+              onSave={instruction => saveSection([], instruction)}
+              onCancel={() => { setError(null); closeEditor("instruction"); }} />
+            : activeEditor && <BriefSectionEditor key={activeEditor.section} section={activeEditor.section}
             initial={activeEditor.initial} pending={isPending} onSave={saveSection}
             onCancel={() => { setError(null); closeEditor(activeEditor.section); }} error={error} />}
           onResolvePlanGap={!isReadOnly && !isPending && !isEditing && briefDraft.updatedAt ? handleResolvePlanGap : undefined} />

@@ -1,3 +1,5 @@
+import { planReadingScope } from "./plan-reading-inputs";
+import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
 import { describe, expect, it } from "vitest";
 import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import { isSameDocument } from "@/lib/takeoff/page-contributions";
@@ -50,6 +52,54 @@ function countingPreparation(): TakeoffPreparation {
 function blockerCodes(preparation: TakeoffPreparation) {
   return evaluateTakeoffPreparation(preparation).blockers.map((issue) => issue.code);
 }
+
+describe("human scope instruction", () => {
+  const area = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: "plan-a", source_sha256: "a".repeat(64),
+    page: 1, label: "Atelier", mode: "include" as const, outline: rectangleOutline({ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.8 }) };
+  const rule = { mode: "areas", text: "Atelier SS2 Z3 uniquement" } as const;
+
+  it("blocks missing or excluded pages and accepts complementary views without duplicating contours", () => {
+    const draft = countingPreparation();
+    draft.scope.instruction = rule;
+    const source = draft.sources[0];
+    source.content_hash = area.source_sha256;
+    const blocked = () => blockerCodes(draft).includes("scope_instruction_conflict");
+    expect(blocked()).toBe(true);
+    draft.scope.plan_areas = [{ ...area, mode: "exclude" }];
+    expect(blocked()).toBe(true);
+    draft.scope.plan_areas = [area];
+    expect(evaluateTakeoffPreparation(draft, { sealed: true }).can_launch).toBe(true);
+    source.pages = [];
+    expect(blocked()).toBe(true);
+    source.drawing_view = { kind: "mixte", pages: [{ page: 2, kind: "coupe" }] };
+    expect(blocked()).toBe(false);
+    draft.sources.push({ ...source, document_id: "plan-b", drawing_view: { kind: "synoptique" } });
+    expect(blocked()).toBe(false);
+    source.active = false;
+    expect(blocked()).toBe(true);
+    source.active = true;
+    draft.scope.plan_areas.push({ ...area, id: "c85115f5-4024-4920-ad2d-241b14a30002", mode: "exclude" });
+    expect(blocked()).toBe(true);
+  });
+
+  it("requires a real filter, checks exclusions and withholds prices from the reading", () => {
+    const draft = countingPreparation();
+    draft.scope = { ...createEmptyTakeoffPreparation().scope, instruction: { ...rule, mode: "filters" },
+      inclusions: [DEFAULT_DOSSIER_SCOPE_INCLUSION], confirmed: true };
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.lots = ["Tous les lots"];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.lots = ["Plomberie"];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+    expect(planReadingScope(draft.scope)).toMatchObject({ instruction: rule.text, inclusions: [] });
+    draft.scope.exclusions = ["plomberie"];
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.exclusions = [];
+    draft.scope.instruction = { mode: "filters", text: "Atelier à 150 €" };
+    expect(planReadingScope(draft.scope)).not.toHaveProperty("instruction");
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+  });
+});
 
 describe("takeoff preparation business admission", () => {
   it("preserves a contour on a deduplicated copy only when the retained bytes match", () => {

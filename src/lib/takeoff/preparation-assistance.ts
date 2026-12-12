@@ -103,7 +103,7 @@ export function applyTakeoffPreparationProposal(
     return takeoffPreparationSchema.parse({ ...preparation, conventions: { ...preparation.conventions, unit: values[0] } });
   }
   if (preparation.scope.confirmed) return preparation;
-  const key = proposal.field.slice("scope.".length) as Exclude<keyof TakeoffPreparation["scope"], "confirmed" | "plan_areas">;
+  const key = proposal.field.slice("scope.".length) as Exclude<keyof TakeoffPreparation["scope"], "confirmed" | "plan_areas" | "instruction">;
   const existing = preparation.scope[key] ?? [];
   const additions = values.filter((value) => !existing.some((entry) => entry.toLocaleLowerCase("fr-FR") === value.toLocaleLowerCase("fr-FR")));
   if (additions.length === 0) return preparation;

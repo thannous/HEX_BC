@@ -18,13 +18,16 @@ export function buildHandAnalysisSnapshot(input: {
   /** The revision of the affaire's confirmed preparation that names this plan. */
   preparationRevision: number;
   planAreas?: readonly TakeoffPlanArea[];
+  scope?: TakeoffPreparation["scope"];
 }): TakeoffPreparationSnapshot {
   const source = { ...toPreparationPlanSource(input.file), active: true, confirmed: true,
     content_hash: input.contentSha256, pages: [...input.pages] };
   const deduced = buildDeducedTakeoffPreparation({ sources: [source], planSetId: input.file.plan_set_id });
   const preparation: TakeoffPreparation = {
     ...deduced,
-    ...(input.planAreas?.length && { scope: { ...deduced.scope, plan_areas: [...input.planAreas] } }),
+    ...((input.scope || input.planAreas?.length) && {
+      scope: { ...input.scope ?? deduced.scope, plan_areas: [...input.planAreas ?? []] },
+    }),
     processing: { level: null, provider: "auto" },
   };
   return createTakeoffPreparationSnapshot({ preparation, confirmedBy: input.confirmedBy, confirmedAt: input.confirmedAt,

@@ -48,6 +48,22 @@ beforeEach(() => {
   confirmBrief.mockReset().mockResolvedValue({ ok: true, status: "confirme", takeoff: null });
 });
 
+it("promotes a chosen observation explicitly and links directly to the plan without launching", async () => {
+  const user = renderCard(brief, vi.fn());
+  expect(screen.getByRole("link", { name: "Délimiter le périmètre sur le plan" })).toHaveAttribute("href",
+    "/dashboard/affaires/" + PROJECT + "?view=takeoff&metreOptions=1&metreEtape=perimetre#metre");
+  await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
+  await user.click(screen.getByRole("button", { name: "Reprendre comme consigne · Plomberie" }));
+  const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue("Plomberie");
+  await user.type(field, " uniquement");
+  await user.click(screen.getByRole("button", { name: "Enregistrer la consigne" }));
+  expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT,
+    scopeInstruction: { mode: "areas", text: "Plomberie uniquement" } });
+  expect(confirmBrief).not.toHaveBeenCalled();
+});
+
 it("opens only the documents associated with the selected scope entry", async () => {
   const basementPlan = "Plan sous-sol.pdf";
   const upperPlans = ["Plan RDC.pdf", "Plan R+1.pdf", "Plan R+9.pdf"];

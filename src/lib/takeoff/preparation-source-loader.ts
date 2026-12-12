@@ -29,7 +29,7 @@ export function parsePreparationSnapshot(value: unknown): TakeoffPreparationSnap
   if (unit) preparation.scope = scopeForSelectedPlans(preparation.scope, preparation.sources);
   return { ...createTakeoffPreparationSnapshot({
     preparation, revision: stored.preparation_revision,
-    confirmedBy: stored.confirmed_by, confirmedAt: stored.confirmed_at, reviewPlanAreas,
+    confirmedBy: stored.confirmed_by, confirmedAt: stored.confirmed_at, reviewPlanAreas, dispatchedUnit: Boolean(unit),
   }), ...(stored.plan_reading_choices && { plan_reading_choices: stored.plan_reading_choices }) };
 }
 
