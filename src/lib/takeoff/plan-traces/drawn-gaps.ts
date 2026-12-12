@@ -7,13 +7,14 @@ import type { DrawnStrokes } from "./drawn-strokes";
 import type { DrawnRunCore } from "./drawn-run";
 
 type End = 0 | 1;
+type Vertex = (segment: number, end: End) => { segment: number; end: End } | "free" | "stop";
 type Candidate = { segment: number; end: End; join: PipeBridge };
 const opposite = (end: End): End => end ? 0 : 1;
 const ends = [0, 1] as const;
 
 /** Keep the compact stroke grid. A click has no classified network table, so require legible
  * printed evidence on the line. Never guess a fluid from the colour of the pen. */
-export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlock[], visit: DrawnRunCore["forEachNear"]) {
+export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlock[], visit: DrawnRunCore["forEachNear"], vertex: Vertex) {
   const { segments: p, styleOf } = strokes;
   const near = gapLabels(labels);
   const line = (s: number) => ({ x0: p[4 * s], y0: p[4 * s + 1], x1: p[4 * s + 2], y1: p[4 * s + 3] });
@@ -23,12 +24,38 @@ export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlo
     return ids;
   };
 
+  /** Check both entire rails, not just the two segments facing the blank. A second
+   * nearby blank on either rail makes the pairing ambiguous in both directions. */
+  function rail(s: number, end: End) {
+    const first = pipeTip(line(s), end);
+    let id = s, back = opposite(end);
+    for (let i = 0; i < 128; i++) {
+      const current = pipeTip(line(id), back);
+      if (strokes.clippedEnds?.[id] || first.x * current.x + first.y * current.y > -0.9998) return null;
+      const dx = first.at.x - current.at.x, dy = first.at.y - current.at.y;
+      if (Math.abs(dx * first.y - dy * first.x) > 0.2) return null;
+      const next = vertex(id, back);
+      if (next === "stop") return null;
+      if (next === "free") {
+        const ids = neighbours(current, LABEL_GAP_PT);
+        if (ids.length > 128 || ids.some(j => j !== id && styleOf[j] === styleOf[s]
+          && ends.some(face => alignedGap(current, pipeTip(line(j), face)) !== null))) return null;
+        return { ...first, length: Math.hypot(dx, dy) };
+      }
+      id = next.segment;
+      back = opposite(next.end);
+    }
+    return null;
+  }
+
   /** Walk back two blanks, independently on each leg. Their pitch fixes the missing corner. */
   function series(s: number, end: End) {
     const first = pipeTip(line(s), end);
     if (first.length > 20) return null;
     let current = s, from = opposite(end), pitch = 0, span = first.length;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; ; i++) {
+      // A partial leg could hide a conflicting size at its far end.
+      if (i >= 128) return null;
       const tip = pipeTip(line(current), from);
       let next: { segment: number; end: End; gap: number; length: number } | null = null;
       const candidates = neighbours(tip, 10);
@@ -79,6 +106,10 @@ export function createGapReader(strokes: DrawnStrokes, labels: readonly LabelBlo
           second = after.tip;
         } else {
           if (dashed || (gap > CROSSING_GAP_PT && !text)) continue;
+          const before = rail(s, end), after = rail(id, face);
+          if (!before || !after || vertex(id, face) !== "free") continue;
+          first = before;
+          second = after;
           join = { kind: text ? "text" : "crossing", from: a.at, to: b.at };
         }
         const left = marksOnTip(first, near), right = marksOnTip(second, near);

@@ -40,12 +40,14 @@ async function sheet(test: string) {
       label("DN 22", 322, 320, 90);
       return;
     }
-    const half = ["text", "textOnly", "longHole", "nearbyText", "textWrong", "textsOther"].includes(test) ? 18 : 2;
+    const half = test === "wide" ? 24 : ["text", "textOnly", "longHole", "nearbyText", "textWrong", "textsOther"].includes(test) ? 18 : 2;
     const y = test === "crossOffset" ? 401.5 : 400;
     line(200, 400, 320 - half, 400);
     line(320 + half, y, 440, y, test !== "crossNetwork");
     if (test.startsWith("cross")) line(320, test === "crossTee" ? 400 : 340, 320, 460, false);
-    if (test !== "textOnly") label("EF Cu DN 22", 244, 407);
+    if (test === "crossCaps") for (const x of [318, 322]) line(x, 395, x, 405);
+    if (test === "wide") label("EF DN 22", 320, 398);
+    if (test !== "textOnly" && test !== "wide") label("EF Cu DN 22", 244, 407);
     if (test === "textOnly") label("EF DN 22", 320, 398);
     if (test === "crossSameInk") label("ECS Cu DN 16", 404, 407);
     if (test === "crossSize") label("EF Cu DN 32", 404, 407);
@@ -89,13 +91,20 @@ describe("continuité des conduites", () => {
     if (length === 240) expect(selected(417).length).toBeCloseTo(length, 2);
   });
 
-  it.each(["none", "longHole", "nearbyText", "crossSameInk", "crossNetwork", "crossOffset", "crossSize", "crossTee", "textWrong", "textsOther", "shortBare"])(
+  it.each(["none", "longHole", "nearbyText", "crossSameInk", "crossCaps", "crossNetwork", "crossOffset", "crossSize", "crossTee", "textWrong", "textsOther", "shortBare"])(
     "ne suppose aucune jonction · %s", async name => {
       const { reading, selected } = await sheet(name);
       expect(reading.networks!.runs.some(run => run.bridges?.length)).toBe(false);
       expect(selected(205).length).toBeLessThan(120);
       expect(selected(417).length).toBeLessThan(120);
     });
+
+  it("rattache l’étiquette dans le vide même quand elle est trop loin des deux extrémités", async () => {
+    const { reading, selected } = await sheet("wide");
+    expect(reading.networks!.runs).toMatchObject([{ dn: 22, attached: "label", label: "EF DN 22", length_pt: 240 }]);
+    expect(reading.networks!.labels).toMatchObject({ attached: 1, unattached: 0 });
+    expect(selected(205).length).toBeCloseTo(240);
+  });
 
   it("ne transforme pas deux petits tuyaux alignés en tirets", async () => {
     const { selected, reading } = await sheet("shortPair");
@@ -114,6 +123,25 @@ describe("continuité des conduites", () => {
     if (along.status === "found" && before.status === "found") {
       expect(along.path.joins).toMatchObject([{ kind: "text" }]);
       expect(before.path.joins).toBeUndefined();
+    }
+  });
+
+  it("ne compte qu’une fois le raccord d’angle et coupe le surlignage au point retenu", async () => {
+    const { strokes, labels } = await sheet("angle");
+    const index = createDrawnSelectionIndex(strokes, labels);
+    const y = strokes.pageSize.height - 400;
+    const corner = { x: 272.5, y }, first = { x: 201, y }, last = { x: 272.5, y: y - 71 };
+    const through = index.path(first, last, 3, { via: [corner] });
+    const half = index.path(first, corner, 3);
+    expect(through.status).toBe("found");
+    expect(half.status).toBe("found");
+    if (through.status === "found" && half.status === "found") {
+      expect(through.path.joins).toHaveLength(9);
+      expect(half.path.joins).toHaveLength(5);
+      for (const join of half.path.joins!) {
+        expect(join.from.y).toBeCloseTo(y);
+        expect(join.to.y).toBeCloseTo(y);
+      }
     }
   });
 

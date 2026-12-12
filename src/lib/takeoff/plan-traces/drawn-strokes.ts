@@ -215,6 +215,12 @@ class SegmentStore {
 
   constructor(readonly limit: number) {}
 
+  /** A vertex exactly on the clip can end the preceding segment without shortening it. */
+  cutLast(subpath: number) {
+    if (!this.count || this.subpathOf[this.count - 1] !== subpath) return;
+    (this.clippedEnds ??= new Uint8Array(this.styleOf.length))[this.count - 1] |= 2;
+  }
+
   /** Adds a segment; false once the bound is passed. */
   push(x0: number, y0: number, x1: number, y1: number, style: number, subpath: number, cuts: number) {
     if (this.count >= this.limit) return false;
@@ -285,6 +291,7 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
   // The clip of the path being read (state.clip), in four numbers.
   let left = 0, top = 0, right = pageWidth, bottom = pageHeight;
   let pendingClip = false;
+  let enteredClip = -1;
   let cutting = false;
   let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity;
   // A segment of page space, cut to the clip (Liang–Barsky); false once the bound is passed. A piece whose start was cut
@@ -316,9 +323,16 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
         if (r < t1) t1 = r;
       }
     }
-    if (t1 <= t0) return;
-    if (t0 > 0) subpath += 1;
-    const cuts = (t0 > 0 ? 1 : 0) | (t1 < 1 ? 2 : 0);
+    if (t1 <= t0) {
+      // The visible intersection may be just one vertex. Mark the adjacent
+      // visible piece even though the segment outside contributed no ink.
+      if (t0 === 0) store.cutLast(subpath);
+      if (t1 === 1) enteredClip = subpath;
+      return;
+    }
+    const cutStart = t0 > 0 || enteredClip === subpath;
+    if (cutStart) subpath += 1;
+    const cuts = (cutStart ? 1 : 0) | (t1 < 1 ? 2 : 0);
     if (!store.push(x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy, style, subpath, cuts)) throw new TooDense();
     work += 1;
   };

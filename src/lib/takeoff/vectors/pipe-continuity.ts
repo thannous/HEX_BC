@@ -1,7 +1,7 @@
 import { isAirNetwork } from "../trade-keys";
-import { segmentLength, type Box, type Point, type SegmentIndex } from "./geometry";
+import { distanceToSegment, segmentLength, type Box, type Point, SegmentIndex } from "./geometry";
 import type { LabelBlock } from "./labels";
-import type { NetworkRun, Run } from "./measure";
+import type { NetworkRun, RawSegment, Run } from "./measure";
 import {
   alignedGap, gapIsClear, CROSSING_GAP_PT, dashElbow, gapLabel, gapLabels,
   marksOnTip, LABEL_GAP_PT, pipeIdentity, pipeTip, type PipeBridge,
@@ -10,6 +10,8 @@ import {
 type End = 0 | 1;
 type Input = {
   runs: readonly Run[];
+  raw: readonly RawSegment[];
+  attached: ReadonlySet<LabelBlock>;
   result: readonly NetworkRun[];
   edits: ReadonlyMap<number, NetworkRun[]>;
   index: SegmentIndex;
@@ -44,14 +46,26 @@ function withSize(row: NetworkRun, source: NetworkRun): NetworkRun {
   return { ...row, dn, material: row.material ?? material, insulated, notation, label: row.label ?? label, attached: "propagated" };
 }
 
-type Join = { i: number; j: number; left: End; right: End; bridge: PipeBridge };
+type Join = { i: number; j: number; left: End; right: End; bridge: PipeBridge; text: LabelBlock | null };
 
 /**
  * Apply only after the labels, branches and changes of bore have had their say. An interruption
  * must have a unique continuation, with no competing tee or intervening pipe. Do not feed an
  * inferred size back into the junction graph, or cascade through an unlabelled middle piece.
  */
-export function connectPipeRuns({ runs, result, edits, index, labels, excludedBoxes }: Input) {
+export function connectPipeRuns({ runs, raw, attached, result, edits, index, labels, excludedBoxes }: Input) {
+  // A transverse end cap or valve may no longer be a measured run. Even so, a
+  // printed closure at either end rules out a continuous pipe through that gap.
+  let ink: SegmentIndex | undefined;
+  function blocked(tip: ReturnType<typeof pipeTip>) {
+    ink ??= new SegmentIndex(raw.map(stroke => stroke.segment), 1);
+    return ink.near(tip.at, 0.25).some(id => {
+      const line = ink!.segments[id];
+      if (distanceToSegment(tip.at, line) > 0.25) return false;
+      const direction = pipeTip(line, 1);
+      return raw[id].retained || raw[id].clipped || Math.abs(direction.x * tip.x + direction.y * tip.y) < 0.9998;
+    });
+  }
   const rows = result.map((row, id) => dashBridges(runs[id], row));
   const eligible = rows.map((row, id) => {
     const run = runs[id];
@@ -90,7 +104,8 @@ export function connectPipeRuns({ runs, result, edits, index, labels, excludedBo
           const bridge: PipeBridge = elbow || { kind: text ? "text" : "crossing", from: a.at, to: b.at };
           if (!network || !gapIsClear(bridge, a, gap, network, nearby.filter(id => id !== i && id !== j),
             id => rows[id].segment, id => edits.has(id) ? null : rows[id].network)) continue;
-          proposed.push({ i, j, left, right, bridge });
+          if (blocked(a) || blocked(b)) continue;
+          proposed.push({ i, j, left, right, bridge, text });
           count[i]++;
           count[j]++;
         }
@@ -98,7 +113,8 @@ export function connectPipeRuns({ runs, result, edits, index, labels, excludedBo
     }
   });
   const absorbed = new Set<number>();
-  for (const { i, j, left, right, bridge } of proposed) {
+  const newlyAttached = new Set<LabelBlock>();
+  for (const { i, j, left, right, bridge, text } of proposed) {
     if (count[i] !== 1 || count[j] !== 1) continue;
     const a = rows[i], b = rows[j];
     if (bridge.via) {
@@ -108,10 +124,25 @@ export function connectPipeRuns({ runs, result, edits, index, labels, excludedBo
       const far = pipeTip(b.segment, right ? 0 : 1).at;
       const source = a.dn === null && b.dn !== null ? b : a;
       const { segment, length_pt } = extend(a, left, far);
-      rows[i] = { ...source, segment, length_pt, label: source.label ?? a.label ?? b.label,
+      const joined = { ...source, segment, length_pt, label: source.label ?? a.label ?? b.label,
         material: source.material ?? a.material ?? b.material, bridges: [bridge] };
+      // The centre of a wide label can be outside the normal attachment radius
+      // of both printed ends. Keep the actual evidence that spans the blank.
+      if (text && text.label.network === source.network && !attached.has(text)) {
+        newlyAttached.add(text);
+        if (text.label.dn !== null) {
+          joined.dn = text.label.dn;
+          joined.notation = text.label.notation;
+          joined.material ??= text.label.material;
+          joined.insulated = text.label.insulated;
+          joined.attached = "label";
+        }
+        if (source.dn === null) joined.label = text.text;
+      }
+      rows[i] = joined;
       absorbed.add(j);
     }
   }
-  return rows.flatMap((row, id) => edits.get(id) ?? (absorbed.has(id) ? [] : [row]));
+  return { measuredRuns: rows.flatMap((row, id) => edits.get(id) ?? (absorbed.has(id) ? [] : [row])),
+    extraLabels: newlyAttached.size };
 }

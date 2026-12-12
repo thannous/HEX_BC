@@ -423,7 +423,22 @@ export function createPathFinder(context: SelectionContext, snapOnRun: PathSnapp
   const toPath = (way: Way, style: number): { path: DrawnPath; unfit: boolean } => {
     const lost = way.steps.reduce((sum, each) => sum + each.lost, 0);
     const fitted = fitPolyline(joinPolylines(way.steps.map((each) => each.points())), strokes, lost);
-    const joins = way.steps.flatMap(each => each.joins ?? []);
+    const joins: NonNullable<DrawnRun["joins"]> = [];
+    const corners = new Set<string>();
+    for (const step of way.steps) for (const join of step.joins ?? []) {
+      if (!join.via) { joins.push(join); continue; }
+      // A waypoint at an elbow belongs to both steps. A path ending there
+      // contains only one leg of that elbow.
+      const key = `${join.via.x},${join.via.y}`;
+      if (corners.has(key)) continue;
+      corners.add(key);
+      const here = placeOnPolyline(fitted.points, join.via);
+      if (here.at <= 1e-6 || here.at >= fitted.length - 1e-6) {
+        const first = placeOnPolyline(fitted.points, join.from).distance;
+        const second = placeOnPolyline(fitted.points, join.to).distance;
+        joins.push({ kind: join.kind, from: first < second ? join.from : join.via, to: first < second ? join.via : join.to });
+      } else joins.push(join);
+    }
     return { path: { points: fitted.points, ...(joins.length && { joins }), length: fitted.length, styleIndex: style, style: strokes.styles[style], runs: way.steps.length,
       simplified: fitted.simplified }, unfit: fitted.unfit };
   };

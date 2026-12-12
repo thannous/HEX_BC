@@ -383,7 +383,12 @@ export function createDrawnRunCore(strokes: DrawnStrokes, labels: readonly Label
     return hit ? runFrom(hit) : null;
   };
 
-  const gapBeyond = createGapReader(strokes, labels, forEachNear);
+  const gapBeyond = createGapReader(strokes, labels, forEachNear, (segment, end) => {
+    if (teesOn(segment).length) return "stop";
+    const vertex = vertexAt(ex(segment, end), ey(segment, end), segment, end ? 0 : 1);
+    if (vertex.onBody || vertex.continuations.length > 1) return "stop";
+    return vertex.continuations[0] ?? "free";
+  });
   const runFrom = (hit: Hit): DrawnRun => {
     run += 1;
     const start = hit.segment;

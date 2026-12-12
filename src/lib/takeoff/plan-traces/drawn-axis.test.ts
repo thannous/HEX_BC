@@ -17,6 +17,17 @@ function axisOf(selection: DrawnAxis | DrawnRun | null): DrawnAxis {
 describe("the axis of a pipe drawn by two faces", () => {
   const straight = strokesOf({ lines: [[[100, 300], [500, 300]], [[100, 306], [500, 306]]] });
 
+  it("stops a two-face axis at the clip, in either direction, without bridging the missing portion", () => {
+    const ink = strokesOf({ lines: [
+      [[100, 100], [200, 100]], [[204, 100], [340, 100]], [[100, 110], [200, 110]], [[204, 110], [340, 110]],
+    ] });
+    for (const cuts of [[2, 1, 2, 1], [2, 0, 2, 0], [0, 1, 0, 1]]) {
+      const index = createDrawnSelectionIndex({ ...ink, clippedEnds: new Uint8Array(cuts) });
+      expect(axisOf(index.pickAxis(p(119, 105), 6)).length).toBeCloseTo(100);
+      expect(axisOf(index.pickAxis(p(305, 105), 6)).length).toBeCloseTo(136);
+    }
+  });
+
   it("is taken from a click on either face, or between them, on a straight stretch", () => {
     const index = createDrawnSelectionIndex(straight);
     for (const pointer of [p(200, 300.5), p(320, 306.4), p(200, 303)]) {

@@ -331,7 +331,6 @@ export function measureNetworks(input: {
     ...(pieces[id].reviewDiameterCrossing && { reviewDiameterCrossing: true }),
     dn: null, notation: null, material: null, insulated: false, label: null, attached: pieces[id].conflict ? "conflict" : null,
   }));
-  const attachedLabels = attached.count;
   // A duct's section alone is no pipe label left incomplete: it never decides a pipe's length (lot 1 of the air ducts).
   // Nor is a duct's diameter alone (« Ø 400 ») attached to a duct; one attached to none stays a pipe's label without its
   // network.
@@ -464,7 +463,9 @@ export function measureNetworks(input: {
     }
   }
   const edits = measureBranchesAtFaces(runs, result, neighbours, terminals, raw, model.extraction.groups, JOIN_PT, trimmed);
-  const measuredRuns = connectPipeRuns({ runs, result, edits, index: runIndex, labels: readLabels, excludedBoxes });
+  const { measuredRuns, extraLabels } = connectPipeRuns({ runs, raw, result, edits, index: runIndex,
+    labels: readLabels, attached: new Set(attached.labels.flatMap(row => row.map(entry => entry.block))), excludedBoxes });
+  const attachedLabels = attached.count + extraLabels;
   const totals = new Map<string, MeasuredNetwork>();
   const spellings = new Map<string, Map<string, number>>();
   for (const run of measuredRuns) {

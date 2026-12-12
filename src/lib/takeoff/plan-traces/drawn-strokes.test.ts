@@ -221,11 +221,14 @@ describe("what a PDF clip path leaves selectable", () => {
     expect(parts[0].subpath).not.toBe(parts[1].subpath);
   });
 
-  it("does not turn a clipped interval into the space between two dashes", () => {
-    const strokes = read([op(OPS.save), op(OPS.clip), box(100, 120), across(200), op(OPS.restore),
-      op(OPS.save), op(OPS.clip), box(124, 144), across(200), op(OPS.restore)]);
+  it.each([true, false])("does not bridge three clipped intervals, including at a printed vertex (%s)", vertex => {
+    const strokes = read([100, 124, 148].flatMap(x => [
+      op(OPS.save), op(OPS.clip), box(x, x + 20),
+      vertex ? stroke(m(5, 200), l(x, 200), l(x + 20, 200), l(530, 200)) : across(200), op(OPS.restore),
+    ]));
+    expect(Array.from(strokes.clippedEnds ?? []).slice(0, 3)).toEqual([3, 3, 3]);
     const index = createDrawnRunIndex(strokes);
-    for (const x of [110, 134]) expect(index.pick({ x, y: 642 }, 1)).toMatchObject({ length: 20, bridges: 0 });
+    for (const x of [110, 134, 158]) expect(index.pick({ x, y: 642 }, 1)).toMatchObject({ length: 20, bridges: 0 });
   });
 
   it("keeps exactly the visible part of a 400 pt stroke on a real PDF, including a fully masked line", async () => {
