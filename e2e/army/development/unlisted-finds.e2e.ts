@@ -146,6 +146,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await expect(block).toContainText(changed[2].designation);
 
       await ui.browser.setViewport({ width: 1440, height: 844 });
+      await compileDevelopmentPageReads(ui.browser, "affaire-takeoff-review");
       await ui.app.open(`/dashboard/affaires/${project}/takeoff/${next.id}/review`);
       await waitForHydration(ui.browser);
       await button("Autres ouvrages repérés").click();
