@@ -22,8 +22,8 @@ export const STEPPER_STEPS_BASE = ["upload", "mapping", "preview", "confirmation
 export const STEPPER_STEPS_WITH_PLANS = ["upload", "mapping", "preview", "confirmation", "plans"] as const;
 
 export const STEP_LABELS: Record<Step, string> = {
-  upload: "Upload",
-  mapping: "Mapping",
+  upload: "Fichier",
+  mapping: "Colonnes",
   preview: "Aperçu",
   confirmation: "Confirmation",
   plans: "Plans",

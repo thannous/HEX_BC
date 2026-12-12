@@ -195,13 +195,19 @@ select throws_ok($$select public.save_affaire_brief_edit(pg_temp.f(21),pg_temp.f
   '23502',null,'an invalid source rolls back the brief edit');
 select is((select summary from public.affaire_briefs where id=pg_temp.f(53)), 'Synthèse initiale',
   'the failed edit leaves the previous brief text in place');
+select throws_ok($$select public.save_affaire_brief_edit(pg_temp.f(21),pg_temp.f(53),'2026-01-01T00:00:00Z',
+  '{"lots":["  "]}','[]')$$, '22023',null,'an empty lot label is rejected');
+select throws_ok($$select public.save_affaire_brief_edit(pg_temp.f(21),pg_temp.f(53),'2026-01-01T00:00:00Z',
+  '{"lots":null}','[]')$$, '22023',null,'null cannot silently erase the selected lots');
 select ok(public.save_affaire_brief_edit(pg_temp.f(21),pg_temp.f(53),'2026-01-01T00:00:00Z',
-  '{"summary":"Nouvelle synthèse","scope":[],"vigilance_points":[],"assumptions":[],"missing_elements":[],"generation_metadata":{}}',
+  '{"summary":"Nouvelle synthèse","lots":["08 Plomberie"],"scope":[],"vigilance_points":[],"assumptions":[],"missing_elements":[],"generation_metadata":{}}',
   jsonb_build_array(jsonb_build_object('sourceDocumentId',pg_temp.f(51),'blockKey','summary','entryIndex',0,'sourceFileName','Notice.pdf'))),
   'one write saves the updated brief with its sources');
 select ok(not public.save_affaire_brief_edit(pg_temp.f(21),pg_temp.f(53),'2026-01-01T00:00:00Z',
-  '{"summary":"Version périmée","scope":[],"vigilance_points":[],"assumptions":[],"missing_elements":[],"generation_metadata":{}}','[]'),
+  '{"summary":"Version périmée","lots":[],"scope":[],"vigilance_points":[],"assumptions":[],"missing_elements":[],"generation_metadata":{}}','[]'),
   'a stale edit does not replace the new text or links');
+select is((select lots from public.affaire_briefs where id=pg_temp.f(53)), '["08 Plomberie"]'::jsonb,
+  'a stale edit cannot erase the selected lots');
 select is((select summary from public.affaire_briefs where id=pg_temp.f(53)), 'Nouvelle synthèse',
   'the brief retains the current edit');
 select results_eq($$select source_document_id, block_key, entry_index from public.affaire_brief_source_links

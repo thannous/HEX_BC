@@ -78,7 +78,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
     const [set] = await readPlanSets(browser, ids.projectId);
     return set ? (await readPlanFiles(browser, set.id)).map(file => file.file_name) : [];
   }, { timeout: 30_000 }).toEqual([fixtures[1].name]);
-  await drawer.getByRole("button", /^À classer\s*2$/).click();
+  await drawer.getByRole("button", /^Non validés\s*2$/).click();
   const waitingScreenshot = await app.screenshot("intake-awaiting-launch");
   await drawer.getByRole("button", "Classer les pièces", { exact: true }).click();
   await expect.poll(async () => {
@@ -205,9 +205,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await expect(preparation.getByText(/Métré bloqué · La consigne du brief/)).toHaveCount(0);
   await preparation.getByRole("button", "Revoir le brief", { exact: true }).click();
   await reviewBriefSections(screen);
-  const confirm = screen.getByRole("button", /^Confirmer le brief(?: affaire)?$/).first();
-  if (await confirm.isVisible()) await confirm.click();
-  else await screen.getByRole("link", "Confirmer le brief", { exact: true }).first().click();
+  await brief.getByRole("button", "Préparer le métré", { exact: true }).click();
   await expect(roleProposal).toBeVisible();
   await preparation.getByRole("button", "Confirmer le brief sans lancer", { exact: true }).click();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();

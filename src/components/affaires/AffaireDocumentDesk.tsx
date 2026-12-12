@@ -33,8 +33,6 @@ import {
 import {
   AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   getAffaireIntakeFileTypeLabel,
-  intakeCoverCategory,
-  type AffaireIntakeDocumentKind,
 } from "@/lib/affaires/intake";
 import {
   canAnalyzeSelectedDocument,
@@ -44,6 +42,11 @@ import {
   dossierDocumentClassificationState,
   dossierDocumentState,
   depositHint,
+  classificationChoice,
+  dossierLabels,
+  savedCategory,
+  suggestedCategory,
+  type DossierCategory,
   hasPreviousDossierDocumentAnalysis,
   type DossierDocument,
 } from "@/lib/affaires/document-triage";
@@ -72,7 +75,6 @@ import {
   COCKPIT_OPEN_SURFACE_EVENT,
   type CockpitOpenSurfaceEventDetail,
 } from "@/lib/cockpit/events";
-import { AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL } from "@/lib/affaires/intake";
 import { IntakeAnalysisRetryDialog } from "./IntakeAiControls";
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
 import "./AffaireDocumentDesk.css";
@@ -82,8 +84,8 @@ function FileTypeCell({ fileName, mimeType }: { fileName: string; mimeType?: str
   return <td className="document-desk-type" title={label}>{label}</td>;
 }
 
-const categories = Object.entries(AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS) as [
-  AffaireIntakeDocumentKind,
+const categories = Object.entries(dossierLabels) as [
+  DossierCategory,
   string,
 ][];
 function categoryOptions(bulk = false) {
@@ -102,12 +104,12 @@ function categoryOptions(bulk = false) {
 
 function decodeChoice(value: string) {
   const [category, kind] = value.split(":");
-  return { category: category as AffaireIntakeDocumentKind,
+  return { category: category as DossierCategory,
     kind: category === "plans" && kind ? drawingKindSchema.parse(kind) : undefined };
 }
 
 const stateLabels = {
-  awaiting_launch: AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL,
+  awaiting_launch: "À classer",
   review: "À vérifier",
   valid: "Validé",
   processing: "En cours",
@@ -167,7 +169,7 @@ export function AffaireDocumentDesk({
   );
   const [selection, setSelection] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<
-    Record<string, AffaireIntakeDocumentKind>
+    Record<string, DossierCategory>
   >({});
   const [viewDrafts, setViewDrafts] = useState<Record<string, DrawingKind>>({});
   const [bulkCategory, setBulkCategory] = useState("");
@@ -217,12 +219,12 @@ export function AffaireDocumentDesk({
   function rememberCover() {
     if (activeKey) setQuoteCovers(prior => new Set(prior).add(activeKey));
   }
-  function categoryFor(document: DossierDocument) {
+  function categoryFor(document: DossierDocument): DossierCategory {
     const draft = drafts[document.documentId];
     if (draft) return draft;
-    const hint = depositHint(document);
-    if (hint) return intakeCoverCategory(hint);
-    return coverCandidate(document) && quoteCovers.has(coverKey(document)) ? "commercial_quote" : document.detectedCategory;
+    const hint = canManage && suggestedCategory(document);
+    if (hint) return hint;
+    return coverCandidate(document) && quoteCovers.has(coverKey(document)) ? "commercial_quote" : savedCategory(document);
   }
   const selectedDocuments = documents.filter(
     (document) =>
@@ -313,6 +315,7 @@ export function AffaireDocumentDesk({
     setActiveId(null);
   }
   function toggle(id: string) {
+    setBulkCategory("");
     setSelection((prior) =>
       prior.includes(id) ? prior.filter((item) => item !== id) : [...prior, id],
     );
@@ -332,7 +335,7 @@ export function AffaireDocumentDesk({
         const { documentId } = document;
         const { category: target, kind } = choice ? decodeChoice(choice) :
           { category: categoryFor(document), kind: viewDrafts[documentId] };
-        return { documentId, category: target,
+        return { documentId, ...classificationChoice(target, document),
           ...(target === "plans" && kind && { drawingKind: kind }) };
       });
       const { successful, failures } = await saveDocumentClassifications(projectId, changes, setProgress);
@@ -346,6 +349,7 @@ export function AffaireDocumentDesk({
         setActiveId(editable[accepted].documentId);
       }
       setSelection((prior) => prior.filter((id) => !successful.includes(id)));
+      setBulkCategory("");
       setDrafts((prior) =>
         Object.fromEntries(
           Object.entries(prior).filter(([id]) => !successful.includes(id)),
@@ -414,6 +418,11 @@ export function AffaireDocumentDesk({
     }
   }
   const selectableRows = rows.filter(canClassifyDossierDocument);
+  const pendingRows = selectableRows.filter(document => categoryFor(document) !== "a_classer" &&
+    (dossierDocumentState(document) !== "valid" || categoryFor(document) !== savedCategory(document) || viewDrafts[document.documentId]));
+  const actions = selectedDocuments.length ? selectedDocuments : pendingRows;
+  const batchChoice = selectedDocuments.length ? bulkCategory : "";
+  const ready = batchChoice ? actions.length : actions.filter(document => categoryFor(document) !== "a_classer").length;
 
   return (
     <section
@@ -448,6 +457,7 @@ export function AffaireDocumentDesk({
         </div>
         <div className="document-desk-header-actions">
           <div className="document-desk-progress">
+            {canManage && ready > 0 ? <span role="status"><strong>{ready}</strong> choix à enregistrer</span> : <>
             <span>
               <strong>{counts.valid}</strong> / {documents.length} documents
               validés
@@ -457,6 +467,7 @@ export function AffaireDocumentDesk({
               max={Math.max(1, documents.length)}
               aria-label="Documents validés"
             />
+            </>}
           </div>
           {canManage && (
             <DropdownMenu onOpenChangeComplete={(open) => {
@@ -536,7 +547,7 @@ export function AffaireDocumentDesk({
               {[
                 ["review", "À vérifier"],
                 ["valid", "Validés"],
-                ...(counts.awaiting_launch ? [["awaiting_launch", "À classer"]] : []),
+                ...(counts.awaiting_launch ? [["awaiting_launch", "Non validés"]] : []),
                 ...(counts.processing ? [["processing", "En cours"]] : []),
                 ["all", "Tous"],
               ].map(([value, label]) => (
@@ -568,24 +579,9 @@ export function AffaireDocumentDesk({
                 placement="classification" disabled={busy} />
             )}
           </div>
-          {canManage && selectedDocuments.length > 0 && (
+          {canManage && (selectedDocuments.length > 0 || pendingRows.length > 1) && (
             <div className="document-desk-bulk">
-              <strong>
-                {selectedDocuments.length} sélectionné
-                {selectedDocuments.length > 1 ? "s" : ""}
-              </strong>
-              <button
-                className="document-desk-button"
-                disabled={
-                  busy ||
-                  selectedAnalyzableDocuments.length === 0
-                }
-                onClick={() => setRetrySelection(selectedAnalyzableDocuments)}
-              >
-                {canRelaunchSelection ? <RotateCw size={14} /> : <Play size={14} />}
-                {canRelaunchSelection ? "Réanalyser" : "Analyser la sélection"} ({selectedAnalyzableDocuments.length})
-              </button>
-              <select
+              {selectedDocuments.length > 0 && <select
                 aria-label="Catégorie de la sélection"
                 disabled={busy}
                 value={bulkCategory}
@@ -593,30 +589,33 @@ export function AffaireDocumentDesk({
               >
                 <option value="">Catégories actuelles</option>
                 {categoryOptions(true)}
-              </select>
+              </select>}
               <button
                 className="document-desk-button document-desk-primary"
-                disabled={
-                  busy ||
-                  (!bulkCategory &&
-                    selectedDocuments.some(
-                      (document) => categoryFor(document) === "a_classer",
-                    ))
-                }
-                onClick={() =>
-                  void classify(selectedDocuments, bulkCategory || undefined)
-                }
+                aria-label={selectedDocuments.length ? "Valider la sélection" : undefined}
+                disabled={busy || ready !== actions.length}
+                onClick={() => void classify(actions, batchChoice || undefined)}
               >
                 <Check size={14} />
-                Valider la sélection
+                {actions.length > 1 ? `Valider les ${actions.length} classements` : "Valider le classement"}
+              </button>
+              {selectedDocuments.length > 0 && <>
+              <button
+                className="document-desk-text"
+                disabled={busy || selectedAnalyzableDocuments.length === 0}
+                title="Choisir le mode et vérifier le coût éventuel avant de lancer"
+                onClick={() => setRetrySelection(selectedAnalyzableDocuments)}
+              >
+                {canRelaunchSelection ? "Réanalyser" : "Analyser la sélection"} ({selectedAnalyzableDocuments.length})
               </button>
               <button
                 className="document-desk-text"
                 disabled={busy}
-                onClick={() => setSelection([])}
+                onClick={() => { setSelection([]); setBulkCategory(""); }}
               >
                 Désélectionner
               </button>
+              </>}
             </div>
           )}
           <div className="document-desk-table-scroll">
@@ -635,7 +634,8 @@ export function AffaireDocumentDesk({
                             selection.includes(document.documentId),
                           )
                         }
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          setBulkCategory("");
                           setSelection(
                             event.target.checked
                               ? [
@@ -652,8 +652,8 @@ export function AffaireDocumentDesk({
                                       (document) => document.documentId === id,
                                     ),
                                 ),
-                          )
-                        }
+                          );
+                        }}
                       />
                     </th>
                   )}
@@ -689,7 +689,8 @@ export function AffaireDocumentDesk({
                   const scaleLabel = scaleLabels[coverKey(document)] ?? (saved?.length === 1 && saved[0].page === 1
                     ? scaleSummary(saved[0].zones) : "Échelles");
                   const viewChanged = category === "plans" && Boolean(viewDrafts[document.documentId]);
-                  const aiConfidence = category === document.detectedCategory
+                  const changed = category !== savedCategory(document) || viewChanged;
+                  const aiConfidence = !changed
                     ? dossierDocumentAiConfidence(document)
                     : null;
                   const eligible =
@@ -749,13 +750,13 @@ export function AffaireDocumentDesk({
                       </td>
                       <FileTypeCell fileName={document.fileName} mimeType={document.mimeType} />
                       <td>
-                        {eligible && (state !== "valid" || plan || document.detectedCategory === "plans" ||
+                        {eligible && (state !== "valid" || plan || document.detectedCategory === "plans" || document.detectedCategory === "annexes" ||
                           document.detectedCategory === "commercial_quote" || category !== document.detectedCategory) ? (
                           <select
                             aria-label={`Catégorie de ${document.fileName}`}
                             aria-describedby={hintId}
                             data-drawing-kind={plan ? view : undefined}
-                            title={plan ? drawingMethod[view] : AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[category]}
+                            title={plan ? drawingMethod[view] : dossierLabels[category]}
                             disabled={busy}
                             value={plan && view !== "autre" ? `plans:${view}` : category}
                             onChange={event => {
@@ -773,7 +774,7 @@ export function AffaireDocumentDesk({
                           >
                             {categoryOptions()}
                           </select>
-                        ) : plan ? drawingLabels[view] : AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.detectedCategory]}
+                        ) : plan ? drawingLabels[view] : dossierLabels[savedCategory(document)]}
                         {document.extractedMetadata.aiCategoryProposal && document.extractedMetadata.aiCategoryProposal.category !== document.detectedCategory && (
                           <button type="button" className="mt-1 block text-left text-xs text-primary underline" disabled={busy}
                             aria-label={`Voir la proposition IA pour ${document.fileName}`} onClick={() => setDetailsId(document.documentId)}>
@@ -784,15 +785,18 @@ export function AffaireDocumentDesk({
                       </td>
                       <td>
                         <span
-                          className={`document-desk-status document-desk-status-${aiConfidence !== null ? "ai" : state}`}
+                          className={`document-desk-status document-desk-status-${changed ? "review" : aiConfidence !== null ? "ai" : state}`}
                           id={hintId}
                           title={aiConfidence !== null ? "Confiance de l’IA dans la catégorie proposée" : undefined}
                         >
-                          {state === "valid" && <Check size={12} />}
+                          {state === "valid" && !changed && <Check size={12} />}
                           {state === "processing" && <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
                           {aiConfidence !== null ? <><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></>
                             : hint ? <><span className="sr-only">Catégorie proposée d’après la première page du PDF.</span>
-                              <span>{hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}</span></> : stateLabels[state]}
+                              <span>{hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}</span></>
+                            : changed
+                              ? !drafts[document.documentId] && suggestedCategory(document) ? "Nom du fichier" : "À enregistrer"
+                              : stateLabels[state]}
                         </span>
                       </td>
                       <td>
@@ -808,9 +812,8 @@ export function AffaireDocumentDesk({
                               {hasPreviousAnalysis ? <RotateCw size={15} /> : <Play size={15} />}
                             </button>
                           )}
-                          {eligible &&
-                            (state !== "valid" ||
-                              category !== document.detectedCategory || viewChanged) && (
+                          {eligible && !selection.includes(document.documentId) &&
+                            (state !== "valid" || changed) && (
                               <button
                                 className="document-desk-button"
                                 disabled={busy || category === "a_classer"}
@@ -897,6 +900,9 @@ export function AffaireDocumentDesk({
                 key={`${projectId}:${active.documentId}:${active.uploadStatus}:${active.isBeingDeleted}:${active.driveSource?.revision}:${active.driveSource?.connectionAvailable}`}
                 projectId={projectId}
                 document={active}
+                importDpgf={canManage && active.driveSource?.connectionAvailable !== false && active.detectedCategory === "dpgf" &&
+                  categoryFor(active) === "dpgf" && dossierDocumentClassificationState(active) === "valid"
+                  ? { busy, open: () => onImportDpgf(active.documentId) } : undefined}
                 onReviewDriveVersion={canManage && !busy && canAnalyzeSelectedDocument(active) ? () => setRetrySelection([active]) : undefined}
                 onRelinkDrive={canManage && !busy ? () => openGoogleDriveImport(projectId, DRIVE_HOST) : undefined}
                 planScales={categoryFor(active) === "plans" ? {
@@ -909,6 +915,9 @@ export function AffaireDocumentDesk({
                 canManage={canManage}
                 onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}
               />
+              {categoryFor(active) === "reglement" && <div className="document-desk-preview-actions">
+                <p className="text-sm"><strong>Règlement de consultation</strong> · Vérifiez la date de remise, la limite des questions et les livrables avant de compléter la fiche.</p>
+              </div>}
               {canManage && categoryFor(active) === "commercial_quote" && (
                 <div className="document-desk-preview-actions">
                   <p className="text-sm">
@@ -917,19 +926,6 @@ export function AffaireDocumentDesk({
                   </p>
                 </div>
               )}
-              {canManage && active.driveSource?.connectionAvailable !== false && active.detectedCategory === "dpgf" && categoryFor(active) === "dpgf" &&
-                dossierDocumentClassificationState(active) === "valid" && (
-                  <div className="document-desk-preview-actions">
-                    <button
-                      className="document-desk-button"
-                      disabled={busy}
-                      onClick={() => onImportDpgf(active.documentId)}
-                    >
-                      Importer cette DPGF
-                      <ChevronRight size={14} />
-                    </button>
-                  </div>
-                )}
             </>
           ) : (
             <div className="document-desk-empty">

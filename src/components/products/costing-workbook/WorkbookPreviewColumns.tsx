@@ -338,15 +338,35 @@ export function WorkbookPreviewColumnDialog({ fileName, rows, inspection, prefer
   const view = useWorkbookColumnLayout(rows, inspection, draft, setDraft);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
-      <DialogContent size="sm">
+      <DialogContent size="lg" className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Colonnes à afficher</DialogTitle>
           <DialogDescription>
-            Toutes les colonnes reconnues sont importées : ce choix ne change que l’affichage de l’aperçu.
-            Vous pourrez le modifier ensuite.
+            Les colonnes reconnues alimentent l’import. Les cases ci-dessous règlent uniquement l’affichage.
+            Les articles en brouillon ne constituent pas encore des tarifs applicables.
             <span className="mt-1 block wrap-anywhere font-medium">{fileName}</span>
           </DialogDescription>
         </DialogHeader>
+        {inspection.headerRow !== null && (
+          <div className="min-w-0 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <caption className="pb-2 text-left font-semibold">Colonnes reconnues pour l’import · premières lignes du fichier</caption>
+              <thead><tr>{inspection.found.map(({ index, column }) => (
+                <th scope="col" className="whitespace-nowrap px-2 py-1" key={index}>{column}</th>
+              ))}</tr></thead>
+              <tbody>
+                {rows.slice(inspection.headerRow, inspection.headerRow + 3).map((row, i) => (
+                  <tr key={i} className="border-t border-border">
+                    {inspection.found.map(({ index }) => (
+                      <td className="max-w-64 truncate px-2 py-1 tabular-nums" key={index}>{String(row[index] ?? "—")}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <h3 className="text-sm font-semibold">Affichage de l’aperçu</h3>
         <div className="flex flex-wrap gap-2">
           <Button size="xs" variant="outline" disabled={view.visibleColumns.length === view.options.length}
             onClick={() => view.selectAll(true)}>Tout sélectionner</Button>

@@ -330,7 +330,7 @@ if (!existsSync(liveProbePath)) test("AUTO13 a reviewed instruction proposes doc
     await brief.getByRole("button", "Enregistrer la consigne", { exact: true }).click();
     await expect(brief.getByRole("button", "Modifier la consigne", { exact: true })).toBeEnabled();
     await reviewBriefSections(screen);
-    await brief.getByRole("button", "Confirmer le brief", { exact: true }).click();
+    await brief.getByRole("button", "Préparer le métré", { exact: true }).click();
     const page = takeoffPreparationPage({ screen });
     await openPreparationStep(page, "Mes documents");
     const roof = page.getByRole("checkbox", /Utiliser .*plan-toiture\.pdf/);

@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { prescriptionPassage } from "@/lib/takeoff/plan-reading-passages";
+import { prescriptionPassage, scopePassage } from "@/lib/takeoff/plan-reading-passages";
+
+describe("a floor levelling class in the member's scope only", () => {
+  it("accepts the product class in context, without modifying a CCTP passage", () => {
+    const text = "Lot 06, salle polyvalente au RDC uniquement. Dépose et évacuation, ragréage P3, sol PVC acoustique collé, plinthes hors porte et seuil aluminium.";
+    expect(scopePassage(text)).toBe(text);
+    expect(scopePassage("Ragréage P3")).toBe("Ragréage P3");
+    expect(prescriptionPassage(text)).toBeNull();
+    expect(prescriptionPassage("Ragréage P3")).toBeNull();
+  });
+  it.each([
+    "P3", "Au P3", "Sol PVC P3", "Ragréage au P3", "Ragréage P 3", "Ragréage P30", "Ragréage P3a",
+    "Ragréage P3, 80 m²", "Ragréage P3 m", "Ragréage P3, u", "Ragréage P3 m²", "Ragréage P3, prix à définir",
+    "Ragréage P3, 8,50 €", "Ragréage P3, deux sacs", "Ragréage P3. Total HT", "3 sacs de ragréage P3",
+  ])("withholds %s", text => expect(scopePassage(text)).toBeNull());
+});
 
 /** Fictional passages of plumbing and HVAC CCTP, as a PDF line, a text line or a table row gives them. */
 describe("the passages of a CCTP a reading of plans receives (M653-02)", () => {

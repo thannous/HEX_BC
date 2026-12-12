@@ -163,7 +163,7 @@ function createSupabaseContext() {
   const sourceRows = createSourceRows();
   const insertedEventPayloads: Array<Record<string, unknown>> = [];
   const rpc = vi.fn(async (name: string, input: {
-    p_project_id: string; p_brief_id: string; p_expected_updated_at: string;
+    p_project_id: string; p_brief_id: string; p_expected_updated_at: string; p_sources: unknown[];
   }) => {
     expect(name).toBe("save_affaire_brief_edit");
     return { data: input.p_project_id === projectRow.id && input.p_brief_id === briefRow.id &&
@@ -296,6 +296,33 @@ describe("affaire intake server brief regressions", () => {
     }));
   });
 
+  it.each([
+    { edited: true, lots: ["Gros oeuvre"], kept: ["Gros oeuvre"], linked: [DOC_LOT] },
+    { edited: true, lots: [], kept: [], linked: [] },
+    { edited: false, lots: ["Gros oeuvre"], kept: ["Lot détecté"], linked: [DOC_ALPHA] },
+  ])("regenerates with edited=$edited and lots=$lots, retaining only current evidence", async ({ edited, lots, kept, linked }) => {
+    const brief = { ...createBriefRow(), lots, generation_metadata: { lots_edited: edited } };
+    const priorLot = createSourceRows().find(source => source.block_key === "lots")!;
+    const sources = [priorLot, { ...priorLot, source_document_id: DOC_BETA }];
+    const draft = normalizeAffaireBriefDraftFromRows({ brief, sources });
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    const inventory = [DOC_LOT, DOC_ALPHA].map((sourceDocumentId, entryIndex) => ({
+      sourceDocumentId, sourceFileName: `pièce-${entryIndex}.pdf`, entryIndex, blockKey: "received_pieces" as const, rationale: null,
+    }));
+    const result = await persistAffaireBriefDraft({
+      supabase: createSupabaseContext().context.supabase as never, service: { rpc } as never, project: createProjectRow(),
+      uploadId: UPLOAD_ID, expectedRevision: "test", expectedBriefUpdatedAt: NOW, leaseToken: null,
+      existing: { brief, sources, draft },
+      draft: { ...draft, lots: ["Lot détecté"], receivedPieces: inventory.map(source => source.sourceFileName),
+        sources: [...inventory, { ...inventory[1], blockKey: "lots", entryIndex: 0 }] },
+    });
+    expect(result?.lots).toEqual(kept);
+    expect(result?.sources.filter(source => source.blockKey === "lots").map(source => source.sourceDocumentId)).toEqual(linked);
+    expect(result?.sources.filter(source => source.blockKey === "received_pieces")).toEqual(inventory);
+    expect(rpc.mock.calls[0][1].p_draft.generation_metadata.lots_edited).toBe(edited || undefined);
+    expect(rpc.mock.calls[0][1].p_draft.lots).toEqual(kept);
+  });
+
   it("keeps both document associations when the brief scope is reordered", async () => {
     const { context, rpc } = createSupabaseContext();
     vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
@@ -306,6 +333,28 @@ describe("affaire intake server brief regressions", () => {
     ]);
     expect(rpc).toHaveBeenCalledExactlyOnceWith("save_affaire_brief_edit", expect.objectContaining({ p_sources: sources }));
     expect(syncAffaireRegisterFromBrief).toHaveBeenCalledWith(expect.objectContaining({ sources }));
+  });
+
+  it("saves the lots with the same revision and retains only the original lot's source", async () => {
+    const { context, rpc } = createSupabaseContext();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    await updateAffaireBrief({ projectId: PROJECT_ID, expectedUpdatedAt: NOW, lots: ["08 Plomberie", "Gros oeuvre"] });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("save_affaire_brief_edit", expect.objectContaining({
+      p_expected_updated_at: NOW, p_changes: expect.objectContaining({ lots: ["08 Plomberie", "Gros oeuvre"],
+        generation_metadata: expect.objectContaining({ lots_edited: true }) }),
+      p_sources: expect.arrayContaining([expect.objectContaining({ blockKey: "lots", entryIndex: 1, sourceDocumentId: DOC_LOT })]),
+    }));
+    expect(rpc.mock.calls[0][1].p_sources).not.toContainEqual(expect.objectContaining({ blockKey: "lots", entryIndex: 0 }));
+  });
+
+  it("marks an explicitly emptied lot list as edited", async () => {
+    const { context, rpc } = createSupabaseContext();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    await updateAffaireBrief({ projectId: PROJECT_ID, expectedUpdatedAt: NOW, lots: [] });
+    expect(rpc).toHaveBeenCalledWith("save_affaire_brief_edit", expect.objectContaining({
+      p_changes: expect.objectContaining({ lots: [], generation_metadata: expect.objectContaining({ lots_edited: true }) }),
+    }));
+    expect(rpc.mock.calls[0][1].p_sources).not.toContainEqual(expect.objectContaining({ blockKey: "lots" }));
   });
 
   it("rebuilds brief source links and resyncs assumptions after manual edits", async () => {

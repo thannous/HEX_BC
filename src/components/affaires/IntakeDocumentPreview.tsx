@@ -1,5 +1,8 @@
 "use client";
 
+import { previewKind } from "@/lib/affaires/dce-preview";
+import { OfficeView } from "./DcePreviewContent";
+
 import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
 
 import { Button } from "@/components/ui/button";
@@ -110,6 +113,7 @@ export function IntakeDocumentPreview({
   onReviewDriveVersion,
   onRelinkDrive,
   planScales,
+  importDpgf,
   canManage = false,
 }: {
   projectId: string;
@@ -119,6 +123,7 @@ export function IntakeDocumentPreview({
   onReviewDriveVersion?: () => void;
   onRelinkDrive?: () => void;
   planScales?: PlanScaleControls;
+  importDpgf?: { busy: boolean; open: () => void };
   /** Whether the reader may add a file to the dossier, such as the plotted PDF of a drawing. */
   canManage?: boolean;
 }) {
@@ -137,12 +142,14 @@ export function IntakeDocumentPreview({
     isAffaireIntakeCadDocument(document.fileName) &&
     document.uploadStatus === "uploaded" &&
     !document.isBeingDeleted;
-  const canExpand = cad ? cadEnlargeable : Boolean(resource);
+  const workbook = !detached && !cad && document.uploadStatus === "uploaded" &&
+    !document.isBeingDeleted && previewKind(document.fileName) === "excel";
+  const canExpand = cad ? cadEnlargeable : workbook || Boolean(resource);
   const isPdf = resource?.format === "pdf";
   const endpoint = affaireIntakeFileUrl(projectId, document.documentId, "preview");
   useEffect(() => {
     if (
-      detached ||
+      detached || workbook ||
       !format ||
       document.uploadStatus !== "uploaded" ||
       document.isBeingDeleted
@@ -177,6 +184,7 @@ export function IntakeDocumentPreview({
     };
   }, [
     endpoint,
+    workbook,
     detached,
     format,
     document.uploadStatus,
@@ -185,6 +193,11 @@ export function IntakeDocumentPreview({
   ]);
 
   function canvas(large = false) {
+    if (workbook) return large || !expanded ? (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+        <OfficeView key={endpoint} url={endpoint} />
+      </div>
+    ) : null;
     if (detached) return <div className="document-preview-empty" role="status">
       <FileText size={28} />
       <p>Le compte Google de cette pièce a été retiré. Sélectionnez à nouveau ce fichier pour le rattacher.</p>
@@ -259,6 +272,9 @@ export function IntakeDocumentPreview({
         <div>
           <span>Aperçu du document</span>
           <h2 title={document.fileName}>{document.fileName}</h2>
+          {importDpgf && <Button type="button" size="sm" variant="link" disabled={importDpgf.busy} onClick={importDpgf.open}>
+            Importer cette DPGF
+          </Button>}
         </div>
         <button
           className="document-desk-icon"

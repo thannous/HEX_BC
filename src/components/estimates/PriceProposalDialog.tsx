@@ -5,7 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { canAddToCatalogue } from "@/lib/catalogue/access";
 import {
   Dialog,
   DialogBody,
@@ -15,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { PriceProposalDialogProps } from "@/hooks/estimate-editor-view-props";
 import { downloadBlob } from "@/lib/browser-download";
@@ -108,7 +111,7 @@ function chosenProposal(line: PriceProposalPreviewLine, row: RowState | undefine
   return row?.proposalId ? line.proposals.find((proposal) => proposal.proposal_id === row.proposalId) : undefined;
 }
 
-export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareSearch, onConfirm }: PriceProposalDialogProps) {
+export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareSearch, onConfirm, onShowMissingPrices }: PriceProposalDialogProps) {
   const [preview, setPreview] = useState<PriceProposalPreview | null>(null);
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [isSearching, setIsSearching] = useState(false);
@@ -230,6 +233,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
   }
 
   const proposedCount = (preview?.lines ?? []).filter((line) => line.proposals.length > 0).length;
+  const role = useOptionalUserContext()?.profile?.tenant_role;
   const unreadableSources = preview ? preview.sources.unreadable_previous_estimates + preview.sources.catalogue_failures : 0;
 
   return (
@@ -278,6 +282,30 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                     </Alert>
                   ) : null}
 
+                  {proposedCount === 0 ? (
+                    <section className="space-y-2 rounded-control border border-border p-4">
+                      <h3 className="font-medium">{unreadableSources > 0 ? "Aucune proposition disponible" : "Aucune source de prix comparable"}</h3>
+                      <p className="text-sm text-foreground-secondary">
+                        {role && canAddToCatalogue(role)
+                          ? "Ouvrez le catalogue dans un autre onglet, puis relancez la recherche après validation des articles et des prix."
+                          : "Saisissez les coûts dans le devis ou consultez vos fournisseurs."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" onClick={() => { onClose(); onShowMissingPrices?.(); }}>Saisir dans la grille</Button>
+                        {role && canAddToCatalogue(role) && <>
+                          <a href="/dashboard/prices" target="_blank" rel="noopener noreferrer"
+                            className={buttonVariants({ variant: "outline", size: "md" })}>Importer un tarif</a>
+                          <a href="/dashboard/products?new=article" target="_blank" rel="noopener noreferrer"
+                            className={buttonVariants({ variant: "outline", size: "md" })}>Créer une référence</a>
+                        </>}
+                      </div>
+                      <Disclosure label="Lignes concernées" count={preview.lines.length}>
+                        <ul className="max-h-44 overflow-y-auto text-sm">{preview.lines.map((line) => (
+                          <li key={line.line_id}>{line.title} · {line.quantity ?? "—"} {line.unit_code}</li>
+                        ))}</ul>
+                      </Disclosure>
+                    </section>
+                  ) : <>
                   <section aria-labelledby="price-proposal-impact-title"
                     className="rounded-control border border-border bg-surface-subtle p-4">
                     <h3 id="price-proposal-impact-title" className="text-sm font-medium text-foreground">Impact sur le total HT</h3>
@@ -325,6 +353,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                     );
                   })}
 
+                  </>}
                   <section aria-labelledby="price-proposal-consultation-title"
                     className="rounded-control border border-border bg-surface-subtle p-4">
                     <h3 id="price-proposal-consultation-title" className="text-sm font-medium text-foreground">
@@ -356,10 +385,10 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={onClose} disabled={isBusy}>Annuler</Button>
           <Button type="button" variant="outline" onClick={() => void search()} disabled={isBusy}>Relancer la recherche</Button>
-          <Button type="button" onClick={() => void apply()} disabled={!preview || selections.length === 0 || isBusy}
+          {proposedCount > 0 && <Button type="button" onClick={() => void apply()} disabled={!preview || selections.length === 0 || isBusy}
             data-testid="price-proposal-apply">
             {isSubmitting ? "Application en cours…" : `Appliquer ${plural(selections.length, "prix", "prix")}`}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

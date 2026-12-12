@@ -205,7 +205,7 @@ async function importWorkbook(ui: Ui, army: ArmyState, projectId: string, lot: L
   }, { timeout: 30_000 }).toBe(true);
   await launch.tap();
   const nextMapping = screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-  const editMapping = screen.getByRole("button", "Modifier le mapping", { exact: true });
+  const editMapping = screen.getByRole("button", "Modifier les colonnes", { exact: true });
   await expect.poll(async () => (await nextMapping.isVisible()) || (await editMapping.isVisible()), { timeout: 60_000 }).toBe(true);
   if (await editMapping.isVisible()) await editMapping.tap();
   await expect(nextMapping).toBeEnabled();
@@ -224,7 +224,7 @@ async function importWorkbook(ui: Ui, army: ArmyState, projectId: string, lot: L
   await confirm.tap();
   await expect(screen.getByRole("heading", "Devis créé", { exact: true })).toBeVisible({ timeout: 120_000 });
   await screen.getByRole("button", "Continuer", { exact: true }).tap();
-  const skipPlans = screen.getByRole("button", "Continuer sans ajouter de plans", { exact: true });
+  const skipPlans = screen.getByRole("button", "Ouvrir le chiffrage", { exact: true });
   await expect.poll(async () => EDITOR_URL.test(await browser.url()) || await skipPlans.isVisible(), { timeout: 30_000 }).toBe(true);
   if (await skipPlans.isVisible()) await skipPlans.tap();
   await expect(browser).toHaveURL(EDITOR_URL, { timeout: 30_000 });

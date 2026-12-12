@@ -1,5 +1,7 @@
 "use client";
 
+import { deadlineForInput, deadlineFromInput, INVALID_DEADLINE } from "@/lib/affaires/submission-deadline";
+import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Pencil } from "lucide-react";
@@ -11,13 +13,14 @@ import {
   type AffaireProjectDetailsValues,
   type AffaireSiteContactDraft,
 } from "@/components/affaires/AffaireProjectDetailsCard";
-import { ProjectIconPicker, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
+import { ProjectIconPicker } from "@/components/affaires/ProjectIconPicker";
 import { Button } from "@/components/ui/button";
 import type { AffaireSiteContact } from "@/lib/affaires/site-contacts";
 import { useToast } from "@/components/feedback/toast-provider";
 
 type AffairePersistedProjectDetailsProps = {
   projectId: string;
+  documents?: readonly DossierDocument[];
   initialValues: AffaireProjectDetailsValues;
   /** External control of edit mode */
   editing?: boolean;
@@ -91,6 +94,7 @@ function customerFieldsToSave(
 
 export function AffairePersistedProjectDetails({
   projectId,
+  documents,
   initialValues,
   editing,
   onEditingChange,
@@ -111,6 +115,7 @@ export function AffairePersistedProjectDetails({
   };
   const startEditing = () => {
     setDraftValues(savedValues);
+    initialTender.current = savedValues;
     customerEdits.current = customerEditsFrom(savedValues);
     setMode("edit");
   };
@@ -118,7 +123,7 @@ export function AffairePersistedProjectDetails({
     useState<AffaireProjectDetailsValues>(initialValues);
   const [draftValues, setDraftValues] =
     useState<AffaireProjectDetailsValues>(initialValues);
-  const [projectIcon, setProjectIcon] = useState<ProjectIconKey>("building");
+  const initialTender = useRef(initialValues);
   const [codeDirty, setCodeDirty] = useState(false);
   const [projectNameError, setProjectNameError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -156,6 +161,12 @@ export function AffairePersistedProjectDetails({
       setProjectNameError(nextError);
       return;
     }
+    const original = initialTender.current;
+    const submissionDeadlineAt = deadlineFromInput(draftValues.deadline ?? "");
+    if (submissionDeadlineAt === undefined && draftValues.deadline !== original.deadline) {
+      setErrorMessage(INVALID_DEADLINE);
+      return;
+    }
     const contacts = siteContactsToSave(draftValues.siteContacts);
     if (!contacts.ok) {
       setErrorMessage(contacts.error);
@@ -167,6 +178,9 @@ export function AffairePersistedProjectDetails({
         const answer = await updateAffaireProjectMetadataAction({
           projectId,
           projectName: draftValues.projectName,
+          ...(draftValues.projectType !== original.projectType ? { projectType: draftValues.projectType } : {}),
+          ...(draftValues.lotName !== original.lotName ? { lotName: draftValues.lotName || null } : {}),
+          ...(draftValues.deadline !== original.deadline ? { submissionDeadlineAt } : {}),
           clientName: draftValues.clientName || null,
           reference: draftValues.reference || null,
           siteAddress: draftValues.siteAddress || null,
@@ -182,6 +196,9 @@ export function AffairePersistedProjectDetails({
 
         const nextValues = {
           projectName: result.projectName,
+          projectType: result.projectType,
+          lotName: result.lotName ?? "",
+          deadline: deadlineForInput(result.submissionDeadlineAt),
           clientName: result.clientName ?? "",
           reference: result.reference ?? "",
           siteAddress: result.siteAddress ?? "",
@@ -226,12 +243,14 @@ export function AffairePersistedProjectDetails({
   const card = (
     <AffaireProjectDetailsCard
       projectId={projectId}
+      documents={savedValues.deadline ? undefined : documents}
       onCodeDirtyChange={setCodeDirty}
       mode={mode}
       description="Renseignez ou corrigez le contexte projet sans quitter l'affaire."
       values={mode === "view" ? savedValues : draftValues}
-      iconKey={projectIcon}
-      iconSlot={mode === "edit" ? <ProjectIconPicker value={projectIcon} onChange={setProjectIcon} /> : undefined}
+      iconKey={(mode === "edit" ? draftValues : savedValues).projectType ?? "building"}
+      onTenderChange={(changes) => { setDraftValues((current) => ({ ...current, ...changes })); setErrorMessage(null); }}
+      iconSlot={mode === "edit" ? <ProjectIconPicker value={draftValues.projectType} onChange={(projectType) => setDraftValues((current) => ({ ...current, projectType }))} /> : undefined}
       projectNameError={projectNameError}
       errorMessage={errorMessage}
       footer={mode === "view" ? toolbar : editButtons}

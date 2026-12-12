@@ -4,8 +4,8 @@ import { CreationCode } from "@/components/CreationCode";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContactRound } from "lucide-react";
 
-import { createCustomerAction, getCustomerAction, searchCustomersAction } from "@/app/dashboard/affaires/_actions/customers";
-import { AffaireCustomerDialog, type AffaireCustomerDialogOutcome } from "@/components/affaires/AffaireCustomerDialog";
+import { saveCustomerContactAction, createCustomerAction, getCustomerAction, searchCustomersAction } from "@/app/dashboard/affaires/_actions/customers";
+import { ContactForm, AffaireCustomerDialog, type AffaireCustomerDialogOutcome } from "@/components/affaires/AffaireCustomerDialog";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -94,7 +94,8 @@ function selectionOf(customer: Customer, contactId: string | null): AffaireCusto
  * its interlocutor, even when the search no longer lists it); without one, leaving keeps the text typed as the name, and
  * Escape puts back the name it had. A fiche's id is never taken for a name.
  */
-export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
+export function AffaireCustomerField({ value, onChange, inputId, onWritePending }: Readonly<{
+  onWritePending?: (pending: boolean) => void;
   value: AffaireCustomerSelection;
   onChange: (next: AffaireCustomerSelection, origin: AffaireCustomerChangeOrigin) => void;
   /** The search's id, for the field's label. */
@@ -229,6 +230,7 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
       return;
     }
     setCreating(true);
+    onWritePending?.(true);
     setError(null);
     try {
       const result = await createCustomerAction({ name });
@@ -243,6 +245,7 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
       setError("La création de la fiche client a échoué. Réessayez.");
     } finally {
       setCreating(false);
+      onWritePending?.(false);
     }
   };
 
@@ -265,6 +268,8 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
     if (addedId) latest.current.onChange(selectionOf(customer, addedId), "user");
   };
 
+  const [addingFor, setAddingFor] = useState<string | null>(null);
+  const [savingContact, setSavingContact] = useState(false);
   const freeName = value.customerId ? "" : value.clientName.trim();
   const noteId = `${ids}-note`;
   const errorId = `${ids}-error`;
@@ -310,13 +315,14 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
           emptyMessage="Aucune fiche client"
           loadingMessage={creating ? "Création de la fiche…" : "Recherche…"}
           isLoading={searching || creating}
-          disabled={creating}
+          disabled={creating || savingContact}
           aria-describedby={[freeName ? noteId : null, fieldError ? errorId : null].filter(Boolean).join(" ") || undefined}
           aria-invalid={fieldError ? true : undefined}
         />
         {freeName ? (
           <p id={noteId} className="m-0 text-xs text-muted-foreground">
-            « {freeName} » n’a pas encore de fiche client : ouvrez la liste pour choisir sa fiche ou la créer.
+            Nom seul · <Button type="button" variant="link" size="sm" className="font-medium text-primary underline" disabled={creating}
+              onClick={() => void create(freeName)}>Créer ou lier la fiche client</Button>
           </p>
         ) : null}
         {fieldError ? (
@@ -326,10 +332,12 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
       {customer && value.customerId === customer.id ? (
         // Wide, the list shows « Prénom Nom — Fonction » whole; « Fiche client » goes under it on a narrow card.
         <div className="affaire-fiche-field affaire-fiche-wide">
-          <label htmlFor={contactId}>Interlocuteur du devis</label>
+          <label htmlFor={contactId}>Destinataire de l’offre</label>
+          <p className="m-0 text-xs text-muted-foreground">Fiche client sélectionnée · Le lien sera enregistré avec l’affaire.</p>
           <div className="flex min-w-0 flex-wrap gap-2">
             <NativeSelect
               id={contactId}
+              disabled={savingContact}
               wrapperClassName="min-w-0 flex-[1_1_16rem]"
               value={value.customerContactId ?? ""}
               aria-describedby={[reach ? reachId : null, readError ? readErrorId : null].filter(Boolean).join(" ") || undefined}
@@ -340,15 +348,42 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
                 <option key={contact.id} value={contact.id}>{customerContactLabel(contact)}</option>
               ))}
             </NativeSelect>
-            <Button type="button" variant="outline" size="lg" className="shrink-0" disabled={!ficheRead}
+            {addingFor !== customer.id && <Button type="button" variant="outline" size="lg" disabled={!ficheRead}
+              onClick={() => setAddingFor(customer.id)}>Ajouter un destinataire</Button>}
+            <Button type="button" variant="outline" size="lg" className="shrink-0" disabled={!ficheRead || savingContact}
               loading={!ficheRead && !readError} onClick={() => setDialogOpen(true)}>
               <ContactRound aria-hidden="true" />Fiche client
             </Button>
           </div>
           {reach ? <p id={reachId} className="m-0 text-xs break-words text-muted-foreground">{reach}</p> : null}
-          {ficheRead && customer.contacts.length === 0 ? (
-            <p className="m-0 text-xs text-muted-foreground">Ajoutez ses interlocuteurs depuis « Fiche client ».</p>
-          ) : null}
+          {addingFor === customer.id && (
+            <>
+              <p className="m-0 text-xs text-muted-foreground">Cet ajout sera enregistré dans la fiche partagée du client.</p>
+              <ContactForm customerId={customer.id} contact={null} pending={savingContact}
+                onCancel={() => setAddingFor(null)}
+                onSubmit={async (draft) => {
+                  setSavingContact(true);
+                  onWritePending?.(true);
+                  try {
+                    const result = await saveCustomerContactAction({ customerId: customer.id, ...draft });
+                    if (!result.ok) return result.message;
+                    const { customer: next, contactId: added } = result.value;
+                    remember(seen.current, next, true);
+                    setCustomer(next);
+                    setResults((rows) => [next, ...rows.filter((row) => row.id !== next.id)]);
+                    onChange(selectionOf(next, added), "user");
+                    setAddingFor(null);
+                    return null;
+                  } catch {
+                    return "Impossible d’ajouter le destinataire. Réessayez.";
+                  } finally {
+                    setSavingContact(false);
+                    onWritePending?.(false);
+                  }
+                }}
+              />
+            </>
+          )}
           {readError ? (
             <div className="flex flex-wrap items-center gap-2">
               <p id={readErrorId} className="affaire-fiche-error" role="alert"><StateSign kind="blocking" />{readError}</p>

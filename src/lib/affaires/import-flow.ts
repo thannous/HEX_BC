@@ -414,6 +414,7 @@ function buildSourceMetadata(input: {
   rowIndex: number;
   rawRow: JsonRecord;
   notes: string | null;
+  dpgfNumber: string | null;
 }) {
   const structure = readImportRowStructure(input.rawRow);
   const provenance = asRecord(input.rawRow[IMPORT_ROW_PROVENANCE_KEY]);
@@ -422,6 +423,7 @@ function buildSourceMetadata(input: {
     mapped_row_id: input.mappedRowId,
     row_index: input.rowIndex,
     notes: input.notes,
+    ...(input.dpgfNumber ? { dpgf_number: input.dpgfNumber } : {}),
     ...(structure
       ? {
           [IMPORT_ROW_STRUCTURE_KEY]: structure,
@@ -581,6 +583,7 @@ export function normalizeMappedRowsForEstimateCreation(
       rowIndex: row.rowIndex,
       rawRow: row.rawRow,
       notes,
+      dpgfNumber: normalizeOptionalText(row.mappedRow.dpgf_number),
     });
 
     if (structureDecision?.kind === "section") {

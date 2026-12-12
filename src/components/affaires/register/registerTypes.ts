@@ -10,8 +10,10 @@ import type {
   AffaireRegisterSummary,
   AffaireRegisterTimelineEvent,
 } from "@/lib/affaires/register";
+import type { DossierDocument } from "@/lib/affaires/document-triage";
 
 export type AffaireRegisterCardProps = {
+  briefContext?: { documents?: readonly DossierDocument[]; assumptions?: readonly string[] };
   projectId: string;
   versionId: string | null;
   registerPage: AffaireRegisterPageResult | null;

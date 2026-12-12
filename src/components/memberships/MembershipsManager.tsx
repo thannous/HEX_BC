@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCwIcon, UserPlusIcon } from "lucide-react";
 
 import { useUserContext } from "@/lib/auth/user-context";
@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Combobox } from "@/components/ui/combobox";
+import { membershipCandidateEmailSchema } from "@/lib/memberships/schemas";
 import { useToast } from "@/components/feedback/toast-provider";
 
 type MembershipRecord = {
@@ -33,7 +33,7 @@ type MembershipRecord = {
   updated_at: string;
   user_full_name: string;
   user_work_email: string | null;
-  user_legacy_role: "buyer" | "site_manager" | "admin";
+  user_job_title: string | null;
 };
 
 type CandidateRecord = {
@@ -49,20 +49,12 @@ type MembershipsResponse = {
     is_active: boolean;
   };
   current_user_id: string;
-  current_membership_role: TenantRole;
   memberships: MembershipRecord[];
-  candidates: CandidateRecord[];
 };
 
-const PAGE_TITLE = "Membres de l’organisation";
+const PAGE_TITLE = "Organisation et membres";
 const SEARCH_DEBOUNCE_MS = 250;
 const ERROR_TOAST_MS = 8000;
-
-function describeCandidates(count: number) {
-  if (count === 0) return "Aucun profil disponible pour cette recherche.";
-  if (count === 1) return "1 profil disponible.";
-  return `${count} profils disponibles.`;
-}
 
 export function MembershipsManager() {
   const { profile, tenantId } = useUserContext();
@@ -77,11 +69,12 @@ export function MembershipsManager() {
 
   const [tenantName, setTenantName] = useState("");
   const [memberships, setMemberships] = useState<MembershipRecord[]>([]);
-  const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
+  const [isSettingDefault, setIsSettingDefault] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
-  const [selectedUserId, setSelectedUserId] = useState("");
+  const [lookup, setLookup] = useState<{ email: string; member?: CandidateRecord; failed?: boolean }>();
+  const [attempt, setAttempt] = useState(0);
   const [selectedRole, setSelectedRole] = useState<TenantRole>("engineer");
 
   const [error, setError] = useState<string | null>(null);
@@ -89,23 +82,26 @@ export function MembershipsManager() {
 
   const canManageMemberships = profile?.tenant_role === "admin";
 
-  const selectedCandidate = useMemo(() => {
-    return candidates.find((candidate) => candidate.id === selectedUserId) ?? null;
-  }, [candidates, selectedUserId]);
-  const candidateOptions = useMemo(
-    () =>
-      candidates.map((candidate) => ({
-        value: candidate.id,
-        label: candidate.email,
-        keywords: [candidate.email],
-      })),
-    [candidates]
-  );
+  const ownMembership = memberships.find((membership) => membership.user_id === currentUserId);
+  const email = search.trim().toLowerCase();
+  const exactEmail = membershipCandidateEmailSchema.safeParse(email).success;
+  const result = lookup?.email === email ? lookup : undefined;
 
-  // The first load keeps the full-page loading state; later loads (search, refresh, after an
-  // action) only flag `isRefreshing`, so the search field stays mounted and keeps its focus.
+  useEffect(() => {
+    if (!canManageMemberships || !tenantId || !exactEmail) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void fetchMembershipApi<{ candidates: CandidateRecord[] }>(`/api/memberships?search=${encodeURIComponent(email)}`)
+        .then(({ candidates }) => {
+          if (active) setLookup({ email, member: candidates.find((candidate) => candidate.email.toLowerCase() === email) });
+        })
+        .catch(() => { if (active) setLookup({ email, failed: true }); });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [canManageMemberships, tenantId, email, exactEmail, attempt]);
+
   const loadMemberships = useCallback(
-    async (searchValue: string) => {
+    async () => {
       if (!canManageMemberships || !tenantId) {
         setIsLoading(false);
         return;
@@ -117,30 +113,12 @@ export function MembershipsManager() {
       setError(null);
 
       try {
-        const params = new URLSearchParams();
-        if (searchValue.trim().length > 0) {
-          params.set("search", searchValue.trim());
-        }
-
-        const query = params.toString();
-        const data = await fetchMembershipApi<MembershipsResponse>(
-          `/api/memberships${query ? `?${query}` : ""}`
-        );
+        const data = await fetchMembershipApi<MembershipsResponse>("/api/tenants/memberships");
         if (requestId !== latestRequestRef.current) return;
 
         setTenantName(data.tenant.name);
         setMemberships(data.memberships);
-        setCandidates(data.candidates);
         setCurrentUserId(data.current_user_id);
-
-        setSelectedUserId((previousSelectedUserId) => {
-          if (!previousSelectedUserId) return previousSelectedUserId;
-
-          const stillExists = data.candidates.some(
-            (candidate) => candidate.id === previousSelectedUserId
-          );
-          return stillExists ? previousSelectedUserId : "";
-        });
       } catch (loadError) {
         if (requestId !== latestRequestRef.current) return;
         setError(
@@ -159,20 +137,30 @@ export function MembershipsManager() {
   );
 
   useEffect(() => {
-    const timer = window.setTimeout(
-      () => void loadMemberships(search),
-      search ? SEARCH_DEBOUNCE_MS : 0
-    );
-    return () => window.clearTimeout(timer);
-  }, [loadMemberships, search]);
+    void loadMemberships();
+  }, [loadMemberships]);
+
+  async function handleSetDefault() {
+    if (!ownMembership) return;
+    setIsSettingDefault(true);
+    try {
+      await fetchMembershipApi("/api/tenants/memberships", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set-default", membership_id: ownMembership.id }),
+      });
+      toast.success({ title: "Organisation par défaut mise à jour." });
+      await loadMemberships();
+    } catch {
+      toast.error({ title: "Impossible de définir cette organisation par défaut." });
+    } finally {
+      setIsSettingDefault(false);
+    }
+  }
 
   async function handleAddMembership(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!selectedUserId) {
-      toast.error({ title: "Sélectionnez un utilisateur à ajouter." });
-      return;
-    }
+    if (!result?.member || isSubmitting) return;
 
     setIsSubmitting(true);
 
@@ -183,15 +171,16 @@ export function MembershipsManager() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          user_id: selectedUserId,
+          user_id: result.member.id,
           role: selectedRole,
         }),
       });
 
-      setSelectedUserId("");
+      setLookup(undefined);
+      setSearch("");
       setSelectedRole("engineer");
       toast.success({ title: "Membre ajouté." });
-      await loadMemberships(search);
+      await loadMemberships();
     } catch (submitError) {
       toast.error({
         title: "Impossible d’ajouter le membre",
@@ -218,7 +207,7 @@ export function MembershipsManager() {
       });
 
       toast.success({ title: "Rôle mis à jour." });
-      await loadMemberships(search);
+      await loadMemberships();
     } catch (updateError) {
       toast.error({
         title: "Impossible de modifier le rôle",
@@ -248,7 +237,7 @@ export function MembershipsManager() {
       });
 
       toast.success({ title: "Membre retiré de l’organisation." });
-      await loadMemberships(search);
+      await loadMemberships();
     } catch (deleteError) {
       toast.error({
         title: "Impossible de retirer le membre",
@@ -289,27 +278,30 @@ export function MembershipsManager() {
     );
   }
 
-  const searchHint =
-    !search.trim()
-      ? "Saisissez l’adresse email de connexion complète."
-      : describeCandidates(candidates.length);
+  const searchHint = !exactEmail ? "Saisissez l’adresse de connexion complète d’un compte existant."
+    : !result ? "Recherche du compte…" : result.failed ? "Recherche indisponible."
+      : result.member ? "Compte trouvé." : "Aucun compte disponible à cette adresse. Vérifiez aussi les membres existants.";
 
   return (
     <div className="animate-fade-in">
       <PageHeader
         title={PAGE_TITLE}
         description={tenantName}
-        actions={
+        actions={<>
+          {ownMembership && !ownMembership.is_default &&
+            <Button variant="secondary" loading={isSettingDefault} onClick={() => void handleSetDefault()}>
+              Définir par défaut
+            </Button>}
           <Button
             variant="outline"
             size="lg"
             leftIcon={<RefreshCwIcon aria-hidden="true" />}
             loading={isRefreshing}
-            onClick={() => void loadMemberships(search)}
+            onClick={() => void loadMemberships()}
           >
             Actualiser
           </Button>
-        }
+        </>}
       />
 
       {error ? (
@@ -318,9 +310,12 @@ export function MembershipsManager() {
         </Alert>
       ) : null}
 
-      <PageSection title="Ajouter un membre" className="mb-8">
+      <PageSection title="Ajouter à l’organisation" className="mb-8">
+        <p className="mb-4 text-sm text-muted-foreground">
+          Pour confier un dossier à un ingénieur, utilisez « Affecter le chiffrage » dans sa fiche après l’ajout.
+        </p>
         <form className="grid gap-4 sm:grid-cols-4" onSubmit={handleAddMembership}>
-          <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
+          <div className="flex min-w-0 flex-col gap-2 sm:col-span-3">
             <FieldLabel htmlFor="membership-search">Email de connexion</FieldLabel>
             <Input
               id="membership-search"
@@ -330,25 +325,14 @@ export function MembershipsManager() {
               placeholder="prenom.nom@entreprise.fr"
               aria-describedby="membership-search-hint"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              disabled={isSubmitting}
+              onChange={(event) => {
+                if (event.target.value.trim().toLowerCase() !== email) setLookup(undefined);
+                setSearch(event.target.value);
+              }}
             />
           </div>
 
-          <div className="flex min-w-0 flex-col gap-2">
-            <FieldLabel htmlFor="membership-user">Utilisateur</FieldLabel>
-            <Combobox
-              id="membership-user"
-              name="membership-user"
-              placeholder="Sélectionner…"
-              emptyMessage="Aucun profil trouvé."
-              options={candidateOptions}
-              value={selectedUserId}
-              onValueChange={setSelectedUserId}
-              isLoading={isRefreshing}
-              required
-              size="lg"
-            />
-          </div>
 
           <div className="flex min-w-0 flex-col gap-2">
             <FieldLabel htmlFor="membership-role">Rôle</FieldLabel>
@@ -356,6 +340,7 @@ export function MembershipsManager() {
               id="membership-role"
               size="lg"
               value={selectedRole}
+              disabled={isSubmitting}
               onValueChange={setSelectedRole}
             />
           </div>
@@ -367,24 +352,21 @@ export function MembershipsManager() {
               aria-live="polite"
             >
               {searchHint}
+              {result?.failed && <Button variant="ghost" size="sm" type="button"
+                onClick={() => { setLookup(undefined); setAttempt((n) => n + 1); }}>Réessayer</Button>}
             </p>
             <Button
               type="submit"
               size="lg"
               leftIcon={<UserPlusIcon aria-hidden="true" />}
               loading={isSubmitting}
-              disabled={!selectedUserId}
+              disabled={!result?.member}
             >
               Ajouter le membre
             </Button>
           </div>
         </form>
 
-        {selectedCandidate ? (
-          <p className="mt-4 rounded-control border border-border bg-surface-subtle p-4 text-xs text-foreground-secondary">
-            Sélection : <span className="break-all font-medium text-foreground">{selectedCandidate.email}</span>
-          </p>
-        ) : null}
       </PageSection>
 
       <PageSection title="Membres existants" flush>
@@ -398,6 +380,7 @@ export function MembershipsManager() {
             <thead>
               <tr>
                 <th scope="col">Membre</th>
+                <th scope="col">Fonction</th>
                 <th scope="col">Rôle</th>
                 <th scope="col">Par défaut</th>
                 <th scope="col">Depuis</th>
@@ -409,7 +392,7 @@ export function MembershipsManager() {
             <tbody>
               {memberships.length === 0 ? (
                 <EmptyTableRow
-                  colSpan={5}
+                  colSpan={6}
                   title="Aucun membre"
                   description="Recherchez un utilisateur ci-dessus pour l’ajouter à l’organisation."
                 />
@@ -428,6 +411,7 @@ export function MembershipsManager() {
                           isSelf={isSelf}
                         />
                       </td>
+                      <td>{membership.user_job_title || "—"}</td>
                       <td>
                         <TenantRoleSelect
                           size="sm"

@@ -103,24 +103,21 @@ armyTest("DOG01 stored dossier DPGF feeds structured import and uploaded plans r
   }, { projectId: ids.projectId, documentId: copy.documentId });
   expect(denied).toEqual([404, 404]);
 
-  await screen.getByRole("button", "Importer cette DPGF", { exact: true }).click();
-  await expect(screen.getByRole("button", "Lancer l'import", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(screen.getByText(/DPGF du dossier.*exemple-dpgf\.xlsx/)).toBeVisible();
-  const selectedDpgfScreenshot = await app.screenshot("DOG01-dpgf-selection");
   let submitted = 0;
   await browser.route(`**/api/affaires/${ids.projectId}/intake/files/${copy.documentId}`, async route => {
     if (route.request.method === "POST") submitted += 1;
     await route.fallback();
   });
-  // Closing a deep-linked drawer can restore focus to the skip link. Focusing
-  // that accessible link must not push the whole page down or swallow a click.
-  await screen.getByRole("link", "Aller au contenu principal", { exact: true }).focus();
-  const mainTop = await browser.evaluate(() => document.querySelector("main")!.getBoundingClientRect().top);
-  await screen.getByRole("button", "Lancer l'import", { exact: true }).click();
+  await screen.getByRole("button", "Importer cette DPGF", { exact: true }).click();
   await expect.poll(() => submitted).toBe(1);
+  await expect(screen.getByText(/DPGF · exemple-dpgf\.xlsx/)).toBeVisible({ timeout: 30_000 });
+  const selectedDpgfScreenshot = await app.screenshot("DOG01-dpgf-selection");
+  // The drawer can restore focus to the skip link. It must leave the page in place.
+  const mainTop = await browser.evaluate(() => document.querySelector("main")!.getBoundingClientRect().top);
+  await screen.getByRole("link", "Aller au contenu principal", { exact: true }).focus();
   expect(await browser.evaluate(() => document.querySelector("main")!.getBoundingClientRect().top)).toBe(mainTop);
   const nextMapping = screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-  const editMapping = screen.getByRole("button", "Modifier le mapping", { exact: true });
+  const editMapping = screen.getByRole("button", "Modifier les colonnes", { exact: true });
   await expect.poll(async () => (await nextMapping.isVisible()) || (await editMapping.isVisible()), { timeout: 30_000 }).toBe(true);
   if (await editMapping.isVisible()) await editMapping.click();
   await expect(nextMapping).toBeEnabled();
@@ -179,7 +176,7 @@ armyTest("DOG01 stored dossier DPGF feeds structured import and uploaded plans r
   expect(stored.error).toBeNull();
   expect(createHash("sha256").update(Buffer.from(await stored.data!.arrayBuffer())).digest("hex"))
     .toBe(createHash("sha256").update(await readFile(path.resolve("e2e/fixtures/sample-plan.pdf"))).digest("hex"));
-  await screen.getByRole("button", "Terminer et acceder au dossier", { exact: true }).click();
+  await screen.getByRole("button", "Retour à l’affaire", { exact: true }).click();
   await app.open(`/dashboard/affaires/${ids.projectId}/plans`);
   await screen.getByRole("heading", "Plans import", { exact: true }).click();
   await screen.getByRole("button", "Supprimer sample-plan.pdf", { exact: true }).click();
@@ -341,9 +338,9 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
     // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
     const tools = screen.getByText("Choisir la base du devis et les métrés", { exact: true });
     await tools.click();
-    await expect(screen.getByText("Prochaine étape", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("region", "Base du devis", { exact: true })).toBeVisible();
   };
-  const dpgfCard = () => screen.getByRole("button", /^DPGF/);
+  const dpgfCard = () => screen.getByRole("region", "Base du devis", { exact: true });
 
   // The user classifies the piece as a DPGF from the documents of the dossier.
   await openHub();
@@ -363,14 +360,14 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
   expect((await client.from("dpgf_imports").select("id").eq("project_id", ids.projectId)).data).toEqual([]);
   await openStudyTools();
   await expect(dpgfCard()).toBeVisible();
-  await expect(dpgfCard().getByText("Importée", { exact: true })).toHaveCount(0);
+  await expect(dpgfCard().getByText("DPGF importée", { exact: true })).toHaveCount(0);
   const beforeScreenshot = await app.screenshot("DOG05-dpgf-not-imported");
-  await screen.getByRole("button", "Lancer l'import structuré", { exact: true }).click();
+  await dpgfCard().getByRole("button", "Choisir la DPGF à importer", { exact: true }).click();
   await expect(screen.getByRole("button", "Lancer l'import", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(screen.getByText(/DPGF du dossier.*exemple-dpgf\.xlsx/)).toBeVisible();
   await screen.getByRole("button", "Lancer l'import", { exact: true }).click();
   const nextMapping = screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-  const editMapping = screen.getByRole("button", "Modifier le mapping", { exact: true });
+  const editMapping = screen.getByRole("button", "Modifier les colonnes", { exact: true });
   await expect.poll(async () => (await nextMapping.isVisible()) || (await editMapping.isVisible()), { timeout: 30_000 }).toBe(true);
   const imports = await client.from("dpgf_imports").select("id,status,row_count").eq("project_id", ids.projectId);
   expect(imports.error).toBeNull();
@@ -388,8 +385,8 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
   // Once an import of the affaire is completed, the card says so and stops offering it.
   await openHub();
   await openStudyTools();
-  await expect(dpgfCard().getByText("Importée", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", "Lancer l'import structuré", { exact: true })).toHaveCount(0);
+  await expect(dpgfCard().getByText("DPGF importée", { exact: true })).toBeVisible();
+  await expect(dpgfCard().getByRole("button", "Choisir la DPGF à importer", { exact: true })).toHaveCount(0);
   const afterScreenshot = await app.screenshot("DOG05-dpgf-imported");
   await recordEvidence(army, "DOG05-study-panel-dpgf-import", { ids, documentId: copy.documentId, importId: imports.data![0].id,
     screenshots: [beforeScreenshot, afterScreenshot],
@@ -436,7 +433,7 @@ armyTest("DPGFZONE02 importe la zone texte de la page physique 2 depuis la DPGF 
   expect(await projectDpgfImports(ui, ids.projectId)).toEqual([]);
   await approve.click();
   const next = screen.getByRole("button", "Suivant : Aperçu", exact);
-  const edit = screen.getByRole("button", "Modifier le mapping", exact);
+  const edit = screen.getByRole("button", "Modifier les colonnes", exact);
   await expect.poll(async () => await next.isVisible() || await edit.isVisible(), { timeout: 45_000 }).toBe(true);
 
   const imported = await projectDpgfImports(ui, ids.projectId);

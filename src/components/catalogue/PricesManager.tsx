@@ -16,6 +16,9 @@ import {
   XIcon,
 } from "lucide-react";
 
+import { CatalogueStart } from "@/components/catalogue/CatalogueStart";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { canAddToCatalogue } from "@/lib/catalogue/access";
 import { ServerTableFilterBar } from "@/components/TableFilterBar";
 import type {
   FilterConfig,
@@ -136,6 +139,7 @@ export function PricesManager({
   embedded?: boolean;
   productId?: string | null;
 }) {
+  const role = useOptionalUserContext()?.profile?.tenant_role;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -467,6 +471,11 @@ export function PricesManager({
 
       {isBulkJsonOpen ? <BulkJsonPanel onCompleted={handleOffersChanged} onClose={() => setIsBulkJsonOpen(false)} /> : null}
 
+      {data && !loadError && stats.total === 0 && totalItems === 0 && !embedded && role && canAddToCatalogue(role) &&
+        !searchInput && !querySearch && !productId && !supplierId && !missingReference && !stateFilters.length && !unitFilters.length
+        ? <CatalogueStart prices onTemplate={() => setIsTemplateImportOpen(true)} onCreate={openCreateForm}
+            workbookHref="/dashboard/products/import-workbook" />
+        : <>
       <ServerTableFilterBar
         compact
         searchValue={searchInput}
@@ -576,6 +585,7 @@ export function PricesManager({
           />
         ) : null}
       </section>
+      </>}
 
       {isFormOpen ? (
         <SupplierOfferFormModal

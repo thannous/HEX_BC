@@ -4,7 +4,6 @@ import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { NativeSelect } from "@/components/ui/native-select";
-import { cn } from "@/lib/utils";
 import { plural } from "@/lib/text/plural";
 
 export type MappingValidation = {
@@ -27,7 +26,6 @@ export type DuplicatesSummary = {
   total_rows_impacted: number;
 };
 
-const PREVIEW_COLUMNS = 9;
 
 function normalizeCell(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -66,20 +64,22 @@ export function DataPreview({
   previewLimit?: number;
   onPreviewLimitChange?: (limit: number) => void;
 }) {
+  const hasNumber = rows.some((row) => row.mapped_row.dpgf_number != null);
+  const hasArticle = rows.some((row) => row.mapped_row.hex_code != null);
+  const hasFamily = rows.some((row) => row.mapped_row.supply_type != null);
+  const hasMarkup = rows.some((row) => readMappedMajoration(row.mapped_row) != null);
+  const columnCount = 6 + [hasNumber, hasArticle, hasFamily, hasMarkup].filter(Boolean).length;
   return (
     <section
       aria-labelledby="mapping-preview-title"
       data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
     >
-      <div className="border-b border-border px-card py-section-y">
+      <div className="border-b border-border px-4 py-2">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <h2 id="mapping-preview-title" className="text-sm font-semibold text-foreground">
-              Aperçu des données mappées
+              Aperçu des lignes
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Vérification rapide des champs requis et détection des doublons.
-            </p>
           </div>
 
           {previewLimit !== undefined && onPreviewLimitChange ? (
@@ -104,41 +104,10 @@ export function DataPreview({
         </div>
       </div>
 
-      <div className="grid gap-4 border-b border-border px-card py-section-y sm:grid-cols-3">
-        <div
-          className={cn(
-            "rounded-control border px-4 py-4",
-            validation?.is_valid ? "border-success-border bg-success-subtle" : "border-border bg-surface-subtle"
-          )}
-        >
-          <p className="text-micro uppercase tracking-wide text-muted-foreground">Validation</p>
-          <p
-            className={cn(
-              "mt-1 text-sm font-semibold",
-              validation?.is_valid ? "text-success" : "text-foreground"
-            )}
-          >
-            {validation ? (validation.is_valid ? "Prêt à enregistrer" : "Mapping en cours…") : "—"}
-          </p>
-        </div>
-        <div className="rounded-control border border-border bg-surface-subtle px-4 py-4">
-          <p className="text-micro uppercase tracking-wide text-muted-foreground">Champs à compléter</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">
-            {validation ? validation.missing_required_fields.length : "—"}
-          </p>
-        </div>
-        <div className="rounded-control border border-border bg-surface-subtle px-4 py-4">
-          <p className="text-micro uppercase tracking-wide text-muted-foreground">Doublons</p>
-          <p className="mt-1 text-sm font-semibold text-foreground">
-            {duplicates ? duplicates.total_groups : "—"}
-          </p>
-        </div>
-      </div>
-
       {validation && validation.missing_required_fields.length > 0 ? (
         <div className="px-4 pt-4 sm:px-6">
           <Alert variant="info">
-            <AlertTitle>Champs requis à mapper</AlertTitle>
+            <AlertTitle>Champs à associer</AlertTitle>
             <ul className="mt-1 list-inside list-disc text-sm text-foreground-secondary">
               {validation.missing_required_fields.map((field) => (
                 <li key={field}>{field}</li>
@@ -164,38 +133,39 @@ export function DataPreview({
       ) : null}
 
       <div
-        className="table-scroll relative mt-4 overflow-x-auto border-t border-border-subtle"
+        className="table-scroll relative max-h-[45vh] overflow-auto border-t border-border-subtle"
         role="region"
-        aria-label="Aperçu des lignes mappées"
+        aria-label="Lignes du bordereau"
         tabIndex={0}
       >
         <table className="data-table">
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th scope="col">Référence article</th>
+              {hasNumber && <th scope="col">N° de poste DPGF</th>}
+              {hasArticle && <th scope="col">Référence article</th>}
               <th scope="col">Désignation</th>
               <th scope="col">Quantité</th>
               <th scope="col">Unité</th>
               <th scope="col">Prix fourniture</th>
-              <th scope="col">Famille FO</th>
-              <th scope="col">Majoration MO</th>
+              {hasFamily && <th scope="col">Famille FO</th>}
+              {hasMarkup && <th scope="col">Majoration MO</th>}
               <th scope="col">État</th>
             </tr>
           </thead>
           <tbody aria-busy={isLoading || undefined}>
             {isLoading ? (
               <tr>
-                <td colSpan={PREVIEW_COLUMNS} className="py-8 text-center text-sm text-muted-foreground">
+                <td colSpan={columnCount} className="py-8 text-center text-sm text-muted-foreground">
                   <span role="status">Chargement de l’aperçu…</span>
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <EmptyTableRow
-                colSpan={PREVIEW_COLUMNS}
+                colSpan={columnCount}
                 variant="compact"
                 title="Aucun aperçu disponible"
-                description="Sélectionnez un import et mappez au moins une colonne."
+                description="Sélectionnez un import et associez au moins une colonne."
               />
             ) : (
               rows.map((row) => {
@@ -204,13 +174,14 @@ export function DataPreview({
                 return (
                   <tr key={row.row_index}>
                     <td>{row.row_index + 1}</td>
-                    <td>{normalizeCell(row.mapped_row.hex_code)}</td>
+                    {hasNumber && <td className="font-mono">{normalizeCell(row.mapped_row.dpgf_number)}</td>}
+                    {hasArticle && <td>{normalizeCell(row.mapped_row.hex_code)}</td>}
                     <td>{normalizeCell(row.mapped_row.designation)}</td>
                     <td>{normalizeCell(row.mapped_row.quantity)}</td>
                     <td>{normalizeCell(row.mapped_row.unit)}</td>
                     <td>{normalizeCell(row.mapped_row.unit_price_ht)}</td>
-                    <td>{normalizeCell(row.mapped_row.supply_type)}</td>
-                    <td>{normalizeCell(readMappedMajoration(row.mapped_row))}</td>
+                    {hasFamily && <td>{normalizeCell(row.mapped_row.supply_type)}</td>}
+                    {hasMarkup && <td>{normalizeCell(readMappedMajoration(row.mapped_row))}</td>}
                     <td>
                       <Badge variant={hasMissingRequired ? "warning" : "success"} size="sm">
                         {hasMissingRequired ? "À compléter" : "OK"}
@@ -224,13 +195,11 @@ export function DataPreview({
         </table>
       </div>
 
-      {duplicates ? (
-        <div className="border-t border-border px-card py-section-y text-xs text-muted-foreground">
-          {duplicates.total_groups > 0
-            ? `${plural(duplicates.total_groups, "groupe de doublons détecté", "groupes de doublons détectés")}, ${plural(duplicates.total_rows_impacted, "ligne impactée", "lignes impactées")}.`
-            : "Aucun doublon détecté sur les lignes analysées."}
+      {duplicates && duplicates.total_groups > 0 && (
+        <div className="border-t border-border px-4 py-2 text-xs text-warning">
+          {plural(duplicates.total_groups, "groupe de doublons détecté", "groupes de doublons détectés")} · {plural(duplicates.total_rows_impacted, "ligne concernée", "lignes concernées")}
         </div>
-      ) : null}
+      )}
     </section>
   );
 }

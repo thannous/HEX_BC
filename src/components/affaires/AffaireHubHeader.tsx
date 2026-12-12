@@ -1,5 +1,8 @@
 "use client";
 
+import { deadlineFromInput, formatSubmissionDeadline } from "@/lib/affaires/submission-deadline";
+import type { DossierDocument } from "@/lib/affaires/document-triage";
+import { PROJECT_ICONS } from "./ProjectIconPicker";
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -63,6 +66,7 @@ function OverviewActions({ head }: { head: AffaireOverviewHead }) {
  */
 export function AffaireHubHeader({
   projectId,
+  documents,
   section,
   values,
   stage,
@@ -76,6 +80,7 @@ export function AffaireHubHeader({
   navigation,
 }: Readonly<{
   projectId: string;
+  documents?: readonly DossierDocument[];
   /** The section on screen: its name is the title, except on the overview, whose title is the affaire's name. */
   section: AffaireWorkbenchSection;
   values: AffaireProjectDetailsValues;
@@ -107,8 +112,10 @@ export function AffaireHubHeader({
         tag={<Badge variant={overview.status.variant}>{overview.status.label}</Badge>}
         context={addressee}
         facts={factsLine([
-          saved.reference.trim(), saved.clientName.trim(), overview.scope,
-          overview.deadline ? <span key="deadline">Remise le <span className="typo-data">{longDate(overview.deadline)}</span></span> : null,
+          saved.reference.trim(), saved.clientName.trim(), saved.projectType && PROJECT_ICONS[saved.projectType].label,
+          saved.lotName || overview.scope,
+          saved.deadline ? <span key="deadline">Remise le <span className="typo-data">{formatSubmissionDeadline(deadlineFromInput(saved.deadline))}</span></span>
+            : overview.deadline ? <span key="deadline">Remise à confirmer · {longDate(overview.deadline)}</span> : "Remise à fixer",
         ])}
         actions={<>
           {edit?.("ghost")}
@@ -121,6 +128,7 @@ export function AffaireHubHeader({
     return (
       <AffairePersistedProjectDetails
         projectId={projectId}
+        documents={documents}
         initialValues={values}
         editing={editing}
         onEditingChange={onEditingChange}

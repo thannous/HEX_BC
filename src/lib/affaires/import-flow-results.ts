@@ -23,6 +23,12 @@ export type ConfirmUnifiedImportFlowResult = {
   projectId: string | null;
   mappingId: string | null;
   versionId: string | null;
+  versionNumber?: number;
+  lineSummary?: {
+    positiveQuantities: number;
+    missingPrices: number;
+    withoutQuantity: number;
+  };
   redirectTo: string | null;
   takeoffCarryOver: TakeoffCarryOverStatus | null;
   totals: ImportFlowCreationTotals | null;

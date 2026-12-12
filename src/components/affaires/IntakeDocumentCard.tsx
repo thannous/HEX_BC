@@ -11,9 +11,7 @@ import type {
   AffaireIntakeExtractedMetadata,
 } from "@/lib/affaires/intake";
 import {
-  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   AFFAIRE_INTAKE_DOCUMENT_PRIORITY_LABELS,
-  affaireIntakeDocumentKindSchema,
   AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL,
   isAffaireIntakeDocumentAwaitingLaunch,
   isAffaireIntakeDocumentProcessing,
@@ -34,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import { PLAN_EXPORT_SOURCES, isPlanExportDrawing } from "@/lib/affaires/plan-export-origin";
 import { PlanExportProvenance } from "./PlanExportProvenance";
+import { classificationChoice, dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
 
 export type IntakeDocumentData = {
   documentId: string;
@@ -76,7 +75,7 @@ function getFileTypeIcon(fileName: string) {
 }
 
 const CATEGORY_LABELS = {
-  ...AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
+  ...dossierLabels,
   emails: "Emails / Courriers",
 };
 
@@ -116,7 +115,7 @@ export function IntakeDocumentCard({
   onPendingChange,
 }: IntakeDocumentCardProps) {
   const [isEditing, setIsEditing] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState(doc.detectedCategory);
+  const [selectedCategory, setSelectedCategory] = useState(savedCategory(doc));
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -136,7 +135,7 @@ export function IntakeDocumentCard({
   const documentPriority = doc.documentPriority ?? "secondary";
 
   const handleReclassify = useCallback(() => {
-    if (selectedCategory === doc.detectedCategory) {
+    if (selectedCategory === savedCategory(doc)) {
       setIsEditing(false);
       return;
     }
@@ -147,7 +146,7 @@ export function IntakeDocumentCard({
         await reclassifyAffaireDocument({
           projectId,
           documentId: doc.documentId,
-          category: selectedCategory,
+          ...classificationChoice(selectedCategory, doc),
         });
         setIsEditing(false);
         onReclassified();
@@ -155,7 +154,7 @@ export function IntakeDocumentCard({
         setError(err instanceof Error ? err.message : "Erreur lors de la reclassification.");
       }
     });
-  }, [selectedCategory, doc.detectedCategory, doc.documentId, projectId, onReclassified]);
+  }, [selectedCategory, doc, projectId, onReclassified]);
 
   const handleSetPrimary = useCallback(() => {
     setError(null);
@@ -212,7 +211,7 @@ export function IntakeDocumentCard({
           {revisionNotice}
         </div>
         <Badge variant={getCategoryBadgeVariant(doc.detectedCategory)}>
-          {waiting ? AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL : CATEGORY_LABELS[doc.detectedCategory]}
+          {waiting ? AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL : CATEGORY_LABELS[savedCategory(doc)]}
         </Badge>
         {isPriorityEligible ? (
           <Badge variant={documentPriority === "primary" ? "success" : "neutral"}>
@@ -256,7 +255,7 @@ export function IntakeDocumentCard({
               ) : (
                 <>
                   <Badge variant={getCategoryBadgeVariant(doc.detectedCategory)}>
-                    {CATEGORY_LABELS[doc.detectedCategory]}
+                    {CATEGORY_LABELS[savedCategory(doc)]}
                   </Badge>
                   {isPriorityEligible ? (
                     <Badge
@@ -288,7 +287,7 @@ export function IntakeDocumentCard({
             ) : null}
             <button
               type="button"
-              onClick={() => { setSelectedCategory(doc.detectedCategory); setIsEditing(true); }}
+              onClick={() => { setSelectedCategory(savedCategory(doc)); setIsEditing(true); }}
               className="rounded-control px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/5"
             >
               Reclasser
@@ -307,10 +306,10 @@ export function IntakeDocumentCard({
             size="sm"
             wrapperClassName="flex-1"
             value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value as AffaireIntakeDocumentKind)}
+            onChange={(e) => setSelectedCategory(e.target.value as DossierCategory)}
             disabled={isPending}
           >
-            {affaireIntakeDocumentKindSchema.options.map((cat) => (
+            {(Object.keys(CATEGORY_LABELS) as DossierCategory[]).map((cat) => (
               <option key={cat} value={cat}>
                 {CATEGORY_LABELS[cat]}
               </option>
@@ -350,7 +349,7 @@ export function IntakeDocumentCard({
             <p className="mt-2 text-xs">La proposition correspond à votre classement actuel.</p>
           ) : (
             <>
-              <p className="mt-2 text-xs">Votre classement « {CATEGORY_LABELS[doc.detectedCategory]} » reste inchangé sans validation.</p>
+              <p className="mt-2 text-xs">Votre classement « {CATEGORY_LABELS[savedCategory(doc)]} » reste inchangé sans validation.</p>
               {canManage && canClassify && <Button type="button" variant="primary" size="md" className="mt-2" disabled={isPending} onClick={applyProposal}>
                 Appliquer la catégorie proposée
               </Button>}

@@ -129,34 +129,44 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   await expect(shell.getByRole("link", "Nouvelle affaire", { exact: true })).toHaveCount(0);
   await expect(screen.getByRole("contentinfo").getByText("MergeOne", { exact: true })).toBeVisible();
   await expect(shell.getByRole("button", "Ouvrir le menu principal", { exact: true })).toBeHidden();
-  // A mouse resting on the rail opens the full menu: the wordmark beside the « M », the labels beside the icons, over
-  // the page.
+  // Labels start pinned, reserving their own column. A press collapses them and a resting mouse
+  // can still reveal them. Moving away must restore the very same workspace.
   const menuButton = shell.getByRole("button", "Menu MergeOne", { exact: true });
   const wordmark = menuButton.getByText("MergeOne", { exact: true });
+  await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+  const expandedMain = (await screen.getByRole("main").boundingBox())!;
+  await menuButton.tap();
+  await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  await browser.mouse.move(expandedMain.x + expandedMain.width / 2, expandedMain.y + expandedMain.height / 2);
   const folded = (await wordmark.boundingBox())!;
   const rail = (await shell.boundingBox())!;
   const main = (await screen.getByRole("main").boundingBox())!;
+  expect(main.x, "the page reclaims the width of the labels").toBeLessThan(expandedMain.x);
   await browser.mouse.move(rail.x + rail.width / 2, rail.y + rail.height / 2);
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
   await expect.poll(async () => (await wordmark.boundingBox())!.width).toBeGreaterThan(folded.width);
-  expect((await screen.getByRole("main").boundingBox())!.x, "the page never moves for the rail's full form").toBe(main.x);
+  await expect.poll(async () => (await screen.getByRole("main").boundingBox())!.x).toBe(expandedMain.x);
   await browser.mouse.move(main.x + main.width / 2, main.y + main.height / 2);
   await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(async () => (await screen.getByRole("main").boundingBox())!.x).toBe(main.x);
+  await menuButton.tap();
+  await expect(menuButton).toHaveAttribute("aria-expanded", "true");
   // A space with several pages shows them beside the rail, over the page, to a mouse resting on it; a click on one
   // follows it. (A finger's or a pencil's press is the unit tests': the journey's tap is a mouse's press.)
   const affairesSpace = shell.getByRole("navigation", "Navigation globale", { exact: true }).getByRole("link", "Affaires", { exact: true }).first();
   const affairesPages = shell.getByRole("group", "Affaires", { exact: true });
-  // Across the folded rail: the link may still be as wide as the full menu that is closing.
+  // The pinned labels keep the same space while a group is open.
   const spaceBox = (await affairesSpace.boundingBox())!;
   await browser.mouse.move(rail.x + rail.width / 2, spaceBox.y + spaceBox.height / 2);
-  expect((await affairesPages.boundingBox())!.x, "a space's pages stand beside the rail").toBeGreaterThanOrEqual(rail.x + rail.width);
-  expect((await screen.getByRole("main").boundingBox())!.x, "the page never moves for a space's pages").toBe(main.x);
+  const expandedRail = (await shell.boundingBox())!;
+  expect((await affairesPages.boundingBox())!.x, "a space's pages stand beside the rail").toBeGreaterThanOrEqual(expandedRail.x + expandedRail.width);
+  expect((await screen.getByRole("main").boundingBox())!.x, "the page never moves for a space's pages").toBe(expandedMain.x);
   await affairesPages.getByRole("link", "Chiffrages", { exact: true }).click();
   await expect(browser).toHaveURL("/dashboard/estimates/list");
   await browser.mouse.move(main.x + main.width / 2, main.y + main.height / 2);
   await expect(affairesPages).toBeHidden();
-  // A press on the « M » opens it too (a finger, a pencil), and Escape closes it, the focus kept there.
-  await menuButton.tap();
+  // Pinned labels survive navigation. Escape closes them and keeps focus on the toggle.
+  await menuButton.focus();
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
   await expect.poll(async () => (await wordmark.boundingBox())!.width).toBeGreaterThan(folded.width);
   await browser.keyboard.press("Escape");

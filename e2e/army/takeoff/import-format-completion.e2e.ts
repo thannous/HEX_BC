@@ -88,7 +88,7 @@ for (const format of ["pdf", "xls"] as const) {
       await screen.getByRole("button", "Lancer l'import", { exact: true }).click();
     }
     const next = screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-    const edit = screen.getByRole("button", "Modifier le mapping", { exact: true });
+    const edit = screen.getByRole("button", "Modifier les colonnes", { exact: true });
     await expect.poll(async () => await next.isVisible() || await edit.isVisible()).toBe(true);
     if (await edit.isVisible()) await edit.click();
     const sourceHeaders = format === "xls"
@@ -108,7 +108,7 @@ for (const format of ["pdf", "xls"] as const) {
     await screen.getByRole("button", "Créer le chiffrage", { exact: true }).click();
     await expect(screen.getByRole("heading", "Devis créé", { exact: true })).toBeVisible({ timeout: 45_000 });
     await screen.getByRole("button", "Continuer", { exact: true }).click();
-    const skipPlans = screen.getByRole("button", "Continuer sans ajouter de plans", { exact: true });
+    const skipPlans = screen.getByRole("button", "Ouvrir le chiffrage", { exact: true });
     await expect.poll(async () => /\/estimates\/[0-9a-f-]{36}\/edit/.test(await browser.url()) || await skipPlans.isVisible()).toBe(true);
     if (await skipPlans.isVisible()) await skipPlans.click();
     await expect(browser).toHaveURL(/\/estimates\/[0-9a-f-]{36}\/edit/);

@@ -264,10 +264,10 @@ export function PreviewStep({
         <div
           className="rounded-card border border-success/20 bg-success-subtle px-4 py-4 text-sm text-success"
           role="status"
-          aria-label={`Mapping applique depuis le template ${templateExactMatch.name}`}
+          aria-label={`Colonnes du modèle ${templateExactMatch.name}`}
         >
           <p className="font-medium">
-            Mapping applique depuis le template &laquo;{templateExactMatch.name}&raquo;
+            Colonnes du modèle &laquo;{templateExactMatch.name}&raquo;
             {templateExactMatch.supplier_name && (
               <span className="ml-1 font-normal text-success">
                 ({templateExactMatch.supplier_name})
@@ -281,12 +281,12 @@ export function PreviewStep({
         <div
           className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-info/20 bg-info/5 px-4 py-4 text-sm text-foreground-secondary"
           role="status"
-          aria-label="Mapping automatique applique"
+          aria-label="Colonnes associées automatiquement"
         >
           <div>
-            <p className="font-medium">Mapping automatique applique</p>
+            <p className="font-medium">Colonnes associées automatiquement</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Les colonnes ont été associées automatiquement avec une confiance élevée.
+              Vérifiez les lignes avant de confirmer.
             </p>
           </div>
           {onEditMapping && (
@@ -295,11 +295,20 @@ export function PreviewStep({
               className={cn(buttonVariants({ variant: "outline", size: "md" }))}
               onClick={onEditMapping}
             >
-              Modifier le mapping
+              Modifier les colonnes
             </button>
           )}
         </div>
       )}
+      <LazyDataPreview
+        rows={rows}
+        validation={validation}
+        duplicates={duplicates}
+        isLoading={isLoading}
+        previewLimit={previewLimit}
+        onPreviewLimitChange={handlePreviewLimitChange}
+      />
+
       <StructureReview
         preview={structurePreview}
         decisions={structureDecisions}
@@ -319,15 +328,6 @@ export function PreviewStep({
         />
       ) : null}
 
-      <LazyDataPreview
-        rows={rows}
-        validation={validation}
-        duplicates={duplicates}
-        isLoading={isLoading}
-        previewLimit={previewLimit}
-        onPreviewLimitChange={handlePreviewLimitChange}
-      />
-
       <div className="flex items-center justify-between">
         {onBack ? (
           <button type="button" className={cn(buttonVariants({ variant: "outline", size: "md" }))} onClick={onBack}>
@@ -341,6 +341,7 @@ export function PreviewStep({
           className={buttonVariants({ variant: "primary", size: "lg" })}
           disabled={
             isLoading ||
+            !validation?.is_valid ||
             isStructureLoading ||
             structureValidationError !== null ||
             isLinesPreviewBlocking

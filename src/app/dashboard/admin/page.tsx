@@ -95,8 +95,8 @@ export default async function AdminHubPage() {
             href="/dashboard/tenants"
             className="lg:col-span-2"
             icon={<MonitorIcon strokeWidth={1.75} />}
-            title="Organisation"
-            description="Membres et rôles"
+            title="Organisation et membres"
+            description="Ajouter un membre, gérer les rôles et l’organisation par défaut"
           />
           <HubCard
             href="/dashboard/admin/currencies"

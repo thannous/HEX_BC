@@ -94,13 +94,15 @@ test("INTDPGF01 imports the dossier spreadsheet from the IPv4 loopback page", {
     .toMatchObject({ document_kind: "dpgf", classification_status: "classified" });
   const documentId = (await document()).data!.id;
   await ui.app.open(`/dashboard/affaires/${projectId}?intakeDocument=${documentId}#intake`);
-  await screen.getByRole("button", "Importer cette DPGF", { exact: true }).click();
-  const launch = screen.getByRole("button", "Lancer l'import", { exact: true });
+  const launch = screen.getByRole("button", "Importer cette DPGF", { exact: true });
   await expect(launch).toBeEnabled();
   const pageOrigin = await browser.evaluate(() => location.origin);
   expect(pageOrigin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   const [response] = await Promise.all([
-    browser.waitForResponse(`${pageOrigin}/api/affaires/${projectId}/intake/files/${documentId}`),
+    browser.waitForResponse(`${pageOrigin}/api/affaires/${projectId}/intake/files/${documentId}`).then((source) => {
+      expect(source.status).toBe(200);
+      return browser.waitForResponse(`${pageOrigin}/api/affaires/${projectId}/intake/files/${documentId}`);
+    }),
     launch.click(),
   ]);
   expect(response.status).toBe(201);

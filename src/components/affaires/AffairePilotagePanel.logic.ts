@@ -52,7 +52,7 @@ export type PilotageException = {
 
 export type AffairePilotageWorkspace = Pick<
   AffaireIntakeWorkspace,
-  "documents" | "missingPieces" | "briefDraft"
+  "documents" | "missingPieces" | "briefDraft" | "briefOutdated"
 > | null;
 
 export type AffairePilotageCurrentVersion =

@@ -606,6 +606,8 @@ export function LineRow({
   // Contenus longs ou rares : ils vivent dans le menu « … » de la ligne au lieu
   // d'ajouter un rang de badges et de messages sous le titre.
   const vertical = verticalLineProof(sourceMetadata);
+  const dpgfNumber = sourceMetadata && typeof sourceMetadata === "object" && "dpgf_number" in sourceMetadata &&
+    typeof sourceMetadata.dpgf_number === "string" ? sourceMetadata.dpgf_number : null;
   const hasLineDetails =
     vertical !== null ||
     siteCostLabel !== null ||
@@ -680,6 +682,11 @@ export function LineRow({
             data-testid="estimate-line-checkbox"
           />
           {!hideEditingActions ? dragHandle : null}
+          {dpgfNumber && (
+            <span className="max-w-24 shrink-0 truncate font-mono text-xs text-foreground-secondary" title={`Poste DPGF ${dpgfNumber}`}>
+              <span className="sr-only">Poste DPGF </span>{dpgfNumber}
+            </span>
+          )}
           <div className="estimate-line-designation">
             <div
               ref={setCatalogueSuggestionsAnchor}

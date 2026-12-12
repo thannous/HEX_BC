@@ -362,7 +362,6 @@ export function buildAffaireFlowPanelModel(input: Readonly<AffaireFlowHierarchyP
   const missingPieces = input.intakeWorkspace?.missingPieces ?? [];
   const planExceptionCount = input.plansSummary?.exceptionCount ?? 0;
   const submissionReadiness = resolveSubmissionReadiness(input.finishLineSummary);
-  const finishLineBlockers = submissionReadiness?.blockers.map((flag) => flag.label) ?? [];
   const documentReadinessFlags = [
     ...(submissionReadiness?.blockers.filter((flag) => flag.category === "documents") ?? []),
     ...(submissionReadiness?.alerts.filter((flag) => flag.category === "documents") ?? []),
@@ -610,7 +609,7 @@ export function buildAffaireFlowPanelModel(input: Readonly<AffaireFlowHierarchyP
         });
     resultCard = {
       kind: "brief",
-      title: canonicalReadinessStatus === "not_ready" ? "Base de travail insuffisante" : "Dossier exploitable",
+      title: canonicalReadinessStatus === "not_ready" ? "Brief à confirmer" : "Dossier exploitable",
       message:
         canonicalReadinessStatus === "not_ready"
           ? "Confirmez le cadrage métier avant de structurer le devis ou de lancer le métré."
@@ -925,7 +924,6 @@ export function buildAffaireFlowPanelModel(input: Readonly<AffaireFlowHierarchyP
         ...(planExceptionCount > 0
           ? [`${planExceptionCount} écart${planExceptionCount > 1 ? "s" : ""} majeur${planExceptionCount > 1 ? "s" : ""} sur les métrés`]
           : []),
-        ...finishLineBlockers,
       ]).slice(0, 3);
 
   const hasDominantRegisterAction =

@@ -9,11 +9,12 @@ import { DefinitionList } from "@/components/ui/definition-list";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { NumberedItems, type NumberedItem } from "@/components/ui/numbered-items";
 import { OneLine } from "@/components/ui/one-line";
+import { Button } from "@/components/ui/button";
 import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
 import { registerColumnTells } from "@/components/ui/register-columns";
 import { StackedBar, StackedBarSwatch } from "@/components/ui/stacked-bar";
 import { StateSign } from "@/components/ui/state-sign";
-import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeWorkspaceMissingPiece } from "@/lib/affaires/intake";
+import { type AffaireIntakeWorkspaceMissingPiece } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import {
   AFFAIRE_REGISTER_KIND_LABELS, buildAffaireRegisterHubHref, type AffaireRegisterEntry, type AffaireRegisterSummary,
@@ -21,7 +22,7 @@ import {
 import type { AffaireOverviewTab, AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { AffaireHubMarginCardData } from "@/lib/affaires/server";
-import { dossierDocumentState } from "@/lib/affaires/document-triage";
+import { dossierLabels, savedCategory, dossierDocumentState } from "@/lib/affaires/document-triage";
 import { formatEUR } from "@/lib/money";
 
 import { PIECE_STATES } from "./AffaireDossierOverview";
@@ -90,7 +91,7 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
   return (
     <RegisterCard aria-label="Total HT" className="gap-4">
       <KeyFigure label={label} value={priced ? formatEUR(version.totalHtCents) : null}
-        note={!version ? "Aucun devis pour l’instant" : !priced ? "À venir : aucune ligne chiffrée"
+        note={!version ? "Aucun devis pour l’instant" : !priced ? "Aucune ligne chiffrée"
           : !analysis && marginPercent !== null ? `Marge ${MARGIN.format(marginPercent)} %` : undefined} />
       {priced && analysis ? <>
         <StackedBar label="Répartition du total HT" segments={[
@@ -117,7 +118,7 @@ const entryRank = (entry: AffaireRegisterEntry) =>
   entry.severity === "critical" ? 0 : entry.status === "clarify_with_client" || entry.severity === "warning" ? 1 : 2;
 
 /** The register's open points, the blocking ones first: each its own item, with its source and its place in the register. */
-export function registerPoints(projectId: string, entries: readonly AffaireRegisterEntry[], missingCategories: readonly AffaireIntakeWorkspaceMissingPiece[]) {
+export function registerPoints(projectId: string, entries: readonly AffaireRegisterEntry[], missingCategories: readonly AffaireIntakeWorkspaceMissingPiece[], assumptions?: readonly string[]) {
   const detectedLabels = new Map(missingCategories.map(({ code, label }) => [code, label]));
   const open = entries.filter((entry) => entry.status === "open" || entry.status === "clarify_with_client")
     // The intake also syncs undetected categories to the register. Keep explicitly reviewed points in the overview.
@@ -129,11 +130,13 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
   const shown = open.slice(0, VISIBLE_POINTS);
   const items: NumberedItem[] = shown.map((entry) => {
     const rank = entryRank(entry);
+    const earlier = entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
+      assumptions && !assumptions.includes(entry.text);
     return {
       id: `register-${entry.id}`,
       title: entry.text,
       tag: rank === 0 ? ENTRY_TAGS.critical : rank === 1 ? ENTRY_TAGS.clarify : ENTRY_TAGS.info,
-      sentence: `${AFFAIRE_REGISTER_KIND_LABELS[entry.kind]} · ${entry.scopeLabel}`,
+      sentence: earlier ? "Hypothèse antérieure · à comparer au brief" : `${AFFAIRE_REGISTER_KIND_LABELS[entry.kind]} · ${entry.scopeLabel}`,
       action: <div className="affaire-point-actions">
         {entry.sourceDocumentId && entry.sourceFileName ? <a className="journey-text-action affaire-point-source" href={pieceHref(projectId, entry.sourceDocumentId)}>
           <OneLine>{entry.sourceFileName}</OneLine>
@@ -187,7 +190,8 @@ export function OverviewPointsCard({ fact, items, unavailable, footer }: {
 }
 
 /** « Pièces »: the dossier's pieces as a register table, each opening in the documents' drawer. */
-export function OverviewPiecesCard({ projectId, documents, onSelectSection }: {
+export function OverviewPiecesCard({ projectId, documents, onSelectSection, onImport }: {
+  onImport?: (id: string) => void;
   projectId: string;
   documents: AffaireIntakeWorkspace["documents"] | null;
   onSelectSection?: (section: AffaireWorkbenchSection) => void;
@@ -223,10 +227,13 @@ export function OverviewPiecesCard({ projectId, documents, onSelectSection }: {
                       <OneLine>{document.fileName}</OneLine>
                     </a>
                   </th>
-                  <td>{AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.detectedCategory]}</td>
+                  <td>{dossierLabels[savedCategory(document)]}</td>
                   {showIndex ? <td className="typo-data">{index ?? "—"}</td> : null}
                   <td data-tone={word.sign === "blocking" ? "danger" : undefined} className="affaire-overview-piece-state">
                     <StateSign kind={word.sign} />{word.label}
+                    {onImport && document.driveSource?.connectionAvailable !== false && document.detectedCategory === "dpgf" && document.uploadStatus === "uploaded" &&
+                      document.classificationStatus === "classified" && <Button type="button" variant="link" size="sm" className="ml-2 font-medium text-primary underline"
+                        onClick={() => onImport(document.documentId)}>Importer cette DPGF</Button>}
                   </td>
                 </tr>
               );

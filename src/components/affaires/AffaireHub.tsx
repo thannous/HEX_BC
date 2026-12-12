@@ -1,5 +1,6 @@
 "use client";
 
+import { deadlineForInput } from "@/lib/affaires/submission-deadline";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useActionFeedback, useFeedbackRouter as useRouter } from "@/components/navigation/NavigationFeedback";
@@ -41,9 +42,11 @@ import type {
   AffaireRegisterTimelineEvent,
 } from "@/lib/affaires/register";
 import { AffaireRegisterCard } from "./AffaireRegisterCard";
+import { AffaireSubmissionSummary } from "./AffaireSubmissionSummary";
 import { AffaireFlowHierarchyPanel } from "./AffaireFlowHierarchyPanel";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
-import { DceWorkspace } from "./DceWorkspace";
+import { FolderInput } from "./useAffairePieceSources";
+import { DceWorkspace, type DceInput } from "./DceWorkspace";
 import { affaireManualEstimateHref } from "./useAffairePieceSources";
 import { BriefDraftCard } from "./BriefDraftCard";
 import { useBriefSectionReview } from "./useBriefSectionReview";
@@ -517,6 +520,7 @@ export function AffaireHub({
   const intakeWorkspace = dossier.workspace;
   const briefDraft = intakeWorkspace?.briefDraft ?? null;
   const briefReview = useBriefSectionReview(viewerProfileId, summary.project.id, briefDraft);
+  const dceInput = useRef<DceInput>(null);
   const plansSummary = dossier.plansSummary;
   const plansError = dossier.plansFromRead ? undefined : sectionErrors?.plansSummary;
   // Over a read, the suggestions follow the dossier on screen, computed as the server does.
@@ -525,6 +529,9 @@ export function AffaireHub({
   const projectDetailsValues = useMemo(() => ({
     projectName: summary.project.name,
     clientName: summary.project.clientName ?? "",
+    projectType: summary.project.projectType,
+    lotName: summary.project.lotName ?? "",
+    deadline: deadlineForInput(summary.project.submissionDeadlineAt),
     siteAddress: summary.project.siteAddress ?? "",
     siteContacts: toSiteContactDrafts(summary.project.siteContacts),
     reference: summary.project.reference ?? "",
@@ -580,18 +587,22 @@ export function AffaireHub({
       url.searchParams.delete(key);
     }
     url.hash = "";
-    if (section === "takeoff") setShowImportFlow(false);
+    setShowImportFlow(false);
     writeRouterHistory("push", url);
   }, []);
   const takeoffTabRequested = documentSearchParams.get("view") === "takeoff";
   const preparationExit = useRef<((navigate: () => void) => Promise<void>) | null>(null);
+  const importExit = useRef<typeof preparationExit.current>(null);
+  const registerImportExit = useCallback((exit: typeof importExit.current) => {
+    importExit.current = exit;
+  }, []);
   const registerPreparationExit = useCallback((exit: typeof preparationExit.current) => {
     preparationExit.current = exit;
   }, []);
   // The affaire's sections, in the shell's sidebar where it shows and in the page's own rail elsewhere: one list, and
   // the unsaved takeoff preparation may hold back any switch, a section's or the purchasing page's.
   const selectGuardedSection = useCallback((section: AffaireWorkbenchSection) => {
-    throughPreparationExit(preparationExit.current, () => selectSection(section));
+    throughPreparationExit(importExit.current ?? preparationExit.current, () => selectSection(section));
   }, [selectSection]);
   // The alerts line of the other sections opens the overview on its alerts; each opening is a new request.
   const [alertsFocusRequest, setAlertsFocusRequest] = useState(0);
@@ -1035,13 +1046,16 @@ export function AffaireHub({
     return () => document.removeEventListener(COCKPIT_EXECUTE_ACTION_EVENT, handler);
   }, [handleExecuteCockpitSuggestion, summary.project.id]);
   // The dossier as its title reads it: the takeoff's zone says what its confirmation will start.
+  const receivedPlanCount = intakeWorkspace?.documents.filter(doc =>
+    doc.uploadStatus === "uploaded" && doc.detectedCategory === "plans").length ?? 0;
   const takeoffDossierState = intakeWorkspace ? getAffaireDossierState({
     documents: intakeWorkspace.documents.filter((document) => !document.isBeingDeleted),
     briefStatus: intakeWorkspace.briefDraft?.status ?? null,
   }) : null;
   // One ink per page: the Chiffrage section's own step (the métré zone's, or « Démarrer ») quiets the version bar.
-  const sectionInk = affaireEstimateSectionHasInk({ zone: takeoffEnabled && liveDossier && showTakeoffZone ? { projectId: summary.project.id, data: takeoffZone ?? null, dossier: takeoffDossierState, planFileCount: plansSummary?.planFileCount ?? 0, canOperate: !isReadOnlyReview } : null, versionsCount: summary.versionsCount, timelineShown: !isFreshStartState && (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") });
+  const sectionInk = affaireEstimateSectionHasInk({ zone: takeoffEnabled && liveDossier && showTakeoffZone ? { projectId: summary.project.id, data: takeoffZone ?? null, dossier: takeoffDossierState, receivedPlanCount, planFileCount: plansSummary?.planFileCount ?? 0, canOperate: !isReadOnlyReview } : null, versionsCount: summary.versionsCount, timelineShown: !isFreshStartState && (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") });
 
+  const [directDpgf, setDirectDpgf] = useState(false);
   const [intakeDpgfCandidates, setIntakeDpgfCandidates] = useState<IntakeDpgfCandidate[]>([]);
   const [importResult, setImportResult] =
     useState<ConfirmUnifiedImportFlowResult | null>(null);
@@ -1059,7 +1073,18 @@ export function AffaireHub({
   );
   // TI-670 : l'import structuré s'ouvre sur les DPGF classées du dossier, depuis la carte DPGF du panneau Étude.
   // L'ancien pont de l'espace de dépôt n'était rendu qu'au départ à zéro, donc sans aucune pièce à importer.
+  const importDpgfPiece = (documentId: string) => {
+    const document = intakeWorkspace?.documents.find((item) => item.documentId === documentId && !item.isBeingDeleted && item.driveSource?.connectionAvailable !== false &&
+      item.uploadStatus === "uploaded" && item.classificationStatus === "classified" && item.detectedCategory === "dpgf");
+    if (!document || isReadOnlyReview || !intakeWorkspace?.canManageDocuments) return;
+    setDirectDpgf(true);
+    setIntakeDpgfCandidates([{ documentId, fileName: document.fileName, label: document.fileName }]);
+    documents.closeDocuments();
+    setImportResult(null);
+    setShowImportFlow(true);
+  };
   const startIntakeDpgfImport = () => {
+    setDirectDpgf(false);
     setImportResult(null);
     setIntakeDpgfCandidates((intakeWorkspace?.documents ?? [])
       .filter((document) => !document.isBeingDeleted && document.detectedCategory === "dpgf" &&
@@ -1072,10 +1097,12 @@ export function AffaireHub({
     setShowImportFlow(true);
   };
 
-  const journey = buildAffaireJourney({ intakeWorkspace: intakeWorkspace ?? null, dpgfSource, plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, currentVersion: summary.currentVersion ?? null, lineCount: summary.lineCount, structureMode: summary.structureMode, finishLineSummary, takeoffEnabled, plansError });
+  const journey = buildAffaireJourney({ totalHtCents: summary.currentVersion?.totalHtCents, intakeWorkspace: intakeWorkspace ?? null, dpgfSource, plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, currentVersion: summary.currentVersion ?? null, lineCount: summary.lineCount, structureMode: summary.structureMode, finishLineSummary, takeoffEnabled, plansError });
   // What the overview and the remise share: the affaire's stage, its dossier, its version, and the study's tools.
   const journeyProps = {
     projectId: summary.project.id, projectName: summary.project.name, intakeWorkspace: intakeWorkspace ?? null, dpgfSource,
+    submissionDeadlineAt: summary.project.submissionDeadlineAt,
+    onImportDpgfPiece: !isReadOnlyReview && intakeWorkspace?.canManageDocuments ? importDpgfPiece : undefined,
     // TI-768: « Préparer l'envoi » proposes the interlocutor's e-mail: the affaire's for a draft, the issued copy's for a resend.
     recipientEmail: sendRecipientEmail !== undefined ? sendRecipientEmail
       : summary.currentVersion?.status === "draft" ? summary.project.customerContact?.email ?? null : null,
@@ -1209,6 +1236,7 @@ export function AffaireHub({
       ) : null}
 
       <AffaireHubHeader
+        documents={intakeWorkspace?.documents}
         projectId={summary.project.id}
         section={activeSection}
         navigation={affaireNavigation}
@@ -1223,7 +1251,7 @@ export function AffaireHub({
         overview={activeSection === "overview" ? {
           status: overviewStatus(journey, summary.currentVersion ?? null), scope: briefDraft?.lots.join(", ") || null,
           deadline: dossierDeadline(intakeWorkspace?.documents ?? null),
-          estimate: overviewEstimateAction(summary.project.id, summary.currentVersion ?? null, canCreateEstimate),
+          estimate: isFreshStartState && intakeWorkspace?.canManageDocuments ? null : overviewEstimateAction(summary.project.id, summary.currentVersion ?? null, canCreateEstimate),
           // An empty dossier's step carries the add action itself.
           onAddDocuments: intakeWorkspace?.canManageDocuments && !isFreshStartState ? addDocuments : undefined,
         } : undefined}
@@ -1288,12 +1316,16 @@ export function AffaireHub({
       )}
 
       <IntakeUploadFeedback feedback={uploadFeedback} />
+      <FolderInput.Provider value={isFreshStartState && !isReadOnlyReview && intakeWorkspace?.canManageDocuments
+        ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
       <AffaireWorkbench>
         {addressRead && !isReadOnlyReview && intakeWorkspace?.canManageDocuments && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
-          <DceWorkspace key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
+          <DceWorkspace inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} />}
         {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
+        {!showImportFlow && activeSection === "submission" && <AffaireSubmissionSummary projectId={summary.project.id}
+          deadline={summary.project.submissionDeadlineAt} documents={intakeWorkspace?.documents} onOpenDossier={() => selectSection("dossier")} />}
         {activeSection === "takeoff" && !takeoffOptionsRequested ? (
           // The zone, when this section shows it too, holds the gesture of a request that waits: said once on the page.
           !needsTakeoffContent ? <TakeoffZoneShown.Provider value={takeoffZoneOnPage}>
@@ -1330,6 +1362,9 @@ export function AffaireHub({
       {/* Unified Import Flow (full-width, replaces grid when active) */}
       {showImportFlow ? (
         <UnifiedImportFlow
+          registerExit={registerImportExit}
+          autoStartDossierFile={directDpgf && intakeDpgfCandidates.length === 1}
+          existingPlanCount={Math.max(receivedPlanCount, plansSummary?.planFileCount ?? 0)}
           projectId={summary.project.id}
           intakeDpgfCandidates={intakeDpgfCandidates}
           takeoffEnabled={takeoffEnabled}
@@ -1346,6 +1381,7 @@ export function AffaireHub({
                 projectId={summary.project.id}
                 initialData={takeoffZone}
                 dossier={takeoffDossierState}
+                receivedPlanCount={receivedPlanCount}
                 planFileCount={plansSummary?.planFileCount ?? 0}
                 canOperate={!isReadOnlyReview}
                 currentVersion={summary.currentVersion
@@ -1404,7 +1440,7 @@ export function AffaireHub({
                     onReload={dossier.reload}
                     hideAddFilesAction={intakeWorkspacePresentation.hideAddFilesAction}
                     hideMissingPiecesAction={intakeWorkspacePresentation.hideMissingPiecesAction}
-                    dpgfAlreadyImported={dpgfSource !== null}
+                    dpgfAlreadyImported={dpgfSource?.importStatus === "completed" || (summary.structureMode?.importedLineCount ?? 0) > 0}
                     plansSynced={(plansSummary?.planSetCount ?? 0) > 0}
                   />
                 </div>
@@ -1412,6 +1448,9 @@ export function AffaireHub({
               {!isFreshStartState && intakeWorkspace !== undefined && (
                 <div id="brief" hidden={activeSection !== "dossier" || !detailsOpen} className="scroll-mt-24">
                   <BriefDraftCard
+                    documents={intakeWorkspace?.documents}
+                    projectLot={summary.project.lotName}
+                    briefOutdated={intakeWorkspace?.briefOutdated}
                     review={briefReview}
                     key={summary.project.id}
                     projectId={summary.project.id}
@@ -1479,6 +1518,7 @@ export function AffaireHub({
               {/* Register: moved to sidebar (Recommendation #3) */}
               <div id="register" className="scroll-mt-24" hidden={activeSection !== "register"}>
                 <AffaireRegisterCard
+                  briefContext={{ documents: intakeWorkspace?.documents, assumptions: briefDraft?.assumptions }}
                   projectId={summary.project.id}
                   versionId={summary.currentVersion?.id ?? null}
                   registerPage={registerPage ?? null}
@@ -1546,6 +1586,7 @@ export function AffaireHub({
         </>
       )}
       </AffaireWorkbench>
+      </FolderInput.Provider>
 
       {documents.requested && intakeWorkspace ? (
         <AffaireDocumentsDrawer
@@ -1569,14 +1610,7 @@ export function AffaireHub({
               requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView({ block: "start" }));
             }
           }}
-          onImportDpgf={(documentId) => {
-            const document = intakeWorkspace.documents.find((item) => item.documentId === documentId && !item.isBeingDeleted && item.uploadStatus === "uploaded" && item.classificationStatus === "classified" && item.detectedCategory === "dpgf");
-            if (!document || isReadOnlyReview || !intakeWorkspace.canManageDocuments) return;
-            setIntakeDpgfCandidates([{ documentId, fileName: document.fileName, label: document.fileName }]);
-            documents.closeDocuments();
-            setImportResult(null);
-            setShowImportFlow(true);
-          }}
+          onImportDpgf={importDpgfPiece}
         />
       ) : null}
 

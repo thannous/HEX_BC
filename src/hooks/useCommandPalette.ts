@@ -11,6 +11,7 @@ import {
 
 import { getAssistantOpener, subscribeAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { useUserContext } from "@/lib/auth/user-context";
+import { UUID_PATTERN } from "@/lib/value-guards";
 import { useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
 import { useUiMode } from "@/hooks/useUiMode";
 import { dispatchCockpitExecuteAction } from "@/lib/cockpit/events";
@@ -106,6 +107,23 @@ export function buildNavigationItemsFromNavGroups(
 
 export function buildNavigationItems(input: BuildNavGroupsInput): CommandItem[] {
   return buildNavigationItemsFromNavGroups(buildNavGroups(input));
+}
+
+export function assignmentCommands(pathname: string, role: BuildNavGroupsInput["role"]): CommandItem[] {
+  if (role !== "admin") return [];
+  const id = /^\/dashboard\/affaires\/([^/]+)/.exec(pathname)?.[1];
+  const current = Boolean(id && UUID_PATTERN.test(id));
+  const items: CommandItem[] = [{
+    id: "action-assign-affaire", group: "actions", label: "Affecter le chiffrage",
+    description: current ? "Responsable de cette affaire" : "Affaires · Plus d’actions sur la ligne de l’affaire",
+    keywords: ["assigner", "équipe", "equipe", "confier", "responsable"],
+    href: current ? `/dashboard/affaires/${id}#affectation` : "/dashboard/affaires",
+  }];
+  items.push({
+    id: "action-manage-members", group: "actions", label: "Gérer les membres de l’organisation",
+    keywords: ["ajouter", "équipe", "equipe", "utilisateur"], href: "/dashboard/memberships",
+  });
+  return items;
 }
 
 const RECENTS_KEY = "command-palette-recents";
@@ -235,8 +253,8 @@ export function useCommandPalette() {
               }),
           }),
     }));
-    return [...ACTION_ITEMS, ...assistantActions, ...contextualActions, ...navigationItems];
-  }, [navigationItems, cockpitSuggestions, openAssistant]);
+    return [...ACTION_ITEMS, ...assignmentCommands(pathname, tenantRole), ...assistantActions, ...contextualActions, ...navigationItems];
+  }, [navigationItems, cockpitSuggestions, openAssistant, pathname, tenantRole]);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

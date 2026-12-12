@@ -548,6 +548,8 @@ export function computeCockpitSuggestions(
 
   if (
     approvalSummary?.permissions.canPrepareRequest &&
+    (approvalSummary.correctionChecklist != null || approvalSummary.reasons?.some(reason =>
+      reason.approvalStatus === "missing" || reason.approvalStatus === "rejected")) &&
     (input.lineCount ?? 0) > 0
   ) {
     suggestions.push(

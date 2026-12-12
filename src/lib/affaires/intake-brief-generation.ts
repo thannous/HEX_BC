@@ -7,7 +7,6 @@ import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import * as durableIntake from "@/lib/workflows/affaire-intake-lifecycle";
 import {
   isAffaireIntakeCadDocument,
-  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   affaireIntakeBriefDraftSchema,
   normalizeAffaireIntakeTextList,
   type AffaireIntakeBriefBlockKey,
@@ -16,6 +15,7 @@ import {
   type AffaireIntakeWorkspaceMissingPiece,
 } from "@/lib/affaires/intake";
 import type { AffaireAccessProject } from "@/lib/affaires/access-server";
+import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
 import { confirmedScopes } from "./dce-scope-server";
 import type { AffaireIntakeDocumentRow } from "@/lib/affaires/intake-rows";
 import { getSafeProviderErrorCode } from "@/lib/affaires/intake-classification";
@@ -113,7 +113,7 @@ function buildReceivedPiecesEntries(
 ) {
   return documents.map((document) =>
     createBriefEntry(
-      `${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.document_kind]} · ${document.file_name}`.slice(0, 255),
+      `${dossierLabels[savedCategory({ detectedCategory: document.document_kind, extractedMetadata: document.extracted_metadata })]} · ${document.file_name}`.slice(0, 255),
       [document.id]
     )
   );
@@ -136,7 +136,8 @@ function buildFallbackAffaireBrief(input: {
   ) ?? input.project.client_name;
   const earliestDeadline = pickEarliestDeadline(input.documents);
   const lots = normalizeAffaireIntakeTextList(
-    input.documents.flatMap((document) => document.extracted_metadata.detectedLots),
+    [...(input.project.lot_name ? [input.project.lot_name] : []),
+      ...input.documents.flatMap((document) => document.extracted_metadata.detectedLots)],
     {
       maxItems: 20,
       maxLength: 160,
@@ -170,7 +171,7 @@ function buildFallbackAffaireBrief(input: {
     );
   }
 
-  if (clientName) {
+  if (clientName && clientName !== input.project.client_name) {
     scopeEntries.unshift(
       createBriefEntry(
         `Le projet semble porté pour ${clientName}.`,
@@ -245,7 +246,7 @@ function buildFallbackAffaireBrief(input: {
     6
   );
   const summaryParts = [
-    `Brief provisoire du dossier ${projectName}.`,
+    `Dossier ${projectName}.`,
     clientName ? `Client détecté : ${clientName}.` : "Client à confirmer.",
     `${input.documents.length} pièce(s) ont été retenues dans le dossier.`,
     lots.length > 0

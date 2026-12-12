@@ -884,7 +884,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     // The study's tools stay folded under the steps, whatever the step.
     await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
-    await expect(page.getByText("Prochaine étape")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Base du devis", exact: true })).toBeVisible();
     await expect(page.getByText("Reprise par l’ancien parcours")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
     // The action bar and its link to the affaire's takeoffs belong to « Chiffrage ».

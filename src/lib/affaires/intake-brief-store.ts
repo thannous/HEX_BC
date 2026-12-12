@@ -321,6 +321,20 @@ export async function fetchAffaireBriefForProject(input: {
 
 export class IntakeBriefValidationRequired extends Error {}
 
+// The inventory includes every current document. A regenerated lot at the same
+// index may have a different meaning and must not supply a manual lot's evidence.
+function keepEditedLots(previous: AffaireIntakeBriefDraft, generated: AffaireIntakeBriefDraft) {
+  const sources = generated.sources.filter(source => source.blockKey !== "lots");
+  const inventory = new Map(sources.filter(source => source.blockKey === "received_pieces")
+    .map(source => [source.sourceDocumentId, source.sourceFileName]));
+  for (const source of previous.sources) {
+    if (source.blockKey !== "lots" || !previous.lots[source.entryIndex]) continue;
+    const sourceFileName = inventory.get(source.sourceDocumentId);
+    if (sourceFileName) sources.push({ ...source, sourceFileName });
+  }
+  return { lots: previous.lots, sources };
+}
+
 export async function persistAffaireBriefDraft(input: {
   supabase: AffaireIntakeSupabaseClient;
   service: ReturnType<typeof createServiceRoleClient>;
@@ -336,7 +350,11 @@ export async function persistAffaireBriefDraft(input: {
 }) {
   const { existing } = input;
   const scopeInstruction = existing?.draft.scopeInstruction;
-  const draft = input.draft && { ...input.draft, scopeInstruction };
+  const lotsEdited = existing?.brief.generation_metadata.lots_edited === true;
+  const draft = input.draft && {
+    ...input.draft, scopeInstruction,
+    ...(lotsEdited && existing && keepEditedLots(existing.draft, input.draft)),
+  };
   const payload = draft ? {
     status: existing?.brief.status ?? "a_confirmer",
     summary: draft.summary, project_object: draft.projectObject, scope: draft.scope, lots: draft.lots,
@@ -344,6 +362,7 @@ export async function persistAffaireBriefDraft(input: {
     vigilance_points: draft.vigilancePoints, missing_elements: draft.missingElements,
     generation_metadata: { prompt_version: AFFAIRE_BRIEF_PROMPT_VERSION, generated_from_upload_id: input.uploadId,
       ...(scopeInstruction && { scope_instruction: scopeInstruction }),
+      ...(lotsEdited && { lots_edited: true }),
       input_revision: input.expectedRevision, regenerated_by: input.actorUserId ?? null,
       ...(input.aiReceipt ? { ai: input.aiReceipt } : {}) },
     last_generated_at: draft.lastGeneratedAt,

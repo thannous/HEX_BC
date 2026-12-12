@@ -34,7 +34,7 @@ async function openTeamAStudyPanel(ui: NativeUi) {
  await expect(ui.getByRole("region", { name: "Du plan au prix" })).toBeVisible();
  const studyPanel = ui.locator("details").filter({ has: ui.getByText("Choisir la base du devis et les métrés", { exact: true }) });
  await studyPanel.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
- await expect(studyPanel.getByText("Prochaine étape", { exact: true })).toBeVisible();
+ await expect(studyPanel.getByRole("region", { name: "Base du devis", exact: true })).toBeVisible();
  return studyPanel;
 }
 // The register is the « Points à traiter » section of the workbench.
@@ -67,10 +67,11 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     });
     const studyPanel = await openTeamAStudyPanel(page);
 
-    // 1234d5db renamed the analysis status « Analyse sous réserves » to « Préparation à confirmer »;
-    // the reservations stay readable in the readiness badge.
-    await expect(studyPanel.getByText("Préparation à confirmer", { exact: true })).toBeVisible();
-    await expect(studyPanel.getByText("Avancer sous réserves", { exact: true })).toBeVisible();
+    // The overview now shows the actual assumption in the points list and the plan action in the study tools.
+    const points = page.getByRole("region", { name: "Points à traiter", exact: true });
+    await expect(points.getByText("Prix fournisseurs à confirmer après la première passe de chiffrage.", { exact: true })).toBeVisible();
+    await expect(points.getByText("À trancher", { exact: true })).toBeVisible();
+    await expect(studyPanel.getByRole("button", { name: "État du métré", exact: true })).toBeVisible();
     // The contextual actions of the affaire are offered in « Chiffrage ».
     await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
       .getByRole("link", { name: "Chiffrage", exact: true }).click();
@@ -104,10 +105,8 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     });
     const studyPanel = await openTeamAStudyPanel(page);
 
-    await expect(studyPanel.getByText("Clarification client requise")).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Traiter 1 clarification client" }).last(),
-    ).toBeVisible();
+    await expect(studyPanel.getByRole("button", { name: "Traiter 1 clarification client", exact: true })).toBeVisible();
+    await expect(studyPanel.getByRole("button", { name: "État du métré", exact: true })).toHaveCount(0);
     const registerSection = await openTeamARegisterSection(page);
     await expect(
       registerSection.getByText(
@@ -133,10 +132,8 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     });
     const studyPanel = await openTeamAStudyPanel(page);
 
-    await expect(studyPanel.getByText("Revalidation requise").first()).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Relancer 1 revalidation critique" }).last(),
-    ).toBeVisible();
+    await expect(studyPanel.getByRole("button", { name: "Relancer 1 revalidation critique", exact: true })).toBeVisible();
+    await expect(studyPanel.getByRole("button", { name: "État du métré", exact: true })).toHaveCount(0);
     const registerSection = await openTeamARegisterSection(page);
     await expect(
       registerSection.getByText(

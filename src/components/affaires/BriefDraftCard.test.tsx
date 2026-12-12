@@ -7,6 +7,7 @@ import { ToastProvider } from "@/components/feedback/toast-provider";
 import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import { BriefDraftCard } from "./BriefDraftCard";
 import { useBriefSectionReview } from "./useBriefSectionReview";
+import { COCKPIT_OPEN_SURFACE_EVENT } from "@/lib/cockpit/events";
 
 const { refresh, confirmBrief } = vi.hoisted(() => ({ refresh: vi.fn(), confirmBrief: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), useSearchParams: () => new URLSearchParams(location.search) }));
@@ -23,13 +24,16 @@ const brief: AffaireIntakeBriefDraft = {
   updatedAt: UPDATED_AT, sources: [], uploadId: null, lastGeneratedAt: null, confirmedAt: null,
 };
 
-function ReviewedBriefCard({ draft, viewerProfileId, onPrepareTakeoff }: {
+function ReviewedBriefCard({ draft, viewerProfileId, onPrepareTakeoff, briefOutdated, onBackToDossier }: {
   draft: AffaireIntakeBriefDraft;
   viewerProfileId?: string;
   onPrepareTakeoff?: () => void;
+  briefOutdated?: boolean;
+  onBackToDossier?: () => void;
 }) {
   const review = useBriefSectionReview(viewerProfileId, PROJECT, draft);
-  return <BriefDraftCard review={review} projectId={PROJECT} briefDraft={draft} onPrepareTakeoff={onPrepareTakeoff} />;
+  return <BriefDraftCard review={review} projectId={PROJECT} briefDraft={draft} onPrepareTakeoff={onPrepareTakeoff}
+    briefOutdated={briefOutdated} onBackToDossier={onBackToDossier} />;
 }
 
 function renderCard(draft = brief, onPrepareTakeoff?: () => void) {
@@ -63,6 +67,33 @@ it("promotes a chosen observation explicitly and links directly to the plan with
     scopeInstruction: { mode: "areas", text: "Plomberie uniquement" } });
   expect(confirmBrief).not.toHaveBeenCalled();
 });
+
+it("edits lots directly under the scope instead of silently editing the summary", async () => {
+  const user = renderCard();
+  await user.click(screen.getByRole("button", { name: "Modifier – Lots concernés" }));
+  const field = screen.getByRole("textbox", { name: "Lots concernés 1" });
+  await user.clear(field);
+  await user.type(field, "08 Plomberie");
+  await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+  expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, lots: ["08 Plomberie"] });
+});
+
+it.each(["Vérifier sur PLB-01 indice A", "Vérifier les quantités de la DPGF"])(
+  "warns before saving a scope the plan reader cannot receive and keeps it as an explicit note: %s", async text => {
+    const user = renderCard();
+    await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
+    const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
+    await user.type(field, "Plomberie du lot 08 au RDC");
+    const save = screen.getByRole("button", { name: "Enregistrer la consigne" });
+    expect(save).toBeEnabled();
+    await user.clear(field);
+    await user.type(field, text);
+    expect(save).toBeDisabled();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(updateAffaireBrief).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /Ajouter aux points de vigilance/ }));
+    expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, vigilancePoints: [text] });
+  });
 
 it("opens only the documents associated with the selected scope entry", async () => {
   const basementPlan = "Plan sous-sol.pdf";
@@ -205,14 +236,52 @@ it("reopens only the perimeter when the human rule changes without any document 
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
 });
 
+it.each(["confirme", "a_confirmer"] as const)("requires a refresh for an outdated %s brief, including cockpit actions", async status => {
+  const prepare = vi.fn(), back = vi.fn(), user = userEvent.setup();
+  const view = (outdated: boolean) => <ToastProvider>
+    <ReviewedBriefCard draft={{ ...brief, status, confirmedAt: status === "confirme" ? UPDATED_AT : null }}
+      briefOutdated={outdated} onPrepareTakeoff={prepare} onBackToDossier={back} />
+  </ToastProvider>;
+  const card = render(view(false));
+  if (status === "a_confirmer") await review(user);
+  card.rerender(view(true));
+  expect(screen.getByText("À actualiser")).toBeVisible();
+  expect(screen.getByText(/Actualiser le brief/)).toBeVisible();
+  expect(screen.queryByText(/^(Confirmé|Brief de référence|À confirmer)/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Confirmer|Préparer le métré|Valider la rubrique/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Délimiter le périmètre sur le plan" })).not.toBeInTheDocument();
+  document.dispatchEvent(new CustomEvent(COCKPIT_OPEN_SURFACE_EVENT, { detail: { projectId: PROJECT, surfaceId: "brief-confirm" } }));
+  expect(prepare).not.toHaveBeenCalled();
+  expect(confirmBrief).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Retour au dossier" }));
+  expect(back).toHaveBeenCalledOnce();
+});
+
 it("opens preparation once the brief has been reviewed", async () => {
   const openPreparation = vi.fn();
   const user = renderCard(brief, openPreparation);
+  expect(screen.getByRole("button", { name: "Préparer le métré" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Confirmer sans métré" })).toBeDisabled();
   await review(user);
-  await user.click(screen.getByRole("button", { name: "Confirmer le brief" }));
+  await user.click(screen.getByRole("button", { name: "Préparer le métré" }));
   expect(openPreparation).toHaveBeenCalledOnce();
   expect(confirmBrief).not.toHaveBeenCalled();
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+});
+
+it("confirms in one click without plans, payment or opening preparation, and honours a server refusal", async () => {
+  const openPreparation = vi.fn();
+  const user = renderCard(brief, openPreparation);
+  await review(user);
+  confirmBrief.mockResolvedValueOnce({ ok: false, message: "Une pièce reste à valider." });
+  await user.click(screen.getByRole("button", { name: "Confirmer sans métré" }));
+  expect(confirmBrief).toHaveBeenCalledExactlyOnceWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT,
+    reviewedSections: ["scope", "assumptions", "vigilance_points", "missing_elements"], plans: [], payerNotice: null });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Une pièce reste à valider.");
+  expect(refresh).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Confirmer sans métré" }));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(openPreparation).not.toHaveBeenCalled();
 });
 
 it("confirms the brief alone when takeoff preparation is unavailable", async () => {

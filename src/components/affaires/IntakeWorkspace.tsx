@@ -6,16 +6,15 @@ import { usePathname, useSearchParams } from "next/navigation";
 import type { AffaireIntakeWorkspace as WorkspaceData } from "@/lib/affaires/intake-workspace-server";
 import type {
   AffaireIntakeBriefBlockKey,
-  AffaireIntakeDocumentKind,
 } from "@/lib/affaires/intake";
 import {
   AFFAIRE_INTAKE_BRIEF_BLOCK_LABELS,
-  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   isAffaireIntakeDocumentNeedingReview,
   isAffaireIntakeDocumentAwaitingLaunch,
   isAffaireIntakeDocumentProcessing,
 } from "@/lib/affaires/intake";
 import { Badge } from "@/components/ui/badge";
+import { dossierLabels, savedCategory, type DossierCategory } from "@/lib/affaires/document-triage";
 import {
   COCKPIT_OPEN_SURFACE_EVENT,
   type CockpitOpenSurfaceEventDetail,
@@ -286,11 +285,12 @@ export function IntakeWorkspace({
   const classifiedCount = classifiedDocs.length;
 
   const docsByCategory = useMemo(() => {
-    const grouped = new Map<AffaireIntakeDocumentKind, IntakeDocumentData[]>();
+    const grouped = new Map<DossierCategory, IntakeDocumentData[]>();
     for (const doc of classifiedDocs) {
-      const list = grouped.get(doc.detectedCategory) ?? [];
+      const category = savedCategory(doc);
+      const list = grouped.get(category) ?? [];
       list.push(doc);
-      grouped.set(doc.detectedCategory, list);
+      grouped.set(category, list);
     }
     return grouped;
   }, [classifiedDocs]);
@@ -366,7 +366,7 @@ export function IntakeWorkspace({
     focusBriefEntry
   );
   const focusBannerCategory = focusedDocument
-    ? AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[focusedDocument.detectedCategory]
+    ? dossierLabels[savedCategory(focusedDocument)]
     : null;
 
   return (

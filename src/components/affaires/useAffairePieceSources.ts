@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type DragEvent } from "react";
+import { createContext, useContext, useState, type DragEvent } from "react";
 
 import { dispatchCockpitOpenSurface } from "@/lib/cockpit/events";
 
@@ -19,7 +19,13 @@ export function affaireManualEstimateHref(projectId: string, currentVersion: { i
  * step: the computer's file picker, files dropped on the surface that spreads `dropTarget`, and Google Drive. Each goes
  * through the dossier's own upload (the intake workspace hears the request), so its messages show where it shows.
  */
+export const FolderInput = createContext<{
+  open: () => void;
+  drop: (data: DataTransfer) => void;
+} | null>(null);
+
 export function useAffairePieceSources(projectId: string) {
+  const folder = useContext(FolderInput);
   const [dragActive, setDragActive] = useState(false);
   const request = (files?: File[]) => dispatchCockpitOpenSurface({
     projectId,
@@ -46,13 +52,17 @@ export function useAffairePieceSources(projectId: string) {
       event.stopPropagation();
       setDragActive(false);
       const files = Array.from(event.dataTransfer.files ?? []);
-      if (files.length > 0) request(files);
+      if (folder && (Array.from(event.dataTransfer.items ?? []).some(item => item.webkitGetAsEntry?.()?.isDirectory) ||
+        (files.length === 1 && /\.zip$/i.test(files[0].name)))) {
+        folder.drop(event.dataTransfer);
+      } else if (files.length > 0) request(files);
     },
   };
   return {
     dragActive,
     dropTarget,
     openFilePicker: () => request(),
+    openFolder: folder?.open,
     openDrive: () => openGoogleDriveImport(projectId),
   };
 }

@@ -361,6 +361,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -601,9 +602,10 @@ describe("useEstimateEditorSyncController buffered updates", () => {
       batch.resolve(createBatchResult("627ef080-0001-4000-8000-000000000001", "token-batch", totals));
       await saved;
     });
-    expect(input.setTotalsOutOfSync).toHaveBeenLastCalledWith(true);
+    expect(input.setTotalsOutOfSync).not.toHaveBeenCalledWith(true);
     expect(result.current.state.hasPendingChanges).toBe(true);
     await act(async () => { await result.current.actions.flushBufferedItemUpdates(); });
+    expect(result.current.state.hasPendingChanges).toBe(false);
     expect(input.setTotalsOutOfSync).toHaveBeenLastCalledWith(false);
   });
 
@@ -637,10 +639,8 @@ describe("useEstimateEditorSyncController buffered updates", () => {
         quantity: 3,
       }),
     ]);
-    expect(input.setTotalsOutOfSync).toHaveBeenCalledWith(true);
-    expect(input.reportError).toHaveBeenCalledWith(
-      "Des modifications locales ont été récupérées. Elles restent en attente de synchronisation."
-    );
+    expect(input.setTotalsOutOfSync).not.toHaveBeenCalledWith(true);
+    expect(input.reportError).not.toHaveBeenCalledWith(expect.any(String));
     expect(result.current.actions.overlayPendingUpdates(input.items)).toEqual([
       expect.objectContaining({ title: "Titre local", quantity: 3 }),
     ]);
@@ -1069,6 +1069,7 @@ describe("useEstimateEditorSyncController conflicts and route changes", () => {
     expect(readStoragePayload(window.sessionStorage, storageKey)).toEqual(draft);
     expect(result.current.state.hasRestorableDraft).toBe(false);
     expect(result.current.state.hasPendingBufferedUpdates).toBe(true);
+    expect(input.setTotalsOutOfSync).not.toHaveBeenCalledWith(true);
     expect(input.reportError).toHaveBeenCalledWith(null);
     expect(input.reportNotice).toHaveBeenLastCalledWith(
       "Modifications locales restaurées. Les lignes restent en attente de synchronisation ; enregistrez le paramétrage pour confirmer les réglages."
@@ -1430,6 +1431,67 @@ describe("the shared document owns save intentions", () => {
     document.setDraftSettings(input.settings);
     return { ...input, document };
   }
+
+  it("recovers and autosaves a purchase price after a Strict Mode reload before the debounce", async () => {
+    const { useAutoSave } = await vi.importActual<typeof import("@/hooks/useAutoSave")>("@/hooks/useAutoSave");
+    mocks.useAutoSave.mockImplementation(useAutoSave);
+    vi.useFakeTimers();
+    const price = { unit_price_ht_cents: 2065 };
+    const version = createVersion({ calc_engine_version: 3 });
+    const fresh = () => withDocument(createInput({
+      activeVersion: version,
+      getVersionSnapshot: () => version,
+      items: [createItem("line-1", { unit_price_ht_cents: 0 })],
+    }));
+    const first = fresh();
+    const editor = renderHook(() => useEstimateEditorSyncController(first));
+    await settleDeferredEffects();
+    act(() => editor.result.current.actions.enqueueItemUpdate("line-1", price));
+    editor.unmount();
+    const key = autoSaveStorageKey(version.id);
+    expect(readStoragePayload(window.localStorage, key)).toMatchObject({
+      buffered_updates: [{ id: "line-1", updates: price }],
+    });
+
+    const reloaded = fresh();
+    const { result } = renderHook(() => useEstimateEditorSyncController(reloaded), { reactStrictMode: true });
+    await settleDeferredEffects();
+    expect(reloaded.document.getSnapshot().items[0]).toMatchObject(price);
+    expect(result.current.state.hasPendingChanges).toBe(true);
+    expect(result.current.state.autoSaveStatusLabel).toBe("Saisie récupérée · en attente");
+    expect(reloaded.setTotalsOutOfSync).not.toHaveBeenCalledWith(true);
+    expect(reloaded.reportError).not.toHaveBeenCalledWith(expect.any(String));
+    expect(mocks.batchEstimateOperations).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(key)).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(mocks.batchEstimateOperations).toHaveBeenCalledTimes(1);
+    expect(mocks.batchEstimateOperations).toHaveBeenCalledWith(
+      version.id, version.updated_at, [{ op: "update", id: "line-1", data: price }], expect.anything()
+    );
+    expect(reloaded.document.getSnapshot().confirmedItems[0]).toMatchObject(price);
+    expect(window.localStorage.getItem(key)).toBeNull();
+    expect(result.current.state.autoSaveStatusLabel).toBe("Sauvegardé");
+    act(() => result.current.actions.enqueueItemUpdate("line-1", { unit_price_ht_cents: 2100 }));
+    expect(result.current.state.autoSaveStatusLabel).toBe("En attente");
+  });
+
+  it("retires a recovered price already present in the server read without writing it again", async () => {
+    const input = withDocument(createInput({ items: [createItem("line-1", { unit_price_ht_cents: 0 })] }));
+    const key = autoSaveStorageKey(input.routeVersionId);
+    const price = { unit_price_ht_cents: 2065 };
+    window.localStorage.setItem(key, scopedDraftJson({
+      buffered_updates: [{ id: "line-1", updates: price }],
+      saved_at: "2026-07-15T09:00:00.000Z",
+    }));
+    const editor = renderHook(() => useEstimateEditorSyncController(input), { reactStrictMode: true });
+    await settleDeferredEffects();
+    expect(editor.result.current.state.hasPendingChanges).toBe(true);
+    act(() => { input.document.acceptItems([createItem("line-1", price)]); });
+    expect(editor.result.current.state.hasPendingChanges).toBe(false);
+    editor.unmount();
+    expect(window.localStorage.getItem(key)).toBeNull();
+    expect(mocks.batchEstimateOperations).not.toHaveBeenCalled();
+  });
 
   it("keeps an in-flight intention through a read and saves a newer return to the original value", async () => {
     const input = withDocument(createInput());

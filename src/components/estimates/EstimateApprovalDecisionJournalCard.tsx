@@ -5,6 +5,7 @@ import { useEffect, useId, useState, useTransition } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Card } from "@/components/ui/card";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -200,6 +201,13 @@ export function EstimateApprovalDecisionJournalCard({
   }
 
   const hasActiveFilters = Boolean(selectedAuthor || selectedDecision);
+
+  if (!journal.events.length && !hasActiveFilters && !isPending && !error) {
+    return <Disclosure label={title} count="Aucune décision" className="rounded-control border border-border p-2 text-sm">
+      <p className="my-2 text-muted-foreground">Les décisions de validation de cette version apparaîtront ici.</p>
+      <Button size="sm" variant="outline" onClick={() => loadJournal()}>Actualiser le journal</Button>
+    </Disclosure>;
+  }
 
   return (
     <Card className="min-w-0 overflow-hidden p-card" aria-busy={isPending}>

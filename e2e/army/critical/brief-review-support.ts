@@ -11,5 +11,6 @@ export async function reviewBriefSections(screen: ReturnType<typeof hydratedUi>[
     const validate = brief.getByRole("button", `Valider la rubrique – ${label}`, { exact: true });
     if (await validate.isVisible()) await validate.click();
   }
-  await expect(brief.getByRole("button", "Confirmer le brief", { exact: true })).toBeEnabled();
+  await expect(brief.getByRole("button", "Confirmer sans métré", { exact: true })).toBeEnabled();
+  await expect(brief.getByRole("button", "Préparer le métré", { exact: true })).toBeEnabled();
 }

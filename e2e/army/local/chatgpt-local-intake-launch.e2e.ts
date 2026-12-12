@@ -349,7 +349,7 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
     await expect(screen.getByRole("region", "Pièces du dossier", { exact: true })).toContainText(/^Pièces du dossier\s*1 pièce\b/i);
     await screen.getByRole("button", "Vérifier le brief", { exact: true }).click();
     await reviewBriefSections(screen);
-    await screen.getByRole("button", "Confirmer le brief", { exact: true }).click();
+    await screen.getByRole("region", "Brief affaire", { exact: true }).getByRole("button", "Préparer le métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     // Who pays is read when the dialog opens, for the brief as it is now.
     await openPreparationStep(dialog, "Mes documents");

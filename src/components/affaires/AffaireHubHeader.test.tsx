@@ -64,7 +64,7 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
       render(<Hub />);
       if (!readOnlyReview) {
         expect(within(portal).getByLabelText("Adresse du chantier")).toHaveFocus();
-        expect(within(portal).getByRole("button", { name: "Ajouter un contact" })).toBeVisible();
+        expect(within(portal).getByRole("button", { name: "Ajouter un contact chantier" })).toBeVisible();
         fireEvent.click(within(portal).getByRole("button", { name: "Annuler" }));
       }
       expect(portal).toBeEmptyDOMElement();
@@ -85,16 +85,16 @@ describe.each([false, true])("the hub's head (read-only review: %s)", (readOnlyR
     expect(head(container).textContent?.startsWith(`Affaires/${NAME}En étudeÀ l’attention de Léa Fictive`)).toBe(true);
     // The second line: one paragraph of the known facts.
     expect([...head(container).querySelectorAll("p")].map((line) => line.textContent))
-      .toEqual(["AF-2026-118 · SCI Fictive · Plomberie sanitaire · Remise le 18 déc. 2026"]);
+      .toEqual(["AF-2026-118 · SCI Fictive · Plomberie sanitaire · Remise à confirmer · 18 déc. 2026"]);
     expect(screen.getAllByText(NAME)).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Ouvrir le chiffrage" })).toBeVisible();
   });
 
   it("says only the facts it knows on the overview, and no second line without any", () => {
     const { container } = heading({ section: "overview", values: UNKNOWN, readOnlyReview, overview: { ...OVERVIEW, deadline: null } });
-    expect(head(container)).toHaveTextContent(new RegExp(`^Affaires/${NAME}En étude(Modifier la fiche)?Ouvrir le chiffragePlomberie sanitaire$`));
+    expect(head(container)).toHaveTextContent(new RegExp(`^Affaires/${NAME}En étude(Modifier la fiche)?Ouvrir le chiffragePlomberie sanitaire · Remise à fixer$`));
     const { container: bare } = heading({ section: "overview", values: UNKNOWN, readOnlyReview, overview: { ...OVERVIEW, scope: null, deadline: null } });
-    expect(head(bare).querySelectorAll("p")).toHaveLength(0);
+    expect(head(bare)).toHaveTextContent("Remise à fixer");
   });
 
   it.each([

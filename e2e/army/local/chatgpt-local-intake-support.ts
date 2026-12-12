@@ -146,7 +146,7 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     await waitForDossierAnalysis(ui, projectId, { launchRunning: launchState === "running" });
     await expect.poll(() => readOwnedPayerNoticeBasis(projectId, memberId), DEV_SERVER_WORK)
       .toEqual({ brief: "a_confirmer", active: notice, payer: true });
-    const confirm = ui.screen.getByRole("button", "Confirmer le brief", { exact: true });
+    const confirm = ui.screen.getByRole("region", "Brief affaire", { exact: true }).getByRole("button", "Préparer le métré", { exact: true });
     await ui.app.open(`/dashboard/affaires/${projectId}#brief`);
     await ui.browser.reload();
     await waitForHydration(ui.browser);

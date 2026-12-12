@@ -60,6 +60,7 @@ type AffaireTakeoffZoneProps = {
   initialData: AffaireTakeoffZoneData | null;
   dossier: AffaireDossierState | null;
   planFileCount: number;
+  receivedPlanCount?: number;
   canOperate: boolean;
   /** For the options of a launch on a version, while the automatic start is off. */
   currentVersion: { id: string; status: string; versionNumber: number } | null;
@@ -154,8 +155,8 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   // The gesture reads « avec ma clé API »: the reason beside it then names no plan to resume with.
   const [gestureViaKey, setGestureViaKey] = useState(false);
   const zoneOf = useCallback((zoneData: AffaireTakeoffZoneData | null) => buildAffaireTakeoffZone({
-    projectId, data: zoneData, dossier: props.dossier, planFileCount: props.planFileCount, canOperate,
-  }), [canOperate, projectId, props.dossier, props.planFileCount]);
+    projectId, data: zoneData, dossier: props.dossier, planFileCount: props.planFileCount, receivedPlanCount: props.receivedPlanCount, canOperate,
+  }), [canOperate, projectId, props.dossier, props.planFileCount, props.receivedPlanCount]);
   // A request or an analysis in flight changes without a gesture of this member: the zone is read again when the
   // affaire's takeoff marker moved, not on a timer of its own (useAffaireTakeoffZoneRead). While the member chooses in the
   // options, the zone keeps what they opened them on (a new answer would replace the plans they are choosing from): it

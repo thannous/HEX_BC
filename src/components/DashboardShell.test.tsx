@@ -144,6 +144,7 @@ function renderShell(pathname: string, widthRem: number, children: React.ReactNo
 }
 
 beforeEach(() => {
+  localStorage.setItem("mergeone:menu-labels", "hidden");
   state.pathname = "/dashboard";
   state.followed = [];
 });
@@ -230,6 +231,16 @@ describe("the shell without a header", () => {
     const status = screen.getByRole("contentinfo");
     expect(within(status).getByText("MergeOne")).toBeVisible();
     expect(within(status).getByText("MergeOne").closest("a")).toBeNull();
+  });
+
+  it("shows labels on a first visit and remembers an explicit collapse", () => {
+    localStorage.removeItem("mergeone:menu-labels");
+    renderShell("/dashboard", SIDEBAR_FROM + 4);
+    const menu = screen.getByRole("button", { name: "Menu MergeOne" });
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    expect(localStorage.getItem("mergeone:menu-labels")).toBe("hidden");
   });
 
   it("opens the full menu by a press on the « M », its wordmark and labels beside the icons, and closes it on Escape", async () => {
@@ -346,7 +357,7 @@ describe("the shell without a header", () => {
     fireEvent.click(opener);
     expect(opener).toHaveAttribute("aria-expanded", "true");
     act(() => screen.getByRole("button", { name: "Action de la page" }).focus());
-    expect(opener).toHaveAttribute("aria-expanded", "false");
+    expect(opener).toHaveAttribute("aria-expanded", "true");
   });
 
   it("opens the full menu on focus only when Tab brings the focus in, never for a focus given back to the rail", async () => {

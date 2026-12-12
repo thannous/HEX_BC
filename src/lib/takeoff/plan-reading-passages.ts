@@ -134,6 +134,10 @@ const NUMBERED_SCOPE_LOCATION = new RegExp(
   `${START}(?:r\\s*[+-]\\s*\\d{1,2}|(?:z|ss)${SCOPE_NUMBER}|${SCOPE_NOUN}\\s+(?:[a-z]\\s*)?[+-]?${SCOPE_NUMBER}${LOCATION_BOUNDARY})(?![a-z0-9])${NOT_A_QUANTITY}`, "g",
 );
 
+// Only the named floor levelling product in a scope. Bare P3 may be a level
+// or a plan reference. Keep the quantity guard even across punctuation.
+const SCOPE_LEVELLING_CLASS = new RegExp(`${START}ragreage p3${NOT_A_QUANTITY}${LOCATION_BOUNDARY}`, "g");
+
 /** The numbering that opens a title or a list item: « 3.2.1 », « 3. », « 4) ». Never transmitted. */
 const NUMBERING = /^(?:\d{1,2}(?:\.\d{1,2}){1,4}\.?|\d{1,2}[.)])\s+(?=\p{L})/u;
 const OPENS_WITH_UNIT = new RegExp(`^(?:${QUANTITY_UNIT}|${CHARACTERISTIC_UNIT})`);
@@ -196,7 +200,7 @@ function filterTechnicalPassage(passage: string, { next, previous, scope }: {
   const endsOnAllowance = (text: string) => ENDS_ON_ALLOWANCE.test(text) && !PERCENTAGE.test(text);
   if (PERCENTAGE.test(read) && (previous === null || (previous !== undefined && endsOnAllowance(fold(previous))))) return null;
   if (next !== undefined && /\p{N}/u.test(read) && endsOnAllowance(read) && (next === null || PERCENTAGE.test(fold(next)))) return null;
-  const scoped = scope ? read.replace(NUMBERED_SCOPE_LOCATION, "¤") : read;
+  const scoped = scope ? read.replace(NUMBERED_SCOPE_LOCATION, "¤").replace(SCOPE_LEVELLING_CLASS, "¤") : read;
   const left = CHARACTERISTICS.reduce((text, characteristic) => text.replace(characteristic, "¤"), scoped);
   return /\p{N}/u.test(left) ? null : written;
 }

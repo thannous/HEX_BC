@@ -1,3 +1,4 @@
+import { type TenderInsert } from "@/lib/affaires/tender-details";
 import { readFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import { createFoPriceResolver } from "@/lib/estimates/fo-price-origin-server";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -59,6 +60,7 @@ type ExistingProjectTarget = {
 
 type NewProjectTarget = {
   kind: "new";
+  tender?: TenderInsert;
   id?: string;
   name: string;
   reference?: string | null;
@@ -943,6 +945,7 @@ export async function persistCanonicalEstimate(
   const projectPayload =
     input.project.kind === "new"
       ? {
+          ...input.project.tender,
           id: projectId,
           name: input.project.name.trim(),
           reference: toNonEmptyString(input.project.reference),

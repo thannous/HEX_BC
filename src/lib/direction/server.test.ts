@@ -37,6 +37,7 @@ vi.mock("@/lib/direction/alerts", () => ({
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { buildDirectionSyntheticAlerts } from "@/lib/direction/alerts";
 import {
+  assignDirectionProjectOwner,
   fetchDirectionDashboardPageData,
   fetchDirectionProjectSignals,
 } from "@/lib/direction/server";
@@ -399,6 +400,54 @@ function createAlertRow(versionId: string, alertId: string, jobId: string, metad
   };
 }
 
+describe("assignDirectionProjectOwner", () => {
+  function fixture(role: string, targetRole: string, result: { data?: Row | null; error?: { code: string; message: string } }) {
+    const project = {
+      update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue(result),
+    };
+    const members = createSupabaseMock({
+      versions: [], jobs: [], alerts: [], memberships: [{ user_id: "new", role: targetRole }],
+      profiles: [{ id: "new", full_name: "Camille Fictive" }],
+    });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      tenantId: "tenant-1", tenantRole: role, userId: "owner-1",
+      supabase: { from: (table: string) => table === "estimate_projects" ? project : members.from(table) },
+    } as never);
+    return project;
+  }
+
+  it.each(["engineer", "director", "viewer"])("never updates for %s", async (role) => {
+    const project = fixture(role, "engineer", {});
+    await expect(assignDirectionProjectOwner("affaire", "new", "old")).rejects.toMatchObject({ status: 403 });
+    expect(project.update).not.toHaveBeenCalled();
+  });
+
+  it("checks the active organisation and the selected member before writing", async () => {
+    const project = fixture("admin", "director", {});
+    for (const next of ["outside", "new"]) {
+      await expect(assignDirectionProjectOwner("affaire", next, "old")).rejects.toMatchObject({ status: 403 });
+    }
+    expect(project.update).not.toHaveBeenCalled();
+  });
+
+  it("only replaces the expected owner of an active project, without changing any roles", async () => {
+    const project = fixture("admin", "engineer", { data: { user_id: "new" } });
+    await assignDirectionProjectOwner("affaire", "new", "old");
+    expect(project.update).toHaveBeenCalledWith({ user_id: "new" });
+    expect(project.eq.mock.calls).toEqual([
+      ["tenant_id", "tenant-1"], ["id", "affaire"], ["is_archived", false], ["user_id", "old"],
+    ]);
+  });
+
+  it("does not claim success after a simultaneous transfer or a labour role conflict", async () => {
+    fixture("admin", "engineer", { data: null });
+    await expect(assignDirectionProjectOwner("affaire", "new", "old")).rejects.toMatchObject({ code: "OWNER_CHANGED" });
+    fixture("admin", "engineer", { error: { code: "23503", message: "ESTIMATE_PROJECT_OWNER_LABOR_ROLE_MISMATCH" } });
+    await expect(assignDirectionProjectOwner("affaire", "new", "old")).rejects.toMatchObject({ code: "OWNER_LABOR_ROLE_MISMATCH" });
+  });
+});
+
 describe("fetchDirectionProjectSignals", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -571,6 +620,30 @@ describe("fetchDirectionProjectSignals", () => {
 describe("fetchDirectionDashboardPageData", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("keeps the confirmed client deadline independent of the estimate edit date and never invents one", async () => {
+    const confirmed = createVersionRow("confirmed", "v2", 2);
+    const pending = createVersionRow("pending", "v1", 1);
+    const instant = "2027-01-22T11:00:00.000Z";
+    const versions = [confirmed, pending].map((version, index) => ({
+      ...version, updated_at: "2026-12-12T11:00:00.000Z",
+      estimate_projects: { ...version.estimate_projects, submission_deadline_at: index ? null : instant },
+    }));
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      tenantId: "tenant-1", tenantRole: "admin", userId: "owner-1",
+      supabase: createSupabaseMock({ versions, jobs: [], alerts: [] }),
+    } as never);
+    const query = { page: 1, ownerUserId: null, lot: null, horizon: "all", onlyExceptions: false } as const;
+    const result = await fetchDirectionDashboardPageData(query);
+    expect(result.cards.find((card) => card.projectId === "confirmed")).toMatchObject({
+      submissionDeadlineAt: instant, internalTargetAt: "2026-12-19T11:00:00.000Z", riskScore: null,
+    });
+    expect(result.cards.find((card) => card.projectId === "pending")?.submissionDeadlineAt).toBeNull();
+    const weekly = await fetchDirectionDashboardPageData({ ...query, horizon: "this_week" });
+    expect(weekly.cards.some((card) => card.projectId === "pending")).toBe(false);
+    await fetchDirectionProjectSignals("confirmed", "v2");
+    expect(vi.mocked(buildDirectionSyntheticAlerts).mock.lastCall?.[0]?.sendTargetAt).toBe(instant);
   });
 
   it("batches large version filters before querying Supabase", async () => {

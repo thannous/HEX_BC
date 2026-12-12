@@ -206,7 +206,10 @@ describe("CostingWorkbookImport, what will be imported", () => {
     await user.upload(fileInput(), workbook());
 
     const dialog = within(await screen.findByRole("dialog", { name: "Colonnes à afficher" }));
-    expect(dialog.getByText(/Toutes les colonnes reconnues sont importées : ce choix ne change que l’affichage de l’aperçu\./)).toBeVisible();
+    expect(dialog.getByText(/Les cases ci-dessous règlent uniquement l’affichage/)).toBeVisible();
+    const sample = within(dialog.getByRole("table", { name: /Colonnes reconnues pour l’import/ }));
+    expect(sample.getByRole("cell", { name: "TUBE-20" })).toBeVisible();
+    expect(sample.getByRole("cell", { name: "12.5" })).toBeVisible();
     expect(sent).toEqual([]);
     // No spinner says the screen works while it waits for the office.
     expect(within(importPage()).queryByText(/Choix des colonnes/)).not.toBeInTheDocument();

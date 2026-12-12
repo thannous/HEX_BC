@@ -110,6 +110,16 @@ export function StructureReview({
   // Rows the « PU de vente imposé HT » column leaves without a PU: « Non chiffrée », never at 0 €.
   const notPricedRows = preview.summary.not_priced_rows;
 
+  if (!preview.candidates.length && !notPricedRows && !validationError) {
+    return (
+      <p className="text-sm text-foreground-secondary">
+        {preview.summary.total_rows} ligne(s) lue(s)
+        {preview.summary.zero_price_rows > 0 && ` · ${preview.summary.zero_price_rows} sans prix source`}
+        {preview.summary.ignored_footer_rows > 0 && ` · ${preview.summary.ignored_footer_rows} en pied de tableau ignorée(s)`}
+      </p>
+    );
+  }
+
   return (
     <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card" aria-labelledby="structure-review-title">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -135,9 +145,9 @@ export function StructureReview({
               {notPricedRows} ligne(s) « Non chiffrée »
             </span>
           ) : null}
-          {preview.summary.zero_price_rows > 0 || notPricedRows === 0 ? (
+          {preview.summary.zero_price_rows > 0 ? (
             <span className="rounded-full bg-warning-subtle px-2 py-1 font-medium text-warning">
-              {preview.summary.zero_price_rows} ligne(s) à 0 €
+              {preview.summary.zero_price_rows} ligne(s) sans prix source
             </span>
           ) : null}
           <span className="rounded-full bg-muted px-2 py-1 font-medium text-muted-foreground">

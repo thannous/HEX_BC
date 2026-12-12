@@ -18,6 +18,7 @@ export type JourneyInput = {
   approvalSummary: EstimateApprovalSummary | null;
   currentVersion: AffairePilotageCurrentVersion;
   lineCount: number;
+  totalHtCents?: number | null;
   structureMode?: AffairePilotageStructureMode;
   finishLineSummary?: AffaireHubFinishLineSummaryResult | null;
   takeoffEnabled?: boolean;
@@ -30,7 +31,7 @@ export function buildAffaireJourney(input: JourneyInput) {
   const documents = input.intakeWorkspace?.documents ?? [];
   const reviewCount = documents.filter(isAffaireIntakeDocumentNeedingReview).length;
   const processingCount = documents.filter(isAffaireIntakeDocumentProcessing).length;
-  const briefConfirmed = input.intakeWorkspace?.briefDraft?.status === "confirme";
+  const briefConfirmed = !input.intakeWorkspace?.briefOutdated && input.intakeWorkspace?.briefDraft?.status === "confirme";
   const issued = input.currentVersion?.status === "sending" || input.currentVersion?.status === "sent" || input.currentVersion?.status === "accepted" || input.currentVersion?.status === "archived";
   const accepted = input.currentVersion?.status === "accepted";
   const order = input.finishLineSummary?.readyToOrder;
@@ -49,13 +50,17 @@ export function buildAffaireJourney(input: JourneyInput) {
     ? input.lineCount > 0 || linkedDpgfReady || (input.plansSummary?.planFileCount ?? 0) > 0
     : reviewCount === 0 && processingCount === 0 && !documents.some(doc => doc.classificationStatus === "awaiting_launch") && briefConfirmed);
   const canShowOutput = issued || (cadrageReady && structureReady && !takeoffNeedsWork);
+  const readiness = input.finishLineSummary?.readyToSend;
+  const needsPricing = input.lineCount > 0 && (input.totalHtCents === 0 ||
+    Boolean(readiness?.blockingFlags?.some(flag => flag.category === "estimate_quality")));
+  const readyForClient = canShowOutput && !needsPricing && (readiness?.status === "ready" || readiness?.status === "warning");
   const current: JourneyStage = showPurchases && accepted ? "achats"
-    : issued ? "remise" : !cadrageReady ? "cadrage" : !canShowOutput ? "etude" : "remise";
+    : issued ? "remise" : !cadrageReady ? "cadrage" : !canShowOutput || needsPricing ? "etude" : "remise";
   const stages = [
     { key: "cadrage" as const, label: "Cadrage" as const, description: "Documents, périmètre et brief" },
     { key: "etude" as const, label: "Étude" as const, description: "Structure, métrés et prix" },
     { key: "remise" as const, label: "Remise" as const, description: "Validation, PDF et email client" },
     ...(showPurchases ? [{ key: "achats" as const, label: "Achats" as const, description: "Brouillons de commandes fournisseurs" }] : []),
   ];
-  return { current, stages, reviewCount, processingCount, briefConfirmed, canShowOutput, showPurchases, issued, accepted };
+  return { current, briefOutdated: Boolean(input.intakeWorkspace?.briefOutdated), needsPricing, readyForClient, stages, reviewCount, processingCount, briefConfirmed, canShowOutput, showPurchases, issued, accepted };
 }

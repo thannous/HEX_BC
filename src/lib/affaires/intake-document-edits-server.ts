@@ -27,6 +27,7 @@ export async function reclassifyAffaireDocument(input: {
   documentId: string;
   category: AffaireIntakeDocumentKind;
   drawingKind?: DrawingKind;
+  consultationRules?: boolean;
 }, schedulePlanSync: (task: () => Promise<void>) => void = after) {
   const { context, project } = await requireAffaireAccess(input.projectId, "write");
 
@@ -38,6 +39,8 @@ export async function reclassifyAffaireDocument(input: {
 
   const drawingView = input.category === "plans" && input.drawingKind
     ? { ...document.extracted_metadata.drawingView, kind: input.drawingKind, manual: true } : null;
+  const consultationRules = input.category === "annexes" ? input.consultationRules
+    : document.extracted_metadata.consultationRules ? false : undefined;
   const classificationStatus = deriveAffaireIntakeClassificationStatus({
     documentKind: input.category,
     confidence: input.category === "a_classer" ? 0.4 : 1,
@@ -70,7 +73,10 @@ export async function reclassifyAffaireDocument(input: {
       .from("affaire_intake_documents")
       .update({
         document_kind: input.category,
-        ...(drawingView && { extracted_metadata: { ...document.extracted_metadata, drawingView } }),
+        ...((drawingView || consultationRules !== undefined) && { extracted_metadata: {
+          ...document.extracted_metadata, ...(drawingView && { drawingView }),
+          ...(consultationRules !== undefined && { consultationRules }),
+        } }),
         ...(input.category !== document.document_kind ? { document_priority: "secondary" } : {}),
         classification_status: classificationStatus,
         confidence: input.category === "a_classer" ? 0.4 : 1,

@@ -14,6 +14,9 @@ import type { EstimateExportMode } from "@/lib/estimates/export-client";
 import type { Database } from "@/types/database";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type { EstimateEditorToolbarProps } from "@/hooks/estimate-editor-view-props";
+import { AUTOSAVE_MAX_WAIT_MS } from "@/hooks/useEstimateEditorSyncController.types";
+
+const autoSaveDelay = `Envoi automatique des lignes sous ${AUTOSAVE_MAX_WAIT_MS / 1000} s`;
 
 // Rendered inside the "Plus d’actions" menu only: load it when the menu opens.
 const SaveAsTemplateButton = dynamic(
@@ -330,7 +333,7 @@ function MoreActionsDropdown({
               </button>
               <p className="px-4 pb-1 text-xs leading-reading text-muted-foreground">
                 {isAutoSaveEnabled
-                  ? "Les lignes sont automatiques ; le paramétrage reste manuel."
+                  ? `${autoSaveDelay}. Enregistrez les paramètres manuellement.`
                   : "Les modifications restent en attente jusqu’à une sauvegarde manuelle."}
               </p>
               <button
@@ -613,11 +616,14 @@ export function EstimateEditorToolbar({
   versionId,
 }: EstimateEditorToolbarProps & ReviewAction) {
   const formattedLastSavedAt = formatLastSavedAt(lastSavedAt);
-  const autoSaveStatusDescription = `État de synchronisation : ${autoSaveStatusLabel}${
-    formattedLastSavedAt
-      ? `. Dernière sauvegarde : ${formattedLastSavedAt}`
-      : ""
-  }`;
+  const pendingHint = autoSaveStatus === "pending" && !isSaveNowDisabled
+    ? `${isAutoSaveEnabled ? autoSaveDelay : "Sauvegarde automatique désactivée"}. Ctrl+S pour enregistrer maintenant`
+    : null;
+  const autoSaveStatusDescription = [
+    `État de synchronisation : ${autoSaveStatusLabel}`,
+    pendingHint,
+    formattedLastSavedAt && `Dernière sauvegarde : ${formattedLastSavedAt}`,
+  ].filter(Boolean).join(". ");
   // Un enregistrement à jour se lit sans attirer l'œil ; un envoi en cours, une erreur ou un conflit gardent leur badge.
   const isQuietAutoSaveStatus = autoSaveStatus === "saved" || autoSaveStatus === "idle";
   const breadcrumbs = projectId
