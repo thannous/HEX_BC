@@ -92,7 +92,7 @@ function readDefinition(text: string) {
   // particular "BS-BOUCHE EXTRACTION EXISTANTE" must still veto a different
   // meaning of BS. Keep the text intact until legendCodes checks the target.
   const entry = /^([A-Z]{1,5}(?:-?\d{1,3})?)(?:\s*-\s*|\s+)([^\s\d-].*)$/u.exec(text);
-  if (!entry || /^[A-Z0-9-]+\s*[:=]/.test(entry[2])) return null;
+  if (!entry || /^[A-Z0-9-]+(?:\s*[:=–—]|\s+-\s+)/.test(entry[2])) return null;
   // A bare suffix like "-EX" may be the rest of the identifier.
   if (keyPattern.test(entry[2]) && !printedTarget(entry[2])) return null;
   return entry;

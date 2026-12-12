@@ -113,7 +113,8 @@ describe("définitions imprimées", () => {
       label("DN20 : Axe", 590, 90)), [], "DN20")).toEqual([]);
   });
 
-  it.each(["BS-1A : Bouche", "BS-EX : Extraction", "BS - 1 : Bouche", "BS - 10B : Porte"])(
+  it.each(["BS-1A : Bouche", "BS-EX : Extraction", "BS-EX – Extraction", "BS-EX — Extraction",
+    "BS-EX - Extraction", "BS - 1 : Bouche", "BS - 10B : Porte"])(
     "does not shorten %s to BS", wrong => {
       const index = sheet(label("BS", 50, 80), title, label("BS - Bouche de soufflage", 590, 65), label(wrong, 590, 90));
       expect(sources(index, [], "BS")).toEqual([]);
