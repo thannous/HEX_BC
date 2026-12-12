@@ -335,13 +335,18 @@ armyTest("TKPC03 reconnaître une offre classée DPGF sans présumer la vente", 
   const stored = async () => (await setup.from("affaire_intake_documents").select("document_kind,classification_source,upload_status")
     .eq("project_id", projectId).eq("file_name", "Lot_42.pdf").single()).data;
   await expect.poll(async () => (await stored())?.upload_status).toBe("uploaded");
+  // Leave the deposit page before seeding the historical analysis. A hash-only
+  // navigation would keep the pre-analysis document in the mounted drawer.
+  await app.open("/dashboard/affaires");
   expect((await setup.from("affaire_intake_documents").update({
     classification_status: "classified", classification_source: "ai", document_kind: "dpgf",
     confidence: 0.86, document_priority: "primary", classified_at: new Date().toISOString(),
   }).eq("project_id", projectId).eq("file_name", "Lot_42.pdf")).error).toBeNull();
 
-  await app.open(page + "#intake");
+  expect(await stored()).toMatchObject({ document_kind: "dpgf", classification_source: "ai" });
+  await app.open(`/dashboard/affaires/${projectId}?view=overview#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
+  await expect(drawer.getByRole("button", /^À vérifier\s*1$/)).toBeVisible();
   const choice = drawer.getByLabel("Catégorie de Lot_42.pdf");
   await expect(choice).toHaveValue("commercial_quote");
   await expect(drawer.getByText(/Offre commerciale repérée en première page/)).toBeVisible();
