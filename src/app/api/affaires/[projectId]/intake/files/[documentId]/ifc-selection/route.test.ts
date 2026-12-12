@@ -24,12 +24,12 @@ const doc = { id: documentId, upload_id: "depot", created_at: "2026-03-04", file
 function access(row: unknown = doc) {
   const mock = {
     select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(),
-    update: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data: row }),
+    update: vi.fn(), rpc: vi.fn().mockResolvedValue({ data: true }), maybeSingle: vi.fn().mockResolvedValue({ data: row }),
     list: vi.fn().mockResolvedValue({ data: [] }), download: vi.fn(), upload: vi.fn().mockResolvedValue({ error: null }),
   };
   vi.mocked(createServiceRoleClient).mockReturnValue({ storage: { from: () => mock } } as never);
   vi.mocked(requireAffaireAccess).mockResolvedValue({
-    context: { tenantId: "tenant", supabase: { from: () => mock } }, project: { id: projectId },
+    context: { tenantId: "tenant", supabase: { from: () => mock, rpc: mock.rpc } }, project: { id: projectId },
   } as never);
   return mock;
 }
@@ -60,8 +60,10 @@ describe("choix des réseaux du document", () => {
     const response = await patch();
     expect(await response.json()).toEqual({ ok: true, data: { revision: 1, selection } });
     expect(requireAffaireAccess).toHaveBeenCalledWith(projectId, "write");
-    expect(db.eq.mock.calls).toEqual([["tenant_id", "tenant"], ["project_id", projectId], ["id", documentId], ["upload_status", "uploaded"]]);
-    expect(db.is.mock.calls).toEqual([["deleted_at", null], ["deletion_token", null]]);
+    const checks = [["estimate_projects.is_archived", false], ["tenant_id", "tenant"], ["project_id", projectId], ["id", documentId], ["upload_status", "uploaded"]];
+    expect(db.eq.mock.calls).toEqual([...checks, ...checks]);
+    expect(db.is.mock.calls.slice(-2)).toEqual([["deleted_at", null], ["deletion_token", null]]);
+    expect(db.rpc).toHaveBeenCalledWith("can_access_affaire_intake_project", { p_project_id: projectId, p_tenant_id: "tenant" });
     expect(db.upload).toHaveBeenCalledWith(expect.stringMatching(/^[^/]+\/[a-f0-9]{64}\/000000001$/),
       Buffer.from(JSON.stringify(selection)), expect.objectContaining({ upsert: false }));
     db.list.mockResolvedValue({ data: [{ name: "000000001" }] });
@@ -90,6 +92,19 @@ describe("choix des réseaux du document", () => {
     const db = access();
     expect((await patch({ revision: 1, selection })).status).toBe(409);
     expect(db.upload).not.toHaveBeenCalled();
+  });
+
+  it("revérifie les droits et la pièce après le téléchargement", async () => {
+    const linked = { ...doc, drive_file_id: "fictif" };
+    vi.mocked(readAffaireDocumentPreview).mockResolvedValue({ bytes, fileName: "Atelier.IFC", mimeType: "application/octet-stream" });
+    const lost = access(linked);
+    lost.rpc.mockResolvedValue({ data: false });
+    expect((await patch()).status).toBe(403);
+    expect(lost.upload).not.toHaveBeenCalled();
+    const removed = access(linked);
+    removed.maybeSingle.mockResolvedValueOnce({ data: linked }).mockResolvedValueOnce({ data: null });
+    expect((await patch()).status).toBe(409);
+    expect(removed.upload).not.toHaveBeenCalled();
   });
 
   it("refuse un enregistrement concurrent intervenu entre lecture et écriture", async () => {

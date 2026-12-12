@@ -4,7 +4,7 @@ import { requireAffaireAccess } from "./access-server";
 import { AFFAIRE_INTAKE_BUCKET, getAffaireIntakeFileExtension } from "./intake";
 import { readAffaireDocumentPreview } from "./intake-document-preview";
 import { ifcSelectionSchema, type IfcChoice, type IfcSelection } from "@/lib/cad/ifc-selection";
-import { badRequest, conflict, internalError, notFound } from "@/lib/http/api-response";
+import { badRequest, conflict, forbidden, internalError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { sha256Hex } from "@/lib/takeoff/sha256";
 
@@ -18,11 +18,13 @@ export async function documentIfcChoice(
   projectId: string, documentId: string, change?: Change, signal?: AbortSignal,
 ): Promise<IfcChoice> {
   const { context, project } = await requireAffaireAccess(projectId, change ? "write" : "read");
-  const { data: doc, error } = await context.supabase.from("affaire_intake_documents")
-    .select("id,upload_id,created_at,file_name,content_sha256,drive_file_id,storage_path")
+  const active = () => context.supabase.from("affaire_intake_documents")
+    .select("id,upload_id,created_at,file_name,content_sha256,drive_file_id,storage_path,estimate_projects!affaire_intake_documents_project_id_fkey!inner(is_archived)")
+    .eq("estimate_projects.is_archived", false)
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId)
     .eq("upload_status", "uploaded").is("deleted_at", null).is("deletion_token", null)
     .maybeSingle();
+  const { data: doc, error } = await active();
   if (error) throw internalError("Impossible de lire le choix des réseaux.", error);
   if (!doc || (!doc.storage_path && !doc.drive_file_id)) throw notFound("Cette pièce n’est plus disponible.");
   if (getAffaireIntakeFileExtension(doc.file_name) !== "ifc") throw badRequest("Choisissez une maquette IFC.");
@@ -57,6 +59,17 @@ export async function documentIfcChoice(
   // The slot is immutable. Two tabs starting at the same revision cannot overwrite each other.
   const revision = current.revision + 1;
   const path = `${folder}/${String(revision).padStart(9, "0")}`;
+  // A Drive download can be slow. Recheck live write rights, the active project and the same
+  // document through the member's client, independent of the memoized request context.
+  const [rights, refreshed] = await Promise.all([
+    context.supabase.rpc("can_access_affaire_intake_project", { p_project_id: project.id, p_tenant_id: context.tenantId }),
+    active(),
+  ]);
+  if (rights.error || !rights.data) throw forbidden("Accès refusé à cette affaire.");
+  const now = refreshed.data;
+  if (refreshed.error || !now || now.id !== doc.id || now.upload_id !== doc.upload_id || now.created_at !== doc.created_at
+    || now.content_sha256 !== doc.content_sha256 || now.drive_file_id !== doc.drive_file_id
+    || now.storage_path !== doc.storage_path || now.file_name !== doc.file_name) throw conflict(changed);
   const { error: saveError } = await storage.upload(path, Buffer.from(JSON.stringify(change.selection)), {
     contentType: "application/octet-stream", upsert: false, cacheControl: "0",
   });

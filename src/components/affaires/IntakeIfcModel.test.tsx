@@ -72,6 +72,93 @@ const rows = (dialog: ReturnType<typeof within>) =>
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("choix des réseaux IFC", () => {
+  const identity = { sha256: "a".repeat(64), catalogue: "b".repeat(64) };
+  const doc = { url: "/piece/ifc-selection", identity, canManage: true };
+  const model: IfcModel = {
+    ...MODEL,
+    networks: { items: [
+      { kind: "system", name: "Arrosage du jardin", abbreviation: "JAR", source: "IfcSystem", group: 10 },
+      { kind: "system", name: "Sprinkler", source: "IfcDistributionSystem", group: 11 },
+      { kind: "none", name: "Sans réseau", source: "À revoir" },
+      { kind: "multiple", name: "Plusieurs réseaux", source: "À revoir" },
+    ], byElement: new Map([[1, [0]], [2, [1]], [3, []], [4, [0, 1]]]) },
+    rows: [0, 1, 2, 3].map(network => row(1, "Tuyau", 0, 1, { network, length: 1 + network, lengths: 1 })),
+    mesh: { ...MESH, groups: MESH.groups.slice(0, 4).map((g, network) => ({ ...g, cls: 1, storey: 0, network })) },
+    elements: 4, counted: 4,
+  };
+  const mount = (document = doc) => render(<IntakeIfcModel document={document} model={model} fileName="Chaufferie.ifc" expanded onExpandedChange={vi.fn()} />);
+  const result = (mask: string | null, revision = 1, catalogue = identity.catalogue) =>
+    Response.json({ ok: true, data: { revision, selection: mask && { ...identity, catalogue, mask } } });
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  const box = (name: RegExp) => screen.getByRole("checkbox", { name });
+  const summarized = () => screen.getByText("Éléments affichés").nextElementSibling?.textContent;
+
+  it("affiche les longueurs et la source, recherche par code et limite le relevé BIM et la vue aux réseaux gardés", async () => {
+    const user = userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const fetch = vi.fn().mockResolvedValueOnce(result(null, 0)).mockResolvedValueOnce(result("1000"));
+    vi.stubGlobal("fetch", fetch);
+    mount();
+    expect(button(/Exporter les quantités/)).toBeDisabled();
+    expect(await screen.findByRole("checkbox", { name: /jardin.*JAR.*IfcSystem.*1 m/ })).toBeChecked();
+    expect(summarized()).toBe("4");
+    await user.click(box(/Sprinkler/));
+    expect(box(/Plusieurs réseaux/)).not.toBeChecked();
+    await user.click(button("Tout écarter"));
+    expect(button(/Copier le relevé/)).toBeDisabled();
+    await user.type(screen.getByRole("searchbox"), "jar");
+    expect(screen.queryByRole("checkbox", { name: /Sprinkler/ })).toBeNull();
+    await user.click(box(/jardin/));
+    expect(summarized()).toBe("1");
+    expect(view()).toHaveAttribute("data-shown", "1000");
+    await user.click(button("Enregistrer les réseaux"));
+    expect(await screen.findByText("Choix enregistré")).toBeInTheDocument();
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ revision: 0, selection: { ...identity, mask: "1000" } });
+    await user.click(button("Copier le relevé BIM"));
+    expect(write.mock.calls[0][0]).toContain("Arrosage du jardin");
+    expect(write.mock.calls[0][0]).not.toMatch(/Sprinkler|Sans réseau|Plusieurs réseaux/);
+    write.mockRestore();
+  });
+
+  it("rétablit les choix en lecture seule et ne propose aucune écriture", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(result("0100")));
+    mount({ ...doc, canManage: false });
+    expect(await screen.findByRole("checkbox", { name: /Sprinkler/ })).toBeChecked();
+    expect(box(/jardin/)).not.toBeChecked();
+    expect(view()).toHaveAttribute("data-shown", "0100");
+    expect(screen.queryByRole("button", { name: /Enregistrer les réseaux/ })).toBeNull();
+  });
+
+  it("ne reporte pas un choix sur une liste réordonnée et laisse les quantités à zéro", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(result("0100", 1, "d".repeat(64))));
+    mount();
+    expect(await screen.findByRole("alert")).toHaveTextContent("autre version");
+    expect(summarized()).toBe("0");
+    expect(button(/Exporter les quantités/)).toBeDisabled();
+    expect(view()).toHaveAttribute("data-shown", "0000");
+  });
+
+  it("ne revient pas à toute la maquette après un échec et recharge le choix concurrent", async () => {
+    const user = userEvent.setup();
+    const fetch = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(result("0100"))
+      .mockResolvedValueOnce(new Response("", { status: 409 })).mockResolvedValueOnce(result("0010", 2));
+    vi.stubGlobal("fetch", fetch);
+    mount();
+    await screen.findByRole("alert");
+    expect(summarized()).toBe("0");
+    await user.click(button("Réessayer"));
+    await user.click(await screen.findByRole("checkbox", { name: /jardin/ }));
+    await user.click(button("Enregistrer les réseaux"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("a changé");
+    expect(button(/Exporter les quantités/)).toBeDisabled();
+    await user.click(button(/Abandonner mes modifications/));
+    expect(await screen.findByRole("checkbox", { name: /Sans réseau/ })).toBeChecked();
+    expect(view()).toHaveAttribute("data-shown", "0010");
+  });
 });
 
 describe("IntakeIfcModel", () => {
