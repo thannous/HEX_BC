@@ -9,9 +9,10 @@ import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
 import { defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import type { IntakeAiChoice, IntakeAiOptions } from "@/lib/affaires/intake-ai-settings";
 
-export function IntakeAiControls({ projectId, retry = false, disabled, submitLabel, onSubmit }: {
+export function IntakeAiControls({ projectId, retry = false, driveOnly = false, disabled, submitLabel, onSubmit }: {
   projectId: string;
   retry?: boolean;
+  driveOnly?: boolean;
   disabled?: boolean;
   submitLabel: string;
   onSubmit: (choice: IntakeAiChoice) => void;
@@ -37,15 +38,16 @@ export function IntakeAiControls({ projectId, retry = false, disabled, submitLab
   if (!data) return retry ? <p role="status">Chargement des réglages IA…</p>
     : <Button type="button" loading>{submitLabel}</Button>;
 
-  const allowRules = !retry || data.decisionsSelected;
-  const value = selection ?? defaultAiRequestSettings(data.defaultSource, data.sources);
+  const reviewByRules = driveOnly && retry && !data.decisionsSelected;
+  const allowRules = !retry || data.decisionsSelected || reviewByRules;
+  const value = selection ?? defaultAiRequestSettings(reviewByRules ? null : data.defaultSource, data.sources);
   const { source, preferences } = value;
   const noPersonalSourceAvailable = !data.sources.chatgpt_plan?.available && !data.sources.personal_api_key?.available;
   const choice: IntakeAiChoice | null = source === "chatgpt_plan" && preferences && data.sources[source]?.available && data.planConnectionId
     ? { source, model: preferences.model, effort: preferences.reasoningEffort, expectedConnectionId: data.planConnectionId }
     : source === "personal_api_key" && preferences && data.sources[source]?.available && data.keyConnectionId
       ? { source, model: preferences.model, effort: preferences.reasoningEffort, expectedConnectionId: data.keyConnectionId }
-      : source === null && allowRules && (selection || noPersonalSourceAvailable || data.decisionsSelected) ? { source: "rules_only" } : null;
+      : source === null && allowRules && (selection || noPersonalSourceAvailable || data.decisionsSelected || reviewByRules) ? { source: "rules_only" } : null;
 
   if (!retry) {
     return (
@@ -62,32 +64,37 @@ export function IntakeAiControls({ projectId, retry = false, disabled, submitLab
     (model) => model.id === "gpt-6.1-terra" && model.reasoningEfforts.includes("high"),
   ));
   return <div className="space-y-2">
-    <AiRequestSettings
+    {!(reviewByRules && noPersonalSourceAvailable) && <AiRequestSettings
       sources={data.sources}
       defaultSource={data.defaultSource}
       value={value}
       onChange={setSelection}
       locked={disabled}
-      sourcePicker={{ label: "Source de l’IA", rulesOnlyLabel: allowRules ? "Sans source personnelle" : undefined }}
+      sourcePicker={{ label: "Source de l’IA", rulesOnlyLabel: reviewByRules ? "Règles du dossier" : allowRules ? "Sans source personnelle" : undefined }}
       keyCeiling={{ nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.documentBatch, message: (ceiling) =>
         `Plafond de ${ceiling} pour tout le lot, facturé sur votre compte OpenAI.` }}
-    />
-    <p className="text-sm text-muted-foreground">
+    />}
+    {driveOnly && <p className="text-sm">MergeOne relira les fichiers actuels dans Drive et conservera les classements manuels.
+      {" "}Les copies de métré et les lignes de chiffrage déjà importées resteront inchangées.</p>}
+    {!choice ? <p role="status" className="text-sm text-muted-foreground">Choisissez une source IA disponible ou vérifiez vos réglages dans Mon profil.</p>
+      : reviewByRules && !personalAi ? <p className="text-sm text-muted-foreground">Le classement utilise les règles du dossier, sans IA ni nouvelle transcription. Vérifiez la catégorie proposée après la relecture.</p>
+      : <p className="text-sm text-muted-foreground">
       {data.decisionsSelected ? "Le classement des pièces utilise l’API Decisions du serveur. " : personalAi ? "Le classement des pièces utilise ces réglages. " : "Le classement s’appuie sur les règles du dossier. "}
-      {personalAi ? "La préparation du brief par ce lot utilise ces réglages. " : "La préparation du brief se fait sans source personnelle. "}
+      {!driveOnly && (personalAi ? "La préparation du brief par ce lot utilise ces réglages. " : "La préparation du brief se fait sans source personnelle. ")}
       {personalAi && (hasQualifiedTranscription
         ? "Les images et les PDF scannés sont transcrits avec cette source, sur GPT‑6.1 Terra avec un effort élevé."
         : "La transcription des images et des PDF scannés nécessite GPT‑6.1 Terra avec un effort élevé sur cette source.")}
-    </p>
+    </p>}
     <Button type="button" disabled={disabled || !choice} onClick={() => { if (choice) onSubmit(choice); }}>{submitLabel}</Button>
   </div>;
 }
 
-export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstAnalysis = false, onClose, onSubmit }: {
+export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstAnalysis = false, driveOnly, onClose, onSubmit }: {
   projectId: string;
   count: number;
   isRelaunch: boolean;
   firstAnalysis?: boolean;
+  driveOnly?: boolean;
   onClose: () => void;
   onSubmit: (choice: IntakeAiChoice) => void;
 }) {
@@ -100,7 +107,7 @@ export function IntakeAnalysisRetryDialog({ projectId, count, isRelaunch, firstA
         <DialogDescription>{count === 1 ? `1 pièce à ${action}.` : `${count} pièces à ${action} avec les mêmes réglages.`}</DialogDescription>
       </DialogHeader>
       {firstAnalysis && <p>Les catégories proposées resteront à vérifier avant validation.</p>}
-      <IntakeAiControls projectId={projectId} retry={!firstAnalysis} submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l’analyse"} onSubmit={onSubmit} />
+      <IntakeAiControls projectId={projectId} retry={!firstAnalysis || driveOnly} driveOnly={driveOnly} submitLabel={isRelaunch ? "Démarrer la relance" : "Lancer l’analyse"} onSubmit={onSubmit} />
     </DialogContent>
   </Dialog>;
 }

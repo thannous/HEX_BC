@@ -103,3 +103,21 @@ it("submits the displayed plan grant with the confirmed retry settings", async (
     source: "chatgpt_plan", model: "gpt-6.2-sol", effort: "high", expectedConnectionId: options.planConnectionId,
   });
 });
+
+it.each([true, false])("asks before reviewing Drive and defaults to rules even with a paid key (first analysis %s)", async firstAnalysis => {
+  const submit = vi.fn();
+  render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={1} driveOnly firstAnalysis={firstAnalysis}
+    isRelaunch={!firstAnalysis} onClose={vi.fn()} onSubmit={submit} />);
+  expect(await screen.findByText(/sans IA ni nouvelle transcription/)).toBeVisible();
+  expect(submit).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: firstAnalysis ? "Lancer l’analyse" : "Démarrer la relance" }));
+  expect(submit).toHaveBeenCalledExactlyOnceWith({ source: "rules_only" });
+});
+
+it.each([true, false])("only offers a rules retry without personal sources for Drive (driveOnly %s)", async driveOnly => {
+  vi.mocked(readAffaireIntakeAiOptions).mockResolvedValue({ ...options, defaultSource: null, sources: {} });
+  render(<IntakeAnalysisRetryDialog projectId="affaire-fictive" count={1} driveOnly={driveOnly} isRelaunch onClose={vi.fn()} onSubmit={vi.fn()} />);
+  const button = await screen.findByRole("button", { name: "Démarrer la relance" });
+  if (driveOnly) expect(button).toBeEnabled();
+  else expect(button).toBeDisabled();
+});

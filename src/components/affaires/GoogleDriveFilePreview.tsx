@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Download, ExternalLink } from "lucide-react";
 import {
   Dialog,
@@ -13,22 +13,28 @@ import {
 import { driveFileUrl, isDrivePdfExport, type DriveFile } from "@/lib/affaires/google-drive/contracts";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 
+export class DriveRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 export async function fetchGoogleDriveFile(endpoint: string, signal?: AbortSignal) {
   const response = await fetch(endpoint, { cache: "no-store", signal });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
-    throw new Error(payload?.error?.message ?? "Impossible de lire le fichier Google Drive.");
+    throw new DriveRequestError(payload?.error?.message ?? "Impossible de lire le fichier Google Drive.", response.status);
   }
   const encodedName = response.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
   const blob = await response.blob();
   return { blob, name: encodedName ? decodeURIComponent(encodedName) : "document" };
 }
 
-export function GoogleDriveFilePreview({ file, endpoint, close }: {
+export function GoogleDriveFilePreview({ file, endpoint, close, onExpired }: {
+  onExpired: () => void;
   file: DriveFile;
   endpoint: string;
   close: () => void;
 }) {
+  const expired = useEffectEvent(onExpired);
   const [preview, setPreview] = useState<{ url: string; type: string; name: string }>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -41,8 +47,9 @@ export function GoogleDriveFilePreview({ file, endpoint, close }: {
         setPreview({ url, type: blob.type, name });
       })
       .catch((cause: unknown) => {
-        if (!abort.signal.aborted)
-          setError(cause instanceof Error ? cause.message : "Aperçu indisponible.");
+        if (abort.signal.aborted) return;
+        if (cause instanceof DriveRequestError && cause.status === 401) return expired();
+        setError(cause instanceof Error ? cause.message : "Aperçu indisponible.");
       });
     return () => {
       abort.abort();

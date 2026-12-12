@@ -47,6 +47,7 @@ import { DceWorkspace } from "./DceWorkspace";
 import { affaireManualEstimateHref } from "./useAffairePieceSources";
 import { BriefDraftCard } from "./BriefDraftCard";
 import { useBriefSectionReview } from "./useBriefSectionReview";
+import { DRIVE_OAUTH_OUTCOMES } from "@/lib/affaires/google-drive/contracts";
 import { IntakeWorkspace } from "./IntakeWorkspace";
 import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
@@ -836,7 +837,8 @@ export function AffaireHub({
       }
       setTakeoffZoneFocusRequest(0);
       const isDetailsLink = ["#brief", "#register", "#approval", "#timeline", "#plans", "#financial", "#finish-line-output", "#finish-line-orders"].includes(hash);
-      const isDocumentLink = !isFreshStartState && !isDetailsLink && addressOpensDocuments(url);
+      const driveReturn = Object.hasOwn(DRIVE_OAUTH_OUTCOMES, params.get("drive") ?? "");
+      const isDocumentLink = !isFreshStartState && !isDetailsLink && (driveReturn || addressOpensDocuments(url));
       if (isDocumentLink) {
         openDocuments();
       } else {
@@ -1393,6 +1395,7 @@ export function AffaireHub({
               {isFreshStartState && intakeWorkspace !== undefined && (
                 <div id="intake" className="scroll-mt-24" hidden={activeSection !== "overview" && activeSection !== "dossier"}>
                   <IntakeWorkspace
+                    onViewDocuments={() => selectGuardedSection("dossier")}
                     projectId={summary.project.id}
                     workspace={intakeWorkspace}
                     entryMode={isFreshStartState}

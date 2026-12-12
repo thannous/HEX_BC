@@ -40,7 +40,9 @@ export function IntakeDocumentTranscription({
   projectId,
   documentId,
   refreshKey,
+  linkedToDrive,
 }: {
+  linkedToDrive?: boolean;
   projectId: string;
   documentId: string;
   /** Read again when the piece's analysis changes (the reading follows it). */
@@ -99,6 +101,7 @@ export function IntakeDocumentTranscription({
       </summary>
       <div className="document-transcription-body">
         <p className="document-transcription-note">
+          {linkedToDrive && "Cette transcription peut correspondre à une révision antérieure de Drive. "}
           Texte lu par l’IA à l’arrivée de la pièce. Vérifiez toute quantité ou tout prix sur le document avant de
           l’utiliser.
           {illegible > 0 && ` ${plural(illegible, "passage")} non lu${illegible > 1 ? "s" : ""} avec certitude.`}

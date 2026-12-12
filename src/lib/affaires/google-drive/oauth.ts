@@ -23,6 +23,7 @@ const STATE_CONTEXT = "google-drive-oauth-state";
 export type { DriveOAuthOutcome };
 /** Only a dashboard page of this application can be the destination after Google. */
 export function safeDriveReturnPath(value: string | null | undefined) {
+  if (value && /^\/dashboard\/affaires\/[a-zA-Z0-9_-]+\?view=(dossier|documents|overview)$/.test(value)) return value;
   return value && /^\/dashboard(\/[A-Za-z0-9_-]+)*\/?$/.test(value)
     ? value
     : "/dashboard";

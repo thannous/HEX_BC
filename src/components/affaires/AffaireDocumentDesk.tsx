@@ -62,6 +62,7 @@ import { IntakeDropzone } from "./IntakeDropzone";
 import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 import { useIntakeUploadFeedback, type IntakeUploadFeedbackState } from "./IntakeUploadFeedback";
 import { useDossierPoll } from "./useAffaireDossier";
+import { formatFileSize } from "@/lib/file-validation";
 import { GoogleDriveImport, openGoogleDriveImport } from "./GoogleDriveImport";
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import {
@@ -105,6 +106,7 @@ export function AffaireDocumentDesk({
   onOverview,
   onImportDpgf,
   onReload,
+  onPickerOpenChange,
   initialAddFiles = false,
   uploadFeedback: sharedUploadFeedback,
   uploadRequestId = 0,
@@ -117,6 +119,7 @@ export function AffaireDocumentDesk({
   onImportDpgf: (documentId: string) => void;
   // Reads the dossier again (useAffaireDossier) without refreshing the router.
   onReload: () => Promise<void>;
+  onPickerOpenChange?: (open: boolean) => void;
   initialAddFiles?: boolean;
   uploadFeedback?: IntakeUploadFeedbackState;
   uploadRequestId?: number;
@@ -709,11 +712,7 @@ export function AffaireDocumentDesk({
                         </button>
                         {document.sizeBytes !== undefined && (
                           <small className="document-desk-file-size">
-                            {(document.sizeBytes / 1024 / 1024).toLocaleString(
-                              "fr-FR",
-                              { maximumFractionDigits: 1 },
-                            )}{" "}
-                            Mo
+                            {formatFileSize(document.sizeBytes)}
                           </small>
                         )}
                         {canManage && state === "valid" && document.detectedCategory === "accepted_quote" && (
@@ -877,9 +876,11 @@ export function AffaireDocumentDesk({
           {active ? (
             <>
               <IntakeDocumentPreview
-                key={`${projectId}:${active.documentId}:${active.uploadStatus}:${active.isBeingDeleted}`}
+                key={`${projectId}:${active.documentId}:${active.uploadStatus}:${active.isBeingDeleted}:${active.driveSource?.revision}:${active.driveSource?.connectionAvailable}`}
                 projectId={projectId}
                 document={active}
+                onReviewDriveVersion={canManage && !busy && canAnalyzeSelectedDocument(active) ? () => setRetrySelection([active]) : undefined}
+                onRelinkDrive={canManage && !busy ? () => openGoogleDriveImport(projectId, DRIVE_HOST) : undefined}
                 target={previewTarget?.id === active.documentId ? previewTarget : undefined}
                 canManage={canManage}
                 onQuoteCover={canManage && activeKey && !quoteCovers.has(activeKey) ? rememberCover : undefined}
@@ -892,7 +893,7 @@ export function AffaireDocumentDesk({
                   </p>
                 </div>
               )}
-              {canManage && active.detectedCategory === "dpgf" && categoryFor(active) === "dpgf" &&
+              {canManage && active.driveSource?.connectionAvailable !== false && active.detectedCategory === "dpgf" && categoryFor(active) === "dpgf" &&
                 dossierDocumentClassificationState(active) === "valid" && (
                   <div className="document-desk-preview-actions">
                     <button
@@ -918,6 +919,7 @@ export function AffaireDocumentDesk({
         <GoogleDriveImport
           projectId={projectId}
           host={DRIVE_HOST}
+          onPickerOpenChange={onPickerOpenChange}
           showTrigger={false}
           fallbackFocus={addFilesTrigger}
           onUploadComplete={uploaded}
@@ -925,10 +927,15 @@ export function AffaireDocumentDesk({
         />
       )}
       {retrySelection.length > 0 && <IntakeAnalysisRetryDialog projectId={projectId} count={retrySelection.length}
+        driveOnly={retrySelection.every(item => Boolean(item.driveSource))}
         isRelaunch={retrySelection.every(hasPreviousDossierDocumentAnalysis)}
         firstAnalysis={retrySelection.every(item => item.classificationStatus === "awaiting_launch")}
         onClose={() => setRetrySelection([])} onSubmit={choice => void retryAnalysis(choice)} />}
-      <Dialog open={addFiles} onOpenChange={setAddFiles}>
+      <Dialog open={addFiles} onOpenChange={setAddFiles} onOpenChangeComplete={open => {
+        if (open || chosenUploadSource.current !== "drive") return;
+        chosenUploadSource.current = null;
+        openGoogleDriveImport(projectId, DRIVE_HOST);
+      }}>
         <DialogContent size="lg" finalFocus={addFilesTrigger}>
           <DialogHeader>
             <DialogTitle>Ajouter des documents</DialogTitle>
@@ -936,6 +943,13 @@ export function AffaireDocumentDesk({
               Ajoutez les pièces du dossier de consultation.
             </DialogDescription>
           </DialogHeader>
+          {canManage && <Button variant="outline" type="button" disabled={busy} onClick={() => {
+            chosenUploadSource.current = "drive";
+            setAddFiles(false);
+          }}>
+            <HardDrive aria-hidden="true" /> Google Drive
+          </Button>}
+          <h3 className="text-sm font-semibold">Fichiers locaux</h3>
           <SupplierDocumentsHint />
           <IntakeDropzone
             projectId={projectId}
