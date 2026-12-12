@@ -1,10 +1,10 @@
 import { crc32, exportEntryName } from "../cad/zip";
 import { DCE_BYTES, DCE_FILES, dcePath, PART_BYTES, type DceFile } from "./dce";
 
-export type Source = { path: string; size: number; stream: () => ReadableStream<Uint8Array>; crc?: number };
+export type Source = { path: string; size: number; stream: () => ReadableStream<Uint8Array>; crc?: number; file?: File };
 
 export function fromFile(file: File, path = file.webkitRelativePath || file.name): Source {
-  return { path, size: file.size, stream: () => file.stream() };
+  return { path, size: file.size, stream: () => file.stream(), file };
 }
 
 // Capture handles synchronously. A directory reader may return only the first 100 entries per call.

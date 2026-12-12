@@ -1,14 +1,35 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { endpoint, sameSelection, type Dossier, type Selection } from "@/lib/affaires/dce-client";
-import { buildTriage, type Decision } from "@/lib/affaires/dce-triage";
+import { buildTriage, propose, type Decision } from "@/lib/affaires/dce-triage";
 import { counts, presentRow } from "./dce-presentation";
 import { DceMethod, DceSummary } from "./DceSummary";
 import { DceReview } from "./DceReview";
 import type { DceNavigation } from "./DceWorkspace";
+
+// Preserve native find-in-page in the collapsed disclosure. Its thousands
+// of original links do not depend on the current text field or lot choices.
+const Originals = memo(function Originals({ project, id, files }: { project: string } & Pick<Dossier, "id" | "files">) {
+  return (
+    <Disclosure label="Originaux" count={files.length}>
+      <div className="mt-2 max-h-64 space-y-2 overflow-auto">
+        {files.map((file, i) => (
+          <a
+            key={i}
+            className="block wrap-anywhere underline"
+            href={endpoint(project) + "?id=" + id + "&index=" + i}
+            download
+          >
+            {file.path}
+          </a>
+        ))}
+      </div>
+    </Disclosure>
+  );
+});
 
 export function DceSelection({
   project,
@@ -25,11 +46,13 @@ export function DceSelection({
 }) {
   const { files, signals, choice, id } = dossier;
   const { rows, lots } = useMemo(() => buildTriage(files, signals), [files, signals]);
+  const lotNames = useMemo(() => new Set(lots.map(lot => lot.name)), [lots]);
   const [selected, setSelected] = useState(
     () => choice?.lots ?? lots.filter((l) => l.suggested).map((l) => l.name),
   );
+  const checkedLots = useMemo(() => new Set(selected), [selected]);
   const [extra, setExtra] = useState(
-    () => choice?.lots.filter((name) => !lots.some((l) => l.name === name)).join(", ") ?? "",
+    () => choice?.lots.filter((name) => !lotNames.has(name)).join(", ") ?? "",
   );
 
   const [selection, setSelection] = useState<Selection | undefined>(choice);
@@ -38,23 +61,27 @@ export function DceSelection({
     () =>
       Array.from(
         new Set([
-          ...selected.filter((name) => lots.some((l) => l.name === name)),
+          ...selected.filter((name) => lotNames.has(name)),
           ...extra
             .split(",")
             .map((s) => s.trim())
             .filter(Boolean),
         ]),
       ),
-    [selected, lots, extra],
+    [selected, lotNames, extra],
   );
   const scope = selection?.lots ?? active;
-  const presented = useMemo(() => rows.map((row) => presentRow(row, scope)), [rows, scope]);
-  const values = selection?.decisions ?? presented.map((r) => r.decision);
+  const overview = view === "overview";
+  // A file's display name and search keys are needed only in the review.
+  const presented = useMemo(
+    () => editing ? [] : rows.map(row => presentRow(row, scope)),
+    [editing, rows, scope],
+  );
+  const values = selection?.decisions ?? (overview ? rows.map(row => propose(row, scope)[0]) : []);
   const stats = counts(values);
   const invalid = active.length > 20 || active.some((s) => s.length > 160);
   const mismatch = selection && JSON.stringify(selection.lots) !== JSON.stringify(active);
   const volume = files.reduce((sum, f) => sum + f.size, 0) / 1024 ** 2;
-  const overview = view === "overview";
   const saved = choice && selection && sameSelection(selection, choice) ? choice : undefined;
   const panel = useRef<HTMLFieldSetElement>(null);
   const step = overview ? "summary" : editing ? "lots" : "review";
@@ -73,7 +100,7 @@ export function DceSelection({
         decisions:
           choice && JSON.stringify(choice.lots) === JSON.stringify(active)
             ? choice.decisions
-            : rows.map((row) => presentRow(row, active).decision),
+            : rows.map((row) => propose(row, active)[0]),
       });
       setHistory([]);
     }
@@ -117,26 +144,13 @@ export function DceSelection({
                 {files.length} fichiers · Les lots numérotés sont proposés en priorité. À défaut, les pièces
                 écrites orientent la sélection.
               </p>
-              <Disclosure label="Originaux" count={files.length}>
-                <div className="mt-2 max-h-64 space-y-2 overflow-auto">
-                  {files.map((file, i) => (
-                    <a
-                      key={i}
-                      className="block wrap-anywhere underline"
-                      href={endpoint(project) + "?id=" + id + "&index=" + i}
-                      download
-                    >
-                      {file.path}
-                    </a>
-                  ))}
-                </div>
-              </Disclosure>
+              <Originals project={project} id={id} files={files} />
               {lots.map((l) => (
                 <label key={l.name} className="flex min-w-0 items-start gap-4 border-t border-border pt-4">
                   <input
                     type="checkbox"
                     className="mt-1 size-4 shrink-0 accent-primary"
-                    checked={selected.includes(l.name)}
+                    checked={checkedLots.has(l.name)}
                     onChange={(e) =>
                       setSelected(
                         e.target.checked ? [...selected, l.name] : selected.filter((s) => s !== l.name),
@@ -173,7 +187,7 @@ export function DceSelection({
                     onClick={() => {
                       setSelected(selection.lots);
                       setExtra(
-                        selection.lots.filter((name) => !lots.some((l) => l.name === name)).join(", "),
+                        selection.lots.filter((name) => !lotNames.has(name)).join(", "),
                       );
                       setEditing(false);
                     }}

@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { dceAction, downloadDce } from "./dce-server";
 import { beginDce, openDce, previewDce } from "./dce-client";
-import { GET } from "@/app/api/affaires/[projectId]/intake/dce/route";
+import { dceRoot } from "./dce-scope-server";
+import { GET, POST } from "@/app/api/affaires/[projectId]/intake/dce/route";
 import { createEmptyAffaireIntakeExtractedMetadata, type AffaireIntakeExtractedMetadata } from "./intake";
 import { createAffaireIntakeUpload } from "./intake-upload-server";
 import { requireAffaireAccess } from "./access-server";
@@ -40,6 +41,12 @@ vi.mock("@/lib/supabase/read-all", () => ({
 }));
 const objects = new Map<string, Buffer>();
 let manifestReads = 0;
+let chunkLists = 0;
+const probe = vi.fn(async (path: string) => ({
+  data: objects.has(path), error: objects.has(path) ? null : { code: "NoSuchKey" },
+}));
+const downloads: string[] = [];
+let created = "today";
 let tenant = "a",
   owner = "owner";
 vi.mock("./access-server", () => ({
@@ -47,7 +54,7 @@ vi.mock("./access-server", () => ({
     context: { tenantId: tenant, userId: owner, supabase: database },
     project: { id, user_id: owner },
   })),
-  readAffaireRow: async () => ({ data: { created_at: "today", user_id: owner } }),
+  readAffaireRow: async () => ({ data: { created_at: created, user_id: owner } }),
 }));
 vi.mock("./intake-upload-server", () => ({ createAffaireIntakeUpload: vi.fn() }));
 vi.mock("./intake-content-identity", () => ({
@@ -58,12 +65,17 @@ vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: vi.fn(() => ({
     storage: {
       from: () => ({
-        list: async (prefix: string) => ({
-          data: Array.from(objects.keys())
+        exists: probe,
+        list: async (prefix: string, { offset, limit }: { offset: number; limit: number }) => {
+          if (prefix.endsWith("/chunks")) chunkLists++;
+          return { data: Array.from(objects.keys())
             .filter((k) => k.startsWith(prefix + "/"))
-            .map((k) => ({ name: k.slice(prefix.length + 1) })),
-        }),
+            .sort()
+            .slice(offset, offset + limit)
+            .map((k) => ({ name: k.slice(prefix.length + 1) })) };
+        },
         download: async (path: string) => {
+          downloads.push(path);
           if (path.includes("/manifests/")) manifestReads++;
           return { data: objects.has(path) ? new Blob([new Uint8Array(objects.get(path)!)]) : null };
         },
@@ -88,9 +100,114 @@ beforeEach(() => {
   metadata.clear();
   objects.clear();
   manifestReads = 0;
+  chunkLists = 0;
+  downloads.length = 0;
   tenant = "a";
   owner = "owner";
+  created = "today";
   vi.clearAllMocks();
+});
+
+it("prefers an intact copy and skips the shared history for a complete legacy transfer", async () => {
+  const root = dceRoot(tenant, "p", owner, created);
+  const { id } = await begin();
+  const local = root + id + "/parts/" + parts[0];
+  const shared = root + "chunks/" + parts[0] + "-" + file.size;
+  const bytes = Buffer.from(await file.text());
+  objects.set(local, bytes);
+  objects.set(shared, Buffer.alloc(bytes.length));
+  const read = async () => (await downloadDce("p", id, 0)).text();
+  expect(await read()).toBe(await file.text());
+  probe.mockClear();
+  downloads.length = 0;
+  expect(await dceAction("p", { action: "open", id })).toMatchObject({ count: 2 });
+  expect(await read()).toBe(await file.text());
+  expect(downloads).toContain(local);
+  expect(downloads).not.toContain(shared);
+  expect(chunkLists).toBe(0);
+  expect(probe).not.toHaveBeenCalled();
+  objects.set(local, bytes.subarray(0, 3));
+  objects.set(shared, bytes);
+  expect(await read()).toBe(await file.text());
+  objects.set(shared, Buffer.alloc(bytes.length));
+  await expect(read()).rejects.toThrow(/Empreinte/);
+});
+
+it("checks only requested keys for a sparse transfer and bounds the scan for a larger one", async () => {
+  const root = dceRoot(tenant, "p", owner, created);
+  const folder = root + "chunks/";
+  for (let i = 0; i < 501; i++) objects.set(folder + i.toString(16).padStart(64, "0") + "-1", Buffer.from("x"));
+  objects.set(folder + parts[0] + "-" + file.size, Buffer.from(await file.text()));
+  expect(await begin()).toMatchObject({ sent: parts });
+  expect(probe).toHaveBeenCalledOnce();
+  expect(chunkLists).toBe(0);
+  probe.mockClear();
+  const docs = Array.from({ length: 10 }, (_, i) => {
+    const bytes = Buffer.from("fichier " + i);
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    objects.set(folder + hash + "-" + bytes.length, bytes);
+    return { path: "piece" + i + ".txt", size: bytes.length, parts: [hash] };
+  });
+  let concurrent = 0, peak = 0;
+  const check = probe.getMockImplementation()!;
+  probe.mockImplementation(async path => {
+    peak = Math.max(peak, ++concurrent);
+    try {
+      return await check(path);
+    } finally {
+      concurrent--;
+    }
+  });
+  const result = await dceAction("p", { action: "begin", files: docs }) as { id: string; sent: string[] };
+  probe.mockImplementation(check);
+  expect(peak).toBe(4);
+  expect(new Set(result.sent)).toEqual(new Set(docs.flatMap(doc => doc.parts)));
+  expect(chunkLists).toBe(1);
+  expect(probe).toHaveBeenCalledTimes(10);
+  expect(await dceAction("p", { action: "open", id: result.id })).toMatchObject({ count: 10 });
+  expect(await (await downloadDce("p", result.id, 0)).text()).toBe("fichier 0");
+});
+
+it("uses pages instead of issuing 4,000 individual probes against a dense project", async () => {
+  const root = dceRoot(tenant, "p", owner, created);
+  const bytes = Buffer.from("x");
+  for (let i = 0; i < 20_000; i++) objects.set(root + "chunks/" + i.toString(16).padStart(64, "0") + "-1", bytes);
+  const docs = Array.from({ length: 4_000 }, (_, i) => ({
+    path: "plan/" + i + ".txt", size: 1, parts: [createHash("sha256").update(String(i)).digest("hex")],
+  }));
+  expect(await dceAction("p", { action: "begin", files: docs })).toMatchObject({ sent: [] });
+  expect(chunkLists).toBe(41);
+  expect(probe).not.toHaveBeenCalled();
+});
+
+it("distinguishes a missing part from an unavailable inventory", async () => {
+  expect(await begin()).toMatchObject({ sent: [] });
+  probe.mockRejectedValueOnce(new Error("unavailable"));
+  await expect(begin()).rejects.toThrow(/Inventaire/);
+});
+
+it("streams a multipart upload through the 4 MiB limit before any storage access", async () => {
+  const projectId = randomUUID();
+  const post = (body: FormData) => POST(new Request("http://localhost/api/dce", {
+    method: "POST", headers: { "X-MergeOne-DCE": "1" }, body,
+  }), { params: Promise.resolve({ projectId }) });
+  const oversized = new FormData();
+  oversized.set("command", JSON.stringify({ action: "list" }));
+  oversized.set("part", new Blob([new Uint8Array(4 * 1024 ** 2)]));
+  const result = await post(oversized);
+  expect(result.status).toBe(400);
+  expect((await result.json()).error.message).toMatch(/4 Mio/);
+  expect(createServiceRoleClient).not.toHaveBeenCalled();
+  const normal = new FormData();
+  normal.set("command", JSON.stringify({ action: "begin", files }));
+  const start = await post(normal);
+  expect(start.status).toBe(200);
+  const { id } = (await start.json()).data;
+  const upload = new FormData();
+  upload.set("command", JSON.stringify({ action: "part", id, index: 0, part: 0 }));
+  upload.set("part", file);
+  expect((await post(upload)).status).toBe(200);
+  expect(await (await downloadDce(projectId, id, 0)).text()).toBe(await file.text());
 });
 
 it("transfers 4,000 long paths in bounded requests and checks the whole inventory on resume", async () => {

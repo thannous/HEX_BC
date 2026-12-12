@@ -67,9 +67,15 @@ function at<T>(values: T[], i: number) {
   return value;
 }
 
+// New fragments are immutable within the existing project-incarnation root.
+// Bind the length as well as the digest, so a wrong-size claim cannot resume.
+const chunks = "chunks";
+const chunkName = (hash: string, size: number) => hash + "-" + size;
+const partSize = (file: DceFile, index: number) => Math.min(PART_BYTES, file.size - index * PART_BYTES);
+
 // One immutable inventory per warm worker. Recheck access and namespace on every request.
 // Reusing the last inventory avoids downloading all 4,000 paths for every single part.
-let recent: { key: string; files: DceFile[]; expiry: NodeJS.Timeout } | undefined;
+let recent: { key: string; files: DceFile[]; expiry: NodeJS.Timeout; local?: Set<string> } | undefined;
 
 // Service-only namespace. Never accept a bucket, object name, company or user from the browser.
 // Its first segment cannot be a tenant UUID. The ordinary document policies cannot mutate originals.
@@ -79,33 +85,83 @@ async function archive(projectId: string) {
   if (!identity?.created_at || identity.user_id !== project.user_id) throw notFound("Affaire introuvable.");
   const storage = createServiceRoleClient().storage.from(AFFAIRE_INTAKE_BUCKET);
   const root = dceRoot(context.tenantId, project.id, project.user_id, identity.created_at);
-  async function list(folder: string) {
-    const names: string[] = [];
-    for (;;) {
+  async function* pages(folder: string) {
+    for (let offset = 0; ; offset += 500) {
       const { data, error } = await storage.list(root + folder, {
-        offset: names.length,
+        offset,
         limit: 500,
         sortBy: { column: "name", order: "asc" },
       });
       if (error) throw internalError("Inventaire des dépôts indisponible.");
-      names.push(...data.map((row) => row.name));
-      if (data.length < 500) return names;
+      yield data;
+      if (data.length < 500) return;
     }
   }
-  async function load(path: string) {
+  async function list(folder: string) {
+    const names: string[] = [];
+    for await (const page of pages(folder)) for (const row of page) names.push(row.name);
+    return names;
+  }
+  async function present(id: string, files: DceFile[], fresh = false) {
+    // Pre-existing transfers can have some or all parts under their own ID.
+    // The ID commits to the entire inventory, including the fragment lengths.
+    const local = new Set(fresh ? [] : await list(id + "/parts"));
+    const wanted = new Map<string, string>();
+    const sent = new Set<string>();
+    for (const file of files) {
+      file.parts.forEach((hash, i) => {
+        if (local.has(hash)) sent.add(hash);
+        else wanted.set(chunkName(hash, partSize(file, i)), hash);
+      });
+    }
+    // A hint for download order only. Always recheck presence for this call.
+    if (recent?.key === root + manifest(id)) recent.local = new Set(sent);
+    if (!wanted.size) return sent;
+
+    // Dense batches use directory pages. A small edit should not scan
+    // the whole history, nor should a large transfer issue thousands of
+    // individual probes. Resolve at most 64 sparse keys, four at a time.
+    if (wanted.size > 4) {
+      let budget = Math.ceil(wanted.size / 100);
+      for await (const page of pages(chunks)) {
+        for (const row of page) {
+          const hash = wanted.get(row.name);
+          if (hash) sent.add(hash);
+          wanted.delete(row.name);
+        }
+        if (!wanted.size || page.length < 500) return sent;
+        if (wanted.size <= 4 || (--budget <= 0 && wanted.size <= 64)) break;
+      }
+    }
+    const missing = [...wanted.keys()];
+    for (let i = 0; i < missing.length; i += 4) {
+      const keys = missing.slice(i, i + 4);
+      const results = await Promise.all(keys.map(key => storage.exists(root + chunks + "/" + key)))
+        .catch(() => { throw internalError("Inventaire des dépôts indisponible."); });
+      results.forEach(({ data }, j) => { if (data) sent.add(wanted.get(keys[j])!); });
+    }
+    return sent;
+  }
+  async function bytesAt(path: string) {
     const { data, error } = await storage.download(root + path);
-    if (error || !data) throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
+    if (error || !data) return null;
     return new Uint8Array(await data.arrayBuffer());
   }
+  async function load(path: string) {
+    const bytes = await bytesAt(path);
+    if (!bytes) throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
+    return bytes;
+  }
   async function save(path: string, bytes: Uint8Array) {
-    const { error } = await storage.upload(root + path, Buffer.from(bytes), {
+    const { error } = await storage.upload(root + path, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), {
       contentType: "application/octet-stream",
       upsert: false,
       cacheControl: "0",
     });
-    if (!error) return;
+    if (!error) return true;
     // A concurrent transfer or a lost response may have already written exactly these bytes.
     if (sha(await load(path)) !== sha(bytes)) throw conflict("Le dépôt a changé. Rechargez-le.");
+    return false;
   }
   async function read<T>(path: string): Promise<T> {
     return JSON.parse(new TextDecoder().decode(await load(path)));
@@ -124,20 +180,36 @@ async function archive(projectId: string) {
     recent = { key, files, expiry };
     return files;
   }
+  // A direct download can start without opening the inventory in this worker.
+  // Remember which location worked for the last part of this request.
+  let preferLocal = false;
   async function chunk(id: string, hash: string, size: number) {
-    const bytes = await load(id + "/parts/" + hash);
-    if (bytes.length !== size || sha(bytes) !== hash)
-      throw conflict("Empreinte incorrecte. Vérifiez le dépôt.");
-    return bytes;
+    const shared = chunks + "/" + chunkName(hash, size);
+    const local = id + "/parts/" + hash;
+    const known = recent?.key === root + manifest(id) ? recent.local?.has(hash) : undefined;
+    const paths = (known ?? preferLocal) ? [local, shared] : [shared, local];
+    let damaged = false;
+    for (const path of paths) {
+      const bytes = await bytesAt(path);
+      if (!bytes) continue;
+      if (bytes.length === size && sha(bytes) === hash) {
+        preferLocal = path === local;
+        return bytes;
+      }
+      damaged = true;
+    }
+    if (damaged) throw conflict("Empreinte incorrecte. Vérifiez le dépôt.");
+    throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
   }
   async function original(id: string, file: DceFile) {
     const bytes = new Uint8Array(file.size);
     for (const [i, hash] of file.parts.entries())
-      bytes.set(await chunk(id, hash, Math.min(PART_BYTES, file.size - i * PART_BYTES)), i * PART_BYTES);
+      bytes.set(await chunk(id, hash, partSize(file, i)), i * PART_BYTES);
     return bytes;
   }
   return {
     list,
+    present,
     load,
     read,
     save,
@@ -156,7 +228,7 @@ function order(a: Omit<Revision, "documents">, b: Omit<Revision, "documents">) {
 }
 const manifest = (id: string) => "manifests/" + id;
 async function complete(store: Archive, id: string, files: DceFile[]) {
-  const sent = new Set(await store.list(id + "/parts"));
+  const sent = await store.present(id, files);
   if (files.some((file) => file.parts.some((hash) => !sent.has(hash))))
     throw conflict("Dépôt incomplet. Sélectionnez de nouveau le dossier pour reprendre.");
 }
@@ -227,15 +299,15 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
           );
     const bytes = Buffer.from(JSON.stringify(inventory));
     const id = sha(bytes);
-    await store.save(manifest(id), bytes);
-    return { id, sent: await store.list(id + "/parts") };
+    const fresh = await store.save(manifest(id), bytes);
+    return { id, sent: [...await store.present(id, inventory, fresh)] };
   }
   const { id } = cmd;
   const files = await store.inventory(id);
   if (cmd.action === "part") {
     const file = at(files, cmd.index);
     const hash = at(file.parts, cmd.part);
-    if (!body || body.size !== Math.min(PART_BYTES, file.size - PART_BYTES * cmd.part))
+    if (!body || body.size !== partSize(file, cmd.part))
       throw badRequest("Taille du fragment invalide.");
     const bytes = new Uint8Array(await body.arrayBuffer());
     if (sha(bytes) !== hash) throw badRequest("Le fichier a changé pendant le transfert.");
@@ -402,7 +474,7 @@ export async function downloadDce(projectId: string, key: unknown, position: unk
         controller.close();
         return;
       }
-      const size = Math.min(PART_BYTES, file.size - next * PART_BYTES);
+      const size = partSize(file, next);
       controller.enqueue(await store.chunk(id, file.parts[next++], size));
     },
   });

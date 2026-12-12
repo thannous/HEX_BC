@@ -1,5 +1,5 @@
 import { inventory, split, type Source } from "./dce-input";
-import { MANIFEST_PAGE, type DceFile } from "./dce";
+import { MANIFEST_PAGE, PART_BYTES, type DceFile } from "./dce";
 import type { Decision, Signal } from "./dce-triage";
 
 export type Progress = (label: string, value: number, total: number) => void;
@@ -16,10 +16,10 @@ export function endpoint(project: string) {
   return `/api/affaires/${project}/intake/dce`;
 }
 
-export async function callDce<T>(project: string, cmd: object, part?: Uint8Array<ArrayBuffer>): Promise<T> {
+export async function callDce<T>(project: string, cmd: object, part?: Uint8Array<ArrayBuffer> | Blob): Promise<T> {
   const body = new FormData();
   body.append("command", JSON.stringify(cmd));
-  if (part) body.append("part", new Blob([part]));
+  if (part) body.append("part", part instanceof Blob ? part : new Blob([part]));
   const res = await fetch(endpoint(project), { method: "POST", headers: { "X-MergeOne-DCE": "1" }, body });
   return readResponse<T>(res);
 }
@@ -73,16 +73,28 @@ export async function transfer(project: string, sources: Source[], report: Progr
       report("Transfert", done, total);
       continue;
     }
-    let part = 0;
-    for await (const bytes of split(source)) {
+    const send = async (part: number, size: number, read: () => Uint8Array<ArrayBuffer> | Blob) => {
       const hash = files[index].parts[part];
       if (!sent.has(hash)) {
-        await callDce(project, { action: "part", id: result.id, index, part }, bytes);
+        await callDce(project, { action: "part", id: result.id, index, part }, read());
         sent.add(hash);
       }
-      done += bytes.length;
-      part++;
+      done += size;
       report("Transfert", done, total);
+    };
+    const file = source.file;
+    if (file) {
+      // The inventory has read every byte. Slice only missing parts of the
+      // same File and let FormData send them without a second JS buffer.
+      for (let part = 0; part < files[index].parts.length; part++) {
+        const start = PART_BYTES * part;
+        const end = Math.min(file.size, start + PART_BYTES);
+        await send(part, end - start, () => file.slice(start, end));
+      }
+    } else {
+      // Compressed entries still require streaming decompression and CRC.
+      let part = 0;
+      for await (const bytes of split(source)) await send(part++, bytes.length, () => bytes);
     }
   }
   return result.id;

@@ -12,21 +12,16 @@ export async function POST(request: Request, { params }: Params) {
     const type = request.headers.get("content-type") ?? "";
     if (!type.startsWith("multipart/form-data") || request.headers.get("x-mergeone-dce") !== "1")
       throw badRequest("Requête de dépôt invalide.");
-    const reader = request.body?.getReader();
-    if (!reader) throw badRequest("Envoi vide.");
-    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    if (!request.body) throw badRequest("Envoi vide.");
     let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > limit) {
-        await reader.cancel();
-        throw badRequest("Envoi supérieur à 4 Mio.");
-      }
-      chunks.push(new Uint8Array(value));
-    }
-    const form = await new Response(new Blob(chunks), { headers: { "content-type": type } }).formData();
+    const bounded = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        size += chunk.byteLength;
+        if (size > limit) throw badRequest("Envoi supérieur à 4 Mio.");
+        controller.enqueue(chunk);
+      },
+    }));
+    const form = await new Response(bounded, { headers: { "content-type": type } }).formData();
     const part = form.get("part");
     let cmd: unknown;
     try {

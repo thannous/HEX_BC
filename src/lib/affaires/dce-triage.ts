@@ -20,7 +20,9 @@ const clean = (s: string) =>
     .replace(/[-_./]/g, " ");
 const numberPattern = /\blot\s*(?:n[°ºo]?\s*)?(\d{1,4}[a-z]?(?:\.\d+)?)\b/i;
 function tradeNames(text: string) {
-  const values = trades.filter(([, pattern]) => pattern.test(clean(text))).map(([name]) => name);
+  if (!text) return [];
+  const normalized = clean(text);
+  const values = trades.filter(([, pattern]) => pattern.test(normalized)).map(([name]) => name);
   return values.length > 1 ? values.filter((name) => name !== "CVC") : values;
 }
 export function identify(path: string, text?: string) {
@@ -29,9 +31,12 @@ export function identify(path: string, text?: string) {
     .map((s, i) => (i === 0 ? s.replace(/\.[a-z][a-z0-9]{1,4}$/i, "") : s).replaceAll("_", " "))
     .find((s) => numberPattern.test(s));
   const number = title?.match(numberPattern)?.[1] ?? text?.match(numberPattern)?.[1];
-  const direct = segments.map(tradeNames).find((v) => v.length);
-  const names = tradeNames(title ?? "");
-  const found = names.length ? names : (direct ?? tradeNames(text ?? ""));
+  let found = tradeNames(title ?? "");
+  for (const segment of segments) {
+    if (found.length) break;
+    found = tradeNames(segment);
+  }
+  if (!found.length) found = tradeNames(text ?? "");
   const label = title
     ?.split(numberPattern)
     .at(-1)
@@ -71,6 +76,16 @@ export function buildTriage(files: DceFile[], signals: Signal[]) {
         trades: found,
       });
   }
+  // Numbered lots can be refined by a later file. Only index their final
+  // descriptions, in first-appearance order, before linking unnamed pieces.
+  const lotsByTrade = new Map<string, string[]>();
+  for (const { name, trades } of numbered.values()) {
+    for (const trade of trades) {
+      const names = lotsByTrade.get(trade);
+      if (names) names.push(name);
+      else lotsByTrade.set(trade, [name]);
+    }
+  }
   const copies = new Map<string, number>();
   const revisions = new Map<string, number>();
   const keys = files.map((file) =>
@@ -82,10 +97,7 @@ export function buildTriage(files: DceFile[], signals: Signal[]) {
   const rows = signals.map((s, i) => {
     const lots = s.number
       ? [numbered.get(s.number)!.name]
-      : s.found.flatMap((name) => {
-          const matches = Array.from(numbered.values()).filter((v) => v.trades.includes(name));
-          return matches.length ? matches.map((v) => v.name) : [name];
-        });
+      : s.found.flatMap((name) => lotsByTrade.get(name) ?? [name]);
     const key = files[i].parts.join(",");
     const copy = key ? copies.get(key) : undefined;
     if (key && copy === undefined) copies.set(key, i);
@@ -98,22 +110,34 @@ export function buildTriage(files: DceFile[], signals: Signal[]) {
       index: i,
     };
   });
-  const lots = [...new Set(rows.flatMap((r) => r.lots))]
-    .sort((a, b) => a.localeCompare(b, "fr", { numeric: true }))
-    .map((name) => {
-      const group = rows.filter((r) => r.lots.includes(name));
-      const explicit = group.find((r) => r.number);
-      const written = group.find((r) =>
-        /\b(cctp|dpgf|bpu|dqe|specifications?|quantitatif)\b/.test(clean(r.file.path)),
-      );
-      return {
-        name,
-        count: group.length,
-        source: (explicit ?? written ?? group[0]).file.path,
-        reason: explicit ? "Lot numéroté" : written ? "Pièce écrite" : "Discipline repérée",
-        suggested: Boolean(explicit || (!numbered.size && written)),
-      };
-    });
+  // Visit each association once. Keep the first source at each priority
+  // instead of scanning the entire dossier again for every lot.
+  const groups = new Map<string, { first: string; count: number; explicit?: string; written?: string }>();
+  for (const row of rows) {
+    let written: boolean | undefined;
+    for (const name of row.lots) {
+      let group = groups.get(name);
+      if (!group) groups.set(name, group = { first: row.file.path, count: 0 });
+      group.count++;
+      if (row.number) {
+        group.explicit ??= row.file.path;
+      } else if (!group.explicit && !group.written) {
+        written ??= /\b(cctp|dpgf|bpu|dqe|specifications?|quantitatif)\b/.test(clean(row.file.path));
+        if (written) group.written = row.file.path;
+      }
+    }
+  }
+  const order = new Intl.Collator("fr", { numeric: true });
+  const lots = Array.from(groups.keys()).sort(order.compare).map((name) => {
+    const { count, first, explicit, written } = groups.get(name)!;
+    return {
+      name,
+      count,
+      source: explicit ?? written ?? first,
+      reason: explicit ? "Lot numéroté" : written ? "Pièce écrite" : "Discipline repérée",
+      suggested: Boolean(explicit || (!numbered.size && written)),
+    };
+  });
   return { rows, lots };
 }
 export function propose(

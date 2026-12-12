@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Dossier } from "@/lib/affaires/dce-client";
 import { identify } from "@/lib/affaires/dce-triage";
 import { fileTitle } from "./dce-presentation";
+import * as presentation from "./dce-presentation";
 import { DceSelection } from "./DceSelection";
 import { DceWorkspace } from "./DceWorkspace";
 import * as client from "@/lib/affaires/dce-client";
@@ -35,6 +36,30 @@ function Example({ submit, source = dossier }: { submit: () => void; source?: Do
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Dossier de consultation", () => {
+  it("keeps all originals searchable without reformatting file names while editing lots", async () => {
+    const user = userEvent.setup();
+    const format = vi.spyOn(presentation, "presentRow");
+    try {
+      const { container } = render(<DceSelection
+        project="demo" dossier={dossier} disabled={false}
+        submit={vi.fn()} view="dossier" navigate={vi.fn()}
+      />);
+      const originals = [...container.querySelectorAll("a[download]")];
+      expect(originals.map(link => link.textContent)).toEqual(paths);
+      const extra = screen.getByRole("textbox", { name: /Autres lots/ });
+      await user.type(extra, "Isolation");
+      expect(format).not.toHaveBeenCalled();
+      expect(container.querySelector("a[download]")).toBe(originals[0]);
+      await user.click(button("Valider les lots"));
+      expect(format).toHaveBeenCalledWith(
+        expect.objectContaining({ file: dossier.files[0] }), [lot, "Isolation"],
+      );
+      expect(screen.getByText("Tri des pièces")).toBeVisible();
+    } finally {
+      format.mockRestore();
+    }
+  });
+
   it("reopens the latest receipt when another tab changed the selection on the same deposit", async () => {
     const user = userEvent.setup();
     const initial: Dossier = {
@@ -169,6 +194,16 @@ describe("Dossier de consultation", () => {
     await user.click(button("Sélectionner la pièce"));
     expect(button(/Retenir/)).toBeDisabled();
     await user.click(button("Revoir les lots"));
+    const checkbox = screen.getByRole("checkbox", { name: /Lot 21/ });
+    expect(checkbox).toBeChecked();
+    await user.click(checkbox);
+    expect(button("Valider les lots")).toBeDisabled();
+    await user.click(checkbox);
+    expect(button("Valider les lots")).toBeEnabled();
+    await user.click(checkbox);
+    await user.click(button("Annuler"));
+    await user.click(button("Revoir les lots"));
+    expect(screen.getByRole("checkbox", { name: /Lot 21/ })).toBeChecked();
     await user.click(button("Valider les lots"));
     await user.click(button("Ajouter la sélection (1)"));
     expect(submit).toHaveBeenCalledWith({

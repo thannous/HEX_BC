@@ -73,6 +73,21 @@ describe("Dossier complet", () => {
     expect(identify("sans nom.pdf", "").reading).toBe("empty");
   });
 
+  it("keeps the first explicit source after a later trade refinement and preserves numeric ordering", () => {
+    const paths = [
+      "Plans/Tuyauterie.pdf", "Lot 10/notice.pdf", "Lot 2 Tuyauterie/notice.pdf",
+      "Combles/Lot 10 Tuyauterie/CCTP.pdf", "Annexes/Ventilation.pdf", "Pièces/CCTP ventilation.pdf",
+    ];
+    const files = paths.map((path, i) => ({ ...sample, path, parts: [String(i).repeat(64)] }));
+    const { lots, rows } = buildTriage(files, paths.map(path => identify(path)));
+    expect(rows[0].lots).toEqual(["Lot 10 · Tuyauterie", "Lot 2 · Tuyauterie"]);
+    expect(lots).toEqual([
+      { name: "Lot 2 · Tuyauterie", count: 2, source: paths[2], suggested: true, reason: "Lot numéroté" },
+      { name: "Lot 10 · Tuyauterie", count: 3, source: paths[1], suggested: true, reason: "Lot numéroté" },
+      { name: "Ventilation", count: 2, source: paths[5], suggested: false, reason: "Pièce écrite" },
+    ]);
+  });
+
   it("skips already received fragments and resumes only outstanding copies", async () => {
     const source = fromFile(new File([bytes], "note.txt"));
     const [file] = await inventory([source], vi.fn());
