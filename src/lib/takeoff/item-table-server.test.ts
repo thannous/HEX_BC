@@ -254,10 +254,12 @@ describe("readAffaireItemTable", () => {
         source_version: "v1", pages: [1, 2], drawing_view: { kind: "mixte", pages: [
           { page: 1, kind: "implantation" }, { page: 2, kind: "synoptique" }] } },
     ] }];
-    expect((await readAffaireItemLine(PROJECT, itemId(0)))!.line.readings[0].answer?.drawingPages)
-      .toEqual([{ page: 1, kind: "implantation" }, { page: 2, kind: "synoptique" }]);
-    visiblePlanFiles = [];
+    const loadViews = async () => (await readAffaireItemLine(PROJECT, itemId(0), false, false, false, false, true))!.line.readings[0].answer?.drawingPages;
     expect((await readAffaireItemLine(PROJECT, itemId(0)))!.line.readings[0].answer?.drawingPages).toBeUndefined();
+    expect(reads).not.toContain("takeoff_jobs");
+    expect(await loadViews()).toEqual([{ page: 1, kind: "implantation", observed: true }, { page: 2, kind: "synoptique" }]);
+    visiblePlanFiles = [];
+    expect(await loadViews()).toBeUndefined();
   });
 
   it("reads every page of the facets so that a section keeps all its families", async () => {

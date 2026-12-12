@@ -43,7 +43,8 @@ export function compareItemViews(readings: ComparisonReading[]) {
         [...(o.evidence ?? "").matchAll(/\bDN\s*[:=]?\s*(\d{1,4})\b/gi)].map(match => match[1])));
       const diameter = diameters.size === 1 ? [...diameters][0] : null;
       const pages = [...new Set(observations.flatMap(row => row.page ?? []))];
-      const missing = answer.outcome === "not_found" || (inMixed && !observations.length && answer.outcome === "measured");
+      const present = observations.length > 0 || answer.drawingPages?.some(row => row.kind === kind && row.observed);
+      const missing = answer.outcome === "not_found" || (inMixed && !present && answer.outcome === "measured");
       const text = [kind && drawingLabels[kind], planName, pages.length && "p. " + pages.join(", "),
         figure ? figure.quantity + " " + figure.unit : missing ? "non repéré" : "à vérifier",
         diameter && "DN " + diameter].filter(Boolean).join(" · ");

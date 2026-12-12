@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { useMemo, useState } from "react";
 import { compareDrawings } from "@/lib/affaires/drawing-evidence";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
@@ -20,12 +22,11 @@ export function DrawingComparison({ documents, selection, onOpen }: {
   const pending = checks.filter(check => check.state === "check");
   const shared = checks.filter(check => check.state === "shared");
   const list = [...differences, ...pending, ...shared];
-  return <details className="shrink-0 border-b border-border bg-surface-subtle text-xs">
-    <summary className="cursor-pointer px-4 py-2 font-medium">
-      {chosen ? "Vues sélectionnées" : "Vues du dossier"} · {checks.length === 0 ? "Rapprochement à faire" :
-        `${differences.length} écart${differences.length === 1 ? "" : "s"} possible${differences.length === 1 ? "" : "s"} · ${pending.length} à vérifier · ${shared.length} en commun`}
-    </summary>
-    <div className="max-h-[32dvh] space-y-2 overflow-auto px-4 pb-2">
+  const totals = checks.length === 0 ? "Rapprochement à faire" :
+    `${differences.length} écart${differences.length === 1 ? "" : "s"} possible${differences.length === 1 ? "" : "s"} · ${pending.length} à vérifier · ${shared.length} en commun`;
+  return <Disclosure className="shrink-0 border-b border-border bg-surface-subtle px-4 text-xs"
+    label={(chosen ? "Vues sélectionnées" : "Vues du dossier") + " · " + totals}>
+    <div className="max-h-[32dvh] space-y-2 overflow-auto pb-2">
       <p>Comparaison des repères lisibles sur les vues enregistrées. Vérifiez la zone et l’indice avant de conclure.
         Aucune quantité n’est ajoutée. {chosen ? "" : "Cochez au moins deux vues pour limiter la comparaison."}</p>
       {partial && <p>Lecture partielle. Certaines pages ou annotations restent à vérifier sur les originaux.</p>}
@@ -35,15 +36,15 @@ export function DrawingComparison({ documents, selection, onOpen }: {
           <li key={index} className="border-t border-border pt-2">
             <strong>{state === "difference" ? "Écart possible · " : ""}{title}</strong> — {message}
             {evidence.map((entry, i) => <div key={i} className="mt-1 wrap-anywhere">
-              <button type="button" className="text-left text-primary underline" onClick={() => onOpen(entry.documentId, entry.page)}>
+              <Button variant="link" size="sm" className="max-w-full text-left text-xs whitespace-normal underline" onClick={() => onOpen(entry.documentId, entry.page)}>
                 {drawingLabels[entry.kind]} · {entry.fileName} · p. {entry.page}
-              </button> — {entry.text}
+              </Button> — {entry.text}
             </div>)}
           </li>)}
       </ul>
-      {list.length > 15 && <button type="button" className="text-primary underline" onClick={() => setShowAll(!showAll)}>
+      {list.length > 15 && <Button variant="link" size="sm" onClick={() => setShowAll(!showAll)}>
         {showAll ? "Réduire la liste" : `Voir les ${list.length} repères`}
-      </button>}
+      </Button>}
     </div>
-  </details>;
+  </Disclosure>;
 }

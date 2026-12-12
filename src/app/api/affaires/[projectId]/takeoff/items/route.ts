@@ -17,11 +17,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
     const includeProofPlanNames = query.get("proofPlanNames") === "1";
     const includeListOrigin = query.get("listOrigin") === "1";
     const includeGapUnit = query.get("gapUnit") === "1";
+    const includeDrawingPages = query.get("drawingPages") === "1";
     const includeVerticalPart = query.get("verticalPart") === "1";
     return ok(await runInRouteRequestScope(() => readAffaireItemTable(projectId, readItemTableAddress(query),
       query.get("detail") === "1", query.get("sectionFacet") === "1", { includeDpgfReference,
         ...(includeProofPlanNames && { includeProofPlanNames }), ...(includeListOrigin && { includeListOrigin }),
-        ...(includeGapUnit && { includeGapUnit }), ...(includeVerticalPart && { includeVerticalPart }) })));
+        ...(includeDrawingPages && { includeDrawingPages }), ...(includeGapUnit && { includeGapUnit }), ...(includeVerticalPart && { includeVerticalPart }) })));
   } catch (error) {
     return toErrorResponse(error);
   }

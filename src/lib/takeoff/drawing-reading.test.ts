@@ -54,6 +54,12 @@ describe("méthodes de lecture", () => {
       observations: [...plan.answer.observations, { ...control.answer.observations[0], role: "alternative" }] } }]);
     expect(mixed?.differences).toEqual(["DN différents", "Comptages différents"]);
     expect(mixed?.evidence[1]).toContain("A.pdf · p. 2 · 3 pcs · DN 50");
+    const observed = compareItemViews([{ planName: "A.pdf", answer: { ...plan.answer,
+      drawingPages: [{ page: 2, kind: "synoptique", observed: true }, { page: 3, kind: "implantation", observed: true }] } }]);
+    expect(observed?.differences ?? []).toEqual([]);
+    const unobserved = compareItemViews([{ planName: "A.pdf", answer: { ...plan.answer,
+      drawingPages: [{ page: 2, kind: "synoptique" }, { page: 3, kind: "implantation", observed: true }] } }]);
+    expect(unobserved?.differences).toEqual(["Poste repéré sur une seule vue"]);
     control.answer.candidate.unit = "m";
     expect(compareItemViews([plan, control])?.differences).toEqual(["DN différents"]);
     expect(compareItemViews([plan, { ...control, answer: { ...control.answer, uncertainty: { planUnavailable: true, partial: true, reasons: [] } } }])).toBeNull();

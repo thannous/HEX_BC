@@ -200,10 +200,18 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
     })(),
   }] : []) : [];
   const drawing = context.planReadable ? context.drawing : undefined;
-  const drawingPages = drawing ? [...new Set([...answer.searchedPages, ...observations.flatMap(row => row.page ?? [])])].flatMap(page => {
-    const kind = drawingPageKind(drawing, page);
-    return kind && kind !== "autre" ? [{ page, kind }] : [];
-  }) : [];
+  const drawingPages: NonNullable<ItemAnswerView["drawingPages"]> = [];
+  if (drawing) {
+    // One representative searched page per otherwise unseen role, plus the pages with observations.
+    const seen = new Set<string>();
+    const observed = new Set(answer.observations.flatMap(row => row.page ?? []));
+    for (const page of new Set([...observed, ...answer.searchedPages])) {
+      const kind = drawingPageKind(drawing, page);
+      if (!kind || kind === "autre" || (!observed.has(page) && seen.has(kind))) continue;
+      seen.add(kind);
+      drawingPages.push({ page, kind, ...(observed.has(page) && { observed: true as const }) });
+    }
+  }
   const view: Omit<ItemAnswerView, "anomalies"> = {
     ...(drawingPages.length && { drawingPages }),
     answerId: answer.answerId,
@@ -373,7 +381,7 @@ function laterAttempt(reading: Record<string, unknown>, answerJobId: string | nu
 }
 
 /** The rows of the database as the model reads them, with each answer's anomalies. */
-async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope: ItemTableScope): Promise<Array<ItemTableRow & { wholeEntryFacts?: ItemEntryView }>> {
+async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope: ItemTableScope, includeDrawingPages = false): Promise<Array<ItemTableRow & { wholeEntryFacts?: ItemEntryView }>> {
   const client = access.context.supabase as unknown as Client;
   const answers = new Map<string, TakeoffItemAnswer>();
   for (const row of rows) {
@@ -392,7 +400,7 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
     return attempt && (attempt.unit === "failed" || attempt.unit === "canceled") ? [attempt.jobId] : [];
   }));
   const comparisonJobs = new Set<string>();
-  for (const row of rows) {
+  if (includeDrawingPages) for (const row of rows) {
     const answered = rawReadings(row).filter(reading => reading.answer);
     for (const reading of answered) {
       const answer = answers.get(String(asRecord(reading.answer)?.answer_id));
@@ -663,14 +671,14 @@ const plansOf = (facets: ItemTableFacets): ItemTablePlan[] => facets.plans.map((
  * what the server decides a gesture on. `plans`: the plans the list was read on, for a new measure.
  */
 export async function loadItemLines(access: AffaireAccess, input: { scope: ItemTableScope; itemIds: readonly string[];
-  withPlans?: boolean }) {
+  withPlans?: boolean; includeDrawingPages?: boolean }) {
   const [rows, facets, list] = await Promise.all([
     readRows(access, { scope: input.scope, itemIds: input.itemIds, offset: 0, limit: ITEM_REVIEW_LIMITS.items }),
     input.withPlans ? readFacets(access, { kind: "affaire" }) : Promise.resolve(emptyFacets()),
     input.withPlans ? latestListRow(access) : Promise.resolve({ list: null, origin: null }),
   ]);
   const plans = plansOf(facets);
-  return { lines: buildItemLines(await tableRows(access, rows, input.scope), { plans, scope: input.scope }), plans,
+  return { lines: buildItemLines(await tableRows(access, rows, input.scope, input.includeDrawingPages), { plans, scope: input.scope }), plans,
     list: list.list, listOrigin: list.origin };
 }
 
@@ -686,7 +694,7 @@ export async function loadAnalysisReviewLines(access: AffaireAccess, planKey: st
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
   sectionFacet = false, options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; includeListOrigin?: boolean;
-    includeGapUnit?: boolean; includeVerticalPart?: boolean }):
+    includeGapUnit?: boolean; includeVerticalPart?: boolean; includeDrawingPages?: boolean }):
   Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const [{ list, origin: listOrigin }, facets, canReview] = await Promise.all([latestListRow(access), readFacets(access, query.scope),
@@ -710,7 +718,7 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
   if (checkRevision) await checkSectionRevision(access, list);
   if (byGap) assertItemReadBound(rows, filter.gap);
   const plans = plansOf(facets);
-  const matching = buildFilteredLines(await tableRows(access, rows, query.scope), query.scope, plans, filter);
+  const matching = buildFilteredLines(await tableRows(access, rows, query.scope, options?.includeDrawingPages), query.scope, plans, filter);
   const focusIndex = byGap && query.focusItemId ? matching.findIndex((line) => line.itemId === query.focusItemId) : -1;
   const offset = byGap ? (focusIndex >= 0 ? Math.floor(focusIndex / query.limit) * query.limit
     : query.offset < matching.length ? query.offset : 0) : rows[0]?.page_offset ?? 0;
@@ -775,11 +783,11 @@ export async function readItemReviewRight(projectId: string) {
 
 /** One item of the list on its own, outside any filter (a link of the radar, the detail of an item); null when absent. */
 export async function readAffaireItemLine(projectId: string, itemId: string, detail = false, includeListOrigin = false,
-  includeGapUnit = false, includeVerticalPart = false):
+  includeGapUnit = false, includeVerticalPart = false, includeDrawingPages = false):
   Promise<ItemTableLineResponse | null> {
   const access = await requireAffaireAccess(projectId, "read");
   const [{ lines, plans, list, listOrigin }, canReview] = await Promise.all([
-    loadItemLines(access, { scope: { kind: "affaire" }, itemIds: [itemId], withPlans: true }),
+    loadItemLines(access, { scope: { kind: "affaire" }, itemIds: [itemId], withPlans: true, includeDrawingPages }),
     reviewerRight(access),
   ]);
   const [line] = lines;

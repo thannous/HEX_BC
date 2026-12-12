@@ -2,6 +2,7 @@
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { PlanDocumentTools } from "./PlanDocumentTools";
+import { NativeSelect } from "@/components/ui/native-select";
 import { DrawingComparison } from "./DrawingComparison";
 import { drawingKindSchema, drawingLabels, drawingMethod, type DrawingKind } from "@/lib/takeoff/drawing-view";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
@@ -736,14 +737,14 @@ export function AffaireDocumentDesk({
                           ]
                         )}
                         {category === "plans" && /\.pdf$/i.test(document.fileName) && (eligible ?
-                          <select className="mt-1 block w-full" aria-label={`Type de vue de ${document.fileName}`} title={drawingMethod[view]}
+                          <NativeSelect size="sm" wrapperClassName="mt-1" className="pr-8!" aria-label={`Type de vue de ${document.fileName}`} title={drawingMethod[view]}
                             value={view} disabled={busy} onChange={(event) => {
                               const kind = drawingKindSchema.parse(event.target.value);
                               setViewDrafts(prior => ({ ...prior, [document.documentId]: kind }));
                               setActiveId(document.documentId);
                             }}>
                             {drawingKindSchema.options.map(kind => <option key={kind} value={kind}>{drawingLabels[kind]}</option>)}
-                          </select> : <div>{drawingLabels[view]}</div>)}
+                          </NativeSelect> : <div>{drawingLabels[view]}</div>)}
                         {document.extractedMetadata.aiCategoryProposal && document.extractedMetadata.aiCategoryProposal.category !== document.detectedCategory && (
                           <button type="button" className="mt-1 block text-left text-xs text-primary underline" disabled={busy}
                             aria-label={`Voir la proposition IA pour ${document.fileName}`} onClick={() => setDetailsId(document.documentId)}>
