@@ -7,7 +7,7 @@ import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
 import { RemoveManualPoste } from "@/components/takeoff/item-detail/RemoveManualPoste";
 import { AddManualPosteDialog, type AddedManualPoste, type ManualPostePlan } from "@/components/takeoff/AddManualPosteDialog";
-import { MeasureRetention, type MeasureRetentionControl } from "./MeasureRetention";
+import { MeasureRetention, useMeasureRetentionTool } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, itemPlansRetained, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
 import { Plus } from "lucide-react";
@@ -762,17 +762,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onGesture!({ gesture: requested, line, initial, key, ...(quantityChoice ? { quantityChoice } : {}) });
   }, [canRetain, key, line, offer, onGesture]);
   // The detail's moves and confirmations for the page's tools: the latest ones, behind one stable object.
-  const retentionControl = useRef<MeasureRetentionControl>(null);
-  const retention = useMemo(() => {
-    if (!review || !answer || !canRetain || !showPosteDecision || !onGesture || choice.kind !== "reading"
-        || offer("accept_measured").offered) return undefined;
-    return {
-      answerId: review.answer_id, revision: review.revision, quantity: review.quantity, unit: review.unit,
-      checks: [review.gap_required && "écart à la DPGF", review.rules_required && "contrôles", review.proof_required && "preuve"]
-        .filter((value): value is string => Boolean(value)),
-      justification: review.reason === "justification_required",
-    };
-  }, [review, answer, canRetain, showPosteDecision, onGesture, choice.kind, offer]);
+  const { control: retentionControl, retention } = useMeasureRetentionTool(
+    answer && canRetain && showPosteDecision && onGesture && choice.kind === "reading"
+      && !offer("accept_measured").offered ? review : null,
+  );
   const latestActions = useRef<TakeoffToolActions>({ move: () => undefined, prepare: () => false, evidence: () => undefined });
   latestActions.current = {
     move: (step) => void move(step),

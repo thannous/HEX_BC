@@ -1,6 +1,6 @@
 "use client";
 
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -14,6 +14,24 @@ import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quant
 
 /** Exposes the same confirmation as the button. Never exposes the checks, the intent key, or submit. */
 export type MeasureRetentionControl = { prepare(answerId: string, revision: string): boolean };
+
+/** Bind the tool's read-only summary and the opening gesture to the same mounted review. */
+export function useMeasureRetentionTool(review: MeasureReview | null) {
+  const control = useRef<MeasureRetentionControl>(null);
+  const retention = useMemo(() => review ? {
+    answerId: review.answer_id,
+    revision: review.revision,
+    quantity: review.quantity,
+    unit: review.unit,
+    checks: [
+      review.gap_required && "écart à la DPGF",
+      review.rules_required && "contrôles",
+      review.proof_required && "preuve",
+    ].filter((value): value is string => Boolean(value)),
+    justification: review.reason === "justification_required",
+  } : undefined, [review]);
+  return { control, retention };
+}
 
 type Props = {
   control?: Ref<MeasureRetentionControl>;
