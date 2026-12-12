@@ -28,6 +28,7 @@ type Props = ReviewScope & {
   close(): void;
   focus(id: string): void;
   prepare?(text: string): void;
+  beforeSend?(): void;
   settings(): void;
 };
 type Term = { port?: string; franco?: string; remise?: string; absent?: boolean };
@@ -230,6 +231,10 @@ export function ReviewDialog(props: Props) {
         <DialogTitle>Revue du chiffrage</DialogTitle>
         <DialogDescription>Contrôlez le brouillon enregistré. Les simulations ne modifient ni les prix ni les quantités.</DialogDescription>
       </DialogHeader>
+      {props.beforeSend && <Button type="button" variant="outline" className="self-start" onClick={() => {
+        props.close();
+        props.beforeSend?.();
+      }}>Revoir le chiffrage avec l’IA</Button>}
       <Tabs value={String(phase)} onValueChange={value => {
         if (typeof value === "string" && phases[Number(value)]) setTheme(phases[Number(value)][1][0]);
       }}>

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { fetchAffaireRegisterPage } from "@/lib/affaires/register-read-server";
 import { isAffaireRegisterEntryRevalidationRequired } from "@/lib/affaires/register";
@@ -57,9 +58,24 @@ async function readDpgf(dossier: Dossier, access: AffaireAccess, items: Item[], 
   return dossier.demands.some(d => d.kind === "DPGF");
 }
 
-async function register(dossier: Dossier, projectId: string, versionId: string) {
-  const page = await fetchAffaireRegisterPage({ projectId, versionId, revalidationRequired: true, size: 100 });
-  const active = page.items.filter(isAffaireRegisterEntryRevalidationRequired);
+async function registerSnapshot(projectId: string, versionId: string, signal: AbortSignal) {
+  const entries = [];
+  let cursor: { id: string; updatedAt: string } | undefined;
+  for (let i = 0; i < 4; i++) {
+    signal.throwIfAborted();
+    const page = await fetchAffaireRegisterPage({ projectId, versionId, revalidationRequired: true, size: 25, cursor });
+    entries.push(...page.items);
+    const last = page.items.at(-1);
+    if (page.nextCursor && !last) throw stale();
+    cursor = page.nextCursor && last ? { id: last.id, updatedAt: last.updatedAt } : undefined;
+    if (!cursor) break;
+  }
+  if (new Set(entries.map(e => e.id)).size !== entries.length) throw stale();
+  const active = entries.filter(isAffaireRegisterEntryRevalidationRequired);
+  return { active, partial: !!cursor, revision: JSON.stringify([cursor, active.map(e => [e.id, e.updatedAt, e.revalidationRequest])]) };
+}
+
+function register(dossier: Dossier, { active, partial, revision }: Awaited<ReturnType<typeof registerSnapshot>>) {
   const documents = new Set<string>();
   for (const entry of active) {
     const trigger = entry.revalidationRequest!;
@@ -68,17 +84,18 @@ async function register(dossier: Dossier, projectId: string, versionId: string) 
     dossier.cards.push({ registre: entry.id, titre: (addendum ? "Additif" : "Pièce modifiée") + " · décision à revoir",
       niveau: "alerte", constat: [trigger.triggerFileName, entry.scopeLabel, entry.text].filter(Boolean).join(" · ") });
   }
-  dossier.revisions.push(active.map(e => [e.id, e.updatedAt, e.revalidationRequest?.requestedAt]));
+  dossier.revisions.push(revision);
   dossier.checks.push("Registre · " + active.length + " décision(s) à réexaminer après modification des pièces.");
-  if (page.nextCursor) dossier.notes.push("Registre partiellement lu. D’autres décisions sont à revoir.");
+  if (partial) dossier.notes.push("Registre limité aux 100 premières décisions à revoir.");
   return documents;
 }
 
-async function takeoff(dossier: Dossier, access: AffaireAccess, plans: Selection, items: Item[], mapped: boolean, signal: AbortSignal) {
-  const { context: { tenantId, supabase }, project: { id: projectId } } = access;
+async function takeoffSnapshot(projectId: string, signal: AbortSignal) {
   const lines = [];
   let revision: string | null | undefined;
   let total: number | undefined;
+  let listRevision: number | undefined;
+  const digest = createHash("sha256");
   do {
     signal.throwIfAborted();
     const table = await readAffaireItemTable(projectId, {
@@ -87,14 +104,22 @@ async function takeoff(dossier: Dossier, access: AffaireAccess, plans: Selection
     const key = table.list?.revisionId ?? null;
     if (table.projectId !== projectId || table.page.offset !== lines.length ||
         (revision !== undefined && (revision !== key || table.page.total !== total))) throw stale();
-    if (table.list && !lines.length) dossier.pieces.push("Liste de métré · révision " + table.list.revision);
+    if (table.list && !lines.length) listRevision = table.list.revision;
     revision = key;
     total = table.page.total;
+    digest.update(JSON.stringify([table.list, total, table.page.lines]));
     lines.push(...table.page.lines);
     if (!table.page.lines.length) break;
   } while (lines.length < total && lines.length < 1000);
-  if (lines.length < total) dossier.notes.push("Métré · contrôle limité à " + lines.length + " postes sur " + total + ".");
   if (new Set(lines.map(l => l.itemId)).size !== lines.length) throw stale();
+  const vertical = lines.some(l => l.verticalPart?.status === "counted") ? await loadTakeoffVerticalRegister({ projectId }) : undefined;
+  digest.update(JSON.stringify([vertical?.revision, vertical?.stack_revision]));
+  return { lines, total, listRevision, vertical, revision: digest.digest("hex") };
+}
+
+async function takeoff(dossier: Dossier, access: AffaireAccess, plans: Selection, items: Item[], mapped: boolean, signal: AbortSignal) {
+  const { context: { tenantId, supabase }, project: { id: projectId } } = access;
+  const { lines, total, listRevision, vertical, revision } = await takeoffSnapshot(projectId, signal);
   const ids = [...new Set(lines.flatMap(l => l.readings.flatMap(r => r.answer ? [r.answer.answerId] : [])))];
   const result = await selectInChunks(ids, chunk => supabase.from("takeoff_item_answers")
     .select("id,plan_file_id,plan_content_sha256").match({ project_id: projectId, tenant_id: tenantId })
@@ -107,11 +132,11 @@ async function takeoff(dossier: Dossier, access: AffaireAccess, plans: Selection
       proofs.set(row.id, { pages: source.pages.length ? source.pages :
         Array.from({ length: source.sealed_page_count ?? source.page_count ?? 0 }, (_, i) => i + 1), label: pieceLabel(source) });
   }
-  dossier.revisions.push([revision, lines.map(l => [l.itemId, l.decision, l.retained, l.reference, l.entry?.revision,
-    l.readings.map(r => [r.answer?.revision, r.decision?.revision, r.verifiedMarks?.revision, r.entry?.revision])])]);
-  const vertical = lines.some(l => l.verticalPart?.status === "counted") ? await loadTakeoffVerticalRegister({ projectId }) : undefined;
-  dossier.revisions.push([vertical?.revision, vertical?.stack_revision]);
+  if (lines.length < total) dossier.notes.push("Métré · contrôle limité à " + lines.length + " postes sur " + total + ".");
+  if (listRevision != null) dossier.pieces.push("Liste de métré · révision " + listRevision);
+  dossier.revisions.push(revision);
   reviewTable(dossier, lines, proofs, items, mapped, vertical);
+  return revision;
 }
 
 /** A failed reader leaves a named gap. A change of edition invalidates the entire report. */
@@ -136,7 +161,8 @@ export async function beforeSendSources(projectId: string, versionId: string, it
     return dossier;
   }
   const sources = await optional("Inventaire des pièces", () => intake(access));
-  const addenda = await optional("Registre des additifs", () => register(dossier, projectId, versionId));
+  const decisions = await optional("Registre des additifs", () => registerSnapshot(projectId, versionId, signal));
+  const addenda = decisions && register(dossier, decisions);
   const head = await optional("Imports DPGF", () => reviewDpgfHead(access));
   const mapped = sources && head && await optional("DPGF", () => readDpgf(dossier, access, items, sources, head));
   const selection = await optional("Plans et métrés", async () => {
@@ -144,6 +170,7 @@ export async function beforeSendSources(projectId: string, versionId: string, it
     if (member.tenantId !== access.context.tenantId || member.userId !== access.context.userId) throw stale();
     return reviewPlanSelection(access, projectId);
   });
+  let measured: string | undefined;
   if (selection) {
     dossier.revisions.push([selection.revision, selection.versions, selection.usable.map(s => [s.document_id, s.content_hash, s.pages])]);
     for (const plan of selection.usable) dossier.pieces.push("Plan · " + pieceLabel(plan) +
@@ -151,16 +178,17 @@ export async function beforeSendSources(projectId: string, versionId: string, it
     if (!selection.usable.length) dossier.notes.push("Aucun plan confirmé à jour. Contrôle des mesures sur plan impossible.");
     if (selection.selected.length !== selection.usable.length) dossier.notes.push("Plans remplacés ou ambigus écartés · " +
       selection.selected.filter(p => !selection.index.has(p.document_id)).map(pieceLabel).slice(0, 5).join(", "));
-    await optional("Postes du métré", () => takeoff(dossier, access, selection, items, mapped ?? false, signal));
+    measured = await optional("Postes du métré", () => takeoff(dossier, access, selection, items, mapped ?? false, signal));
   }
   await optional("CCTP et additifs", () => inspectTexts(dossier, {
     projectId, versionId, signal, sources: sources ?? [], confirmed: selection?.confirmed ?? [],
     reference: coverage, addenda: addenda ?? new Set(),
   }));
   if (coverage) {
-    const after = await optional("Actualité du CCTP", () => requirements(versionId, signal));
-    if (after && JSON.stringify(coverage) !== JSON.stringify(after)) throw stale();
+    if (JSON.stringify(coverage) !== JSON.stringify(await requirements(versionId, signal))) throw stale();
   }
+  if (decisions && decisions.revision !== (await registerSnapshot(projectId, versionId, signal)).revision) throw stale();
+  if (measured && measured !== (await takeoffSnapshot(projectId, signal)).revision) throw stale();
   if (selection) {
     const current = await reviewPlanSelection(access, projectId);
     if (selection.revision !== current.revision || JSON.stringify(selection.versions) !== JSON.stringify(current.versions) ||

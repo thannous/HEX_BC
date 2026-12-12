@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
+import { toPreparationIntakeSource } from "@/lib/takeoff/preparation-sources";
 import { beforeSendSources } from "./before-send-sources-server";
 import { crossCheck } from "./before-send-documents";
 import { moneyFor, type Item, type Line } from "./lines";
@@ -107,6 +108,34 @@ describe("Lectures avant envoi", () => {
     await expect(read()).rejects.toThrow("changé");
     mocks.coverage.mockResolvedValueOnce(source);
     await expect(read()).rejects.toThrow("changé");
+  });
+
+  it("refuse un texte remplacé sous le même identifiant depuis sa confirmation", async () => {
+    const cctp = { ...addendum, file_name: "CCTP.txt", document_kind: "cctp" };
+    const confirmed = { ...toPreparationIntakeSource(cctp), active: true, confirmed: true, content_hash: "a".repeat(64) };
+    mocks.selection.mockResolvedValue({ selected: [], usable: [], versions: [], confirmed: [confirmed], revision: 1 });
+    mocks.intake.mockResolvedValue([cctp]);
+    mocks.doc.mockResolvedValue({ mimeType: "text/plain", bytes: new TextEncoder().encode("Prévoir un robinet.") });
+    await expect(read()).rejects.toThrow("changé");
+  });
+
+  it("invalide une saisie de métré modifiée sans changement de liste", async () => {
+    const table = (quantity: number) => ({ projectId: "projet", list: { revisionId: "l", revision: 1 },
+      page: { offset: 0, total: 1, lines: [{ itemId: "poste", label: "Tube", position: 1, decision: "entered",
+        coverage: { expected: 0, answered: 0 }, wholeEntry: { included: true, quantity, unit: "m" },
+        retained: { quantity, unit: "m", partial: false }, readings: [] }] } });
+    mocks.table.mockResolvedValueOnce(table(8)).mockResolvedValue(table(12));
+    await expect(read()).rejects.toThrow("changé");
+  });
+
+  it("recoupe les décisions du registre, y compris au-delà de la première page", async () => {
+    const first = { id: "1", status: "open", updatedAt: "2026-03-01T10:00:00Z", revalidationRequest: { status: "required" } };
+    const second = { ...first, id: "2", text: "Décision corrigée" };
+    mocks.register.mockResolvedValueOnce({ items: [first], nextCursor: "suite" })
+      .mockResolvedValueOnce({ items: [second], nextCursor: null })
+      .mockResolvedValueOnce({ items: [first], nextCursor: null });
+    await expect(read()).rejects.toThrow("changé");
+    expect(mocks.register).toHaveBeenNthCalledWith(2, expect.objectContaining({ cursor: { id: "1", updatedAt: first.updatedAt } }));
   });
 
   it("refuse avant toute lecture de pièce si le projet est inaccessible", async () => {

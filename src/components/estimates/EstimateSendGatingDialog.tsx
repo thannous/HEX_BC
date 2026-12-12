@@ -531,7 +531,9 @@ export function EstimateSendGatingDialog({
   onClose,
   onConfirm,
   onForceConfirm,
-}: Readonly<EstimateSendGatingDialogProps>) {
+  onReviewBeforeSend,
+  reviewDisabled,
+}: Readonly<EstimateSendGatingDialogProps & { onReviewBeforeSend?(): void; reviewDisabled?: boolean }>) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const showingLine = useRef(false);
   const lineScope = {
@@ -597,6 +599,17 @@ export function EstimateSendGatingDialog({
         ) : null}
 
         <DialogBody>
+          {onReviewBeforeSend && (
+            <div className="flex flex-wrap items-center gap-2" data-agent-confirm="">
+              <Button type="button" variant="outline" disabled={isSubmitting || reviewDisabled}
+                onClick={() => { onClose(); onReviewBeforeSend(); }}>
+                Revoir le chiffrage avec l’IA
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                {reviewDisabled ? "Enregistrez le devis pour lancer la revue." : "Facultatif · aucun envoi au client"}
+              </span>
+            </div>
+          )}
           {hasBlocking ? (
             <section aria-labelledby="estimate-send-gating-blocking">
               <h3 id="estimate-send-gating-blocking" className="mb-1 text-sm font-semibold text-danger">

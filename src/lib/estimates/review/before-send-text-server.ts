@@ -16,6 +16,7 @@ export const pieceLabel = (piece: TakeoffPreparationSource) =>
 
 type Source = { kind: "CCTP" | "Additif"; name: string; copy?: string; document?: string; selected?: number[]; hash?: string | null };
 const pages = 200, maxChars = 360_000, maxDemands = 500;
+class ChangedSource extends AssistantToolError {}
 
 /** The text layer is read in the existing bounded process. No OCR request or model invocation. */
 async function readText(projectId: string, versionId: string, source: Source, signal: AbortSignal) {
@@ -31,7 +32,7 @@ async function readText(projectId: string, versionId: string, source: Source, si
   }
   signal.throwIfAborted();
   const hash = createHash("sha256").update(bytes).digest("hex");
-  if (source.hash && source.hash.toLowerCase() !== hash) throw new AssistantToolError("Le CCTP confirmé a changé. Relancez la revue.");
+  if (source.hash && source.hash.toLowerCase() !== hash) throw new ChangedSource("Le CCTP confirmé a changé. Relancez la revue.");
   const transcription = part?.transcription?.sourceSha256 === hash ? part.transcription.pages : [];
   if (part?.mimeType.startsWith("text/")) {
     const text = new TextDecoder(part.charset || "utf-8", { fatal: true }).decode(bytes.slice(0, maxChars));
@@ -116,7 +117,7 @@ export async function inspectTexts(dossier: Dossier, input: {
       if (!hits) dossier.notes.push(name + " · aucune prescription explicite isolée. Vérifiez la pièce.");
     } catch (error) {
       signal.throwIfAborted();
-      if (error instanceof AssistantToolError && error.message === "Le CCTP confirmé a changé. Relancez la revue.") throw error;
+      if (error instanceof ChangedSource) throw error;
       dossier.notes.push(name + " · pièce illisible ou indisponible. Contenu non contrôlé.");
     }
   }

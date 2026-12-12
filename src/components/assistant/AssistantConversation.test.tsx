@@ -110,6 +110,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("prépare la revue du devis affiché sans transmettre de question ni remplacer une saisie", async () => {
+  const view = render(<Conversation beforeSend={{ projectId, versionId: first }} />);
+  await waitFor(() => expect(field()).toHaveValue(""));
+  view.rerender(<Conversation beforeSend={{ projectId, versionId }} />);
+  expect(field()).toHaveProperty("value", expect.stringContaining("avant envoi"));
+  const user = userEvent.setup();
+  await user.clear(field());
+  await user.type(field(), "Mon brouillon");
+  view.rerender(<Conversation beforeSend={{ projectId, versionId }} />);
+  expect(field()).toHaveValue("Mon brouillon");
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it("retire la question intacte à la sortie du devis et conserve les modifications du membre", async () => {
+  const beforeSend = { projectId, versionId };
+  const view = render(<Conversation beforeSend={beforeSend} />);
+  expect(field()).toHaveProperty("value", expect.stringContaining("avant envoi"));
+  const another = { ...editor, screen: { ...editor.screen, versionId: second } };
+  view.rerender(<Conversation context={another} beforeSend={beforeSend} />);
+  expect(field()).toHaveValue("");
+  const again = { projectId, versionId };
+  view.rerender(<Conversation beforeSend={again} />);
+  await userEvent.setup().type(field(), " Priorité au réseau EF.");
+  view.rerender(<Conversation context={another} beforeSend={again} />);
+  expect(field()).toHaveProperty("value", expect.stringContaining("Priorité au réseau EF."));
+  expect(ask).not.toHaveBeenCalled();
+});
+
+it("explique pourquoi une revue ne peut pas être préparée sans le contexte du devis", async () => {
+  const user = userEvent.setup();
+  const view = render(<Conversation />);
+  await user.click(screen.getByRole("button", { name: "Retirer Ligne · Tube cuivre 42×1,5 du message" }));
+  await user.click(screen.getByRole("button", { name: "Retirer Ce devis du message" }));
+  view.rerender(<Conversation beforeSend={{ projectId, versionId }} />);
+  expect(field()).toHaveValue("");
+  expect(await screen.findByText(/Rétablissez le contexte/)).toBeVisible();
+});
+
 it("renders a plan link only on a verified reply that read a report", () => {
   const job = "11111111-1111-4111-8111-111111111111";
   const file = "22222222-2222-4222-8222-222222222222";

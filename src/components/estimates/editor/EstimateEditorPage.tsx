@@ -52,6 +52,7 @@ type EstimateEditorPageProps = {
 // Dialogs and the settings drawer only open on demand: they load after hydration instead of
 // weighing on the editor's initial bundle (performance budget in config/performance-budgets.json).
 const ReviewDialog = dynamic(() => import("../review/ReviewDialog").then(module => module.ReviewDialog), { ssr: false });
+const BeforeSendReview = dynamic(() => import("../review/BeforeSendReview").then(module => module.BeforeSendReview), { ssr: false });
 const ReviewTools = dynamic(() => import("../review/ReviewTools").then(module => module.ReviewTools), { ssr: false });
 const EstimatePageTools = dynamic(() => import("./EstimatePageTools").then(module => module.EstimatePageTools), { ssr: false });
 const VersionZeroDraftDialog = dynamic(
@@ -192,11 +193,14 @@ export function EstimateEditorPage({
   useAssistantScreen(projectId ? { projectId, screen: { screen: "estimate_editor", versionId } } : null);
   const editorTableProps = readyMeta?.editorTableProps ?? null;
   const [review, setReview] = useState<string | null>(null);
+  const [beforeSend, setBeforeSend] = useState<{ scope: string; open: boolean } | null>(null);
   const reviewAllowed = canReadSendControl && readyMeta?.v3Grid && toolbarProps?.status === "draft";
   const reviewToken = reviewAllowed && !editorHasPendingChanges(readyMeta) && !historyController.state.isExecuting &&
     historyController.state.feedback?.kind !== "pending" && !historyController.state.recovery &&
     toolbarProps.autoSaveStatus !== "error" && toolbarProps.autoSaveStatus !== "offline" ? readyMeta.getVersionToken() : null;
-  const reviewKey = reviewToken && projectId ? [profile?.tenant_id, profile?.id, projectId, versionId, reviewToken].join("/") : null;
+  const reviewScope = [profile?.tenant_id, profile?.id, projectId, versionId].join("/");
+  const reviewKey = reviewToken && projectId ? reviewScope + "/" + reviewToken : null;
+  const openBeforeSend = () => setBeforeSend({ scope: reviewScope, open: true });
   const proposalKey = reviewAllowed && projectId && editorIsWritable(readyMeta, profile?.tenant_role) &&
     readyMeta.getVersionToken() && toolbarProps.autoSaveStatus !== "error" && toolbarProps.autoSaveStatus !== "offline" &&
     !historyController.state.isExecuting && !historyController.state.recovery
@@ -455,8 +459,14 @@ export function EstimateEditorPage({
     <div className="estimate-editor-workspace animate-fade-in" data-testid="estimate-editor-page">
       {reviewAllowed && projectId && webMcpEnabled &&
         <ReviewTools key={[profile?.id, profile?.tenant_id, versionId, projectId].join("/")} projectId={projectId} versionId={versionId} token={reviewToken} />}
+      {reviewAllowed && projectId && profile?.tenant_id && beforeSend?.scope === reviewScope &&
+        <BeforeSendReview key={reviewScope} projectId={projectId} versionId={versionId} token={reviewToken}
+          owner={{ userId: profile.id, tenantId: profile.tenant_id }}
+          open={beforeSend.open} items={readyMeta.editorTableProps.items} prepareAssistant={assistant?.prepareBeforeSend}
+          close={() => setBeforeSend({ scope: reviewScope, open: false })} focus={showLine} />}
       {reviewToken && projectId && review && review === reviewKey &&
         <ReviewDialog key={reviewKey} projectId={projectId} versionId={versionId} token={reviewToken}
+          beforeSend={profile?.tenant_id ? openBeforeSend : undefined}
           lines={readyMeta.editorTableProps.items.filter(item => item.item_type === "line").map(item => ({ id: item.id, title: item.title }))}
           close={() => setReview(null)} focus={id => { setReview(null); showLine(id); }}
           prepare={proposalKey === reviewKey && !readyMeta.drawerProps.isOpen && !exclusions ? text => {
@@ -537,7 +547,8 @@ export function EstimateEditorPage({
       ) : null}
       <div data-testid="estimate-editor-send-gating-dialog-region">
         {readyMeta.sendGatingDialogProps.isOpen ? (
-          <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} onShowLine={showLineFromDialog} />
+          <EstimateSendGatingDialog {...readyMeta.sendGatingDialogProps} onShowLine={showLineFromDialog}
+            onReviewBeforeSend={reviewAllowed && projectId && profile?.tenant_id ? openBeforeSend : undefined} reviewDisabled={!reviewKey} />
         ) : null}
       </div>
     </div>
