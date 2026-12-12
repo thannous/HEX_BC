@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
+
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 
 import { getTakeoffPreparationSourcePreviewAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { usePdfPage } from "@/components/takeoff/review/usePdfPage";
@@ -45,8 +47,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
   const pointingButton = useRef<HTMLButtonElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
-  const wheelAnchor = useRef<{ sheet: Point; screen: Point } | null>(null);
-  const drag = useRef<{ pointerId: number; screen: Point; point: Point; moved: boolean } | null>(null);
+  const drag = useRef<{ index: number; pointerId: number; screen: Point; point: Point; moved: boolean } | null>(null);
   const active = useRef(false);
   const commit = useRef(onUse);
   commit.current = onUse;
@@ -97,37 +98,13 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
     observer.observe(element);
     return () => observer.disconnect();
   }, [fillHeight, pageWidth]);
-  useLayoutEffect(() => {
-    const element = viewport.current;
-    const surface = canvas.current;
-    const anchor = wheelAnchor.current;
-    if (!element || !surface || !anchor) return;
-    wheelAnchor.current = null;
-    const rect = surface.getBoundingClientRect();
-    element.scrollLeft += rect.left + rect.width * anchor.sheet.x - anchor.screen.x;
-    element.scrollTop += rect.top + rect.height * anchor.sheet.y - anchor.screen.y;
-  }, [zoom]);
-  useEffect(() => {
-    const element = viewport.current;
-    if (!element) return;
-    // The browser reports a trackpad pinch as a Ctrl-wheel event. Ordinary wheel events still scroll the plan.
-    function zoomPlan(event: WheelEvent) {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      if (!event.deltaY) return;
-      const rect = canvas.current?.getBoundingClientRect();
-      if (!rect?.width || !rect.height) return;
-      const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * (event.deltaY < 0 ? 1.15 : 1 / 1.15)));
-      if (next === zoom) return;
-      wheelAnchor.current = {
-        sheet: { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height },
-        screen: { x: event.clientX, y: event.clientY },
-      };
-      setZoom(next);
-    }
-    element.addEventListener("wheel", zoomPlan, { passive: false });
-    return () => element.removeEventListener("wheel", zoomPlan);
-  }, [zoom]);
+  const navigation = usePlanNavigation({ frame: viewport, sheet: canvas, zoom, setZoom, min: MIN_ZOOM, max: MAX_ZOOM,
+    cancelTool: () => {
+      const current = drag.current;
+      if (current?.moved) changePoints(points.map((point, index) => index === current.index ? current.point : point));
+      drag.current = null;
+    },
+  });
   const multiplePages = requireSinglePagePdf && (plan.pageCount ?? 0) > 1;
   const [first, second] = points;
   const selectedPoint = selected === null ? null : points[selected];
@@ -192,7 +169,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
   function startDrag(event: PointerEvent<HTMLButtonElement>, index: number, point: Point) {
     if (event.button !== 0 || drag.current || saving) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { pointerId: event.pointerId, screen: { x: event.clientX, y: event.clientY }, point, moved: false };
+    drag.current = { index, pointerId: event.pointerId, screen: { x: event.clientX, y: event.clientY }, point, moved: false };
     setSelected(index);
   }
   function moveDrag(event: PointerEvent<HTMLButtonElement>, index: number) {
@@ -228,11 +205,8 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         first ? "Pointez la fin de la première cote." : "Pointez le début de la première cote."}
     </p>}
     <div className="flex shrink-0 flex-wrap items-center gap-1 pointer-coarse:[&>button]:min-h-11 pointer-coarse:[&>button]:min-w-11">
-      <Button type="button" size="xs" variant="outline" aria-label="Réduire le plan de calibration" disabled={zoom <= MIN_ZOOM}
-        onClick={() => setZoom(value => Math.max(MIN_ZOOM, value / 2))}>−</Button>
-      <Button type="button" size="xs" variant="outline" aria-label="Agrandir le plan de calibration" disabled={zoom >= MAX_ZOOM}
-        onClick={() => setZoom(value => Math.min(MAX_ZOOM, value * 2))}>+</Button>
-      {fillHeight && <Button type="button" size="xs" variant="outline" onClick={() => setZoom(1)}>Ajuster à la largeur</Button>}
+      <PlanNavigationControls navigation={navigation} label="le plan de calibration" step={2}
+        adjust={fillHeight ? "Ajuster à la largeur" : "Réinitialiser"} />
       {onReading && (!reading?.views.length || readingScales) && <Button type="button" size="xs" className="min-h-11" variant="outline"
         disabled={!plan.painted || saving || readingScales} onClick={readScales}>
         {readingScales ? "Lecture des échelles…" : "Repérer les échelles par vue"}
@@ -252,18 +226,18 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       {!multiplePages && plan.painted && <Disclosure label="Aide au pointage"
         className="px-2 text-xs data-open:basis-full" contentClassName="py-1">
         <p className="px-2 py-1 text-muted-foreground">
-          Cliquez sur le plan ou utilisez les flèches puis Entrée. Pour zoomer, pincez le trackpad ou utilisez Ctrl/⌘ et la molette.
+          Cliquez pour pointer, glissez pour déplacer la vue. Au clavier, utilisez les flèches puis Entrée. Pour zoomer, pincez le trackpad ou utilisez Ctrl/⌘ et la molette.
           Sélectionnez un point pour le déplacer avec les flèches ou le faire glisser. Suppr retire le point.
         </p>
       </Disclosure>}
     </div>
-    <div ref={viewport} role="region" aria-label="Vue du plan de calibration"
-      className={cn("overflow-auto rounded-control border border-border-subtle bg-surface-subtle", fillHeight ? "min-h-0 flex-1" : "max-h-80")}
+    <div ref={viewport} {...navigation.viewport} role="region" aria-label="Vue du plan de calibration"
+      className={cn(planViewportClass, "rounded-control border border-border-subtle bg-surface-subtle", fillHeight ? "min-h-0 flex-1" : "max-h-80")}
       onScroll={(event) => setOffset({ x: -event.currentTarget.scrollLeft, y: -event.currentTarget.scrollTop })}>
       <div className="relative w-max">
       <button ref={pointingButton} type="button" aria-label={`Plan de calibration, page ${page}`}
         className="relative block cursor-crosshair focus-visible:outline-2 focus-visible:outline-primary"
-        disabled={multiplePages || !plan.painted || saving} onClick={pick} onKeyDown={move}>
+        disabled={multiplePages || !plan.painted || saving} onClick={navigation.hand ? undefined : pick} onKeyDown={move}>
         <canvas aria-hidden ref={canvas} className="block max-w-none" />
         <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
         {size && <svg aria-hidden className="pointer-events-none absolute inset-0" width={size.width * scale} height={size.height * scale}
@@ -280,7 +254,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
           {cursor && !second && <circle cx={cursor.x} cy={cursor.y} r={6 / scale} fill="none" stroke="var(--color-info)" vectorEffect="non-scaling-stroke" />}
         </svg>}
       </button>
-      {points.map((point, index) => <Button key={index} type="button" variant="ghost" size="icon-sm" aria-label={`Point ${index + 1}`} aria-pressed={selected === index}
+      {points.map((point, index) => <Button data-plan-handle="" key={index} type="button" variant="ghost" size="icon-sm" aria-label={`Point ${index + 1}`} aria-pressed={selected === index}
         className="absolute size-8 pointer-coarse:size-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full p-0 active:cursor-grabbing active:scale-100"
         style={{ left: point.x * scale, top: point.y * scale }} disabled={saving}
         onClick={() => setSelected(index)} onKeyDown={(event) => move(event, index)}

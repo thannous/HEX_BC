@@ -1,5 +1,7 @@
 "use client";
 
+import { usePlanNavigation, planViewportClass } from "@/components/plan-traces/PlanNavigation";
+
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, LoaderCircle, Minus, Plus } from "lucide-react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
@@ -23,12 +25,16 @@ export function MaterialRequestPdfViewer({
 }>) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
+  const [renderedZoom, setRenderedZoom] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [width, setWidth] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const navigation = usePlanNavigation({
+    frame: container, sheet: canvas, zoom, setZoom, renderedZoom, max: 3, disabled: !pdf || !!error,
+  });
 
   useEffect(() => {
     const element = container.current;
@@ -94,7 +100,7 @@ export function MaterialRequestPdfViewer({
         if (!active) return;
         const base = source.getViewport({ scale: 1 });
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
-        const scale = Math.max(0.05, (width - 24) / base.width) * zoom;
+        const scale = Math.max(0.05, (width - 32) / base.width) * zoom;
         const viewport = source.getViewport({ scale: scale * ratio });
         element.width = Math.ceil(viewport.width);
         element.height = Math.ceil(viewport.height);
@@ -102,7 +108,7 @@ export function MaterialRequestPdfViewer({
         element.style.height = `${viewport.height / ratio}px`;
         render = source.render({ canvas: element, viewport });
         await render.promise;
-        if (active) setLoading(false);
+        if (active) { setRenderedZoom(zoom); setLoading(false); }
       })
       .catch(() => {
         if (active) {
@@ -151,14 +157,14 @@ export function MaterialRequestPdfViewer({
             size="icon-xs"
             disabled={!pdf || zoom <= 0.5}
             aria-label="Réduire le PDF"
-            onClick={() => setZoom((prior) => Math.max(0.5, prior - 0.25))}
+            onClick={() => navigation.change((zoom - 0.25) / zoom)}
           >
             <Minus aria-hidden="true" />
           </Button>
           <button
             type="button"
             className="rounded-tag px-1 text-xs tabular-nums text-muted-foreground hover:text-foreground"
-            onClick={() => setZoom(1)}
+            onClick={navigation.reset}
             title="Ajuster à la largeur"
           >
             {Math.round(zoom * 100)} %
@@ -169,13 +175,14 @@ export function MaterialRequestPdfViewer({
             size="icon-xs"
             disabled={!pdf || zoom >= 3}
             aria-label="Agrandir le PDF"
-            onClick={() => setZoom((prior) => Math.min(3, prior + 0.25))}
+            onClick={() => navigation.change((zoom + 0.25) / zoom)}
           >
             <Plus aria-hidden="true" />
           </Button>
         </div>
       </div>
-      <div ref={container} className="relative min-h-0 flex-1 overflow-auto p-4">
+      <div ref={container} {...navigation.viewport} role="region" aria-label={name}
+        className={planViewportClass + " relative min-h-0 flex-1 cursor-grab p-4"}>
         {loading ? (
           <div role="status" className="flex items-center justify-center gap-2 py-6 text-xs text-muted-foreground">
             <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
@@ -199,7 +206,7 @@ export function MaterialRequestPdfViewer({
           ref={canvas}
           role="img"
           aria-label={`${name} — page ${page}`}
-          className="mx-auto block bg-paper shadow-xs"
+          className="mx-auto block max-w-none bg-paper shadow-xs"
           style={{ visibility: loading || error ? "hidden" : "visible" }}
         />
       </div>

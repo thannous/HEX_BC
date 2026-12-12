@@ -1,5 +1,7 @@
 "use client";
 
+import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
+
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -19,7 +21,9 @@ function PdfPreview({ href, name, firstPage }: Omit<Props, "href"> & { href: str
   const [page, setPage] = useState(Number.isSafeInteger(firstPage) && firstPage > 0 ? firstPage : 1);
   const [fitScale, setFitScale] = useState<{ page: number; scale: number }>();
   const scale = fitScale?.page === page ? fitScale.scale : 0;
-  const reader = usePdfPage({ canvas, scale, page, source: { key: href, url: async () => href } });
+  const [zoom, setZoom] = useState(1);
+  const reader = usePdfPage({ canvas, scale: scale * zoom, page, source: { key: href, url: async () => href } });
+  const navigation = usePlanNavigation({ frame, sheet: canvas, zoom, setZoom, min: 1 });
   const pageCount = reader.pageCount;
   const missingFirstPage = pageCount !== null && page > pageCount;
   const failure = reader.currentFailure && !missingFirstPage;
@@ -44,9 +48,13 @@ function PdfPreview({ href, name, firstPage }: Omit<Props, "href"> & { href: str
 
   return (
     <figure className="min-w-0 space-y-2">
-      <div ref={frame} className="relative grid h-[clamp(12rem,50dvh,34rem)] min-w-0 place-items-center overflow-hidden rounded-control border border-border-subtle bg-surface-subtle md:h-[clamp(18rem,61dvh,44rem)]">
-        <canvas ref={canvas} role="img" aria-label={`Aperçu de ${name}`} className={reader.painted ? "block" : "hidden"} />
-        {!reader.painted ? <p role="status" className="px-2 text-center text-sm text-muted-foreground">
+      <PlanNavigationControls navigation={navigation} />
+      <div ref={frame} {...navigation.viewport} role="region" aria-label="Vue du plan"
+        className={planViewportClass + " relative h-[clamp(12rem,50dvh,34rem)] min-w-0 rounded-control border border-border-subtle bg-surface-subtle md:h-[clamp(18rem,61dvh,44rem)]"}>
+        <div className="grid min-h-full w-max min-w-full place-items-center">
+          <canvas ref={canvas} role="img" aria-label={`Aperçu de ${name}`} className={reader.size && !failure ? "block max-w-none" : "hidden"} />
+        </div>
+        {!reader.painted && (failure || !reader.size) ? <p role="status" className="px-2 text-center text-sm text-muted-foreground">
           {failure ? "Impossible d’afficher cet aperçu PDF." : "Chargement de l’aperçu…"}
         </p> : null}
       </div>

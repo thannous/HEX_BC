@@ -1,5 +1,7 @@
 "use client";
 
+import { planWheelFactor, planWheelPan } from "@/lib/takeoff/plan-pointer-arbitration";
+
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 
@@ -125,14 +127,19 @@ function openCadView(
   const onWheel = (event: WheelEvent) => {
     if (!viewport) return;
     event.preventDefault();
-    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1);
+    if (!event.ctrlKey && !event.metaKey) {
+      const delta = planWheelPan(event);
+      move(panCadViewport(viewport, delta.x, delta.y));
+      return;
+    }
     const point = at(event);
-    // A pinch on a trackpad comes as a wheel with the control key, in smaller steps.
-    zoom(Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.0015)), point.x, point.y);
+    zoom(planWheelFactor(event), point.x, point.y);
   };
 
   const onPointerDown = (event: PointerEvent) => {
-    if (event.pointerType === "touch" ? !options.touch : event.button !== 0) return;
+    const middle = event.pointerType === "mouse" && event.button === 1;
+    if (event.pointerType === "touch" ? !options.touch : event.button !== 0 && !middle) return;
+    if (middle) event.preventDefault();
     pointers.set(event.pointerId, at(event));
     stage.setPointerCapture?.(event.pointerId);
     stage.dataset.dragging = "true";
@@ -243,7 +250,7 @@ export function IntakeCadCanvas({
   return (
     <div className="document-cad-viewer">
       <div className="document-pdf-toolbar">
-        <div>{large ? "Glissez pour déplacer, molette pour zoomer" : "Molette pour zoomer"}</div>
+        <div>Glissez pour déplacer · Ctrl/⌘ + molette pour zoomer</div>
         <div>
           <button type="button" className="document-desk-icon" aria-label="Zoom arrière" onClick={() => view.current?.zoom(1 / ZOOM_STEP)}>
             <Minus size={15} />

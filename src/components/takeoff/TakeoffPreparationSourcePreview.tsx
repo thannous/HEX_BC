@@ -1,5 +1,7 @@
 "use client";
 
+import { PdfNavigation } from "@/components/plan-traces/PdfNavigation";
+
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { useState } from "react";
 
@@ -32,7 +34,11 @@ export function TakeoffPreparationSourcePreview({ projectId, documentId, name, p
     {error && <p role="status" className="text-xs text-warning">{error}</p>}
     {preview && <div className="space-y-2 rounded-control border border-border bg-surface p-2">
       <div className="flex items-center justify-between gap-2 text-xs"><a href={preview.url} target="_blank" rel="noreferrer" className="text-primary underline">Ouvrir {preview.name}{page ? ` — page ${page}` : ""} dans un onglet</a><button type="button" className="text-muted-foreground underline" onClick={() => setPreview(null)}>Fermer l&apos;aperçu</button></div>
-      <iframe src={preview.url} title={`Aperçu de ${preview.name}${page ? `, page ${page}` : ""}`} className="h-80 w-full rounded-tag border-0" />
+      {kind === "plan" || /\.pdf$/i.test(preview.name) ?
+        <PdfNavigation url={preview.url} name={preview.name} page={page} initialPlan={kind === "plan"}>
+          <iframe src={preview.url} title={`Aperçu de ${preview.name}`} className="h-80 w-full rounded-tag border-0" />
+        </PdfNavigation> :
+      <iframe src={preview.url} title={`Aperçu de ${preview.name}${page ? `, page ${page}` : ""}`} className="h-80 w-full rounded-tag border-0" />}
       <p className="text-xs text-muted-foreground">L&apos;aperçu permet de vérifier la source ; il ne constitue pas une mesure validée.</p>
     </div>}
   </div>;

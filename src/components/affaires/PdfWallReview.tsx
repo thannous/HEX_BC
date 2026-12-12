@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+
 import { useEffect, useRef, useState } from "react";
 import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
@@ -235,18 +237,20 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
             Indiquez les deux extrémités de l’axe puis un bord de la bande hachurée. Repère{" "}
             {points.length + 1} sur 3.
           </p>
-          <canvas
-            ref={canvas}
-            aria-label="Repérer une bande hachurée"
-            className="h-auto max-w-full"
-            onClick={(e) => {
-              const box = e.currentTarget.getBoundingClientRect();
-              mark([
-                ((e.clientX - box.left) * sheet.image.width) / box.width,
-                ((e.clientY - box.top) * sheet.image.height) / box.height,
-              ]);
-            }}
-          />
+          <PlanViewport label="Vue des murs">
+            <canvas
+              ref={canvas}
+              aria-label="Repérer une bande hachurée"
+              className="block h-auto w-full"
+              onClick={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                mark([
+                  ((e.clientX - box.left) * sheet.image.width) / box.width,
+                  ((e.clientY - box.top) * sheet.image.height) / box.height,
+                ]);
+              }}
+            />
+          </PlanViewport>
           <div className="flex flex-wrap gap-2">
             <label>
               X (px)

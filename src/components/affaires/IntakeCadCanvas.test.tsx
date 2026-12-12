@@ -128,9 +128,16 @@ describe("IntakeCadCanvas", () => {
     expect(redrawn(context, flush)).toEqual([]);
   });
 
-  it("zooms with the wheel on the point under the pointer, without scrolling the page", () => {
+  it("pans on both axes with a plain trackpad swipe", () => {
     const { context, flush } = open();
-    const wheel = new WheelEvent("wheel", { deltaY: -100, clientX: 384, clientY: 288, bubbles: true, cancelable: true });
+    const before = ends(context);
+    fireEvent.wheel(stage(), { deltaX: 5, deltaY: 3 });
+    expect(redrawn(context, flush)).toEqual(before.map(([x, y]) => [x - 5, y - 3]));
+  });
+
+  it("zooms with Ctrl and the wheel on the point under the pointer, without scrolling the page", () => {
+    const { context, flush } = open();
+    const wheel = new WheelEvent("wheel", { ctrlKey: true, deltaY: -100, clientX: 384, clientY: 288, bubbles: true, cancelable: true });
     act(() => void stage().dispatchEvent(wheel));
     expect(wheel.defaultPrevented).toBe(true);
     const zoomed = redrawn(context, flush);

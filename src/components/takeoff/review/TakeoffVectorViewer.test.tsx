@@ -494,6 +494,32 @@ describe("TakeoffVectorViewer, the middle button", () => {
   /** What the check says it waits for: the next point to lay, or that the cote is pointed. */
   const awaitedPoint = () => within(screen.getByRole("form", { name: "Vérification d’une seconde cote" })).getByRole("status").textContent;
 
+  it("distingue Espace seul pour pointer du glisser avec Espace", async () => {
+    documents.set(UPLOAD, { pages: 1, failing: new Set() });
+    stubPdfjs();
+    stubFetch({ pages: [calibrated], source_download_url: UPLOAD }, {});
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} onCalibrationSaved={async () => undefined} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier une seconde cote" }));
+    const frame = screen.getByRole("group", { name: "Pointage de la cote sur le plan" });
+    const awaited = awaitedPoint();
+    const space = { code: "Space", key: " " };
+    fireEvent.pointerEnter(frame, left);
+    frame.focus();
+    fireEvent.keyDown(frame, space);
+    fireEvent.pointerDown(frame, { ...left, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(frame, { ...left, clientX: 120, clientY: 110 });
+    fireEvent.pointerUp(frame, { ...left, buttons: 0, clientX: 120, clientY: 110 });
+    fireEvent.keyUp(frame, space);
+    await settle();
+    expect(sheetPan(container)).toEqual({ x: 20, y: 10 });
+    expect(awaitedPoint()).toBe(awaited);
+    fireEvent.keyDown(frame, space);
+    fireEvent.keyUp(frame, space);
+    await settle();
+    expect(awaitedPoint()).not.toBe(awaited);
+  });
+
   it("pans the plan while a point is awaited, lays no point, and a left click still lays one", async () => {
     documents.set(UPLOAD, { pages: 1, failing: new Set() });
     stubPdfjs();

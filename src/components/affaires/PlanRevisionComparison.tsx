@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+
 import type { PDFPageProxy } from "pdfjs-dist";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -120,7 +122,9 @@ export function PlanPdfSingle({ pdf, page, onPage, onConfirm }: {
     <PageNumber label={pdf.label} value={page} total={read.pageCount} set={onPage} />
     {read.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {pdf.label}.</p>
       : !read.painted ? <p role="status">Lecture de la page…</p> : null}
-    <canvas hidden={!read.painted} ref={canvas} role="img" aria-label={pdf.label} className="h-auto max-w-full" />
+    <PlanViewport label={pdf.label}>
+      <canvas hidden={!read.painted} ref={canvas} role="img" aria-label={pdf.label} className="h-auto! w-full!" />
+    </PlanViewport>
     {read.painted && onConfirm ? <Button variant="outline" className="justify-self-start" onClick={onConfirm}>Utiliser cette page</Button> : null}
   </div>;
 }
@@ -148,7 +152,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
   const visibleAnchors = search.status === "proposed" ? search.result.anchors : placed;
   const matrix = useMemo(() => visibleAnchors ? registration(visibleAnchors, older, newer) : null, [visibleAnchors, older, newer]);
   const [coordinates, setCoordinates] = useState({ x: "", y: "" });
-  const [error, setError] = useState(""), [zoom, setZoom] = useState(false);
+  const [error, setError] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
   const [comparison, setComparison] = useState<{ raster: RevisionRaster & { newer: Affine }; zones: RevisionZone[]; raw: boolean; fit: Affine | null } | null>(null);
   const [raw, setRaw] = useState(false);
@@ -221,7 +225,6 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       {!anchors && <NativeSelect size="sm" wrapperClassName="w-auto" aria-label="Afficher le plan" value={shown} onChange={event => setMode(event.target.value as Mode)}>
         {Object.entries(MODES).map(([value,label]) => <option key={value} value={value} disabled={value === "diff" && !matched && !matrix}>{label}</option>)}
       </NativeSelect>}
-      <Button size="sm" variant="ghost" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>{zoom ? "Vue entière" : "Agrandir"}</Button>
       {anchors ? <Button variant="outline" size="sm" onClick={() => { setAnchors(null); setError(""); }}>Annuler le calage</Button>
         : proposal ? <>
           {shown === "diff" ? <Button size="sm" disabled={!result} onClick={() => {
@@ -265,7 +268,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
       </p>
     </>}
     {error && <p role="alert">{error}</p>}
-    <div className="min-w-0 overflow-auto"><div className={zoom ? "relative w-max" : "relative w-fit max-w-full"}>
+    <PlanViewport label="Comparaison des plans">
       {showLandmarks && visibleAnchors && result && [visibleAnchors[1], visibleAnchors[3]].map((point, index) => {
         const [a,b,c,d,e,f] = result.raster.newer;
         const x = point.x * newer.width, y = point.y * newer.height;
@@ -276,11 +279,12 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
         style={{ left: `${100 * selectedZone.left / result.raster.width}%`, top: `${100 * selectedZone.top / result.raster.height}%`,
           width: `${100 * (selectedZone.right-selectedZone.left) / result.raster.width}%`, height: `${100 * (selectedZone.bottom-selectedZone.top) / result.raster.height}%` }} />}
       <canvas ref={canvas} role="img" aria-label={MODES[shown]}
-      className={zoom ? "block max-w-none" : "block h-auto max-w-full"} onClick={event => {
+      className="block h-auto w-full" onClick={event => {
         if (!anchors) return;
         const rect = event.currentTarget.getBoundingClientRect();
         if (rect.width && rect.height) place({ x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height });
-      }} /></div></div>
+      }} />
+    </PlanViewport>
     {result && result.zones.length > 0 && <Disclosure label="Localiser les écarts" count={result.zones.length} folds={result.zones.length > 3}>
       <fieldset className="flex flex-wrap items-center gap-2">
       <legend className="sr-only">Localiser les écarts sur la superposition</legend>

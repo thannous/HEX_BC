@@ -8,7 +8,7 @@ import { createShownPageStrokesReader, type ReadShownPageStrokes } from "@/compo
 import { shownPageLabelsReader, type ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
 import { captureOn, usePlanPan } from "@/components/takeoff/usePlanPan";
-import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP, planPointer } from "@/lib/takeoff/plan-pointer-arbitration";
+import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP, planPointer, planWheelPan, planWheelStep } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { Button } from "@/components/ui/button";
@@ -452,13 +452,15 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     const element = frameElement;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
+      const zooming = event.ctrlKey || event.metaKey;
+      // Let the surrounding page scroll when the plan already fits.
+      if (!zooming && (current.zoom <= 1 || event.buttons || drag.current)) return;
       event.preventDefault();
       // Two fingers hold the plan: the gesture is their pinch's until one lifts, and the wheel moves nothing meanwhile.
       if (touches.current.size === 2) return;
       moving.current?.cancel();
       movedAtRef.current = performance.now();
-      if (event.deltaY === 0) return;
+      if (zooming && event.deltaY === 0) return;
       // A drawing tool can capture the pointer before the frame gets its own drag. Keep the tool's coordinates stable.
       const down = press.current;
       if (down) {
@@ -471,13 +473,16 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         drag.current = null;
       }
       const rect = element.getBoundingClientRect();
-      zoomAt(BY_WHEEL, event.deltaY < 0 ? 1.15 : 1 / 1.15, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+      const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const panBy = planWheelPan(event);
+      zoomAt(BY_WHEEL, zooming ? planWheelStep(event.deltaY) : 1, point,
+        zooming ? point : { x: point.x + panBy.x, y: point.y + panBy.y });
       // A wheel has no end of its own: its zoom is drawn once it rests.
       live.settleAfter(WHEEL_REST_MS, BY_WHEEL);
     };
     element.addEventListener("wheel", onWheel, { capture: true, passive: false });
     return () => element.removeEventListener("wheel", onWheel, { capture: true });
-  }, [frameElement, live, zoomAt]);
+  }, [frameElement, live, zoomAt, current.zoom]);
 
   const pageCount = reader.pageCount ?? view?.plan.pageCount ?? null;
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
@@ -802,7 +807,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       }
       endPointer(event);
     },
+    onPointerEnter: pan.frame.onPointerEnter,
     onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
+      pan.frame.onPointerLeave();
       if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) endPointer(event);
     },
     onLostPointerCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -811,7 +818,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     onMouseDownCapture: pan.frame.onMouseDownCapture,
     onAuxClickCapture: pan.frame.onAuxClickCapture,
     onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
-      if (event.detail === 0) return;
+      pan.frame.onClickCapture(event);
+      if (event.defaultPrevented || event.detail === 0) return;
       if (suppressClick.current) {
         event.preventDefault();
         event.stopPropagation();

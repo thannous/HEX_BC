@@ -270,10 +270,27 @@ function lose(state: PlanPointerState, id: number, t: number, reason: PlanStroke
   return { state: { ...state, ...lifted, gesture: IDLE, ignored: [...state.ignored, ...others] }, intents: interrupted(gesture, reason) };
 }
 
+/** Translation of the document in screen pixels, including a vertical mouse wheel + Shift. */
+export function planWheelPan(event: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "shiftKey">) {
+  const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? WHEEL_PAGE_PX : 1;
+  const horizontal = event.shiftKey && !event.deltaX;
+  return { x: -(horizontal ? event.deltaY : event.deltaX) * unit, y: horizontal ? 0 : -event.deltaY * unit };
+}
+
+/** The measuring tools use one step per wheel event, independent of the device's delta.
+ * Their live view and point picking share that scale before the final redraw. */
+export function planWheelStep(deltaY: number) {
+  return deltaY < 0 ? WHEEL_NOTCH_ZOOM : deltaY > 0 ? 1 / WHEEL_NOTCH_ZOOM : 1;
+}
+
+export function planWheelFactor(event: { deltaY: number; deltaMode: number }) {
+  const pixels = event.deltaY * (event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? WHEEL_PAGE_PX : 1);
+  return Math.min(1.5, Math.max(1 / 1.5, WHEEL_NOTCH_ZOOM ** (-pixels / WHEEL_NOTCH_PX)));
+}
+
 function wheel(event: Extract<PlanPointerEvent, { type: "wheel" }>): PlanPointerIntent[] {
   if (!event.zoomKey || !Number.isFinite(event.deltaY) || event.deltaY === 0) return [];
-  const pixels = event.deltaY * (event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? WHEEL_PAGE_PX : 1);
-  const factor = Math.min(1.5, Math.max(1 / 1.5, WHEEL_NOTCH_ZOOM ** (-pixels / WHEEL_NOTCH_PX)));
+  const factor = planWheelFactor(event);
   return [{ type: "zoom", factor, at: event.at }];
 }
 

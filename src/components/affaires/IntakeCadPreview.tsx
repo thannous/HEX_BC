@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Boxes, Download, FileText, Layers, LoaderCircle, RefreshCw } from "lucide-react";
@@ -95,9 +97,11 @@ function CadSummaryView({
     ? summary.format === "dwg" ? `Format DWG ${summary.version.label}` : `Maquette ${summary.version.label}`
     : "Version non lue";
   const figure = picture ? (
-    <figure>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={picture} alt="Aperçu enregistré dans le fichier" />
+    <figure className="w-full min-w-0">
+      <PlanViewport key={picture} label="Aperçu du dessin">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={picture} alt="Aperçu enregistré dans le fichier" className="block h-auto max-h-none! w-full" draggable={false} />
+      </PlanViewport>
       <figcaption>Aperçu enregistré dans le fichier</figcaption>
     </figure>
   ) : (
