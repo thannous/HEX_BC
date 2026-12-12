@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
@@ -43,7 +44,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
       {ready ? <form action={`${plansHref}/comparer`} className="grid gap-4 rounded-card border p-4 md:grid-cols-3">
         <label className="grid gap-1 text-sm font-medium">Devis accepté
           <NativeSelect name="devis" required defaultValue={selectedEstimate?.id}>
-            {estimates.map(estimate => <option key={estimate.id} value={estimate.id}>V{estimate.version_number}{estimate.title ? ` · ${estimate.title}` : ""}</option>)}
+            {estimates.map(estimate => <option key={estimate.id} value={estimate.id}>{estimate.label}</option>)}
           </NativeSelect>
         </label>
         <label className="grid gap-1 text-sm font-medium">Jeu de référence
@@ -60,6 +61,13 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
         </label>
         <Button type="submit" className="justify-self-start">Afficher la comparaison</Button>
       </form> : <p>{!estimates.length ? "Un devis accepté est nécessaire pour chiffrer les écarts." : "Ajoutez des PDF à deux jeux de plans pour les comparer."}</p>}
+      {!estimates.length && choices.canEdit && <p>Pour une vente réalisée ailleurs, classez la pièce en « Devis accepté » dans le{" "}
+        <Link className="underline" href={affaireSectionHref(projectId, "dossier")}>dossier</Link> puis reprenez ses postes.</p>}
+      {selectedEstimate?.documentId && <Link className="text-sm text-primary underline"
+        href={`/dashboard/affaires/${projectId}/devis-accepte/${selectedEstimate.documentId}`}>
+        Consulter la référence figée · {selectedEstimate.label}
+      </Link>}
+      {!ready && estimates.length > 0 && <Link className="text-sm text-primary underline" href={plansHref}>Gérer les jeux de plans</Link>}
       {comparison && "error" in comparison ? <p role="alert">{comparison.error}</p> : null}
       {parsed.success && comparison && !("error" in comparison) ? (
         <ProjectPlanComparison key={comparison.sourceKey} projectId={projectId} selection={parsed.data}

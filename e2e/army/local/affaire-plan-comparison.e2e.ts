@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { createCanvas } from "@napi-rs/canvas";
 import { createClient } from "@supabase/supabase-js";
 import { expect } from "e2e";
@@ -7,6 +8,7 @@ import { PDFDocument, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
 
 import { allowOwnedManualEstimateStatus, apiRequest, armyTest, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
 import { signUpWorkerOwner } from "../takeoff/worker-support";
 import { takeLease } from "./engine-v3-creators-support";
 
@@ -44,9 +46,7 @@ async function plumbingSheet(length: number, valveCount: number, shifted: boolea
   return document.save({ useObjectStreams: false });
 }
 
-armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and save the priced changes", {
-  session: "army", trace: "off", tags: ["critical", "takeoff-worker", "local"], timeout: 180_000,
-}, async ({ app, screen, browser, army }) => {
+function comparisonFixture() {
   const backend = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (process.env.E2E_ARMY_TAKEOFF_WORKER !== "1" || !key
@@ -54,7 +54,13 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
     || backend.hostname !== process.env.E2E_ALLOWED_SUPABASE_HOST) {
     throw new Error("The comparison fixture requires the owned local stack.");
   }
-  const setup = createClient(backend.origin, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(backend.origin, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and save the priced changes", {
+  session: "army", trace: "off", tags: ["critical", "takeoff-worker", "local"], timeout: 180_000,
+}, async ({ app, screen, browser, army }) => {
+  const setup = comparisonFixture();
   await app.open("/dashboard/affaires");
   const { tenantId, userId } = await signUpWorkerOwner({ app, screen, browser, army }, "PC");
   const projectId = randomUUID(), versionId = randomUUID();
@@ -224,4 +230,81 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   ]);
   expect(exported.find(row => row[0] === "Disconnecteur DN 50")?.slice(0, 6)).toEqual(["Disconnecteur DN 50", "u", 0, 2, 2, "À chiffrer"]);
   await recordEvidence(army, "plan-comparison", { reference: 24, revised: 32, positiveCents: 46000, negativeCents: -24000, netCents: 22000 });
+});
+
+armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis émis dans MergeOne", {
+  session: "army", trace: "off", tags: ["critical", "takeoff-worker", "local"], timeout: 180_000,
+}, async ({ app, screen, browser, army }) => {
+  const setup = comparisonFixture();
+  await app.open("/dashboard/affaires");
+  const { tenantId, userId } = await signUpWorkerOwner({ app, screen, browser, army }, "PR");
+  const projectId = randomUUID();
+  expect((await setup.from("estimate_projects").insert({
+    id: projectId, tenant_id: tenantId, user_id: userId, name: `${army.runPrefix} reprise fictive`,
+  })).error).toBeNull();
+  (army.ownedTakeoffAffaires ??= []).push(projectId);
+  const referenceId = randomUUID(), revisedId = randomUUID();
+  for (const [planSetId, index, length] of [[referenceId, "A", 24], [revisedId, "B", 32]] as const) {
+    expect((await setup.from("plan_sets").insert({
+      id: planSetId, tenant_id: tenantId, project_id: projectId, name: `Indice ${index}`,
+    })).error).toBeNull();
+    (army.ownedPlanSets ??= []).push({ projectId, planSetId, tenantId });
+    const id = randomUUID(), name = `PLB-01_${index}.pdf`;
+    const storage = `${tenantId}/${planSetId}/${id}/${name}`;
+    const bytes = await plumbingSheet(length, 4, false);
+    expect((await setup.storage.from("plan-files").upload(storage, bytes, { contentType: "application/pdf" })).error).toBeNull();
+    expect((await setup.from("plan_files").insert({
+      id, tenant_id: tenantId, plan_set_id: planSetId, file_name: name, file_path: storage, file_type: "application/pdf",
+      file_size_bytes: bytes.length, file_hash: createHash("sha256").update(bytes).digest("hex"), page_count: 2,
+    })).error).toBeNull();
+  }
+
+  const dir = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
+  await mkdir(dir, { recursive: true });
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+    ["Désignation", "Unité", "Qté", "PU HT"], ["Tube fictif", "m", 24, 45], ["Tube fictif", "m", 24, 50],
+  ]), "Lot plomberie");
+  const file = path.join(dir, "Vente.xlsx");
+  await writeFile(file, XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+  await app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+  await waitForHydration(browser);
+  await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();
+  await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
+    .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
+  await expect.poll(async () => (await setup.from("affaire_intake_documents").select("file_name").eq("project_id", projectId)).data)
+    .toEqual([{ file_name: "Vente.xlsx" }]);
+  await app.open(`/dashboard/affaires/${projectId}?view=dossier#intake`);
+  const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
+  await drawer.getByLabel("Catégorie de Vente.xlsx").selectOption({ label: "Devis accepté" });
+  await drawer.getByRole("button", "Valider", { exact: true }).click();
+  await drawer.getByRole("link", "Reprendre le devis").click();
+  await expect(screen.getByLabel("PU HT 1", { exact: true })).toHaveValue("45");
+  await screen.getByLabel("Montant HT vendu").fill("2270");
+  const confirm = screen.getByLabel(/Je confirme que le client/);
+  await expect(confirm).toBeDisabled();
+  await screen.getByLabel("Remise globale HT").fill("10");
+  await confirm.check();
+  await screen.getByRole("button", "Figer la référence").click();
+  await expect(screen.getByText(/Référence figée/)).toBeVisible();
+  await browser.reload();
+  await expect(screen.getByRole("button", "Figer la référence")).toHaveCount(0);
+  await screen.getByRole("link", "Comparer les jeux de plans", { exact: true }).click();
+  await screen.getByLabel("Jeu de référence").selectOption({ value: referenceId });
+  await screen.getByLabel("Jeu à comparer").selectOption({ value: revisedId });
+  await screen.getByRole("button", "Afficher la comparaison").click();
+  await screen.getByLabel("Ces indices ont servi au devis accepté").check();
+  await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "Confirmer les pages et le calage").click();
+  await screen.getByRole("button", "Relever un écart").click();
+  await screen.getByLabel("Poste à examiner").selectOption({ label: "1 · Tube fictif · 24 m" });
+  await screen.getByLabel(/Quantité révisée/).fill("32");
+  await screen.getByRole("button", "Ajouter au tableau").click();
+  await screen.getByLabel(/Décision.*1 · Tube fictif/).selectOption({ value: "retained" });
+  await screen.getByRole("button", "Enregistrer la comparaison").click();
+  await expect(screen.getByText("Comparaison enregistrée", { exact: true })).toBeVisible();
+  await browser.reload();
+  await expect(screen.getByRole("cell", /\+360,00/)).toBeVisible();
+  expect((await setup.from("estimate_versions").select("id").eq("project_id", projectId)).data).toEqual([]);
+  await recordEvidence(army, "external-quote", { soldCents: 227000, discountCents: 1000, impactCents: 36000 });
 });

@@ -284,6 +284,12 @@ export function AffaireDocumentDesk({
             category: target,
           });
           successful.push(document.documentId);
+          if (target === "accepted_quote") {
+            setFilter("all");
+            setSearch("");
+            setPage(Math.floor(documents.indexOf(document) / PAGE_SIZE));
+            setActiveId(document.documentId);
+          }
         } catch (cause) {
           failed.push(
             `${document.fileName} : ${cause instanceof Error ? cause.message : "Enregistrement interrompu. Réessayez."}`,
@@ -677,6 +683,12 @@ export function AffaireDocumentDesk({
                             )}{" "}
                             Mo
                           </small>
+                        )}
+                        {canManage && state === "valid" && document.detectedCategory === "accepted_quote" && (
+                          <Link className="mt-1 block text-xs font-medium text-primary underline" prefetch={false}
+                            href={`/dashboard/affaires/${projectId}/devis-accepte/${document.documentId}`}>
+                            Reprendre le devis
+                          </Link>
                         )}
                         {document.planRevisionNotice && <IntakePlanRevision canManage={canManage} projectId={projectId} documentId={document.documentId} name={document.fileName} notice={document.planRevisionNotice}
                           impacts={document.planRevisionImpacts} className="mt-1" />}
