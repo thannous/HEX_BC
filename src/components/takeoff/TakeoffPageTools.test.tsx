@@ -13,7 +13,7 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 
 import { AssistantDockContext } from "@/components/assistant/dock-context";
 
-import { TakeoffPageTools } from "./TakeoffPageTools";
+import { TakeoffToolsProvider as TakeoffPageTools } from "./TakeoffToolsProvider";
 import { createAtelierPlanVisits, createAtelierReviewNavigation } from "./atelier-review-navigation";
 import {
   type TakeoffToolActions, type TakeoffToolGesture, type TakeoffToolQueue, type TakeoffToolViews, useTakeoffToolView,

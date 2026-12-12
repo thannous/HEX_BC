@@ -1,7 +1,7 @@
 "use client";
 
 import { TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
-import { Suspense, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
 
@@ -23,7 +23,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 import {
-  atelierWaitSignal, createTakeoffToolViewStore, sameAtelierScope, TakeoffBrowserToolsEnabledContext, TakeoffToolViewContext,
+  atelierWaitSignal, sameAtelierScope, type TakeoffToolViewStore as ViewStore,
   TAKEOFF_TOOL_NOT_FOUND, TAKEOFF_TOOL_TABLE_FAILURE,
   waitForAtelierPlan, type TakeoffToolRow,
 } from "./takeoff-tool-view";
@@ -105,8 +105,7 @@ function reviewResult(section: string | null, page: { total: number; lines: Take
 }
 
 type ToolNavigation = Pick<ReturnType<typeof useRouter>, "push" | "replace">;
-type ViewStore = ReturnType<typeof createTakeoffToolViewStore>;
-type AtelierMode = "native" | "sdk" | undefined;
+export type AtelierMode = "native" | "sdk" | undefined;
 
 function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, atelierMode: AtelierMode, scoped: boolean, scope: AbortSignal | null): WebMcpTool[] {
   const sdkPilot = atelierMode === "sdk";
@@ -307,7 +306,7 @@ function makeTools(projectId: string, router: ToolNavigation, store: ViewStore, 
   ];
 }
 
-function TakeoffToolRegistration({ projectId, tenantId, userId, enabled, store, atelierMode }: {
+export default function TakeoffPageTools({ projectId, tenantId, userId, enabled, store, atelierMode }: {
   projectId: string; tenantId: string; userId: string; enabled: boolean; store: ViewStore; atelierMode: AtelierMode;
 }) {
   const pathname = usePathname();
@@ -358,22 +357,4 @@ function TakeoffToolRegistration({ projectId, tenantId, userId, enabled, store, 
       <Button type="button" variant="ghost" size="xs" onClick={() => setTemplatesNotice("")}>Fermer</Button>
     </AlertDescription>
   </Alert> : null;
-}
-
-/**
- * The takeoff page's views (takeoff-tool-view), its WebMCP tools (`enabled`, MERGEONE_WEBMCP), the assistant's guided
- * review of the gaps, which reads the same views, and the preview of an item template's application (TI-741).
- */
-export function TakeoffPageTools({ projectId, tenantId, userId, enabled, atelierMode, children }: {
-  projectId: string; tenantId: string; userId: string; enabled: boolean; atelierMode?: AtelierMode; children: ReactNode;
-}) {
-  const [store] = useState(createTakeoffToolViewStore);
-  return (
-    <TakeoffToolViewContext.Provider value={store}>
-      <Suspense fallback={null}>
-        <TakeoffToolRegistration projectId={projectId} tenantId={tenantId} userId={userId} enabled={enabled} store={store} atelierMode={atelierMode} />
-      </Suspense>
-      <TakeoffBrowserToolsEnabledContext.Provider value={enabled}>{children}</TakeoffBrowserToolsEnabledContext.Provider>
-    </TakeoffToolViewContext.Provider>
-  );
 }

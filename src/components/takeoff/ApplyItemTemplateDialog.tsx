@@ -10,7 +10,7 @@ import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/tas
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { callTakeoffApi, isTakeoffApiError, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { parseItemTemplateAgentRef } from "@/lib/assistant/item-template-contract";
-import { modalDialogOpen } from "@/lib/assistant/dock-presentation";
+import { modalDialogOpen } from "@/lib/modal-dialog";
 import { itemListTemplateResultSchema, type ItemListTemplateChoice, type ItemListTemplatePreview, type ItemListTemplateRequest } from "@/lib/takeoff/item-list-template-contracts";
 import { UiAgentBridge } from "@/components/webmcp/UiAgentBridge";
 import { useRefreshItemList } from "./TakeoffItemListActions";

@@ -24,7 +24,7 @@ import { computeEstimateLineMargin } from "@/lib/estimates/line-margin";
 import { estimateLinesInOrder, presentClientSendBlockerFlags, sendBlockerForcingLabel, sendControlLineIds } from "@/lib/estimates/send-blockers";
 import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import { fetchEstimateSendGating } from "@/lib/estimates/version-lifecycle-client";
-import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/assistant/dock-presentation";
+import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/modal-dialog";
 import { z } from "zod";
 import { describeVerticalProof, verticalLineProof } from "@/lib/takeoff/vertical-line-source";
 import { fetchEstimateVersionEvents } from "@/lib/estimates/version-events-client";

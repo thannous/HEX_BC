@@ -1,6 +1,6 @@
 import { ITEM_AGGREGATE_STATES, type ItemAggregateState } from "./item-answer-aggregation";
 import { ITEM_LINE_DECISIONS, type ItemLineDecision, type ItemTableFilter, type ItemTableScope } from "./item-table";
-import { ITEM_TABLE_PAGE_SIZES, itemTableGapSchema, itemTableSectionTitleSchema } from "./item-table-contracts";
+import { ITEM_TABLE_PAGE_SIZES, itemTableGapSchema, itemTableSectionTitleSchema } from "./item-table-address-contracts";
 
 /**
  * The address of a view of the table of items, read by its API and written by the screen alike: its scope (one plan or

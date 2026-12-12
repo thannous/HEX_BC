@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { TakeoffPageTools } from "@/components/takeoff/TakeoffPageTools";
+import { TakeoffToolsProvider } from "@/components/takeoff/TakeoffToolsProvider";
 import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { isAssistantEnabled } from "@/lib/assistant/model";
 import { getUserContext } from "@/lib/auth/server";
@@ -22,5 +22,5 @@ export default async function AffaireTakeoffLayout({ children, params }: {
   const project = await fetchAffaireProjectBasic(projectId).catch(() => null);
   if (!project) return children;
 
-  return <TakeoffPageTools projectId={projectId} tenantId={tenantId} userId={profile.id} enabled={enabled} atelierMode={atelierMode}>{children}</TakeoffPageTools>;
+  return <TakeoffToolsProvider projectId={projectId} tenantId={tenantId} userId={profile.id} enabled={enabled} atelierMode={atelierMode}>{children}</TakeoffToolsProvider>;
 }
