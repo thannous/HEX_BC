@@ -15,7 +15,7 @@ import { readAllRows } from "@/lib/supabase/read-all";
 import { documentNumbersSchema, emptyPlan, planSchema, type ProjectSource } from "./plan";
 
 function checkRole(context: AuthenticatedTenantContext) {
-  if (context.tenantRole !== "director" && context.tenantRole !== "admin") notFound();
+  if (context.tenantRole !== "admin") notFound();
 }
 
 // Only projections visible through the caller's own RLS. A purchase order

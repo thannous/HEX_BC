@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(31);
+select plan(37);
 create function pg_temp.f(n integer) returns uuid language sql immutable as $$
   select ('9af98100-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
 $$;
@@ -30,17 +30,25 @@ select throws_ok($$ select * from public.save_finance_plan(pg_temp.f(11),pg_temp
  '42501', null, 'cannot use another membership');
 select throws_ok($$ select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(3),pg_temp.sheet()) $$,
  '42501', null, 'engineer may not submit');
-select throws_ok($$ select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(1),'{}') $$,
+select throws_ok($$ select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(1),pg_temp.sheet()) $$,
+ '42501', null, 'director may not create even if admin elsewhere');
+select throws_ok($$ select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(4),pg_temp.sheet()) $$,
+ '42501', null, 'viewer may not submit');
+select throws_ok($$ select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(2),'{}') $$,
  '23514', null, 'malformed worksheet refused');
-select set_config('test.previous_revision', (select saved_revision::text from public.save_finance_plan(pg_temp.f(10),pg_temp.f(1),pg_temp.sheet())),true);
-select is_empty($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(1),pg_temp.sheet())$$, 'conflicting create');
+select set_config('test.previous_revision', (select saved_revision::text from public.save_finance_plan(pg_temp.f(10),pg_temp.f(2),pg_temp.sheet())),true);
+select is_empty($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(2),pg_temp.sheet())$$, 'conflicting create');
 set local role authenticated;
 select pg_temp.sign_in(1);
-select is((select updated_by from public.finance_plans),pg_temp.f(1),'director created the plan');
-select throws_ok($$update public.finance_plans set plan='{}'$$,'42501',null,'direct writes refused even for directors');
+select is_empty('select * from public.finance_plans','director cannot read');
+select pg_temp.sign_in(2);
+select is((select updated_by from public.finance_plans),pg_temp.f(2),'admin created the plan');
+select throws_ok($$update public.finance_plans set plan='{}'$$,'42501',null,'direct writes refused even for admins');
 set local role service_role;
+select throws_ok($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(1),pg_temp.sheet(),current_setting('test.previous_revision')::uuid)$$,
+ '42501', null, 'director cannot overwrite even with a valid revision');
 select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(2),pg_temp.sheet(),current_setting('test.previous_revision')::uuid);
-select is_empty($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(1),pg_temp.sheet(),current_setting('test.previous_revision')::uuid)$$, 'stale update rejected');
+select is_empty($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(2),pg_temp.sheet(),current_setting('test.previous_revision')::uuid)$$, 'stale update rejected');
 set local role authenticated;
 select pg_temp.sign_in(2);
 select is((select updated_by from public.finance_plans),pg_temp.f(2),'admin saved');
@@ -74,7 +82,7 @@ select is((select document_numbers#>>'{c,AVO}' from public.finance_plans where t
 select throws_ok($$update public.finance_plans set plan=jsonb_set(plan,'{invoices,1,state}','"draft"') where tenant_id=pg_temp.f(10)$$, '22023','FINANCE_DOCUMENT_FROZEN','cannot unissue');
 select throws_ok($$update public.finance_plans set plan=jsonb_set(plan,'{credits,0,invoiceId}','"a"') where tenant_id=pg_temp.f(10)$$, '22023','FINANCE_DOCUMENT_FROZEN','cannot move credit');
 set local role service_role;
-select is_empty($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(1),
+select is_empty($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(2),
   jsonb_set(pg_temp.sheet(),'{invoices}','[{"id":"d","state":"draft"}]'))$$,'conflicting initial creation');
 reset role;
 select is((select sum(last_number) from private.document_counters where tenant_id=pg_temp.f(10)),3::bigint,'no wasted numbers or DEV/COM changes');
@@ -94,5 +102,12 @@ select throws_ok($$update public.finance_plans set plan=jsonb_set(plan,'{jobs}',
 update private.document_codes set code='NOUVEAU' where tenant_id=pg_temp.f(10) and entity_id=pg_temp.f(20);
 update public.finance_plans set plan=jsonb_set(plan,'{credits}','[{"id":"f","invoiceId":"e"}]') where tenant_id=pg_temp.f(10);
 select is((select document_numbers#>>'{f,project}' from public.finance_plans where tenant_id=pg_temp.f(10)),'VRG','credit retains the original invoice code after recoding');
+set local role authenticated;
+select pg_temp.sign_in(2);
+select ok((public.read_document_naming(pg_temp.f(10))->'counters') ?& array['SIT','FAC','AVO'], 'company admin sees finance counters');
+select pg_temp.sign_in(4);
+select set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub',pg_temp.f(4),'app_metadata',jsonb_build_object('role','admin'))::text,true);
+select is(public.read_document_naming(pg_temp.f(10))->'counters','{"DEV":1}'::jsonb,'global badge retains DEV but cannot disclose finance counters');
+reset role;
 select * from finish();
 rollback;

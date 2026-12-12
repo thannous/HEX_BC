@@ -18,6 +18,7 @@ export type NavItem = {
 export type NavGroup = {
   key: string;
   label: string;
+  comingSoon?: boolean;
   /** The group's mark in the rail. */
   icon: ReactNode;
   items: NavItem[];
@@ -177,14 +178,18 @@ export function buildNavGroups(input: BuildNavGroupsInput): NavGroup[] {
       icon: groupIcon(SquareCheckBigIcon),
       items: [APPROVALS_ITEM, DIRECTION_ITEM],
     });
-    const finance: NavItem = {
-      href: "/dashboard/finance",
-      label: "Finance",
-      description: "Trésorerie et rentabilité des affaires",
-      icon: groupIcon(WalletIcon),
-    };
-    groups.push({ key: "finance", label: finance.label, icon: finance.icon, items: [finance] });
   }
+
+  const finance: NavItem = {
+    href: "/dashboard/finance",
+    label: "Finance",
+    description: "Trésorerie et rentabilité des affaires",
+    icon: groupIcon(WalletIcon),
+  };
+  groups.push({
+    key: "finance", label: finance.label, icon: finance.icon,
+    comingSoon: role !== "admin", items: role === "admin" ? [finance] : [],
+  });
 
   // --- Outils (admin always, engineer only in expert mode) ---
   if (role === "admin" || (role === "engineer" && uiMode === "expert")) {

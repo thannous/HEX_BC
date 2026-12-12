@@ -58,34 +58,39 @@ export function FinanceDashboard({ data }: { data: FinanceData }) {
     setLive(next);
   }
   const header = (
-    <PageHeader
-      title="Finance"
-      description={
-        example
-          ? "Atelier Boréal · Données fictives au " + date(example.company.day, true) + " · Sans sauvegarde"
-          : [
-              data.name,
-              live && "Situation au " + date(live.company.day, true),
-              updated &&
-                "Modifiée le " +
-                  new Date(updated).toLocaleString("fr-FR", {
-                    timeZone: "Europe/Paris",
-                    dateStyle: "short",
-                    timeStyle: "short",
-                  }),
-            ]
-              .filter(Boolean)
-              .join(" · ")
-      }
-      actions={
-        <>
-          <Button variant="outline" onClick={toggleExample}>
-            {example ? "Quitter l’exemple" : "Essayer un exemple"}
-          </Button>
-          {plan && <Button onClick={() => setEditor({ kind: "company" })}>Données entreprise</Button>}
-        </>
-      }
-    />
+    <>
+      <PageHeader
+        title="Finance"
+        description={
+          example
+            ? "Atelier Boréal · Données fictives au " + date(example.company.day, true) + " · Sans sauvegarde"
+            : [
+                data.name,
+                live && "Situation au " + date(live.company.day, true),
+                updated &&
+                  "Modifiée le " +
+                    new Date(updated).toLocaleString("fr-FR", {
+                      timeZone: "Europe/Paris",
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    }),
+              ]
+                .filter(Boolean)
+                .join(" · ")
+        }
+        actions={
+          <>
+            <Button variant="outline" onClick={toggleExample}>
+              {example ? "Quitter l’exemple" : "Essayer un exemple"}
+            </Button>
+            {plan && <Button onClick={() => setEditor({ kind: "company" })}>Données entreprise</Button>}
+          </>
+        }
+      />
+      <p className={muted}>
+        <strong>Version de travail.</strong> Les calculs restent à valider avant toute décision de gestion.
+      </p>
+    </>
   );
   if (!plan)
     return (

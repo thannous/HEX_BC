@@ -25,6 +25,7 @@ describe("Tableau Finance", () => {
   it("explique les entrées réelles du calcul, ferme au clavier et sépare l’exemple", async () => {
     const user = userEvent.setup();
     render(<FinanceDashboard data={data} />);
+    expect(screen.getByText(/Les calculs restent à valider/)).toBeVisible();
     await user.click(button("Essayer un exemple"));
     const help = button("Comprendre · Marge perdue");
     await user.click(help);

@@ -23,7 +23,7 @@ describe("Accès aux finances", () => {
     mocks.auth.mockResolvedValue({
       tenantId: "societe",
       userId: "membre",
-      tenantRole: "director",
+      tenantRole: "admin",
       supabase: { from: mocks.from, rpc: async () => ({ data: false }) },
     });
   });
@@ -31,7 +31,8 @@ describe("Accès aux finances", () => {
     "navigation et barrière serveur pour %s",
     async (role) => {
       const groups = buildNavGroups({ role, uiMode: "expert", featureFlags: { takeoffEnabled: false } });
-      const enabled = role === "director" || role === "admin";
+      const enabled = role === "admin";
+      expect(groups.find((g) => g.key === "finance")?.comingSoon).toBe(!enabled);
       expect(groups.flatMap((g) => g.items).some((i) => i.href === "/dashboard/finance")).toBe(enabled);
       if (!enabled) {
         mocks.auth.mockResolvedValue({

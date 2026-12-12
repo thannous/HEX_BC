@@ -483,7 +483,7 @@ export function Editor({
           <DialogDescription>
             {example
               ? "Exemple fictif · Numéros simulés et modifications temporaires."
-              : "Données partagées avec la direction de votre société."}{" "}
+              : "Données réservées aux administrateurs de votre société."}{" "}
             {edit.kind === "company" ? "Laissez vides les données inconnues." : ""}
           </DialogDescription>
         </DialogHeader>
