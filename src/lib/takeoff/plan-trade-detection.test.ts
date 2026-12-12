@@ -134,6 +134,13 @@ describe("définitions imprimées", () => {
     expect(sources(sheet(key, title, label("BS-1BOUCHE SOUFFLAGE", 590, 65), other))).toEqual([]);
   });
 
+  it.each(["BS-BLOC PORTE", "BS- BLOC PORTE", "BS -BLOC PORTE", "BS - BLOC PORTE"])(
+    "preserves the veto on a contradictory capitalized definition %s", variant => {
+      const index = sheet(label("BS", 50, 80), title, label("BS : Bouche soufflage", 590, 65), label(variant, 590, 90));
+      expect(detectTradeLabels(index, "Bouche de soufflage")).toEqual([]);
+      expect(sources(index, [], "BS")[0].hits.map(hit => hit.text)).toEqual(["BS : Bouche soufflage", variant]);
+    });
+
   it("keeps a printed hyphen before a written-out description", () => {
     const index = sheet(label("BS", 50, 80), title, label("BS-Bouche de soufflage", 590, 65));
     expect(detectTradeLabels(index, "Bouche de soufflage").map(hit => hit.text)).toEqual(["BS"]);

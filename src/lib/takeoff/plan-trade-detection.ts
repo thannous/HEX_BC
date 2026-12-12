@@ -83,6 +83,10 @@ const keyPattern = /^[A-Z]{1,5}(?:-?\d{1,3})?$/;
 // A hyphen inside an identifier is not a separator. In particular neither
 // "BS-1A" nor OCR's "BS - 1 : ..." is a definition of "BS".
 function readDefinition(text: string) {
+  // A dash attached to one or both words can introduce a full description
+  // (BS-BLOC PORTE). Keep its veto even when the legend is all capitals.
+  const joined = /^([A-Z]{1,5}(?:-?\d{1,3})?)\s*-\s*(\p{L}.+)$/u.exec(text);
+  if (joined && printedTarget(joined[2])) return joined;
   const match = /^([A-Z]{1,5}(?:-?\d{1,3})?)(?:\s*[:=–—]\s*|\s+-\s+|-(?=\p{Lu}\p{Ll})|\s+)(.+)$/u.exec(text);
   if (!match || /^[\s\d-]|^[A-Z]+\s*[:=]/.test(match[2])) return null;
   return match;
