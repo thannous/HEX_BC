@@ -646,6 +646,39 @@ describe("fetchDirectionDashboardPageData", () => {
     expect(vi.mocked(buildDirectionSyntheticAlerts).mock.lastCall?.[0]?.sendTargetAt).toBe(instant);
   });
 
+  it("bounds client horizons from now and only prioritises late work that has not been submitted", async () => {
+    const now = Date.parse("2026-12-12T12:00:00Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const day = 86_400_000;
+      const version = (id: string, status: string, offset: number) => {
+        const row = createVersionRow(id, "v-" + id, 1);
+        return { ...row, status, estimate_projects: {
+          ...row.estimate_projects, name: id, submission_deadline_at: new Date(now + offset).toISOString(),
+        } };
+      };
+      const versions = [
+        version("A", "accepted", -180 * day), version("B", "sent", -day), version("C", "draft", -1),
+        version("D", "draft", 0), version("E", "draft", 7 * day), version("F", "draft", 7 * day + 1),
+        version("G", "draft", 31 * day), version("H", "draft", 31 * day + 1),
+      ];
+      vi.mocked(getAuthenticatedContext).mockResolvedValue({
+        tenantId: "tenant-1", tenantRole: "admin", userId: "owner-1",
+        supabase: createSupabaseMock({ versions, jobs: [], alerts: [] }),
+      } as never);
+      const query = { page: 1, ownerUserId: null, lot: null, onlyExceptions: false };
+      const all = await fetchDirectionDashboardPageData({ ...query, horizon: "all" });
+      expect(all.summary.weeklyCount).toBe(2);
+      expect(all.cards.slice(0, 4).map((card) => card.projectId)).toEqual(["C", "D", "E", "F"]);
+      const week = await fetchDirectionDashboardPageData({ ...query, horizon: "this_week" });
+      expect(week.cards.map((card) => card.projectId)).toEqual(["D", "E"]);
+      const month = await fetchDirectionDashboardPageData({ ...query, horizon: "this_month" });
+      expect(month.cards.map((card) => card.projectId)).toEqual(["D", "E", "F", "G"]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("batches large version filters before querying Supabase", async () => {
     const versions = Array.from({ length: 205 }, (_, index) =>
       createVersionRow(

@@ -245,11 +245,12 @@ function internalTargetAt(updatedAt: string): string | null {
   return updated.toISOString();
 }
 
-function scoreWeeklyPriority(item: DirectionPortfolioCard) {
+function scoreWeeklyPriority(item: DirectionPortfolioCard, now: number) {
   let score = item.riskScore ?? 0;
 
-  if (item.submissionDeadlineAt) {
-    const diffMs = new Date(item.submissionDeadlineAt).getTime() - Date.now();
+  // Late drafts still need attention in the full portfolio. Delivered offers no longer need a deadline boost.
+  if (item.submissionDeadlineAt && (item.versionStatus === "draft" || item.versionStatus === "sending")) {
+    const diffMs = new Date(item.submissionDeadlineAt).getTime() - now;
     const diffDays = diffMs / (24 * 60 * 60 * 1000);
 
     if (diffDays <= 7) {
@@ -282,7 +283,8 @@ function scoreWeeklyPriority(item: DirectionPortfolioCard) {
 
 function isWithinHorizon(
   sendTargetAt: string | null,
-  horizon: DirectionDashboardQuery["horizon"]
+  horizon: DirectionDashboardQuery["horizon"],
+  now: number
 ) {
   if (horizon === "all") {
     return true;
@@ -292,9 +294,10 @@ function isWithinHorizon(
     return false;
   }
 
-  const diffMs = new Date(sendTargetAt).getTime() - Date.now();
+  const diffMs = new Date(sendTargetAt).getTime() - now;
   const diffDays = diffMs / (24 * 60 * 60 * 1000);
 
+  if (diffMs < 0) return false;
   if (horizon === "this_week") {
     return diffDays <= 7;
   }
@@ -1026,6 +1029,7 @@ export async function fetchDirectionDashboardPageData(
     }
   }
 
+  const now = Date.now();
   const filteredCards = versions
     .map((version): DirectionPortfolioCard | null => {
       const project = resolveEmbeddedProject(version.estimate_projects);
@@ -1098,13 +1102,13 @@ export async function fetchDirectionDashboardPageData(
       query.ownerUserId ? card.ownerUserId === query.ownerUserId : true
     )
     .filter((card) => matchesLot(card, query.lot))
-    .filter((card) => isWithinHorizon(card.submissionDeadlineAt, query.horizon))
+    .filter((card) => isWithinHorizon(card.submissionDeadlineAt, query.horizon, now))
     .filter((card) =>
       query.onlyExceptions ? card.exceptionCount > 0 || card.alerts.length > 0 : true
     )
     .sort((left, right) => {
       const scoreDelta =
-        scoreWeeklyPriority(right) - scoreWeeklyPriority(left);
+        scoreWeeklyPriority(right, now) - scoreWeeklyPriority(left, now);
       if (scoreDelta !== 0) {
         return scoreDelta;
       }
@@ -1125,7 +1129,7 @@ export async function fetchDirectionDashboardPageData(
     pageStart + DIRECTION_PORTFOLIO_PAGE_SIZE
   );
 
-  const weeklyCount = filteredCards.filter((card) => isWithinHorizon(card.submissionDeadlineAt, "this_week")).length;
+  const weeklyCount = filteredCards.filter((card) => isWithinHorizon(card.submissionDeadlineAt, "this_week", now)).length;
 
   const alerts = filteredCards
     .flatMap((card) => card.alerts.map(cloneDirectionSyntheticAlert))
