@@ -15,6 +15,11 @@ type Tool = keyof typeof takeoffToolResults;
 // The runner's tools() exposes inputs only. Inspect the two outputs Chromium itself advertises, then
 // validate real calls against those JSON schemas, including each refusal. Older browsers ignore outputSchema.
 async function nativeChecks(browser: NativeUi["browser"]) {
+  const names = Object.keys(takeoffToolResults) as Tool[];
+  await expect.poll(async () => {
+    const tools = await browser.webmcp.tools();
+    return names.every(name => tools.some(tool => tool.name === name && tool.description?.includes("Dans la revue de l’affaire")));
+  }).toBe(true);
   const advertised = await browser.evaluate(async () => {
     type Listed = { window?: Window; name: string; outputSchema?: Record<string, JsonValue> };
     const api = (document as Document & { modelContext: { getTools(): Promise<Listed[]> } }).modelContext;
@@ -25,7 +30,6 @@ async function nativeChecks(browser: NativeUi["browser"]) {
         .map(tool => [tool.name, tool.outputSchema ?? null])),
     };
   });
-  const names = Object.keys(takeoffToolResults) as Tool[];
   expect(Object.keys(advertised.outputs).sort()).toEqual(names.sort());
   for (const name of names) {
     expect(advertised.outputs[name]).toEqual(advertised.major >= 159 ? z.toJSONSchema(takeoffToolResults[name]) : null);
@@ -72,8 +76,6 @@ describe("Atelier TI-772", () => {
     if (useWebMcp) {
       await accepted.press("Enter");
       await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
-      await expect.poll(async () => (await browser.webmcp.tools()).some(tool =>
-        tool.name === "filtrer_ecarts_metre" && tool.description?.includes("Dans la revue de l’affaire"))).toBe(true);
       const table = await nativeChecks(browser);
       expect(await table.call("filtrer_ecarts_metre", {})).toMatchObject({
         total: 1, lignes: [{ libelle: SDK_UNRESOLVED }],
@@ -104,13 +106,12 @@ describe("Atelier TI-772", () => {
       const first = await call("snapshot");
       expect(await call("act", { ref: first?.ref ?? null, action: "filterGaps", filter: "review" })).toMatchObject({ ok: true });
     } else if (useWebMcp) {
-      await expect.poll(async () => (await browser.webmcp.tools()).some(tool => tool.name === "ouvrir_preuve_ecart" &&
-        tool.description?.includes("Dans la revue de l’affaire"))).toBe(true);
       const checks = await nativeChecks(browser);
       schemas = checks.schemas;
       expect(await checks.call("filtrer_ecarts_metre", { section: "Lot fictif absent" })).toMatchObject({ erreur: expect.any(String) });
       const filtered = await checks.call("filtrer_ecarts_metre", {});
       poste = "lignes" in filtered ? filtered.lignes[0]?.poste : undefined;
+      expect(poste).not.toBe(fixture.items[SDK_UNRESOLVED]);
       expect(filtered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
     } else await screen.getByLabel("Quantités", { exact: true }).selectOption({ value: "review" });
     await expect(browser).toHaveURL(/[?&]posteGap=review(?:&|$)/);
@@ -130,7 +131,7 @@ describe("Atelier TI-772", () => {
       if (!poste) throw new Error("Le filtre natif n’a pas émis de référence.");
       const checks = await nativeChecks(browser);
       expect(await checks.call("ouvrir_preuve_ecart", { poste })).toMatchObject({
-        plan: { nom: fixture.plans[0].name, page: 2, affiche: true },
+        poste, plan: { nom: fixture.plans[0].name, page: 2, affiche: true },
       });
     } else await opener.click();
 
@@ -163,6 +164,11 @@ describe("Atelier TI-772", () => {
     expect([await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)]).toEqual(initial);
     if (useWebMcp) {
       if (!poste) throw new Error("La première affaire n’a pas émis de référence native.");
+      // Re-enter the same review. Even with the very same owner and rows, an old reference cannot open the plan.
+      await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff`);
+      await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+      const reopened = await nativeChecks(browser);
+      expect(await reopened.call("ouvrir_preuve_ecart", { poste })).toMatchObject({ erreur: expect.any(String) });
       // The old proof reference is scoped to the former affair. A second owner may
       // use the tools in their own affair but must never read the first owner's data.
       const other = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "SDK2" });
@@ -171,8 +177,6 @@ describe("Atelier TI-772", () => {
       (army.ownedPlanSets ??= []).push({ tenantId: other.tenantId, planSetId: second.planSetId, projectId: second.projectId });
       await app.open(`/dashboard/affaires/${second.projectId}/takeoff`);
       await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
-      await expect.poll(async () => (await browser.webmcp.tools()).some(tool =>
-        tool.name === "ouvrir_preuve_ecart" && tool.description?.includes("Dans la revue de l’affaire"))).toBe(true);
       const checks = await nativeChecks(browser);
       const secondFiltered = await checks.call("filtrer_ecarts_metre", {});
       expect(secondFiltered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
