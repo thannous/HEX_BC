@@ -957,33 +957,40 @@ export function computeTakeoffDpgfRows(input: BuildTakeoffDpgfComparisonInput) {
   return { rows, normalizedTakeoffLines, usedTakeoffIds, threshold };
 }
 
-export function buildTakeoffDpgfComparison(input: BuildTakeoffDpgfComparisonInput): TakeoffDpgfComparisonResponse {
+/** One authorized snapshot, scoped to this request. All pages share the same global assignment. */
+export function prepareTakeoffDpgfComparison(input: BuildTakeoffDpgfComparisonInput) {
   const { rows, normalizedTakeoffLines, usedTakeoffIds, threshold } = computeTakeoffDpgfRows(input);
   const pageSize = normalizePageSize(input.pageSize);
-  const offset = decodeCursor(input.cursor);
   const view = normalizeView(input.view);
+  const manualLinkCandidates = buildManualLinkCandidates(normalizedTakeoffLines);
   const unusedTakeoffItems = buildUnusedTakeoffItems(normalizedTakeoffLines, usedTakeoffIds);
   const summary = buildTakeoffDpgfComparisonSummary({ rows, unusedTakeoffItems });
   const visibleRows =
     view === "exceptions_only"
       ? rows.filter((row) => row.is_exception)
       : rows;
-  const paginatedRows = visibleRows.slice(offset, offset + pageSize);
-  const nextOffset = offset + paginatedRows.length;
-
-  return {
-    version_id: input.versionId,
-    job_id: input.jobId,
-    view,
-    threshold,
-    summary,
-    rows: paginatedRows,
-    manual_link_candidates: buildManualLinkCandidates(normalizedTakeoffLines),
-    unused_takeoff_items: unusedTakeoffItems,
-    pagination: {
-      page_size: pageSize,
-      next_cursor: nextOffset < visibleRows.length ? encodeCursor(nextOffset) : null,
-      total: visibleRows.length,
-    },
+  return (cursor?: string | null): TakeoffDpgfComparisonResponse => {
+    const offset = decodeCursor(cursor);
+    const paginatedRows = visibleRows.slice(offset, offset + pageSize);
+    const nextOffset = offset + paginatedRows.length;
+    return {
+      version_id: input.versionId,
+      job_id: input.jobId,
+      view,
+      threshold,
+      summary,
+      rows: paginatedRows,
+      manual_link_candidates: manualLinkCandidates,
+      unused_takeoff_items: unusedTakeoffItems,
+      pagination: {
+        page_size: pageSize,
+        next_cursor: nextOffset < visibleRows.length ? encodeCursor(nextOffset) : null,
+        total: visibleRows.length,
+      },
+    };
   };
+}
+
+export function buildTakeoffDpgfComparison(input: BuildTakeoffDpgfComparisonInput): TakeoffDpgfComparisonResponse {
+  return prepareTakeoffDpgfComparison(input)(input.cursor);
 }

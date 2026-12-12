@@ -10,6 +10,7 @@ import {
 } from "@/lib/takeoff/dpgf-comparison-context-server";
 import {
   buildTakeoffDpgfComparison,
+  prepareTakeoffDpgfComparison,
   TAKEOFF_DPGF_COMPARE_DEFAULT_PAGE_SIZE,
   TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE,
 } from "@/lib/takeoff/dpgf-compare";
@@ -85,14 +86,14 @@ export async function fetchAllTakeoffDpgfComparisonRows(input: {
   let response: TakeoffDpgfComparisonResponse | null = null;
   const seenCursors = new Set<string>();
 
+  const page = prepareTakeoffDpgfComparison({
+    ...context.comparisonInput,
+    pageSize: TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE,
+    view: "all",
+    threshold: input.threshold,
+  });
   while (true) {
-    response = buildTakeoffDpgfComparison({
-      ...context.comparisonInput,
-      cursor,
-      pageSize: TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE,
-      view: "all",
-      threshold: input.threshold,
-    });
+    response = page(cursor);
     pages.push(response);
 
     const nextCursor = response.pagination.next_cursor;
