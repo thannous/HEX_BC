@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { DRAWN_RUN_RULES } from "@/lib/takeoff/plan-traces/drawn-run";
 import { createDrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import { DRAWN_SELECTION_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-selection-rules";
-import { RED, dashes, lengthOf, p, strokesOf, type Pt } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
+import { RED, arc, dashes, lengthOf, p, strokesOf, type Pt } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
 
 // « Tout ce qui est dessiné ainsi » : every run of the page drawn with the pen of a run.
 
@@ -20,6 +21,64 @@ const page = strokesOf(
 );
 
 describe("every run drawn with the same pen", () => {
+  it("never adds overlapping partial walks of a serpentine that exceeds the walk limit", async () => {
+    const line: Pt[] = [];
+    for (let row = 0; line.length <= DRAWN_RUN_RULES.runSegments + 500; row += 1) {
+      for (let step = 0; step <= 1100; step += 1) line.push([row % 2 === 0 ? 40 + step : 1140 - step, 40 + row * 12]);
+    }
+    const short: Pt[] = [[600, 500], [900, 500]];
+    const index = createDrawnSelectionIndex(strokesOf({ lines: [line, short] }));
+    const seed = index.pick(p(40.5, 40), 1)!;
+    const group = index.sameStyleNow(seed);
+    if (group.status === "selected") expect(group.length).toBeLessThanOrEqual(lengthOf(line) + lengthOf(short));
+    expect(group.status).toBe("incomplete");
+    expect(seed.unfit).toBe(true);
+    expect(index.pickAxis(p(40.5, 40), 1)?.unfit).toBe(true);
+    expect(index.pickAxis(p(650, 46), 3)?.unfit).toBe(true);
+    expect(index.axisOf(seed)).toBeNull();
+    expect(index.path(p(40.5, 40), p(800, 40), 1)).toMatchObject({ status: "refused", reason: "too_far" });
+    // A short, complete first run of the same pen does not make the rest safe to take.
+    await expect(index.sameStyle(index.pick(p(750, 500), 1)!)).resolves.toMatchObject({ status: "incomplete" });
+  });
+
+  it("keeps both mirror routes through a crossing, even with equal ends, middle and length", () => {
+    const upper: Pt[] = [[100, 100], [200, 50], [400, 150], [500, 100]];
+    const lower: Pt[] = [[100, 100], [200, 150], [400, 50], [500, 100]];
+    const lines: Pt[][] = [upper, lower, [[50, 100], [100, 100]], [[500, 100], [550, 100]]];
+    const index = createDrawnSelectionIndex(strokesOf({ lines }));
+    const result = index.sameStyleNow(index.pick(p(75, 100), 1)!);
+    if (result.status !== "selected") throw new Error(result.refusal);
+    expect(result.length).toBeCloseTo(lines.reduce((sum, points) => sum + lengthOf(points), 0), 3);
+    expect(index.candidates(p(300, 100), 1)).toHaveLength(2);
+    const path = index.path(p(75, 100), p(525, 100), 1);
+    if (path.status !== "found") throw new Error(path.refusal);
+    expect(path.alternatives).toHaveLength(1);
+  });
+
+  it("counts a bent route printed in both directions once", () => {
+    const index = createDrawnSelectionIndex(strokesOf({ lines: [L, [...L].reverse()] }));
+    const result = index.sameStyleNow(index.pick(p(200, 300), 2)!);
+    expect(result).toMatchObject({ status: "selected", length: expect.closeTo(lengthOf(L), 3) });
+  });
+
+  it("counts an overprinted dense arc once regardless of where it is picked or how it was exported", () => {
+    const bend = arc(300, 300, 200, 0, 90, 150);
+    for (const duplicate of [bend, [...bend].reverse()]) {
+      const index = createDrawnSelectionIndex(strokesOf({ lines: [bend, duplicate] }));
+      const result = index.sameStyleNow(index.pick(p(500, 300), 3)!);
+      if (result.status !== "selected") throw new Error(result.refusal);
+      expect(result.runs).toHaveLength(1);
+      expect(result.length).toBeCloseTo(lengthOf(bend), 1);
+    }
+  });
+
+  it("recognises the same closed loop starting at another corner", () => {
+    const loop: Pt[] = [[100, 100], [100, 200], [200, 200], [200, 100], [100, 100]];
+    const index = createDrawnSelectionIndex(strokesOf({ lines: [loop, [...loop.slice(2), ...loop.slice(1, 3)].reverse()] }));
+    const result = index.sameStyleNow(index.pick(p(150, 100), 1)!);
+    expect(result).toMatchObject({ status: "selected", length: 400 });
+  });
+
   it("takes the runs of the pen, the one given first and the others longest first, with their total length", () => {
     const index = createDrawnSelectionIndex(page);
     const seed = index.pick(p(250, 200), 3)!;

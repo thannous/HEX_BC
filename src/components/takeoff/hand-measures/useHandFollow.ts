@@ -6,7 +6,7 @@ import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnAxis } from "@/lib/takeoff/plan-traces/drawn-axis";
 import type { DrawnPath } from "@/lib/takeoff/plan-traces/drawn-path";
-import { runToTrace, type DrawnRun } from "@/lib/takeoff/plan-traces/drawn-run";
+import { runToTrace, walkIncomplete, type DrawnRun } from "@/lib/takeoff/plan-traces/drawn-run";
 import { isDrawnAxis, type DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import { DRAWN_SELECTION_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-selection-rules";
 import { distanceToPlanTrace, toPagePoint, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
@@ -148,7 +148,8 @@ export function useHandFollow({ index, size, active, page }: {
     const picked = index.pickAxis(point, tolerance);
     const axis = isDrawnAxis(picked) ? picked : listed[0] ? index.axisOf(listed[0]) : null;
     // What the tap takes first, too detailed to be kept within the length budget: refused, never another in its place.
-    if ((axis ?? listed[0])?.unfit) return { kind: "said", sentence: DRAWN_SELECTION_REFUSALS.tooDetailed };
+    const first = axis ?? listed[0];
+    if (first?.unfit) return { kind: "said", sentence: walkIncomplete(first.ends) ? DRAWN_SELECTION_REFUSALS.incomplete : DRAWN_SELECTION_REFUSALS.tooDetailed };
     const candidates = listed.filter((run) => !run.unfit);
     if (!candidates.length && !axis) return { kind: "said", sentence: SAY.noStrokeHere };
     // The face is kept only where there is one to take.
@@ -221,7 +222,7 @@ export function useHandFollow({ index, size, active, page }: {
     try {
       const result = await index.sameStyle(run, { signal: controller.signal });
       if (controller.signal.aborted || reading.current !== controller) return null;
-      if (result.status === "too_many") {
+      if (result.status !== "selected") {
         answer(base);
         return result.refusal;
       }
