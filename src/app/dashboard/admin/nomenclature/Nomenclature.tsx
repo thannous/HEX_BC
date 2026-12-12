@@ -11,9 +11,10 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { financeKinds, financeSeries, type FinanceSeries } from "@/lib/finance/numbering";
 import { readNamingSettings, saveNaming } from "./actions";
 import {
-  annualCapacity, codePattern, codeSuggestions, defaultRules, defaults, documentLabels, groups, preview,
+  annualCapacity, codePattern, codeSuggestions, defaultRules, defaults, documentLabels, groups, numberPreview, preview,
   type DocumentKind, type Entity, type Naming, type Settings,
 } from "./model";
 import styles from "./nomenclature.module.css";
@@ -21,10 +22,8 @@ import styles from "./nomenclature.module.css";
 const numbers = new Intl.NumberFormat("fr-FR");
 const kinds = ["quote", "order"] as const;
 const icons = { quote: FileText, order: ShoppingCart };
+const financeIcons = { FAC: ReceiptText, SIT: ClipboardList, AVO: FileMinus2 };
 const upcoming = [
-  { title: "Facture", icon: ReceiptText },
-  { title: "Situation de travaux", icon: ClipboardList },
-  { title: "Avoir", icon: FileMinus2 },
   { title: "Bon de livraison", icon: Truck },
 ];
 const tabs = [
@@ -66,6 +65,8 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
   const [draft, setDraft] = useState(saved);
   const [tab, setTab] = useState(0);
   const [kind, setKind] = useState<DocumentKind>("order");
+  const [series, setSeries] = useState<FinanceSeries | null>(null);
+  const example = series && numberPreview(series, draft, naming.month, naming.counters);
   const [projectId, setProjectId] = useState("");
   const [group, setGroup] = useState<Entity["kind"]>("project");
   const [search, setSearch] = useState("");
@@ -185,7 +186,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
     {error && <p role="alert" className="mb-4 text-danger">{error}</p>}
     <p role="status" className="text-success">{message}</p>
     {!saved.revision && <p className="mb-4 text-sm text-muted-foreground">
-      Le premier enregistrement active la série DEV pour les nouvelles affaires et la validation interne des bons avant envoi.
+      Le premier enregistrement active la série DEV pour les nouvelles affaires et la validation interne des bons avant envoi, ainsi que les numéros de suivi SIT, FAC et AVO dans Finance.
     </p>}
     <fieldset disabled={pending} className="min-w-0">
       <legend className="sr-only">Réglages de nomenclature de {company}</legend>
@@ -199,8 +200,14 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
             <p className={styles.caption}>Type de document</p>
             {kinds.map(key => {
               const TypeIcon = icons[key];
-              return <Button variant="ghost" key={key} type="button" aria-pressed={key === family} onClick={() => setKind(key)}>
+              return <Button variant="ghost" key={key} type="button" aria-pressed={!series && key === family} onClick={() => { setSeries(null); setKind(key); }}>
                 <TypeIcon size={18} aria-hidden="true" />{documentLabels[key]}<code>{key === "order" ? "COM" : "DEV"}</code>
+              </Button>;
+            })}
+            {financeKinds.map(key => {
+              const Symbol = financeIcons[key];
+              return <Button key={key} type="button" variant="ghost" aria-pressed={series === key} onClick={() => setSeries(key)}>
+                <Symbol aria-hidden="true" size={18}/>{financeSeries[key].title}<code>{key}</code>
               </Button>;
             })}
             <p className={styles.caption}>À venir</p>
@@ -217,7 +224,25 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
             </Button>
           </div>
         </aside>
-        <div className={styles.card}>
+        {series && example ? <section className={styles.card}>
+          <div className={styles.block}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2>{financeSeries[series].title}</h2>
+              <Button type="button" variant="link" onClick={()=>setTab(2)}>Compteur annuel</Button>
+            </div>
+            <p className="mt-4 text-sm">{financeSeries[series].rule}</p>
+          </div>
+          <div className={styles.block}>
+            <p className={styles.caption}>Aperçu du numéro de suivi interne</p>
+            <code className="my-4 block text-lg">{example.remaining ? example.parts.join("-") : "Série épuisée"}</code>
+            <p className="text-sm text-muted-foreground">Code entreprise · série · année et mois · compteur annuel. Cet aperçu ne réserve aucun numéro.</p>
+          </div>
+          <div className={styles.block}>
+            <h3>Dans Finance</h3>
+            <p className="mt-2 text-sm">La référence d’origine reste visible. Les codes de l’affaire et du client sont repris si la pièce est rattachée. Les anciennes pièces conservent leurs références.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Ce suivi ne produit aucun document comptable et ne déclenche aucun envoi.</p>
+          </div>
+        </section> : <div className={styles.card}>
           <div className={styles.block}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2><Icon size={22} aria-hidden="true" />{documentLabels[family]}</h2>
@@ -290,7 +315,7 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
             </>}
           </section>}
           <Steps kind={kind} />
-        </div>
+        </div>}
       </div>}
       {tab === 1 && <div className="grid gap-4">
         <div className={styles.panel}>
@@ -389,6 +414,16 @@ export function Nomenclature({ tenantId, company, naming, entities }: Props) {
                 ? "Les devis et avenants partagent la série DEV. Une nouvelle version conserve son numéro."
                 : "La validation interne attribue le numéro COM. Un brouillon ne consomme aucun numéro."}
             </p>
+          </div>;
+        })}
+        {financeKinds.map(key => {
+          const next = numberPreview(key, draft, month, month === naming.month ? naming.counters : {});
+          return <div key={key} className="border-t border-border py-4">
+            <div className="flex flex-wrap justify-between gap-2">
+              <span>{financeSeries[key].title} · suivi interne</span>
+              <code>{next.remaining ? next.parts.join("-") : "Série épuisée"}</code>
+            </div>
+            <p className="mt-2 text-sm text-muted-foreground">{numbers.format(next.remaining)} sur {numbers.format(annualCapacity)} disponibles · {financeSeries[key].rule}</p>
           </div>;
         })}
         <h3 className="mt-4 font-semibold">Quelle longueur prévoir ?</h3>
