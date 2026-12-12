@@ -38,7 +38,9 @@ function renderCard(draft = brief, onPrepareTakeoff?: () => void) {
 }
 
 async function review(user: ReturnType<typeof userEvent.setup>) {
-  for (const button of screen.getAllByRole("button", { name: /^Valider la rubrique/ })) await user.click(button);
+  for (const label of ["Périmètre", "Hypothèses", "Points de vigilance", "Réserves"]) {
+    await user.click(await screen.findByRole("button", { name: `Valider la rubrique – ${label}` }));
+  }
 }
 
 beforeEach(() => {
@@ -92,25 +94,43 @@ it("summarizes received pieces by category without listing the filenames", () =>
   ]);
 });
 
-it("explains the scope and the assumptions in their own sections", () => {
-  renderCard();
-  const scope = within(screen.getByRole("region", { name: "Périmètre du brief" }));
-  const assumptions = within(screen.getByRole("region", { name: "Hypothèses" }));
-  expect(scope.getByText("Ce que les pièces permettent d’identifier, par exemple les zones, les niveaux ou les lots.")).toBeVisible();
-  expect(assumptions.getByText("Ce qu’on retient provisoirement pour chiffrer, en attendant confirmation.")).toBeVisible();
+it("shows one section at a time and allows keyboard navigation without approval", async () => {
+  const user = renderCard({ ...brief, assumptions: ["Travaux de nuit"] });
+  expect(screen.getAllByRole("tab")).toHaveLength(4);
+  expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+  expect(screen.getByRole("region", { name: "Périmètre du brief" })).toHaveTextContent("regroupés par constat");
+  expect(screen.queryByRole("region", { name: "Hypothèses" })).toBeNull();
+  screen.getByRole("tab", { name: /^Périmètre/ }).focus();
+  await user.keyboard("{ArrowDown}{Enter}");
+  const assumptions = await screen.findByRole("region", { name: "Hypothèses" });
+  expect(assumptions).toHaveTextContent("Ce qu’on retient provisoirement pour chiffrer");
+  expect(assumptions).toHaveTextContent("Travaux de nuit");
+  expect(screen.getByText("0 sur 4")).toBeVisible();
+});
+
+it("keeps an unfinished edit on screen until it is saved or cancelled", async () => {
+  const user = renderCard();
+  await user.click(screen.getByRole("button", { name: "Modifier – Périmètre" }));
+  await user.type(screen.getByRole("textbox"), " du sous-sol");
+  await user.click(screen.getByRole("tab", { name: /^Réserves/ }));
+  expect(screen.getByRole("textbox")).toHaveValue("Plomberie du sous-sol");
+  await user.click(screen.getByRole("button", { name: "Annuler" }));
+  await user.click(screen.getByRole("tab", { name: /^Réserves/ }));
+  expect(await screen.findByRole("region", { name: "Réserves" })).toHaveTextContent("Aucune réserve");
 });
 
 it("requires all four reviews and disables confirmation again when one is withdrawn", async () => {
   const user = renderCard();
   const confirm = screen.getByRole("button", { name: "Confirmer le brief" });
   expect(confirm).toBeDisabled();
-  const buttons = screen.getAllByRole("button", { name: /^Valider la rubrique/ });
-  expect(buttons).toHaveLength(4);
-  for (const button of buttons.slice(0, 3)) await user.click(button);
-  expect(confirm).toBeDisabled();
-  await user.click(buttons[3]);
+  for (const label of ["Périmètre", "Hypothèses", "Points de vigilance", "Réserves"]) {
+    expect(confirm).toBeDisabled();
+    expect(await screen.findAllByRole("button", { name: /^Valider la rubrique/ })).toHaveLength(1);
+    await user.click(await screen.findByRole("button", { name: `Valider la rubrique – ${label}` }));
+  }
   expect(confirm).toBeEnabled();
-  await user.click(screen.getByRole("button", { name: "Annuler la validation – Hypothèses" }));
+  await user.click(screen.getByRole("tab", { name: /^Hypothèses/ }));
+  await user.click(await screen.findByRole("button", { name: "Annuler la validation – Hypothèses" }));
   expect(confirm).toBeDisabled();
   expect(screen.getByText("3 sur 4")).toBeVisible();
 });
@@ -121,8 +141,9 @@ it("edits a validated rubric in place and retains the other approvals after reop
   );
   const first = render(view(brief));
   const user = userEvent.setup();
-  for (const button of screen.getAllByRole("button", { name: /^Valider la rubrique/ })) await user.click(button);
-  const scope = within(screen.getByRole("region", { name: "Périmètre du brief" }));
+  await review(user);
+  await user.click(screen.getByRole("tab", { name: /^Périmètre/ }));
+  const scope = within(await screen.findByRole("region", { name: "Périmètre du brief" }));
   await user.click(scope.getByRole("button", { name: "Modifier – Périmètre" }));
   await user.clear(scope.getByRole("textbox"));
   await user.type(scope.getByRole("textbox"), "Plomberie et chauffage");
@@ -134,7 +155,7 @@ it("edits a validated rubric in place and retains the other approvals after reop
   sessionStorage.clear();
   render(view({ ...brief, updatedAt: "2026-11-23T09:00:00.000Z", scope: ["Plomberie et chauffage"] }));
   expect(await screen.findByText("3 sur 4")).toBeVisible();
-  expect(screen.getAllByRole("button", { name: /^Valider la rubrique/ })).toHaveLength(1);
+  expect(await screen.findAllByRole("button", { name: /^Valider la rubrique/ })).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Valider la rubrique – Périmètre" }));
   expect(screen.getByRole("button", { name: "Confirmer le brief" })).toBeEnabled();

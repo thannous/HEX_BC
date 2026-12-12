@@ -1,9 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, useRef, type ReactNode } from "react";
 import { SquarePenIcon, CheckIcon, ChevronDownIcon, FileTextIcon } from "lucide-react";
 
-import { UiText } from "@/components/i18n/ui-copy";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -93,8 +93,29 @@ export function BriefSourceAnnotation({ projectId, sources }: {
   );
 }
 
+export function BriefReceivedPieces({ projectId, pieces, onOpenDocuments }: {
+  projectId: string;
+  pieces: string[];
+  onOpenDocuments?: () => void;
+}) {
+  const receivedPieceCounts = countReceivedPieces(pieces);
+  return (
+    <section aria-label="Pièces reçues" className="brief-received-summary">
+      {receivedPieceCounts.length > 0 ? (
+        <ul>
+          {receivedPieceCounts.map(({ category, count, label }) => (
+            <li key={category}><strong>{count}</strong> {label}</li>
+          ))}
+        </ul>
+      ) : <p className="brief-empty-text">Aucune pièce répertoriée dans le brief.</p>}
+      {onOpenDocuments ? <Button variant="outline" size="sm" onClick={onOpenDocuments}><FileTextIcon size={16} aria-hidden="true" />Consulter les pièces</Button>
+        : <a className="brief-text-action" href={`/dashboard/affaires/${projectId}#intake`}>Consulter les pièces</a>}
+    </section>
+  );
+}
+
 export function BriefReviewPanel({
-  projectId, briefDraft, sourceLookup, hasPlans, onResolvePlanGap, onOpenDocuments,
+  projectId, briefDraft, sourceLookup, hasPlans, onResolvePlanGap,
   reviewedSections, onToggleReview, reviewPending, onEdit, editingSection, editor,
 }: {
   projectId: string;
@@ -108,17 +129,29 @@ export function BriefReviewPanel({
   sourceLookup: Map<string, AffaireIntakeBriefSource[]>;
   hasPlans: boolean;
   onResolvePlanGap?: (index: number) => void;
-  onOpenDocuments?: () => void;
 }) {
-  const receivedPieceCounts = countReceivedPieces(briefDraft.receivedPieces);
+  const [selected, setSelected] = useState<BriefReviewSection | null>(null);
+  const tabList = useRef<HTMLDivElement>(null);
+  const confirmed = briefDraft.status === "confirme";
+  const isValidated = (key: BriefReviewSection) => confirmed || reviewedSections.includes(key);
   const reviewGroups = [
     { key: "scope", label: "Périmètre", items: briefDraft.scope, empty: "Périmètre à préciser.",
-      help: <UiText value="Ce que les pièces permettent d’identifier, par exemple les zones, les niveaux ou les lots." /> },
+      help: "Zones, niveaux et lots regroupés par constat. Les limites de mesure se règlent dans la préparation du métré." },
     { key: "assumptions", label: "Hypothèses", items: briefDraft.assumptions, empty: "Aucune hypothèse formulée.",
-      help: <UiText value="Ce qu’on retient provisoirement pour chiffrer, en attendant confirmation." /> },
+      help: "Ce qu’on retient provisoirement pour chiffrer." },
     { key: "vigilance_points", label: "Points de vigilance", items: briefDraft.vigilancePoints, empty: "Aucun point de vigilance signalé.", help: null },
     { key: "missing_elements", label: "Réserves", items: briefDraft.missingElements, empty: "Aucune réserve signalée.", help: null },
   ] as const;
+
+  const activeSection = editingSection && editingSection !== "summary" ? editingSection
+    : selected ?? reviewGroups.find(group => !isValidated(group.key))?.key ?? "scope";
+
+  function toggleSection(key: BriefReviewSection) {
+    onToggleReview?.(key);
+    const next = !isValidated(key) && reviewGroups.find(group => group.key !== key && !isValidated(group.key));
+    setSelected(next ? next.key : key);
+    if (next) tabList.current?.querySelector<HTMLButtonElement>(`[data-section="${next.key}"]`)?.focus();
+  }
 
   function editButton(section: BriefReviewSection | "summary", label: string) {
     return onEdit && <Button variant="ghost" size="sm" disabled={reviewPending} data-edit-section={section}
@@ -153,51 +186,53 @@ export function BriefReviewPanel({
 
   return (
     <div className="brief-review-body">
-      <section aria-label="Pièces reçues" className="brief-received-summary">
-        {receivedPieceCounts.length > 0 ? (
-          <ul>
-            {receivedPieceCounts.map(({ category, count, label }) => (
-              <li key={category}><strong>{count}</strong> {label}</li>
-            ))}
-          </ul>
-        ) : <p className="brief-empty-text">Aucune pièce répertoriée dans le brief.</p>}
-        {onOpenDocuments ? <Button variant="outline" size="sm" onClick={onOpenDocuments}><FileTextIcon size={16} aria-hidden="true" />Consulter les pièces</Button>
-          : <a className="brief-text-action" href={`/dashboard/affaires/${projectId}#intake`}>Consulter les pièces</a>}
-      </section>
-      <div className="brief-review-grid">
-        {reviewGroups.map((group) => {
-          const confirmed = briefDraft.status === "confirme";
-          const validated = confirmed || reviewedSections.includes(group.key);
+      <Tabs orientation="vertical" className="brief-review-tabs" value={activeSection}
+        onValueChange={value => {
+          const group = reviewGroups.find(group => group.key === value);
+          if (group) setSelected(group.key);
+        }}>
+        <TabsList ref={tabList} aria-label="Rubriques du brief" className="brief-review-list">
+          {reviewGroups.map((group, index) => {
+            const validated = isValidated(group.key);
+            return (
+              <TabsTrigger key={group.key} value={group.key} data-section={group.key}
+                aria-label={`${group.label}, ${group.items.length} élément${group.items.length > 1 ? "s" : ""}, ${validated ? "validée" : "à valider"}`}
+                disabled={Boolean(editingSection && group.key !== activeSection)}
+                className="brief-review-tab" data-validated={validated}>
+                <span className="brief-step" aria-hidden="true">{validated ? <CheckIcon /> : index + 1}</span>
+                {group.label}
+                <span className="brief-item-count">{group.items.length}</span>
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+        {reviewGroups.map(group => {
+          const validated = isValidated(group.key);
           return (
-            <section key={group.key} aria-label={group.key === "scope" ? "Périmètre du brief" : group.label}
-              className="brief-section-card" data-validated={validated}>
-              <header>
-                <h3>{group.label}</h3>
-                <span className="brief-section-status">
-                  {validated && <CheckIcon size={15} aria-hidden="true" />}
-                  {confirmed ? "Brief confirmé" : validated ? "Validée" : "À valider"}
-                </span>
-              </header>
-              {group.help && <p className="brief-section-explanation">{group.help}</p>}
-              {editingSection !== group.key && group.key === "scope" && group.items.length > 1 && (
-                <p className="brief-section-explanation">Les pièces sont regroupées par constat. Plusieurs plans peuvent ainsi documenter une même observation.</p>
-              )}
-              {editingSection === group.key ? editor : group.items.length > 0 ? renderEntries(group.key, group.items) : <p className="brief-empty-text">{group.empty}</p>}
-              {editingSection !== group.key && (onEdit || onToggleReview) && (
-                <footer>
-                  {editButton(group.key, group.label)}
-                  {onToggleReview && (
-                    <Button variant="outline" size="sm" disabled={reviewPending} onClick={() => onToggleReview(group.key)}
-                      aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} – ${group.label}`}>
-                      {validated ? "Annuler la validation" : "Valider la rubrique"}
-                    </Button>
-                  )}
-                </footer>
-              )}
-            </section>
+            <TabsContent key={group.key} value={group.key} className="brief-review-panel">
+              <section aria-label={group.key === "scope" ? "Périmètre du brief" : group.label}
+                className="brief-section-card">
+                <header>
+                  <h3>{group.label}</h3>
+                  {group.help && <p className="brief-section-explanation">{group.help}</p>}
+                </header>
+                {editingSection === group.key ? editor : group.items.length > 0 ? renderEntries(group.key, group.items) : <p className="brief-empty-text">{group.empty}</p>}
+                {editingSection !== group.key && (onEdit || onToggleReview) && (
+                  <footer>
+                    {editButton(group.key, group.label)}
+                    {onToggleReview && (
+                      <Button variant={validated ? "outline" : "primary"} size="md" disabled={reviewPending} onClick={() => toggleSection(group.key)}
+                        aria-label={`${validated ? "Annuler la validation" : "Valider la rubrique"} – ${group.label}`}>
+                        {validated ? "Annuler la validation" : "Valider la rubrique"}
+                      </Button>
+                    )}
+                  </footer>
+                )}
+              </section>
+            </TabsContent>
           );
         })}
-      </div>
+      </Tabs>
       <details className="brief-context">
         <summary>Synthèse, objet et lots</summary>
         <div className="brief-context-content">

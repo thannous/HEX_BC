@@ -81,7 +81,10 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(brief).not.toBeVisible();
   await screen.getByRole("button", "Consulter le brief", { exact: true }).click();
   await expect(brief).toBeVisible();
-  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).toContainText("Ce que les pièces permettent d’identifier");
+  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).toContainText("regroupés par constat");
+  await expect(brief.getByRole("region", "Hypothèses", { exact: true })).not.toBeVisible();
+  await brief.getByRole("tab", /^Hypothèses/).click();
+  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).not.toBeVisible();
   await expect(brief.getByRole("region", "Hypothèses", { exact: true })).toContainText("Ce qu’on retient provisoirement pour chiffrer");
   await expect(screen.getByRole("region", "Préparer le métré", { exact: true })).not.toBeVisible();
   // The brief is now an exclusive dossier surface. Its URL and visible state
