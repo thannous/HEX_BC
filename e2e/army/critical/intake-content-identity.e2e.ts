@@ -4,6 +4,7 @@ import { zipSync } from "fflate";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PDFDocument, StandardFonts } from "pdf-lib";
+import * as XLSX from "xlsx";
 
 import { buildAffaireIntakeStoragePath } from "@/lib/affaires/intake";
 import { nativeTest as test, expect, localClient, loginWithUi } from "../takeoff/native-ui";
@@ -58,14 +59,56 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
     await mkdir(subdirectory, { recursive: true });
     await writeFile(path.join(subdirectory, "notice.txt"), lot);
   }
+  const source = path.join(directory, "Lot 01.01");
+  const plan = await PDFDocument.create();
+  plan.addPage().drawText("Plan fictif");
+  plan.addPage().drawText("Suite");
+  await writeFile(path.join(source,"Dessin.pdf"), await plan.save());
+  await writeFile(path.join(source,"Photo.png"), createCanvas(40,40).toBuffer("image/png"));
+  await writeFile(path.join(source,"Notice.docx"), await readFile("e2e/fixtures/word/intake-word.docx"));
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Collecteur fictif"]]), "Liste");
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Collier fictif"]]), "Autres");
+  await writeFile(path.join(source,"Quantites.xlsx"), XLSX.write(book,{type:"buffer",bookType:"xlsx"}));
   await page.getByRole("button", { name: "Gérer les dépôts" }).click();
   await page.getByLabel("Dossier de consultation complet").setInputFiles(directory);
   await expect(page.getByRole("checkbox", { name: /Lot 01\.01/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Lot 01\.02/ })).toBeChecked();
-  await page.getByRole("button", { name: "Originaux 2" }).click();
+  await page.getByRole("button", { name: "Originaux 6" }).click();
   await expect(page.getByRole("link", { name: /Lot 01\.02\/notice\.txt/ })).toBeVisible();
+  await page.getByRole("button",{name:"Valider les lots"}).click();
+  await page.getByRole("button",{name:"Toutes (6)",exact:true}).click();
+  const preview=async(name:string)=>{
+    await search.fill(name);
+    await page.getByRole("button",{name:new RegExp("Aperçu de.*"+name)}).click();
+    return page.getByRole("dialog",{name:name.split(".")[0],exact:true});
+  };
+  const close=()=>page.getByRole("button",{name:"Fermer l’aperçu",exact:true}).click();
+  const pdf=await preview("Dessin.pdf");
+  await expect(pdf.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
+  await pdf.getByRole("button",{name:"Page PDF suivante"}).click();
+  await expect(pdf.getByRole("img",{name:/Dessin.pdf.*page 2/})).toBeVisible();
+  await pdf.getByRole("button",{name:"Plein écran",exact:true}).click();
+  await pdf.getByRole("button",{name:"Quitter le plein écran"}).click();
+  await expect(pdf.getByRole("img",{name:/Dessin.pdf.*page 2/})).toBeVisible();
+  await close();
+  const image=await preview("Photo.png");
+  await expect(image.getByRole("img",{name:"Photo.png"})).toBeVisible();
+  await image.getByRole("button",{name:"Agrandir l’image"}).click();
+  await expect(image.getByText("150 %",{exact:true})).toBeVisible();
+  await close();
+  const word=await preview("Notice.docx");
+  await expect(word.getByText(/Tube cuivre DN20/)).toBeVisible({timeout:20000});
+  await close();
+  const grid=await preview("Quantites.xlsx");
+  await expect(grid.getByText("Collecteur fictif")).toBeVisible({timeout:20000});
+  await grid.getByRole("combobox").selectOption({value:"1"});
+  await expect(grid.getByText("Collier fictif")).toBeVisible({timeout:20000});
+  await grid.getByRole("button",{name:"Écarter",exact:true}).click();
+  await close();
+  await expect(page.getByRole("combobox",{name:/Décision pour .*Quantites/})).toHaveValue("skip");
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
-  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:2,working:1});
+  await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:6,working:1});
 });
 
 test("Intake content identity prevents batch, repeated, legacy and concurrent duplicates", {

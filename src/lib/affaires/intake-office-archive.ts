@@ -24,7 +24,7 @@ export function validateXlsxArchiveBudget(buffer: Buffer) {
 }
 
 /** Read only the bytes decoded under the archive budget. Callers must parse these entries, not the original ZIP. */
-export function readXlsxArchiveWithinBudget(buffer: Buffer): Record<string, Uint8Array> {
+export function readXlsxArchiveWithinBudget(buffer: Buffer, mode?: "cells-only"): Record<string, Uint8Array> {
   const entries: Record<string, Uint8Array> = Object.create(null);
   inspectXlsxArchive(buffer, (name, bytes) => {
     if (!name || name.includes("\\") || name.startsWith("/") || name.split("/").some((part) => part === ".." || part === ".")) {
@@ -32,11 +32,11 @@ export function readXlsxArchiveWithinBudget(buffer: Buffer): Record<string, Uint
     }
     if (Object.hasOwn(entries, name)) throw new Error("Le classeur contient des entrées en double.");
     entries[name] = bytes;
-  });
+  }, mode);
   return entries;
 }
 
-function inspectXlsxArchive(buffer: Buffer, onEntry?: (name: string, bytes: Uint8Array) => void) {
+function inspectXlsxArchive(buffer: Buffer, onEntry?: (name: string, bytes: Uint8Array) => void, mode?: "cells-only") {
   const endOffset = findZipEndOfCentralDirectory(buffer);
   if (endOffset < 0) {
     throw new Error("Archive XLSX invalide ou répertoire central introuvable.");
@@ -80,6 +80,14 @@ function inspectXlsxArchive(buffer: Buffer, onEntry?: (name: string, bytes: Uint
     const extraLength = buffer.readUInt16LE(cursor + 30);
     const commentLength = buffer.readUInt16LE(cursor + 32);
     const localHeaderOffset = buffer.readUInt32LE(cursor + 42);
+    const next = cursor + 46 + fileNameLength + extraLength + commentLength;
+    if (next > directoryOffset + directorySize) throw new Error("Entrée du répertoire central XLSX invalide.");
+    const name = buffer.toString("utf8", cursor + 46, cursor + 46 + fileNameLength);
+    // The preview only passes a repacked archive to the parser. Never inflate or copy embedded binaries.
+    if (mode === "cells-only" && /^xl\/(?:media\/|embeddings\/|vbaProject\.bin$)/i.test(name)) {
+      cursor = next;
+      continue;
+    }
 
     if (
       compressedSize === 0xffffffff ||
@@ -147,11 +155,9 @@ function inspectXlsxArchive(buffer: Buffer, onEntry?: (name: string, bytes: Uint
       throw new Error("Le classeur depasse la taille decompressee autorisee.");
     }
 
-    const next = cursor + 46 + fileNameLength + extraLength + commentLength;
-    if (next > directoryOffset + directorySize) throw new Error("Entrée du répertoire central XLSX invalide.");
     if (onEntry) {
       if (crc32(expandedData) !== buffer.readUInt32LE(cursor + 16)) throw new Error("Entrée XLSX corrompue.");
-      onEntry(buffer.toString("utf8", cursor + 46, cursor + 46 + fileNameLength), expandedData);
+      onEntry(name, expandedData);
     }
     cursor = next;
   }
