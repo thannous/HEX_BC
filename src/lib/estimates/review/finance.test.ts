@@ -20,6 +20,20 @@ describe("revue des montants et des pièces", () => {
     expect(kit?.constat).toContain("Collier");
   });
 
+  it("compare les kits par titre normalisé, même si le filtre masque les autres kits", () => {
+    const rows = [
+      { ...tube, kitId: "a", kitTitle: "Départ ECS" },
+      { ...tube, kitId: "b", kitTitle: "Départ EF", id: "2", name: "Robinet", key: "robinet" },
+      { ...tube, kitId: "c", kitTitle: "DEPART-ECS", id: "3", name: "Collier", key: "collier" },
+      { ...tube, kitId: "c", kitTitle: "DEPART-ECS", id: "4", name: "Autre libellé du tube" },
+      { ...tube, kitId: "d", kitTitle: "Départ ECS", id: "5", name: "Collier", key: "collier" },
+      { ...tube, kitId: "d", kitTitle: "Départ ECS", id: "6", name: "Bouchon", key: "bouchon" },
+    ];
+    const { cards } = examineLines(rows, { theme: "ensembles", recherche: "cuivre" }, money);
+    expect(cards[0]).toMatchObject({ ligne: "1", titre: "Départ ECS", niveau: "controle",
+      constat: "1 composant(s) · avant remise 45 ct\nPrésent dans un kit de même nom uniquement · Collier, Bouchon" });
+  });
+
   it("ne classe comme pertes que les déboursés supérieurs aux montants nets", () => {
     const rows: Line[] = [tube, {...tube, id: "2", net: 0, stale: true}, {...tube, id:"3", priced:false, status:"not_priced", net:null}];
     const { cards } = examineLines(rows, { theme: "risques" }, money);
@@ -31,9 +45,13 @@ describe("revue des montants et des pièces", () => {
   });
 
   it("suit la ventilation par ligne et ne divise pas des heures arrondies pour retrouver une cadence", () => {
-    const item = { item_type: "line", id:"1", title:"Tube", quantity: 3, h_mo_atelier_per_unit: 0.1, h_mo_chantier_per_unit: 0.4, h_mo_per_unit: 0.9 } as Item;
+    const item = { item_type: "line", id:"1", title:"Tube", product_id: "article", selected_supplier_price_id: "offre-1",
+      quantity: 3, h_mo_atelier_per_unit: 0.1, h_mo_chantier_per_unit: 0.4, h_mo_per_unit: 0.9 } as Item;
     const result = { id:"1", pricing_status:"priced", labor_split:true, h_mo_atelier:"0.300", h_mo_chantier:"1.200", h_mo:"2.700" };
-    const lines = reviewLines([item, {...item, id:"2"}], {lines:[result, {...result, id:"2", labor_split:false}]} as unknown as EstimateV3Breakdown);
+    const lines = reviewLines([item, {...item, id:"2", title:"Cuivre", selected_supplier_price_id:"offre-2"}],
+      {lines:[result, {...result, id:"2", labor_split:false}]} as unknown as EstimateV3Breakdown);
+    expect(lines[0].key).toBe(lines[1].key);
+    expect(lines.map(l => l.supplierPriceId)).toEqual(["offre-1", "offre-2"]);
     expect(lines.map(l => [l.cadence,l.hours])).toEqual([[0.5,"1.500"],[0.9,"2.700"]]);
     const compare = examineLines(lines, {theme:"pose", ligne:"1"}, money, new Map([[lines[0].key, [0.6]]]));
     expect(compare.cards[0].constat).toContain("1 en référence");
@@ -50,6 +68,18 @@ describe("revue des montants et des pièces", () => {
     expect(result.cards).toHaveLength(3);
     expect(result.cards.every(c => c.proposition?.startsWith("Tube fourni par nos soins"))).toBe(true);
     expect(result.cards.some(c => c.constat.includes("40 ct"))).toBe(true);
+  });
+
+  it("garde la première précision et privilégie le conflit de dimension sur la ligne hors lot", () => {
+    const rows: Line[] = [
+      { ...tube, name: "Tube DN 25", status: "out_of_scope" },
+      { ...tube, id: "2" },
+      { ...tube, id: "3", name: "Tube DN 32" },
+    ];
+    const { cards } = documentReview(rows, "Tube exclu;Tube en option", [cctp], { theme: "contradictions" }, money);
+    expect(cards[0].ligne).toBe("2");
+    expect(cards[0].constat).toContain("Ligne hors lot ou non chiffrée · Tube DN 25");
+    expect(cards[0].constat).toContain("Précision à confronter · Tube exclu");
   });
 
   const facts: OfferFacts = {totalCents:152030, currency:"EUR", version:3, date:"2026-01-01", client:"Atelier fictif", clauses:"Hors raccordement", labels:["Tube","Tube"]};

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { browserStorage, createPrefixedStore } from "../browser-preference-store";
+import { createViewerPreference } from "../browser-preference-store";
 import type { HandGesture } from "./hand-measures";
 
 /**
@@ -90,17 +90,6 @@ export function planTraceDash(pattern: HandStrokePattern, width: number): string
 
 const PREFIX = "mergeone:takeoff:hand-stroke-style:v1:";
 
-/** The browser's entry for a member; one for the device when the member is not known yet. */
-export function handStrokeStylesKey(viewer: { tenantId?: string | null; userId?: string | null }) {
-  return `${PREFIX}${viewer.tenantId && viewer.userId ? JSON.stringify([viewer.tenantId, viewer.userId]) : "device"}`;
-}
-
-// When the browser keeps nothing (storage refused), a choice still lasts for the page.
-const inPage = new Map<string, HandStrokeStyles>();
-const handStrokeStyles = createPrefixedStore(PREFIX);
-// One object per stored text, so that a store read twice gives the same value (useSyncExternalStore).
-const parsed = new Map<string, HandStrokeStyles>();
-
 /** One tool's look from what was stored, each part completed by the tool's default where it is missing or unknown. */
 function lookFrom(raw: unknown, fallback: HandStrokeStyle): HandStrokeStyle {
   const record = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
@@ -111,52 +100,21 @@ function lookFrom(raw: unknown, fallback: HandStrokeStyle): HandStrokeStyle {
   return Object.freeze({ color: pick("color"), weight: pick("weight"), pattern: pick("pattern") });
 }
 
-/**
- * The member's looks, each completed by the default where a part is missing or unknown (a colour removed later, a
- * value written by hand): a stored entry never breaks the plan.
- */
-export function readHandStrokeStyles(key: string): HandStrokeStyles {
-  const kept = inPage.get(key);
-  if (kept) return kept;
-  let text: string | null = null;
-  try {
-    text = browserStorage()?.getItem(key) ?? null;
-  } catch {
-    return HAND_STROKE_STYLES_DEFAULT;
-  }
-  if (text === null) return HAND_STROKE_STYLES_DEFAULT;
-  const known = parsed.get(text);
-  if (known) return known;
-  let raw: unknown = null;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    raw = null;
-  }
-  const record = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
-  const value: HandStrokeStyles = Object.freeze({
+const handStrokeStyles = createViewerPreference(PREFIX, HAND_STROKE_STYLES_DEFAULT, (record) =>
+  Object.freeze({
     trace: lookFrom(record.trace, HAND_STROKE_STYLES_DEFAULT.trace),
     follow: lookFrom(record.follow, HAND_STROKE_STYLES_DEFAULT.follow),
     fill: lookFrom(record.fill, HAND_STROKE_STYLES_DEFAULT.fill),
     shape: lookFrom(record.shape, HAND_STROKE_STYLES_DEFAULT.shape),
-  });
-  parsed.set(text, value);
-  return value;
-}
+  }),
+);
+
+export const handStrokeStylesKey = handStrokeStyles.key;
+export const readHandStrokeStyles = handStrokeStyles.read;
 
 function keep(key: string, value: HandStrokeStyles) {
   const untouched = TOOLS.every((tool) => sameLook(value[tool], HAND_STROKE_STYLES_DEFAULT[tool]));
-  try {
-    const store = browserStorage();
-    if (!store) throw new Error("no storage");
-    // All back to the default: the entry is forgotten, so a better default later reaches this member too.
-    if (untouched) store.removeItem(key);
-    else store.setItem(key, JSON.stringify(value));
-    inPage.delete(key);
-  } catch {
-    inPage.set(key, value);
-  }
-  handStrokeStyles.notify();
+  handStrokeStyles.write(key, untouched ? null : value, value);
 }
 
 const sameLook = (left: HandStrokeStyle, right: HandStrokeStyle) =>
