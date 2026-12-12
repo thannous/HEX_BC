@@ -1,0 +1,468 @@
+.page {
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+.tabs {
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-height: 2.75rem;
+}
+.tabs [role="tablist"] {
+  height: 2.75rem;
+}
+.count {
+  color: var(--danger);
+  background: var(--danger-subtle);
+  border-radius: var(--radius-pill);
+  min-width: 1.25rem;
+  font-size: var(--type-caption);
+}
+.stack,
+.panel {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+.panel {
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  gap: var(--space-4);
+}
+.panel small,
+.legend {
+  color: var(--muted-foreground);
+}
+.row,
+.toolbar,
+.summary,
+.options,
+.legend,
+.fold,
+.open,
+.dayPicker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.row,
+.summary,
+.toolbar,
+.legend {
+  flex-wrap: wrap;
+}
+.row,
+.summary {
+  justify-content: space-between;
+}
+.row {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+.row div:first-child {
+  margin-right: auto;
+}
+.options {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: calc(var(--space-1) / 2);
+  gap: calc(var(--space-1) / 2);
+}
+.toolbar button {
+  font-size: var(--type-caption);
+  height: 2rem;
+  padding-inline: var(--space-2);
+}
+.toolbar button[aria-pressed="true"],
+.dayPicker button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.toolbar .query {
+  width: auto;
+  min-width: 9rem;
+  flex: 1 1 9rem;
+  font-size: var(--type-caption);
+}
+.toolbar .query select {
+  font-size: var(--type-caption);
+}
+.summary {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+  padding: var(--space-2) var(--space-4);
+}
+.summary b,
+.summary strong {
+  color: var(--foreground);
+}
+.summary .warn,
+.warn {
+  color: var(--danger);
+}
+.good {
+  color: var(--success);
+}
+.grid {
+  display: grid;
+  align-items: start;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+.scroll {
+  overflow: auto;
+  min-width: 0;
+  max-height: 72dvh;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  scroll-padding-top: 2.5rem;
+}
+.week,
+.report {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: var(--type-caption);
+  text-align: center;
+}
+.report {
+  font-size: var(--type-body);
+  text-align: right;
+}
+.report :is(td, th) {
+  padding: var(--space-2);
+  white-space: nowrap;
+}
+.week th,
+.report th {
+  font-weight: var(--font-weight-medium);
+}
+.week tr > th:first-child,
+.report tr > th:first-child {
+  text-align: left;
+  padding-left: var(--space-2);
+}
+.week :is(th, td) {
+  padding: calc(var(--space-1) / 2) var(--space-1);
+  white-space: nowrap;
+  height: 2.5rem;
+}
+.week .day {
+  width: 10%;
+}
+.week thead th,
+.report thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  color: var(--muted-foreground);
+  background: var(--surface-subtle);
+}
+.week :is(th, td),
+.report :is(th, td) {
+  border-bottom: 1px solid var(--border-subtle);
+}
+.report tfoot,
+.team {
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  color: var(--primary);
+  font-weight: var(--font-weight-semibold);
+}
+.week .team th,
+.report tfoot th {
+  font-weight: var(--font-weight-semibold);
+}
+.week [data-supplier] .team {
+  background: var(--violet-subtle);
+  color: var(--violet);
+}
+.fold {
+  width: 100%;
+  min-height: 2.5rem;
+  text-align: left;
+}
+.check button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: normal;
+  line-height: var(--line-height-tight);
+}
+.person:hover {
+  background: var(--surface-subtle);
+}
+.slot {
+  display: flex;
+  align-items: center;
+  border-inline-start: 3px solid var(--tint, var(--border-strong));
+  background: color-mix(in srgb, var(--tint, var(--muted)) 12%, var(--surface));
+  border-radius: var(--radius-tag);
+  height: 100%;
+  min-width: 0;
+}
+.slot[data-absence] {
+  background: var(--info-light);
+  color: var(--brand-accent-dark);
+}
+.slot[data-alert] {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
+.open {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  width: 100%;
+  gap: 0;
+  overflow: hidden;
+}
+.open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.open:hover {
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.inlineEdit {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  padding-inline: var(--space-1);
+}
+.inlineEdit + .open {
+  flex: 0 0 1.15rem;
+}
+.open svg,
+.inlineEdit + .open span,
+.dayPicker {
+  display: none;
+}
+.inlineEdit + .open svg {
+  display: block;
+}
+.legend {
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--type-caption);
+}
+.legend [data-site] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.legend [data-site]::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  background: var(--tint);
+  border-radius: var(--radius-pill);
+}
+.page [data-site="R"] {
+  --tint: var(--chart-1);
+}
+.page [data-site="P"] {
+  --tint: var(--chart-2);
+}
+.page [data-site="C"] {
+  --tint: var(--chart-3);
+}
+.page [data-site="V"] {
+  --tint: var(--violet);
+}
+.page [data-site="Q"] {
+  --tint: var(--danger);
+}
+.page [data-site="L"] {
+  --tint: var(--chart-5);
+}
+.page [data-site="D"] {
+  --tint: var(--muted-foreground);
+}
+
+@container (width >= 56rem) {
+  .grid[data-double="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid[data-compact="true"] .scroll {
+    max-height: none;
+  }
+  .grid[data-compact="true"] .week {
+    font-size: clamp(var(--font-size-micro), 0.87cqw, var(--font-size-xs));
+    table-layout: fixed;
+  }
+  .grid[data-compact="true"] .week :is(th, td) {
+    height: clamp(1.125rem, calc((100dvh - 23rem) / 29), 1.75rem);
+    padding: calc(var(--space-1) / 4) calc(var(--space-1) / 2);
+    line-height: var(--line-height-dense);
+  }
+  .grid[data-compact="true"] .week th:first-child {
+    width: 26%;
+    padding-left: var(--space-2);
+    white-space: normal;
+  }
+  .grid[data-compact="true"] .day {
+    width: 13%;
+  }
+  .grid[data-compact="true"] .check {
+    display: none;
+  }
+  .grid[data-compact="true"] .week thead th {
+    height: 1.75rem;
+  }
+  .grid[data-compact="true"] .team th {
+    height: 1.4rem;
+  }
+  .grid[data-compact="true"] .team .day {
+    color: var(--muted-foreground);
+    font-weight: 400;
+  }
+  .grid[data-compact="true"] .team .fold {
+    min-height: 0;
+  }
+}
+@container (width < 54rem) {
+  .week .extra,
+  .week .day[data-day="false"],
+  .inlineEdit {
+    display: none;
+  }
+  .week .day {
+    width: 27%;
+  }
+  .inlineEdit + .open {
+    flex: 1;
+  }
+  .inlineEdit + .open span {
+    display: block;
+  }
+  .inlineEdit + .open svg {
+    display: none;
+  }
+  .week :is(th, td) {
+    height: 3rem;
+    white-space: normal;
+    padding-inline: calc(var(--space-1) / 2);
+  }
+  .week tr > th:first-child {
+    max-width: 8rem;
+    padding-left: var(--space-2);
+  }
+  .week .check {
+    width: 21%;
+  }
+  .dayPicker {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .dayPicker button {
+    flex: 1;
+    padding-inline: calc(var(--space-1) / 2);
+    font-size: var(--type-caption);
+    min-height: 2.75rem;
+  }
+  .scroll {
+    max-height: none;
+  }
+  .toolbar .options {
+    flex-grow: 1;
+  }
+  .options button {
+    flex: 1;
+  }
+  .summary {
+    font-size: var(--type-caption);
+    padding: var(--space-2);
+  }
+  .panel {
+    padding: var(--space-2);
+  }
+  .toolbar button {
+    min-height: 2.5rem;
+  }
+  .toolbar .query {
+    min-width: 7rem;
+  }
+}
+
+.week button {
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  font-weight: inherit;
+}
+.week .open {
+  height: 100%;
+  gap: 0;
+}
+.week button.warn {
+  color: var(--danger);
+}
+.week button.good {
+  color: var(--success);
+}
+.week .compactStatus {
+  display: none;
+}
+@container (width >= 56rem) {
+  .grid[data-compact="true"] .team .day {
+    display: none;
+  }
+  .grid[data-compact="true"] .team .compactStatus {
+    display: table-cell;
+    text-align: left;
+    padding-left: var(--space-2);
+  }
+  .week .compactStatus button {
+    height: auto;
+    text-decoration: underline;
+    text-underline-offset: calc(var(--space-1) / 2);
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 840px) {
+  .page {
+    gap: var(--space-2);
+    margin-block-start: calc(-1 * var(--space-4));
+  }
+  .page > div:first-child {
+    gap: var(--space-1);
+  }
+  .page h1 {
+    font-size: var(--font-size-xl);
+  }
+  .page header p {
+    margin-top: calc(var(--space-1) / 2);
+  }
+  .tabs,
+  .tabs [role="tablist"] {
+    height: 2.25rem;
+    min-height: 2.25rem;
+  }
+  .summary {
+    padding-block: var(--space-1);
+  }
+  @container (width >= 56rem) {
+    .grid[data-compact="true"] .week :is(th, td) {
+      height: 1rem;
+      padding-block: 0;
+      line-height: var(--line-height-dense);
+    }
+    .grid[data-compact="true"] .team th {
+      height: 1.125rem;
+    }
+    .grid[data-compact="true"] .week thead th {
+      height: 1.375rem;
+    }
+  }
+}
