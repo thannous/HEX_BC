@@ -2168,6 +2168,21 @@
         "La contrainte validée de catégorie admet commercial_quote et conserve les huit valeurs antérieures. La RLS reste active sur affaire_intake_documents avec quatre politiques et vingt déclencheurs applicatifs actifs. Le déclencheur de la table des devis acceptés reste actif.",
         "La cible est restée ACTIVE_HEALTHY. Les 221 avis de sécurité (57 INFO et 164 WARN) et 776 avis de performance (770 INFO et 6 WARN) sont stables par catégorie."
       ]
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Métré · annotations personnelles du plan au stylet et au clavier",
+      "migrations": [
+        "20261212182719_takeoff_personal_plan_annotations"
+      ],
+      "checks": [
+        "La PR #1385 a été revue et fusionnée dans main au commit e27aaa9986bc2d7b78eee53436766816e444cf2d après réussite des six contrôles obligatoires. https://github.com/thannous/HEX_BC/pull/1385",
+        "La cible était ACTIVE_HEALTHY. Le rapprochement des 521 fichiers de main avec les 571 entrées du registre a confirmé la présence des cinq fonctions requises et l’absence des objets à créer. Les six autres écarts historiques ou hors périmètre restent inchangés.",
+        "Seule la migration des annotations a été appliquée. La version distante 20261212193212 porte le registre à 572 entrées. Son bloc SQL de 6 748 octets a le même SHA-256 que le fichier fusionné et le manifeste, d7f3c8f0e751eeca36a4f1ef4a839b53253dfd80375ede4335863b4e4292673f. L’empreinte des 571 entrées précédentes est inchangée.",
+        "La clé primaire de la table privée comprend l’entreprise, l’affaire, l’auteur, le plan, son empreinte et la page. Les deux clés étrangères sont validées et l’index par auteur est présent. La RLS est active. Aucun des rôles anon, authenticated et service_role ne dispose de droits directs de lecture ou d’écriture sur cette table.",
+        "Parmi ces trois rôles, seul service_role peut exécuter les deux fonctions. Le point d’entrée public est invoker, la fonction privée est definer et leurs chemins de recherche sont vides.",
+        "La cible reste ACTIVE_HEALTHY. Les 164 avertissements de sécurité sont stables par catégorie. Les avis INFO passent de 57 à 58. Le nouvel avis rls_enabled_no_policy sur private.takeoff_plan_annotations correspond au refus intentionnel d’accès direct."
+      ]
     }
   ]
 }
