@@ -25,7 +25,7 @@ import {
 import { runDevLoopSession } from "./tester-army/dev-loop";
 import {
   DEFAULT_DEV_LOOP_TTL_MINUTES, DEV_LOOP_SESSION_SCOPE, DEV_LOOP_STATE_FILE, DEV_LOOP_STATE_SCHEMA, DEV_LOOP_TTL_RANGE,
-  LoopStateStore, proveLoopClosed, stackInputsDigest, supervisorModulesDigest,
+  isGestureLab, LoopStateStore, proveLoopClosed, stackInputsDigest, supervisorModulesDigest,
 } from "./tester-army/dev-loop-state";
 import { CRITICAL_JOURNEY_FILE, FULL_JOURNEY_FILE } from "./tester-army/journey-files.mjs";
 import {
@@ -234,8 +234,8 @@ const manifest: Record<string, unknown> = {
 };
 // Where a step, a journey phase and their checks record evidence. Every suite
 // uses this run's own; a dev-loop iteration passes its own directory and
-// manifest, so each iteration keeps the checks and the evidence of a critical run.
-interface RunContext { evidence: string; manifest: Record<string, unknown>; grep?: string; files: string[] }
+// manifest, so each iteration keeps its checks and evidence.
+interface RunContext { evidence: string; manifest: Record<string, unknown>; grep?: string; files: string[]; lab?: string }
 const mainContext: RunContext = { evidence, manifest, grep, files };
 let loopState: LoopStateStore | undefined;
 
@@ -631,13 +631,14 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
       sessionEvidence: evidence, sessionManifest: manifest, redact,
       build: (context) => runNode(["scripts/tester-army/build-local.mjs", "--execute"], environment, "build", context),
       journeys: async (context) => {
+        const phase = isGestureLab(context.files) ? "full" : "critical";
         try {
-          await runJourneys("critical", journeyEnvironment, context);
+          await runJourneys(phase, journeyEnvironment, context);
         } catch (error) {
-          const failure = failedPhase({ error, launched: context.manifest.phase === "critical", redact,
+          const failure = failedPhase({ error, launched: context.manifest.phase === phase, redact,
             retain: () => retainCurrentJourney(true, context) });
           const phases = (context.manifest.phases ??= []) as unknown[];
-          phases.push({ phase: "critical", status: "failed", error: failure.message });
+          phases.push({ phase, status: "failed", error: failure.message });
           throw new Error(failure.message, { cause: error });
         }
       },
@@ -706,7 +707,13 @@ async function runJourneys(phase: string, environment: NodeJS.ProcessEnv, contex
   seedStartOrder(files);
   manifest.phase = phase;
   manifest.campaignStartedAt = new Date().toISOString();
-  await runNode(["scripts/run-tester-army.mjs", phase, ...(grep ? ["--grep", grep] : []), ...files], environment, `journeys-${phase}`, context,
+  // The guided recorder only runs on its own disposable workstation journey. Never pass its
+  // options to the build, the app server, a shared selection or a qualification run in CI.
+  const lab = !grep && isGestureLab(files) ? (suite === "dev-loop" ? context.lab : process.env.ARMY_METRE_LAB) : undefined;
+  if (lab && (process.env.CI || process.env.GITHUB_ACTIONS)) throw new Error("The gesture lab recorder is local only.");
+  await runNode(["scripts/run-tester-army.mjs", phase, ...(grep ? ["--grep", grep] : []),
+    ...(lab === "record" ? ["--headed"] : []), ...files],
+    lab ? { ...environment, ARMY_METRE_LAB: lab } : environment, `journeys-${phase}`, context,
     () => journeysFailure(context));
   const report = JSON.parse(fs.readFileSync(path.join(root, ".e2e/army/critical/report.json"), "utf8"));
   const run = report.run;

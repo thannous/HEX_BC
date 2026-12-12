@@ -272,6 +272,7 @@
     "e2e/army/takeoff/poste-detail.e2e.ts": 17,
     "e2e/army/takeoff/poste-ecart-preuve.e2e.ts": 9,
     "e2e/army/takeoff/poste-entry-scope.e2e.ts": 45,
+    "e2e/army/takeoff/metre-gestes.e2e.ts": 16,
     "e2e/army/takeoff/poste-hand-measure.e2e.ts": 19,
     "e2e/army/takeoff/poste-list.e2e.ts": 68,
     "e2e/army/takeoff/poste-reading.e2e.ts": 65,

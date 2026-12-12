@@ -1323,6 +1323,23 @@
       ]
     },
     {
+      "id": "takeoff-gesture-lab",
+      "paths": [
+        "src/components/takeoff/hand-measures/**",
+        "src/components/plan-traces/**",
+        "src/components/takeoff/item-detail/**",
+        "src/components/takeoff/plan-annotations/**",
+        "src/lib/takeoff/plan-annotations/**",
+        "src/lib/takeoff/plan-traces/**",
+        "src/components/workspace/WorkspaceToolFlyout.tsx",
+        "e2e/army/takeoff/metre-gestes.e2e.ts",
+        "e2e/army/takeoff/metre-gestes/**",
+        "e2e/army/takeoff/plan-gestures.ts",
+        "scripts/takeoff-lab.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/metre-gestes.e2e.ts"]
+    },
+    {
       "id": "takeoff-hand-measures",
       "note": "MAIN01 pose l’échelle à la main, trace et suit un parcours puis retient le total. SUIVI01 suit un chemin sur un réseau dense et vérifie le total avec un tracé sur un scan après rechargement.",
       "paths": [
@@ -1346,7 +1363,8 @@
         "src/app/api/affaires/[projectId]/takeoff/plan-shapes/**",
         "supabase/migrations/*_takeoff_plan_shapes.sql",
         "e2e/army/takeoff/item-table-support.ts",
-        "e2e/army/takeoff/poste-send-support.ts"
+        "e2e/army/takeoff/poste-send-support.ts",
+        "e2e/army/takeoff/plan-gestures.ts"
       ],
       "journeys": [
         "e2e/army/takeoff/poste-hand-measure.e2e.ts",
@@ -1357,6 +1375,7 @@
       "id": "takeoff-trace-pick",
       "note": "TPC01 trace sans poste puis ajoute le tracé à un autre poste, efface et rétablit un tracé sans rien écrire, crée un poste en mètres depuis le tracé et retient son total sur le plan. TPC02 vérifie puis applique un tracé de conduite et retrouve ses preuves après rechargement.",
       "paths": [
+        "e2e/army/takeoff/plan-gestures.ts",
         "src/components/takeoff/item-detail/PipeProposalLayer.tsx",
         "src/lib/assistant/pipe-proposal-contract.ts",
         "src/workers/pipe-proposal.worker.ts",
