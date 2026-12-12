@@ -1,3 +1,4 @@
+import { zoneCheck, type ZoneSheet } from "../sheet-zones";
 import { isMeasuredNetwork, type GroupClass } from "./classify";
 import type { VectorPageExtraction, VectorText } from "./extraction";
 import { boxArea, boxContains, boxesOverlap, pointScaleZone as zoneAt, segmentScaleZone as segmentZone, textCentre, type Box, type SegmentIndex } from "./geometry";
@@ -41,15 +42,36 @@ function readZones(model: PageModel, classes: readonly GroupClass[], index: Segm
   return new Set(zones.map(zone => zone.denominator)).size > 1 ? zones : null;
 }
 
+/** Reviewed rectangles are exclusive. The uncovered paper is never a measured main view. */
+export function reviewedScaleZones(sheet: ZoneSheet, extraction: VectorPageExtraction, index: SegmentIndex): ScaleZone[] {
+  const outside: ScaleZone = { title: "Hors des cadres", bounds_pt: null, denominator: 1, status: "no_dimension", cotes: [] };
+  if (sheet.page !== extraction.page || Math.abs(sheet.width - extraction.width) > .02 ||
+    Math.abs(sheet.height - extraction.height) > .02) return [outside];
+  const frames = sheet.zones.map(zone => zone.bounds);
+  const local = sheet.zones.map((zone, i): ScaleZone => {
+    const checked = zoneCheck(zone);
+    const printed = findCotes(extraction.texts.filter(t => boxContains(zone.bounds, textCentre(t))), index, zone.ratio,
+      ([a, b]) => segmentZone(frames, { x0: a.x, y0: a.y, x1: b.x, y1: b.y }) === i + 1);
+    const cotes = printed.map(({ text, value_m, measured_m, consistent }) => ({ text, value_m, measured_m, consistent }));
+    if (checked && zone.reference) cotes.unshift({ text: "Cote pointée", value_m: zone.reference.metres,
+      measured_m: checked.measured, consistent: checked.consistent });
+    return { title: "Zone " + (i + 1) + (zone.include ? "" : " · hors métré"), bounds_pt: zone.bounds, denominator: zone.ratio,
+      status: cotes.some(c => !c.consistent) ? "dimension_mismatch" : zone.include && checked?.consistent ? "verified" : "no_dimension",
+      cotes };
+  });
+  return [outside, ...local];
+}
+
 /** Partition printed paths before the length engine joins strokes or propagates a diameter. A polyline is indivisible. */
 export function measureAtLocalScales(input: {
+  sheet?: ZoneSheet;
   model: PageModel; classes: GroupClass[]; index: SegmentIndex; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
   /** Labels held at a detached tint (label-votes.ts), offered to the runs as fallback evidence of their size. */
   tintHeldLabels?: readonly LabelBlock[];
 }): { scale: PageScale; networks: NetworkMeasure } | null {
   const { model, classes } = input;
-  if (input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
-  const zones = readZones(model, classes, input.index);
+  if (!input.sheet && input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
+  const zones = input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : readZones(model, classes, input.index);
   if (!zones) return null;
   const frames = zones.flatMap(zone => zone.bounds_pt ? [zone.bounds_pt] : []);
   const paths: VectorPageExtraction["paths"][] = zones.map(() => []);

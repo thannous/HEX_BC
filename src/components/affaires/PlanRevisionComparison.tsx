@@ -1,5 +1,6 @@
 "use client";
 
+import type { PDFPageProxy } from "pdfjs-dist";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
@@ -59,6 +60,29 @@ function PageNumber({ label, value, total, set }: { label: string; value: number
     }} /> <span className="whitespace-nowrap">/ {total ?? "…"}</span></label>;
 }
 
+/** Registration is visual. A common PDF page size does not establish a common drawing scale. */
+function PrintedScaleNotice({ previous, current }: { previous: PDFPageProxy; current: PDFPageProxy }) {
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    let active = true;
+    async function read() {
+      const { readPlanTexts } = await import("@/lib/takeoff/plan-pdf-client");
+      const { cartoucheScale } = await import("@/lib/takeoff/vectors/scale");
+      const ratios = await Promise.all([previous, current].map(async page => {
+        const { texts } = await readPlanTexts(page);
+        return cartoucheScale(texts).candidates;
+      }));
+      if (!active || new Set(ratios.flat()).size < 2) return;
+      const label = (values: number[]) => values.length ? values.map(n => "1:" + n).join(", ") : "indéterminée";
+      setNotice("Échelles imprimées à vérifier · " + label(ratios[0]) + " → " + label(ratios[1]) +
+        ". Placez les deux repères dans la même vue. Le calage visuel ne valide pas les longueurs des autres zones.");
+    }
+    void read().catch(() => undefined);
+    return () => { active = false; };
+  }, [previous, current]);
+  return notice ? <p className="rounded-control bg-surface-subtle p-2 text-xs">{notice}</p> : null;
+}
+
 export function PlanPdfComparison({ previous, current, transfer, review }: { previous: ComparisonPdf; current: ComparisonPdf;
   transfer?: Omit<TransferContext,"previousPage"|"currentPage"|"oldHash"|"newHash"|"targetGeometry">;
   review?: Omit<ReviewOverlay, "onConfirm"> & { before: number; after: number;
@@ -74,6 +98,8 @@ export function PlanPdfComparison({ previous, current, transfer, review }: { pre
       <PageNumber label={previous.label} value={before} total={old.pageCount} set={page => review ? review.onPages(page, after) : setBefore(page)} />
       <PageNumber label={current.label} value={after} total={next.pageCount} set={page => review ? review.onPages(before, page) : setAfter(page)} />
     </div>
+    {ready && old.pdfPage && next.pdfPage && <PrintedScaleNotice key={[previous.url, before, current.url, after].join("/")}
+      previous={old.pdfPage} current={next.pdfPage} />}
     <canvas hidden ref={oldCanvas} /><canvas hidden ref={newCanvas} />
     {old.currentFailure || next.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {old.currentFailure ? previous.label : current.label}.</p>
       : ready && oldCanvas.current && newCanvas.current

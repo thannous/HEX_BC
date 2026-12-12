@@ -205,7 +205,7 @@ function validateCanonicalSources(draft: TakeoffPreparation, availableSources: T
       preparationConflict(`La source « ${source.document_name} » a changé. Vérifiez sa version avant de confirmer.`);
     }
     if (JSON.stringify(source.drawing_view) !== JSON.stringify(current.drawing_view)) {
-      preparationConflict(`Le type de vue de « ${current.document_name} » a changé. Vérifiez la préparation du métré.`);
+      preparationConflict(`La vue ou les échelles de « ${current.document_name} » ont changé. Vérifiez la préparation du métré.`);
     }
     source.plan_set_id = current.plan_set_id;
     source.file_path = current.file_path;
@@ -464,6 +464,9 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const previousHash = source.content_hash;
     source.content_hash = sha256Hex(bytes);
+    if (source.drawing_view?.scaleSheets && source.drawing_view.scaleSheets.sha256 !== source.content_hash) {
+      preparationConflict("Le PDF a changé. Vérifiez les cadres dans le dossier avant de confirmer le métré.");
+    }
     if (row && format) {
       let admission: Awaited<ReturnType<typeof readPreparationReference>>;
       try {

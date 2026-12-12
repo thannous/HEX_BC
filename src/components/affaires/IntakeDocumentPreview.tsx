@@ -30,6 +30,7 @@ import {
   type DriveVersionStatus,
 } from "@/lib/affaires/google-drive/contracts";
 import { IntakeDocumentTranscription } from "./IntakeDocumentTranscription";
+import type { PlanScaleControls } from "./PlanZoneEditor";
 import { IntakePdfPreview } from "./IntakePdfPreview";
 
 // The drawing reader comes with the first CAD original opened, so that the
@@ -106,6 +107,7 @@ export function IntakeDocumentPreview({
   onQuoteCover,
   onReviewDriveVersion,
   onRelinkDrive,
+  planScales,
   canManage = false,
 }: {
   projectId: string;
@@ -114,6 +116,7 @@ export function IntakeDocumentPreview({
   onQuoteCover?: () => void;
   onReviewDriveVersion?: () => void;
   onRelinkDrive?: () => void;
+  planScales?: PlanScaleControls;
   /** Whether the reader may add a file to the dossier, such as the plotted PDF of a drawing. */
   canManage?: boolean;
 }) {
@@ -221,7 +224,9 @@ export function IntakeDocumentPreview({
         </div>
       );
     if (resource.format === "pdf")
-      return <IntakePdfPreview url={resource.url} name={document.fileName} target={target} onQuoteCover={onQuoteCover} />;
+      return <IntakePdfPreview url={resource.url} name={document.fileName} target={target} onQuoteCover={onQuoteCover}
+        scales={planScales && (large || !expanded) ? { ...planScales, projectId, name: document.fileName, documentId: document.documentId,
+          view: document.extractedMetadata.drawingView, updatedAt: document.classificationUpdatedAt } : undefined} />;
     if (resource.format === "image") {
       // A private object URL is deliberately rendered without the public image optimizer.
       return (

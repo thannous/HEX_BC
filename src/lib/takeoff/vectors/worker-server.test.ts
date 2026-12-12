@@ -760,6 +760,9 @@ it("reads the confirmed metric sheet scale only for the matching document bytes 
   const snapshot:TakeoffPreparationSnapshot={schema_version:1,preparation_revision:1,confirmed_at:new Date().toISOString(),confirmed_by:crypto.randomUUID(),preparation:prep,readiness:evaluateTakeoffPreparation(prep)};
   expect(preparationCalibration(snapshot,documentId,2)).toMatchObject({denominator:100});
   expect(preparationCalibration(snapshot,documentId,1)).toBeNull();
+  source.drawing_view = { kind: "implantation", scaleSheets: { sha256: hash, sheets: [{ page: 2, width: 500, height: 350, zones: [] }] } };
+  expect(preparationCalibration(snapshot,documentId,2)).toBeNull();
+  delete source.drawing_view;
   source.content_hash="b".repeat(64);
   expect(preparationCalibration(snapshot,documentId,2)).toBeNull();
 });

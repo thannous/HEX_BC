@@ -216,7 +216,12 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   for (const file of fixtures) {
     const pdf = await PDFDocument.create();
     if (file.kind === "synoptique") pdf.addPage().drawText("Synoptique");
-    const page = pdf.addPage();
+    const page = pdf.addPage([900, 750]);
+    if (file.kind === "implantation") {
+      page.drawText("ECHELLE 1/100", { x: 45, y: 545 });
+      page.drawText("ECHELLE 1/50", { x: 500, y: 545 });
+      page.drawLine({ start: { x: 90, y: 450 }, end: { x: 270, y: 450 }, thickness: 2 });
+    }
     page.drawText(file.title, { x: 30, y: 680 });
     page.drawText(file.label, { x: 30, y: 620 });
     await writeFile(path.join(directory, file.name), await pdf.save());
@@ -241,7 +246,7 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await screen.getByRole("dialog", "Analyser les pièces", { exact: true })
     .getByRole("button", "Lancer l’analyse", { exact: true }).click();
   for (const file of fixtures) {
-    await expect(drawer.getByLabel(`Type de vue de ${file.name}`, { exact: true })).toHaveValue(file.kind, { timeout: 30_000 });
+    await expect(drawer.getByLabel(`Catégorie de ${file.name}`, { exact: true })).toHaveValue(`plans:${file.kind}`, { timeout: 30_000 });
   }
   await drawer.getByText(/1 écart possible/).click();
   await expect(drawer.getByText(/DN · (40 \/ 50|50 \/ 40)/)).toBeVisible();
@@ -249,9 +254,50 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await expect(drawer.getByText("2 / 2", { exact: true })).toBeVisible();
   const comparison = await app.screenshot("intake-drawing-views");
   await drawer.getByText(/1 écart possible/).click();
-  await drawer.getByLabel("Type de vue de Coupe.pdf", { exact: true }).selectOption({ value: "synoptique" });
+  await drawer.getByLabel("Catégorie de Coupe.pdf", { exact: true }).selectOption({ value: "plans:synoptique" });
   await drawer.getByRole("row").filter({ hasText: "Coupe.pdf" }).getByRole("button", /^(Valider|Enregistrer)$/).click();
   await expect.poll(async () => (await documents()).find(doc => doc.file_name === "Coupe.pdf")?.extracted_metadata)
     .toMatchObject({ drawingView: { kind: "synoptique", manual: true } });
-  await recordEvidence(army, "INTV01-vues", { ids, comparison });
+  const layout = drawer.getByRole("row").filter({ hasText: "Implantation.pdf" });
+  await expect(layout.getByRole("combobox")).toHaveCount(1);
+  await layout.getByRole("button", "Voir les échelles de Implantation.pdf", { exact: true }).click();
+  const controls = drawer.getByRole("region", "Échelles par zone", { exact: true });
+  await expect(controls.getByText("2 échelles · 2 zones", { exact: true })).toBeVisible({ timeout: 30_000 });
+  const first = drawer.getByRole("button", "Zone 1 · 1:100", { exact: true });
+  await first.click();
+  const point = async (x: number) => {
+    const pos = await browser.evaluate(left => {
+      const rect = document.querySelector(".affaire-documents-drawer .plan-zone-layer")!.getBoundingClientRect();
+      return { x: rect.x + rect.width * left, y: rect.y + rect.height * .4 };
+    }, x);
+    await browser.mouse.move(pos.x, pos.y);
+    await browser.mouse.down();
+    await browser.mouse.up();
+  };
+  await controls.getByRole("button", "Pointer une cote", { exact: true }).click();
+  await point(.1);
+  await point(.82);
+  await expect(controls.getByRole("alert")).toContainText("dans la zone sélectionnée");
+  await point(.3);
+  await controls.getByLabel("Cote réelle en mètres", { exact: true }).fill("6.35");
+  await expect(controls.getByText(/Échelle contrôlée/)).toBeVisible();
+  await controls.getByRole("checkbox", "Inclure au métré automatique").click();
+  const second = drawer.getByRole("button", "Zone 2 · 1:50", { exact: true });
+  await second.click();
+  await second.press("Shift+ArrowLeft");
+  await second.press("ArrowRight");
+  await controls.getByLabel("Dénominateur de l’échelle").fill("25");
+  const frames = await app.screenshot("intake-cadres");
+  await controls.getByRole("button", "Enregistrer les cadres").click();
+  await expect(controls.getByText("Cadres enregistrés", { exact: true })).toBeVisible();
+  await expect.poll(async () => (await documents()).find(doc => doc.file_name === "Implantation.pdf")?.extracted_metadata)
+    .toMatchObject({ drawingView: { scaleSheets: { sheets: [{ page: 1, zones: [
+      { ratio: 100, include: true, reference: { metres: 6.35 } }, { ratio: 25, include: false },
+    ] }] } } });
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
+  await drawer.getByRole("button", /^Tous\s*3$/).click();
+  await layout.getByRole("button", "Voir les échelles de Implantation.pdf", { exact: true }).click();
+  await expect(drawer.getByRole("button", "Zone 2 · 1:25", { exact: true })).toBeVisible();
+  await expect(controls.getByText("Cadres enregistrés", { exact: true })).toBeVisible();
+  await recordEvidence(army, "INTV01-vues", { ids, comparison, frames });
 });

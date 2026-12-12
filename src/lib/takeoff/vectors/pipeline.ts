@@ -9,7 +9,8 @@ import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/ta
 import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
 import { readPageScale, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
-import { DETAIL_TITLE, measureAtLocalScales } from "@/lib/takeoff/vectors/scale-regions";
+import type { ZoneSheet } from "../sheet-zones";
+import { DETAIL_TITLE, measureAtLocalScales, reviewedScaleZones } from "@/lib/takeoff/vectors/scale-regions";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 // The vector reading of one page (TI-662 steps 1 to 4):
@@ -86,6 +87,7 @@ function round(value: number) {
 }
 
 export function readVectorPage(extraction: VectorPageExtraction, options: {
+  sheet?: ZoneSheet;
   calibration?: PageCalibration | null;
   correspondences?: ReadonlyMap<string, VectorClass>;
   correspondenceSource?: "document" | "user";
@@ -98,7 +100,7 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   const model = buildPageModel(extraction);
   const mode = isRasterExtraction(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
   const index = new SegmentIndex(model.segments, Math.max(extraction.width, 1));
-  const pageScale = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: options.calibration ?? null });
+  const pageScale = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null });
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
   let labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts, { air: true })
@@ -113,14 +115,16 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
   }
   // Keep the measurements derived from a contradicted calibration as proposals for review.
-  const local = mode === "raster" ? null : measureAtLocalScales({ model, classes, index, scale: pageScale, legend, labels, tintHeldLabels });
+  const local = mode === "raster" ? null : measureAtLocalScales({ sheet: options.sheet, model, classes, index, scale: pageScale, legend, labels, tintHeldLabels });
   // A preparation can attest a ruler without identifying its view. Never apply it to a printed detail with an unresolved frame.
   const unboundedDetail = !local && pageScale.calibration?.multiple_scales &&
     (pageScale.cartouche === null || extraction.texts.some(text => DETAIL_TITLE.test(text.str)));
-  const scale: PageScale = local?.scale ?? (unboundedDetail
+  const rasterZones: PageScale | null = mode === "raster" && options.sheet ? { ...pageScale, status: "zoned",
+    reason: null, denominator: null, zones: reviewedScaleZones(options.sheet, extraction, index) } : null;
+  const scale: PageScale = local?.scale ?? rasterZones ?? (unboundedDetail
     ? { ...pageScale, status: "unverified", reason: "ambiguous_scale", denominator: null }
     : pageScale);
-  const measurementDenominator = local || unboundedDetail ? null : scale.denominator ?? scale.calibration?.denominator ?? null;
+  const measurementDenominator = local || rasterZones || unboundedDetail ? null : scale.denominator ?? scale.calibration?.denominator ?? null;
   const networks = mode === "raster" ? null : local?.networks ?? measureNetworks({
     model, classes, legend, labels, tintHeldLabels, denominator: measurementDenominator,
   });

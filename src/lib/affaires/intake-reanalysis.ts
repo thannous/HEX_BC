@@ -28,13 +28,16 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
   const analysisSucceeded = classification.analysisSucceeded ?? classification.source === "ai";
   const previous = document.extracted_metadata;
   const reading = classification.result.extractedMetadata;
-  const preserveView = previous.drawingView?.manual && !reading.drawingView;
+  const preserveView = (previous.drawingView?.manual || previous.drawingView?.scaleSheets) && !reading.drawingView;
   const preserveEvidence = previous.drawingView && (preserveView ||
     (reading.drawingPartial && !reading.drawingNotes?.length && !reading.drawingView?.pages?.length));
   const drawing = preserveEvidence ? {
     drawingView: previous.drawingView, drawingNotes: previous.drawingNotes, drawingPartial: true,
   } : reading.drawingView ? {
-    drawingView: previous.drawingView?.manual ? { ...reading.drawingView, manual: true as const, kind: previous.drawingView.kind } : reading.drawingView,
+    drawingView: { ...reading.drawingView,
+      ...(previous.drawingView?.manual && { manual: true as const, kind: previous.drawingView.kind }),
+      ...(previous.drawingView?.scaleSheets && { scaleSheets: previous.drawingView.scaleSheets }),
+    },
     drawingNotes: reading.drawingNotes, drawingPartial: reading.drawingPartial,
   } : {};
   const localQuote = classification.source === "heuristic" && classification.result.documentKind === "commercial_quote";

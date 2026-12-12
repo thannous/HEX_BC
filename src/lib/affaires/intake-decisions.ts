@@ -64,6 +64,7 @@ const viewQuestion = {
   choices: [
     { value: "implantation", description: "Vue en plan, tracé des réseaux ou implantation" },
     { value: "synoptique", description: "Schéma de principe ou schéma hydraulique" },
+    { value: "detail", description: "Plan de détail ou agrandissement" },
     { value: "coupe", description: "Vue verticale en coupe" },
     { value: "mixte", description: "Vues multiples" }, { value: "autre", description: "Autre ou indéterminé" },
   ],
