@@ -8,7 +8,7 @@ import { createShownPageStrokesReader, type ReadShownPageStrokes } from "@/compo
 import { shownPageLabelsReader, type ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
 import { captureOn, usePlanPan } from "@/components/takeoff/usePlanPan";
-import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP, planPointer, planWheelFactor, planWheelPan } from "@/lib/takeoff/plan-pointer-arbitration";
+import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP, planPointer, planWheelPan, planWheelStep } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { Button } from "@/components/ui/button";
@@ -475,7 +475,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       const rect = element.getBoundingClientRect();
       const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       const panBy = planWheelPan(event);
-      zoomAt(BY_WHEEL, zooming ? planWheelFactor(event) : 1, point,
+      zoomAt(BY_WHEEL, zooming ? planWheelStep(event.deltaY) : 1, point,
         zooming ? point : { x: point.x + panBy.x, y: point.y + panBy.y });
       // A wheel has no end of its own: its zoom is drawn once it rests.
       live.settleAfter(WHEEL_REST_MS, BY_WHEEL);

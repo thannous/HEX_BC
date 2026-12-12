@@ -9,7 +9,7 @@ import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/
 import { MetreDxfDownload } from "./MetreDxfDownload";
 import { MeasuredPlanTools } from "./MeasuredPlanTools";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
-import { planWheelFactor, planWheelPan } from "@/lib/takeoff/plan-pointer-arbitration";
+import { planWheelPan, planWheelStep } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePlanPan } from "@/components/takeoff/usePlanPan";
 import { networkDisplayLabel, networkLabel, networkSources, percent, planMessage, subNetworkLengths, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
@@ -481,7 +481,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       const x = event.clientX - rect.left - element.clientLeft - origin.x;
       const y = event.clientY - rect.top - element.clientTop - origin.y;
       const delta = planWheelPan(event);
-      const factor = planWheelFactor(event);
+      const factor = planWheelStep(event.deltaY);
       setViews(current => withView(current, pageId, stored => {
         const view = rebase(stored);
         if (!zooming) return { ...view, offset: { x: view.offset.x + delta.x, y: view.offset.y + delta.y } };

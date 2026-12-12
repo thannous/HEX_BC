@@ -277,6 +277,12 @@ export function planWheelPan(event: Pick<WheelEvent, "deltaX" | "deltaY" | "delt
   return { x: -(horizontal ? event.deltaY : event.deltaX) * unit, y: horizontal ? 0 : -event.deltaY * unit };
 }
 
+/** The measuring tools use one step per wheel event, independent of the device's delta.
+ * Their live view and point picking share that scale before the final redraw. */
+export function planWheelStep(deltaY: number) {
+  return deltaY < 0 ? WHEEL_NOTCH_ZOOM : deltaY > 0 ? 1 / WHEEL_NOTCH_ZOOM : 1;
+}
+
 export function planWheelFactor(event: { deltaY: number; deltaMode: number }) {
   const pixels = event.deltaY * (event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? WHEEL_PAGE_PX : 1);
   return Math.min(1.5, Math.max(1 / 1.5, WHEEL_NOTCH_ZOOM ** (-pixels / WHEEL_NOTCH_PX)));
