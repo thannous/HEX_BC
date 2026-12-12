@@ -21,6 +21,24 @@ export async function callDce<T>(project: string, cmd: object, part?: Uint8Array
   body.append("command", JSON.stringify(cmd));
   if (part) body.append("part", new Blob([part]));
   const res = await fetch(endpoint(project), { method: "POST", headers: { "X-MergeOne-DCE": "1" }, body });
+  return readResponse<T>(res);
+}
+
+export async function previewDce<T>(
+  project: string,
+  query: { preview: "list" } | { preview: "open"; id: string } | { preview: "read"; id: string; index: string; pages: string },
+  signal?: AbortSignal,
+): Promise<T> {
+  const res = await fetch(endpoint(project) + "?" + new URLSearchParams(query), {
+    method: "GET",
+    headers: { "X-MergeOne-DCE": "1" },
+    cache: "no-store",
+    signal,
+  });
+  return readResponse<T>(res);
+}
+
+async function readResponse<T>(res: Response): Promise<T> {
   const payload = await res.json().catch(() => null);
   if (!res.ok || !payload?.ok)
     throw new Error(payload?.error?.message ?? "Le dépôt est indisponible. Réessayez.");
@@ -84,9 +102,10 @@ export async function openDce(
   report?: Progress,
   signal?: AbortSignal,
 ): Promise<Dossier | null> {
-  const { count, choice, cached } = await callDce<{ count: number; choice?: SavedChoice; cached: string[] }>(
+  const { count, choice, cached } = await previewDce<{ count: number; choice?: SavedChoice; cached: string[] }>(
     project,
-    { action: "open", id },
+    { preview: "open", id },
+    signal,
   );
   const ready = new Set(cached);
   if (!report) {
@@ -101,13 +120,9 @@ export async function openDce(
     while (available && pages < 10 && index + pages * 5 < count && ready.has(String(index + pages * 5)))
       pages++;
     report?.("Préanalyse des pièces", index, count);
-    const batch = await callDce<{ files: DceFile[]; signals: Signal[] }>(project, {
-      action: "read",
-      id,
-      index,
-      cached: available,
-      pages,
-    });
+    const batch: { files: DceFile[]; signals: Signal[] } = available
+      ? await previewDce(project, { preview: "read", id, index: String(index), pages: String(pages) }, signal)
+      : await callDce(project, { action: "read", id, index, cached: false });
     if (batch.signals.length !== batch.files.length || !batch.files.length)
       throw new Error("Préanalyse incomplète.");
     index += batch.files.length;

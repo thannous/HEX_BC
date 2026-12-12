@@ -45,11 +45,23 @@ export async function POST(request: Request, { params }: Params) {
 export async function GET(request: Request, { params }: Params) {
   try {
     const q = new URL(request.url).searchParams;
-    return await downloadDce(
-      project.parse((await params).projectId),
-      q.get("id"),
-      q.has("index") ? Number(q.get("index")) : null,
-    );
+    const projectId = project.parse((await params).projectId);
+    const id = q.get("id");
+    const index = q.has("index") ? Number(q.get("index")) : null;
+    if (!q.has("preview")) return await downloadDce(projectId, id, index);
+
+    // Never pass an arbitrary command or extraction flag from a GET to the deposit handler.
+    if (request.headers.get("x-mergeone-dce") !== "1") throw badRequest("Requête de consultation invalide.");
+    const action = z.enum(["list", "open", "read"]).parse(q.get("preview"));
+    const command =
+      action === "list"
+        ? { action }
+        : action === "open"
+          ? { action, id }
+          : { action, id, index, cached: true, pages: Number(q.get("pages") ?? 1) };
+    const response = ok(await dceAction(projectId, command));
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   } catch (error) {
     return toErrorResponse(error);
   }

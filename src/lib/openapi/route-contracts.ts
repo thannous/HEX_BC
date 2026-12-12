@@ -722,8 +722,8 @@ const administrationContracts: RouteContract[] = [
   },
   {
     id: "download-affaire-dce", method: "get", path: "/api/affaires/{projectId}/intake/dce",
-    summary: "Télécharger un original du dossier de consultation",
-    description: "Accès en écriture à l’affaire requis. Paramètres id (empreinte SHA-256 du dépôt) et index (position de la pièce à partir de zéro). Réponse binaire en pièce jointe.",
+    summary: "Consulter le prétri ou télécharger un original du dossier de consultation",
+    description: "Accès en écriture à l’affaire requis. Sans preview, id (empreinte SHA-256 du dépôt) et index (position de la pièce à partir de zéro) renvoient le fichier en pièce jointe. Pour une consultation JSON avec X-MergeOne-DCE: 1, utiliser preview=list pour les dépôts, preview=open avec id pour le dernier choix et les groupes disponibles, preview=read avec id, index et pages (1 à 10, 1 par défaut) pour les groupes de cinq pièces déjà analysés. Aucune extraction ni écriture.",
     tags: ["Affaires"], pathParameters: [projectIdParameter],
   },
   {

@@ -5,8 +5,8 @@ import { FolderOpen, FolderUp, FileArchive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   applyDce,
-  callDce,
   openDce,
+  previewDce,
   transfer,
   type Dossier,
   type Selection,
@@ -71,7 +71,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate }: Props) {
     const controller = new AbortController();
     preview.current = controller;
     const { signal } = controller;
-    void callDce<{ ids: string[] }>(projectId, { action: "list" })
+    void previewDce<{ ids: string[] }>(projectId, { preview: "list" }, signal)
       .then(async (data) => {
         if (signal.aborted) return;
         setIds(data.ids);
@@ -95,7 +95,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate }: Props) {
     const request = new AbortController();
     preview.current = request;
     setError("");
-    void callDce<{ ids: string[] }>(projectId, { action: "list" }).then(
+    void previewDce<{ ids: string[] }>(projectId, { preview: "list" }, request.signal).then(
       (data) => {
         if (!request.signal.aborted) setIds(data.ids);
       },

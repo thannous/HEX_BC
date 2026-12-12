@@ -59,7 +59,7 @@ describe("Dossier de consultation", () => {
         finished: false,
       },
     };
-    const listing = vi.spyOn(client, "callDce").mockResolvedValue({ ids: [dossier.id] });
+    const listing = vi.spyOn(client, "previewDce").mockResolvedValue({ ids: [dossier.id] });
     const open = vi.spyOn(client, "openDce").mockResolvedValueOnce(initial).mockResolvedValueOnce(latest);
     const apply = vi
       .spyOn(client, "applyDce")
