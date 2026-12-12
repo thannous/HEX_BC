@@ -1,6 +1,7 @@
 "use server";
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@/lib/takeoff/sha256";
+import { matchesZoneSheet } from "@/lib/affaires/plan-zone-page-server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
@@ -23,15 +24,15 @@ export async function savePlanZones(input: z.infer<typeof request>) {
   const document = await readEditableIntakeDocument(context, project.id, documentId);
   if (document.document_kind !== "plans" || !/\.pdf$/i.test(document.file_name) || document.upload_status !== "uploaded" ||
     isAffaireIntakeReanalysisPending(document) || ["processing", "queued"].includes(document.classification_status) || updatedAt !== document.updated_at) return conflict;
-  let hash = document.storage_path ? document.content_sha256 : null;
-  if (!hash) {
-    const bytes = document.storage_path
-      ? await (await context.supabase.storage.from(AFFAIRE_INTAKE_BUCKET).download(document.storage_path)).data?.arrayBuffer()
-      : (await readLinkedDriveDocument(document))?.bytes;
-    if (!bytes) return conflict;
-    hash = createHash("sha256").update(new Uint8Array(bytes)).digest("hex");
-  }
+  const file = document.storage_path
+    ? await (await context.supabase.storage.from(AFFAIRE_INTAKE_BUCKET).download(document.storage_path)).data?.arrayBuffer()
+    : (await readLinkedDriveDocument(document))?.bytes;
+  if (!file) return conflict;
+  const bytes = new Uint8Array(file);
+  const hash = sha256Hex(bytes);
   if (hash !== sha256) return conflict;
+  if (!await matchesZoneSheet(bytes, sheet))
+    return { error: "Impossible de vérifier le format de la feuille. Rouvrez le PDF." };
   const previous = document.extracted_metadata.drawingView ?? { kind: detectDrawingKind(document.file_name) ?? "autre" };
   const sheets = (previous.scaleSheets?.sha256 === hash ? previous.scaleSheets.sheets : []).filter(entry => entry.page !== sheet.page);
   if (sheet.zones.length) sheets.push(sheet);

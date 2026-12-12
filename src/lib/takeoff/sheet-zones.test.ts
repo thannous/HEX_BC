@@ -1,3 +1,5 @@
+import { PDFDocument } from "pdf-lib";
+import { matchesZoneSheet } from "../affaires/plan-zone-page-server";
 import { describe, expect, it } from "vitest";
 import { detectDrawingKind, drawingPageKind, isSupportingView } from "./drawing-view";
 import { proposeSheetZones } from "./propose-sheet-zones";
@@ -14,6 +16,16 @@ const checked = { ratio: 50, include: true, bounds: { x0: 20, x1: 440, y0: 20, y
 const book = { sha256: "a".repeat(64), sheets: [{ ...page, zones: [checked] }] };
 
 describe("cadres de feuille", () => {
+  it("relit le format réel de la page demandée avec le lecteur borné du serveur", async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([600, 800]);
+    pdf.addPage([900, 750]).drawText("Échelle 1:50");
+    const bytes = await pdf.save();
+    const sheet = { page: 2, width: 900, height: 750 };
+    expect(await matchesZoneSheet(bytes, sheet)).toBe(true);
+    expect(await matchesZoneSheet(bytes, { ...sheet, page: 1 })).toBe(false);
+    expect(await matchesZoneSheet(bytes, { ...sheet, page: 3 })).toBe(false);
+  });
   it("distingue les vues même au même rapport, sans compter les folios", () => {
     const zones = proposeSheetZones(raster, size, [caption(50, 200, "1 : 20"), caption(50, 470, "1 : 20"),
       caption(480, 470, "1 : 20"), caption(760, 495, "Page 1/100")]);
