@@ -71,7 +71,9 @@ function formatLastSavedAt(value: string | null) {
   }).format(date);
 }
 
-type MoreActionsDropdownProps = {
+type ReviewAction = { onReview?: () => void; reviewDisabled?: boolean };
+
+type MoreActionsDropdownProps = ReviewAction & {
   showAutoSaveControls: boolean;
   isAutoSaveEnabled: boolean;
   hasPendingChanges: boolean;
@@ -154,6 +156,7 @@ function MoreActionsDropdown({
   onExportExcel,
   onExportCSV,
   onOpenExclusions,
+  onReview, reviewDisabled,
   onExportDpgf,
   onExportDpgfClient,
   onExportBdc,
@@ -450,6 +453,9 @@ function MoreActionsDropdown({
               {versionZeroActionLabel}
             </button>
           ) : null}
+          {onReview && <Button type="button" role="menuitem" variant="ghost" className={menuItemClass + " justify-start"}
+            disabled={reviewDisabled} title={reviewDisabled ? "Enregistrez le brouillon pour le contrôler." : undefined}
+            onClick={() => { close(); onReview(); }}>Revue du chiffrage</Button>}
           <button
             type="button"
             role="menuitem"
@@ -581,6 +587,7 @@ export function EstimateEditorToolbar({
   onSend,
   onAccept,
   onOpenExclusions,
+  onReview, reviewDisabled,
   onArchive,
   onExportExcel,
   onExportCSV,
@@ -604,7 +611,7 @@ export function EstimateEditorToolbar({
   isImportingDpgfSource,
   isImportDpgfSourceDisabled,
   versionId,
-}: EstimateEditorToolbarProps) {
+}: EstimateEditorToolbarProps & ReviewAction) {
   const formattedLastSavedAt = formatLastSavedAt(lastSavedAt);
   const autoSaveStatusDescription = `État de synchronisation : ${autoSaveStatusLabel}${
     formattedLastSavedAt
@@ -691,6 +698,7 @@ export function EstimateEditorToolbar({
             onExportExcel={onExportExcel}
             onExportCSV={onExportCSV}
             onOpenExclusions={onOpenExclusions}
+            onReview={onReview} reviewDisabled={reviewDisabled}
             onExportDpgf={onExportDpgf}
             onExportDpgfClient={onExportDpgfClient}
             onExportBdc={onExportBdc}

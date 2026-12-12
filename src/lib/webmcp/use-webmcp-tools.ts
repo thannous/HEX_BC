@@ -28,7 +28,9 @@ export function useWebMcpTools(enabled: boolean, tools: readonly WebMcpTool[]) {
         controller.abort();
       }
     }
-    void register();
+    const ready = register();
+    // A client-side navigation may register tools after the initial discovery window.
+    try { context.waitForToolsUntil?.(ready); } catch { /* Registration is still valid. */ }
     return () => { controller.abort(); releaseDesktop(); };
   }, [enabled, tools]);
 }

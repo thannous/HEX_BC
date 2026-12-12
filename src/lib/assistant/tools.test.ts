@@ -34,9 +34,9 @@ function readTool(documents = new AssistantDocumentLedger()) {
 describe("the document reads offered to the model", () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
-  it("offers only reads: no catalogue, supplier price, write or proposal tool", () => {
+  it("only exposes read tools, including draft simulations", () => {
     const names = buildAssistantTools({ context, projectId: "affaire-1" }).map((tool) => tool.name);
-    expect(names).toEqual(["lister_devis", "lire_devis", "lire_lignes_devis", "lire_ligne_devis", "comparer_devis", "lire_blocages_envoi", "lire_arbitrage_metre", "lire_metre",
+    expect(names).toEqual(["analyser_brouillon", "lister_devis", "lire_devis", "lire_lignes_devis", "lire_ligne_devis", "comparer_devis", "lire_blocages_envoi", "lire_arbitrage_metre", "lire_metre",
       "lister_pieces", "lire_piece", "lire_brief_registre"]);
     expect(buildAssistantTools({ context, projectId: "affaire-1", output: "voice" }).map(({ name }) => name)).toContain("lire_arbitrage_metre");
   });
