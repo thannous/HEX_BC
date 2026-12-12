@@ -15,7 +15,8 @@ import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPre
 import { confirmPreparation, isPreparationConfirmed, TakeoffPreparationRecap, type RecapRow } from "@/components/takeoff/TakeoffPreparationRecap";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
 import { TakeoffScaleDialog, TakeoffScalePreview } from "@/components/takeoff/TakeoffScaleDialog";
-import { TakeoffPlanAreas } from "@/components/takeoff/TakeoffPlanAreas";
+import { MAX_TAKEOFF_PLAN_AREAS } from "@/lib/takeoff/plan-areas";
+import { PlanAreaDialog, TakeoffPlanAreas } from "@/components/takeoff/TakeoffPlanAreas";
 import { usePreparationHeaderSlot } from "@/components/takeoff/preparation-header-slot";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -152,6 +153,7 @@ export type TakeoffPreparationPageProps = {
   aiAttention: boolean;
   plansNotices: ReactNode;
   /** The assistance leads to the place it proposes, opened and in view. */
+  documentFraming?: ReactNode;
   assistance: (goTo: (place: TakeoffAssistancePlace) => void) => ReactNode;
   profiles: ReactNode;
   triage: ReactNode;
@@ -217,7 +219,7 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
 export function TakeoffPreparationPage({
   projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, unsaved = false,
   onSaveNow, briefPlans, documentControls, destinationControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, aiAttention, plansNotices,
-  assistance, profiles, triage, aiSettings, newAnalysis, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
+  documentFraming, assistance, profiles, triage, aiSettings, newAnalysis, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
 }: TakeoffPreparationPageProps) {
   const id = useId();
   const ids = {
@@ -361,6 +363,10 @@ export function TakeoffPreparationPage({
   const retained = sources.filter((source) => source.active);
   const retainedIds = new Set(retained.map((source) => source.document_id));
   const retainedPlans = retained.filter((source) => source.kind === "plan");
+  const drawable = retainedPlans.filter(plan => plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name));
+  const [drawing, setDrawing] = useState(false);
+  const target = scopeIssue?.outline_page && drawable.find(plan => plan.document_id === scopeIssue.source_document_id);
+  const canDraw = Boolean(target && (scope.plan_areas?.length ?? 0) < MAX_TAKEOFF_PLAN_AREAS);
   const plansToRead = planChoice ? planChoice.chosen.length : retainedPlans.length;
   const openPoints = draft.unknowns.filter((unknown) => unknown.status === "open").length;
   const scaleSource = retainedPlans.length === 1 ? retainedPlans[0] : null;
@@ -570,7 +576,7 @@ export function TakeoffPreparationPage({
           </div>
           <ScopeFilterFields scope={scope} onChange={changeScope} />
           <TakeoffPlanAreas projectId={projectId} openOnMount={fromBrief} instruction={scope.instruction}
-            plans={retainedPlans.filter((plan) => plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name))}
+            plans={drawable}
             areas={scope.plan_areas ?? []} disabled={locked}
             onChange={(plan_areas) => onChange({ ...draft, scope: { ...scope, plan_areas, confirmed: false } })} />
         </fieldset>
@@ -770,8 +776,20 @@ export function TakeoffPreparationPage({
         <h3 className="font-semibold">Consigne prioritaire du brief</h3>
         <p className="whitespace-pre-line wrap-anywhere">{scope.instruction.text}</p>
         <div role="status">{scopeIssue && <p className="font-medium text-danger">Métré bloqué · {scopeIssue.message}</p>}</div>
-        {scopeIssue && <Button type="button" className="justify-self-start" variant="link" size="sm"
-          onClick={() => goTo("scope")}>Vérifier le périmètre</Button>}
+        {scopeIssue && <div className="mt-1 flex flex-wrap items-center gap-2">
+          {canDraw ? <Button type="button" size="sm" disabled={locked} onClick={() => setDrawing(true)}>Délimiter sur le plan</Button>
+            : <Button type="button" size="sm" variant="outline" onClick={() => goTo("scope")}>Vérifier le périmètre</Button>}
+          {scope.instruction.mode === "areas" && <Button type="button" size="sm" variant="link"
+            onClick={() => goTo("plans")}>Revoir les documents</Button>}
+        </div>}
+        {drawing && !locked && canDraw && target && scopeIssue?.outline_page && <PlanAreaDialog projectId={projectId}
+          plans={drawable} instruction={scope.instruction} include area={null} areas={scope.plan_areas ?? []}
+          initialTarget={{ document_id: target.document_id, page: scopeIssue.outline_page }}
+          onClose={() => setDrawing(false)} onSave={(area) => {
+            setDrawing(false);
+            onChange({ ...draft, scope: { ...scope, plan_areas: [...scope.plan_areas ?? [], area], confirmed: false } });
+          }} />}
+        {documentFraming}
       </div>}
       <Steps mode="select" navigation keepContentMounted label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
     </div>
@@ -788,7 +806,10 @@ export function TakeoffPreparationPage({
           <p id={`${id}-missing`} className="text-sm font-medium">Pour lancer le métré</p>
           <ul aria-labelledby={`${id}-missing`} className="space-y-1">
             {missing.map((item) => <li key={item.key}>
-              <Button type="button" variant="link" className="h-auto! min-h-11 whitespace-normal px-0 text-left text-sm font-normal sm:min-h-0" onClick={() => goTo(item.target)}>{item.message}</Button>
+              <Button type="button" variant="link" className="h-auto! min-h-11 whitespace-normal px-0 text-left text-sm font-normal sm:min-h-0" onClick={() => {
+                if (canDraw && !locked && item.key.startsWith("scope_instruction_conflict-")) setDrawing(true);
+                else goTo(item.target);
+              }}>{item.message}</Button>
             </li>)}
           </ul>
         </div>}

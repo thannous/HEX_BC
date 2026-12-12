@@ -591,6 +591,20 @@ globalThis.fetch = async (input, init) => {
   const schemaText = body.input.find(entry => entry.role === "developer")?.content;
   const materialPhoto = typeof schemaText === "string" && schemaText.includes('"quantite_douteuse"');
   if (!materialPhoto) assert.equal(body.model, "army-plan-model");
+  if (typeof schemaText === "string" && schemaText.includes('"roles"') && schemaText.includes('"cross_check"')) {
+    const parts = body.input.find(entry => entry.role === "user")?.content;
+    assert(parts.every(part => part.type === "input_text"), "Role suggestions must not receive PDF content.");
+    const evidence = JSON.parse(parts[0].text.split("\n").at(-1));
+    assert.equal(evidence.consigne, "Atelier du RDC uniquement. Toiture pour information.");
+    assert.equal(evidence.documents.length, 2);
+    const roles = evidence.documents.map(({ document_id, titre }) => titre.endsWith("plan-toiture.pdf")
+      ? { document_id, role: "consult", explanation: "Toiture donnée pour information." }
+      : { document_id, role: "measure", explanation: "Atelier à délimiter au RDC." });
+    return new Response([
+      { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: JSON.stringify({ roles }) },
+      { type: "response.completed", response: { status: "completed", output: [], usage: { input_tokens: 40, output_tokens: 35, total_tokens: 75 } } },
+    ].map(event => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+  }
   if (typeof schemaText === "string" && schemaText.includes('"groupes"')) {
     const parts = body.input.find(entry => entry.role === "user")?.content;
     const prompt = parts.find(part => part.type === "input_text")?.text ?? "";

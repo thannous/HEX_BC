@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { TakeoffPreparationFields, type PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
 import { useTakeoffPreparation } from "@/components/takeoff/useTakeoffPreparation";
 import { TakeoffPreparationProfiles } from "@/components/takeoff/TakeoffPreparationProfiles";
+import { BriefDocumentFraming } from "./BriefDocumentFraming";
 import { TakeoffPreparationAssistance } from "@/components/takeoff/TakeoffPreparationAssistance";
 import { TakeoffPageTriage } from "@/components/takeoff/TakeoffPageTriage";
 import { TakeoffLaunchPagesNotice } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
@@ -43,6 +44,7 @@ const PLAN_STATE_LABELS: Record<RelaunchPlanState, string> = {
 };
 
 type BriefConfirmation = {
+  reviewedAt?: string | null;
   plans?: BriefPlanOption[];
   notice: { digest: string; message: string } | null;
   onReload: () => void;
@@ -385,6 +387,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     {error && <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>Réessayer le chargement</Button>}
   </div>;
   const displayedSources = launchSources ?? effective.sources;
+  const reviewedAt = briefConfirmation ? briefConfirmation.reviewedAt : record?.briefUpdatedAt;
   const selectedPlanCount = displayedSources.filter((source) => source.active && source.kind === "plan").length;
 
   const paymentSummary = !keyPayment && !payment.hasExplicitSelection && !payment.choice && <p className="text-sm text-muted-foreground">
@@ -543,6 +546,18 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       itemList={itemList} itemListExpected={itemListOrder} planSetId={planSetId}
       aiAttention={!paymentAtLaunch && Boolean(paymentShown && (stale || payment.error || paymentQuote?.error))}
       plansNotices={<>{relaunchWithoutCopy}{changedSources}{legacyNotice}</>}
+      documentFraming={draft.scope.instruction && record && reviewedAt
+        && <BriefDocumentFraming projectId={projectId} draft={draft} sources={displayedSources}
+          sourceFingerprint={record.sourceFingerprint} briefUpdatedAt={reviewedAt}
+          disabled={locked || refusedPages.length > 0} save={saveOptions} onChange={next => {
+            if (!choosePlans) return updatePreparationDraft(next);
+            // A relaunch has its own checkboxes. Keep those plans available for future launches.
+            const removed = new Set(next.sources.filter(s => s.kind === "plan" && !s.active && chosen.includes(s.document_id))
+              .map(s => s.document_id));
+            if (removed.size) setPlanChoices(current => ({ ...current, ...Object.fromEntries([...removed].map(id => [id, false])) }));
+            updatePreparationDraft({ ...next, sources: next.sources.map((s, index) =>
+              removed.has(s.document_id) ? { ...draft.sources[index], confirmed: false } : s) });
+          }} />}
       assistance={assistance} profiles={profiles} triage={triage(true)}
       aiSettings={<>
         {paymentAtLaunch ? <p className="text-sm text-muted-foreground">Les réglages IA de cette demande figurent au-dessus du bouton de lancement.</p>
