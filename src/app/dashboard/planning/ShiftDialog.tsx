@@ -125,7 +125,7 @@ export function ShiftDialog({
                 <Plus />
                 Autre affaire
               </Button>
-              <strong>À répartir · {h(expected)}</strong>
+              <strong>Total attendu · {h(expected)}</strong>
             </div>
             {typeof parts === "string" && (
               <p role="alert" className="text-danger">
