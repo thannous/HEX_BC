@@ -1,7 +1,7 @@
 import { zoneCheck, type ZoneSheet } from "../sheet-zones";
-import { isMeasuredNetwork, type GroupClass } from "./classify";
+import { groupsToReview, isMeasuredNetwork, type GroupClass } from "./classify";
 import type { VectorPageExtraction, VectorText } from "./extraction";
-import { boxArea, boxContains, boxesOverlap, pointScaleZone as zoneAt, segmentScaleZone as segmentZone, textCentre, type Box, type SegmentIndex } from "./geometry";
+import { boxArea, boxContains, boxesOverlap, pointScaleZone as zoneAt, polylineLength, segmentScaleZone as segmentZone, textCentre, type Box, type SegmentIndex } from "./geometry";
 import type { LabelBlock } from "./labels";
 import type { PageLegend } from "./legend";
 import { drawingFrames, measureNetworks, type NetworkMeasure } from "./measure";
@@ -69,13 +69,16 @@ export function measureAtLocalScales(input: {
   model: PageModel; classes: GroupClass[]; index: SegmentIndex; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
   /** Labels held at a detached tint (label-votes.ts), offered to the runs as fallback evidence of their size. */
   tintHeldLabels?: readonly LabelBlock[];
-}): { scale: PageScale; networks: NetworkMeasure; surfaces?: RoomSurface[] } | null {
+}): { scale: PageScale; networks: NetworkMeasure; surfaces?: RoomSurface[]; toReview?: number } | null {
   const { model, classes } = input;
   if (!input.sheet && input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
   const zones = input.sheet ? reviewedScaleZones(input.sheet, model.extraction, input.index) : readZones(model, classes, input.index);
   if (!zones) return null;
   const frames = zones.flatMap(zone => zone.bounds_pt ? [zone.bounds_pt] : []);
   const paths: VectorPageExtraction["paths"][] = zones.map(() => []);
+  const excluded = (i: number) => i > 0 && input.sheet?.zones[i - 1]?.include === false;
+  const scope = zones.some((_, i) => excluded(i)) ? { ...model, visibleLength_pt: 0,
+    groups: model.groups.map(group => ({ ...group, visibleLength_pt: 0 })) } : undefined;
   const crossings: NonNullable<PageScale["crossings"]> = { paths: 0, networks: [], segments_pt: [] };
   model.extraction.paths.forEach((path, pathId) => {
     const start = model.pathSegment[pathId];
@@ -83,6 +86,13 @@ export function measureAtLocalScales(input: {
     const zone = segmentZone(frames, model.segments[start]);
     let crosses = zone < 0;
     for (let j = 1; !crosses && j < path.count - 1; j++) crosses = segmentZone(frames, model.segments[start + j]) !== zone;
+    if (!crosses && excluded(zone)) return;
+    // Unknown ink still counts outside the frames and on crossings, even when a detail was discarded.
+    if (scope && !model.segmentNearWhite[start]) {
+      const length = polylineLength(model.extraction.points, path.start, path.count);
+      scope.visibleLength_pt += length;
+      scope.groups[model.segmentGroup[start]].visibleLength_pt += length;
+    }
     if (!crosses) {
       paths[zone].push(path);
     } else if (!model.segmentNearWhite[start]) {
@@ -99,7 +109,7 @@ export function measureAtLocalScales(input: {
   const result = zones.flatMap((zone, i) => {
     // Intentionally omitted details contribute neither quantities nor missing-network warnings.
     // Keep zone zero and unresolved included frames for the partial-coverage check.
-    if (i > 0 && input.sheet && !input.sheet.zones[i - 1].include) return [];
+    if (excluded(i)) return [];
     const texts = input.sheet ? model.extraction.texts.filter(t => zoneAt(frames, textCentre(t)) === i) : model.extraction.texts;
     const localModel = buildPageModel({ ...model.extraction, paths: paths[i], texts });
     const denominator = zone.status === "verified" ? zone.denominator : null;
@@ -129,5 +139,6 @@ export function measureAtLocalScales(input: {
   const scopeReview = new Set(result.flatMap(view => view.scopeReviewNetworks ?? []));
   if (scopeReview.size) networks.scopeReviewNetworks = [...scopeReview].sort();
   surfaces?.sort((a, b) => a.anchor.y - b.anchor.y || a.anchor.x - b.anchor.x);
-  return { scale: { ...input.scale, status: "zoned", reason: null, denominator: null, zones, crossings }, networks, surfaces };
+  return { scale: { ...input.scale, status: "zoned", reason: null, denominator: null, zones, crossings }, networks, surfaces,
+    toReview: scope ? groupsToReview(scope, classes) : undefined };
 }

@@ -141,7 +141,7 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
     version: VECTOR_READING_VERSION, page: extraction.page, mode, size_pt: [round(extraction.width), round(extraction.height)],
     userUnit: extraction.userUnit, rotate: extraction.rotate,
     counts: { ...extraction.counts, texts: extraction.texts.length, groups: model.groups.length,
-      groups_visible: model.groups.filter((group) => !group.nearWhite).length, to_review: groupsToReview(model, classes) },
+      groups_visible: model.groups.filter((group) => !group.nearWhite).length, to_review: local?.toReview ?? groupsToReview(model, classes) },
     scale, legend, groups, detection: detectionShare(model, classes), networks, surfaces,
     timings: { ...extraction.timings, reading_ms: Math.round(clock() - startedAt) },
     memory: extraction.memory,

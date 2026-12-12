@@ -172,7 +172,15 @@ it("uses the reviewed frames only and rejects crossings and unretained duplicate
   zones[1].include = false;
   expect(lengths()).toEqual([45, 36.2, 43.614].sort());
   const background = new Map(reading.groups.filter(g => !g.class && !g.candidates.length).map(g => [g.id, "fond" as const]));
-  const retained = readVectorPage(sheet, { ...options, correspondences: background });
+  // An unrelated style confined to the discarded detail must not disqualify the main measurement.
+  const withUnknown = (x: number) => readVectorPage({ ...sheet,
+    groups: [...sheet.groups, { layer: null, color: "#bc791f", width: 1.15, dash: null }],
+    paths: [...sheet.paths, { group: sheet.groups.length, start: sheet.points.length / 2, count: 2, closed: false }],
+    points: new Float32Array([...sheet.points, x, box.y0 + 25, x + 180, box.y0 + 25]) },
+  { ...options, correspondences: background });
+  expect(withUnknown(100).counts.to_review).toBeGreaterThan(0);
+  const retained = withUnknown(box.x0 + 5);
+  expect(retained.counts.to_review).toBe(0);
   const record = vectorPageRecord(retained, location);
   expect(record.scale.zones?.[2].unmeasured_networks).toBeUndefined();
   const stored = buildTakeoffVectorPersistence([{ document: { kind: "job_upload", job_id: "9f000000-0000-4000-8000-000000000001" },
