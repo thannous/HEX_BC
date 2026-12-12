@@ -124,10 +124,24 @@ describe("Revue des pièces avant envoi", () => {
     expect(cards.some(c => c.impactHtCentimes != null)).toBe(false);
   });
 
-  it.each([["Tube CHW-S DN25", "Tube CHW-R DN25"], ["Tube 20 cm", "Tube 20 mm"], ["Tube", "Tube acier DN25"]])(
+  it("réserve les exceptions aux prestations compatibles et distingue les motifs incertains", () => {
+    const demand: Demand = { ...cctp, title: "Conduite acier DN32", treatment: "excluded" };
+    const result = run([tube], [demand]);
+    expect(result.cards[0]).toMatchObject({ niveau: "info", lignes: [] });
+    expect(result.cards[0].ligne).toBeUndefined();
+    expect(run([], [{ ...demand, treatment: "included", uncertain: true }]).cards[0].niveau).toBe("controle");
+    const terms = documentDemands("CCTP", "cctp.pdf", { page: 6 },
+      "Fourniture et pose de tubes non inclus dans le prix du poste. Les vannes ne sont pas comprises dans le prix.");
+    expect(terms.map(d => d.treatment)).toEqual([undefined, undefined]);
+    expect(run([], terms).cards.every(c => c.niveau === "controle")).toBe(true);
+  });
+
+  it.each([["Clapet type A DN25", "Clapet type B DN25"], ["Vanne M DN25", "Vanne F DN25"],
+    ["Tube CHW-S DN25", "Tube CHW-R DN25"], ["Tube 20 cm", "Tube 20 mm"], ["Tube", "Tube acier DN25"]])(
     "ne valorise pas %s au prix de %s", (title, actual) => {
       const { cards } = run([item("a", actual)], [{ ...cctp, title, quantity: 10, unit: "m", targets: ["a"] }]);
       expect(cards[0].impactHtCentimes).toBeUndefined();
+      if (title !== "Tube") expect(run([item("a", actual)], [{ ...cctp, title, targets: ["a"] }]).cards[0].niveau).toBe("controle");
     });
 
   it("extrait les exigences des pages et indique les variantes et exclusions sans les présenter comme des oublis", () => {

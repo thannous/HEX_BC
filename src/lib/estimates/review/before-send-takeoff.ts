@@ -1,5 +1,6 @@
 import { normalizeMappedRowsForEstimateCreation, type ImportFlowMappedRowInput } from "@/lib/affaires/import-flow";
 import { IMPORT_ROW_PROVENANCE_KEY } from "@/lib/imports/payload";
+import { sameTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-unit";
 import { describeItemGapFigure, hasItemGapToExamine, itemComparison, itemProofPage } from "@/lib/takeoff/item-comparison";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
@@ -94,15 +95,18 @@ export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], pr
     const value = row.retained;
     retained++;
     dossier.demands.push({ kind: "Métré", title: row.label, targets, source, quantity: value.quantity, unit: value.unit, access });
-    if (hasItemGapToExamine(row, comparison) && row.reference) {
+    // The table's reference belongs to its original list, which can predate today's import.
+    if (!mapped && row.reference && sameTakeoffDpgfUnit(value.unit, row.expectedUnit) &&
+      Math.round(value.quantity * 1000) !== Math.round(row.reference.quantity * 1000) &&
+      (manual || hasItemGapToExamine(row, comparison))) {
       const reading = !manual && comparison.gap ? "Lecture des plans · " + describeItemGapFigure(comparison.gap) : "";
-      dossier.cards.push({ ...access, titre: "Écart du métré avec la DPGF · " + row.label, niveau: "controle",
-        constat: [source, "DPGF " + figure(row.reference.quantity) + " " + (row.expectedUnit ?? "unité à préciser"),
+      dossier.cards.push({ ...access, titre: "Écart avec la référence de la liste de métré · " + row.label, niveau: "controle",
+        constat: [source, "Référence de la liste, indice à confirmer · " + figure(row.reference.quantity) + " " + row.expectedUnit,
           "Quantité retenue " + figure(value.quantity) + " " + value.unit, reading].filter(Boolean).join(" · ") });
     }
   }
   if (pending) dossier.notes.push(pending + " poste(s) de métré sans quantité complète validée sur les indices retenus" +
     (unreadable ? ", dont " + unreadable + " avec des pages illisibles" : "") + ".");
   if (!retained) dossier.notes.push("Aucun métré validé exploitable. Comparaison des quantités au devis impossible.");
-  else dossier.checks.push(retained + " poste(s) de métré validés comparés au devis, avec les écarts de la DPGF disponibles.");
+  else dossier.checks.push(retained + " poste(s) de métré validés comparés au devis.");
 }

@@ -63,7 +63,7 @@ function progression(points: Point[], cards: Card[], money: Money) {
   return { pairs, ambiguous: series.filter(p => p === null).length };
 }
 
-export function reviewPrices(items: Item[], lines: Line[], versionId: string, money: Money) {
+export function reviewPrices(items: Item[], lines: Line[], versionId: string, money: Money, missingRates = new Set<string>()) {
   const cards: Card[] = [], notes: string[] = [];
   const byId = new Map(items.map(item => [item.id, item]));
   const points: Point[] = [];
@@ -72,6 +72,11 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
   const amount = (n: number | null | undefined) => n == null ? "absent" : money(n);
   for (const line of lines) {
     const item = byId.get(line.id)!;
+    if (missingRates.has(line.id)) {
+      cards.push({ titre: "Taux horaire manquant · " + line.name, ligne: line.id, niveau: "alerte",
+        constat: "Complétez le taux de main-d’œuvre avant de comparer ce prix." });
+      continue;
+    }
     if (line.status === "not_priced" || (line.priced && (isLineWithoutPrice(item) || !line.pu))) {
       cards.push({ titre: "Prix manquant ou nul · " + line.name, ligne: line.id, niveau: "alerte",
         constat: (line.qty ?? "?") + " " + line.unit + " · PU HT " + amount(line.pu) + ". Vérifiez le prix ou le statut." });
@@ -106,7 +111,8 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
       constat: group.length + " lignes de " + first.qty + " " + first.unit + " dans la même rubrique. Vérifiez le cumul et les variantes." });
   }
   const projected = new Map(lines.map(l => [l.id, l.pu]));
-  const gaps = findPriceGaps(items.map(i => projected.has(i.id) ? { ...i, pu_ht_cents: projected.get(i.id) ?? null } : i), versionId, true);
+  const gaps = findPriceGaps(items.filter(i => !missingRates.has(i.id)).map(i =>
+    projected.has(i.id) ? { ...i, pu_ht_cents: projected.get(i.id) ?? null } : i), versionId, true);
   const gapCards = new Map<PriceGap, Card>();
   for (const gap of gaps) {
     const rows = gap.occurrences.slice(0, 24);
@@ -123,7 +129,7 @@ export function reviewPrices(items: Item[], lines: Line[], versionId: string, mo
     ambiguous += checked.ambiguous;
     if (!checked.pairs) outside += group.length;
   }
-  const checks = [lines.length + " lignes · prix, cumul possible, PU et montants HT recalculés avec les remises du devis.",
+  const checks = [(lines.length - missingRates.size) + " lignes · prix, cumul possible, PU et montants HT recalculés avec les remises du devis.",
     pairs + " paires de DN voisins · toute baisse et toute hausse d’au moins 50 % du PU HT avant remise, à prestation comparable."];
   if (uncertain) notes.push(uncertain + " ligne(s) à DN non comparables. Vérifiez famille, matière, dimensions, prix et unité.");
   if (ambiguous) notes.push(ambiguous + " DN à plusieurs prix. Aucune progression déduite à partir de ces prix.");

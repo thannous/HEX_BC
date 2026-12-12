@@ -3,6 +3,7 @@ import type { AuthenticatedContext } from "@/lib/estimates/server-context";
 import { reviewDraft, assistantReview } from "./server";
 import { agentQuery, toolResult } from "./contract";
 import { dossierReview } from "./before-send-documents";
+import { selectedFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(), affaire: vi.fn(), items: vi.fn(), unchanged: vi.fn(), plans: vi.fn(), coverage: vi.fn(), sources: vi.fn(),
@@ -58,6 +59,27 @@ it("recalcule le vrai PU HT, classe les alertes, sépare l’agent et invalide l
   await expect(reviewDraft(member, { ...scope, token: version.updated_at, memberReview: true,
     query: { ...query, debut: 24, empreinte: initial.empreinte } })).rejects.toThrow("changé");
   expect(mocks.sources).toHaveBeenLastCalledWith("projet", "devis", input, signal, true);
+});
+it("écarte la pose sans taux des prix comparés, y compris pour les quantités de métré", async () => {
+  const dossier = dossierReview();
+  const incomplete = { ...line, title: "Conduite acier DN40", labor_role_id: null, unit_price_ht_cents: 2400 };
+  dossier.demands.push({ kind: "Métré", title: incomplete.title, source: "Plan", access: { page: 1 }, quantity: 8, unit: "m" });
+  mocks.sources.mockResolvedValue(dossier);
+  mocks.items.mockResolvedValue([{ ...line, id: "00000000-0000-4000-8000-000000000002",
+    title: "Conduite acier DN32", unit_price_ht_cents: 2100, pu_ht_cents: 4100, line_total_ht_cents: 16400 }, incomplete]);
+  const { observations, limites } = await assistantReview("projet", "devis", { theme: "avant_envoi" }, signal);
+  expect(observations.some(c => c.titre.includes("Baisse") || c.impactHtCentimes != null)).toBe(false);
+  expect(observations).toContainEqual(expect.objectContaining({ niveau: "alerte", ligne: line.id, titre: expect.stringContaining("Taux horaire") }));
+  expect(limites.join(" ")).toContain("Taux horaire");
+});
+it("signale le contrôle incomplet quand le catalogue est indisponible", async () => {
+  const product_id = "00000000-0000-4000-8000-000000000008";
+  mocks.sources.mockResolvedValue(dossierReview());
+  mocks.items.mockResolvedValue([{ ...line, product_id, fo_price_origin: selectedFoPriceOrigin({ price_source: "reference", product_id }) }]);
+  const builder = { select: () => builder, eq: () => builder, in: () => Promise.resolve({ data: null, error: { message: "inaccessible" } }) };
+  const { report } = await reviewDraft({ ...member, supabase: { from: () => builder } } as unknown as AuthenticatedContext,
+    { ...scope, token: version.updated_at, memberReview: true, query: { theme: "avant_envoi" } });
+  expect(report.limites.join(" ")).toContain("volumes de référence indisponible");
 });
 it("s'arrête sur une révision périmée à la microseconde ou une version déjà envoyée", async () => {
   await expect(reviewDraft(member,{...scope,token:"2026-10-22T13:00:00.001114Z"})).rejects.toThrow("changé");

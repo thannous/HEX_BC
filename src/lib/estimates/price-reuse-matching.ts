@@ -257,7 +257,7 @@ function signatureKey(signature: Signature) {
 export function singleDnArticle(title: string) {
   const text = normalize(title);
   const matches = [...text.matchAll(/\bdn\s*-?\s*(\d+(?:\.\d+)?)\b/g)];
-  if (matches.length !== 1 || /\bdn\s*-?\s*\d+(?:\.\d+)?\s*(?:[x/–—-]|a|au|jusqu a)\s*\d|\b(?:entree|sortie|amont|aval|vers|contre|depuis|remplac\w*)\b|[→←]/.test(text)) return null;
+  if (matches.length !== 1 || /\bdn\s*-?\s*\d+(?:\.\d+)?\s*(?:[x/–—-]|a|au|jusqu[\s’']+a)\s*\d|\b(?:entree|sortie|amont|aval|vers|contre|depuis|remplac\w*)\b|[→←]/.test(text)) return null;
   const dn = Number(matches[0][1]);
   const signature = signatureOf(title);
   if (!Number.isFinite(dn) || dn <= 0 || !signature.dnKey || signature.onlyDimensions || signature.combinedGenders ||

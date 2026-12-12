@@ -98,7 +98,8 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
       const { beforeSend } = await import("./before-send-server");
       analysis = await beforeSend({ member, projectId, versionId, number: version.version_number ?? 0, signal,
         local: Boolean(input.memberReview && input.token), currency, clauses, items, lines, stored: version.total_ht_cents,
-        calculated: breakdown.totals.total_ht_cents, noRate: breakdown.warnings.some(w => w.code === "ESTIMATE_V3_LABOR_RATE_MISSING") });
+        calculated: breakdown.totals.total_ht_cents,
+        missingRates: new Set(breakdown.warnings.filter(w => w.code === "ESTIMATE_V3_LABOR_RATE_MISSING").map(w => w.line_id)) });
     } else if (query.theme === "achats") {
       const requested = lines.filter(l => l.nature !== "pose_only" && l.nature !== "labor_only" && (l.priced || l.status === "not_priced") &&
         matches([l.section, l.name].join(" "), query.recherche));

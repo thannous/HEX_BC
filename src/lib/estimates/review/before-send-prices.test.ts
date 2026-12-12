@@ -82,7 +82,8 @@ describe("Prix avant envoi", () => {
     }
   });
 
-  it.each([["sous dalle", true], ["sur support", true], ["par soudure", true], ["au 50", false]])(
+  it.each([["sous dalle", true], ["sur support", true], ["par soudure", true], ["au 50", false],
+    ["jusqu’à 50", false], ["jusqu'à 50", false], ["jusqu a 50", false]])(
     "respecte la précision %s", (term, compare) => {
       const { cards } = run([make(32, 4100, { title: "Tube acier DN32 " + term }), make(40, 2400, { title: "Tube acier DN40 " + term })]);
       expect(cards.some(c => c.titre.includes("Baisse"))).toBe(compare);

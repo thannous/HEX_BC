@@ -19,6 +19,7 @@ describe("Pièces de métré avant envoi", () => {
     reviewTable(dossier, table.page.lines, current, [linked], false);
     expect(dossier.cards[0]).toMatchObject({ poste: item.id, page: 1, plan: "plan-rdc", lecture: answer.jobId });
     expect(dossier.cards[0].constat).toMatch(/4 u.*6 u/);
+    expect(dossier.cards[0].constat).toContain("indice à confirmer");
     expect(dossier.demands).toContainEqual(expect.objectContaining({ kind: "Métré", quantity: 6, targets: ["ligne"],
       source: expect.stringContaining("indice B") }));
     expect(dossier.demands).toContainEqual(expect.objectContaining({ kind: "DPGF", quantity: 4 }));
@@ -44,10 +45,19 @@ describe("Pièces de métré avant envoi", () => {
     const [line] = fixtureItemTable({ items: [item], readings: [reading] }).page.lines;
     const dossier = dossierReview();
     reviewTable(dossier, [{ ...line, decision: "entered", wholeEntry: { quantity: 25, unit: "u", included: true },
-      retained: { source: "entered", quantity: 25, unit: "u", partial: false } }], current, [linked], true);
-    expect(dossier.demands[0].source).toContain("Saisie");
-    expect(dossier.demands[0].access.page).toBeUndefined();
+      retained: { source: "entered", quantity: 25, unit: "u", partial: false } }], current, [linked], false);
+    expect(dossier.demands.at(-1)?.source).toContain("Saisie");
+    expect(dossier.demands.at(-1)?.access.page).toBeUndefined();
     expect(dossier.cards[0].constat).not.toContain("Lecture des plans");
+  });
+
+  it("écarte la référence historique si un import à jour existe ou si la saisie retenue annule l’écart", () => {
+    const [line] = fixtureItemTable({ items: [item], readings: [reading] }).page.lines;
+    const dossier = dossierReview();
+    reviewTable(dossier, [line], current, [linked], true);
+    reviewTable(dossier, [{ ...line, decision: "entered", wholeEntry: { quantity: 4, unit: "u", included: true },
+      retained: { source: "entered", quantity: 4, unit: "u", partial: false } }], current, [linked], false);
+    expect(dossier.cards).toEqual([]);
   });
 
   it("ignore une part verticale périmée", () => {

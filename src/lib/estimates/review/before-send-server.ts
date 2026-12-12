@@ -18,13 +18,13 @@ const rank = { alerte: 0, controle: 1, info: 2 };
 type Input = {
   projectId: string; versionId: string; number: number; signal: AbortSignal; local: boolean;
   member: AuthenticatedContext; currency: SupportedEstimateCurrency; clauses: string; items: Item[]; lines: Line[];
-  calculated: number; stored: number | null; noRate: boolean;
+  calculated: number; stored: number | null; missingRates: Set<string>;
 };
 
 async function reviewCatalogue(input: Input, cards: Card[]) {
   const ids = input.items.flatMap(item => referenceProductId(item, 3) ?? []);
   if (!ids.length) return;
-  const prices = await readSelectedReferencePrices(input.member.supabase, input.member.tenantId, ids);
+  const prices = await readSelectedReferencePrices(input.member.supabase, input.member.tenantId, ids, { throwOnError: true });
   for (const item of input.items) {
     const warning = selectedReferenceWarning(item, 3, prices.get(item.product_id ?? ""));
     if (warning) cards.push({ titre: "Volume de référence · " + item.title, constat: warning, niveau: "controle", ligne: item.id });
@@ -36,8 +36,9 @@ export async function beforeSend(input: Input): Promise<Analysis> {
   const money = moneyFor(currency);
   const dossier = await beforeSendSources(projectId, versionId, items, signal, local);
   signal.throwIfAborted();
-  crossCheck(dossier, items, lines, clauses, money);
-  const { cards, checks, notes, gapCards } = reviewPrices(items, lines, versionId, money);
+  const usable = lines.map(line => input.missingRates.has(line.id) ? { ...line, pu: undefined } : line);
+  crossCheck(dossier, items, usable, clauses, money);
+  const { cards, checks, notes, gapCards } = reviewPrices(items, usable, versionId, money, input.missingRates);
   if (local) {
     try {
       await reviewCatalogue(input, cards);
@@ -57,9 +58,9 @@ export async function beforeSend(input: Input): Promise<Analysis> {
       } catch { notes.push("Motifs des écarts de prix à DN identique indisponibles."); }
     }
   }
-  if (input.noRate) notes.push("Taux horaire manquant. Les montants des lignes avec pose restent à vérifier.");
+  if (input.missingRates.size) notes.push("Taux horaire manquant. Le total est incomplet. Les lignes concernées sont exclues des comparaisons de prix.");
   if (!lines.length) notes.push("Aucune ligne de devis à comparer.");
-  if (stored != null && stored !== calculated) cards.push({
+  if (!input.missingRates.size && stored != null && stored !== calculated) cards.push({
     titre: "Total HT à contrôler", niveau: "alerte", impactHtCentimes: Math.abs(stored - calculated),
     constat: "Total du devis enregistré " + money(stored) + ", total recalculé " + money(calculated) + ". Vérifiez les paramètres et les remises.",
   });
