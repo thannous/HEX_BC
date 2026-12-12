@@ -78,7 +78,8 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       if (!signal.aborted) onReading(result);
     } catch {
       if (!signal.aborted) {
-        onReading(null);
+        // A failed read must never turn a local measurement into a sheet-wide scale.
+        onReading({ views: [] });
         setError("Impossible de lire les échelles. Vérifiez la vue sur une cote connue.");
       }
     } finally {
@@ -232,7 +233,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       <Button type="button" size="xs" variant="outline" aria-label="Agrandir le plan de calibration" disabled={zoom >= MAX_ZOOM}
         onClick={() => setZoom(value => Math.min(MAX_ZOOM, value * 2))}>+</Button>
       {fillHeight && <Button type="button" size="xs" variant="outline" onClick={() => setZoom(1)}>Ajuster à la largeur</Button>}
-      {onReading && (!reading || readingScales) && <Button type="button" size="xs" className="min-h-11" variant="outline"
+      {onReading && (!reading?.views.length || readingScales) && <Button type="button" size="xs" className="min-h-11" variant="outline"
         disabled={!plan.painted || saving || readingScales} onClick={readScales}>
         {readingScales ? "Lecture des échelles…" : "Repérer les échelles par vue"}
       </Button>}
