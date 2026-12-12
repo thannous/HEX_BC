@@ -78,3 +78,23 @@ it("chiffre une décision à prix constant sans appliquer la quantité", async (
   expect(result.observations[0].constat).toMatch(/4 → 6 m.*2.000 → 3.000 h.*100,00.*150,00.*50,00/);
   expect(line.quantity).toBe(4);
 });
+
+it.each([
+  {enabled:false,units:0.9,expected:"0,5"},
+  {enabled:true,units:0,expected:"0,5"},
+  {enabled:true,units:0.9,expected:"0,9"},
+])("respecte la ventilation figée du devis de référence ($enabled, $units)", async ({enabled,units,expected}) => {
+  const previous = {...version,id:"ancien",status:"accepted",calc_snapshot_context:{labor_split_enabled:enabled}};
+  mocks.access.mockResolvedValueOnce({project,version}).mockResolvedValueOnce({project,version:previous});
+  mocks.items.mockResolvedValueOnce([line]).mockResolvedValueOnce([{
+    ...line, h_mo_atelier:units*4, h_mo_chantier:0, h_mo_atelier_per_unit:units, h_mo_chantier_per_unit:0,
+  }]);
+  const result = await assistantReview("projet","devis",{theme:"pose", reference:"ancien"},signal);
+  expect(result.observations[0].constat).toContain("Plage observée de " + expected + " à " + expected);
+});
+it.each(["Tube","Tube POSE SEULE"])("rapproche le libellé de pose de l'export DPGF sans doubler la mention (%s)", async title => {
+  mocks.items.mockResolvedValue([{...line,title,line_nature:"pose_only",unit_price_ht_cents:0}]);
+  const {facts} = await reviewDraft(member,{...scope,query:{theme:"offre"}});
+  expect(facts?.labels).toEqual(["Tube POSE SEULE"]);
+  expect(facts?.rows?.[0].label).toBe("Tube POSE SEULE");
+});

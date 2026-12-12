@@ -3,6 +3,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { AssistantToolError } from "@/lib/assistant/loop";
+import { isPoseOnlyLine, poseOnlyDesignation } from "@/lib/estimates/line-nature";
+import { usesEstimateV3LaborSplit } from "@/lib/estimates/v3-export";
 import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import { requireEstimateEngineVersion, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { computeVersionBreakdown } from "@/lib/estimates/engine/compute";
@@ -59,7 +61,8 @@ async function pastCadences(member: AuthenticatedContext, version: Version, refe
     if (item.item_type !== "line" || item.pricing_status !== "priced") continue;
     const key = JSON.stringify([item.product_id || foldWords(item.title), item.unit_code, item.line_nature]);
     const values = result.get(key) ?? [];
-    const split = item.h_mo_atelier != null || item.h_mo_chantier != null;
+    // A reference uses its frozen labor context, never today's tenant setting or the mere presence of totals.
+    const split = usesEstimateV3LaborSplit({version:previous}, item);
     const cadence = split ? (item.h_mo_atelier_per_unit ?? 0) + (item.h_mo_chantier_per_unit ?? 0) : item.h_mo_per_unit;
     if (!cadence) continue;
     values.push(cadence);
@@ -134,10 +137,12 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
       if (!entries.length) analysis.notes.push("Aucune exigence enregistrée. Faites lire les pièces sources par l’assistant.");
     } else if (query.theme === "offre") {
       const hidden = kitComponentIds(items);
+      const designation = (item: Item) => isPoseOnlyLine(item) ? poseOnlyDesignation(item.title) : item.title;
+      const titles = new Map(items.map(item => [item.id, designation(item)]));
       facts = { total, date: version.date_devis ?? "", version: version.version_number ?? 0, client: project.client_name,
         clauses, rows: lines.flatMap(l => hidden.has(l.id) || !l.priced || !l.pu ? [] : [{
-          id: l.id, label: l.name, quantity: l.qty, pu: l.pu, gross: l.gross,
-        }]), labels: items.filter(item => !hidden.has(item.id) && (item.item_type === "line" || isKitSection(item))).map(item => item.title) };
+          id: l.id, label: titles.get(l.id)!, quantity: l.qty, pu: l.pu, gross: l.gross,
+        }]), labels: items.filter(item => !hidden.has(item.id) && (item.item_type === "line" || isKitSection(item))).map(designation) };
       analysis = { cards: [
         { titre: project.client_name ?? "Client à renseigner", niveau: project.client_name ? "info" : "alerte", constat: `V${facts.version} · ${facts.date} · ${total} HT` },
         { titre: "Précisions du devis", niveau: "info", constat: clauses || "Aucune précision enregistrée." },
