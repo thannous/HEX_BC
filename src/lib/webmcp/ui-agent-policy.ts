@@ -15,7 +15,7 @@ const VIEW_ACTIONS = new Map<string, readonly string[]>([
 const TEXT_ENTRY = "textarea, [contenteditable]:not([contenteditable='false']), input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=file], [type=color])";
 
 /** A field holds the keyboard: what the member typed in it is not saved yet. */
-function memberIsTyping() {
+export function memberIsTyping() {
   return typeof document !== "undefined" && (document.activeElement?.matches(TEXT_ENTRY) ?? false);
 }
 

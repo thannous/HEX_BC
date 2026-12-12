@@ -376,7 +376,10 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
       let comparison;
       try {
         comparison = await untilAbort(fetchSupplierComparisons(versionId, item.id, signal), signal);
-      } catch {
+      } catch (error) {
+        if (error instanceof Error && "status" in error && error.status === 409) {
+          return { erreur: "Rechargez le devis et les offres avant de comparer." };
+        }
         return unavailable;
       }
       const latest = read().meta;

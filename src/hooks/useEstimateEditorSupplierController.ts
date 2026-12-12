@@ -43,6 +43,7 @@ const ALTERNATIVE_KINDS = [
   "most_recent",
   "preferred_supplier",
   "selected_current",
+  "other",
 ] as const satisfies EstimateSupplierComparisonAlternativeKind[];
 
 const EXCEPTION_REASONS = [

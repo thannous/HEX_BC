@@ -7,7 +7,7 @@ import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
 import { RemoveManualPoste } from "@/components/takeoff/item-detail/RemoveManualPoste";
 import { AddManualPosteDialog, type AddedManualPoste, type ManualPostePlan } from "@/components/takeoff/AddManualPosteDialog";
-import { MeasureRetention } from "./MeasureRetention";
+import { MeasureRetention, useMeasureRetentionTool } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, itemPlansRetained, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
 import { Plus } from "lucide-react";
@@ -762,6 +762,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onGesture!({ gesture: requested, line, initial, key, ...(quantityChoice ? { quantityChoice } : {}) });
   }, [canRetain, key, line, offer, onGesture]);
   // The detail's moves and confirmations for the page's tools: the latest ones, behind one stable object.
+  const { control: retentionControl, retention } = useMeasureRetentionTool(
+    answer && canRetain && showPosteDecision && onGesture && choice.kind === "reading"
+      && !offer("accept_measured").offered ? review : null,
+  );
   const latestActions = useRef<TakeoffToolActions>({ move: () => undefined, prepare: () => false, evidence: () => undefined });
   latestActions.current = {
     move: (step) => void move(step),
@@ -770,7 +774,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       setFocusEvidence(true);
     },
     prepare(requested, prefill) {
-      if (!line || !onGesture || confirming || !offer(requested).offered) return false;
+      if (!line || !onGesture || confirming) return false;
+      if (requested === "accept_measured" && retention) {
+        return Boolean(retentionControl.current?.prepare(retention.answerId, retention.revision));
+      }
+      if (!offer(requested).offered) return false;
       if (prefill?.dpgf && (requested !== "enter_quantity" || !sameItemDpgfProposal(prefill.dpgf, itemDpgfProposal(line)))) return false;
       onGesture({ gesture: requested, line, initial: null, key, prefill: prefill ?? {} });
       return true;
@@ -974,12 +982,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (unknownState) return { query: tableQuery, error: unknownState };
     if (toolError) return { query: tableQuery, error: toolError };
     if (!line || offeredKey === null) return null;
-    const offered = TAKEOFF_TOOL_GESTURES.filter((requested) => offeredKey.split(",").includes(requested));
+    const offered = TAKEOFF_TOOL_GESTURES.filter((requested) => offeredKey.split(",").includes(requested)
+      || (requested === "accept_measured" && retention));
     return { query: tableQuery, line, planName: toolPlanName, planIdentity: toolPlanIdentity,
       decision: showPosteDecision ? { shown: true } : { shown: false, pending: decisionPending, message: decisionMessage },
-      queue: toolQueue, canDecide, offered, confirming, actions: toolActions };
+      queue: toolQueue, canDecide, offered, retention, confirming, actions: toolActions };
   }, [toolError, tableQuery, offeredKey, line, toolPlanName, toolPlanIdentity, showPosteDecision, decisionPending, decisionMessage,
-    toolQueue, canDecide, confirming, toolActions, unknownState]);
+    toolQueue, canDecide, retention, confirming, toolActions, unknownState]);
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
   const blocked = Boolean(unconfirmed[itemId]) || load.state === "missing" || gone || load.state === "error" || choice.kind === "mismatch";
@@ -1372,7 +1381,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           ) : null}
           measureRetention={choice.kind === "reading" && review && answer ? <>
             {decisionDisagrees && <p role="status">{decisionMessage}</p>}
-            <MeasureRetention
+            <MeasureRetention control={retentionControl}
               key={`${viewerKey}:${review.answer_id}:${review.revision}:${canReview}`} projectId={projectId}
               planName={choice.planName} jobId={choice.jobId} review={review} label={line.label}
               canValidate={offer("accept_measured").offered && !line.quantityOptions}

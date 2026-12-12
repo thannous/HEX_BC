@@ -5,7 +5,7 @@ import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import { offerSelectionPatch, type OfferSelectionPatch } from "@/lib/estimates/pricing-round";
 
 import { GridOfferCacheContext, RetainOfferContext } from "../editor/selected-grid-offer";
-import { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { SupplierComparisonAlternative } from "@/components/estimates/SupplierComparisonPanel";
 import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
@@ -61,8 +61,8 @@ export function useEstimateSupplierComparison({
 }: UseEstimateSupplierComparisonParams) {
   const [supplierComparisonMenu, setSupplierComparisonMenu] =
     useState<SupplierComparisonContextMenuState | null>(null);
-  const [supplierComparisonPanelItemId, setSupplierComparisonPanelItemId] =
-    useState<string | null>(null);
+  const [panel, setPanel] = useState<{ itemId: string; versionId: string } | null>(null);
+  const supplierComparisonPanelItemId = panel?.versionId === versionId ? panel.itemId : null;
   const [supplierComparisonByItemId, setSupplierComparisonByItemId] = useState<
     Record<string, SupplierComparisonResult>
   >({});
@@ -82,7 +82,6 @@ export function useEstimateSupplierComparison({
   const [supplierComparisonError, setSupplierComparisonError] = useState<string | null>(
     null
   );
-  const supplierComparisonAbortRef = useRef<AbortController | null>(null);
   const itemByIdRef = useRef(itemById);
   itemByIdRef.current = itemById;
   useLayoutEffect(() => {
@@ -93,63 +92,57 @@ export function useEstimateSupplierComparison({
     setSupplierComparisonMenu(null);
   }, []);
 
-  const loadSupplierComparison = useCallback(
-    async (itemId: string) => {
-      if (!versionId) {
-        setSupplierComparisonError("Version de devis invalide.");
-        return;
-      }
+  const readComparison = useEffectEvent(fetchSupplierComparison);
 
-      if (supplierComparisonAbortRef.current) {
-        supplierComparisonAbortRef.current.abort();
-      }
+  // The router can hide an editor, clean up its effects and later restore its
+  // state. Pair each read with its cleanup so an open panel resumes on return.
+  useLayoutEffect(() => {
+    if (!panel) return;
+    if (panel.versionId !== versionId) {
+      setPanel(null);
+      setIsSupplierComparisonLoading(false);
+      return;
+    }
+    if (!versionId) {
+      setSupplierComparisonError("Version de devis invalide.");
+      setIsSupplierComparisonLoading(false);
+      return;
+    }
 
-      const abortController = new AbortController();
-      supplierComparisonAbortRef.current = abortController;
-
-      setIsSupplierComparisonLoading(true);
-      setSupplierComparisonError(null);
-
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { itemId } = panel;
+    setIsSupplierComparisonLoading(true);
+    setSupplierComparisonError(null);
+    async function load() {
       try {
-        const comparison = await fetchSupplierComparison(
-          versionId,
-          itemId,
-          abortController.signal
-        );
-
-        if (abortController.signal.aborted) return;
-
-        setSupplierComparisonByItemId((prev) => ({
-          ...prev,
-          [itemId]: comparison,
-        }));
+        const comparison = await readComparison(versionId, itemId, signal);
+        if (signal.aborted) return;
+        setSupplierComparisonByItemId((prev) => ({ ...prev, [itemId]: comparison }));
       } catch (error) {
-        if (abortController.signal.aborted) return;
-
+        if (signal.aborted) return;
         setSupplierComparisonError(
           error instanceof Error
             ? error.message
             : "Impossible de charger la comparaison fournisseurs."
         );
       } finally {
-        if (!abortController.signal.aborted) {
-          setIsSupplierComparisonLoading(false);
-        }
+        if (!signal.aborted) setIsSupplierComparisonLoading(false);
       }
-    },
-    [fetchSupplierComparison, versionId]
-  );
+    }
+    void load();
+    return () => controller.abort();
+  }, [panel, versionId]);
 
   const openSupplierComparisonPanel = useCallback(
     (itemId: string) => {
       const item = itemByIdRef.current.get(itemId);
       if (!item || item.item_type !== "line") return;
-
-      setSupplierComparisonPanelItemId(itemId);
+      setPanel({ itemId, versionId });
+      setIsSupplierComparisonLoading(true);
       setSupplierComparisonError(null);
-      void loadSupplierComparison(itemId);
     },
-    [loadSupplierComparison]
+    [versionId]
   );
 
   const handleOpenSupplierComparisonContextMenu = useCallback(
@@ -172,13 +165,9 @@ export function useEstimateSupplierComparison({
   );
 
   const handleCloseSupplierComparisonPanel = useCallback(() => {
-    setSupplierComparisonPanelItemId(null);
+    setPanel(null);
     setSupplierComparisonError(null);
     setIsSupplierComparisonLoading(false);
-    if (supplierComparisonAbortRef.current) {
-      supplierComparisonAbortRef.current.abort();
-      supplierComparisonAbortRef.current = null;
-    }
   }, []);
 
   const activeSupplierComparisonItem = useMemo(() => {
@@ -209,14 +198,16 @@ export function useEstimateSupplierComparison({
     ? estimateLineUnit(activeSupplierComparisonItem, isV3 ? 3 : 1)
     : null;
 
-  const activeSupplierComparison = useMemo(() => {
-    if (!supplierComparisonPanelItemId) return null;
-    return supplierComparisonByItemId[supplierComparisonPanelItemId] ?? null;
-  }, [supplierComparisonByItemId, supplierComparisonPanelItemId]);
+  const activeSupplierComparison =
+    supplierComparisonPanelItemId && !isSupplierComparisonLoading && !supplierComparisonError
+      ? supplierComparisonByItemId[supplierComparisonPanelItemId] ?? null
+      : null;
 
   const handleSelectSupplierComparisonAlternative = useCallback(
     (alternative: SupplierComparisonAlternative) => {
       if (isReadOnly || !activeSupplierComparisonItem) return;
+      // The same price ID may have a different amount after a refresh.
+      if (!activeSupplierComparison?.alternatives.includes(alternative)) return;
       // Filet de securite : le panneau desactive deja ces options, mais injecter
       // un montant en devise etrangere le ferait passer pour un montant dans la
       // devise du devis — erreur monetaire silencieuse. Meme predicat que la
@@ -234,9 +225,10 @@ export function useEstimateSupplierComparison({
         offerSelectionPatch(alternative, activeSupplierComparisonUnit, isV3),
         { persist: true }
       );
-      setSupplierComparisonPanelItemId(null);
+      setPanel(null);
     },
     [
+      activeSupplierComparison,
       activeSupplierComparisonItem,
       activeSupplierComparisonUnit,
       estimateCurrency,
@@ -245,14 +237,6 @@ export function useEstimateSupplierComparison({
       onPatchItemWithSuggestionTracking,
     ]
   );
-
-  useEffect(() => {
-    return () => {
-      if (supplierComparisonAbortRef.current) {
-        supplierComparisonAbortRef.current.abort();
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (!supplierComparisonMenu) return;
@@ -290,9 +274,9 @@ export function useEstimateSupplierComparison({
     if (!supplierComparisonPanelItemId) return;
     const item = itemById.get(supplierComparisonPanelItemId);
     if (!item || item.item_type !== "line") {
-      setSupplierComparisonPanelItemId(null);
+      handleCloseSupplierComparisonPanel();
     }
-  }, [itemById, supplierComparisonPanelItemId]);
+  }, [itemById, supplierComparisonPanelItemId, handleCloseSupplierComparisonPanel]);
 
   return {
     supplierComparisonMenu,

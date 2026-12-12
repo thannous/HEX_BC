@@ -338,10 +338,6 @@ describe("estimate server coverage additions", () => {
     });
     const productsBuilders = [
       chainResult({
-        data: [],
-        error: null,
-      }),
-      chainResult({
         data: [
           {
             id: "product-legacy",
@@ -352,30 +348,19 @@ describe("estimate server coverage additions", () => {
         error: null,
       }),
     ];
-    productsBuilders.splice(1, 0, chainResult({ data: [], error: null }));
-    // The search also reads the articles whose family (supply type) the query names.
-    productsBuilders.splice(2, 0, chainResult({ data: [], error: null }));
     const suppliersBuilders = [
       chainResult({
-        data: [],
-        error: null,
-      }),
-      chainResult({
         data: [
-          { id: "supplier-legacy", name: "Legacy Supplier" },
-          { id: "supplier-best", name: "Best Supplier" },
-          { id: "supplier-recent", name: "Recent Supplier" },
+          { id: "supplier-legacy", name: "Legacy Supplier", is_active: true },
+          { id: "supplier-best", name: "Best Supplier", is_active: true },
+          { id: "supplier-recent", name: "Recent Supplier", is_active: true },
         ],
         error: null,
       }),
     ];
     const supplierPricebookBuilders: Array<ReturnType<typeof chainResult>> = [
       chainResult({
-        data: [],
-        error: null,
-      }),
-      chainResult({
-        data: {
+        data: [{
           id: "price-legacy",
           supplier_id: "supplier-legacy",
           product_id: "product-legacy",
@@ -387,7 +372,7 @@ describe("estimate server coverage additions", () => {
           created_at: "2026-01-15T00:00:00.000Z",
           notes: null,
           is_active: true,
-        },
+        }],
         error: null,
       }),
       chainResult({
@@ -446,6 +431,8 @@ describe("estimate server coverage additions", () => {
     supplierPricebookBuilders.push(chainResult({
       data: ([["price-legacy", 1150], ["price-best", 900], ["price-recent", 1300]] as const).map(([id, cents]) => ({
         id, unit: "u", min_quantity: 1, valid_from: null, valid_to: null, is_active: true,
+        updated_at: id === "price-best" ? "2026-02-20T00:00:00.000Z" :
+          id === "price-recent" ? "2026-03-05T00:00:00.000Z" : "2026-01-15T00:00:00.000Z",
         unit_price_cents: cents, zero_price_kind: null,
       })),
       error: null,
@@ -462,7 +449,7 @@ describe("estimate server coverage additions", () => {
         if (table === "estimate_versions") {
           return {
             select: vi.fn((columns: string) => columns === "updated_at"
-              ? chainResult({ data: { updated_at: "2026-03-05T00:00:00Z" }, error: null }) : versionAccessBuilder),
+              ? chainResult({ data: { updated_at: "2026-02-22T12:00:00.000Z" }, error: null }) : versionAccessBuilder),
           };
         }
         if (table === "estimate_items") {

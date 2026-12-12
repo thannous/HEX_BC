@@ -48,7 +48,7 @@ export default async function DashboardLayout({
   return (
     <UserProvider initialUserEmail={userEmail} initialProfile={profile} tenantName={tenantName} aiDefaultSource={aiDefaultSource}>
       <NavigationFeedbackProvider>
-        <AssistantDock enabled={isAssistantEnabled()}>
+        <AssistantDock enabled={isAssistantEnabled()} webMcp={process.env.MERGEONE_WEBMCP === "1"}>
           <DashboardShell
             appBuildId={appBuildId}
             appVersion={packageMetadata.version}

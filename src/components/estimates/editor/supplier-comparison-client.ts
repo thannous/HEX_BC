@@ -10,6 +10,7 @@ function toSupplierComparisonAlternativeKind(value: unknown) {
     case "most_recent":
     case "preferred_supplier":
     case "selected_current":
+    case "other":
       return value;
     default:
       return null;
@@ -59,6 +60,7 @@ function toSupplierComparisonAlternative(
     supplier_price_id: supplierPriceId,
     supplier_id: supplierId,
     supplier_name: supplierName,
+    transport_mode: record.transport_mode === "included" || record.transport_mode === "excluded" ? record.transport_mode : null,
     adjusted_unit_price_cents: adjustedUnitPriceCents,
     adjusted_purchase_unit_price_cents: typeof record.adjusted_purchase_unit_price_cents === "number" &&
       Number.isFinite(record.adjusted_purchase_unit_price_cents) ? record.adjusted_purchase_unit_price_cents : null,
@@ -167,9 +169,9 @@ export async function fetchSupplierComparisons(
 
   const payload = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
-    throw new Error(
+    throw Object.assign(new Error(
       resolveApiErrorMessage(payload, "Impossible de charger la comparaison fournisseurs.")
-    );
+    ), { status: response.status });
   }
 
   return parseSupplierComparisonResult(payload, itemId);

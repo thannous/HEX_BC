@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { mapSupabaseError } from "@/lib/http/api-response";
+import { conflict, mapSupabaseError } from "@/lib/http/api-response";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 
@@ -62,14 +62,20 @@ export async function readSupplierOfferConditions(
   supabase: SupabaseClient,
   tenantId: string,
   priceIds: string[],
+  expectedRevisions?: ReadonlyMap<string, string | null>,
 ): Promise<Map<string, SupplierOfferConditions>> {
   if (priceIds.length === 0) return new Map<string, SupplierOfferConditions>();
-  const { data, error } = await supabase.from("supplier_pricebook")
-    .select("id, unit, min_quantity, valid_from, valid_to, is_active, unit_price_cents, zero_price_kind, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding, supplier_catalog_items!supplier_pricebook_supplier_catalog_item_id_fkey(is_active)")
-    .eq("tenant_id", tenantId)
-    .in("id", Array.from(new Set(priceIds)));
+  const { data, error } = await selectInChunks(Array.from(new Set(priceIds)), (chunk) =>
+    supabase.from("supplier_pricebook")
+      .select("id, updated_at, unit, min_quantity, valid_from, valid_to, is_active, unit_price_cents, zero_price_kind, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding, supplier_catalog_items!supplier_pricebook_supplier_catalog_item_id_fkey(is_active)")
+      .eq("tenant_id", tenantId)
+      .in("id", chunk));
   if (error) throw mapSupabaseError(error, "Impossible de vérifier les conditions fournisseurs.");
-  return new Map<string, SupplierOfferConditions>((data ?? []).map((row) => [row.id, {
+  if (expectedRevisions && (data.length !== expectedRevisions.size ||
+    data.some(row => expectedRevisions.get(row.id) !== row.updated_at))) {
+    throw conflict("Une offre a changé. Relancez la comparaison.");
+  }
+  return new Map<string, SupplierOfferConditions>(data.map((row) => [row.id, {
     unit: row.unit,
     min_quantity: Number(row.min_quantity),
     valid_from: row.valid_from,
