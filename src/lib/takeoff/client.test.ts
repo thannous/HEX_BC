@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchAllTakeoffDpgfComparison,
   fetchTakeoffDpgfSummary,
+  fetchAllTakeoffDpgfQuantities,
   fetchTakeoffDpgfComparison,
   fetchTakeoffLineEvidencePanel,
   fetchTakeoffMappingRules,
@@ -267,6 +268,47 @@ describe("takeoff client mapping rules wrappers", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("reads just the retained quantities, accepting a validated legacy page during a rolling update", async () => {
+    const { job_id, version_id, view, pagination } = DPGF_COMPARE_PAGE_1;
+    const rows = [{ line_id: DPGF_COMPARE_PAGE_1.rows[0].line_id, retained_quantity: 12 }];
+    const compact = { projection: "quantities", job_id, version_id, view, pagination, rows };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: compact }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: DPGF_COMPARE_PAGE_2 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await fetchAllTakeoffDpgfQuantities(JOB_ID, version_id);
+    expect(result.rows).toEqual([...rows, { line_id: DPGF_COMPARE_PAGE_2.rows[0].line_id, retained_quantity: null }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [url, options] of fetchMock.mock.calls) {
+      expect(url).toContain("&mode=lecture");
+      expect(url).not.toContain("page_size");
+      expect(options.headers.Accept).toBe("application/vnd.mergeone.dpgf-quantities+json");
+    }
+    expect(fetchMock.mock.calls[1][0]).toContain("&cursor=cursor-2&");
+  });
+
+  it("refuses an incoherent quantity page, including duplicates across pages", async () => {
+    const { job_id, version_id, view, pagination } = DPGF_COMPARE_PAGE_1;
+    const row = { line_id: DPGF_COMPARE_PAGE_1.rows[0].line_id, retained_quantity: 12 };
+    const compact = { projection: "quantities", job_id, version_id, view, pagination, rows: [row] };
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const invalid = { status: 502, code: "TAKEOFF_INVALID_RESPONSE", retryable: false };
+    for (const change of [
+      { job_id: version_id }, { version_id: job_id }, { view: "exceptions_only" },
+      { rows: [] }, { rows: [row, row] }, { rows: [{ ...row, retained_quantity: -1 }] },
+      { pagination: { ...pagination, next_cursor: null } }, { manual_link_candidates: [] }, { projection: "summary" },
+    ]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, data: { ...compact, ...change } }));
+      await expect(fetchAllTakeoffDpgfQuantities(JOB_ID, version_id)).rejects.toMatchObject(invalid);
+    }
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, data: compact }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: { ...compact, pagination: DPGF_COMPARE_PAGE_2.pagination } }));
+    await expect(fetchAllTakeoffDpgfQuantities(JOB_ID, version_id)).rejects.toMatchObject(invalid);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, data: { ...DPGF_COMPARE_PAGE_1, manual_link_candidates: [] } }));
+    await expect(fetchAllTakeoffDpgfQuantities(JOB_ID, version_id)).rejects.toMatchObject(invalid);
+  });
+
   it("requests only the DPGF counters and still validates a full page from an older server", async () => {
     const { job_id, version_id, view, summary } = DPGF_COMPARE_PAGE_1;
     const compact = { projection: "summary", job_id, version_id, view, summary };
@@ -299,14 +341,16 @@ describe("takeoff client mapping rules wrappers", () => {
     }
   });
 
-  it.each(["summary", "comparison", "evidence"])("keeps the caller abort signal for the %s read", async (read) => {
+  it.each(["quantities", "summary", "comparison", "evidence"])("keeps the caller abort signal for the %s read", async (read) => {
     const controller = new AbortController();
     const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
     }));
     vi.stubGlobal("fetch", fetchMock);
     const query = { version_id: DPGF_COMPARE_PAGE_1.version_id };
-    const pending = read === "summary"
+    const pending = read === "quantities"
+      ? fetchAllTakeoffDpgfQuantities(JOB_ID, query.version_id, { signal: controller.signal })
+      : read === "summary"
       ? fetchTakeoffDpgfSummary(JOB_ID, { ...query, view: "all" }, { signal: controller.signal })
       : read === "comparison"
       ? fetchTakeoffDpgfComparison(JOB_ID, query, { signal: controller.signal })

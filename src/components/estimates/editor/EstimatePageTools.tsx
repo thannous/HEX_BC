@@ -28,10 +28,9 @@ import { modalDialogOpen, OPEN_MODAL_SELECTOR } from "@/lib/assistant/dock-prese
 import { z } from "zod";
 import { describeVerticalProof, verticalLineProof } from "@/lib/takeoff/vertical-line-source";
 import { fetchEstimateVersionEvents } from "@/lib/estimates/version-events-client";
-import { fetchAllTakeoffDpgfComparison, listTakeoffJobs } from "@/lib/takeoff/client";
+import { fetchAllTakeoffDpgfQuantities, listTakeoffJobs } from "@/lib/takeoff/client";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { isRecord } from "@/lib/value-guards";
-import { dpgfRowRetainedQuantity } from "@/lib/takeoff/dpgf-quantity-policy";
 import { resolveEstimateArticleSheetUnit, readEstimateV3LineMargin, readEstimateV3SummaryMargin } from "@/lib/estimates/v3-editor";
 import { formatCurrency } from "@/lib/money";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
@@ -421,9 +420,9 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
           })), { erreur: "Plusieurs métrés dans cette affaire. Précisez metre." }, pagination.total);
           metre = jobs[0].id;
         }
-        let comparison: Awaited<ReturnType<typeof fetchAllTakeoffDpgfComparison>>;
+        let comparison: Awaited<ReturnType<typeof fetchAllTakeoffDpgfQuantities>>;
         try {
-          comparison = await fetchAllTakeoffDpgfComparison(metre, { version_id: versionId, mode: "lecture" }, { signal });
+          comparison = await fetchAllTakeoffDpgfQuantities(metre, versionId, { signal });
         } catch (error) {
           if (isTakeoffApiError(error) && error.status === 409 && error.code === "CONFLICT" && isRecord(error.details)
             && error.details.version_id === versionId && error.details.job_id === metre) {
@@ -434,9 +433,8 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         const items = new Map(lines().map(item => [item.id, item]));
         return list(comparison.rows.flatMap(row => {
           const item = items.get(row.line_id);
-          if (!item || !row.linked_takeoff_items.length || row.applied_decision?.decision === "out_of_scope") return [];
-          const retenue = dpgfRowRetainedQuantity(row);
-          return retenue !== null && retenue !== item.quantity ? [{ ligne: item.id, libelle: item.title.slice(0, 80), devis: item.quantity, retenue }] : [];
+          const retenue = row.retained_quantity;
+          return item && retenue !== null && retenue !== item.quantity ? [{ ligne: item.id, libelle: item.title.slice(0, 80), devis: item.quantity, retenue }] : [];
         }));
       }),
     tool("expliquer_ecart_versions", "Comparer la version affichée à une version de la même affaire (par défaut la précédente) et lire les changements par section.",

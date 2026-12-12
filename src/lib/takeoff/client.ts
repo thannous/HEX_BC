@@ -28,7 +28,10 @@ import {
   parseTakeoffPriceSuggestionResponse,
   parseTakeoffPriceSuggestionReviewResponse,
 } from "@/lib/takeoff/price-suggestion-contracts";
-import { DPGF_SUMMARY_MEDIA_TYPE, parseTakeoffDpgfComparisonResponse, parseTakeoffDpgfSummaryResponse } from "@/lib/takeoff/dpgf-comparison-contracts";
+import {
+  DPGF_QUANTITIES_MEDIA_TYPE, parseTakeoffDpgfQuantitiesResponse,
+  DPGF_SUMMARY_MEDIA_TYPE, parseTakeoffDpgfComparisonResponse, parseTakeoffDpgfSummaryResponse,
+} from "@/lib/takeoff/dpgf-comparison-contracts";
 import { parseTakeoffLineEvidencePanelResponse } from "@/lib/takeoff/line-evidence-contracts";
 import { getEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
 import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER } from "@/lib/estimates/lock-session";
@@ -906,19 +909,36 @@ export async function fetchAllTakeoffDpgfComparison(
   query: DpgfPageQuery,
   options?: { signal?: AbortSignal }
 ): Promise<TakeoffDpgfComparisonResponse> {
-  const rows: TakeoffDpgfComparisonResponse["rows"] = [];
+  return collectDpgfPages(jobId, query.cursor, cursor =>
+    fetchTakeoffDpgfComparison(jobId, { ...query, cursor }, options)
+  );
+}
+
+export async function fetchAllTakeoffDpgfQuantities(
+  jobId: string, versionId: string, options?: { signal?: AbortSignal }
+) {
+  return collectDpgfPages(jobId, undefined, cursor => readDpgfPage(jobId, {
+    version_id: versionId, cursor, mode: "lecture",
+  }, options, payload => parseTakeoffDpgfQuantitiesResponse(payload, { jobId, versionId, cursor }),
+  DPGF_QUANTITIES_MEDIA_TYPE));
+}
+
+async function collectDpgfPages<Page extends {
+  rows: { line_id: string }[];
+  pagination: TakeoffDpgfComparisonResponse["pagination"];
+}>(
+  jobId: string,
+  initialCursor: string | undefined,
+  readPage: (cursor?: string) => Promise<Page>
+): Promise<Page> {
+  const rows: Page["rows"][number][] = [];
   const seenCursors = new Set<string>();
   const seenLineIds = new Set<string>();
   let total: number | undefined;
-  let cursor = query.cursor;
-  let response: TakeoffDpgfComparisonResponse;
+  let cursor = initialCursor;
 
   while (true) {
-    response = await fetchTakeoffDpgfComparison(
-      jobId,
-      { ...query, cursor },
-      options
-    );
+    const response = await readPage(cursor);
     validateTakeoffResponse(jobId, () => {
       if (total !== undefined && response.pagination.total !== total) {
         throw new Error("Pagination DPGF incohérente : le nombre de lignes a changé.");
@@ -932,7 +952,7 @@ export async function fetchAllTakeoffDpgfComparison(
         seenLineIds.add(lineId);
       }
       rows.push(...response.rows);
-      if (rows.length > total || (!query.cursor && response.pagination.next_cursor === null && rows.length !== total)) {
+      if (rows.length > total || (!initialCursor && response.pagination.next_cursor === null && rows.length !== total)) {
         throw new Error("Pagination DPGF incohérente : nombre de lignes incomplet.");
       }
     });

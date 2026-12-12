@@ -36411,11 +36411,16 @@
         ],
         "responses": {
           "200": {
-            "description": "Comparaison complète par défaut. Pour recevoir uniquement les compteurs, envoyer le type de résumé seul dans Accept. Les contrôles et la synchronisation des preuves de la page demandée restent identiques.",
+            "description": "Comparaison complète par défaut. Envoyer le type de résumé seul dans Accept pour les compteurs, ou le type de quantités seul avec mode=lecture et view=all pour les quantités à comparer au devis. Sans page_size, la représentation des quantités regroupe jusqu’à 2 000 lignes par réponse. Avec page_size, elle respecte la limite demandée de 1 à 200 lignes. Une ligne non liée, hors périmètre ou sans quantité retenue calculable renvoie null. Une ligne liée peut conserver les apports antérieurs en l’absence de nouvelle mesure. Chaque page reste validée. Le mode lecture ne synchronise aucune preuve.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiTakeoffDpgfComparisonResponse"
+                }
+              },
+              "application/vnd.mergeone.dpgf-quantities+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffDpgfQuantitiesResponse"
                 }
               },
               "application/vnd.mergeone.dpgf-summary+json": {
@@ -146288,6 +146293,108 @@
               "rows",
               "manual_link_candidates",
               "unused_takeoff_items",
+              "pagination"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffDpgfQuantitiesResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "projection": {
+                "type": "string",
+                "const": "quantities"
+              },
+              "job_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "version_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "view": {
+                "type": "string",
+                "const": "all"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "line_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "retained_quantity": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "line_id",
+                    "retained_quantity"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "pagination": {
+                "type": "object",
+                "properties": {
+                  "page_size": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2000
+                  },
+                  "next_cursor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "page_size",
+                  "next_cursor",
+                  "total"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "projection",
+              "job_id",
+              "version_id",
+              "view",
+              "rows",
               "pagination"
             ],
             "additionalProperties": false

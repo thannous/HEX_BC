@@ -42,7 +42,8 @@ import { saveTakeoffDpgfManualLinkResponseSchema as sharedTakeoffDpgfManualLinkR
 import { saveTakeoffReviewDecisionResponseSchema as sharedTakeoffDpgfReviewDecisionResponseDataSchema } from "@/lib/takeoff/review-response-contracts";
 import { updateTakeoffRiskAlertStatusResponseSchema as sharedTakeoffRiskAlertStatusResponseDataSchema } from "@/lib/takeoff/risk-response-contracts";
 import { estimateCreateResponseSchema, estimateStatusResponseSchema, estimateVersionIdResponseSchema, estimateVerifySealResponseSchema, estimateItemWriteResponseSchema, estimateBulkUpdateResponseSchema, estimateEventsResponseSchema, estimateSettingsResponseSchema, estimatePromoteVariantResponseSchema } from "@/lib/estimates/write-response-contracts";
-import { DPGF_SUMMARY_MEDIA_TYPE, takeoffDpgfComparisonResponseSchema, takeoffDpgfComparisonViewSchema,
+import { DPGF_QUANTITIES_MEDIA_TYPE, takeoffDpgfQuantitiesResponseSchema,
+  DPGF_SUMMARY_MEDIA_TYPE, takeoffDpgfComparisonResponseSchema, takeoffDpgfComparisonViewSchema,
   takeoffDpgfReviewDecisionSchema, takeoffDpgfSummaryResponseSchema } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { takeoffLineEvidencePanelResponseSchema } from "@/lib/takeoff/line-evidence-contracts";
 import { TAKEOFF_RULE_IDS } from "@/lib/takeoff/rules/types";
@@ -3701,9 +3702,11 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     ],
     responses: {
       "200": {
-        description: "Comparaison complète par défaut. Pour recevoir uniquement les compteurs, envoyer le type de résumé seul dans Accept. Les contrôles et la synchronisation des preuves de la page demandée restent identiques.",
+        description: "Comparaison complète par défaut. Envoyer le type de résumé seul dans Accept pour les compteurs, ou le type de quantités seul avec mode=lecture et view=all pour les quantités à comparer au devis. Sans page_size, la représentation des quantités regroupe jusqu’à 2 000 lignes par réponse. Avec page_size, elle respecte la limite demandée de 1 à 200 lignes. Une ligne non liée, hors périmètre ou sans quantité retenue calculable renvoie null. Une ligne liée peut conserver les apports antérieurs en l’absence de nouvelle mesure. Chaque page reste validée. Le mode lecture ne synchronise aucune preuve.",
         contents: [
           { contentType: "application/json", schema: apiTakeoffDpgfComparisonSchemaDefinition },
+          { contentType: DPGF_QUANTITIES_MEDIA_TYPE,
+            schema: successResponseSchemaDefinition("ApiTakeoffDpgfQuantitiesResponse", takeoffDpgfQuantitiesResponseSchema) },
           { contentType: DPGF_SUMMARY_MEDIA_TYPE,
             schema: successResponseSchemaDefinition("ApiTakeoffDpgfSummaryResponse", takeoffDpgfSummaryResponseSchema) },
         ],

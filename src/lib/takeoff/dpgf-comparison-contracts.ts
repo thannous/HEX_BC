@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dpgfRowRetainedQuantity } from "@/lib/takeoff/dpgf-quantity-policy";
 
 import {
   TAKEOFF_COMPARE_MAX_THRESHOLD,
@@ -191,6 +192,72 @@ export type TakeoffDpgfLineRiskSummary = z.infer<typeof takeoffDpgfLineRiskSumma
 export type TakeoffDpgfComparisonRow = z.infer<typeof takeoffDpgfComparisonRowSchema>;
 export type TakeoffDpgfComparisonSummary = z.infer<typeof takeoffDpgfComparisonSummarySchema>;
 export type TakeoffDpgfComparisonResponse = z.infer<typeof takeoffDpgfComparisonResponseSchema>;
+
+export const DPGF_QUANTITIES_MEDIA_TYPE = "application/vnd.mergeone.dpgf-quantities+json";
+
+const QUANTITY_PAGES = 10;
+
+export const takeoffDpgfQuantitiesResponseSchema = z.object({
+  projection: z.literal("quantities"),
+  job_id: uuid,
+  version_id: uuid,
+  view: z.literal("all"),
+  rows: z.array(z.object({ line_id: uuid, retained_quantity: quantity.nullable() }).strict()),
+  pagination: takeoffDpgfComparisonResponseSchema.shape.pagination.extend({
+    page_size: z.number().int().min(1).max(QUANTITY_PAGES * TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE),
+  }).strict(),
+}).strict().superRefine(({ rows, pagination }, context) => {
+  if (rows.length > pagination.page_size || rows.length > pagination.total ||
+      (pagination.next_cursor !== null && (!rows.length || rows.length >= pagination.total)) ||
+      !unique(rows.map(row => row.line_id))) {
+    context.addIssue({ code: "custom", message: "Page de quantités incohérente." });
+  }
+});
+
+// Keep one entry per line so pagination, omissions and duplicates remain checkable.
+// The quote quantity itself comes from the current editor, including unsaved edits.
+export function projectDpgfQuantities(
+  first: TakeoffDpgfComparisonResponse,
+  readNext?: (cursor: string) => TakeoffDpgfComparisonResponse
+) {
+  const rows: { line_id: string; retained_quantity: number | null }[] = [];
+  const seen = new Set<string>();
+  let page = first;
+  while (true) {
+    for (const row of page.rows) {
+      rows.push({
+        line_id: row.line_id,
+        retained_quantity: !row.linked_takeoff_items.length || row.applied_decision?.decision === "out_of_scope"
+          ? null : dpgfRowRetainedQuantity(row),
+      });
+    }
+    const next = page.pagination.next_cursor;
+    if (!readNext || !next || seen.size + 1 >= QUANTITY_PAGES) break;
+    if (seen.has(next)) throw new Error("Curseur de quantités dupliqué.");
+    seen.add(next);
+    page = readNext(next);
+    if (page.pagination.total !== first.pagination.total) throw new Error("Nombre de quantités incohérent.");
+  }
+  return {
+    projection: "quantities" as const, job_id: first.job_id, version_id: first.version_id, view: first.view,
+    pagination: { ...page.pagination, page_size: first.pagination.page_size * (readNext ? QUANTITY_PAGES : 1) },
+    rows,
+  };
+}
+
+export function parseTakeoffDpgfQuantitiesResponse(payload: unknown, identity: {
+  jobId: string; versionId: string; cursor?: string;
+}) {
+  const page = payload && typeof payload === "object" && "projection" in payload ? payload :
+    projectDpgfQuantities(parseTakeoffDpgfComparisonResponse(payload, identity));
+  const result = takeoffDpgfQuantitiesResponseSchema.safeParse(page);
+  if (!result.success || !sameUuid(result.data.job_id, identity.jobId) ||
+      !sameUuid(result.data.version_id, identity.versionId) ||
+      (identity.cursor !== undefined && result.data.pagination.next_cursor === identity.cursor)) {
+    throw new Error("Les quantités de la comparaison DPGF sont invalides. Rechargez la comparaison.");
+  }
+  return result.data;
+}
 
 export const DPGF_SUMMARY_MEDIA_TYPE = "application/vnd.mergeone.dpgf-summary+json";
 
