@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Pencil } from "lucide-react";
 
@@ -133,6 +133,21 @@ export function AffairePersistedProjectDetails({
     setSavedValues(initialValues);
     if (!editingRef.current) setDraftValues(initialValues);
   }, [initialValues]);
+
+  // A new tab from a purchase order targets the site fields inside the otherwise closed editor.
+  const openEditor = useEffectEvent(startEditing);
+  const siteLinkHandled = useRef(false);
+  useEffect(() => {
+    if (!compact || !editPortalTarget || siteLinkHandled.current || window.location.hash !== "#details-site-address") return;
+    if (mode === "view") {
+      openEditor();
+      return;
+    }
+    siteLinkHandled.current = true;
+    const address = editPortalTarget.querySelector<HTMLTextAreaElement>("#details-site-address");
+    address?.focus();
+    address?.scrollIntoView?.({ block: "center" });
+  }, [compact, editPortalTarget, mode]);
 
   const save = () => {
     const nextError = validateProjectName(draftValues.projectName);
