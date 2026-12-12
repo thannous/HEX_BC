@@ -102,7 +102,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
     && (selected.page_count == null || page <= selected.page_count)
     && (selected.pages.length === 0 || selected.pages.includes(page));
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-    <DialogContent size="full">
+    <DialogContent size="plan">
       <DialogHeader>
         <DialogTitle>Délimiter une zone sur le plan</DialogTitle>
         <DialogDescription>{instruction && <strong className="block wrap-anywhere">{instruction.text}</strong>}

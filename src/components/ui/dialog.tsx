@@ -19,6 +19,7 @@ const DIALOG_SIZES = {
   lg: "sm:max-w-2xl",
   xl: "sm:max-w-4xl",
   full: "sm:max-w-[calc(100vw-4rem)]",
+  plan: "h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] max-w-[calc(100vw-1.5rem)] gap-2 p-2 sm:p-4",
 } as const
 
 /**

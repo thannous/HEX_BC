@@ -593,6 +593,15 @@ export function inferAffaireIntakeMimeType(fileName: string): string | null {
   return DIRECT_EXTENSION_MIME_TYPES[extension] ?? null;
 }
 
+export function getAffaireIntakeFileTypeLabel(fileName: string, mimeType?: string | null) {
+  const extension = getAffaireIntakeFileExtension(fileName);
+  if (extension) return extension.toUpperCase();
+  // Several CAD formats share the same generic binary MIME type.
+  const mime = mimeType?.split(";")[0].trim().toLowerCase();
+  if (!mime || mime === "application/octet-stream") return "—";
+  return AFFAIRE_INTAKE_ALLOWED_EXTENSIONS.find(ext => DIRECT_EXTENSION_MIME_TYPES[ext] === mime)?.toUpperCase() ?? "—";
+}
+
 export function isMimeTypeSupportedForAiClassification(mimeType: string | null | undefined) {
   const normalized = mimeType?.trim().toLowerCase() ?? "";
   return (

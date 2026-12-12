@@ -371,17 +371,17 @@ test("INTMAN01 manual classification leaves the first dossier without paid sends
       return { width: plan.width, left: viewport.scrollLeft, underPointer: (x - plan.left) / plan.width };
     }, point);
     await browser.mouse.move(point.x, point.y);
-    const fitted = await planPosition();
-    await browser.mouse.wheel(100, 4);
-    expect((await planPosition()).width).toBe(fitted.width);
-    const zoomWithWheel = async (delta: number) => {
+    const zoomWithWheel = async (deltaY: number) => {
       await browser.keyboard.down("Control");
       try {
-        await browser.mouse.wheel(0, delta);
+        await browser.mouse.wheel(0, deltaY);
       } finally {
         await browser.keyboard.up("Control");
       }
     };
+    const fitted = await planPosition();
+    await browser.mouse.wheel(100, 4);
+    expect((await planPosition()).width).toBe(fitted.width);
     await zoomWithWheel(-350);
     await expect.poll(async () => (await planPosition()).width).toBeGreaterThan(fitted.width);
     const zoomed = await planPosition();

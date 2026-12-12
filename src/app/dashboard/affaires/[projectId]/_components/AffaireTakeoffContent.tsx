@@ -213,7 +213,7 @@ async function AffairePlanOverview({projectId,viewerKey,header,itemList,embedded
   return <div className="journey-page">{header}
     <TakeoffPlanSheet key={viewerKey} projectId={projectId} viewerKey={viewerKey} sheet={sheet} canLaunch={canLaunch && sheet.canPrepare} emptyAction={emptyAction}/>
     {(!embedded || listAsked) && <>
-      <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={sheet.predecessor ?? ""}/>
+      <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={sheet.marker ?? sheet.predecessor ?? ""}/>
       <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey}/>
     </>}
     {itemList}

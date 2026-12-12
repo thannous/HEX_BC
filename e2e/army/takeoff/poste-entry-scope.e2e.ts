@@ -1,3 +1,4 @@
+import { openPlanSend } from "./plan-sheet-actions";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
@@ -31,7 +32,7 @@ async function prepare(ui: NativeUi, names: string[]) {
     await expect(ui.screen.getByTestId("poste-notice")).toContainText("saisi"); };
   const send = async () => {
     const plan = seeded.plans[0];
-    await button(`Envoyer ce plan au devis : « ${plan.name} »`).click();
+    await openPlanSend(ui.screen, plan.name);
     await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ postes?$/).click();
     await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/.+\/edit/, { timeout: 60_000 });
     const line = (await readOwnedLines(seeded.projectId)).find(row => row.item_type === "line");

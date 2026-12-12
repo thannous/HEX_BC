@@ -1,3 +1,4 @@
+import { planActions, planHistory, openPlanSend } from "./plan-sheet-actions";
 import { apiRequest, readEstimate, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
@@ -43,12 +44,10 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
         await acceptOnPlan(owner, seeded.projectId, plan, [seeded.items[label]]);
       }
       const dialog = () => screen.getByRole("dialog");
-      const entry = (name: string) => screen.getByRole("button", `Envoyer ce plan au devis : « ${name} »`, { exact: true });
 
       // 1. The preview of plan A, without an estimate: the first draft it would create, the line, the WC not found. Annuler.
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-      const archive = screen.getByRole("table", "Plans du métré", {exact:true}).getByRole("row").filter({hasText:"plan-a.pdf"});
-      await archive.getByText(/^Tentatives/).click();
+      const archive = await planHistory(screen, "plan-a.pdf");
       await archive.getByRole("link","Consulter cette lecture",{exact:true}).first().click();
       await screen.getByRole("button", "Voir le gabarit utilisé", { exact: true }).click();
       const template = screen.getByRole("dialog", "Gabarit utilisé", { exact: true });
@@ -57,7 +56,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       await expect(template.getByRole("list", "Familles du gabarit utilisé")).toContainText("Réseaux");
       await template.getByRole("button", "Fermer", { exact: true }).click();
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-      await entry("plan-a.pdf").click();
+      await openPlanSend(screen, "plan-a.pdf");
       await expect(dialog()).toHaveAccessibleName("Envoyer le plan « plan-a.pdf » au devis");
       await expect(dialog().getByTestId("item-send-destination")).toContainText("La confirmation crée un brouillon");
       const lineA = dialog().getByTestId(`item-send-line-${seeded.items.Lavabo}-together`);
@@ -71,7 +70,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
         .toEqual([[], [], 0]);
 
       // 2. Confirmed with a double click: one draft, one section, one line of 3, one receipt; the editor on that line.
-      await entry("plan-a.pdf").click();
+      await openPlanSend(screen, "plan-a.pdf");
       const createAndSend = dialog().getByRole("button", /^Créer le devis et y envoyer \d+ postes?$/);
       await expect(createAndSend).toBeEnabled();
       // Every confirmation the screen posts is counted in the page: a double click posts one.
@@ -128,7 +127,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       // 3. The takeoff page shows plan A sent; its table is closed to the bulk gestures.
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${planA.fileId}`);
       await expect(ui.locator('[data-testid="poste-plan-sent"]')).toContainText("Plan « plan-a.pdf » envoyé au devis");
-      await expect(entry("plan-a.pdf")).toHaveCount(0);
+      await expect((await planActions(screen, "plan-a.pdf")).getByRole("menuitem", "Envoyer ce plan au devis", { exact: true })).toHaveCount(0);
 
       // 4. Plan B, from the table in its scope: the line of 3 becomes 5. Another member holds the draft: nothing written.
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${planB.fileId}`);
@@ -203,7 +202,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
         .filter((key) => JSON.stringify(afterB.inputs[key]) !== JSON.stringify(inputsBefore[key]));
       expect(moved, JSON.stringify({ before: inputsBefore, after: afterB.inputs })).toEqual([]);
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-      await screen.getByRole("button", "Redistribuer les apports de « plan-b.pdf »", { exact: true }).click();
+      await (await planActions(screen, "plan-b.pdf")).getByRole("menuitem", "Redistribuer les apports", { exact: true }).click();
       await dialog().getByLabel("Nouveau découpage").selectOption({ value: "by_level" });
       await dialog().getByRole("button", "Prévisualiser la redistribution").click();
       await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("Lavabo");
@@ -220,7 +219,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
 
       // 6. Plan C, a copy of A: its page 2 is already in the estimate. « Garder les deux » waits for its reason, then sends.
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-      await entry("plan-c.pdf").click();
+      await openPlanSend(screen, "plan-c.pdf");
       const page2 = dialog().getByTestId("item-send-page-2");
       await expect(page2).toContainText("Page 2 : déjà au devis par une autre analyse");
       await expect(page2).toContainText("« Lavabo » (5)");
@@ -243,7 +242,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       // 7. Plan D, another copy of A: « Garder les deux » would count page 2 twice on the washbasins' line. Refused on screen
       // and by the route; nothing written.
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-      await entry("plan-d.pdf").click();
+      await openPlanSend(screen, "plan-d.pdf");
       const pageD = dialog().getByTestId("item-send-page-2");
       await pageD.getByRole("radio", /^Garder les deux/).check();
       await pageD.getByRole("radio", "Autre zone de la même feuille", { exact: true }).check();
@@ -265,7 +264,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       await querySql(`update public.tenant_memberships set role = 'viewer' where user_id = '${owner.userId}' and tenant_id = '${owner.tenantId}';`);
       await ui.browser.reload();
       await expect(screen.getByRole("table", "Postes du métré", { exact: true })).toBeVisible();
-      await expect(entry("plan-d.pdf")).toHaveCount(0);
+      await expect((await planActions(screen, "plan-d.pdf")).getByRole("menuitem", "Envoyer ce plan au devis", { exact: true })).toHaveCount(0);
       // Nor in plan D's table, where a member who writes the affaire has it.
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${planD.fileId}`);
       await expect(ui.locator(`[data-testid="poste-${seeded.items.Lavabo}"]`)).toBeVisible();
@@ -299,10 +298,9 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       expect(saved.status).toBe(200);
     }
     const dialog = () => screen.getByRole("dialog");
-    const entry = (name: string) => screen.getByRole("button", `Envoyer ce plan au devis : « ${name} »`, { exact: true });
 
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-    await entry("plan-a.pdf").click();
+    await openPlanSend(screen, "plan-a.pdf");
     await dialog().getByRole("radio", "Par niveau", { exact: true }).check();
     await expect(dialog().getByRole("table", "Lignes du devis après l’envoi", { exact: true })).toContainText("RDC", { timeout: 30_000 });
     const shot = await ui.app.screenshot("poste-envoi-par-niveau");
@@ -310,7 +308,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
     await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit\?focusItemId=/, { timeout: 60_000 });
 
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-    await entry("plan-b.pdf").click();
+    await openPlanSend(screen, "plan-b.pdf");
     // The draft already holds this item by level: the same breakdown is proposed, never mixed.
     await expect(dialog().getByRole("radio", "Par niveau", { exact: true })).toBeChecked();
     await expect(dialog().getByRole("table", "Lignes du devis après l’envoi", { exact: true })).toContainText("R+1");
@@ -357,7 +355,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
     await expect.poll(() => Boolean(editorSession)).toBe(true);
     await deferEditorDepartureReleases(ui.browser, lockUrl);
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-    await screen.getByRole("button", "Redistribuer les apports de « plan-b.pdf »", { exact: true }).click();
+    await (await planActions(screen, "plan-b.pdf")).getByRole("menuitem", "Redistribuer les apports", { exact: true }).click();
     await dialog().getByRole("button", "Prévisualiser la redistribution").click();
     await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("Ensemble · 5 u");
     const releases = await deliverEditorDepartureReleases(ui.browser, lockUrl, editorSession!);
@@ -376,7 +374,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       expect(saved.status).toBe(200);
     }
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-    await screen.getByRole("button", "Redistribuer les apports de « plan-b.pdf »", { exact: true }).click();
+    await (await planActions(screen, "plan-b.pdf")).getByRole("menuitem", "Redistribuer les apports", { exact: true }).click();
     await dialog().getByLabel("Nouveau découpage").selectOption({ value: "by_level" });
     await dialog().getByRole("button", "Prévisualiser la redistribution").click();
     await expect(dialog().getByRole("region", "Déplacements des apports")).toContainText("Lavabo · Ensemble · 5 u");
@@ -423,7 +421,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
             `select count(*) from public.draft_locks where version_id='${previousVersionId}'`
           )).at(-1)), { timeout: 30_000 }).toBe(0);
         }
-        await screen.getByRole("button", `Envoyer ce plan au devis : « ${name} »`, { exact: true }).click();
+        await openPlanSend(screen, name);
         return screen.getByRole("dialog");
       };
       const firstDialog = await openPreview(first.name);
@@ -452,7 +450,7 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
         plans: [{ name: "plan-a.pdf", measures: { Lavabo: { quantity: 3, page: 2 } } }] });
       await acceptOnPlan(owner, seeded.projectId, seeded.plans[0], [seeded.items.Lavabo]);
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-      await screen.getByRole("button", "Envoyer ce plan au devis : « plan-a.pdf »", { exact: true }).click();
+      await openPlanSend(screen, "plan-a.pdf");
       const dialog = screen.getByRole("dialog");
       await expect(dialog).toContainText("La liste des postes vient du DPGF, mais ce devis n’en contient aucune ligne");
       await expect(dialog.getByRole("link", "Confirmer l’import du DPGF", { exact: true }))

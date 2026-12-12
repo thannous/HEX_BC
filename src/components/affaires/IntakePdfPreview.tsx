@@ -213,6 +213,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
             <ChevronRight size={16} />
           </button>
         </div>
+        <span className="document-pdf-hint" aria-hidden="true">Espace + glisser pour déplacer · Ctrl ou ⌘ + molette pour zoomer</span>
         <div>
           <Button type="button" size="icon-xs" variant="ghost" aria-label="Déplacer le PDF"
             title="Déplacer le PDF · Espace + glisser" aria-pressed={navigation.hand}

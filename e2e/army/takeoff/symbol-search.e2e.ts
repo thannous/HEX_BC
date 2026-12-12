@@ -1,3 +1,4 @@
+import { openPlanSend } from "./plan-sheet-actions";
 import { createHash, randomUUID } from "node:crypto";
 
 import type { Browser } from "@e2e-dev/web";
@@ -254,7 +255,7 @@ describe("Recherche de symboles par exemple", () => {
       }
       expect((await readOwnedLines(fixture.projectId)).find(({ id }) => id === destination.line)?.quantity).toBe(8);
       await app.open(root);
-      await screen.getByRole("button", `Envoyer ce plan au devis : « ${name} »`, { exact: true }).click();
+      await openPlanSend(screen, name);
       const send = screen.getByRole("dialog", `Envoyer le plan « ${name} » au devis`, { exact: true });
       const contribution = send.getByTestId(`item-send-line-${itemId}-dpgf`);
       await expect(contribution).toContainText("10 u");

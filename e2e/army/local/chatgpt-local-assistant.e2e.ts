@@ -1,3 +1,4 @@
+import { openPlanSend } from "../takeoff/plan-sheet-actions";
 import { createHash, randomUUID } from "node:crypto";
 import { readOwnedEntries } from "../takeoff/item-table-support";
 import { launchPreparedPlanSet } from "../takeoff/prepared-takeoff";
@@ -1968,7 +1969,7 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     await retain.getByRole("button", "Retenir cette mesure", { exact: true }).click(work);
     await expect(screen.getByText("Retenu sur ce plan · 28 u", { exact: true })).toBeVisible(work);
     await ui.app.open(takeoff);
-    await screen.getByRole("button", `Envoyer ce plan au devis : « ${original} »`, { exact: true }).click(work);
+    await openPlanSend(screen, original, work);
     const send = screen.getByRole("dialog", `Envoyer le plan « ${original} » au devis`, { exact: true });
     await expect(send.getByTestId(`item-send-line-${item}-dpgf`)).toContainText("28 u", work);
     await send.getByRole("button", /^Envoyer \d+ postes? dans V1$/).click(work);

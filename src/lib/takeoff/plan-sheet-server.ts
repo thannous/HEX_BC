@@ -18,6 +18,7 @@ import { planReadingChoicesSchema } from "./plan-reading-choices";
 import {
   comparePlanOrder,
   planReadingState,
+  planSheetLocation,
   planSheetOrder,
   type PlanAttempt,
   type PlanSheet,
@@ -283,13 +284,16 @@ export async function readPlanSheet(
         ...file,
         metadata: asRecord(file.metadata),
       });
-      const level = stack.levels.find((l) => l.plans.some((p) => p.source_id === key || p.source_id === file.id));
-      const area = level?.plans.find((p) => p.source_id === key || p.source_id === file.id);
-      const order = planSheetOrder(name, level?.level ?? source?.plan_identity?.level, area?.zone);
+      const placements = stack.levels.flatMap((l) => l.plans
+        .filter((p) => p.source_id === key || p.source_id === file.id)
+        .map((p) => ({ building: l.building, level: l.level, rank: l.rank, zone: p.zone })));
+      const [level] = placements;
+      const order = planSheetOrder(name, level?.level ?? source?.plan_identity?.level, level?.zone);
       const row: PlanSheetRow = {
         id: file.id,
         key,
         name,
+        location: planSheetLocation(name, placements, source?.plan_identity),
         uncertainCoverage: jobFiles.some(
           ({ job, scoped, incomplete, unknown }) =>
             incomplete &&
@@ -316,6 +320,12 @@ export async function readPlanSheet(
     })
     .sort(comparePlanOrder);
   result.rows = placed.map(({ row }) => row);
+  // The launch dialog must not offer items without list ordering. Read only the member's
+  // existing list for the summary and resume label, as in the list of postes.
+  if (!listActive && result.rows.some((row) => row.attempts.some((a) => a.listRevisionId && a.state === "succeeded"))) {
+    const stored = await readStoredItemList(supabase, scope);
+    if (stored) result.reviewList = { revisionId: stored.row.id, items: stored.entries.map(({ item_id, label }) => ({ id: item_id, label })) };
+  }
   const effective = result.rows.flatMap((row) => {
     const { effective: job } = planReadingState(row.attempts);
     return job ? [{ row, job }] : [];

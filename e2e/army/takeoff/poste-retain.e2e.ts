@@ -1,3 +1,4 @@
+import { openPlanSend } from "./plan-sheet-actions";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { countOwnedReceipts, fictionalSendPlanPdf, posteFigure, readOwnedLines, readOwnedParts, seedItemSendAffaire, seedRetainDestination }
@@ -71,7 +72,7 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   await expect(screen.getByText("Retenu sur ce plan · 3 u", { exact: true })).toBeVisible();
   const { version, line } = await seedRetainDestination(seeded.projectId, item, owner.tenantId, owner.userId, scenario === "both" ? 2 : reference);
   await app.open(address);
-  await screen.getByRole("button", "Envoyer ce plan au devis : « sanitaires.pdf »", { exact: true }).click();
+  await openPlanSend(screen, "sanitaires.pdf");
   await expect(sendDialog.getByTestId(`item-send-line-${item}-dpgf`)).toContainText("3 u");
   if (scenario === "both") {
     await expect(sendDialog).toContainText("Référence DPGF · 2 u · Quantité cumulée · 3 u · Écart · 1 u");
@@ -138,7 +139,7 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
   await expect(screen.getByText("Écart à la DPGF · 3 u de plus · +300 %", { exact: true })).toBeVisible();
   await expect(retain).toBeEnabled();
   await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-  await screen.getByRole("button","Envoyer ce plan au devis : « refus.pdf »", { exact: true }).click();
+  await openPlanSend(screen, "refus.pdf");
   // The postes that stay are grouped by reason: the reason is read on the group that names the poste.
   await expect(dialog.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`)).toBeVisible();
   await expect(dialog.getByRole("list", "Postes non envoyés", { exact: true }).getByRole("listitem")

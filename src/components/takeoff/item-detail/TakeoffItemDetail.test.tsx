@@ -523,6 +523,16 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(onBack).not.toHaveBeenCalled();
   });
 
+  it.each([["annotation", "Annotation du plan"], ["symbol_count", "Comptage de symboles"]])(
+    "identifie la nature de la preuve %s sans déduire une position", async (method, label) => {
+      const current = DETAIL_READINGS[0]!;
+      const reading = { ...current, answer: { ...current.answer!,
+        observations: current.answer!.observations.map((observation) => ({ ...observation, method })) } };
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { items: [DETAIL_ITEMS[0]!], readings: [reading] });
+      await settle();
+      expect(evidence().getByText(`${label} · page 2`)).toBeVisible();
+    });
+
   it("offers « Aller à la page de la preuve » in the window's ⋯ menu and « Voir » on the reading's line where the proof has a page", async () => {
     open(address({}));
     await settle();
@@ -2524,6 +2534,16 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     } finally {
       wide();
     }
+  });
+
+  it("garde la progression visible même si le panneau de liste est fermé", async () => {
+    const analysis = await rdcReview({ limit: 100 });
+    analysis.initial.notFoundCount = 1;
+    analysis.initial.firstNotFoundItemId = ITEMS.notFound;
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { limit: 100 }, undefined, null, { analysis });
+    await settle();
+    expect(screen.getByText(/^Poste 1 sur 4 · \d+ à décider$/)).toBeVisible();
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste suivant · 1 sur 4" })).toBeVisible();
   });
 
   it("shows under 64rem the reading under review and the poste's place in the list, which the end rail says from 64rem", async () => {
