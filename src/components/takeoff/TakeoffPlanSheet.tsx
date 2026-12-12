@@ -172,7 +172,7 @@ export function TakeoffPlanSheet({
       ) : (
         <div className={styles.frame}>
           {showReadingHint && (
-            <p id={readingHintId} className="px-cell-edge pb-3 text-sm text-muted-foreground">
+            <p id={readingHintId} className="px-cell-edge pb-2 text-sm text-muted-foreground">
               {sheet.canPrepare || emptyAction ? "La lecture attend la préparation du métré." : "La lecture est réservée aux membres habilités."}
             </p>
           )}

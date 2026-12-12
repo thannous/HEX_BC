@@ -40,7 +40,7 @@ export function DashboardAffaires({ data, query, action }: Readonly<{
   return (
     <section aria-labelledby="dashboard-affaires-heading" data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-xs">
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 px-card pt-4">
-        <div className="flex flex-col items-baseline gap-x-3 min-[400px]:flex-row">
+        <div className="flex flex-col items-baseline gap-x-2 min-[400px]:flex-row">
           <h2 id="dashboard-affaires-heading" className="text-lg font-semibold text-foreground">Affaires</h2>
           <span role="status" aria-live="polite" aria-atomic="true"
             className={showCount || isPending ? "inline-flex items-center gap-2 text-xs text-muted-foreground" : "sr-only"}>
