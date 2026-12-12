@@ -7,6 +7,7 @@ import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readOwnedEntries } from "./item-table-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
+import { sheetPointers, type SheetPointer, tapPdf } from "./plan-gestures";
 import { seedItemSendAffaire } from "./poste-send-support";
 
 // The hand measures of a length poste the reading left uncertain, on a fictional plumbing sheet: no vector reading, so
@@ -103,40 +104,12 @@ async function fillPlanPdf() {
 
 /** A tap of the mouse on a point of the sheet, given in PDF points (y up). The taps of a journey are centimetres apart: none
  *  is the second tap of a double tap, which would end a stroke. */
-async function tapSheet(ui: NativeUi, x: number, y: number) {
-  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
-  if (!box) throw new Error("Le plan n’est pas affiché.");
-  const at = { x: box.x + (x / SHEET.width) * box.width, y: box.y + (1 - y / SHEET.height) * box.height };
-  await ui.mouse.move(at.x, at.y);
-  await ui.mouse.down();
-  await ui.mouse.up();
+function tapSheet(ui: NativeUi, x: number, y: number) {
+  return tapPdf(ui, SHEET, x, y);
 }
 
-type SheetPointer = { type: "pointerdown" | "pointermove" | "pointerup"; x: number; y: number; pointerType: "pen" | "touch";
-  pointerId: number; buttons: number; width?: number };
-
-/**
- * Pointer events of a pen or a finger on the sheet (points in PDF points, y up), dispatched in the page as a tablet sends
- * them: the runner's own input is a mouse, so a pen's and a finger's pointer events are made in the page, where the
- * plan's listeners and the frame's receive them; only their trust differs from an iPad's.
- */
-async function onSheet(ui: NativeUi, events: SheetPointer[], { captured = false } = {}) {
-  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
-  if (!box) throw new Error("Le plan n’est pas affiché.");
-  const sent = events.map((event) => ({ ...event, x: box.x + (event.x / SHEET.width) * box.width,
-    y: box.y + (1 - event.y / SHEET.height) * box.height }));
-  await ui.browser.evaluate(({ list, captured }) => {
-    // A captured pointer (a finger panning the plan) keeps sending to where it was pressed, wherever it goes.
-    const first = captured && list[0] ? document.elementFromPoint(list[0].x, list[0].y) : null;
-    for (const event of list) {
-      const target = first ?? document.elementFromPoint(event.x, event.y);
-      if (!target) throw new Error("Rien sous ce point.");
-      target.dispatchEvent(new PointerEvent(event.type, { bubbles: true, cancelable: true, composed: true, pointerId: event.pointerId,
-        pointerType: event.pointerType, isPrimary: true, button: 0, buttons: event.buttons, clientX: event.x, clientY: event.y,
-        pressure: event.buttons ? 0.5 : 0, width: event.width ?? 1, height: event.width ?? 1 }));
-    }
-    return true;
-  }, { list: sent, captured });
+function onSheet(ui: NativeUi, events: SheetPointer[], { captured = false } = {}) {
+  return sheetPointers(ui, SHEET, events, captured);
 }
 
 /** An Apple Pencil pressed at one point, slid and lifted at another. */

@@ -724,7 +724,13 @@ export type DevLoopCommand =
 
 const JOURNEY_FILE = /^e2e\/army\/(?:critical|local)\/[A-Za-z0-9][A-Za-z0-9._-]*\.e2e\.ts$/;
 
-/** Same selection rules as `run-tester-army-ci.ts critical`, and one is required. */
+// The gesture lab needs the single-worker takeoff selection. Only this file, in isolation, can
+// enter that selection from the development loop. Other critical selections retain their rules.
+export const GESTURE_LAB = "e2e/army/takeoff/metre-gestes.e2e.ts";
+export function isGestureLab(files: readonly string[]) {
+  return files.length === 1 && files[0] === GESTURE_LAB;
+}
+
 export function assertJourneySelection(selection: { grep?: unknown; files?: unknown }, fileExists: (file: string) => boolean) {
   const grep = selection.grep;
   const files = selection.files ?? [];
@@ -735,8 +741,9 @@ export function assertJourneySelection(selection: { grep?: unknown; files?: unkn
     new RegExp(grep);
     return { grep, files: [] as string[] };
   }
+  if (isGestureLab(files) && fileExists(GESTURE_LAB)) return { files: [GESTURE_LAB] };
   if (new Set(files).size !== files.length || files.some((file) => !JOURNEY_FILE.test(file) || !fileExists(file))) {
-    throw new Error("--files lists distinct existing e2e/army/critical or e2e/army/local *.e2e.ts paths, comma-separated.");
+    throw new Error("--files lists distinct existing e2e/army/critical or e2e/army/local *.e2e.ts paths, comma-separated, or the gesture lab alone.");
   }
   return { files: files as string[] };
 }
