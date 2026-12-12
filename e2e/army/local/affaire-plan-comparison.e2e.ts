@@ -216,6 +216,9 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
 
   const scanMs = performance.now() - start;
+  const zones = screen.getByRole("group", "Localiser les écarts sur la superposition");
+  const scanFalseZones = await zones.getByRole("button").count();
+  expect(scanFalseZones).toBe(0);
   await expect(screen.getByRole("button", /PLB-01_A.pdf.*p. 2 → p. 2 · Calage confirmé/)).toBeVisible();
   const calibration = screen.getByRole("button", "Réglages du calage", { exact: true });
   await expect(calibration).toHaveAttribute("aria-expanded", "false");
@@ -226,7 +229,9 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await marks.click();
   await expect(marks).toHaveAttribute("aria-pressed", "true");
   await raw.click();
-  await expect(screen.getByText(/Différences visibles à cette résolution/)).toBeVisible();
+  // Identical rasters need not have visible sampling fringes. Check raw edits on page 5.
+  await expect(screen.getByText(/· Écarts bruts$/)).toBeVisible();
+  await expect(screen.getByText(/visibles? à cette résolution/)).toBeVisible();
   await expect(raw).toHaveAttribute("aria-pressed", "true");
   await raw.click();
   await expect(screen.getByText(/Aucune différence visible à cette résolution/)).toBeVisible();
@@ -251,7 +256,6 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await screen.getByRole("img", "Superposition", { exact: true }).scrollIntoView();
   await app.screenshot("TKPC01-proposal");
   // The added length crosses the middle column and the two removed valves are inside it.
-  const zones = screen.getByRole("group", "Localiser les écarts sur la superposition");
   const addedZone = zones.getByRole("button", "Centre · ajout, retrait", { exact: true });
   await expect(zones.getByRole("button", /^(Haut|Bas|Milieu gauche)/)).toHaveCount(0);
   await addedZone.click();
@@ -336,8 +340,12 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(zones.getByRole("button", "Haut gauche · ajout, retrait", { exact: true })).toBeVisible();
   await screen.getByRole("img", "Superposition", { exact: true }).scrollIntoView();
   await app.screenshot("TKPC01-letter");
+  await calibration.click();
+  await raw.click();
+  await expect(screen.getByText(/· Écarts bruts$/)).toBeVisible();
+  await expect(screen.getByText(/Différences visibles à cette résolution/)).toBeVisible();
   await recordEvidence(army, "plan-comparison", { reference: 24, revised: 32, positiveCents: 46000, negativeCents: -24000,
-    netCents: 22000, scanFalseZones: 0, letterZone: "Haut gauche", scanMs, drawingMs, maxErrorPx, anchors: pipe.proof.anchors });
+    netCents: 22000, scanFalseZones, letterZone: "Haut gauche", scanMs, drawingMs, maxErrorPx, anchors: pipe.proof.anchors });
 });
 
 armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis émis dans MergeOne", {
