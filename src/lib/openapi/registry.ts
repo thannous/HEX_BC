@@ -42,7 +42,8 @@ import { saveTakeoffDpgfManualLinkResponseSchema as sharedTakeoffDpgfManualLinkR
 import { saveTakeoffReviewDecisionResponseSchema as sharedTakeoffDpgfReviewDecisionResponseDataSchema } from "@/lib/takeoff/review-response-contracts";
 import { updateTakeoffRiskAlertStatusResponseSchema as sharedTakeoffRiskAlertStatusResponseDataSchema } from "@/lib/takeoff/risk-response-contracts";
 import { estimateCreateResponseSchema, estimateStatusResponseSchema, estimateVersionIdResponseSchema, estimateVerifySealResponseSchema, estimateItemWriteResponseSchema, estimateBulkUpdateResponseSchema, estimateEventsResponseSchema, estimateSettingsResponseSchema, estimatePromoteVariantResponseSchema } from "@/lib/estimates/write-response-contracts";
-import { takeoffDpgfComparisonResponseSchema, takeoffDpgfComparisonViewSchema, takeoffDpgfReviewDecisionSchema } from "@/lib/takeoff/dpgf-comparison-contracts";
+import { DPGF_SUMMARY_MEDIA_TYPE, takeoffDpgfComparisonResponseSchema, takeoffDpgfComparisonViewSchema,
+  takeoffDpgfReviewDecisionSchema, takeoffDpgfSummaryResponseSchema } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { takeoffLineEvidencePanelResponseSchema } from "@/lib/takeoff/line-evidence-contracts";
 import { TAKEOFF_RULE_IDS } from "@/lib/takeoff/rules/types";
 import { estimateItemDeleteResponseSchema, estimateItemsMoveResponseSchema, estimateItemsReorderResponseSchema } from "@/lib/estimates/item-structure-contracts";
@@ -3699,10 +3700,14 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       takeoffCompareThresholdQueryParameter,
     ],
     responses: {
-      "200": jsonResponse(
-        "Comparaison DPGF vs takeoff retournee.",
-        apiTakeoffDpgfComparisonSchemaDefinition
-      ),
+      "200": {
+        description: "Comparaison complète par défaut. Pour recevoir uniquement les compteurs, envoyer le type de résumé seul dans Accept. Les contrôles et la synchronisation des preuves de la page demandée restent identiques.",
+        contents: [
+          { contentType: "application/json", schema: apiTakeoffDpgfComparisonSchemaDefinition },
+          { contentType: DPGF_SUMMARY_MEDIA_TYPE,
+            schema: successResponseSchemaDefinition("ApiTakeoffDpgfSummaryResponse", takeoffDpgfSummaryResponseSchema) },
+        ],
+      },
       ...takeoffJobsErrorResponses,
     },
   },

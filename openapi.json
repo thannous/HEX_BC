@@ -36163,11 +36163,16 @@
         ],
         "responses": {
           "200": {
-            "description": "Comparaison DPGF vs takeoff retournee.",
+            "description": "Comparaison complète par défaut. Pour recevoir uniquement les compteurs, envoyer le type de résumé seul dans Accept. Les contrôles et la synchronisation des preuves de la page demandée restent identiques.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiTakeoffDpgfComparisonResponse"
+                }
+              },
+              "application/vnd.mergeone.dpgf-summary+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffDpgfSummaryResponse"
                 }
               }
             }
@@ -144929,6 +144934,104 @@
               "manual_link_candidates",
               "unused_takeoff_items",
               "pagination"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffDpgfSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "projection": {
+                "type": "string",
+                "const": "summary"
+              },
+              "job_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "version_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "view": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "exceptions_only"
+                ]
+              },
+              "summary": {
+                "type": "object",
+                "properties": {
+                  "reliable_matches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "to_confirm": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "significant_gaps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "forced_manual": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "lines_without_proof": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "unused_takeoff_items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "total_lines": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "reliable_matches",
+                  "to_confirm",
+                  "significant_gaps",
+                  "forced_manual",
+                  "lines_without_proof",
+                  "unused_takeoff_items",
+                  "total_lines"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "projection",
+              "job_id",
+              "version_id",
+              "view",
+              "summary"
             ],
             "additionalProperties": false
           }

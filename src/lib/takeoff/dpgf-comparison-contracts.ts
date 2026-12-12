@@ -192,6 +192,35 @@ export type TakeoffDpgfComparisonRow = z.infer<typeof takeoffDpgfComparisonRowSc
 export type TakeoffDpgfComparisonSummary = z.infer<typeof takeoffDpgfComparisonSummarySchema>;
 export type TakeoffDpgfComparisonResponse = z.infer<typeof takeoffDpgfComparisonResponseSchema>;
 
+export const DPGF_SUMMARY_MEDIA_TYPE = "application/vnd.mergeone.dpgf-summary+json";
+
+export const takeoffDpgfSummaryResponseSchema = z.object({
+  projection: z.literal("summary"),
+  job_id: uuid,
+  version_id: uuid,
+  view: takeoffDpgfComparisonViewSchema,
+  summary: takeoffDpgfComparisonSummarySchema,
+}).strict();
+
+export function projectDpgfSummary({ job_id, version_id, view, summary }: TakeoffDpgfComparisonResponse) {
+  return { projection: "summary" as const, job_id, version_id, view, summary };
+}
+
+/** A server that predates the compact representation still sends the full
+ * page. Validate that whole contract before projecting it locally. */
+export function parseTakeoffDpgfSummaryResponse(payload: unknown, identity: {
+  jobId: string; versionId: string; view: TakeoffDpgfComparisonView;
+}) {
+  if (!payload || typeof payload !== "object" || !("projection" in payload))
+    return projectDpgfSummary(parseTakeoffDpgfComparisonResponse(payload, identity));
+  const result = takeoffDpgfSummaryResponseSchema.safeParse(payload);
+  if (!result.success || !sameUuid(result.data.job_id, identity.jobId) ||
+      !sameUuid(result.data.version_id, identity.versionId) || result.data.view !== identity.view) {
+    throw new Error("Le résumé de comparaison DPGF est invalide. Rechargez la comparaison avant toute nouvelle action.");
+  }
+  return result.data;
+}
+
 export function parseTakeoffDpgfComparisonResponse(payload: unknown, identity: {
   jobId: string; versionId: string; view?: TakeoffDpgfComparisonView; cursor?: string | null;
 }): TakeoffDpgfComparisonResponse {

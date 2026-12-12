@@ -35,7 +35,7 @@ vi.mock("@/lib/takeoff/client", async (importActual) => ({
   patchTakeoffItems: vi.fn(),
   listTakeoffJobs: vi.fn(async () => ({ jobs: [], pagination: { limit: 100, offset: 0, total: 0 } })),
   fetchAllTakeoffDpgfComparison: vi.fn(() => new Promise(() => undefined)),
-  fetchTakeoffDpgfComparison: vi.fn(() => new Promise(() => undefined)),
+  fetchTakeoffDpgfSummary: vi.fn(() => new Promise(() => undefined)),
   fetchTakeoffRiskRadar: vi.fn(() => new Promise(() => undefined)),
   saveTakeoffReviewDecision: vi.fn(async () => ({})),
 }));

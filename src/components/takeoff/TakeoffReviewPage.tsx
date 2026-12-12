@@ -104,7 +104,7 @@ const LazyValidationReviewPanel = dynamic(
   }
 );
 import {
-  fetchTakeoffDpgfComparison,
+  fetchTakeoffDpgfSummary,
   fetchAllTakeoffDpgfComparison,
   fetchTakeoffJob,
   fetchTakeoffJobWithAllItems,
@@ -309,13 +309,16 @@ export default function TakeoffReviewPage({
   const [applySelectionSubmitting, setApplySelectionSubmitting] = useState(false);
   const [applySelectionError, setApplySelectionError] = useState<string | null>(null);
 
-  const [dpgfCompare, setDpgfCompare] = useState<{
-    data: TakeoffDpgfComparisonResponse;
-    mode: DpgfFetchMode;
-  } | null>(null);
+  const [dpgfCompare, setDpgfCompare] = useState<
+    | { mode: "detail"; data: TakeoffDpgfComparisonResponse }
+    | { mode: "summary"; data: Awaited<ReturnType<typeof fetchTakeoffDpgfSummary>> }
+    | null
+  >(null);
   const dpgfCompareData = dpgfCompare?.data ?? null;
-  const [dpgfCompareLoading, setDpgfCompareLoading] = useState(false);
-  const [dpgfCompareError, setDpgfCompareError] = useState<string | null>(null);
+  const [readingDpgf, setDpgfCompareLoading] = useState(false);
+  const [dpgfReadError, setDpgfCompareError] = useState<string | null>(null);
+  const dpgfCompareLoading = versionId !== null && readingDpgf;
+  const dpgfCompareError = versionId !== null ? dpgfReadError : null;
   // TI-721: the read in flight. A newer read aborts it, so the comparison shown is always the last one asked for.
   const dpgfCompareReadRef = useRef<AbortController | null>(null);
 
@@ -427,28 +430,13 @@ export default function TakeoffReviewPage({
       try {
         setDpgfCompareLoading(true);
         setDpgfCompareError(null);
-        const response =
-          mode === "detail"
-            ? await fetchAllTakeoffDpgfComparison(
-                jobId,
-                {
-                  version_id: versionId,
-                  page_size: DPGF_COMPARE_PAGE_SIZE,
-                  view: dpgfCompareView,
-                },
-                { signal: read.signal }
-              )
-            : await fetchTakeoffDpgfComparison(
-                jobId,
-                {
-                  version_id: versionId,
-                  page_size: 1,
-                  view: dpgfCompareView,
-                },
-                { signal: read.signal }
-              );
+        const query = { version_id: versionId, view: dpgfCompareView };
+        const options = { signal: read.signal };
+        const result = mode === "detail"
+          ? { mode, data: await fetchAllTakeoffDpgfComparison(jobId, { ...query, page_size: DPGF_COMPARE_PAGE_SIZE }, options) } as const
+          : { mode, data: await fetchTakeoffDpgfSummary(jobId, query, options) } as const;
         if (read.signal.aborted) return;
-        setDpgfCompare({ data: response, mode });
+        setDpgfCompare(result);
       } catch (error) {
         if (read.signal.aborted) return;
         // A failed refresh keeps the comparison shown, and what is typed in it, under the error.
@@ -470,32 +458,31 @@ export default function TakeoffReviewPage({
     [dpgfCompareView, jobId, versionId]
   );
 
-  useEffect(() => () => dpgfCompareReadRef.current?.abort(), []);
+  useEffect(() => () => dpgfCompareReadRef.current?.abort(), [jobId, versionId]);
 
-  // The comparison of another view is dropped while rendering, so the read below starts once for the new view.
-  if (dpgfCompare && dpgfCompare.data.view !== dpgfCompareView) {
+  // A reused screen must not display or reuse the previous job's or version's counters.
+  if (dpgfCompare && (dpgfCompare.data.view !== dpgfCompareView ||
+      dpgfCompare.data.job_id.toLowerCase() !== jobId.toLowerCase() ||
+      dpgfCompare.data.version_id.toLowerCase() !== versionId?.toLowerCase())) {
     setDpgfCompare(null);
   }
 
+  // Losing a summary on a failed detail read doesn't change the need for details. Depending on the
+  // response object here would immediately fetch every page again on the same tab.
+  const nextMode: DpgfFetchMode = activeTab === "dpgf" ? "detail" : "summary";
+  const hasRequiredData =
+    dpgfCompare?.data.view === dpgfCompareView &&
+    (dpgfCompare.mode === "detail" || dpgfCompare.mode === nextMode);
   useEffect(() => {
-    const nextMode: DpgfFetchMode = activeTab === "dpgf" ? "detail" : "summary";
-    const hasRequiredData =
-      dpgfCompare?.data.view === dpgfCompareView &&
-      (dpgfCompare.mode === "detail" || dpgfCompare.mode === nextMode);
-
-    if (hasRequiredData) {
-      return;
-    }
-
-    void loadDpgfComparison(nextMode);
-  }, [activeTab, currentReviewMode, dpgfCompare, dpgfCompareView, loadDpgfComparison]);
+    if (!hasRequiredData) void loadDpgfComparison(nextMode);
+  }, [activeTab, currentReviewMode, hasRequiredData, loadDpgfComparison, nextMode]);
 
   // TI-721: the comparison stays shown while it is read again, so the decision being typed in it is kept. Emptying it
   // showed the loading state in its place and started a second read beside this one.
   const refreshDpgfCompare = useCallback(() => {
     void loadDpgfComparison("detail");
   }, [loadDpgfComparison]);
-  // The DPGF tab shows every line of its view. Until they are read (only the one-line summary read, or nothing yet, as
+  // The DPGF tab shows every line of its view. Until they are read (only counters read, or nothing yet, as
   // on a view change before its read starts), it shows the loading state.
   const dpgfCompareDetail = dpgfCompare?.mode === "detail" ? dpgfCompare.data : null;
 
@@ -1102,7 +1089,7 @@ export default function TakeoffReviewPage({
           applySelectionError={applySelectionError}
           dpgfCompareData={dpgfCompareDetail}
           dpgfCompareView={dpgfCompareView}
-          dpgfCompareLoading={dpgfCompareLoading || (dpgfCompareDetail === null && dpgfCompareError === null)}
+          dpgfCompareLoading={versionId !== null && (dpgfCompareLoading || (dpgfCompareDetail === null && dpgfCompareError === null))}
           dpgfCompareError={dpgfCompareError}
           onSetDpgfCompareView={setDpgfCompareView}
           onRefreshDpgfCompare={refreshDpgfCompare}

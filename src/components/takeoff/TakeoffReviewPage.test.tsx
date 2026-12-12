@@ -28,14 +28,14 @@ vi.mock("@/lib/takeoff/client", async (importActual) => ({
   fetchTakeoffJob: vi.fn(),
   listTakeoffJobs: vi.fn(async () => ({ jobs: [], pagination: { limit: 100, offset: 0, total: 0 } })),
   fetchAllTakeoffDpgfComparison: vi.fn(),
-  fetchTakeoffDpgfComparison: vi.fn(() => new Promise(() => undefined)),
+  fetchTakeoffDpgfSummary: vi.fn(() => new Promise(() => undefined)),
   fetchTakeoffRiskRadar: vi.fn(() => new Promise(() => undefined)),
   saveTakeoffReviewDecision: vi.fn(async () => ({})),
   patchTakeoffItems: vi.fn(),
 }));
 
 import TakeoffReviewPage from "@/components/takeoff/TakeoffReviewPage";
-import { fetchAllTakeoffDpgfComparison, fetchTakeoffJob, patchTakeoffItems } from "@/lib/takeoff/client";
+import { fetchAllTakeoffDpgfComparison, fetchTakeoffDpgfSummary, fetchTakeoffJob, patchTakeoffItems } from "@/lib/takeoff/client";
 import type { TakeoffDpgfComparisonResponse, TakeoffDpgfComparisonRow, TakeoffJobDetailResponse, TakeoffJobItem } from "@/lib/takeoff/types";
 
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
@@ -56,6 +56,11 @@ const comparison = (labelB: string): TakeoffDpgfComparisonResponse => ({
   rows: [row("33333333-3333-4333-8333-333333333331", "Cloison BA13", 1), row("33333333-3333-4333-8333-333333333332", labelB, 2)],
   manual_link_candidates: [], unused_takeoff_items: [], pagination: { page_size: 200, next_cursor: null, total: 2 },
 });
+const excludedLine = { id: "44444444-4444-4444-8444-444444444444", designation: "Ballon ECS", quantity: 1, unit: "u",
+  confidence: 0.9, evidence: "Symbole repéré « Ballon ECS »", source_file_name: "plan-fictif.pdf", source_page: 2,
+  metadata: {}, is_excluded: true, exclusion_reason: "Comptage à vérifier sur le plan.", is_verified: false,
+  verified_at: null, verified_by: null, created_at: "2026-02-25T09:00:00.000Z", updated_at: "2026-02-25T09:00:00.000Z",
+  rule_results: [], rules_evaluated_at: "2026-02-25T09:00:00.000Z", rules_stale: false } as unknown as TakeoffJobItem;
 const JOB = {
   job: { id: JOB_ID, estimate_version_id: VERSION_ID, source_file_name: null, plan_set_id: null, level: "A", status: "completed", version_number: 1 },
   result: { confidence: 0.84, tables: [] },
@@ -89,6 +94,68 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
+});
+
+it("does not keep a failed summary when the same review is reused without a destination", async () => {
+  navigation.searchParams = new URLSearchParams();
+  const included = { ...excludedLine, is_excluded: false, exclusion_reason: null };
+  vi.mocked(fetchTakeoffJob).mockResolvedValue({ ...JOB, items: { data: [included], pagination: { limit: 200, offset: 0, total: 1 } } });
+  vi.mocked(fetchTakeoffDpgfSummary).mockRejectedValueOnce(new Error("indisponible"));
+  const review = (version: string | null) => <TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={version} />;
+  const { rerender } = render(review(VERSION_ID));
+  const error = "Impossible de charger la comparaison DPGF.";
+  expect(await screen.findByText(error, {}, { timeout: 4000 })).toBeVisible();
+  rerender(review(null));
+  expect(screen.queryByText(error)).toBeNull();
+  expect(fetchTakeoffDpgfSummary).toHaveBeenCalledOnce();
+});
+
+it("reads only counters outside the DPGF tab and discards them when the version changes", async () => {
+  navigation.searchParams = new URLSearchParams("reviewMode=production&view=items");
+  vi.mocked(fetchTakeoffJob).mockResolvedValue(JOB);
+  const nextId = "55555555-5555-4555-8555-555555555555";
+  const summary = { projection: "summary" as const, view: "all" as const, job_id: JOB_ID, summary: comparison("Mur").summary };
+  vi.mocked(fetchTakeoffDpgfSummary)
+    .mockResolvedValueOnce({ ...summary, version_id: VERSION_ID })
+    .mockResolvedValueOnce({ ...summary, version_id: nextId });
+  const reads = heldComparisonReads();
+  const review = (version: string) => <TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={version} />;
+  const { rerender } = render(review(VERSION_ID));
+  await waitFor(() => expect(fetchTakeoffDpgfSummary).toHaveBeenCalledTimes(1));
+  rerender(review(nextId));
+  await waitFor(() => expect(fetchTakeoffDpgfSummary).toHaveBeenCalledTimes(2));
+  expect(fetchTakeoffDpgfSummary).toHaveBeenLastCalledWith(JOB_ID, { version_id: nextId, view: "all" },
+    { signal: expect.any(AbortSignal) });
+  expect(fetchAllTakeoffDpgfComparison).not.toHaveBeenCalled();
+  navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
+  rerender(review(nextId));
+  await waitFor(() => expect(reads.count()).toBe(1));
+  expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledWith(JOB_ID, { version_id: nextId, page_size: 200, view: "all" },
+    { signal: expect.any(AbortSignal) });
+});
+
+it("does not automatically download every page again when the detail read after a summary fails", async () => {
+  navigation.searchParams = new URLSearchParams("reviewMode=production&view=items");
+  vi.mocked(fetchTakeoffJob).mockResolvedValue(JOB);
+  vi.mocked(fetchTakeoffDpgfSummary).mockResolvedValue({
+    projection: "summary", job_id: JOB_ID, version_id: VERSION_ID, view: "all", summary: comparison("Mur").summary,
+  });
+  vi.mocked(fetchAllTakeoffDpgfComparison).mockRejectedValue(new Error("dernière page indisponible"));
+  const review = () => <TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />;
+  const { rerender } = render(review());
+  await waitFor(() => expect(fetchTakeoffDpgfSummary).toHaveBeenCalledOnce());
+  navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
+  rerender(review());
+  expect(await screen.findByText("Impossible de charger la comparaison DPGF.", {}, { timeout: 4000 })).toBeVisible();
+  expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledOnce();
+  navigation.searchParams = new URLSearchParams("reviewMode=production&view=items");
+  rerender(review());
+  await waitFor(() => expect(fetchTakeoffDpgfSummary).toHaveBeenCalledTimes(2));
+  vi.mocked(fetchAllTakeoffDpgfComparison).mockResolvedValue(comparison("Mur"));
+  navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
+  rerender(review());
+  expect(await screen.findByLabelText("Justification humaine")).toBeVisible();
+  expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(2);
 });
 
 // TI-721, written before the fix: « Rafraîchir » emptied the comparison, so the tab showed its loading state in place
@@ -204,11 +271,7 @@ describe("TakeoffReviewPage, the plans of the request", () => {
 describe("TakeoffReviewPage, validating an excluded line", () => {
   it("saves the inclusion alone, then the validation, and shows the line validated", async () => {
     navigation.searchParams = new URLSearchParams("reviewMode=validation");
-    const stored = { id: "44444444-4444-4444-8444-444444444444", designation: "Ballon ECS", quantity: 1, unit: "u",
-      confidence: 0.9, evidence: "Symbole repéré « Ballon ECS »", source_file_name: "plan-fictif.pdf", source_page: 2,
-      metadata: {}, is_excluded: true, exclusion_reason: "Comptage à vérifier sur le plan.", is_verified: false,
-      verified_at: null, verified_by: null, created_at: "2026-02-25T09:00:00.000Z", updated_at: "2026-02-25T09:00:00.000Z",
-      rule_results: [], rules_evaluated_at: "2026-02-25T09:00:00.000Z", rules_stale: false } as unknown as TakeoffJobItem;
+    const stored = excludedLine;
     vi.mocked(fetchTakeoffJob).mockResolvedValue({ ...JOB, items: { data: [stored], pagination: { limit: 200, offset: 0, total: 1 } } });
     let saved = stored;
     vi.mocked(patchTakeoffItems).mockImplementation(async (_jobId, body) => {

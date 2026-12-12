@@ -22,7 +22,7 @@ vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ profile: { 
 vi.mock("@/hooks/useFeatureFlag", () => ({ useFeatureFlag: () => ({ enabled: false, value: null }) }));
 vi.mock("@/lib/takeoff/client", () => ({
   fetchTakeoffJobWithAllItems: vi.fn(),
-  fetchTakeoffDpgfComparison: vi.fn(),
+  fetchTakeoffDpgfSummary: vi.fn(),
   patchTakeoffItems: vi.fn(),
   applyTakeoffJob: vi.fn(),
   isTakeoffApiError: () => false,
@@ -35,7 +35,7 @@ vi.mock("@/lib/takeoff/page-contributions-client", () => ({
 vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({ useTakeoffRequestActivity: () => ({ data: undefined }) }));
 
 import { TakeoffTargetedReview } from "@/components/takeoff/review/TakeoffTargetedReview";
-import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems } from "@/lib/takeoff/client";
+import { fetchTakeoffDpgfSummary, fetchTakeoffJobWithAllItems } from "@/lib/takeoff/client";
 import { fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
 
@@ -55,7 +55,7 @@ beforeEach(() => {
     job: { id: JOB_ID, status: "completed", level: "C", source_file_name: "plan-fictif.pdf", plan_set_id: null, version_number: 1 },
     items: { data: [weld], pagination: { total: 1, offset: 0, limit: 200 } },
   } as never);
-  vi.mocked(fetchTakeoffDpgfComparison).mockResolvedValue({ summary: { total_lines: 0, to_confirm: 0, significant_gaps: 0,
+  vi.mocked(fetchTakeoffDpgfSummary).mockResolvedValue({ summary: { total_lines: 0, to_confirm: 0, significant_gaps: 0,
     lines_without_proof: 0, forced_manual: 0, unused_takeoff_items: 0 } } as never);
   vi.mocked(fetchTakeoffJobPageContributions).mockResolvedValue({ version_id: VERSION_ID, pages: [], jobs: [],
     unidentified_item_ids: [], other_takeoff_line_count: 0 });

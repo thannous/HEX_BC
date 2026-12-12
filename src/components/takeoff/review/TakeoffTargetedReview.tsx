@@ -37,7 +37,7 @@ import { WorkspaceNote, bareKeyMayDecide } from "@/components/workspace";
 import { useUserContext } from "@/lib/auth/user-context";
 import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL } from "@/lib/takeoff/apply-readiness";
 import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
-import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, isTakeoffApiError, patchTakeoffItems, saveTakeoffPageBasis } from "@/lib/takeoff/client";
+import { fetchTakeoffDpgfSummary, fetchTakeoffJobWithAllItems, isTakeoffApiError, patchTakeoffItems, saveTakeoffPageBasis } from "@/lib/takeoff/client";
 import { hasBlockingTakeoffDpgfExceptions } from "@/lib/takeoff/dpgf-review-guards";
 import { hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
 import { isUndecidedHypothesis, takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
@@ -230,7 +230,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     const controller = new AbortController();
     setDpgf((previous) => ({ ...previous, loading: true }));
     // The application refuses DPGF links still to settle: read as the review reads them.
-    void fetchTakeoffDpgfComparison(jobId, { version_id: versionId, page_size: 1, view: "all" }, { signal: controller.signal }).then((response) => {
+    void fetchTakeoffDpgfSummary(jobId, { version_id: versionId, view: "all" }, { signal: controller.signal }).then((response) => {
+      if (controller.signal.aborted) return;
       setDpgf({ loading: false, error: null, blocking: hasBlockingTakeoffDpgfExceptions(response.summary) });
     }, (error: unknown) => {
       if (!controller.signal.aborted) {
@@ -675,9 +676,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             : included.some(hasBlockingTakeoffAnomaly) ? "Corrigez les anomalies bloquantes (désignation vide, quantité nulle) dans la revue complète."
             : !review.guard.passed ? `${review.guard.blocked_items.length} ligne${review.guard.blocked_items.length > 1 ? "s" : ""} à trancher avant l’application.`
               // Lot 2 M2: no DPGF reconciliation to wait for without a version (the send's preview refuses a DPGF draft).
-              : versionId && dpgf.loading ? LOADING_DPGF
-                : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l’application."
-                  : dpgf.blocking ? "Des rapprochements DPGF restent à trancher dans la revue complète." : null;
+              : !versionId ? null
+                : dpgf.loading ? LOADING_DPGF
+                  : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l’application."
+                    : dpgf.blocking ? "Des rapprochements DPGF restent à trancher dans la revue complète." : null;
 
   const reviewHref = takeoffReviewHref({ projectId, jobId, versionId });
   const targetedHref = (otherJobId: string, itemId: string) =>

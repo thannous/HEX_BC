@@ -11,6 +11,7 @@ export type OpenApiHttpMethod =
 export type OpenApiSchemaIO = "input" | "output";
 export type OpenApiContentType =
   | "application/json"
+  | "application/vnd.mergeone.dpgf-summary+json"
   | "multipart/form-data"
   | "text/csv"
   | "application/pdf"

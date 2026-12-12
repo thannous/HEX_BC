@@ -1,6 +1,6 @@
 import { ok } from "@/lib/http/api-response";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import { parseTakeoffDpgfComparisonResponse } from "@/lib/takeoff/dpgf-comparison-contracts";
+import { DPGF_SUMMARY_MEDIA_TYPE, parseTakeoffDpgfComparisonResponse, projectDpgfSummary } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { buildTakeoffRowRiskMap } from "@/lib/takeoff/risk-radar";
 import {
   fetchTakeoffActiveRiskAlerts,
@@ -33,9 +33,16 @@ export async function GET(
         risk: lineRiskByLineId.get(row.line_id) ?? row.risk,
       })),
     };
-    return ok(parseTakeoffDpgfComparisonResponse(response, {
+    // Validate the same page, including its proofs, for both representations.
+    const page = parseTakeoffDpgfComparisonResponse(response, {
       jobId, versionId: query.version_id, view: query.view, cursor: query.cursor,
-    }));
+    });
+    const compact = request.headers.get("Accept")?.toLowerCase() === DPGF_SUMMARY_MEDIA_TYPE;
+    const result = compact ? ok(projectDpgfSummary(page)) : ok(page);
+    if (compact) result.headers.set("Content-Type", DPGF_SUMMARY_MEDIA_TYPE);
+    result.headers.set("Vary", "Accept");
+    result.headers.set("Cache-Control", "private, no-store");
+    return result;
   } catch (error) {
     return toTakeoffRouteErrorResponse(error);
   }

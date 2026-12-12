@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   fetchAllTakeoffDpgfComparison,
+  fetchTakeoffDpgfSummary,
   fetchTakeoffDpgfComparison,
   fetchTakeoffLineEvidencePanel,
   fetchTakeoffMappingRules,
@@ -266,14 +267,48 @@ describe("takeoff client mapping rules wrappers", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it.each(["comparison", "evidence"])("keeps the caller abort signal for the %s read", async (read) => {
+  it("requests only the DPGF counters and still validates a full page from an older server", async () => {
+    const { job_id, version_id, view, summary } = DPGF_COMPARE_PAGE_1;
+    const compact = { projection: "summary", job_id, version_id, view, summary };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: compact }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: DPGF_COMPARE_PAGE_1 }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: { ...DPGF_COMPARE_PAGE_1, manual_link_candidates: [] } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const read = () => fetchTakeoffDpgfSummary(JOB_ID, { version_id, view });
+    expect(await read()).toEqual(compact);
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("page_size=1&view=all"),
+      expect.objectContaining({ headers: { Accept: "application/vnd.mergeone.dpgf-summary+json" } }));
+    expect(await read()).toEqual(compact);
+    await expect(read()).rejects.toMatchObject({ status: 502, code: "TAKEOFF_INVALID_RESPONSE" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not accept stale, malformed, or partial DPGF summaries", async () => {
+    const { job_id, version_id, view, summary } = DPGF_COMPARE_PAGE_1;
+    const compact = { projection: "summary", job_id, version_id, view, summary };
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    for (const change of [
+      { job_id: version_id }, { version_id: job_id }, { view: "exceptions_only" },
+      { summary: { ...summary, to_confirm: 100 } }, { rows: [] }, { projection: "unknown" }, { projection: undefined },
+    ]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, data: { ...compact, ...change } }));
+      await expect(fetchTakeoffDpgfSummary(JOB_ID, { version_id, view }))
+        .rejects.toMatchObject({ status: 502, code: "TAKEOFF_INVALID_RESPONSE", retryable: false });
+    }
+  });
+
+  it.each(["summary", "comparison", "evidence"])("keeps the caller abort signal for the %s read", async (read) => {
     const controller = new AbortController();
     const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
     }));
     vi.stubGlobal("fetch", fetchMock);
     const query = { version_id: DPGF_COMPARE_PAGE_1.version_id };
-    const pending = read === "comparison"
+    const pending = read === "summary"
+      ? fetchTakeoffDpgfSummary(JOB_ID, { ...query, view: "all" }, { signal: controller.signal })
+      : read === "comparison"
       ? fetchTakeoffDpgfComparison(JOB_ID, query, { signal: controller.signal })
       : fetchTakeoffLineEvidencePanel(JOB_ID, DPGF_COMPARE_PAGE_1.rows[0].line_id, query, { signal: controller.signal });
     const assertion = expect(pending).rejects.toMatchObject({ name: "AbortError" });

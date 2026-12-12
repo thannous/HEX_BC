@@ -28,7 +28,7 @@ import {
   parseTakeoffPriceSuggestionResponse,
   parseTakeoffPriceSuggestionReviewResponse,
 } from "@/lib/takeoff/price-suggestion-contracts";
-import { parseTakeoffDpgfComparisonResponse } from "@/lib/takeoff/dpgf-comparison-contracts";
+import { DPGF_SUMMARY_MEDIA_TYPE, parseTakeoffDpgfComparisonResponse, parseTakeoffDpgfSummaryResponse } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { parseTakeoffLineEvidencePanelResponse } from "@/lib/takeoff/line-evidence-contracts";
 import { getEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
 import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER } from "@/lib/estimates/lock-session";
@@ -775,33 +775,54 @@ function validateTakeoffResponse<T>(jobId: string | undefined, parse: () => T): 
   }
 }
 
-export async function fetchTakeoffDpgfComparison(
-  jobId: string,
-  query: {
-    version_id: string;
-    cursor?: string;
-    page_size?: number;
-    view?: "all" | "exceptions_only";
-    mode?: "lecture";
-  },
-  options?: { signal?: AbortSignal }
-): Promise<TakeoffDpgfComparisonResponse> {
-  const searchParams = new URLSearchParams();
-  searchParams.set("version_id", query.version_id);
-  if (query.cursor) searchParams.set("cursor", query.cursor);
-  if (typeof query.page_size === "number") {
-    searchParams.set("page_size", String(query.page_size));
-  }
-  if (query.view) searchParams.set("view", query.view);
-  if (query.mode) searchParams.set("mode", query.mode);
+type DpgfPageQuery = {
+  version_id: string;
+  cursor?: string;
+  page_size?: number;
+  view?: "all" | "exceptions_only";
+  mode?: "lecture";
+};
 
+async function readDpgfPage<T>(
+  jobId: string,
+  query: DpgfPageQuery,
+  options: { signal?: AbortSignal } | undefined,
+  parse: (payload: unknown) => T,
+  accept?: string
+): Promise<T> {
+  const params = new URLSearchParams({ version_id: query.version_id });
+  if (query.cursor) params.set("cursor", query.cursor);
+  if (typeof query.page_size === "number") params.set("page_size", String(query.page_size));
+  if (query.view) params.set("view", query.view);
+  if (query.mode) params.set("mode", query.mode);
   const response = await requestTakeoffJson<unknown>(
-    `/api/takeoff/jobs/${encodeURIComponent(jobId)}/dpgf-compare?${searchParams.toString()}`,
-    { method: "GET", signal: options?.signal },
+    `/api/takeoff/jobs/${encodeURIComponent(jobId)}/dpgf-compare?${params}`,
+    { method: "GET", signal: options?.signal, ...(accept ? { headers: { Accept: accept } } : {}) },
     "Impossible de charger la comparaison DPGF.",
     true
   );
-  return validateTakeoffResponse(jobId, () => parseTakeoffDpgfComparisonResponse(response, {
+  return validateTakeoffResponse(jobId, () => parse(response));
+}
+
+/** The review tabs only need counters until the detailed DPGF is opened.
+ * Keep the same first-row proof synchronization and authorization checks. */
+export async function fetchTakeoffDpgfSummary(
+  jobId: string,
+  query: { version_id: string; view: "all" | "exceptions_only" },
+  options?: { signal?: AbortSignal }
+) {
+  return readDpgfPage(jobId, { ...query, page_size: 1 }, options, payload =>
+    parseTakeoffDpgfSummaryResponse(payload, { jobId, versionId: query.version_id, view: query.view }),
+    DPGF_SUMMARY_MEDIA_TYPE
+  );
+}
+
+export async function fetchTakeoffDpgfComparison(
+  jobId: string,
+  query: DpgfPageQuery,
+  options?: { signal?: AbortSignal }
+): Promise<TakeoffDpgfComparisonResponse> {
+  return readDpgfPage(jobId, query, options, payload => parseTakeoffDpgfComparisonResponse(payload, {
     jobId, versionId: query.version_id, view: query.view, cursor: query.cursor,
   }));
 }
@@ -882,13 +903,7 @@ export async function requestTakeoffPriceSuggestion(
 
 export async function fetchAllTakeoffDpgfComparison(
   jobId: string,
-  query: {
-    version_id: string;
-    cursor?: string;
-    page_size?: number;
-    view?: "all" | "exceptions_only";
-    mode?: "lecture";
-  },
+  query: DpgfPageQuery,
   options?: { signal?: AbortSignal }
 ): Promise<TakeoffDpgfComparisonResponse> {
   const rows: TakeoffDpgfComparisonResponse["rows"] = [];
