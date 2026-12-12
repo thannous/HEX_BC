@@ -606,14 +606,15 @@ export function AffaireHub({
   }, [selectSection]);
   // The alerts line of the other sections opens the overview on its alerts; each opening is a new request.
   const [alertsFocusRequest, setAlertsFocusRequest] = useState(0);
-  const openDirectionAlerts = useCallback(() => throughPreparationExit(preparationExit.current, () => {
+  const openDirectionAlerts = useCallback(() => throughPreparationExit(importExit.current ?? preparationExit.current, () => {
     selectSection("overview");
     setAlertsFocusRequest((request) => request + 1);
   }), [selectSection]);
   const projectId = summary.project.id;
   const openPurchasing = useCallback(() => {
-    if (!preparationExit.current) return false;
-    void preparationExit.current(() => router.push(affairePurchasingHref(projectId)));
+    const leave = importExit.current ?? preparationExit.current;
+    if (!leave) return false;
+    void leave(() => router.push(affairePurchasingHref(projectId)));
   }, [router, projectId]);
   // The affaire's other pages show the count the hub last read; while the hub has not read it, it shows that one too.
   const rememberedCriticalCount = useRememberedAffaireCriticalCount(projectId);
@@ -1200,7 +1201,7 @@ export function AffaireHub({
   return (
     <div className="affaire-workbench" onClickCapture={(event) => {
       const link = (event.target as HTMLElement).closest("a[href]");
-      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!link || link.hasAttribute("data-affaire-alert") || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const url = new URL(link.getAttribute("href")!, window.location.href);
       if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
       // A section's own address (`?view=…`, as the overview's steps link them) switches the section in place.
@@ -1251,9 +1252,9 @@ export function AffaireHub({
         overview={activeSection === "overview" ? {
           status: overviewStatus(journey, summary.currentVersion ?? null), scope: briefDraft?.lots.join(", ") || null,
           deadline: dossierDeadline(intakeWorkspace?.documents ?? null),
-          estimate: isFreshStartState && intakeWorkspace?.canManageDocuments ? null : overviewEstimateAction(summary.project.id, summary.currentVersion ?? null, canCreateEstimate),
+          estimate: showImportFlow || (isFreshStartState && intakeWorkspace?.canManageDocuments) ? null : overviewEstimateAction(summary.project.id, summary.currentVersion ?? null, canCreateEstimate),
           // An empty dossier's step carries the add action itself.
-          onAddDocuments: intakeWorkspace?.canManageDocuments && !isFreshStartState ? addDocuments : undefined,
+          onAddDocuments: !showImportFlow && intakeWorkspace?.canManageDocuments && !isFreshStartState ? addDocuments : undefined,
         } : undefined}
       />
       {/* The sections that show no alert say them in one line; the overview (and the remise, once the affaire has one) list them. */}

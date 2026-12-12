@@ -275,6 +275,19 @@ describe("UnifiedImportFlow", () => {
     vi.unstubAllGlobals();
   });
 
+  it("holds navigation while a mapping would be lost, then releases it on explicit cancellation", async () => {
+    const exit = vi.fn();
+    render(<UnifiedImportFlow projectId="22" registerExit={exit} />);
+    await screen.findByRole("button", { name: /Suivant : Aperçu/i });
+    const navigate = vi.fn();
+    confirmMock.mockResolvedValueOnce(false);
+    await exit.mock.lastCall?.[0](navigate);
+    expect(navigate).not.toHaveBeenCalled();
+    confirmMock.mockResolvedValueOnce(true);
+    await exit.mock.lastCall?.[0](navigate);
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
   it("opens the new version without asking for an existing plan again", async () => {
     const user = userEvent.setup();
     const redirectTo = "/dashboard/estimates/44444444-4444-4444-8444-444444444444/edit";

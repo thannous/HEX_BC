@@ -111,7 +111,7 @@ export function AffaireDirectionAlertsLine({ alerts, href, onOpen }: Readonly<{
     <StateSign kind={pending.some((alert) => alert.level === "critical") ? "blocking" : "proposed"} />
     <span className="min-w-0">{single ? <><span className="sr-only">Alerte de direction à traiter : </span>{single.label}</>
       : `${pending.length} alertes de direction à traiter`}</span>
-    <a href={href} className="journey-text-action" onClick={open}>
+    <a href={href} data-affaire-alert className="journey-text-action" onClick={open}>
       {single ? "Voir l’alerte" : "Voir les alertes"}<ArrowRight size={14} aria-hidden="true" />
     </a>
   </p>;
