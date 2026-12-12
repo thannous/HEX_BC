@@ -3,7 +3,8 @@ import type { ApiKeyCallUsage } from "@/lib/ai/access/api-key-errors";
 import { RETIRED_OPENAI_MODEL } from "@/lib/ai/chatgpt-model-preferences";
 
 // OpenAI API prices for new requests and recorded usage.
-// Verified on 22 November 2026 against the OpenAI model pages and pricing page.
+// Standard rates reviewed on 12 December 2026. Historical entries retained.
+// https://developers.openai.com/api/docs/models/gpt-6.3-astra
 // This table covers Standard processing.
 //   Cache writes are billed instead of ordinary input at 1,25× input (30-minute
 //   lifetime, the default) or 2,5× (12 hours). Past 272 000 input tokens, the
@@ -35,8 +36,8 @@ export type OpenAiModelPrice = {
 };
 
 export const OPENAI_PRICE_TABLE = {
-  verifiedOn: "2026-11-22",
-  id: "openai-standard-2026-11-22",
+  verifiedOn: "2026-12-12",
+  id: "openai-standard-2026-12-12",
   source: "https://developers.openai.com/api/docs/pricing",
   serviceTier: "default",
   longContextThreshold: 272_000,
@@ -60,6 +61,11 @@ export const OPENAI_PRICE_TABLE = {
       name: "GPT-6.2 Sol", inputNanoPerToken: 2_000, cachedInputNanoPerToken: 100, cacheWrite30mNanoPerToken: 2_500,
       cacheWrite12hNanoPerToken: 5_000, outputNanoPerToken: 10_000,
       reasoningEfforts: ["low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "medium",
+    },
+    "gpt-6.3-astra": {
+      name: "GPT-6.3 Astra", inputNanoPerToken: 8_000, cachedInputNanoPerToken: 400, cacheWrite30mNanoPerToken: 10_000,
+      cacheWrite12hNanoPerToken: 20_000, outputNanoPerToken: 40_000,
+      reasoningEfforts: ["low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "high",
     },
   } satisfies Record<string, OpenAiModelPrice>,
 } as const;
@@ -98,7 +104,7 @@ export function openAiQualifiedModel(id: string): OpenAiModelPrice | null {
   return id === RETIRED_OPENAI_MODEL ? null : openAiModelPrice(id);
 }
 
-/** The qualified models, in order of preference (Terra first). */
+/** The qualified models, in stable catalogue order (Terra first for the explicit key test). */
 export function openAiQualifiedModelIds(): string[] {
   return Object.keys(OPENAI_PRICE_TABLE.models).filter((id) => id !== RETIRED_OPENAI_MODEL);
 }

@@ -16,7 +16,7 @@ import {
   AI_ANALYSIS_USAGES, DEFAULT_AI_ANALYSIS_PREFERENCES,
   type AiAnalysisPreferences, type AiAnalysisUsage, type AiBillingSource, type ApiKeyAccessState,
 } from "@/lib/ai/access/contracts";
-import { chatGptDefaultPreferences, RETIRED_OPENAI_MODEL, type ChatGptAvailableModel, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
+import { chatGptDefaultPreferences, DEFAULT_CHATGPT_MODEL, RETIRED_OPENAI_MODEL, type ChatGptAvailableModel, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 
 function applyModel(model: ChatGptAvailableModel, previous: ChatGptPreferences | null): ChatGptPreferences {
   const effort = previous?.reasoningEffort;
@@ -40,7 +40,11 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
   const source = settings.billingSource;
   const keyConnection = keyState?.status === "saved" ? keyState.connection : null;
   const keyModels = keyConnection?.offeredModels ?? [];
-  const keyDefault = keyModels.find((model) => model.id === settings.apiModel) ?? (settings.apiModel === null ? keyModels[0] : undefined);
+  // A key without listing permission offers the whole priced catalogue as unverified. Only the
+  // model that actually passed its test is known to work. A saved choice always comes first.
+  const initialId = keyConnection?.verification === "model_tested" ? keyConnection.lastTest?.model : DEFAULT_CHATGPT_MODEL;
+  const initialKey = keyModels.find((model) => model.id === initialId);
+  const keyDefault = keyModels.find((model) => model.id === settings.apiModel) ?? (settings.apiModel === null ? initialKey ?? keyModels[0] : undefined);
   const apiPreferences = keyDefault ? {
     model: keyDefault.id,
     reasoningEffort: settings.apiReasoningEffort === undefined ? keyDefault.defaultReasoningEffort : settings.apiReasoningEffort,
@@ -49,8 +53,9 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
   const saved = source === "chatgpt_plan" ? chatgpt?.preferences ?? null : apiPreferences;
   const preferences = saved?.model === RETIRED_OPENAI_MODEL ? null : saved;
   const selectedModel = models.find((model) => model.id === preferences?.model);
-  const originalPlan = source === "chatgpt_plan" ? chatGptDefaultPreferences(models) : null;
-  const canRestore = originalPlan && (originalPlan.model !== preferences?.model || originalPlan.reasoningEffort !== preferences?.reasoningEffort);
+  const defaults = source === "chatgpt_plan" ? chatGptDefaultPreferences(models)
+    : initialKey?.id === DEFAULT_CHATGPT_MODEL ? applyModel(initialKey, null) : null;
+  const canRestore = defaults && (defaults.model !== preferences?.model || defaults.reasoningEffort !== preferences?.reasoningEffort);
 
   async function run(effect: () => Promise<void>, success: string) {
     setBusy(true);
@@ -71,7 +76,7 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
   }
 
   function changeSource(next: AiBillingSource) {
-    const proposedModel = keyDefault ?? keyModels[0];
+    const proposedModel = keyDefault ?? initialKey ?? keyModels[0];
     const nextSettings = next === "personal_api_key" && proposedModel ? {
       ...settings, billingSource: next, apiModel: proposedModel.id,
       apiReasoningEffort: settings.apiModel === proposedModel.id ? settings.apiReasoningEffort : proposedModel.defaultReasoningEffort,
@@ -140,9 +145,9 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
                 source === "chatgpt_plan" ? "Préférences ChatGPT enregistrées." : "Réglages IA enregistrés.");
             }} />
         </div>
-        {canRestore && originalPlan ? (
+        {canRestore && defaults ? (
           <Button className="mt-4" type="button" variant="outline" disabled={busy}
-            onClick={() => changeDefault(originalPlan, "Réglages par défaut rétablis.")}>Rétablir les réglages par défaut</Button>
+            onClick={() => changeDefault(defaults, "Réglages par défaut rétablis.")}>Rétablir les réglages par défaut</Button>
         ) : null}
         {!selectedModel ? (
           <p className="mt-4 text-sm text-muted-foreground">

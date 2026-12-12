@@ -20,8 +20,8 @@ const usage = (fields: Partial<{ input: number; cachedInput: number; cacheWrite:
 
 describe("OpenAI price table", () => {
   it("is dated, pins the Standard tier and qualifies only priced models", () => {
-    expect(OPENAI_PRICE_TABLE).toMatchObject({ verifiedOn: "2026-11-22", serviceTier: "default" });
-    expect(offeredOpenAiModels(null).map((model) => model.id)).toEqual(["gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol"]);
+    expect(OPENAI_PRICE_TABLE).toMatchObject({ verifiedOn: "2026-12-12", serviceTier: "default" });
+    expect(offeredOpenAiModels(null).map((model) => model.id)).toEqual(["gpt-6.1-terra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"]);
     expect(openAiQualifiedModel("gpt-6.1-terra")).toMatchObject({ inputNanoPerToken: 1_000, cachedInputNanoPerToken: 50, outputNanoPerToken: 5_000,
       cacheWrite30mNanoPerToken: 1_250, cacheWrite12hNanoPerToken: 2_500, reasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"] });
     expect(openAiQualifiedModel("gpt-6.2-sol")).toMatchObject({ inputNanoPerToken: 2_000, cachedInputNanoPerToken: 100, outputNanoPerToken: 10_000,
@@ -36,6 +36,7 @@ describe("OpenAI price table", () => {
   });
 
   it.each([
+    ["gpt-6.3-astra", [8_000, 400, 10_000, 20_000, 40_000], 80_960_000],
     ["gpt-6.2-astra", [8_000, 400, 10_000, 20_000, 40_000], 80_960_000],
     ["gpt-6.2-sol", [2_000, 100, 2_500, 5_000, 10_000], 20_240_000],
   ] as const)("prices %s at Standard rates and fits the model-test ceiling", (model, rates, bound) => {
@@ -66,6 +67,15 @@ describe("bound of a call whose input OpenAI counted", () => {
   it("applies the long-context rate to the whole request past 272 000 input tokens", () => {
     expect(boundCountedCall({ model: "gpt-6.2-sol", inputTokens: 300_000, maxOutputTokens: 10_000 }))
       .toMatchObject({ nanoUsd: 300_000 * 5_000 * 2 + 10_000 * 10_000 * 1.5 });
+  });
+
+  it("caps Astra 6.3 at the remaining budget and preserves long-context pricing on dated responses", () => {
+    const model = "gpt-6.3-astra";
+    const cap = maxOutputWithin({ model, inputTokens: 20_000, cap: 32_000, allotmentNanoUsd: 500_000_000 });
+    expect(cap).toBe(2_500);
+    expect(boundCountedCall({ model, inputTokens: 20_000, maxOutputTokens: cap })).toEqual({ status: "priced", nanoUsd: 500_000_000 });
+    expect(costOfOpenAiUsage(model + "-2026-12-12", usage({ input: 272_001, cachedInput: 1, output: 100, reasoning: 90 }), "default"))
+      .toBe(272_000 * 16_000 + 800 + 100 * 60_000);
   });
 
   it("refuses a model without a known price instead of treating it as free", () => {
