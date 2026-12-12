@@ -33,7 +33,7 @@ export function readDrawingMark(text: string) {
   const id = name && name[1] + name[2];
   const target = parts.length === 2 ? tags(parts[1]) : [];
   const to = target.length === 1 ? target[0][1] + target[0][2] : undefined;
-  if (!id && !(family && quantity)) return null;
+  if (!id && !(family && (quantity || (circuit && dn)))) return null;
   if (!family && !dn && !circuit && !to && !/\bREP(?:ERE)?\b/.test(line) && !/^(?:V|VA|P|CL|CP|PR|F|B|EV|SV|C|VE|ECV|PMP|V3V)$/.test(name?.[1] ?? "")) return null;
   return { id, label: name?.[0] ?? family!, family, dn, circuit, quantity, to };
 }

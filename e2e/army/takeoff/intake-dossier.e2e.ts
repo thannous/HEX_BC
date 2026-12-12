@@ -226,11 +226,13 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first()
     .setInputFiles(fixtures.map(file => path.join(directory, file.name)));
   const documents = async () => {
-    const result = await client.from("affaire_intake_documents").select("file_name,classification_status,extracted_metadata").eq("project_id", ids.projectId);
+    const result = await client.from("affaire_intake_documents").select("file_name,upload_status,classification_status,extracted_metadata").eq("project_id", ids.projectId);
     if (result.error) throw new Error(result.error.code);
     return result.data;
   };
-  await expect.poll(async () => (await documents()).filter(doc => doc.classification_status === "awaiting_launch").length).toBe(3);
+  // Rows exist before their bytes finish uploading. Wait for all three before opening a fresh view.
+  await expect.poll(async () => (await documents()).filter(doc =>
+    doc.upload_status === "uploaded" && doc.classification_status === "awaiting_launch").length).toBe(3);
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier#intake`);
   const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
   await drawer.getByRole("button", /^Tous\s*3$/).click();
@@ -246,6 +248,7 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await drawer.getByRole("button", "Synoptique · Synoptique.pdf · p. 2", { exact: true }).click();
   await expect(drawer.getByText("2 / 2", { exact: true })).toBeVisible();
   const comparison = await app.screenshot("intake-drawing-views");
+  await drawer.getByText(/1 écart possible/).click();
   await drawer.getByLabel("Type de vue de Coupe.pdf", { exact: true }).selectOption({ value: "synoptique" });
   await drawer.getByRole("row").filter({ hasText: "Coupe.pdf" }).getByRole("button", /^(Valider|Enregistrer)$/).click();
   await expect.poll(async () => (await documents()).find(doc => doc.file_name === "Coupe.pdf")?.extracted_metadata)

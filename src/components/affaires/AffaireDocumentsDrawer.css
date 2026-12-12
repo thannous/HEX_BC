@@ -22,6 +22,12 @@
 .affaire-documents-drawer .document-desk-category { width: 112px; }
 .affaire-documents-drawer .document-desk-state { width: 94px; }
 .affaire-documents-drawer .document-desk-action { width: 120px; }
+/* The type of a drawing needs room for « Plan d’implantation » alongside the picker. */
+.affaire-documents-drawer .document-desk-table-scroll:has([data-drawing-kind]) table { min-width: 576px; }
+.affaire-documents-drawer .document-desk-table-scroll:has([data-drawing-kind]) .document-desk-category { width: 184px; }
+@media (min-width: 1101px) {
+  .affaire-documents-drawer .document-desk-columns:has([data-drawing-kind]) { grid-template-columns: minmax(580px, 1fr) minmax(0, 1fr); }
+}
 @media (max-width: 1100px) {
   .affaire-documents-drawer .document-desk-columns { grid-template-columns: minmax(0, 1fr); }
 }

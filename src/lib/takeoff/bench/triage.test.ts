@@ -122,18 +122,20 @@ describe("bench page triage score", () => {
     expect(score.main.pages).toMatchObject({ total: 5, answered: 4, failed: 1, ambiguous: 1 });
     expect(score.main.required_threshold).toBe(0.87);
     expect(score.reserve.false_exclusions).toHaveLength(1);
-    expect(score.reserve.required_threshold).toBe(1);
+    // The historical exclusion is still reported, but a section is no longer excludable today.
+    expect(score.reserve.required_threshold).toBe(0.8);
     expect(score.main.kept_recall).toMatchObject({ not_run_kept: 0 });
     expect(score.main.tokens).toEqual({ input: 360, output: 40, total: 400, calls: 5, calls_without_usage: 1 });
   });
 
   it("computes the threshold only from pages the rule could exclude, and none above a confidence of 1", () => {
     const partial = { ...call("facade", 0.97, "review", "partial"), reason: "partial_answer" as const };
-    const blank = { ...call("coupe", 0.98, "review"), reason: "thumbnail_missing" as const, thumbnail: { width: 1200, height: 800, bytes: 4000, blank: true, dropped_images: 0 } };
+    const blank = { ...call("facade", 0.98, "review"), reason: "thumbnail_missing" as const, thumbnail: { width: 1200, height: 800, bytes: 4000, blank: true, dropped_images: 0 } };
     // TI-715: drawn, but without an embedded image too large to read.
-    const lacking = { ...call("coupe", 0.99, "review"), reason: "thumbnail_missing" as const, thumbnail: { width: 1200, height: 800, bytes: 9000, blank: false, dropped_images: 1 } };
-    const certain = call("coupe", 1, "exclude");
+    const lacking = { ...call("toiture", 0.99, "review"), reason: "thumbnail_missing" as const, thumbnail: { width: 1200, height: 800, bytes: 9000, blank: false, dropped_images: 1 } };
+    const certain = call("facade", 1, "exclude");
     const score = (entry: ReturnType<typeof call>) => scoreTakeoffBenchTriage([{ ...doc("a-plan-01", "truth", truth("a-plan-01", "reseau", true)), status: "done", run: run([entry]) }]).main.required_threshold;
+    expect(score(call("coupe", 1, "keep"))).toBe(0.8);
     expect([score(partial), score(blank), score(lacking), score(certain)]).toEqual([0.8, 0.8, 0.8, null]);
   });
 

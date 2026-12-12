@@ -737,7 +737,7 @@ export function AffaireDocumentDesk({
                           ]
                         )}
                         {category === "plans" && /\.pdf$/i.test(document.fileName) && (eligible ?
-                          <NativeSelect size="sm" wrapperClassName="mt-1" className="pr-8!" aria-label={`Type de vue de ${document.fileName}`} title={drawingMethod[view]}
+                          <NativeSelect data-drawing-kind="" size="sm" wrapperClassName="mt-1" className="pr-8!" aria-label={`Type de vue de ${document.fileName}`} title={drawingMethod[view]}
                             value={view} disabled={busy} onChange={(event) => {
                               const kind = drawingKindSchema.parse(event.target.value);
                               setViewDrafts(prior => ({ ...prior, [document.documentId]: kind }));

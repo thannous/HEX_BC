@@ -49,6 +49,12 @@ describe("pré-analyse des vues", () => {
     expect(readDrawingMark("2 vannes EFS")).toMatchObject({ family: "VANNE", quantity: "2" });
   });
 
+  it("présente les DN de matériels non repérés comme rapprochement à contrôler", () => {
+    const { checks } = compareDrawings([drawing("Plan de niveau.pdf", "Vanne EFS DN 40"),
+      drawing("Schéma.pdf", "Vanne EFS DN 50")]);
+    expect(checks).toMatchObject([{ state: "check", message: expect.stringContaining("DN · 40 / 50") }]);
+  });
+
   it("ignore les preuves hors PDF, les noms ambigus et les identifiants de norme", () => {
     const result = inspectDrawing({ fileName: "coupe-feu.pdf", pageCount: 1, pages: [],
       notes: [{ page: 2, text: "V01 EFS" }, { page: 1, text: "ISO123 DN 20" }] });
