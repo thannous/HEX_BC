@@ -6,8 +6,9 @@ import {
 } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
+import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { Button } from "@/components/ui/button";
-import { bareKeyMayDecide, WorkspaceToolButton } from "@/components/workspace";
+import { bareKeyMayDecide, useWorkspaceToolSheet, WorkspaceToolButton } from "@/components/workspace";
 import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
 import { annotationColors } from "@/lib/takeoff/plan-annotations/contracts";
 import { annotationLayers, annotationNames, layerOf, type AnnotationLayer, type AnnotationTool } from "@/lib/takeoff/plan-annotations/geometry";
@@ -153,8 +154,11 @@ function Formatting({ model, sheetWidth }: { model: AnnotationState; sheetWidth:
 
 export function AnnotationPalette({ sheetWidth }: { sheetWidth: number }) {
   const model = useAnnotations();
+  const hand = useHandMeasuresScope();
   const [folded, fold] = useState(false);
   const [layers, setLayers] = useState(false);
+  // On tablets the tools take the place of the open sheet. The workspace returns it on close.
+  useWorkspaceToolSheet(Boolean(model?.open), () => model?.close());
   if (!model?.state || !model.editor) return null;
   const { editor, state, selected, active, open, tool } = model;
   const failed = state.status === "conflict" || state.status === "unsaved";
@@ -188,6 +192,11 @@ export function AnnotationPalette({ sheetWidth }: { sheetWidth: number }) {
         if (window.confirm("Abandonner les modifications non enregistrées et recharger le calque ?")) editor.discard();
       }}>Recharger</Button>}
     </div>}
+    {open && hand?.pausedTrace && !model.draft &&
+      <Button size="xs" variant="outline" className="pointer-coarse:h-11"
+        onClick={() => hand.setTool(hand.pausedTrace)}>Reprendre le tracé</Button>}
+    {open && active && selected?.kind === "note" &&
+      <p className="max-h-24 shrink-0 overflow-auto rounded-tag bg-muted p-2 whitespace-pre-wrap wrap-anywhere">{selected.text}</p>}
     {open && !folded && <>
       {active && <>
         <div className="flex flex-wrap justify-evenly border-y border-border py-1">
@@ -197,7 +206,6 @@ export function AnnotationPalette({ sheetWidth }: { sheetWidth: number }) {
           })}
         </div>
         <Formatting model={model} sheetWidth={sheetWidth} />
-        {selected?.kind === "note" && <p className="max-h-24 overflow-auto rounded-tag bg-muted p-2 whitespace-pre-wrap wrap-anywhere">{selected.text}</p>}
         <div className="flex items-center gap-1">
           <span className="min-w-0 flex-1 pl-1 text-muted-foreground">
             {selected ? annotationNames[selected.kind] + " · " + new Date(selected.created).toLocaleDateString("fr-FR") : hints[tool]}

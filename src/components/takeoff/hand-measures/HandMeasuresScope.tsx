@@ -164,7 +164,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [scaleFirst, setScaleFirst] = useState<HandTool | null>(null);
   /** The page (of this poste and copy) where the member declined posing the scale first. */
   const [declined, setDeclined] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ page: number; points: PlanTracePoint[] }>({ page, points: [] });
+  const [draft, setDraft] = useState<{
+    page: number; points: PlanTracePoint[];
+    paused?: { tool: "trace" | "pick"; points: PlanTracePoint[] };
+  }>({ page, points: [] });
   /** « Tracer puis choisir »: the measure chosen (null: the poste's, else a length), the stroke finished, the one erased. */
   const [pickChoice, setPickChoice] = useState<HandMeasure | null>(null);
   const [picked, setPicked] = useState<TracePicked | null>(null);
@@ -520,16 +523,23 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // The tools and the marks' pointing exclude each other.
   const toolRef = useRef(tool);
   toolRef.current = tool;
-  const applyTool = useCallback((next: HandTool | null) => {
+  const applyTool = useCallback((next: HandTool | null, pause = false) => {
     const before = toolRef.current;
     toolRef.current = next;
     setToolState(next);
     // No tool on, no tool shown as asked first (« Tracer » pressed with nothing on).
     if (next === null) setScaleFirst(null);
     setPointer(null);
-    // A stroke is the tool's that laid it: one for the poste is no stroke to choose for, nor the other way round.
-    if (next !== "trace" && next !== "pick") setDraft({ page, points: [] });
-    else if ((next === "pick") !== (before === "pick") && before !== "scale") setDraft({ page, points: [] });
+    // Keep only unfinished vertices, never a save or a completed stroke. The existing resets of the
+    // draft on a different poste, page, copy or unit also discard suspended vertices.
+    setDraft(current => {
+      if (pause && (before === "trace" || before === "pick") && current.page === page && current.points.length) {
+        return { page, points: [], paused: { tool: before, points: current.points } };
+      }
+      if (current.paused) return { page, points: current.page === page && current.paused.tool === next ? current.paused.points : [] };
+      if (next !== "trace" && next !== "pick") return { page, points: [] };
+      return (next === "pick") !== (before === "pick") && before !== "scale" ? { page, points: [] } : current;
+    });
     if (next !== "pick") setPicked(null);
     if (next !== "fill") setFill(null);
     // The stroke or the zone left with its tool: its command lost to the network is not sent again from another one.
@@ -545,7 +555,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
    * `byMember`: asked by the member, not turned on once what it waited for is read (below); only such a request reads
    * again a probe that failed.
    */
-  const askTool = useCallback((next: HandTool | null, byMember: boolean) => {
+  const askTool = useCallback((next: HandTool | null, byMember: boolean, pause = false) => {
     // A tool asked by the member replaces the one waiting for the probe (and « Tracer puis choisir » waiting for it).
     if (byMember) {
       setToolAsked(null);
@@ -605,11 +615,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const needsScale = (next === "trace" || next === "follow" || next === "fill" || next === "pick") && offer?.kind === "none" && offer.canPose
       && !scaleFrozen && (next === "pick" || declined !== `${identity}|${page}`) && canEdit;
     setScaleFirst(needsScale ? next : null);
-    applyTool(needsScale ? "scale" : next);
+    applyTool(needsScale ? "scale" : next, pause);
     if (needsScale) setAnnouncement(SAY.scaleFirst);
   }, [applyTool, canEdit, commandPage, declined, fillRefusal, gestures, hand, identity, page, pageKey, pageView, pickMeasure, probeFailed,
     probeHere, probeRead, readLazily, scaleFrozen, scaleOffer, status, uiText, basisScale, basisSize]);
-  const setTool = useCallback((next: HandTool | null) => askTool(next, true), [askTool]);
+  const setTool = useCallback<HandMeasuresContextValue["setTool"]>((next, leavingFor) =>
+    askTool(next, true, next === null && leavingFor === "annotations" && !busy && !failed && !picked),
+  [askTool, busy, failed, picked]);
   const poseScale = useCallback<HandMeasuresContextValue["poseScale"]>((view) => {
     if (!canEdit || scaleFrozen || busy) return;
     setTool("scale");
@@ -644,7 +656,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // No tool where the member may not draw, nor while the tracés are not read (a failed read): a tool never looks on and
   // does nothing.
   const offered = (asked: HandTool | null) => asked === null || asked === "scale" || asked === "pick" || gestures.includes(asked);
-  if ((tool !== null || scaleFirst !== null) && (status !== "ready" || !canEdit || !offered(tool) || !offered(scaleFirst))) {
+  if ((tool !== null || scaleFirst !== null || draft.paused) && (status !== "ready" || !canEdit || !offered(tool) || !offered(scaleFirst))) {
     setToolState(null);
     setScaleFirst(null);
     // Left as by hand (applyTool): its stroke and its zone go with it, its tap waiting too (dropped with its tool below),
@@ -1493,7 +1505,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return true;
     }, picked, attach: attachPicked, erase: erasePicked, erased: Boolean(erased), restore: restorePicked,
       reread: () => read() }, page, view, pageView, traces, frame: shownFrame, setFrame, canEdit, readOnly, frozen, pointingBlocked,
-    tool, setTool, draft: draftPoints, laid: draftPoints.length, pointer, movePointer: setPointer, act,
+    tool, setTool, pausedTrace: draft.paused?.tool ?? null, draft: draftPoints, laid: draftPoints.length, pointer, movePointer: setPointer, act,
     finish, undoVertex, escape,
     cancelStroke, snap, setSnap, strokes: pageStrokes, retryStrokes, scaleOffer, poseScale,
     scaleDraft: scaleDraft.page === page ? scaleDraft : { page, from: null, to: null }, scaleFrozen, setScale, clearScale,

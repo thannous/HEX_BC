@@ -84,6 +84,8 @@ describe("Annoter", () => {
     fireEvent.change(screen.getByLabelText("Texte sur le plan"), { target: { value: "Vérifié" } });
     press("Valider");
     press("Pivoter de 15°");
+    // The shared fixture gives every element the full paper box. This label is centred at (100,70).
+    surface().querySelector('[data-kind="text"]')!.getBoundingClientRect = () => new DOMRect(75, 58, 50, 24);
     point("down", 100, 70);
     point("move", 150, 100);
     point("up", 150, 100);
@@ -98,6 +100,30 @@ describe("Annoter", () => {
     expect(surface()).not.toHaveAttribute("data-tool");
   });
 
+  it("reads a note in navigation and with a pen tap without inking it, but a stroke still draws", async () => {
+    const mark = { ...newAnnotation("note", { x: 0.3, y: 0.2 }, "blue", 1, 1, false), kind: "note" as const,
+      at: { x: 0.3, y: 0.2 }, text: "Contrôler le raccord" };
+    client.read.mockResolvedValueOnce({ ...empty, marks: [mark] });
+    render(sheet());
+    fireEvent.click(await screen.findByRole("button", { name: /Lire la note/ }));
+    expect(await screen.findByText("Contrôler le raccord")).toBeVisible();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    press("Annoter");
+    press("Réduire les outils");
+    point("down", 300, 100);
+    point("up", 301, 101);
+    expect(surface()).toHaveAttribute("data-tool", "select");
+    expect(screen.getByTestId("annotations-palette")).toHaveTextContent("Contrôler le raccord");
+    expect(client.save).not.toHaveBeenCalled();
+    press("Développer les outils");
+    press("Crayon");
+    point("down", 300, 100);
+    point("move", 350, 125);
+    point("up", 300, 100);
+    await waitFor(() => expect(client.save).toHaveBeenCalledOnce());
+    expect(client.save.mock.calls[0][0].marks).toMatchObject([{ kind: "note" }, { kind: "ink" }]);
+  });
+
   it("keeps a concurrent change made while text was being edited, as well as the new wording", async () => {
     const mark = { ...newAnnotation("note", { x: 0.3, y: 0.2 }, "blue", 1, 1, false), kind: "note" as const,
       at: { x: 0.3, y: 0.2 }, text: "Initial" };
@@ -105,7 +131,8 @@ describe("Annoter", () => {
     client.read.mockResolvedValueOnce({ ...empty, marks: [mark] }).mockReturnValueOnce(pending.promise);
     client.save.mockRejectedValueOnce(new TakeoffApiError("stale", 409, null, "ANNOTATIONS_STALE"));
     await start();
-    tap(300, 100);
+    point("down", 300, 100);
+    point("up", 310, 110);
     press("Sélection d’annotations");
     tap(300, 100);
     press("Modifier");

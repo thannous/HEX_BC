@@ -1793,7 +1793,7 @@ a.tab {
   max-inline-size: 100%;
 }
 
-.toolFlyout[data-placed]::before {
+.toolFlyout[data-placed]:not([data-shifted])::before {
   position: absolute;
   z-index: 1;
   inset-block-start: var(--workspace-flyout-pointer, 50%);

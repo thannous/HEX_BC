@@ -302,6 +302,17 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await expect(stroke).toContainText("1 point");
       await penOnSheet(ui, { x: RUN.to + 25, y: RUN.y - 15 }, { x: RUN.to, y: RUN.y });
       await expect(stroke).toContainText(/2 points · [67],\d\d m/);
+      // Take a note mid-run, then finish the same length instead of drawing it again.
+      await tools.getByRole("button", "Annoter", exact).click();
+      const palette = detail.getByTestId("annotations-palette");
+      await palette.getByRole("button", "Texte", exact).click();
+      await tapSheet(ui, 430, 550);
+      await ui.getByLabel("Texte sur le plan").fill("Vérifier la descente");
+      await ui.keyboard.press("Enter");
+      await expect(ui.getByTestId("annotations-etat")).toContainText("Enregistré");
+      await palette.getByRole("button", "Reprendre le tracé", exact).click();
+      await expect(stroke).toContainText(/2 points · [67],\d\d m/);
+      await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(0);
       await penOnSheet(ui, { x: RUN.to, y: RUN.y }, { x: RUN.to, y: RUN.y });
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(1);
 
@@ -901,13 +912,34 @@ describe("Annotations personnelles du plan", () => {
 
       await expect(marks).toHaveCount(5, { timeout: 60_000 });
       await expect(layer).toContainText("DN54 à confirmer");
+      await tapSheet(ui, 292, 261);
+      await expect(ui.getByText("Échelle vérifiée sur la cote de 5 m ?", exact)).toBeVisible();
+      await ui.keyboard.press("Escape");
       await toggle.click();
       await expect(control("Texte")).toBeVisible();
+      await penOnSheet(ui, { x: 292, y: 261 }, { x: 292, y: 261 });
+      await expect(palette).toContainText("Échelle vérifiée sur la cote de 5 m ?");
+      await expect(marks).toHaveCount(5);
       const tablet = await app.screenshot("annotations-portrait");
       await control("Sélection d’annotations").click();
       await tapSheet(ui, 292, 261);
       await expect(palette).toContainText("Échelle vérifiée sur la cote de 5 m ?");
+      await control("Texte").click();
+      await tapSheet(ui, 30, 520);
+      await input.fill("NE PAS compter les vannes existantes");
+      await ui.keyboard.press("Enter");
+      await control("Pivoter de 15°").click();
+      await expect(ui.getByTestId("annotations-etat")).toContainText("Enregistré");
+      await app.open(url);
+      await waitForHydration(ui.browser);
+      await expect(marks).toHaveCount(6, { timeout: 60_000 });
+      const edge = await ui.getByText("NE PAS compter les vannes existantes", exact).boundingBox();
+      const paper = await layer.boundingBox();
+      if (!edge || !paper) throw new Error("Consigne ou feuille absente");
+      expect(edge.x).toBeGreaterThanOrEqual(paper.x);
+      expect(edge.x + edge.width).toBeLessThanOrEqual(paper.x + paper.width);
+      const rotated = await app.screenshot("annotations-texte-en-bordure");
       expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
-      await recordEvidence(army, "MAIN06", { projectId: seeded.projectId, screenshots: [desktop, tablet] });
+      await recordEvidence(army, "MAIN06", { projectId: seeded.projectId, screenshots: [desktop, tablet, rotated] });
     });
 });
