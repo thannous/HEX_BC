@@ -320,5 +320,14 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await layout.getByRole("button", "Voir les échelles de Implantation.pdf", { exact: true }).click();
   await expect(drawer.getByRole("button", "Zone 2 · 1:25", { exact: true })).toBeVisible();
   await expect(controls.getByText("Cadres enregistrés", { exact: true })).toBeVisible();
+  for (const file of fixtures.slice(0, 2)) await drawer.getByRole("checkbox", `Sélectionner ${file.name}`, { exact: true }).click();
+  await drawer.getByLabel("Catégorie de la sélection", { exact: true }).selectOption({ value: "plans:mixte" });
+  await drawer.getByRole("button", "Valider la sélection", { exact: true }).click();
+  for (const file of fixtures.slice(0, 2)) {
+    await expect.poll(async () => (await documents()).find(doc => doc.file_name === file.name)?.extracted_metadata)
+      .toMatchObject({ drawingView: { kind: "mixte", manual: true } });
+  }
+  expect((await documents()).find(doc => doc.file_name === "Implantation.pdf")?.extracted_metadata)
+    .toMatchObject({ drawingView: { scaleSheets: { sheets: [{ page: 1, zones: [{ ratio: 100 }, { ratio: 25 }] }] } } });
   await recordEvidence(army, "INTV01-vues", { ids, comparison, frames });
 });
