@@ -24,28 +24,23 @@ const UNREAD: PlanIdentityRead = { proof: undefined, complete: false };
 /** The identity of the first page, and whether its reading went to its end within the time limit. */
 async function readPlanIdentity(file: File, timeoutMs: number): Promise<PlanIdentityRead> {
   const filename = readIndexedPlanFilename(file.name);
-  const started = performance.now();
   const bytes = await file.arrayBuffer().then((buffer) => new Uint8Array(buffer)).catch(() => null);
   if (!bytes) return UNREAD;
-  type Options = Parameters<typeof renderPdfPages>[1];
-  const read = (textRegion: NonNullable<Options["textRegion"]>, remaining: number, textItems?: Options["textItems"]) => renderPdfPages(bytes, {
+  // Read both corners from the same PDF items, under one deadline and one process.
+  const pdf = await renderPdfPages(bytes, {
     ...TAKEOFF_PAGE_TRIAGE_TEXT, pages: [1], textItemOverflow: "truncate",
-    textRegion, textItems, limits: { maxPages: 1, timeoutMs: remaining, maxHeapMb: 384 },
+    alternateTextRegion: { x0: 0, y0: 0, x1: 1, y1: 0.25, maxChars: 2_000 },
+    textItems: INTAKE_TITLE_BLOCK_ITEMS, limits: { maxPages: 1, timeoutMs, maxHeapMb: 384 },
   }).catch(() => null);
-  const pdf = await read(TAKEOFF_PAGE_TRIAGE_TEXT.textRegion, timeoutMs, INTAKE_TITLE_BLOCK_ITEMS);
-  let complete = pdf !== null && !pdf.timedOut;
+  const complete = pdf !== null && !pdf.timedOut;
   if ((pdf?.pageCount ?? 0) > 1) return { proof: null, complete };
   const first = pdf?.pages[0];
   let region = readPlanTitleBlock(first?.regionText ?? "");
   const full = readPlanTitleBlock(first?.text ?? "");
   const numbered = (value: string | null | undefined) => value && /\d/.test(value) ? intakeDrawingNumber(value) : null;
-  const remaining = Math.floor(timeoutMs - (performance.now() - started));
   if (!numbered(region?.number) && numbered(full?.number) && full?.revision) {
     // Alternative title blocks on the top edge are read spatially too. A body citation is not a cartouche.
-    const upper = remaining >= 250 ? await read({ x0: 0, y0: 0, x1: 1, y1: 0.25, maxChars: 2_000 }, remaining) : null;
-    if (upper?.timedOut && !upper.pages.length) return UNREAD;
-    if (!upper || upper.timedOut) complete = false;
-    const title = readPlanTitleBlock(upper?.pages[0]?.regionText ?? "");
+    const title = readPlanTitleBlock(first?.alternateRegionText ?? "");
     if (title?.revision) region = title;
   }
   let fromBlock = false;

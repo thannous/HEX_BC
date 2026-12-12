@@ -203,7 +203,7 @@ function RevisionOverlay({ older, newer, matched, transfer, review }: {
             setPlaced(proposal.anchors); confirm(); review?.onConfirm?.(proposal.anchors);
           }}>Confirmer le calage proposé</Button>
             : <Button size="sm" onClick={() => setMode("diff")}>Vérifier la superposition</Button>}
-          <Button size="sm" variant="ghost" onClick={() => { toolbar.current?.focus(); reset(); }}>Écarter la proposition</Button>
+          <Button size="sm" variant="ghost" aria-label="Écarter la proposition" onClick={() => { toolbar.current?.focus(); reset(); }}>Écarter</Button>
         </> : search.status === "working" ? <p role="status">Recherche de repères communs…</p>
         : search.status === "unavailable" ? <>
           {manual}

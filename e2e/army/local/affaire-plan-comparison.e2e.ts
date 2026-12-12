@@ -205,6 +205,7 @@ armyTest("TKPC01 compare an accepted estimate with a partial PDF delivery and sa
   await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
 
   const scanMs = performance.now() - start;
+  await expect(screen.getByRole("button", /PLB-01_A.pdf.*p. 2 → p. 2 · Calage confirmé/)).toBeVisible();
   const calibration = screen.getByRole("button", "Réglages du calage", { exact: true });
   await expect(calibration).toHaveAttribute("aria-expanded", "false");
   await app.screenshot("TKPC01-scan");

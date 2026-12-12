@@ -141,7 +141,9 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
                 onClick={() => browse(sheetView(file.id, afterId))}>
                 <span className="min-w-0 break-words">
                   <span className="block">{file.name}</span>
-                  <span className="block text-xs text-muted-foreground">{!match ? absence : file.hash && file.hash === match.hash ? "PDF identique" : "À superposer"}</span>
+                  <span className="block text-xs text-muted-foreground">{proof?.before?.fileId === file.id && proof.after.fileId === afterId
+                    ? `p. ${proof.before.page} → p. ${proof.after.page} · Calage confirmé`
+                    : !match ? absence : file.hash && file.hash === match.hash ? "PDF identique" : "À superposer"}</span>
                 </span>
               </Button>
             </li>;

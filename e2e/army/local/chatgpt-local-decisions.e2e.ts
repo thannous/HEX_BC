@@ -563,7 +563,9 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
 
   await app.open(`${localOrigin}${lab}/vectors`);
   await expect(screen.getByRole("link", "Vecteurs", { exact: true })).toHaveAttribute("aria-current", "page");
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: LAB_VECTOR_DOCUMENT });
+  const documentChoice = screen.getByRole("region", "Calques et couleurs", { exact: true })
+    .getByRole("combobox", "Document", { exact: true });
+  await documentChoice.selectOption({ value: LAB_VECTOR_DOCUMENT });
   const rows = screen.getByRole("list", "Groupes de tracés", { exact: true }).getByRole("listitem");
   const row = (layer: string) => rows.filter({ hasText: layer });
   const shown = screen.getByText(/éléments affichés$/);
@@ -668,7 +670,7 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   // An essai answered after the document changed stays with its own page: the new selection is never read with it.
   const otherDocument = "fixture-army-chatgpt-plan";
   await app.open(`${localOrigin}${lab}/vectors`);
-  await screen.getByLabel("Document", { exact: true }).selectOption({ value: LAB_VECTOR_DOCUMENT });
+  await documentChoice.selectOption({ value: LAB_VECTOR_DOCUMENT });
   await expect(rows).toHaveCount(3);
   const heldStart = (await readTransport()).length;
   await setDecisionsControl({ hold: true });
@@ -677,7 +679,7 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
     relaunched = await launchLabRun(browser, async () => {
       await launch.click();
       await expect.poll(async () => (await readTransport()).slice(heldStart).filter((entry) => entry.provider === "decisions-fixture").length).toBe(1);
-      await screen.getByLabel("Document", { exact: true }).selectOption({ value: otherDocument });
+      await documentChoice.selectOption({ value: otherDocument });
       await setDecisionsControl({});
     });
   } finally {
@@ -686,7 +688,7 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   expect(relaunched.status).toBe(201);
   const staleRunId = (relaunched.body as { data: { id: string } }).data.id;
   await expect(screen.getByText(/Ce classement porte sur une autre sélection/)).toBeVisible();
-  await expect(screen.getByLabel("Document", { exact: true })).toHaveValue(otherDocument);
+  await expect(documentChoice).toHaveValue(otherDocument);
   await expect(panel).toContainText("« Classer avec Decisions » demande une classe");
   await expect(screen.getByText("Cet essai porte sur une autre page ou un autre document.", { exact: true })).toHaveCount(0);
   const staleRun = JSON.parse(await readFile(path.join(labOutputDir, "runs", `lab-${staleRunId}.json`), "utf8"));
