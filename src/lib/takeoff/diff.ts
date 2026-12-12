@@ -212,14 +212,29 @@ function matchByDistance(
   matches: Map<string, ByPage[]>,
   assign: (base: ComparisonLine, queues: PageQueue[]) => void
 ) {
-  const targets = new Map<string, PageQueue[]>();
+  // Different base labels often compete for the same set of target
+  // labels. Share the page ordering too, including when several labels
+  // tie. Options are always in the original target-label order.
+  const byToken = new Map<string, PageQueue[]>();
+  const targets = new Map<string | ByPage, PageQueue[]>();
+  const ids = new Map<ByPage, number>();
+  function queueId(pages: ByPage) {
+    if (!ids.has(pages)) ids.set(pages, ids.size);
+    return ids.get(pages)!;
+  }
   const pending = lines.map(base => {
-    let queues = targets.get(base.token);
+    let queues = byToken.get(base.token);
     if (!queues) {
-      queues = matches.get(base.token)!.flatMap(pages => [...pages.values()])
-        .filter(q => q.next < q.lines.length)
-        .sort((a, b) => a.page - b.page);
-      targets.set(base.token, queues);
+      const options = matches.get(base.token)!;
+      const key = options.length === 1 ? options[0] : options.map(queueId).join(",");
+      queues = targets.get(key);
+      if (!queues) {
+        queues = options.flatMap(pages => [...pages.values()])
+          .filter(q => q.next < q.lines.length)
+          .sort((a, b) => a.page - b.page);
+        targets.set(key, queues);
+      }
+      byToken.set(base.token, queues);
     }
     const page = normalizeNumberValue(base.item.source_page) ?? Infinity;
     let low = 0, high = queues.length;
@@ -327,6 +342,7 @@ function assignGreedyMatches(input: {
         if (!input.matchedByBase.has(line.index)) active.push(line);
       }
     }
+    if (!active.length) continue;
     active.sort((a, b) => a.index - b.index);
     const assign = (base: ComparisonLine, queues: PageQueue[]) => {
       let best: PageQueue | undefined;
@@ -340,17 +356,39 @@ function assignGreedyMatches(input: {
       input.matchedOtherIndexes.add(otherIndex);
     };
 
-    // Consume zero-distance pairs first. This also handles a repeated label
-    // rewritten identically on every sheet without expanding a page cross product.
-    for (const base of active) {
-      const page = normalizeNumberValue(base.item.source_page);
-      if (page === null) continue;
-      const queues: PageQueue[] = [];
-      for (const pages of matches.get(base.token)!) {
-        const queue = pages.get(page);
-        if (queue) queues.push(queue);
+    // When all bases share their label and page (often unknown), every
+    // occurrence sees the same ranking. Consume it once in base order.
+    const common = matches.size === 1 ? matches.get(active[0].token)! : null;
+    if (common && active.length > 1 &&
+        active.every(line => line.item.source_page === active[0].item.source_page)) {
+      const ordered: { queue: PageQueue; index: number; distance: number }[] = [];
+      const page = normalizeNumberValue(active[0].item.source_page) ?? Infinity;
+      for (const choices of common) {
+        for (const queue of choices.values()) {
+          const distance = gap(page, queue);
+          for (let i = queue.next; i < queue.lines.length; i++) {
+            ordered.push({ queue, index: queue.lines[i].index, distance });
+          }
+        }
       }
-      assign(base, queues);
+      ordered.sort((a, b) => a.distance - b.distance || a.index - b.index);
+      for (let i = 0; i < Math.min(active.length, ordered.length); i++) assign(active[i], [ordered[i].queue]);
+      continue;
+    }
+    // Check exact pages before expanding a label into its target pages.
+    // When all bases share a multi-label ranking, the sweep below can find
+    // distance zero without probing every target label for every base.
+    if (!common || common.length === 1) {
+      for (const base of active) {
+        const page = normalizeNumberValue(base.item.source_page);
+        if (page === null) continue;
+        const queues: PageQueue[] = [];
+        for (const pages of matches.get(base.token)!) {
+          const queue = pages.get(page);
+          if (queue) queues.push(queue);
+        }
+        assign(base, queues);
+      }
     }
     matchByDistance(active.filter(base => !input.matchedByBase.has(base.index)), matches, assign);
   }

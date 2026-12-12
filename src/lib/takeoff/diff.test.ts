@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildTakeoffDiff, computeTakeoffSimilarityRatio } from "@/lib/takeoff/diff";
 import { normalizeCompareText } from "@/lib/text/fuzzy-compare";
@@ -192,6 +192,46 @@ describe("buildTakeoffDiff", () => {
     const result = buildTakeoffDiff({ baseItems, otherItems: lines("Vannes de réglage") });
     expect(result.summary.changed).toBe(baseItems.length);
     expect(reads).toBeLessThan(20 * baseItems.length);
+  });
+
+  it.each([
+    { page: null, order: [0, 1, 2, 3, 4] },
+    { page: 3, order: [2, 3, 0, 1, 4] },
+  ])("ranks a shared label and page $page once across target labels and repeated pages", ({ page, order }) => {
+    const title = "Vanne de réglage équilibrage local ";
+    const otherItems = [5, 1, 3, 3, null].map((source_page, i) =>
+      makeItem("o" + i, title + (i < 2 ? "01" : "02"), { source_page }));
+    const baseItems = otherItems.map((_, i) => makeItem("b" + i, title + "XX", { source_page: page }));
+    const result = buildTakeoffDiff({ baseItems, otherItems });
+    expect(result.changed.map(row => row.other_item.id)).toEqual(order.map(i => "o" + i));
+  });
+
+  it.each([0, 1])("shares the page index for tied target labels with a %i-page shift", shift => {
+    const title = "Vanne de réglage équilibrage local ";
+    const baseItems = Array.from({ length: 64 }, (_, i) =>
+      makeItem("b" + i, title + String(i).padStart(4, "0"), { source_page: 2 * i + 1 }));
+    const otherItems = ["AAAA", "BBBB"].flatMap(label =>
+      baseItems.map((_, i) => makeItem(label + i, title + label, { source_page: 2 * i + 1 + shift })));
+    // A sort per base label would process 64 × 128 queue entries. Count
+    // sorted elements instead of putting a timing threshold on a CI worker.
+    const sort = vi.spyOn(Array.prototype, "sort");
+    try {
+      const result = buildTakeoffDiff({ baseItems, otherItems });
+      const work = sort.mock.contexts.reduce<number>((sum, array) => sum + (Array.isArray(array) ? array.length : 0), 0);
+      expect(work).toBeLessThan(12 * baseItems.length);
+      expect(result.changed.map(row => row.other_item.id)).toEqual(baseItems.map((_, i) => "AAAA" + i));
+    } finally {
+      sort.mockRestore();
+    }
+  });
+
+  it("keeps the first eligible page when many labels share one set of target queues", () => {
+    const title = "Vanne de réglage équilibrage local ";
+    const baseItems = Array.from({ length: 300 }, (_, i) =>
+      makeItem("b" + i, title + String(i).padStart(3, "0"), { source_page: 2 * i + 1 }));
+    const otherItems = baseItems.map((_, i) => makeItem("o" + i, title + "XXX", { source_page: 2 * i + 2 }));
+    const result = buildTakeoffDiff({ baseItems, otherItems });
+    expect(result.changed.map(row => row.other_item.id)).toEqual(otherItems.map(row => row.id));
   });
 
   it("preserves the original tolerance for very long archived designations", () => {

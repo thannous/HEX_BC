@@ -45,6 +45,46 @@ describe("buildTakeoffDpgfComparison", () => {
     expect(single.unused_takeoff_items.map(i => i.item_id)).toEqual([third]);
   });
 
+  it("uses the current priority after a saturated match consumes a group's first item", () => {
+    const title = "Armoire électrique de distribution du niveau repère ";
+    const row = { description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { quantity: 1, unit: "u", source_file_name: "plan.pdf", source_page: 2, evidence: null, metadata: {} };
+    const result = buildTakeoffDpgfComparison({
+      versionId: VERSION_ID,
+      jobId: JOB_ID,
+      dpgfLines: ["b", "c", "a"].map((id, i) =>
+        ({ ...row, position: i, estimate_item_id: id, title: title + id })),
+      takeoffLines: [
+        { ...item, item_id: "third", designation: title + "a", confidence: 0.4 },
+        { ...item, item_id: "second", designation: title + "c", confidence: 0.9 },
+        { ...item, item_id: "first", designation: title + "a", confidence: 0.99 },
+      ],
+    });
+    // The second row in ID order still has two groups to consider. The one
+    // whose former head had 0.99 now has only its 0.4 item left.
+    expect(result.rows.map(row => [row.line_id, row.linked_takeoff_items.map(item => item.item_id)])).toEqual([
+      ["b", ["second"]], ["c", ["third"]], ["a", ["first"]],
+    ]);
+  });
+
+  it("keeps a weaker fallback available when a later DPGF ID takes the highest score", () => {
+    const row = { description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { quantity: 1, unit: "u", source_file_name: "plan.pdf", source_page: 2,
+      evidence: null, metadata: {}, confidence: 0.92 };
+    const result = buildTakeoffDpgfComparison({
+      versionId: VERSION_ID, jobId: JOB_ID, threshold: 0.6,
+      dpgfLines: [
+        { ...row, estimate_item_id: "a", title: "Porte 135", position: 0 },
+        { ...row, estimate_item_id: "b", title: "Porte 130", position: 1 },
+      ],
+      takeoffLines: [
+        { ...item, item_id: "target", designation: "Porte 130" },
+        { ...item, item_id: "other", designation: "Porte 200" },
+      ],
+    });
+    expect(result.rows.map(row => row.linked_takeoff_items.map(item => item.item_id))).toEqual([["other"], ["target"]]);
+  });
+
   it("separates identically named surfaces and different network readings", () => {
     const line = { description: null, quantity: 2, source_page: 1, source_file_name: "lot.xlsx" };
     const item = { quantity: 1, source_page: 1, source_file_name: "plan.pdf", metadata: {} };

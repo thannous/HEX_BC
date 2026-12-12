@@ -95,6 +95,7 @@ type AggregatedTakeoffMetrics = {
   hasUnitConflict: boolean;
 };
 
+const MAX_MATCH_SCORE = 0.9999;
 const RELIABLE_MATCH_MIN_SCORE = 0.9;
 const TO_CONFIRM_MIN_CONFIDENCE = 0.72;
 const EXCEPTION_STATUSES = new Set<TakeoffDpgfReviewStatus>([
@@ -217,7 +218,7 @@ function computeMatchScore(input: {
     score += 0.03;
   }
 
-  return Math.min(0.9999, Number(score.toFixed(4)));
+  return Math.min(MAX_MATCH_SCORE, Number(score.toFixed(4)));
 }
 
 function aggregateTakeoffMetrics(input: {
@@ -510,6 +511,8 @@ function candidateGroups(lines: NormalizedTakeoffLine[]) {
     if (bucket) bucket.push(group);
     else byUnit.set(unit, [group]);
   }
+  // A group's first item is an upper bound on the priority of its remaining members.
+  for (const bucket of byUnit.values()) bucket.sort((a, b) => compareTakeoffPriority(a.lines[0], b.lines[0]));
   return byUnit;
 }
 
@@ -532,48 +535,72 @@ function resolveGlobalAutoMatches(input: {
   if (!input.dpgfLines.length || !input.takeoffLines.length) return matches;
   const groups = candidateGroups(input.takeoffLines);
   const byScore = new Map<number, { id: string; groups: CandidateGroup[] }[]>();
+  const used = new Set<string>();
   const scores = new Map<string, Map<number, CandidateGroup[]>>();
+  // A unique search text cannot share a candidate list. Only repeated
+  // labels need the full key (including quantity identity) and all scores.
+  const repeated = new Map<string, boolean>();
+  for (const { searchText } of input.dpgfLines) repeated.set(searchText, repeated.has(searchText));
   input.dpgfLines.sort((a, b) => a.estimate_item_id.localeCompare(b.estimate_item_id));
+
+  function available(group: CandidateGroup) {
+    while (group.next < group.lines.length && used.has(group.lines[group.next].item_id)) group.next++;
+    return group.lines[group.next];
+  }
+  function consume(id: string, score: number, options?: CandidateGroup[]) {
+    if (!options?.length || matches.has(id)) return false;
+    let best: CandidateGroup | undefined;
+    for (const group of options) {
+      const line = available(group);
+      if (line && (!best || compareTakeoffPriority(line, best.lines[best.next]) < 0)) best = group;
+    }
+    if (!best) return false;
+    const line = best.lines[best.next++];
+    used.add(line.item_id);
+    matches.set(id, { line, score });
+    return true;
+  }
+
   for (const dpgf of input.dpgfLines) {
     const candidates = groups.get(dpgf.quantityIdentity.unit ?? "");
     if (!candidates || !dpgf.searchText) continue;
     const id = dpgf.estimate_item_id;
-    const key = comparisonKey(dpgf);
-    let options = scores.get(key);
+    const key = repeated.get(dpgf.searchText) ? comparisonKey(dpgf) : null;
+    let options = key ? scores.get(key) : undefined;
     if (!options) {
       options = new Map();
-      scores.set(key, options);
+      if (key) scores.set(key, options);
       const distance = prepareLabelDistance(dpgf.searchText);
+      let winner: NormalizedTakeoffLine | undefined;
       for (const group of candidates) {
+        if (group.next >= group.lines.length) continue;
+        // Score is capped, including for nearly identical labels. Once no
+        // remaining group can beat the current tie-breaker, this single line
+        // needs no more pairs. Repeated lines still need the rest of the list.
+        if (winner && compareTakeoffPriority(group.lines[0], winner) > 0) break;
         const score = computeMatchScore({ dpgf, takeoff: group.lines[0] }, input.threshold, distance);
         if (score === null || score < input.threshold) continue;
+        if (!key && score === MAX_MATCH_SCORE) {
+          const line = available(group);
+          if (line && (!winner || compareTakeoffPriority(line, winner) < 0)) winner = line;
+        }
         const tied = options.get(score);
         if (tied) tied.push(group);
         else options.set(score, [group]);
       }
     }
+    // The highest score is always processed first, in DPGF ID order. Match
+    // it here so later lines skip consumed items and no lower edges survive.
+    if (consume(id, MAX_MATCH_SCORE, options.get(MAX_MATCH_SCORE))) continue;
     for (const [score, tied] of options) {
+      if (score === MAX_MATCH_SCORE) continue;
       const bucket = byScore.get(score);
       if (bucket) bucket.push({ id, groups: tied });
       else byScore.set(score, [{ id, groups: tied }]);
     }
   }
-  const used = new Set<string>();
   for (const [score, rows] of [...byScore].sort(([a], [b]) => b - a)) {
-    for (const { id, groups: options } of rows) {
-      if (matches.has(id)) continue;
-      let best: CandidateGroup | undefined;
-      for (const group of options) {
-        while (group.next < group.lines.length && used.has(group.lines[group.next].item_id)) group.next++;
-        const line = group.lines[group.next];
-        if (line && (!best || compareTakeoffPriority(line, best.lines[best.next]) < 0)) best = group;
-      }
-      if (best) {
-        const line = best.lines[best.next++];
-        used.add(line.item_id);
-        matches.set(id, { line, score });
-      }
-    }
+    for (const { id, groups } of rows) consume(id, score, groups);
   }
   return matches;
 }
