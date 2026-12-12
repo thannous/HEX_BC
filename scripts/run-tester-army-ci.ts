@@ -571,6 +571,8 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
     E2E_LOGIN_EMAIL: email, E2E_LOGIN_PASSWORD: password,
   };
   if (suite === "calc-v3") {
+    // Calc returns before the normal journey loop, including for development-only phases.
+    if (browserInstallDirectory) await awaitBrowserInstall({ directory: browserInstallDirectory, evidence, manifest, redact });
     // Lot 2 baseline phases (docs/testing/tester-army-calc-v3.md). The PostgreSQL
     // route seeds fixtures here; only resend-portal receives it for its owned
     // expiry-clock fixture. The application process never inherits this route.
@@ -679,7 +681,7 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
   if (failures.length) throw new Error(failures.join("; "));
 }
 
-// Opt-in (e2e-army-critical.yml): the workflow installs Chromium in the
+// Critical, Takeoff and Calc workflows install Chromium in the
 // background while the stack, the database checks and the build run, into
 // this directory, whose exit-code file appears when it ends. runApplication
 // waits for it before the journeys; a failed install fails the run with its log.

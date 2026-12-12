@@ -319,6 +319,13 @@ describe("CI and local quality guardrails", () => {
     }
   });
 
+  it("checks the background Chromium install before Calc leaves the shared journey loop", () => {
+    const runner = read("scripts/run-tester-army-ci.ts");
+    const calc = runner.slice(runner.indexOf('if (suite === "calc-v3") {', runner.indexOf("async function runOwnedApplication(")),
+      runner.indexOf("await runCalcV3Campaign("));
+    expect(calc).toContain("if (browserInstallDirectory) await awaitBrowserInstall(");
+  });
+
   it("starts and releases a separate native database in each PR journey job", () => {
     for (const [file, jobName] of [
       ["e2e-army-critical.yml", "army-critical-shard"],
@@ -326,6 +333,10 @@ describe("CI and local quality guardrails", () => {
       ["e2e-army-calc-v3.yml", "army-calc-v3-group"],
     ]) {
       const job = workflowJobs(read(".github/workflows/" + file))[jobName];
+      const chromium = stepNamed(job, "Install TesterArmy Chromium");
+      expect(chromium).toContain("nohup");
+      expect(chromium).toContain('mv "$1/exit-code.tmp" "$1/exit-code"');
+      expect(job.indexOf(chromium)).toBeLessThan(job.indexOf("Restore Supabase native stack cache"));
       const prepare = stepNamed(job, "Preinitialize this runner's private database");
       expect(prepare).toContain("if: github.event_name == 'pull_request'");
       expect(prepare).toContain("ARMY_DATABASE_CHECKS_DELEGATED_TO: rls-matrix");
@@ -334,7 +345,15 @@ describe("CI and local quality guardrails", () => {
       const journeys = workflowSteps(job).find(step => step.includes("id: journeys"));
       expect(journeys).toContain("ARMY_DATABASE_CHECKS_DELEGATED_TO:");
       expect(journeys).toContain("'rls-matrix'");
-      expect(job.indexOf(prepare)).toBeLessThan(job.indexOf("uses: ./.github/actions/restore-army-pr-build"));
+      const restore = job.indexOf("uses: ./.github/actions/restore-army-pr-build");
+      expect(job.indexOf(prepare)).toBeLessThan(restore);
+      expect(journeys).toContain("ARMY_BROWSER_INSTALL_DIR: ${{ runner.temp }}/army-browser-install");
+      if (jobName !== "army-calc-v3-group") {
+        const assignment = stepNamed(job, "Read this slot's shard from the verified selector attempt");
+        expect(job.indexOf(prepare)).toBeLessThan(job.indexOf("Wait for the successful PR selector"));
+        expect(job.indexOf(assignment)).toBeLessThan(restore);
+        expect(workflowSteps(job).find(value => value.includes("id: pr_build"))).toContain("steps.first.outputs.run == 'true'");
+      }
       const cleanup = stepNamed(job, "Release this runner's private database");
       expect(cleanup).toContain("if: always() && steps.db_prepare.outcome == 'success'");
       expect(cleanup).toContain("scripts/tester-army/prepare-runner-db.ts cleanup");
