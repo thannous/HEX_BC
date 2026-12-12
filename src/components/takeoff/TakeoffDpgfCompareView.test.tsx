@@ -207,6 +207,105 @@ const typeOnPlafond = () => {
   fireEvent.change(screen.getByLabelText("Justification humaine"), { target: { value: "Relevé sur site" } });
 };
 
+describe("TakeoffDpgfCompareView, large comparisons", () => {
+  it("only rereads the affected lines and still displays a newly fetched quantity", () => {
+    const quantity = vi.fn(() => 168.435);
+    const third = {
+      ...row("33333333-3333-4333-8333-333333333333", "Gaine technique", 3, "keep_dpgf"),
+      get dpgf_quantity() { return quantity(); },
+    };
+    const data = { ...COMPARISON, rows: [ROW_A, ROW_B, third], pagination: { ...COMPARISON.pagination, total: 3 } };
+    const { rerender } = render(view(data));
+    const list = screen.getByRole("region", { name: "Lignes DPGF" });
+    expect(within(list).getByText("168,44 m2")).toBeVisible();
+    expect(quantity).toHaveBeenCalled();
+    quantity.mockClear();
+    const reason = screen.getByLabelText("Justification humaine");
+    reason.focus();
+    fireEvent.change(reason, { target: { value: "Vérifié" } });
+    expect(reason).toHaveFocus();
+    expect(reason).toHaveValue("Vérifié");
+    const select = within(list).getByRole("button", { name: /Plafond suspendu/ });
+    fireEvent.click(select);
+    expect(select.closest("tr")).toHaveAttribute("aria-current", "true");
+    expect(list.querySelectorAll("tr[aria-current]")).toHaveLength(1);
+    expect(quantity).not.toHaveBeenCalled();
+    rerender(view(readAgain([ROW_A, ROW_B, { ...third, dpgf_quantity: 41.25 }])));
+    expect(within(list).getByText("41,25 m2")).toBeVisible();
+    expect(within(list).queryByText("168,44 m2")).toBeNull();
+  });
+
+  it("uses the current links after a refresh and blocks a conflicting edit until it is reconciled", async () => {
+    const first = {
+      item_id: "44444444-4444-4444-8444-444444444441", designation: "Gaine nord",
+      quantity: 3, unit: "m", source_file_name: "plan.pdf", source_page: 2, confidence_score: 0.9, evidence: null,
+    };
+    const second = { ...first, item_id: "44444444-4444-4444-8444-444444444442", designation: "Gaine sud" };
+    const comparison = (link: typeof first, available = [first, second]) => view({
+      ...readAgain([{ ...ROW_A, linked_takeoff_items: [{ ...link, confidence: link.confidence_score, metadata: {} }] }]),
+      manual_link_candidates: available,
+    });
+    const { rerender } = render(comparison(first));
+    fireEvent.click(screen.getByRole("button", { name: "Recomposer les liens" }));
+    const group = await screen.findByRole("group", { name: "Éléments de métré à lier" });
+    const north = () => within(group).getByRole("checkbox", { name: /Gaine nord/ });
+    const south = () => within(group).getByRole("checkbox", { name: /Gaine sud/ });
+    const save = () => screen.getByRole("button", { name: "Enregistrer la sélection" });
+    expect(north()).toBeChecked();
+    rerender(comparison(second));
+    expect(north()).not.toBeChecked();
+    expect(south()).toBeChecked();
+    fireEvent.click(north());
+    rerender(comparison(second));
+    expect(north()).toBeChecked();
+    expect(save()).toBeEnabled();
+    rerender(comparison(second, [second]));
+    expect(save()).toBeDisabled();
+    rerender(comparison(first));
+    expect(save()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre les liens actuels" }));
+    expect(north()).toBeChecked();
+    expect(south()).not.toBeChecked();
+    expect(save()).toBeEnabled();
+  });
+
+  it.each([true, false])("does not retarget an open dialog when its line disappears (draft: %s)", async (typed) => {
+    const { rerender } = render(view(COMPARISON));
+    if (typed) typeOnPlafond();
+    else fireEvent.click(screen.getByRole("button", { name: /Plafond suspendu/ }));
+    const open = () => screen.getByRole("button", { name: "Recomposer les liens" });
+    fireEvent.click(open());
+    await screen.findByRole("dialog");
+    rerender(view(readAgain([ROW_A])));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    if (typed) {
+      expect(screen.getByLabelText("Justification humaine")).toHaveValue("Relevé sur site");
+      expect(open()).toBeDisabled();
+      rerender(view(readAgain()));
+    } else {
+      expect(shownLine()).toHaveTextContent("Cloison BA13");
+    }
+    expect(open()).toBeEnabled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("prepares reassignment candidates on opening the dialog", async () => {
+    const designation = vi.fn(() => "Bouche de ventilation");
+    const item = {
+      item_id: "44444444-4444-4444-8444-444444444444",
+      get designation() { return designation(); },
+      quantity: 3, unit: "u", source_file_name: "plan.pdf", source_page: 2, confidence_score: 0.9, evidence: "Palier",
+    };
+    render(view({ ...COMPARISON, manual_link_candidates: [item] }));
+    fireEvent.click(screen.getByRole("button", { name: /Plafond suspendu/ }));
+    expect(designation).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Recomposer les liens" }));
+    const group = await screen.findByRole("group", { name: "Éléments de métré à lier" });
+    expect(within(group).getByRole("checkbox", { name: /Bouche de ventilation/ })).not.toBeChecked();
+    expect(designation).toHaveBeenCalled();
+  });
+});
+
 // TI-721, written before the fix: what a reviewer types for the line shown was replaced by the line's values each time
 // the comparison was read again (a new row object), and by the first line when the risk radar opened an unlisted line.
 describe("TakeoffDpgfCompareView, the decision being typed (TI-721)", () => {

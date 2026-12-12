@@ -37,6 +37,10 @@ type ManualLinkModalProps = {
   onSaveHypothesis: (hypothesisText: string) => Promise<void>;
 };
 
+function sameIds(a: Set<string>, b: Set<string>) {
+  return a.size === b.size && [...a].every((id) => b.has(id));
+}
+
 export function ManualLinkModal({
   open,
   row,
@@ -47,19 +51,25 @@ export function ManualLinkModal({
   onSave,
   onSaveHypothesis,
 }: Readonly<ManualLinkModalProps>) {
-  const [selectedIds, setSelectedIds] = useState<string[]>(
-    () => row?.linked_takeoff_items.map((item) => item.item_id) ?? []
-  );
+  // A refresh can finish while this dialog is open. Until the first edit the selection is the live one.
+  const [draft, setDraft] = useState<{ start: Set<string>; selected: Set<string> } | null>(null);
+  const linked = useMemo(() => new Set(open ? row?.linked_takeoff_items.map((item) => item.item_id) : []), [open, row]);
+  const selectedIds = draft?.selected ?? linked;
   const [mode, setMode] = useState<"takeoff_items" | "hypothesis">("takeoff_items");
   const [hypothesisText, setHypothesisText] = useState("");
 
   const candidates = useMemo(() => {
+    if (!open) return [];
     return buildManualLinkCandidates({
       row,
       rows,
       manualLinkCandidates,
     });
-  }, [manualLinkCandidates, row, rows]);
+  }, [open, manualLinkCandidates, row, rows]);
+
+  const available = useMemo(() => new Set(candidates.map((item) => item.item_id)), [candidates]);
+  const conflict = draft !== null &&
+    (!sameIds(draft.start, linked) || [...selectedIds].some((id) => !available.has(id)));
 
   const modeClass = (active: boolean) =>
     cn(
@@ -117,13 +127,21 @@ export function ManualLinkModal({
               aria-label="Éléments de métré à lier"
               className="max-h-[420px] space-y-4 overflow-y-auto pr-1"
             >
+              {conflict ? (
+                <div role="alert" className="space-y-2">
+                  <p>Les liens ont changé pendant votre saisie. Reprenez les liens actuels avant de modifier la sélection.</p>
+                  <Button type="button" variant="outline" onClick={() => setDraft(null)}>
+                    Reprendre les liens actuels
+                  </Button>
+                </div>
+              ) : null}
               {candidates.length === 0 ? (
                 <div className="rounded-card border border-dashed border-border bg-surface-subtle p-6 text-sm text-muted-foreground">
                   Aucun élément de métré disponible pour un lien manuel.
                 </div>
               ) : (
                 candidates.map((candidate) => {
-                  const checked = selectedIds.includes(candidate.item_id);
+                  const checked = selectedIds.has(candidate.item_id);
 
                   return (
                     <label
@@ -139,12 +157,12 @@ export function ManualLinkModal({
                         type="checkbox"
                         className="mt-1 size-4 shrink-0 accent-primary"
                         checked={checked}
+                        disabled={conflict}
                         onChange={() => {
-                          setSelectedIds((current) =>
-                            checked
-                              ? current.filter((itemId) => itemId !== candidate.item_id)
-                              : [...current, candidate.item_id]
-                          );
+                          const selected = new Set(selectedIds);
+                          if (checked) selected.delete(candidate.item_id);
+                          else selected.add(candidate.item_id);
+                          setDraft(sameIds(selected, linked) ? null : { start: linked, selected });
                         }}
                       />
                       <div className="min-w-0 flex-1">
@@ -214,14 +232,14 @@ export function ManualLinkModal({
               <Button
                 variant="secondary"
                 onClick={() => void onSave([])}
-                disabled={saving || !row}
+                disabled={saving || !row || conflict}
               >
                 Retirer le lien manuel
               </Button>
               <Button
                 loading={saving}
-                disabled={!row}
-                onClick={() => void onSave(selectedIds)}
+                disabled={!row || conflict}
+                onClick={() => void onSave([...selectedIds])}
               >
                 Enregistrer la sélection
               </Button>

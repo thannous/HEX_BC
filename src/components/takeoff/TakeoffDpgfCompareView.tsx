@@ -158,6 +158,9 @@ export default function TakeoffDpgfCompareView({
   const unlistedDraftRow =
     draft.touched && !selectedRowListed && draft.row !== null && draft.row.line_id === selectedRowId ? draft.row : null;
 
+  // A refresh can drop this line. Never retarget an open editor to the replacement or to a stale draft.
+  if (manualLinkModalOpen && !selectedRowListed) setManualLinkModalOpen(false);
+
   // The row shown stays one of the comparison's rows, settled while rendering: an effect ran after the rows were shown
   // and replaced a row clicked meanwhile (TI-719).
   if (!selectedRowListed && !unlistedDraftRow) {

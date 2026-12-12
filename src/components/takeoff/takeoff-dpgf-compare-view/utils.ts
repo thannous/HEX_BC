@@ -12,12 +12,14 @@ import {
   type SortKey,
 } from "@/components/takeoff/takeoff-dpgf-compare-view/constants";
 
+const quantities = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+const preciseQuantities = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 });
+
 export function formatNumber(value: number | null, digits = 2) {
   if (value === null || !Number.isFinite(value)) return "-";
-
-  return new Intl.NumberFormat("fr-FR", {
-    maximumFractionDigits: digits,
-  }).format(value);
+  if (digits === 2) return quantities.format(value);
+  if (digits === 4) return preciseQuantities.format(value);
+  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: digits }).format(value);
 }
 
 export function formatPercent(value: number | null) {

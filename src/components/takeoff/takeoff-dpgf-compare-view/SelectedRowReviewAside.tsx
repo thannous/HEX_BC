@@ -376,7 +376,8 @@ export function SelectedRowReviewAside({
             <p className="review-note">
               Contrôle recommandé avant application ; cet avertissement de quantité ne bloque pas la poursuite.
             </p>
-            <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onOpenManualLinkModal}>
+            <Button type="button" size="sm" variant="outline" className="mt-2"
+              disabled={draftNotice?.kind === "unlisted"} onClick={onOpenManualLinkModal}>
               Recomposer les liens
             </Button>
           </div>
