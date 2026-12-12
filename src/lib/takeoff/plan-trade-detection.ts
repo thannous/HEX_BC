@@ -1,5 +1,5 @@
 import { foldWords } from "@/lib/text/fold";
-import { compactSearchText, planSearchHits, planSearchNeighbours, type PlanSearchHit, type PlanSearchSheetIndex } from "./plan-search";
+import { compactSearchText, planSearchHits, planSearchNeighbours, type PlanSearchGroup, type PlanSearchHit, type PlanSearchSheetIndex } from "./plan-search";
 import { matchesTarget, posteTarget, printedTarget, targetLabel } from "./plan-trade-detection-target";
 import type { TradeScanIndex } from "./plan-trade-ocr";
 import type { VectorText } from "./vectors/extraction";
@@ -38,6 +38,7 @@ const heading = /^(?:legendes?|nomenclatures?|tableaux?|bordereaux?|cartouche|de
 function schedules(rows: Row[]) {
   const excluded = new Set<Row>();
   const legends = new Set<Row>();
+  const definitions = new Set<Row>();
   for (const title of rows) {
     if (!/^[a-z]/.test(title.pieces[0].compact)) continue;
     const name = foldWords(title.line.str);
@@ -55,11 +56,68 @@ function schedules(rows: Row[]) {
     for (const { row, down } of column.sort((a, b) => a.down - b.down)) {
       if (down - bottom > 4 * height) break;
       excluded.add(row);
-      if (!title.uncertain && /^legendes?\b/.test(name) && down > height / 2) legends.add(row);
+      if (!title.uncertain && down > height / 2) {
+        if (/^legendes?\b/.test(name)) legends.add(row);
+        if (/^(?:legendes?|nomenclatures?)\b/.test(name)) definitions.add(row);
+      }
       bottom = down;
     }
   }
-  return { excluded, legends };
+  return { excluded, legends, definitions };
+}
+
+// Only keep the legend rows with the immutable search index. Thousands of
+// unrelated text runs can be released after a lookup on a dense sheet.
+const definitionsBySheet = new WeakMap<PlanSearchSheetIndex, Set<Row>>();
+
+function definitionRows(index: PlanSearchSheetIndex) {
+  let rows = definitionsBySheet.get(index);
+  if (!rows) {
+    rows = schedules(sheetRows(index)).definitions;
+    definitionsBySheet.set(index, rows);
+  }
+  return rows;
+}
+
+const keyPattern = /^[A-Z]{1,5}(?:-?\d{1,3})?$/;
+// A hyphen inside an identifier is not a separator. In particular neither
+// "BS-1A" nor OCR's "BS - 1 : ..." is a definition of "BS".
+function readDefinition(text: string) {
+  const match = /^([A-Z]{1,5}(?:-?\d{1,3})?)(?:\s*[:=–—]\s*|\s+-\s+|-(?=\p{Lu}\p{Ll})|\s+)(.+)$/u.exec(text);
+  if (!match || /^[\s\d-]|^[A-Z]+\s*[:=]/.test(match[2])) return null;
+  return match;
+}
+
+/** Only an exact, standalone key can offer the source chooser. Retain the
+ * actual printed wording, including numerals, and never decide which is right. */
+export function conflictingDefinitions(groups: readonly PlanSearchGroup[], selected: PlanSearchHit,
+  indexes: ReadonlyMap<string, PlanSearchSheetIndex>, scans: ReadonlyMap<string, PlanSearchSheetIndex>) {
+  const key = selected.text.trim();
+  if (!keyPattern.test(key) || key.length < 2 || networkOfLegendCode(key) || airNetworkOfLegendCode(key)
+    || /^(?:DN|BA)-?\d+$/.test(key)) return [];
+  const meanings = new Set<string>();
+  const sources: PlanSearchGroup[] = [];
+  for (const { sheet, scan } of groups) {
+    const index = (scan ? scans : indexes).get(sheet.id);
+    if (!index) continue;
+    const chains: Piece[][] = [];
+    for (const row of definitionRows(index)) {
+      if (row.uncertain) continue;
+      // OCR expands each word box. Two confident separate words can overlap
+      // slightly and lose their space when baselines are merged. Never split
+      // a token, infer a numerical suffix, or use this fallback for counting.
+      const [first, next] = row.pieces;
+      const match = readDefinition(row.line.str) ?? (scan && first.text === key && next && /^\p{L}{3}/u.test(next.text)
+        ? readDefinition(row.pieces.map(piece => piece.text).join(" ")) : null);
+      if (!match || match[1] !== key || !/\p{L}/u.test(match[2])) continue;
+      meanings.add(match[2].trim().replace(/\s+/g, " ").toUpperCase());
+      chains.push(row.pieces);
+    }
+    if (!chains.length) continue;
+    const hits = planSearchHits(index, chains).map(hit => ({ ...hit, id: "definition:" + hit.id }));
+    sources.push({ sheet, scan, hits });
+  }
+  return meanings.size > 1 ? sources : [];
 }
 
 // Never infer a trade from ambiguous initials on their own. A printed key under
@@ -67,7 +125,7 @@ function schedules(rows: Row[]) {
 function legendCodes(legends: Set<Row>) {
   const codes = new Map<string, Target | null>();
   for (const { line, uncertain } of legends) {
-    const entry = /^([A-Z]{1,5}(?:-?\d{1,3})?)\s*(?:[:=–—-]\s*|\s+)(.+)$/u.exec(line.str);
+    const entry = readDefinition(line.str);
     if (!entry) continue;
     const code = compactSearchText(entry[1]);
     if (code.length < 2 || networkOfLegendCode(code) || airNetworkOfLegendCode(entry[1]) || /^(?:dn|ba)\d+$/.test(code)) continue;
@@ -80,14 +138,15 @@ function legendCodes(legends: Set<Row>) {
 
 function detectRows(index: PlanSearchSheetIndex) {
   const rows = sheetRows(index);
-  const { excluded, legends } = schedules(rows);
+  const { excluded, legends, definitions } = schedules(rows);
+  definitionsBySheet.set(index, definitions);
   const codes = legendCodes(legends);
   const starts = new Map(rows.map((row) => [row.pieces[0], row]));
   const found: Array<{ row: Row; target: Target }> = [];
   for (const row of rows) {
     const first = row.pieces[0];
     if (row.uncertain || excluded.has(row) || !/^[a-z]/.test(first.compact)) continue;
-    const code = codes.size && /^[A-Z]{1,5}(?:-?\d{1,3})?$/.test(row.line.str) ? compactSearchText(row.line.str) : null;
+    const code = codes.size && keyPattern.test(row.line.str) ? compactSearchText(row.line.str) : null;
     const target = printedTarget(row.line.str) ?? (code && codes.get(code));
     if (!target) continue;
     // Some exporters paint a label more than once. Keep the first impression;

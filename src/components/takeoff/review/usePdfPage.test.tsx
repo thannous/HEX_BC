@@ -520,7 +520,38 @@ describe("usePdfPage", () => {
     expect(tile.width).toBeGreaterThan(0);
     await act(async () => tileRenders()[1]!.release());
     expect([tile.hidden, spareTile.hidden]).toEqual([true, false]);
+    // The old sharp area is already on the spare canvas. A reversal during
+    // debounce must recover it synchronously, without re-running any PDF operations.
+    expect(tile.width * tile.height).toBeGreaterThan(0);
+    rerender(<Sheet source={source} page={1} scale={8} offset={{ x: -5000, y: -1500 }} />);
+    rerender(<Sheet source={source} page={1} scale={8} offset={{ x: -2000, y: -1500 }} />);
+    expect([tile.hidden, spareTile.hidden]).toEqual([false, true]);
+    rerender(<Sheet source={source} page={1} scale={8} offset={{ x: -3500, y: -1500 }} />);
+    expect([tile.hidden, spareTile.hidden]).toEqual([true, false]);
+    await wait(150);
+    expect(tileRenders()).toHaveLength(2);
+    rerender(<Sheet source={source} page={1} scale={4} offset={{ x: -1000, y: -750 }} />);
     expect([tile.width, tile.height]).toEqual([0, 0]);
+  });
+
+  it("releases the previous area on a touch device, including on a page change", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(any-pointer: coarse)" }));
+    documents.set("touch.pdf", { pages: 2 });
+    stubPdfjs();
+    const source = sourceOf("touch.pdf");
+    const area = (page: number, x: number) => <Sheet source={source} page={page} scale={8} offset={{ x, y: -1500 }} />;
+    const { rerender } = render(area(1, -2000));
+    const [tile, spare] = [byId("tile"), byId("spare-tile")];
+    await waitFor(() => expect(tile.hidden).toBe(false));
+    rerender(area(1, -3500));
+    await waitFor(() => expect(spare.hidden).toBe(false));
+    expect(tile.width).toBe(0);
+    rerender(area(1, -2000));
+    await waitFor(() => expect(tile.hidden).toBe(false));
+    expect(spare.width).toBe(0);
+    expect(tileRenders()).toHaveLength(3);
+    rerender(area(2, -2000));
+    await waitFor(() => expect(tile.width + spare.width).toBe(0));
   });
 
   // Review of the plan viewer's branch (2026-12-09): the vector viewer shows a message first and mounts its canvases with

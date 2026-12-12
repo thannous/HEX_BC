@@ -11,7 +11,7 @@ const width = 1440, height = 1100, metre = 72 * 20 / 25.4;
 const exact = { exact: true };
 const size = { width, height };
 
-async function sheets(ui: NativeUi) {
+async function sheets(ui: NativeUi, grid = false) {
   const pdf = await PDFDocument.create();
   pdf.setCreationDate(new Date(0));
   pdf.setModificationDate(new Date(0));
@@ -34,7 +34,7 @@ async function sheets(ui: NativeUi) {
   }
   page.drawLine({ start: { x: 400, y: 150 }, end: { x: 400 + 5 * metre, y: 150 }, thickness: 1 });
   page.drawText("5 m", { x: 510, y: 156, size: 12 });
-  const image = await ui.browser.evaluate(({ width, height, metre }) => {
+  const image = await ui.browser.evaluate(({ width, height, metre, grid }) => {
     const canvas = document.createElement("canvas");
     canvas.width = width * 2;
     canvas.height = height * 2;
@@ -44,10 +44,11 @@ async function sheets(ui: NativeUi) {
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = "black";
     ctx.fillText("5 m", 510, 940);
+    if (grid) for (let x = 100; x < 1400; x += 41) ctx.fillRect(x, 180, 2, 650);
     ctx.fillRect(400, 949, 5 * metre, 2);
     ctx.fillRect(400, 499, 7 * metre, 2);
     return canvas.toDataURL("image/png").split(",")[1];
-  }, { width, height, metre });
+  }, { width, height, metre, grid });
   const scan = await pdf.embedPng(Buffer.from(image, "base64"));
   for (let i = 2; i <= 9; i++) pdf.addPage([width, height]).drawImage(scan, { x: 0, y: 0, width, height });
   return Buffer.from(await pdf.save());
@@ -87,6 +88,7 @@ describe("Métré sur deux feuilles", () => {
         worker.addEventListener("message", e => {
           const key = e.data?.type ?? e.data?.action ?? "answer";
           counts[key] = (counts[key] ?? 0) + 1;
+          if (key === "preview") Reflect.get(window, "samples").lastPreview = e.data;
         });
         return worker;
       } });
@@ -175,6 +177,69 @@ describe("Métré sur deux feuilles", () => {
       }
       return elapsed;
     }, size);
+    expect(hover).toHaveLength(29);
+    // A movement within a span, a junction and the next span. Observe the actual
+    // polyline, including any blank interval between removing and repainting it.
+    const sweep = await browser.evaluate(async ({ width, height }) => {
+      const surface = document.querySelector('[data-testid="mesures-main-surface"]')!;
+      const box = surface.getBoundingClientRect();
+      const selector = "[data-plan-traces] svg:nth-of-type(2) polyline";
+      const line = () => document.querySelector<SVGPolylineElement>(selector);
+      const log = Reflect.get(window, "samples") as {
+        lastPreview: { id: number; points: { x: number; y: number }[] | null };
+      };
+      const traces = new Map<string, number>();
+      const sequence: number[] = [];
+      let previous = line(), changes = 0, blanks = 0, updates = 0;
+      const frame = () => new Promise<number>(resolve => requestAnimationFrame(() => resolve(performance.now())));
+      const elapsed: number[] = [];
+      const observer = new MutationObserver(records => {
+        const next = line();
+        if (next && records.some(record => record.target === next)) updates++;
+        if (previous && !next) blanks++;
+        if (next && previous !== next) changes++;
+        previous = next;
+      });
+      observer.observe(surface.parentElement!, { subtree: true, childList: true, attributes: true, attributeFilter: ["points"] });
+      // Compare the rendered preview with the exact worker answer, including
+      // hatching and both faces at junctions. Wait for slower frames as needed.
+      for (let i = 0; i < 500; i++) {
+        const y = 170 + Math.floor(i / 100) * 100;
+        const x = 181 + i % 100;
+        const prior = log.lastPreview.id;
+        const start = performance.now();
+        surface.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse", buttons: 0,
+          clientX: box.x + x * box.width / width, clientY: box.y + y * box.height / height }));
+        let shown: string | null | undefined;
+        let since = 0;
+        for (let k = 1; ; k++) {
+          const at = await frame();
+          const path = line();
+          const geometry = path?.getAttribute("points") ?? null;
+          if (shown !== geometry) { shown = geometry; since = at - start; }
+          const { id, points } = log.lastPreview;
+          if (at - start > 5000) throw new Error("Aperçu non résolu au mouvement " + i);
+          if (k < 3 || id === prior) continue;
+          const svg = path?.ownerSVGElement;
+          const matches = !points ? !path : path && svg && points.length === path.points.length &&
+            points.every((p, n) => Math.abs(p.x * svg.width.baseVal.value - path.points[n].x) < 0.01 &&
+              Math.abs(p.y * svg.height.baseVal.value - path.points[n].y) < 0.01);
+          if (!matches) continue;
+          const key = JSON.stringify(points);
+          if (!traces.has(key)) traces.set(key, traces.size);
+          sequence.push(traces.get(key)!);
+          elapsed.push(since);
+          break;
+        }
+      }
+      observer.disconnect();
+      const bytes = new TextEncoder().encode(JSON.stringify(Array.from(traces.keys())));
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2, "0")).join("");
+      return { elapsed, changes, blanks, updates, sequence, hash };
+    }, size);
+    expect(sweep.elapsed).toHaveLength(500);
+    // Repeated hits must not tear down the displayed line on every movement.
+    expect(sweep.blanks).toBeLessThan(sweep.sequence.length / 2);
     for (let pass = 0; pass < 8; pass++) {
       if (pass) await card.getByRole("button", "Revenir au trait", exact).click();
       else await press(ui, 160, 130);
@@ -235,6 +300,98 @@ describe("Métré sur deux feuilles", () => {
       sum + Math.hypot((p.x - r.points[k].x) * width, (p.y - r.points[k].y) * height), 0));
     expect(lengths[0]).toBeCloseTo(1840, 3);
     expect(lengths[1]).toBeCloseTo(7 * metre, 1);
-    await recordEvidence(army, "SUIVI01", { timings, hover, during, all: JSON.parse(all), total, rows, lengths, vector, raster });
+    await recordEvidence(army, "SUIVI01", { timings, hover, sweep, during, all: JSON.parse(all), total, rows, lengths, vector, raster });
   });
+});
+test("ZOOM01 revient sur la même zone nette du dessin et du scan à 400 et 800 %", {
+  session: "army", trace: "off", tags: ["critical", "local"], timeout: 180_000,
+}, async ({ ui }) => {
+  const { app, army, browser, screen } = ui;
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "ZOOM" });
+  await app.open("/dashboard/affaires");
+  const label = "Réseau", name = "Zones.pdf";
+  const seeded = await seedItemSendAffaire(owner, { name: army.runPrefix + "-ZOOM", labels: [label], pages: [1, 2], unit: "m",
+    plans: [{ name, pdf: await sheets(ui, true), measures: { [label]: { quantity: 7, page: 1 } } }] });
+  await browser.setViewport({ width: 1920, height: 1440 });
+  const results = [];
+  for (const page of [1, 2]) {
+    const url = `/dashboard/affaires/${seeded.projectId}/takeoff?poste=${seeded.items[label]}&plan=${seeded.plans[0].fileId}&page=${page}`;
+    await app.open(url);
+    await waitForHydration(browser);
+    await expect(screen.getByRole("img", name + ", page " + page, exact)).toBeVisible({ timeout: 30_000 });
+    await expect(screen.getByLabel("Rendu du plan", exact)).toHaveCount(0);
+    for (const zoom of [4, 8]) {
+      const result = await browser.evaluate(async zoom => {
+        const base = () => document.querySelector<HTMLCanvasElement>('[data-testid="poste-detail-plan"] canvas[role="img"]:not([hidden])')!;
+        const root = base().parentElement!;
+        const tile = () => root.querySelector<HTMLCanvasElement>('canvas[aria-hidden]:not([hidden])');
+        const box = root.parentElement!.getBoundingClientRect();
+        const cx = Math.round(box.x + box.width / 2), cy = Math.round(box.y + box.height / 2);
+        const ratio = zoom === 4 ? 4 : 2;
+        const target = base().getBoundingClientRect().width * ratio;
+        const gesture = (type: string, id: number, x: number) => base().dispatchEvent(new PointerEvent(type, {
+          pointerId: id, isPrimary: id === 10, button: 0, buttons: type === "pointerup" ? 0 : 1,
+          pointerType: "touch", clientX: x, clientY: cy, bubbles: true, cancelable: true }));
+        const samples = [];
+        let peakBytes = 0;
+        const tally = () => {
+          const bytes = Array.from(root.querySelectorAll("canvas")).reduce((n, c) => n + c.width * c.height * 4, 0);
+          peakBytes = Math.max(peakBytes, bytes);
+        };
+        for (const [step, dx] of [0, 980, -980, 980, -980].entries()) {
+          const prior = tile();
+          const start = performance.now();
+          let renders = 0;
+          const ready = new Promise<number>((resolve, reject) => {
+            const timeout = AbortSignal.timeout(15_000);
+            const fail = () => { observer.disconnect(); reject(Error("Tuile manquante " + zoom + "/" + step + " · " +
+              base().getBoundingClientRect().width + "/" + target + " · " + tile()?.style.cssText)); };
+            const observer = new MutationObserver(records => {
+              tally();
+              for (const { target, attributeName } of records) {
+                if (attributeName === "width" && target instanceof HTMLCanvasElement &&
+                  target.hasAttribute("aria-hidden") && target.width > 0) renders++;
+              }
+              if (!tile() || tile() === prior) return;
+              observer.disconnect();
+              timeout.removeEventListener("abort", fail);
+              requestAnimationFrame(() => resolve(performance.now() - start));
+            });
+            observer.observe(root, { subtree: true, attributes: true, attributeFilter: ["hidden", "width", "height"] });
+            timeout.addEventListener("abort", fail, { once: true });
+          });
+          if (step === 0) {
+            gesture("pointerdown", 10, cx - 60);
+            gesture("pointerdown", 11, cx + 60);
+            gesture("pointermove", 10, cx - 60 * ratio);
+            gesture("pointermove", 11, cx + 60 * ratio);
+            gesture("pointerup", 11, cx + 60 * ratio);
+            gesture("pointerup", 10, cx - 60 * ratio);
+          } else {
+            gesture("pointerdown", 10, cx - dx / 2);
+            gesture("pointermove", 10, cx + dx / 2);
+            gesture("pointerup", 10, cx + dx / 2);
+          }
+          const ms = await ready;
+          const drawn = tile()!, frame = base().getBoundingClientRect();
+          const pixels = drawn.getContext("2d")!.getImageData(0, 0, drawn.width, drawn.height).data;
+          const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", pixels)), v => v.toString(16).padStart(2, "0")).join("");
+          samples.push({ step, ms, renders, hash, width: frame.width, anchor: [frame.x, frame.y], tile: [drawn.width, drawn.height] });
+        }
+        return { zoom, samples, target, peakBytes };
+      }, zoom);
+      for (const sample of result.samples) {
+        const initial = result.samples[sample.step % 2];
+        expect(sample.width).toBeCloseTo(result.target, 0);
+        expect(sample.anchor).toEqual(initial.anchor);
+        expect(sample.hash).toBe(initial.hash);
+      }
+      expect(result.samples.slice(2).map(sample => sample.renders)).toEqual([0, 0, 0]);
+      expect(result.samples[0].hash).not.toEqual(result.samples[1].hash);
+      expect(result.peakBytes).toBeLessThanOrEqual(4 * (2 * 16_777_216 + 2 * 4_194_304));
+      results.push({ page, ...result });
+      await app.screenshot("ZOOM01-" + page + "-" + zoom);
+    }
+  }
+  await recordEvidence(army, "ZOOM01", { results });
 });

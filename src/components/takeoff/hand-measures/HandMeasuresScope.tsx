@@ -1474,7 +1474,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // focus drops): the children keep the same place among the provider's, whatever follows them.
   const content = <HandTipScope owner={target && tool ? `${identity}|${page}|${tool}` : null} read={readTip}
     previewAt={tool === "follow" && !followShown && index && shownFrame ? followTool.previewAt : null}
-    scaleNow={scaleNow}>{children}</HandTipScope>;
+    pageSize={index?.strokes.pageSize} scaleNow={scaleNow}>{children}</HandTipScope>;
   if (!target) return <HandMeasuresContext.Provider value={null}>{content}{null}{null}</HandMeasuresContext.Provider>;
   const value: HandMeasuresContextValue = {
     status, pickOnly, itemId, unit: target.unit, measure, gestures,
@@ -1545,7 +1545,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
 
 /** Keep the changing pointer below the main context. A page or tool change discards the old tip without
  * remounting the workspace (including its PDF). The next point is still resolved from the actual tap or lift. */
-function HandTipScope({ owner, read, previewAt, scaleNow, children }: {
+function HandTipScope({ owner, read, previewAt, pageSize, scaleNow, children }: {
+  pageSize?: { width: number; height: number };
   owner: string | null;
   read: (point: PlanTracePoint | null, by: HandMeasurePointer, points: PlanTracePoint[] | null) => HandTip;
   previewAt: ReturnType<typeof useHandFollow>["previewAt"] | null;
@@ -1554,24 +1555,58 @@ function HandTipScope({ owner, read, previewAt, scaleNow, children }: {
 }) {
   const [tip, setTip] = useState<{ owner: string; point: PlanTracePoint; by: HandMeasurePointer } | null>(null);
   if (tip && tip.owner !== owner) setTip(null);
-  const hover = useCallback((point: PlanTracePoint | null, by: HandMeasurePointer = "mouse") => {
-    setTip(owner && point ? { owner, point, by } : null);
-  }, [owner]);
-  const shown = tip?.owner === owner ? tip : null;
-  // A zoom changes the frame's live scale without rendering the parent scope.
-  const tolerance = previewAt && shown ? screenToleranceInPoints(handPickTolerancePx("mouse"), scaleNow()) : 0;
+  // Following reads the exact pick at every pointer position, but its consumers
+  // only draw a polyline. Do not publish a blank tip between identical answers.
+  const scope = useMemo(() => ({ owner, previewAt }), [owner, previewAt]);
+  const active = useRef(scope);
+  const pending = useRef<(() => void) | undefined>(undefined);
   const [answer, setAnswer] = useState<{
-    tip: typeof shown; reader: typeof previewAt; tolerance: number; points: PlanTracePoint[] | null;
+    scope: typeof scope; tolerance: number; points: PlanTracePoint[];
   } | null>(null);
   useLayoutEffect(() => {
-    if (!previewAt || !shown) {
+    active.current = scope;
+    return () => {
+      pending.current?.();
+      pending.current = undefined;
+    };
+  }, [scope]);
+  // A stroke index arriving must not cancel a queued snap for a different tool.
+  const moveTip = useCallback((point: PlanTracePoint | null, by: HandMeasurePointer = "mouse") => {
+    setTip(owner && point ? { owner, point, by } : null);
+  }, [owner]);
+  const moveFollow = useCallback((point: PlanTracePoint | null) => {
+    if (active.current !== scope) return;
+    pending.current?.();
+    pending.current = undefined;
+    if (!previewAt || !point || !owner || !pageSize) {
       setAnswer(null);
       return;
     }
-    return previewAt(shown.point, tolerance, (points) => setAnswer({ tip: shown, reader: previewAt, tolerance, points }));
-  }, [previewAt, shown, tolerance]);
-  const points = previewAt && shown && answer?.tip === shown && answer.reader === previewAt && answer.tolerance === tolerance
-    ? answer.points : null;
+    const tolerance = screenToleranceInPoints(handPickTolerancePx("mouse"), scaleNow());
+    // Drop a trace as soon as the pointer leaves it. Proximity is only a guard
+    // while waiting for the worker, never a shortcut for the pick at a junction.
+    setAnswer(prior => prior?.scope === scope && prior.tolerance === tolerance &&
+      distanceToPlanTrace({ kind: "length", points: prior.points }, toPagePoint(point, pageSize), pageSize) <= tolerance
+      ? prior : null);
+    pending.current = previewAt(point, tolerance, points => {
+      if (active.current !== scope) return;
+      setAnswer(prior => !points ? null : prior?.scope === scope && prior.tolerance === tolerance && sameTrace(prior.points, points)
+        ? prior : { scope, tolerance, points });
+    });
+  }, [owner, pageSize, previewAt, scaleNow, scope]);
+  // A stationary pointer can already be on the plan when its strokes arrive.
+  // Consume that last tip just once, and never replay it after leaving the tool.
+  useLayoutEffect(() => {
+    if (previewAt && tip && tip.owner === owner) {
+      moveFollow(tip.point);
+      setTip(null);
+    }
+  }, [moveFollow, owner, previewAt, tip]);
+  if (answer && answer.scope !== scope) setAnswer(null);
+  const hover = previewAt ? moveFollow : moveTip;
+  const shown = !previewAt && tip?.owner === owner ? tip : null;
+  const points = previewAt && answer?.scope === scope &&
+    answer.tolerance === screenToleranceInPoints(handPickTolerancePx("mouse"), scaleNow()) ? answer.points : null;
   return <HandTipContext.Provider value={{ ...read(shown?.point ?? null, shown?.by ?? "mouse", points), hover }}>
     {children}
   </HandTipContext.Provider>;

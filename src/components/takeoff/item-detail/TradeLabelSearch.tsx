@@ -102,7 +102,7 @@ export function useTradeLabels(target: TradeTarget | undefined, source: string |
     }
   };
   const result = answer?.key === key ? answer.result : null;
-  return { label, result, reset, search, scans, literal: answer?.key === key && answer.literal, available: target?.pdfPage?.pageNumber === page };
+  return { detector, label, result, reset, search, scans, literal: answer?.key === key && answer.literal, available: target?.pdfPage?.pageNumber === page };
 }
 
 export function TradeLabelSearch({ label, page, result, available, search, reset, go, current, step }: {

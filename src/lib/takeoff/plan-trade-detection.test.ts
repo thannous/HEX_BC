@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { indexPlanSheet, searchPlanSheet } from "./plan-search";
-import { detectTradeLabels, tradeSearchLabel } from "./plan-trade-detection";
+import { conflictingDefinitions, detectTradeLabels, tradeSearchLabel } from "./plan-trade-detection";
 import type { VectorText } from "./vectors/extraction";
 
 const label = (str: string, x: number, y: number, angle = 0): VectorText =>
@@ -89,5 +89,63 @@ describe("printed labels of an estimate item", () => {
     expect(detectTradeLabels(sheet(...samples), "Bouche de soufflage")).toEqual([]);
     expect(detectTradeLabels(sheet(...samples, ...key, label("BS : Bloc-porte", 600, 150)), "Bouche de soufflage")).toEqual([]);
     expect(detectTradeLabels(sheet(), "Bloc-porte")).toEqual([]);
+  });
+});
+
+describe("définitions imprimées", () => {
+  const sources = (index: ReturnType<typeof sheet>, uncertain: number[] = [], code = "BS-1") => {
+    const scan = { ...index, uncertain: new Set(uncertain) };
+    const hits = searchPlanSheet(scan, code);
+    const groups = [{ sheet: { id: index.sheetId, name: "RDC", level: null }, hits, scan: true }];
+    return conflictingDefinitions(groups, hits.find(hit => hit.text === code)!, new Map(), new Map([[index.sheetId, scan]]));
+  };
+  const key = label("BS-1", 50, 80);
+  const title = label("Légende", 590, 40);
+  const row = label("BS-1 : Bouche soufflage", 590, 65);
+  const other = label("BS-1 : Bloc porte", 590, 90);
+
+  it("does not turn matching definitions, nearby numbers or unlabelled text into a conflict", () => {
+    expect(sources(sheet(key, title, row, label("BS-1 = BOUCHE SOUFFLAGE", 590, 90)))).toEqual([]);
+    expect(sources(sheet(key, title, row, label("BS-10 : Bloc porte", 590, 90)))).toEqual([]);
+    expect(sources(sheet(key, row, other))).toEqual([]);
+    expect(sources(sheet(key, title, row, label("BS-1 : Bloc porte", 590, 220)))).toEqual([]);
+    expect(sources(sheet(label("DN20", 50, 80), title, label("DN20 : Tube", 590, 65),
+      label("DN20 : Axe", 590, 90)), [], "DN20")).toEqual([]);
+  });
+
+  it.each(["BS-1A : Bouche", "BS-EX : Extraction", "BS - 1 : Bouche", "BS - 10B : Porte"])(
+    "does not shorten %s to BS", wrong => {
+      const index = sheet(label("BS", 50, 80), title, label("BS - Bouche de soufflage", 590, 65), label(wrong, 590, 90));
+      expect(sources(index, [], "BS")).toEqual([]);
+      expect(detectTradeLabels(index, "Bouche de soufflage").map(hit => hit.text)).toEqual(["BS"]);
+    });
+
+  it.each(["DN-20", "BA-13"])("keeps a hyphenated dimension %s out of key suggestions", code => {
+    expect(sources(sheet(label(code, 50, 80), title, label(code + " : Tube", 590, 65),
+      label(code + " : Axe", 590, 90)), [], code)).toEqual([]);
+  });
+
+  it("uses the OCR token boundary when confident boxes overlap without splitting a longer code", () => {
+    const index = sheet(key, title, label("BS-1", 590, 65), label("BOUCHE SOUFFLAGE", 609, 65), other);
+    const [group] = sources(index);
+    expect(group.hits.map(hit => hit.text)).toEqual(["BS-1 BOUCHE SOUFFLAGE", other.str]);
+    expect(sources(index, [3])).toEqual([]);
+    expect(sources(sheet(key, title, label("BS-1", 590, 65), label("A : Porte", 609, 65), other))).toEqual([]);
+    expect(sources(sheet(key, title, label("BS-1BOUCHE SOUFFLAGE", 590, 65), other))).toEqual([]);
+  });
+
+  it("keeps a printed hyphen before a written-out description", () => {
+    const index = sheet(label("BS", 50, 80), title, label("BS-Bouche de soufflage", 590, 65));
+    expect(detectTradeLabels(index, "Bouche de soufflage").map(hit => hit.text)).toEqual(["BS"]);
+  });
+
+  it("requires a confident heading and row and keeps the source separate from the quantity", () => {
+    const index = sheet(key, title, row, other);
+    expect(sources(index, [1])).toEqual([]);
+    expect(sources(index, [3])).toEqual([]);
+    const [group] = sources(index);
+    expect(group.scan).toBe(true);
+    expect(group.hits.map(hit => hit.text)).toEqual([row.str, other.str]);
+    expect(detectTradeLabels(index, "Bouche de soufflage")).toEqual([]);
   });
 });
