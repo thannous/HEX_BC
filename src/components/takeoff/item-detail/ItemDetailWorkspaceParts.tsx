@@ -14,6 +14,8 @@ import {
   HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable,
 } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { useSharedBands } from "@/components/takeoff/shared-bands/sharedBandsContext";
+import { useAnnotations } from "@/components/takeoff/plan-annotations/AnnotationScope";
+import { AnnotationButton, AnnotationPalette } from "@/components/takeoff/plan-annotations/AnnotationTools";
 import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
 import { PlanShapesCard, PlanShapesToolButton } from "@/components/takeoff/plan-shapes/PlanShapesTools";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -318,6 +320,9 @@ export function ItemDetailPlanToolbar({
       <WorkspaceToolFlyout anchor={shapeToolButton}>
         <PlanShapesCard className={cn(styles.floating, styles.handCard)} />
       </WorkspaceToolFlyout>
+      <WorkspaceToolFlyout anchor={rail => rail.querySelector<HTMLElement>("[data-annotation-tool] + button")}>
+        <AnnotationPalette sheetWidth={(plan.pageFrame?.size.width ?? 1) * (plan.pageFrame?.scale ?? 1)} />
+      </WorkspaceToolFlyout>
       {narrow ? (
         <WorkspaceToolbar label="Outils du plan">
           <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
@@ -326,7 +331,7 @@ export function ItemDetailPlanToolbar({
             <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
             <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
           </ToolbarGroup>
-          <PlanPointerTools plan={plan} narrow />
+          <PlanPointerTools plan={plan} narrow unavailable={handUnavailable} inform={onDisabledTool} />
           {(plan.symbolTool.available || symbolUnavailableReason || posteHighlight || posteHighlightReason || alreadyTaken) ? (
             <ToolbarGroup aria-label="Analyse et affichage" className="flex items-center gap-1">
               {plan.symbolTool.available ? (
@@ -363,8 +368,10 @@ export function ItemDetailPlanToolbar({
  * reaches the inside of a placed shape, then the smallest enclosing surface. No new overlay
  * masks the existing targets. Only a tap needs to look through the outlines.
  */
-function PlanPointerTools({ plan, narrow = false }: { plan: ItemDetailPlan; narrow?: boolean }) {
-  const { armed, leave, hand, shapes, marks, bands } = usePlanTools(plan);
+function PlanPointerTools({ plan, narrow = false, unavailable, inform }: {
+  plan: ItemDetailPlan; narrow?: boolean; unavailable: HandMeasuresUnavailable | null; inform?: (reason: string) => void;
+}) {
+  const { armed, otherTool, leave, hand, shapes, marks, bands } = usePlanTools(plan);
   const { selecting, setSelecting, frame, pageFrame } = plan;
   const active = selecting && !armed;
   const listen = pageFrame?.listenTaps;
@@ -423,6 +430,8 @@ function PlanPointerTools({ plan, narrow = false }: { plan: ItemDetailPlan; narr
         onClick={() => { leave(); if (active) clear(); setSelecting(false); }} />}
       <WorkspaceToolButton label="Sélectionner" icon={<MousePointer2 />} pressed={active}
         onClick={() => { leave("select"); clear(); setSelecting(!active); }} />
+      <AnnotationButton rail={!narrow} otherTool={otherTool} leave={() => { leave(); clear(); setSelecting(false); }}
+        unavailable={unavailable?.pick ?? unavailable?.reason} inform={inform} />
     </>
   );
 }
@@ -444,10 +453,13 @@ function usePlanTools(plan: ItemDetailPlan) {
   const pointing = Boolean(marks && marks.mode.kind !== "idle");
   const framing = Boolean(search?.selecting);
   const matching = plan.symbolTool.engaged;
+  const annotations = useAnnotations();
+  const otherTool = Boolean(bands?.drawing) || drawing || shaping || pointing || framing || matching;
   return {
     hand, shapes, marks, bands,
-    armed: Boolean(bands?.drawing) || drawing || shaping || pointing || framing || matching,
+    otherTool, armed: otherTool || Boolean(annotations?.active),
     leave(next?: "select") {
+      if (annotations?.open) annotations.close();
       if (bands?.drawing) bands.cancel();
       if (drawing) hand?.setTool(null);
       if (shaping) shapes?.setTool(false);
@@ -559,7 +571,7 @@ export function ItemDetailPlanRail({
     ) : null}>
       {shown ? (
         <WorkspaceRailGroup label="Outils">
-          <PlanPointerTools plan={plan} />
+          <PlanPointerTools plan={plan} unavailable={handUnavailable} inform={onDisabledTool} />
           <HandMeasuresToolbarTools rail unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
           <PlanShapesToolButton rail onDisabledPress={onDisabledTool} />
           {plan.symbolTool.available ? (

@@ -2,6 +2,7 @@
 
 import { Layers } from "lucide-react";
 
+import { AnnotationLayers } from "@/components/takeoff/plan-annotations/AnnotationTools";
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { usePlanLayers } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import type { WorkspaceInsets } from "@/components/takeoff/workshop/useWorkspaceFreeArea";
@@ -40,6 +41,7 @@ export function ItemDetailPlanLayers({ open, onOpenChange, insets, onOpenItem }:
         <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={16} data-testid="poste-detail-calques-carte"
           className="max-h-(--available-height) w-80 max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto overscroll-contain p-4 motion-reduce:animate-none">
           <PopoverTitle>Calques du plan</PopoverTitle>
+          <AnnotationLayers />
           <PlanLayersPanel onOpenItem={onOpenItem} />
         </PopoverContent>
       </Popover>
