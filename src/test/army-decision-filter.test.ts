@@ -263,6 +263,15 @@ describe("the decision filter behind its guards", () => {
     expect(calls).toEqual([[file, journey].sort()]);
   });
 
+  it("keeps plan intake and measurement preparation for vertical surveys even at a low rating", async () => {
+    const tests = [candidate("e2e/army/critical/hub-launch-metre.e2e.ts"), candidate("e2e/army/local/intake-cad.e2e.ts")];
+    const { filter, calls } = recording(Object.fromEntries(tests.map(({ id }) => [id, "1% likely affected"])));
+    const paths = ["src/lib/takeoff/reperage/detect-passages.ts"];
+    const result = await filter.filter(tests, context(paths));
+    expect(calls).toEqual([paths]);
+    expect(result.exclude).toEqual({});
+  });
+
   it("keeps a journey a map rule ties to a changed file, a rating at the threshold and a reason it cannot read", async () => {
     const { file, journeys: tied } = ruledFile();
     const others = journeys.filter((journey) => !tied.includes(journey));

@@ -910,7 +910,7 @@
     },
     {
       "id": "takeoff-reperage",
-      "note": "Repérage des verticales : calage présumé, superposition et confirmation par niveau.",
+      "note": "Repérage des verticales, de l’import des plans et de la préparation du métré au calage et à la confirmation par niveau.",
       "paths": [
         "src/lib/takeoff/reperage/**",
         "src/components/takeoff/reperage/**",
@@ -922,6 +922,8 @@
         "e2e/army/takeoff/reperage-plan-fixture.ts"
       ],
       "journeys": [
+        "e2e/army/critical/hub-launch-metre.e2e.ts",
+        "e2e/army/local/intake-cad.e2e.ts",
         "e2e/army/takeoff/reperage-vertical-links.e2e.ts",
         "e2e/army/takeoff/vertical-exports.e2e.ts"
       ]
