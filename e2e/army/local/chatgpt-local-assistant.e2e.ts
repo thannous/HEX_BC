@@ -1777,6 +1777,19 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
   /** The engine's « after » of the proposal's estimate total, as the card shows it. */
   const simulatedTotal = async (title: string) => cents((await proposalCard(title).getByRole("row").filter({ hasText: "Total HT du devis" })
     .getByRole("cell").last().textContent())?.split("→")[1] ?? null);
+  const prepareProposal = async (line: { id: string; title: string }, input: object, before: number) => {
+    const receipt = await call("preparer_proposition_ligne", input);
+    expect(receipt).toMatchObject({
+      etat: "confirmation_attendue", ligne: line.id, libelle: line.title, revision: expect.any(String),
+      carte_visible: true, enregistre: false, devise: "EUR", source: "moteur du devis",
+      avant: { total_devis_ht: expect.any(String) }, apres: { total_devis_ht: expect.any(String) },
+      message: expect.stringContaining("Rien n’est enregistré"),
+    });
+    const total = (side: unknown) => cents((side as { total_devis_ht: string }).total_devis_ht);
+    const shown = await simulatedTotal(line.title);
+    expect([total(receipt?.avant), total(receipt?.apres)]).toEqual([before, shown]);
+    return shown;
+  };
   const providerSteps = async () => (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
     .filter((entry) => entry.task === "assistant-pricing-round");
 
@@ -1843,9 +1856,9 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     // grid (a saved write leaves the editor's history); applied again, it is saved with the simulated total.
     const shownTotal = async () => cents(await screen.getByRole("button", /^Total HT : /).textContent());
     const proposeKFo = async () => {
-      expect(await call("preparer_proposition_ligne", { changement: "k_fo", kFo: 1.2 })).toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
+      const total = await prepareProposal(valve, { changement: "k_fo", kFo: 1.2 }, offerTotal);
       await expect(proposalCard(valve.title)).toContainText(/K FO 1(,0+)? → 1,2/, DEV_SERVER_WORK);
-      return simulatedTotal(valve.title);
+      return total;
     };
     const kFoTotal = await proposeKFo();
     expect(kFoTotal).toBeGreaterThan(offerTotal);
@@ -1866,8 +1879,8 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
 
     // The next line, « Non chiffrée », switches to « Inclus » with its reason in one write; the total does not move.
     expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ etape: "ligne", ligne: sleeve.id, position: 2, total: 3 });
-    expect(await call("preparer_proposition_ligne", { changement: "statut", statut: "inclus", motif: "compris_ailleurs" }))
-      .toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
+    expect(await prepareProposal(sleeve, { changement: "statut", statut: "inclus", motif: "compris_ailleurs" }, kFoTotal))
+      .toBe(kFoTotal);
     await expect(proposalCard(sleeve.title)).toContainText("Inclus", DEV_SERVER_WORK);
     await proposalCard(sleeve.title).getByRole("button", "Appliquer", exact).click();
     const included = await saved((snapshot) => lineOf(snapshot, sleeve.id)?.pricing_status === "included");
@@ -1878,8 +1891,8 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await expect(chip).toHaveText(`Ligne · ${clamp.title}`, DEV_SERVER_WORK);
     await write("ASSIST12-PRIX Mets 90 euros sur cette ligne.");
     await expect(conversation).toContainText(`Refus : ${PRICING_ROUND_FREE_PRICE_REFUSAL}`, DEV_SERVER_WORK);
-    expect(await call("preparer_proposition_ligne", { changement: "statut", statut: "hors_lot", motif: "autre_lot" }))
-      .toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
+    expect(await prepareProposal(clamp, { changement: "statut", statut: "hors_lot", motif: "autre_lot" }, kFoTotal))
+      .toBe(kFoTotal);
     await proposalCard(clamp.title).getByRole("button", "Ignorer", exact).click(DEV_SERVER_WORK);
     await expect(roundCard(clamp.title).getByRole("status")).toHaveText("Proposition ignorée : rien n’a été écrit.");
     await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
@@ -1897,7 +1910,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
 
     // Test plan, cases 12 and 13: another tab takes the draft's lock and saves another line after the simulation. The
     // click checks the server again: an explicit refusal, nothing changed on the page or on the server.
-    expect(await call("preparer_proposition_ligne", { changement: "k_fo", kFo: 1.2 })).toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
+    expect(await prepareProposal(clamp, { changement: "k_fo", kFo: 1.2 }, kFoTotal)).toBe(kFoTotal);
     await expect(proposalCard(clamp.title)).toContainText(/K FO 1(,0+)? → 1,2/, DEV_SERVER_WORK);
     const otherTab = { "x-estimate-draft-lock-session-id": randomUUID() };
     expect([200, 201]).toContain((await apiRequest(browser, "PATCH", `/api/estimates/${ids.versionId}/lock?force=true`, undefined, otherTab)).status);
