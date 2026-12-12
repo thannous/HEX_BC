@@ -101,16 +101,16 @@ export function DceSummary({
       </div>
       {lots.length > 0 && (
         <div>
-          <div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-full">
+          <div aria-hidden className="flex h-2 gap-1 overflow-hidden rounded-full">
             {decisions.map(
               (key) =>
                 stats[key] > 0 && <span key={key} className={colors[key]} style={{ flex: stats[key] }} />,
             )}
           </div>
-          <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+          <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
             {decisions.map((key) => (
               <li key={key} className="flex items-center gap-2 text-muted-foreground">
-                <span aria-hidden className={"size-2 rounded-sm " + colors[key]} />
+                <span aria-hidden className={"size-2 rounded-tag " + colors[key]} />
                 <strong className="tabular-nums text-foreground">{stats[key]}</strong>
                 {formats[key].toLowerCase()}
               </li>

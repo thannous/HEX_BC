@@ -56,18 +56,18 @@ function Piece({
   return (
     <div
       className={
-        "flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-border-subtle px-3 py-2 " +
+        "flex flex-wrap items-start gap-x-2 gap-y-1 border-t border-border-subtle px-4 py-2 " +
         (checked ? "bg-primary/5" : "")
       }
     >
       <input
         type="checkbox"
-        className="mt-3.5 size-4 shrink-0 accent-primary"
+        className="mt-4 size-4 shrink-0 accent-primary"
         checked={checked}
         aria-label={"Sélectionner " + row.file.path}
         onChange={toggle}
       />
-      <span className={"mt-2.5 min-w-11 rounded px-1 py-1 text-center text-xs font-semibold " + tone}>
+      <span className={"mt-2 min-w-11 rounded-tag px-1 py-1 text-center text-xs font-semibold " + tone}>
         {ext ?? "Fichier"}
       </span>
       <Disclosure
@@ -76,7 +76,7 @@ function Piece({
         onOpenChange={setOpen}
         contentClassName="space-y-2 py-2 text-sm text-muted-foreground"
         label={
-          <span className="block min-w-0 py-1 @3xl:flex @3xl:items-baseline @3xl:gap-3">
+          <span className="block min-w-0 py-1 @3xl:flex @3xl:items-baseline @3xl:gap-2">
             <span className="block wrap-anywhere font-semibold text-foreground @3xl:max-w-[52%] @3xl:shrink-0">
               {row.title}
             </span>
@@ -109,12 +109,12 @@ function Piece({
           <span className="sr-only"> {row.name}</span>
         </a>
         {row.copy !== undefined && (
-          <a className="ml-3 text-primary underline" href={url + row.copy} download>
+          <a className="ml-4 text-primary underline" href={url + row.copy} download>
             Télécharger la pièce {row.copy + 1}
           </a>
         )}
       </Disclosure>
-      <div className="flex w-full pl-7 @lg:w-40 @lg:shrink-0 @lg:pt-1 @lg:pl-0">
+      <div className="flex w-full pl-6 @lg:w-40 @lg:shrink-0 @lg:pt-1 @lg:pl-0">
         <NativeSelect
           wrapperClassName="max-w-40"
           aria-label={"Décision pour " + row.file.path}
@@ -154,7 +154,7 @@ function Group({ name, rows, initial, url, values, checked, select, change }: Gr
       label={
         <span className="flex min-h-12 flex-wrap items-center gap-2">
           <strong className="text-foreground">{name}</strong>
-          <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+          <span className="rounded-tag bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
             {rows.length}
           </span>
           <span className="ml-auto hidden @3xl:inline">{hints[name]}</span>
@@ -192,7 +192,7 @@ function Group({ name, rows, initial, url, values, checked, select, change }: Gr
             />
           ))}
           {rows.length > 20 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-4">
               <Button
                 type="button"
                 variant="outline"
@@ -245,8 +245,8 @@ export function DceReview({ project, id, rows, selection, stats, onEdit, onChang
     select(new Set());
   }
   return (
-    <div className="@container space-y-3 pb-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="@container space-y-4 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1 basis-60">
           <h2 className="text-xl font-semibold">Tri des pièces</h2>
           <p className="mt-1 wrap-anywhere">
@@ -256,7 +256,7 @@ export function DceReview({ project, id, rows, selection, stats, onEdit, onChang
             Revoir les lots
           </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground" role="status">
             {stats.review
               ? stats.review + " à vérifier avant validation"
@@ -365,7 +365,7 @@ export function DceReview({ project, id, rows, selection, stats, onEdit, onChang
         />
       ))}
       {!relevant.length && (
-        <p className="py-3 text-muted-foreground" role="status">
+        <p className="py-4 text-muted-foreground" role="status">
           {!query && filter === "review" && !stats.review
             ? "Toutes les pièces ont été vérifiées."
             : "Aucune pièce dans cette vue."}

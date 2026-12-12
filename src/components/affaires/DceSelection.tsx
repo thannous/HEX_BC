@@ -84,7 +84,7 @@ export function DceSelection({
       ref={panel}
       tabIndex={-1}
       disabled={disabled}
-      className="mb-4 min-w-0 scroll-mt-24 rounded-card border border-border bg-surface px-4 py-2 text-sm sm:px-6 sm:pt-5"
+      className="mb-4 min-w-0 scroll-mt-24 rounded-card border border-border bg-surface px-4 py-2 text-sm sm:px-6 sm:pt-4"
     >
       <legend className="sr-only">Dossier de consultation</legend>
       {overview ? (
@@ -101,12 +101,12 @@ export function DceSelection({
         />
       ) : (
         <>
-          <Button className="mb-3" type="button" variant="link" onClick={() => navigate("overview")}>
+          <Button className="mb-2" type="button" variant="link" onClick={() => navigate("overview")}>
             <ArrowLeft aria-hidden />
             Vue d’ensemble
           </Button>
           {saved && !saved.finished && (
-            <p className="mb-3 text-warning" role="status">
+            <p className="mb-2 text-warning" role="status">
               Ajout interrompu. Validez la même sélection pour reprendre.
             </p>
           )}
@@ -162,7 +162,7 @@ export function DceSelection({
                   Changer de lots remplace le tri en cours. Les pièces déjà ajoutées sont conservées.
                 </p>
               )}
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-2">
                 <Button type="button" disabled={!active.length || invalid} onClick={validate}>
                   Valider les lots
                 </Button>
