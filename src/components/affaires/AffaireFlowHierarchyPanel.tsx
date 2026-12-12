@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   AFFAIRE_INTAKE_DOCUMENT_PRIORITY_LABELS,
+  type AffaireIntakeDocumentKind,
   isAffaireIntakePrimaryEligibleKind,
   isAffaireIntakeDocumentNeedingReview,
   isAffaireIntakeDocumentProcessing,
@@ -658,7 +659,7 @@ function ResultCard({
         await reclassifyAffaireDocument({
           projectId,
           documentId: reviewDocument.documentId,
-          category: selectedReviewCategory as "dpgf" | "accepted_quote" | "plans" | "cctp" | "bpu_dqe" | "annexes" | "emails" | "a_classer",
+          category: selectedReviewCategory as AffaireIntakeDocumentKind,
         });
         // The classification re-renders the page in its own response (TI-722: no refresh after it).
       } catch {

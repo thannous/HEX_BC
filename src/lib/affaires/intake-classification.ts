@@ -26,6 +26,7 @@ import {
 } from "@/lib/affaires/intake";
 import { addIssue } from "@/lib/affaires/intake-rows";
 import { inspectDrawing } from "./drawing-evidence";
+import { canBeCommercialQuote, conflictsWithQuoteNature, hasCommercialQuoteCover, namesCommercialQuote } from "./intake-commercial-quote";
 
 export function getSafeProviderErrorCode(error: unknown) {
   if (error instanceof StructuredAiError || isApiKeyError(error)) return error.code;
@@ -46,11 +47,10 @@ type ClassificationInput = {
   existingMetadata?: AffaireIntakeExtractedMetadata;
 };
 
-export async function classifyAffaireIntakeDocument(input: ClassificationInput) {
-  const classification = await classifyDocument(input);
+async function classifyDrawing(input: ClassificationInput, classification: Classification): Promise<Classification> {
   const { result } = classification;
   const weakFallback = classification.source === "heuristic" && result.documentKind === "annexes" && result.confidence < 0.5;
-  if (input.mimeType !== "application/pdf" || (result.documentKind !== "plans" && !weakFallback)) return classification;
+  if (input.mimeType.split(";")[0].trim().toLowerCase() !== "application/pdf" || (result.documentKind !== "plans" && !weakFallback)) return classification;
 
   // Local text only. Keep the category even for a scan or an unreadable PDF.
   const { renderPdfPages } = await import("@/lib/pdf/page-render-server");
@@ -73,13 +73,55 @@ export async function classifyAffaireIntakeDocument(input: ClassificationInput) 
   return classification;
 }
 
-async function classifyDocument(input: ClassificationInput): Promise<{
+type Classification = {
   result: AffaireIntakeClassificationResult;
   source: AffaireIntakeClassificationSource;
   analysisSucceeded?: boolean;
   receipt?: IntakeAiReceipt;
   analysisFailure?: IntakeAnalysisFailure;
-}> {
+};
+
+export async function classifyAffaireIntakeDocument(input: ClassificationInput): Promise<Classification> {
+  let cover: string | undefined;
+  const classified = await classifyDocument({ ...input, onPdfCover: text => { cover = text; } });
+  const { result } = classified;
+  if (!canBeCommercialQuote(result.documentKind)) return classifyDrawing(input, classified);
+
+  // The text-only and Decisions paths already read the cover. For a raw PDF,
+  // inspect only page one when the proposed category might hide an offer.
+  if (cover === undefined && input.mimeType.split(";")[0].trim().toLowerCase() === "application/pdf") {
+    try {
+      const { renderPdfPages } = await import("@/lib/pdf/page-render-server");
+      const sample = await renderPdfPages(input.bytes, { pages: [1], image: null, maxTextCharsPerPage: 6000 });
+      cover = sample.pages[0]?.text;
+    } catch {
+      // An unreadable cover must not discard a successful image analysis.
+    }
+  }
+  const fromCover = hasCommercialQuoteCover(cover ?? "");
+  const nature = result.extractedMetadata.documentNature;
+  // Decisions returns the previous extraction, possibly from an older revision.
+  const fromNature = classified.source === "ai" && classified.receipt?.source !== "decisions" &&
+    nature && namesCommercialQuote(nature) && !conflictsWithQuoteNature(cover ?? "");
+  if (!fromCover && !fromNature) return classifyDrawing(input, classified);
+
+  // Don't transfer a provider's DPGF confidence or proposal to a local correction.
+  const metadata = { ...result.extractedMetadata, documentNature: "Proposition commerciale" };
+  delete metadata.aiCategoryProposal;
+  return {
+    ...classified,
+    source: "heuristic",
+    result: {
+      documentKind: "commercial_quote", confidence: Math.min(result.confidence, 0.64),
+      extractedMetadata: metadata,
+      issues: [fromCover ? "La couverture identifie une offre commerciale. Vérifiez si le client l’a acceptée."
+        : "La nature du document indique un devis. Vérifiez si le client l’a accepté.",
+        ...result.issues.filter(issue => !issue.startsWith("Decisions propose") && !issue.includes("signal principal"))].slice(0, 10),
+    },
+  };
+}
+
+async function classifyDocument(input: ClassificationInput & { onPdfCover: (text: string) => void }): Promise<Classification> {
   const heuristicResult = getHeuristicAffaireDocumentClassification({
     fileName: input.fileName,
     mimeType: input.mimeType,

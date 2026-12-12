@@ -7,6 +7,7 @@ import { createIntakeAiRunner, IntakeAiBudgetStopped, readIntakeAiBatch, resolve
 import { processAffaireIntakeAnalysisLaunch, retryAffaireDocumentAnalysis as retryDocument } from "@/lib/affaires/intake-analysis-server";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { refreshAffaireIntakeFromActiveDocuments } from "@/lib/affaires/intake-derived-state-server";
+import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-document-priorities";
 import { readEditableIntakeDocument } from "@/lib/affaires/intake-editable-document-server";
 import { AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE, isAffaireIntakeAnalysisStale, isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
 import { scheduleIntakeTranscriptionAfterRetry } from "@/lib/affaires/intake-transcription-server";
@@ -41,6 +42,7 @@ vi.mock("@/lib/affaires/intake-analysis-server", () => ({
 }));
 vi.mock("@/lib/supabase/read-all", () => ({ readAllRowsInChunks: vi.fn() }));
 vi.mock("@/lib/affaires/intake-derived-state-server", () => ({ refreshAffaireIntakeFromActiveDocuments: vi.fn() }));
+vi.mock("@/lib/affaires/intake-document-priorities", () => ({ syncAffaireIntakeDocumentPriorities: vi.fn() }));
 
 const projectId = "12eac43b-087d-481e-a2fb-a151d1b76e2f";
 const tenantId = "2b5bb144-d1ed-4033-b21d-24b3e5d39ce0";
@@ -96,6 +98,26 @@ it("keeps a mixed selection scoped to the requested pieces without preparing a b
     selectedDocumentIds: new Set([second, third]),
   }));
   expect(processAffaireIntakeAnalysisLaunch).not.toHaveBeenCalled();
+  expect(syncAffaireIntakeDocumentPriorities).not.toHaveBeenCalled();
+});
+
+it("replaces a demoted primary only after all reading reservations are released", async () => {
+  rpc.mockResolvedValue({ data: [{ outcome: "retry", batch_id: batchId, piece_count: 0 }] });
+  const order: string[] = [];
+  vi.mocked(retryDocument).mockImplementation(async input => {
+    input.defer?.(async () => {
+      await Promise.resolve();
+      order.push(input.documentId);
+    });
+    return { uploadId: batchId, analyzed: true, usedFallback: false, primaryDemoted: input.documentId === second,
+      preservedManualClassification: false, failure: undefined, warning: null };
+  });
+  vi.mocked(syncAffaireIntakeDocumentPriorities).mockImplementation(async () => { order.push("priority"); });
+  await retryAffaireDocumentAnalysis({ projectId, choice, documentIds: [second, third] });
+  expect(order).toEqual([]);
+  await after.mock.calls[0][0]();
+  expect(order).toEqual([second, third, "priority"]);
+  expect(syncAffaireIntakeDocumentPriorities).toHaveBeenCalledBefore(vi.mocked(refreshAffaireIntakeFromActiveDocuments));
 });
 
 it("gives all retry documents the same persisted batch and leaves later documents untouched at the cap", async () => {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { drawingNotesSchema } from "./drawing-evidence.ts";
 import { drawingViewSchema } from "../takeoff/drawing-view.ts";
+import { namesCommercialQuote } from "./intake-commercial-quote.ts";
 // TesterArmy also loads the canonical intake contract directly in Node.
 import { planIdentitySchema } from "../takeoff/plan-revision-identity.ts";
 import { planExportOriginSchema } from "./plan-export-origin.ts";
@@ -88,6 +89,7 @@ export function getAffaireIntakeAllowedMimeTypes(fileName: string): readonly str
 
 export const affaireIntakeDocumentKindSchema = z.enum([
   "dpgf",
+  "commercial_quote",
   "accepted_quote",
   "plans",
   "cctp",
@@ -322,6 +324,7 @@ export const AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS: Record<
   string
 > = {
   dpgf: "DPGF",
+  commercial_quote: "Devis / offre",
   accepted_quote: "Devis accepté",
   plans: "Plans",
   cctp: "CCTP",
@@ -679,6 +682,17 @@ export function getHeuristicAffaireDocumentClassification(input: {
     };
   }
 
+  if (["pdf", "xls", "xlsx", "doc", "docx"].includes(extension) && namesCommercialQuote(normalizedName)) {
+    return {
+      documentKind: "commercial_quote",
+      confidence: 0.6,
+      issues: ["Le nom évoque un devis. Vérifiez la couverture et le statut de l’offre."],
+      extractedMetadata: createEmptyAffaireIntakeExtractedMetadata(),
+    };
+  }
+  if (/\b(?:devis|detail) quantitatif\b/.test(normalizedName) && !/\bdpgf\b/.test(normalizedName)) {
+    return { documentKind: "bpu_dqe", confidence: 0.91, issues: [], extractedMetadata: createEmptyAffaireIntakeExtractedMetadata() };
+  }
   for (const hint of DOCUMENT_KIND_HINTS) {
     if (hint.patterns.some((pattern) => pattern.test(normalizedName))) {
       return {

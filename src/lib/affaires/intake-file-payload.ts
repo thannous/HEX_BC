@@ -85,6 +85,7 @@ export async function buildClassificationFilePayload(input: {
   mimeType: string;
   bytes: ArrayBuffer;
   readScans?: boolean;
+  onPdfCover?: (text: string) => void;
 }): Promise<(StructuredCallFile & { issues?: string[] }) | null> {
   const normalizedMimeType = input.mimeType.trim().toLowerCase();
   const extension = getAffaireIntakeFileExtension(input.fileName);
@@ -127,6 +128,7 @@ export async function buildClassificationFilePayload(input: {
   if (input.readScans === false && normalizedMimeType === "application/pdf") {
     const { renderPdfPages } = await import("@/lib/pdf/page-render-server");
     const result = await renderPdfPages(input.bytes, { pages: [1, 2], image: null, maxTextCharsPerPage: TEXT_SNIPPET_MAX_LENGTH });
+    input.onPdfCover?.(result.pages.find(page => page.page === 1)?.text ?? "");
     return buildTextFilePayload(result.pages.map(page => page.text).join("\n"));
   }
   if (isMimeTypeSupportedForAiClassification(normalizedMimeType)) {

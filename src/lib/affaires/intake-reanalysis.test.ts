@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
+vi.mock("@/lib/affaires/intake-document-priorities", () => ({ syncAffaireIntakeDocumentPriorities: vi.fn() }));
 vi.mock("@/lib/ai/structured-ai", () => ({ callStructuredAi: vi.fn() }));
 vi.mock("@/lib/affaires/intake-decisions", async (original) => ({
   ...await original<typeof import("@/lib/affaires/intake-decisions")>(),
@@ -13,6 +14,7 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => (
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { retryAffaireDocumentAnalysis } from "@/lib/affaires/intake-analysis-server";
+import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-document-priorities";
 import { canRetryDossierDocument, type DossierDocument } from "@/lib/affaires/document-triage";
 import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
 
@@ -145,6 +147,19 @@ describe("reanalysis preserves human classification", () => {
       extracted_metadata: { drawingView: { kind: "synoptique", manual: true }, drawingNotes: notes, drawingPartial: true } });
   });
 
+  it("demotes a former primary DPGF in the same update and records the local correction separately", async () => {
+    Object.assign(document, { classification_source: "ai", manually_overridden_at: null,
+      document_kind: "dpgf", document_priority: "primary", file_name: "Lot.jpg", mime_type: "image/jpeg" });
+    vi.mocked(callStructuredAi).mockResolvedValueOnce({ model: "fixture", data: {
+      documentKind: "dpgf", confidence: 0.86, issues: [],
+      extractedMetadata: { ...createEmptyAffaireIntakeExtractedMetadata(), documentNature: "Proposition commerciale" },
+    } } as never);
+    await expect(retry()).resolves.toMatchObject({ usedFallback: false, primaryDemoted: true });
+    expect(document).toMatchObject({ document_priority: "secondary", document_kind: "commercial_quote", classification_source: "heuristic" });
+    expect(syncAffaireIntakeDocumentPriorities).not.toHaveBeenCalled();
+    expect(events[0].after_payload).toMatchObject({ proposed_document_kind: "commercial_quote", analysis_source: "ai",
+      proposal_source: "heuristic", ai: { model: "fixture" } });
+  });
   it("offers retry for an uploaded manually validated document", () => {
     expect(canRetryDossierDocument({ fileName: "plan.pdf", uploadStatus: "uploaded", classificationStatus: "classified",
       detectedCategory: "annexes", classificationSource: "manual", manuallyOverriddenAt: manualDate } as DossierDocument)).toBe(true);

@@ -1,6 +1,7 @@
 import "server-only";
+import { COMMERCIAL_QUOTE_INSTRUCTIONS } from "./intake-commercial-quote";
 
-export const AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION = "affaire_intake_drawing_v3";
+export const AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION = "affaire_intake_drawing_quote_v4";
 
 export function buildClassificationPrompt(input: { fileName: string; mimeType: string }) {
   return [
@@ -13,7 +14,8 @@ export function buildClassificationPrompt(input: { fileName: string; mimeType: s
     `- mime_type: ${input.mimeType}`,
     "",
     "CATÉGORIES",
-    "dpgf | plans | cctp | bpu_dqe | annexes | emails | a_classer",
+    "dpgf | commercial_quote | plans | cctp | bpu_dqe | annexes | emails | a_classer",
+    COMMERCIAL_QUOTE_INSTRUCTIONS,
     "",
     "OBJECTIF",
     "Retourner la catégorie la plus probable, un score de confiance entre 0 et 1, les ambiguities, et les metadonnees utiles pour ouvrir l'affaire.",

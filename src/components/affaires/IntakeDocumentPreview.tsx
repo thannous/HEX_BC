@@ -90,11 +90,13 @@ export function IntakeDocumentPreview({
   target,
   projectId,
   document,
+  onQuoteCover,
   canManage = false,
 }: {
   projectId: string;
   document: DossierDocument;
   target?: { page: number };
+  onQuoteCover?: () => void;
   /** Whether the reader may add a file to the dossier, such as the plotted PDF of a drawing. */
   canManage?: boolean;
 }) {
@@ -194,7 +196,7 @@ export function IntakeDocumentPreview({
         </div>
       );
     if (resource.format === "pdf")
-      return <IntakePdfPreview url={resource.url} name={document.fileName} target={target} />;
+      return <IntakePdfPreview url={resource.url} name={document.fileName} target={target} onQuoteCover={onQuoteCover} />;
     if (resource.format === "image") {
       // A private object URL is deliberately rendered without the public image optimizer.
       return (

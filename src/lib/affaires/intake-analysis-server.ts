@@ -271,6 +271,7 @@ async function processClaimedAffaireIntakeUpload(input: {
           .update({
             classification_status: classificationStatus,
             document_kind: classification.result.documentKind,
+            ...(classification.result.documentKind !== document.document_kind ? { document_priority: "secondary" } : {}),
             confidence: classification.result.confidence,
             issues: classification.result.issues,
             extracted_metadata: { ...classification.result.extractedMetadata,
@@ -699,10 +700,12 @@ export async function retryAffaireDocumentAnalysis(input: {
       afterPayload: { document_kind: preserveManualClassification ? document.document_kind : classification.result.documentKind,
         classification_status: status, classification_source: preserveManualClassification ? document.classification_source : classification.source,
         confidence: preserveManualClassification ? document.confidence : classification.result.confidence,
-        proposed_document_kind: classification.result.documentKind, analysis_source: analysisSucceeded ? "ai" : "heuristic",
+        proposed_document_kind: classification.result.documentKind, proposal_source: classification.source,
+        analysis_source: analysisSucceeded ? "ai" : "heuristic",
         preserved_manual_classification: preserveManualClassification, ...(classification.receipt ? { ai: classification.receipt } : {}) } });
     const rulesApplied = firstAnalysis && input.ai?.source === "rules_only" && !classification.analysisFailure;
     return { uploadId: lot.id, analyzed: true, usedFallback: !analysisSucceeded && !rulesApplied, preservedManualClassification: preserveManualClassification,
+      ...(document.document_priority === "primary" && values.document_priority === "secondary" ? { primaryDemoted: true } : {}),
       failure: classification.analysisFailure,
       warning: classification.analysisFailure?.message ?? classification.result.issues.find((issue) => issue.startsWith("Analyse IA :")) ?? null };
   } catch (cause) {
