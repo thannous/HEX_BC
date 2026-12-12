@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import {
   formatOrderDate,
   relatedName,
+  orderDestination,
   statusClass,
   statusLabel,
   type PurchaseOrderListRow,
@@ -49,7 +50,7 @@ export function OrdersTable({
             <th scope="col">Référence</th>
             <th scope="col">Création</th>
             <th scope="col">Fournisseur</th>
-            <th scope="col">Chantier</th>
+            <th scope="col">Livraison</th>
             <th scope="col">Livraison</th>
             <th scope="col">Statut</th>
             <th scope="col" className="text-right">Total HT</th>
@@ -92,7 +93,7 @@ export function OrdersTable({
                     </td>
                     <td>{formatOrderDate(order.created_at)}</td>
                     <td className="font-medium text-foreground">{relatedName(order.suppliers)}</td>
-                    <td>{relatedName(order.delivery_sites)}</td>
+                    <td>{orderDestination(order)}</td>
                     <td>{formatOrderDate(order.expected_delivery_date)}</td>
                     <td>
                       <span className={statusClass(order.status)}>{statusLabel(order.status, order.internal_validation_revision)}</span>

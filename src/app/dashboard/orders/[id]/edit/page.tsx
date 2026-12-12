@@ -39,19 +39,12 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 import { OrderDocumentViewport } from "../../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../../_components/OrderFormActions";
+import type { ManualDelivery } from "@/lib/purchase-orders/delivery";
+import { OrderDeliveryFields } from "../../_components/OrderDeliveryFields";
 import { useDeliveryDateState } from "../../_components/use-delivery-date-state";
 import { orderSitesKey, orderSuppliersKey, readOrderSites, readOrderSuppliers } from "../../_components/order-pickers";
 
-type SupplierOption = {
-  id: string;
-  name: string;
-  address: string | null;
-  postal_code: string | null;
-  city: string | null;
-  contact_name: string | null;
-  phone: string | null;
-  email: string | null;
-};
+type SupplierOption = SupplierData & { id: string };
 
 type SiteOption = {
   id: string;
@@ -102,6 +95,7 @@ type ExistingOrder = {
   supplier_id: string;
   /** Null for an order made from a material request: its delivery mode says where it goes (TI-691). */
   delivery_site_id: string | null;
+  manual_delivery: ManualDelivery | null;
   status: string;
   source_estimate_version_id: string | null;
   edit_revision: number;
@@ -203,6 +197,7 @@ export default function EditOrderPage() {
   const { profile: userProfile } = useUserContext();
 
   const [supplierId, setSupplierId] = useState<string>("");
+  const [delivery, setDelivery] = useState<ManualDelivery | null>(null);
   const [deliverySiteId, setDeliverySiteId] = useState<string>("");
   const deliveryDate = useDeliveryDateState();
   const resetDeliveryDate = deliveryDate.reset;
@@ -223,7 +218,7 @@ export default function EditOrderPage() {
     const { data, error } = await supabase
       .from("purchase_orders")
       // Kept in step with the critical campaign's read guard (e2e/army/critical/owned-purchase-reads.ts).
-      .select("id, tenant_id, document_template, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey(name, site_address), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey(position, request_id, material_requests(project_id, requested_on)))")
+      .select("id, tenant_id, document_template, reference, order_date, expected_delivery_date, notes, supplier_id, delivery_site_id, manual_delivery, status, source_estimate_version_id, edit_revision, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey(name, site_address), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, product_id, reference, source_estimate_item_id, source_selected_supplier_price_id, is_source_linked, designation, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, position, line_kind, price_per, checkout_group_id, imputation, overhead_category, material_request_line_id, material_request_lines!purchase_order_items_material_request_line_id_fkey(position, request_id, material_requests(project_id, requested_on)))")
       .eq("id", id)
       .single();
 
@@ -254,6 +249,7 @@ export default function EditOrderPage() {
       if (canceled) return;
       setSupplierId(order.supplier_id);
       setDeliverySiteId(order.delivery_site_id ?? "");
+      setDelivery(order.manual_delivery ?? null);
       resetDeliveryDate(order.expected_delivery_date);
       setNotes(order.notes ?? "");
       setOrderDate(order.order_date);
@@ -261,7 +257,7 @@ export default function EditOrderPage() {
       setNewLineTaxRateBp(commonTaxRateBp ?? PURCHASE_ORDER_DEFAULT_TAX_RATE_BP);
       setItems(
         orderItems.length > 0
-          ? orderItems.map((item) => existingItemToDraft(item, order.project_id !== null))
+          ? orderItems.map((item) => existingItemToDraft(item, order.project_id !== null && !order.manual_delivery))
           : [newDraftItem()]
       );
       setExpectedRevision(order.edit_revision);
@@ -274,7 +270,7 @@ export default function EditOrderPage() {
 
   const isDraft = order?.status === "draft";
   // TI-691: an order made from a material request is for its affaire and keeps the retained quote's supplier.
-  const fromRequestOrder = Boolean(order?.project_id);
+  const fromRequestOrder = Boolean(order?.project_id && !order.manual_delivery);
   const deliveryMode = order && !order.delivery_site_id ? deliveryModeOf(order.delivery_mode) : null;
   const supplierReadOnly = Boolean(
     order?.source_estimate_version_id || order?.purchase_order_items.some((item) => item.is_source_linked) || fromRequestOrder
@@ -311,21 +307,7 @@ export default function EditOrderPage() {
   const loadError = orderError ?? suppliersError ?? sitesError;
   const isLoading = isSuppliersLoading || isSitesLoading || isOrderLoading || isOrderValidating;
 
-  const selectedSupplier: SupplierData | null = useMemo(() => {
-    if (!supplierId) return null;
-    const s = suppliers.find((x) => x.id === supplierId);
-    if (!s) return null;
-    return {
-      id: s.id,
-      name: s.name,
-      address: s.address,
-      postal_code: s.postal_code,
-      city: s.city,
-      contact_name: s.contact_name,
-      phone: s.phone,
-      email: s.email,
-    };
-  }, [supplierId, suppliers]);
+  const selectedSupplier = suppliers.find(s => s.id === supplierId) ?? null;
 
   const selectedSite: DeliverySiteData | null = useMemo(() => {
     if (!deliverySiteId) return null;
@@ -480,11 +462,15 @@ export default function EditOrderPage() {
     }
 
     // An order made from a request belongs to its affaire: it needs no site, even when the request named no place.
-    if (!supplierId || (!deliverySiteId && !deliveryMode && !fromRequestOrder)) {
+    if (!supplierId || (!delivery && !deliverySiteId && !deliveryMode && !fromRequestOrder)) {
       setFormError("Sélectionnez un fournisseur et un chantier.");
       return;
     }
 
+    if (delivery && (!delivery.address.trim() || delivery.address.length > 1000)) {
+      setFormError("Précisez le lieu de livraison ou de retrait en 1 000 caractères maximum.");
+      return;
+    }
     const invalidIndex = computed.findIndex((line) => line.error);
     if (invalidIndex >= 0 || totalsError) {
       setFormError(invalidIndex >= 0 ? `Ligne ${invalidIndex + 1} : ${computed[invalidIndex].error}` : totalsError);
@@ -524,6 +510,7 @@ export default function EditOrderPage() {
           supplierId,
           // Without a site, the order keeps its delivery mode: no site is sent.
           ...(deliverySiteId ? { deliverySiteId } : {}),
+          ...(delivery ? { manualDelivery: delivery } : {}),
           expectedDeliveryDate: deliveryDate.payloadValue,
           notes: notes.trim() || null,
           items: cleanedItems,
@@ -636,11 +623,15 @@ export default function EditOrderPage() {
               supplierReadOnlyNote={fromRequestOrder ? "Fournisseur du devis retenu pour la demande" : undefined}
               onSupplierChange={setSupplierId}
               supplierOptions={suppliers.map((s) => ({ id: s.id, name: s.name }))}
+              deliveryEditor={delivery && <>
+                {!order?.project_id && <p className="mb-2 text-sm font-semibold">Frais généraux</p>}
+                <OrderDeliveryFields value={delivery} change={setDelivery} sites={sites} />
+              </>}
               deliverySite={selectedSite}
               deliverySiteId={deliverySiteId}
               affaire={storedOrderAffaire(order?.estimate_projects)}
               deliveryMode={deliveryMode}
-              onAmountLineAdd={fromRequestOrder ? addAmountItem : undefined}
+              onAmountLineAdd={order?.project_id ? addAmountItem : undefined}
               onDeliverySiteChange={setDeliverySiteId}
               siteOptions={sites.map((s) => ({
                 id: s.id,

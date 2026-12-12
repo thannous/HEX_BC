@@ -183,3 +183,29 @@ describe("manual creation with shipping and a discount", () => {
     ]);
   });
 });
+
+describe("manual order assignment", () => {
+  const manualDelivery = { address: "Retrait comptoir", contactName: "", contactPhone: "" };
+  const create = (fields: object) => POST(new Request("http://localhost/api/purchase-orders", {
+    method: "POST", body: JSON.stringify({ supplierId: SUPPLIER_ID, ...fields,
+      items: [{ designation: "Coude", quantity: 1, unit: "u", unitPriceCents: 500, taxRateBp: 0 }] }),
+  }));
+
+  it.each([null, SITE_ID])("persists an explicit assignment %s and a separate delivery", async projectId => {
+    const rpc = supabaseMock({ data: { id: ORDER_ID, reference: "BC", edit_revision: 2 }, error: null });
+    expect((await create({ projectId, manualDelivery })).status).toBe(200);
+    expect(rpc.mock.calls[0][1].p_header).toMatchObject({ project_id: projectId, manual_delivery: manualDelivery });
+    expect(rpc.mock.calls[0][1].p_header).not.toHaveProperty("delivery_site_id");
+    expect((await put({ manualDelivery, expectedRevision: 2 })).status).toBe(200);
+    expect(rpc.mock.calls[1][1].p_header_patch).toEqual({ manual_delivery: manualDelivery });
+  });
+
+  it("rejects an implicit overhead, ambiguous destinations, empty address and reassignment", async () => {
+    const rpc = supabaseMock();
+    expect((await create({ manualDelivery })).status).toBe(400);
+    expect((await create({ manualDelivery, projectId: null, deliverySiteId: SITE_ID })).status).toBe(400);
+    expect((await create({ manualDelivery: { ...manualDelivery, address: "  " }, projectId: null })).status).toBe(400);
+    expect((await put({ projectId: SITE_ID, expectedRevision: 2 })).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});

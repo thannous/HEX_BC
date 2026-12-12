@@ -57,7 +57,7 @@ function Heading(p: Props) {
           {p.affaire && <div>Affaire : {p.affaire.name}</div>}
           {site ? <>
             <strong>{[site.project_code, site.name].filter(Boolean).join(" · ")}</strong>
-            <div>{site.address}</div><div>{site.postal_code} {site.city}</div>
+            <div className="whitespace-pre-line">{site.address}</div><div>{site.postal_code} {site.city}</div>
             <p>{[site.contact_name, site.contact_phone].filter(Boolean).join(" · ")}</p>
           </> : mode && <>
             <strong>{PURCHASE_ORDER_DELIVERY_MODE_LABELS[mode]}</strong>

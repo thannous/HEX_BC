@@ -257,6 +257,22 @@ describe("purchase order editor", () => {
     ]);
   });
 
+  it("edits a manual delivery without reassigning the order or locking its supplier", async () => {
+    const user = await openEditor({
+      ...FROM_REQUEST, delivery_mode: null,
+      manual_delivery: { address: "5 rue du Parc", contactName: "Marie", contactPhone: "0100000000" },
+      purchase_order_items: [estimateItem({ is_source_linked: false, source_estimate_item_id: null })],
+    });
+    expect(screen.getByLabelText("Fournisseur")).toBeEnabled();
+    expect(screen.getByLabelText("Adresse de livraison")).toHaveValue("5 rue du Parc");
+    await user.click(screen.getByRole("button", { name: "Retrait comptoir" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toMatchObject({ manualDelivery: { address: "Retrait comptoir", contactName: "", contactPhone: "" } });
+    expect(saved[0]).not.toHaveProperty("projectId");
+    expect(saved[0]).not.toHaveProperty("deliverySiteId");
+  });
+
   it("saves a draft made from a request that named no delivery place, without asking for a site (review)", async () => {
     const user = await openEditor({ ...FROM_REQUEST, delivery_mode: null });
 

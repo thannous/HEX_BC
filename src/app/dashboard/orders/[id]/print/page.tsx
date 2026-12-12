@@ -1,3 +1,4 @@
+import { manualDeliverySite, type ManualDelivery } from "@/lib/purchase-orders/delivery";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 
@@ -78,6 +79,7 @@ type PurchaseOrder = {
   profiles: UserProfile | null;
   /** TI-691: the affaire of an order made from a material request, and how it is delivered without a site. */
   project_id: string | null;
+  manual_delivery: ManualDelivery | null;
   delivery_mode: string | null;
   estimate_projects: { name: string; site_address: string | null } | null;
   purchase_order_items: PurchaseOrderItem[];
@@ -113,7 +115,7 @@ export default async function OrderPrintPage({
   const { data: orderData, error: orderError } = await supabase
     .from("purchase_orders")
     .select(
-      "id, document_template, edit_revision, internal_validation_revision, document_filename, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, project_id, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per)"
+      "id, document_template, edit_revision, internal_validation_revision, document_filename, reference, order_number, status, order_date, expected_delivery_date, notes, total_ht_cents, total_tax_cents, total_ttc_cents, currency, project_id, manual_delivery, delivery_mode, estimate_projects!purchase_orders_project_id_fkey ( name, site_address ), suppliers!purchase_orders_supplier_id_fkey ( name, address, city, postal_code, country, email, phone, contact_name, siret, vat_number, payment_terms ), delivery_sites!purchase_orders_delivery_site_id_fkey ( name, project_code, address, city, postal_code, contact_name, contact_phone ), profiles ( full_name, job_title, phone, work_email ), purchase_order_items!purchase_order_items_purchase_order_id_fkey(id, designation, reference, quantity, unit, price_unit, unit_price_ht_cents, tax_rate_bp, line_total_ht_cents, position, line_kind, price_per)"
     )
     .eq("id", id)
     .single();
@@ -142,7 +144,7 @@ export default async function OrderPrintPage({
 
   const items = [...order.purchase_order_items].sort((left, right) => left.position - right.position);
   const supplierDb = order.suppliers;
-  const deliverySiteDb = order.delivery_sites;
+  const deliverySiteDb = order.manual_delivery ? manualDeliverySite(order.manual_delivery) : order.delivery_sites;
   const userProfile = order.profiles;
 
   const supplier: SupplierData | null = supplierDb
@@ -180,7 +182,7 @@ export default async function OrderPrintPage({
     taxRateBp: item.tax_rate_bp,
     lineTotalHtCents: item.line_total_ht_cents,
     // The supplier's copy: the price for the lot and the kind of line, never our request links or imputations.
-    ...storedLineDocumentFields(item, { fromRequest: order.project_id !== null, onScreen: false }),
+    ...storedLineDocumentFields(item, { fromRequest: order.project_id !== null && !order.manual_delivery, onScreen: false }),
   }));
 
   const supplierName = supplier?.name ?? "fournisseur";
