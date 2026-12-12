@@ -22,20 +22,18 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   DownloadIcon,
   EyeIcon,
-  FileTextIcon,
+  PaperclipIcon,
   GripVerticalIcon,
   LockIcon,
   PencilIcon,
-  PlusIcon,
   Trash2Icon,
 } from "lucide-react";
 
 import { useConfirm } from "@/components/feedback/confirm-provider";
-import { EmptyState } from "@/components/layout/empty-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -64,7 +62,8 @@ type DevisListProps = {
   orderId: string;
   initialItems: DevisItem[];
   canManage: boolean;
-  onAddClick?: () => void;
+  uploadAction: React.ReactNode;
+  uploader: React.ReactNode;
 };
 
 const fetcher = async (url: string) => {
@@ -162,7 +161,7 @@ function SortableDevisRow({
         isDragging ? "border-brand-accent shadow-lg" : "border-border-subtle hover:border-border hover:shadow-sm"
       )}
     >
-      <div className="flex items-start gap-4 p-4 sm:gap-4">
+      <div className="flex items-start gap-2 p-2">
         {canManage && !isEditing ? (
           <button
             type="button"
@@ -175,7 +174,7 @@ function SortableDevisRow({
           </button>
         ) : null}
 
-        <FileTypeIcon mimeType={item.mimeType} filename={item.originalFilename} className="!h-12 !w-12 !rounded-control" />
+        <FileTypeIcon mimeType={item.mimeType} filename={item.originalFilename} className="!h-8 !w-8 !rounded-control" />
 
         <div className="min-w-0 flex-1">
           {isEditing ? (
@@ -183,7 +182,7 @@ function SortableDevisRow({
               <Input
                 ref={editInputRef}
                 size="sm"
-                className="min-w-40 flex-1"
+                className="min-w-0 basis-full"
                 value={editingName}
                 onChange={(event) => onEditingNameChange(event.target.value)}
                 onKeyDown={onKeyDown}
@@ -203,7 +202,7 @@ function SortableDevisRow({
               <div className="flex min-w-0 items-center gap-2">
                 <p
                   className={cn(
-                    "truncate text-base font-semibold text-foreground",
+                    "truncate text-sm font-semibold text-foreground",
                     canManage && "cursor-text hover:text-primary"
                   )}
                   onDoubleClick={canManage ? onStartEditing : undefined}
@@ -215,7 +214,7 @@ function SortableDevisRow({
                 </Badge>
               </div>
 
-              <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 <span className="max-w-full truncate font-mono text-xs">{item.originalFilename}</span>
                 <span>{formatFileSize(item.fileSizeBytes)}</span>
                 {item.createdAt ? <span>{formatDate(item.createdAt)}</span> : null}
@@ -226,34 +225,17 @@ function SortableDevisRow({
       </div>
 
       {!isEditing ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-subtle px-4 py-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-subtle px-2 py-1">
+          <div className="flex items-center gap-1">
             {isPreviewableType(item.mimeType, item.originalFilename) ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                leftIcon={<EyeIcon aria-hidden="true" />}
-                onClick={onPreview}
-                disabled={!item.downloadUrl}
-                aria-label={`Aperçu de ${item.name}`}
-              >
-                Aperçu
-              </Button>
+              <IconButton label={`Aperçu de ${item.name}`} icon={<EyeIcon aria-hidden="true" />}
+                onClick={onPreview} disabled={!item.downloadUrl} />
             ) : null}
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<DownloadIcon aria-hidden="true" />}
+            <IconButton label={`Télécharger ${item.name}`} icon={<DownloadIcon aria-hidden="true" />}
               onClick={() => {
-                if (item.downloadUrl) {
-                  window.open(item.downloadUrl, "_blank", "noopener,noreferrer");
-                }
+                if (item.downloadUrl) window.open(item.downloadUrl, "_blank", "noopener,noreferrer");
               }}
-              disabled={!item.downloadUrl}
-              aria-label={`Télécharger ${item.name}`}
-            >
-              Télécharger
-            </Button>
+              disabled={!item.downloadUrl} />
           </div>
 
           {canManage ? (
@@ -283,7 +265,8 @@ export function DevisList({
   orderId,
   initialItems,
   canManage,
-  onAddClick,
+  uploadAction,
+  uploader,
 }: DevisListProps) {
   const apiUrl = `/api/purchase-orders/${orderId}/devis`;
   const confirm = useConfirm();
@@ -450,67 +433,43 @@ export function DevisList({
     }
   }
 
-  const description =
-    items.length === 0
-      ? "Aucun document joint à ce bon de commande."
-      : canManage && items.length > 1
-        ? "Glissez les documents pour modifier leur ordre."
-        : `${items.length} document${items.length > 1 ? "s" : ""} joint${items.length > 1 ? "s" : ""}`;
-
   return (
     <Card>
-      <CardHeader className="items-center">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <CardTitle className="text-lg">Documents joints</CardTitle>
-            {items.length > 0 ? (
-              <Badge variant="brand" size="sm">
-                {items.length}
-              </Badge>
-            ) : null}
-          </div>
-          <CardDescription className="text-sm">{description}</CardDescription>
-        </div>
-        {!canManage && items.length > 0 ? (
-          <Badge variant="neutral">
-            <LockIcon aria-hidden="true" />
-            Lecture seule
-          </Badge>
-        ) : null}
+      <CardHeader className="items-center gap-2 px-4 py-2">
+        <CardTitle className="flex items-center gap-2 text-sm">
+          <PaperclipIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          Documents joints
+          <Badge variant="neutral" size="sm">{items.length}</Badge>
+        </CardTitle>
+        {canManage ? uploadAction : <Badge variant="neutral"><LockIcon aria-hidden="true" />Lecture seule</Badge>}
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-2 p-4">
+        {uploader}
+        {!uploader && !isLoading && !error && items.length === 0 && (
+          <p className="text-sm text-muted-foreground">Aucun document joint.</p>
+        )}
+        {canManage && items.length > 1 && (
+          <p className="text-xs text-muted-foreground">Glissez les documents pour modifier leur ordre.</p>
+        )}
         {error ? <Alert variant="danger">{error.message}</Alert> : null}
         {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
 
-        {isLoading && items.length === 0 ? (
+        {isLoading && !uploader && items.length === 0 ? (
           <div className="space-y-4" role="status" aria-label="Chargement des documents…">
             <SkeletonCard />
             <SkeletonCard />
           </div>
         ) : null}
 
-        {items.length === 0 && !isLoading ? (
-          <EmptyState
-            icon={<FileTextIcon aria-hidden="true" />}
-            title="Aucun document"
-            description="Ajoutez vos devis fournisseurs pour les conserver avec le bon de commande."
-            action={
-              canManage && onAddClick ? (
-                <Button variant="primary" size="lg" leftIcon={<PlusIcon aria-hidden="true" />} onClick={onAddClick}>
-                  Ajouter un document
-                </Button>
-              ) : null
-            }
-          />
-        ) : items.length > 0 ? (
+        {items.length > 0 ? (
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
           >
             <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
-              <ul aria-label="Documents joints" className="space-y-4">
+              <ul aria-label="Documents joints" className="space-y-2">
                 {items.map((item) => (
                   <SortableDevisRow
                     key={item.id}

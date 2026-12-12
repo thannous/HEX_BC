@@ -30,9 +30,10 @@ export type DevisUploaderProps = {
   orderId: string;
   canManage: boolean;
   onUploadComplete?: () => void;
+  compact?: boolean;
 };
 
-export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUploaderProps) {
+export function DevisUploader({ orderId, canManage, onUploadComplete, compact = false }: DevisUploaderProps) {
   const apiUrl = `/api/purchase-orders/${orderId}/devis`;
   const { mutate } = useSWRConfig();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -276,30 +277,38 @@ export function DevisUploader({ orderId, canManage, onUploadComplete }: DevisUpl
           }
         }}
       >
-        <div className="flex flex-col items-center px-6 py-12 text-center">
-          <div
-            className={cn(
-              "mb-4 flex size-14 items-center justify-center rounded-control transition-colors",
-              dragActive ? "bg-brand-accent/10 text-brand-accent-dark" : "bg-muted text-muted-foreground"
-            )}
-          >
-            <CloudUploadIcon aria-hidden="true" className="size-7" strokeWidth="1.5" />
+        {compact ? (
+          <div className="flex flex-col items-center gap-1 p-4 text-center">
+            <CloudUploadIcon aria-hidden="true" className="mb-1 size-5 text-primary" />
+            <p className="text-sm font-medium">{dragActive ? "Déposez vos fichiers" : <>Glissez vos fichiers ou <span className="text-primary underline">parcourez</span></>}</p>
+            <p className="text-xs text-muted-foreground">PDF, images, Excel, e-mails · {MAX_FILE_SIZE_LABEL} max. par fichier</p>
           </div>
-          <p className="text-sm font-medium text-foreground-secondary">
-            {dragActive ? "Déposez vos fichiers" : "Glissez vos fichiers ici"}
-          </p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            ou <span className="font-medium text-primary">parcourez</span> votre ordinateur
-          </p>
-          <p className="mt-4 text-xs text-muted-foreground">
-            PDF, images, Excel, emails · Max {MAX_FILE_SIZE_LABEL} par fichier
-          </p>
-        </div>
+        ) : (
+          <div className="flex flex-col items-center px-6 py-12 text-center">
+            <div
+              className={cn(
+                "mb-4 flex size-14 items-center justify-center rounded-control transition-colors",
+                dragActive ? "bg-brand-accent/10 text-brand-accent-dark" : "bg-muted text-muted-foreground"
+              )}
+            >
+              <CloudUploadIcon aria-hidden="true" className="size-7" strokeWidth="1.5" />
+            </div>
+            <p className="text-sm font-medium text-foreground-secondary">
+              {dragActive ? "Déposez vos fichiers" : "Glissez vos fichiers ici"}
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              ou <span className="font-medium text-primary">parcourez</span> votre ordinateur
+            </p>
+            <p className="mt-4 text-xs text-muted-foreground">
+              PDF, images, Excel, emails · Max {MAX_FILE_SIZE_LABEL} par fichier
+            </p>
+          </div>
+        )}
       </div>
 
       {hasItems ? (
         <div className="mt-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground-secondary">
               Fichiers sélectionnés
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-2 text-xs font-medium text-foreground-secondary">

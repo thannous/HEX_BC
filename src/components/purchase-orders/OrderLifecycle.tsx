@@ -92,7 +92,7 @@ export function OrderLifecycle(props: OrderLifecycleProps) {
   const [uploadedProof, setUploadedProof] = useState<UploadedProof | null>(null);
 
   // TI-691: the step of the moment says what to do and holds its action; the status changes without proof (cancel,
-  // back to draft) are named actions below it, no longer a selector beside « Confirmer la commande… ».
+  // back to draft) are named secondary actions, no longer a selector beside « Confirmer la commande… ».
   return (
     <OrderNextStep
       model={orderNextStep(status, { validation: props.validation, sentAsTest: props.sentAsTest, remaining: Boolean(reception?.note) })}
@@ -109,6 +109,7 @@ export function OrderLifecycle(props: OrderLifecycleProps) {
               Enregistrer la réception…
             </Button>
           ) : null}
+          <OrderStatusShortcuts orderId={props.orderId} reference={props.reference} status={status} />
         </>
       }
     >
@@ -133,7 +134,6 @@ export function OrderLifecycle(props: OrderLifecycleProps) {
           onClose={() => setConfirming(false)} />
       ) : null}
       {receiving ? <ReceptionDialog {...props} onClose={() => setReceiving(false)} /> : null}
-      <OrderStatusShortcuts orderId={props.orderId} reference={props.reference} status={status} />
     </OrderNextStep>
   );
 }

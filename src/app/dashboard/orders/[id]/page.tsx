@@ -354,38 +354,12 @@ export default async function OrderPage({
   const quietAction = buttonVariants({ variant: "outline", size: "lg" });
 
   return (
-    <div className="mx-auto max-w-5xl animate-fade-in">
+    <div className="@container/order mx-auto max-w-[75rem] animate-fade-in print:[container-type:normal]">
       <PageHeader
-        className="no-print"
+        className="no-print mb-2 gap-2 sm:mb-2 [&>div]:flex-wrap [&>div>div]:max-w-full md:[&>div>div:first-child]:flex-[1_1_16rem]"
         breadcrumbs={breadcrumbs}
         eyebrow="Bon de commande"
         title={<span className="font-mono">{order.reference}</span>}
-        meta={
-          <>
-            <span className={statusClass(order.status)}>{approved ? "Validée en interne" : statusLabel(order.status)}</span>
-            {supplier ? <span className="font-medium text-foreground-secondary">{supplier.name}</span> : null}
-            {order.expected_delivery_date ? (
-              <>
-                <span aria-hidden="true" className="text-subtle-foreground">·</span>
-                <span className="text-muted-foreground">
-                  Livraison : {formatOrderDate(order.expected_delivery_date)}
-                </span>
-              </>
-            ) : null}
-            {order.manual_delivery && !order.project_id && <span>· Frais généraux</span>}
-            {order.project_id && affaire ? (
-              <>
-                <span aria-hidden="true" className="text-subtle-foreground">·</span>
-                <Link
-                  href={affaireHref(order.project_id)}
-                  className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  Affaire : {affaire.name}
-                </Link>
-              </>
-            ) : null}
-          </>
-        }
         actions={
           <>
             {affaireOrder ? null : <PurchaseOrderStatusUpdater orderId={order.id} status={order.status}
@@ -415,11 +389,26 @@ export default async function OrderPage({
         }
       />
 
-      {approved && <p className="no-print mx-auto mb-4 max-w-[210mm] text-sm text-muted-foreground">
+      <div className="no-print mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+        <span className={statusClass(order.status)}>{approved ? "Validée en interne" : statusLabel(order.status)}</span>
+        {supplier && <span className="font-medium text-foreground-secondary">{supplier.name}</span>}
+        {order.expected_delivery_date && <span>Livraison : {formatOrderDate(order.expected_delivery_date)}</span>}
+        {order.manual_delivery && !order.project_id && <span>Frais généraux</span>}
+        {order.project_id && affaire && (
+          <Link
+            href={affaireHref(order.project_id)}
+            className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Affaire : {affaire.name}
+          </Link>
+        )}
+      </div>
+
+      {approved && <p className="no-print mb-2 text-sm text-muted-foreground">
         Toute modification demandera une nouvelle validation interne. Le numéro restera identique.
       </p>}
       {affaireOrder ? (
-        <div className="no-print mx-auto mb-4 w-full max-w-[210mm]">
+        <div className="no-print">
           <OrderLifecycle
             orderId={order.id}
             reference={order.reference}
@@ -444,52 +433,56 @@ export default async function OrderPage({
           />
         </div>
       ) : sends.length > 0 ? (
-        <div className="no-print mx-auto mb-4 w-full max-w-[210mm]">{sendHistory}</div>
+        <div className="no-print">{sendHistory}</div>
       ) : null}
 
-      {editableTemplate && template ? (
-        <DraftTemplatePicker library={library} key={order.edit_revision} tenantId={order.tenant_id}
-          orderId={order.id} revision={order.edit_revision} template={template} />
-      ) : (
-        <p className="no-print mx-auto mb-2 max-w-[210mm] text-xs text-muted-foreground">
-          Modèle conservé · {template?.model.title ?? "Présentation d’origine"}
-        </p>
-      )}
-      <OrderDocumentViewport label={`Bon de commande ${order.reference}`}>
-        <PurchaseOrderDocument
-          template={template}
-          editable={false}
-          issuerName={userProfile?.full_name ?? "Utilisateur"}
-          issuerRole={userProfile?.job_title ?? ""}
-          issuerPhone={userProfile?.phone ?? undefined}
-          issuerEmail={userProfile?.work_email ?? undefined}
-          orderDate={order.order_date}
-          reference={needsValidation ? `BROUILLON · ${order.reference}` : order.reference}
-          supplier={supplier}
-          deliverySite={deliverySite}
-          affaire={affaire}
-          deliveryMode={deliveryModeOf(order.delivery_mode)}
-          expectedDeliveryDate={order.expected_delivery_date}
-          notes={order.notes}
-          items={orderItems}
-          totalHtCents={order.total_ht_cents}
-          totalTaxCents={order.total_tax_cents}
-          totalTtcCents={order.total_ttc_cents}
-        />
-      </OrderDocumentViewport>
+      <div className="mx-auto grid max-w-[210mm] grid-cols-1 items-start gap-x-6 @min-[1140px]/order:max-w-none @min-[1140px]/order:grid-cols-[210mm_minmax(0,1fr)] @min-[1140px]/order:grid-rows-[auto_1fr] print:block">
+        {editableTemplate && template ? (
+          <DraftTemplatePicker library={library} key={order.edit_revision} tenantId={order.tenant_id}
+            orderId={order.id} revision={order.edit_revision} template={template} />
+        ) : (
+          <p className="no-print mt-4 rounded-card border border-border bg-surface p-4 text-sm text-muted-foreground">
+            Modèle conservé · {template?.model.title ?? "Présentation d’origine"}
+          </p>
+        )}
+        <OrderDocumentViewport
+          className="min-w-0 max-md:mt-4 @min-[1140px]/order:col-start-1 @min-[1140px]/order:row-span-2 @min-[1140px]/order:row-start-1"
+          label={`Bon de commande ${order.reference}`}
+        >
+          <PurchaseOrderDocument
+            template={template}
+            editable={false}
+            issuerName={userProfile?.full_name ?? "Utilisateur"}
+            issuerRole={userProfile?.job_title ?? ""}
+            issuerPhone={userProfile?.phone ?? undefined}
+            issuerEmail={userProfile?.work_email ?? undefined}
+            orderDate={order.order_date}
+            reference={needsValidation ? `BROUILLON · ${order.reference}` : order.reference}
+            supplier={supplier}
+            deliverySite={deliverySite}
+            affaire={affaire}
+            deliveryMode={deliveryModeOf(order.delivery_mode)}
+            expectedDeliveryDate={order.expected_delivery_date}
+            notes={order.notes}
+            items={orderItems}
+            totalHtCents={order.total_ht_cents}
+            totalTaxCents={order.total_tax_cents}
+            totalTtcCents={order.total_ttc_cents}
+          />
+        </OrderDocumentViewport>
 
-      <OrderLineHistory orderId={order.id} />
-
-      <div className="no-print mx-auto mt-4 w-full max-w-[210mm]">
-        <DevisManager
-          orderId={order.id}
-          initialItems={devisItems}
-          canManage={canManageDevis}
-          // TI-691: the supplier's quote is joined on the request; here, what proves and follows the order.
-          hint={fromRequest
-            ? "Confirmation du fournisseur, bon de livraison… Le devis du fournisseur se joint sur la demande."
-            : undefined}
-        />
+        <aside aria-label="Documents et historique du bon" className="no-print min-w-0 space-y-4 @min-[1140px]/order:mt-4">
+          <DevisManager
+            orderId={order.id}
+            initialItems={devisItems}
+            canManage={canManageDevis}
+            // TI-691: the supplier's quote is joined on the request; here, what proves and follows the order.
+            hint={fromRequest
+              ? "Confirmation du fournisseur, bon de livraison… Le devis du fournisseur se joint sur la demande."
+              : undefined}
+          />
+          <OrderLineHistory orderId={order.id} />
+        </aside>
       </div>
     </div>
   );
