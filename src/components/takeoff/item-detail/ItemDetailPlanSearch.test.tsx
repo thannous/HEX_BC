@@ -351,6 +351,7 @@ describe("recherche libre sur une image", () => {
     fireEvent.change(field, { target: { value: "ECS DN20" } });
     expect(await screen.findByText("2 résultats sur 2 feuilles")).toBeVisible();
     expect(screen.getByText("Scan à vérifier")).toBeVisible();
+    expect(screen.queryByText(/1 scan à vérifier/)).toBeNull();
     expect(screen.queryByText(/sans texte lisible.*page 1/i)).toBeNull();
     fireEvent.keyDown(field, { key: "Enter" });
     expect(plan.bringOn).toHaveBeenLastCalledWith(1, expect.objectContaining({ x0: 0.025 }), { outline: true });
@@ -367,6 +368,7 @@ describe("recherche libre sur une image", () => {
     fireEvent.change(field, { target: { value: "DN 20" } });
     const read = await screen.findByRole("button", { name: "Lire le scan" });
     expect(readTradeScan).not.toHaveBeenCalled();
+    expect(screen.queryByText(/feuille lue en/)).toBeNull();
     fireEvent.click(read);
     expect(await screen.findByText("1 résultat sur 1 feuille")).toBeVisible();
     expect(screen.getByRole("button", { name: "VANNE ECS DN20" })).toBeVisible();

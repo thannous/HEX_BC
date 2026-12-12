@@ -417,7 +417,7 @@ test("POSTE-OCR01 relire le scan depuis deux postes et retrouver un repère libr
   expect(await reads()).toBe(1);
   const searchStart = performance.now();
   await field.fill("bouche extraction");
-  await expect(card).toContainText("2 feuilles lues");
+  await expect(card).toContainText("Scan à vérifier");
   await expect(card).toContainText("2 résultats sur 2 feuilles");
   const searchMs = performance.now() - searchStart;
   const query = card.getByRole("button", "BOUCHE EXTRACTION", { exact: true });

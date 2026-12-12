@@ -44,6 +44,10 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
   const read = index.indexes.size + index.failed.size;
   const searched = compactSearchText(query).length >= PLAN_SEARCH_MIN_LENGTH;
   const scanCount = imageSearch?.read.size ?? 0;
+  // A scan has its own action or a labelled result. Keep the warning when
+  // recognition returned nothing, without timing OCR with the PDF text clock.
+  const reading = index.running || index.ms === null;
+  const showSummary = reading || (scanCount ? !groups.some(group => group.scan) : !imageSearch?.action);
   const position = current ? hits.indexOf(current) + 1 : 0;
   const unreadable = sheets.filter((sheet) => {
     if (imageSearch?.read.has(sheet.id) || (imageSearch?.current === sheet.id && imageSearch.action)) return false;
@@ -84,12 +88,12 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
           </span>
         </div>
       </form>
-      <p className="text-xs text-muted-foreground" role="status">
+      {showSummary && <p className="text-xs text-muted-foreground" role="status">
         {index.running || index.ms === null
           ? `Lecture du texte des plans… ${COUNT_FORMAT.format(read)} / ${plural(index.total, "feuille")}`
           : scanCount ? `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} · ${plural(scanCount, "scan")} à vérifier`
           : `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} en ${seconds(index.ms)} s`}
-      </p>
+      </p>}
       {imageSearch?.action}
       {blocked && (back || (searched && hits.length > reachable.length)) && <p className="text-xs text-muted-foreground" role="status">{blocked.reason}</p>}
       {back && (
