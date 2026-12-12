@@ -2,8 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import { dceAction, downloadDce } from "./dce-server";
 import { beginDce, openDce, previewDce, transfer } from "./dce-client";
-import { fromFile } from "./dce-input";
-import { PART_BYTES } from "./dce";
+import { fromFile, zipSources } from "./dce-input";
+import { zipSync } from "fflate";
+import { DCE_PARTS_HEADER, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES } from "./dce";
 import { dceRoot } from "./dce-scope-server";
 import { GET, POST } from "@/app/api/affaires/[projectId]/intake/dce/route";
 import { createEmptyAffaireIntakeExtractedMetadata, type AffaireIntakeExtractedMetadata } from "./intake";
@@ -42,6 +43,12 @@ vi.mock("@/lib/supabase/read-all", () => ({
   }),
 }));
 const objects = new Map<string, Buffer>();
+const putObject = async (path: string, bytes: Buffer) => {
+  if (objects.has(path)) return { error: true };
+  objects.set(path, bytes);
+  return {};
+};
+const uploadObject = vi.fn(putObject);
 let manifestReads = 0;
 let chunkLists = 0;
 const probe = vi.fn(async (path: string) => ({
@@ -81,11 +88,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
           if (path.includes("/manifests/")) manifestReads++;
           return { data: objects.has(path) ? new Blob([new Uint8Array(objects.get(path)!)]) : null };
         },
-        upload: async (path: string, bytes: Buffer) => {
-          if (objects.has(path)) return { error: true };
-          objects.set(path, bytes);
-          return {};
-        },
+        upload: uploadObject,
       }),
     },
   })),
@@ -108,6 +111,7 @@ beforeEach(() => {
   owner = "owner";
   created = "today";
   vi.clearAllMocks();
+  uploadObject.mockReset();
 });
 
 it("only transfers changed fragments of a revision and keeps both originals immutable", async () => {
@@ -143,6 +147,141 @@ it("only transfers changed fragments of a revision and keeps both originals immu
   } finally {
     request.mockRestore();
   }
+});
+
+it.each([true, false])("negotiates grouping for files and ZIP entries, including repeats (support %s)", async supported => {
+  const projectId = randomUUID();
+  const sources = Array.from({ length: 32 }, (_, i) =>
+    fromFile(new File(["contenu " + i], String(i).padStart(2, "0") + ".txt")));
+  const zip = new File([new Uint8Array(zipSync({
+    "a.txt": new TextEncoder().encode("un"),
+    "b.txt": new TextEncoder().encode("deux"),
+    "c.txt": new TextEncoder().encode("deux"),
+  }))], "sources.zip");
+  sources.push(...await zipSources(zip));
+  const groups: number[] = [];
+  const progress: number[] = [];
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const form = init?.body as FormData;
+    const cmd = JSON.parse(String(form.get("command")));
+    if (cmd.action === "part") groups.push(1);
+    if (cmd.action === "parts") groups.push(cmd.parts.length);
+    const response = await POST(new Request("http://localhost" + url, init), { params: Promise.resolve({ projectId }) });
+    if (!supported) response.headers.delete(DCE_PARTS_HEADER);
+    return response;
+  });
+  try {
+    const id = await transfer(projectId, sources, (phase, value) => {
+      if (phase === "Transfert") progress.push(value);
+    });
+    expect(groups).toEqual(supported ? [16, 16, 2] : Array(34).fill(1));
+    expect(progress).toEqual(progress.toSorted((a, b) => a - b));
+    expect(progress.at(-1)).toBe(sources.reduce((sum, item) => sum + item.size, 0));
+    expect(requireAffaireAccess).toHaveBeenCalledTimes(groups.length + 1);
+    expect(await (await downloadDce(projectId, id, 32)).text()).toBe("un");
+    expect(await (await downloadDce(projectId, id, 33)).text()).toBe("deux");
+    expect(await (await downloadDce(projectId, id, 34)).text()).toBe("deux");
+    const count = request.mock.calls.length;
+    expect(await transfer(projectId, sources, vi.fn())).toBe(id);
+    expect(request).toHaveBeenCalledTimes(count + 1);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it("falls back once if a different server does not recognize the batch command", async () => {
+  const sources = Array.from({ length: 34 }, (_, index) => fromFile(new File(["pièce " + index], index + ".txt")));
+  const projectId = randomUUID();
+  const calls: string[] = [];
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const cmd = JSON.parse(String((init?.body as FormData).get("command")));
+    calls.push(cmd.action);
+    if (cmd.action === "parts") {
+      // The former server validates the discriminator before writing anything.
+      return Response.json({ ok: false, error: {
+        code: "VALIDATION_ERROR", message: "Payload invalide.",
+        details: { issues: [{ code: "invalid_union", path: "action" }] },
+      } }, { status: 400 });
+    }
+    return POST(new Request("http://localhost" + url, init), { params: Promise.resolve({ projectId }) });
+  });
+  try {
+    const id = await transfer(projectId, sources, vi.fn());
+    expect(calls).toEqual(["begin", "parts", ...Array(34).fill("part")]);
+    expect(await (await downloadDce(projectId, id, 0)).text()).toBe("pièce 0");
+    expect(await transfer(projectId, sources, vi.fn())).toBe(id);
+    expect(calls.slice(36)).toEqual(["begin"]);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+it.each([
+  [400, "BAD_REQUEST", "action", false],
+  [400, "VALIDATION_ERROR", "parts.0.index", false],
+  [400, "VALIDATION_ERROR", "action", true],
+  [403, "FORBIDDEN", "action", false],
+  [500, "INTERNAL_ERROR", "action", false],
+] as const)("never resubmits a recognized or failed batch (%s, %s, %s, %s)", async (status, code, path, supported) => {
+  const sources = ["un", "deux"].map(text => fromFile(new File([text], text + ".txt")));
+  const request = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ ok: true, data: { id: "x", sent: [] } }, { headers: { [DCE_PARTS_HEADER]: "16" } }))
+    .mockResolvedValueOnce(Response.json({ ok: false, error: {
+      code, message: "Lot refusé", details: { issues: [{ code: "invalid_union", path }] },
+    } }, { status, headers: supported ? { [DCE_PARTS_HEADER]: "16" } : {} }));
+  try {
+    await expect(transfer("p", sources, vi.fn())).rejects.toThrow("Lot refusé");
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    request.mockRestore();
+  }
+});
+
+const documents = (values: string[]) => values.map((value, i) => ({
+  path: i + ".txt", size: Buffer.byteLength(value), parts: [createHash("sha256").update(value).digest("hex")],
+}));
+
+it("verifies every group member and both limits before storing any fragment", async () => {
+  const docs = documents(["a", "b", "c".repeat(MAX_BATCH_BYTES)]);
+  const { id } = await dceAction("p", { action: "begin", files: docs }) as { id: string };
+  const submit = (indices: number[], data: string) => dceAction("p", {
+    action: "parts", id, parts: indices.map(index => ({ index, part: 0 })),
+  }, new File([data], "parts"));
+  uploadObject.mockClear();
+  await expect(submit([0, 1], "az")).rejects.toThrow(/changé/);
+  await expect(submit([0, 1], "a")).rejects.toThrow(/Taille/);
+  await expect(submit([0, 0], "aa")).rejects.toThrow(/double/);
+  await expect(submit([0, 3], "az")).rejects.toThrow(/inconnu/);
+  await expect(submit([0, 2], "a" + "c".repeat(MAX_BATCH_BYTES))).rejects.toThrow(/Taille/);
+  await expect(submit(Array(MAX_PARTS_PER_REQUEST + 1).fill(0), "a")).rejects.toThrow();
+  expect(uploadObject).not.toHaveBeenCalled();
+});
+
+it("drains at most three writes after a failure and resumes only the missing group members", async () => {
+  const docs = documents(["a", "b", "c", "d"]);
+  const start = () => dceAction("p", { action: "begin", files: docs }) as Promise<{ id: string; sent: string[] }>;
+  const { id } = await start();
+  const submit = (indices: number[], data: string) => dceAction("p", {
+    action: "parts", id, parts: indices.map(index => ({ index, part: 0 })),
+  }, new File([data], "parts"));
+  let release = () => {};
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  uploadObject.mockClear().mockRejectedValueOnce(new Error("interrupted")).mockImplementationOnce(async (path, bytes) => {
+    await wait;
+    return putObject(path, bytes);
+  });
+  let settled = false;
+  const task = submit([0, 1, 2, 3], "abcd").catch(error => { settled = true; return error; });
+  try {
+    await vi.waitFor(() => expect(uploadObject).toHaveBeenCalledTimes(3));
+    expect(settled).toBe(false);
+  } finally {
+    release();
+  }
+  expect(await task).toEqual(new Error("interrupted"));
+  expect(new Set((await start()).sent)).toEqual(new Set(docs.slice(1, 3).map(doc => doc.parts[0])));
+  await submit([0, 3], "ad");
+  expect(await dceAction("p", { action: "open", id })).toMatchObject({ count: 4 });
 });
 
 it("limits reuse to this inventory, byte length, company, project, owner and incarnation", async () => {

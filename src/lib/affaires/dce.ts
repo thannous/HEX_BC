@@ -6,6 +6,10 @@ export const DCE_FILES = 4000;
 // Even 500 paths of 1,024 escaped UTF-16 units and all the part hashes fit under 4 MiB.
 export const MANIFEST_PAGE = 500;
 export const PART_BYTES = 3 * 1024 ** 2;
+// Keep grouped uploads small, including when a browser copies the multipart body.
+export const MAX_BATCH_BYTES = 512 * 1024;
+export const MAX_PARTS_PER_REQUEST = 16;
+export const DCE_PARTS_HEADER = "X-MergeOne-DCE-Parts";
 export const dceHash = z.string().regex(/^[a-f0-9]{64}$/);
 function consistent(files: { size: number; parts: string[] }[]) {
   const sizes = new Map<string, number>();

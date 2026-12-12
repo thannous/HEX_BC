@@ -16,7 +16,7 @@ import {
   releaseInterruptedAndFindDuplicateIntakeDocument,
 } from "./intake-content-identity";
 import { createAffaireIntakeUpload } from "./intake-upload-server";
-import { DCE_FILES, dceHash, dceManifest, MANIFEST_PAGE, PART_BYTES, usable, type DceFile } from "./dce";
+import { DCE_FILES, dceHash, dceManifest, MANIFEST_PAGE, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES, usable, type DceFile } from "./dce";
 import { identify, type Signal } from "./dce-triage";
 import { dceRoot } from "./dce-scope-server";
 
@@ -46,6 +46,10 @@ const commands = z.discriminatedUnion("action", [
       .max(Math.ceil(DCE_FILES / MANIFEST_PAGE)),
   }),
   z.object({ action: z.literal("part"), id: dceHash, index, part: index }),
+  z.object({
+    action: z.literal("parts"), id: dceHash,
+    parts: z.array(z.object({ index, part: index }).strict()).min(2).max(MAX_PARTS_PER_REQUEST),
+  }),
   z.object({ action: z.literal("open"), id: dceHash }),
   z.object({
     action: z.literal("read"),
@@ -304,15 +308,45 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   }
   const { id } = cmd;
   const files = await store.inventory(id);
-  if (cmd.action === "part") {
-    const file = at(files, cmd.index);
-    const hash = at(file.parts, cmd.part);
-    if (!body || body.size !== partSize(file, cmd.part))
-      throw badRequest("Taille du fragment invalide.");
+  if (cmd.action === "part" || cmd.action === "parts") {
+    const savePart = (hash: string, bytes: Uint8Array) =>
+      store.save(chunks + "/" + chunkName(hash, bytes.length), bytes);
+
+    if (cmd.action === "part") {
+      const file = at(files, cmd.index);
+      const hash = at(file.parts, cmd.part);
+      if (!body || body.size !== partSize(file, cmd.part))
+        throw badRequest("Taille du fragment invalide.");
+      const bytes = new Uint8Array(await body.arrayBuffer());
+      if (sha(bytes) !== hash) throw badRequest("Le fichier a changé pendant le transfert.");
+      await savePart(hash, bytes);
+      return { hash };
+    }
+
+    const fragments = cmd.parts.map(({ index, part }) => {
+      const file = at(files, index);
+      return { hash: at(file.parts, part), size: partSize(file, part) };
+    });
+    const hashes = fragments.map(({ hash }) => hash);
+    if (new Set(hashes).size !== hashes.length) throw badRequest("Fragment en double.");
+    if (!body || body.size > MAX_BATCH_BYTES || body.size !== fragments.reduce((sum, item) => sum + item.size, 0))
+      throw badRequest("Taille du groupe de fragments invalide.");
     const bytes = new Uint8Array(await body.arrayBuffer());
-    if (sha(bytes) !== hash) throw badRequest("Le fichier a changé pendant le transfert.");
-    await store.save(chunks + "/" + chunkName(hash, bytes.length), bytes);
-    return { hash };
+    let offset = 0;
+    // The manifest owns the lengths and digests. Verify the entire request
+    // before the first immutable write, without copying its payload.
+    const writes = fragments.map(({ hash, size }) => {
+      const fragment = bytes.subarray(offset, offset + size);
+      offset += size;
+      if (sha(fragment) !== hash) throw badRequest("Le fichier a changé pendant le transfert.");
+      return { hash, fragment };
+    });
+    // Finish started writes even if one fails. A retry discovers any saved parts.
+    for (let i = 0; i < writes.length; i += 3) {
+      const results = await Promise.allSettled(writes.slice(i, i + 3).map(item => savePart(item.hash, item.fragment)));
+      for (const result of results) if (result.status === "rejected") throw result.reason;
+    }
+    return { hashes };
   }
   if (cmd.action === "open") {
     await complete(store, id, files);

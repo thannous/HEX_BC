@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { badRequest, ok, toErrorResponse } from "@/lib/http/api-response";
+import { DCE_PARTS_HEADER, MAX_PARTS_PER_REQUEST } from "@/lib/affaires/dce";
 import { dceAction, downloadDce } from "@/lib/affaires/dce-server";
 
 export const runtime = "nodejs";
@@ -29,9 +30,11 @@ export async function POST(request: Request, { params }: Params) {
     } catch {
       throw badRequest("Instruction illisible.");
     }
-    return ok(
+    const response = ok(
       await dceAction(project.parse((await params).projectId), cmd, part instanceof File ? part : undefined),
     );
+    response.headers.set(DCE_PARTS_HEADER, String(MAX_PARTS_PER_REQUEST));
+    return response;
   } catch (error) {
     return toErrorResponse(error);
   }
