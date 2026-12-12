@@ -1,5 +1,6 @@
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 
+import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
@@ -469,6 +470,86 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const uncovered = await app.screenshot("tablette-paysage-degage");
       await recordEvidence(army, "MAIN02", { projectId: seeded.projectId, itemId, screenshots: [portrait, aiming, posteWindow, landscape, uncovered] });
     });
+
+  test("MAIN05 pose au stylet l’échelle du détail depuis son tracé et retient la longueur sans modifier la vue principale",
+    { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
+      const { app, army, screen } = ui;
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "MAINVUE" });
+      const label = "Conduite du détail";
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-MAINVUE`, labels: [label], unit: "m",
+        plans: [{ name: "plan-detail.pdf", pdf: await handMeasurePlanPdf(),
+          measures: { [label]: { quantity: null, page: null, outcome: "uncertain" } } }] });
+      const plan = seeded.plans[0];
+      // The centre reads 1/100. The printed dimension and the run sit inside the lower frame, in page coordinates.
+      const reading: VectorPageRecord = {
+        schema_version: 1, reading_version: 1, mode: "colours", size_pt: [SHEET.width, SHEET.height], rotate: 0,
+        location: { level: null, zone: null, source: null },
+        scale: { status: "zoned", denominator: null, reason: null, cartouche: null,
+          format: { cartouche: null, page_mm: [210, 297], matches: true }, cotes: [], calibration: null, zones: [
+            { title: "Plan d’ensemble", bounds_pt: null, denominator: 100, status: "verified", cotes: [] },
+            { title: "Détail B", bounds_pt: { x0: 50, x1: 540, y0: 540, y1: 780 }, denominator: 50, status: "no_dimension", cotes: [] },
+          ] },
+        legend: [], detection: null, groups: [], groups_total: 0, labels: null, surfaces: [],
+      };
+      await querySql(`insert into public.takeoff_vector_pages(tenant_id, job_id, result_id, plan_file_id, source_file_name, source_page, reading, schema_version)
+        select tenant_id, job_id, id, '${plan.fileId}', 'plan-detail.pdf', n, '${JSON.stringify(reading)}'::jsonb, 1
+        from public.takeoff_results cross join unnest(array[2, 7]) as pages(n) where job_id = '${plan.jobId}';`);
+      await ui.browser.setViewport({ width: 820, height: 1180 });
+      await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[label]}&plan=${plan.fileId}&lecture=${plan.jobId}`);
+      await waitForHydration(ui.browser);
+      const detail = ui.locator('[data-testid="poste-detail"]');
+      await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
+      const tools = detail.getByRole("toolbar", "Outils du plan", exact);
+      await tools.getByRole("button", "Tracer une longueur", exact).click();
+      const stroke = detail.getByTestId("mesures-main-trait");
+      await expect(stroke).toContainText("Touchez le plan pour poser chaque point");
+      const pen = (x: number, y: number) => penOnSheet(ui, { x, y }, { x, y });
+      await pen(RUN.from, RUN.y);
+      await expect(stroke).toContainText("1 point");
+      await pen(RUN.to, RUN.y);
+      await expect(stroke).toContainText("2 points");
+      await pen(RUN.to, RUN.y);
+      await expect(detail.getByRole("list", /^Tracés du poste sur le plan : 1$/)).toBeAttached();
+      await stroke.getByRole("button", "Quitter l’outil", exact).click();
+      const panel = detail.getByTestId("mesures-main-panneau");
+      const traceScale = panel.getByRole("button", "Poser l’échelle du tracé 1 dans « Détail B »", exact);
+      const screenshots: string[] = [];
+      for (const viewport of [{ width: 820, height: 1180 }, { width: 1180, height: 820 }]) {
+        await ui.browser.setViewport(viewport);
+        const toggle = detail.getByRole("toolbar", viewport.width < 1024 ? "Outils du plan" : "Fenêtres", exact)
+          .getByRole("button", "Mesures à la main", exact);
+        if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+        await expect(panel.getByTestId("mesures-main-echelle")).toContainText("Plan d’ensemble");
+        await expect(panel).toContainText("« Détail B » est sans échelle.");
+        for (const entry of [panel.getByRole("button", "Poser l’échelle de « Détail B »", exact), traceScale]) {
+          await expect(entry).toBeVisible();
+          const box = await entry.boundingBox();
+          expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+          expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+          expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
+          expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(viewport.height);
+        }
+        screenshots.push(await app.screenshot(`detail-echelle-${viewport.width}`));
+      }
+      await traceScale.click();
+      await expect(stroke).toContainText("Détail B");
+      await pen(DIMENSION.from, DIMENSION.y);
+      await pen(DIMENSION.to, DIMENSION.y);
+      await stroke.getByLabel("Longueur réelle de la cote").fill("5");
+      await stroke.getByRole("button", "Poser l’échelle", exact).click();
+      await expect(panel).toContainText("Échelle posée dans « Détail B »");
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText("1/100");
+      await panel.getByRole("button", /^Retenir [67],\d\d m pour ce poste$/).click();
+      const dialog = screen.getByRole("dialog");
+      await dialog.getByRole("button", "Continuer", exact).click();
+      await dialog.getByRole("button", "Enregistrer", exact).click();
+      await expect(detail.getByTestId("poste-detail-decision")).toContainText("saisi");
+      const entries = await readOwnedEntries(seeded.projectId);
+      expect(entries).toHaveLength(1);
+      expect(entries[0].quantity).toBeCloseTo(7, 1);
+      await recordEvidence(army, "MAIN05", { projectId: seeded.projectId, entries, screenshots });
+    });
+
 });
 
 describe("Mesure à la main d’un poste en surface", () => {

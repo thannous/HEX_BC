@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // The page's scale where the member works: the title block's ratio posed in one gesture (after a tracé or a take saved
 // without a value, during the scale asked first, in the panel), never where the page would contradict it or carry
@@ -32,6 +32,88 @@ const check = (consistent: boolean): CalibrationCheck => ({
 const cartoucheGesture = { type: "set_scale", ...HAND_SCALE_RATIO_AXIS, unit: "m" };
 /** The denominator a set_scale sent gives on the page, as the server reads it. */
 const posedAt = (gesture: unknown) => (handScaleDenominator(gesture as PlanTraceHandScale, SIZE) as { denominator: number }).denominator;
+
+describe("a detail beside a verified main view", () => {
+  const scale: VectorPageRecord["scale"] = {
+    ...verified, status: "zoned", denominator: null, zones: [
+      { title: "Plan d’ensemble", bounds_pt: null, denominator: 50, status: "verified", cotes: [] },
+      { title: "Détail B", bounds_pt: { x0: 650, y0: 50, x1: 980, y1: 450 }, denominator: 25, status: "no_dimension", cotes: [] },
+    ],
+  };
+  const detail = trace(1, [at(700, 200), at(900, 200)]);
+  const main = trace(2, [at(100, 200), at(300, 200)]);
+  const action = "Poser l’échelle de « Détail B »";
+
+  it("offers a dimension before tracing, without asking for it when a tool starts in the main view", async () => {
+    mount(double({ pages: [page({ scale })] }).client);
+    await openPanel();
+    expect(await panel().findByRole("button", { name: action })).toBeEnabled();
+    expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("Plan d’ensemble");
+    fireEvent.click(toolbar().getByRole("button", { name: "Tracer une longueur" }));
+    expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point");
+    fireEvent.click(panel().getByRole("button", { name: action }));
+    expect(card()).toHaveTextContent("Détail B");
+  });
+
+  it("poses a dimension from the affected trace, keeps the main scale and offers to retain their sum", async () => {
+    const user = userEvent.setup();
+    const onRetain = vi.fn();
+    const { state, client } = double({ pages: [page({ scale, traces: [detail, main] })] });
+    mount(client, { retain: { refusal: null, entry: null, affaireEntry: false, onRetain } });
+    await openPanel();
+    expect(await panel().findByText("« Détail B » est sans échelle.")).toBeVisible();
+    expect(panel().queryByRole("button", { name: /^Retenir/ })).toBeNull();
+    fireEvent.click(panel().getByRole("button", { name: "Poser l’échelle du tracé 1 dans « Détail B »" }));
+    tap(700, 380, "pen");
+    tap(900, 380, "pen");
+    await user.type(within(card()).getByLabelText("Longueur réelle de la cote"), "2{Enter}");
+    fireEvent.click(await panel().findByRole("button", { name: "Retenir 5,53 m pour ce poste" }));
+    expect(onRetain).toHaveBeenCalledWith(expect.objectContaining({ quantity: "5,53", unit: "m" }));
+    expect(panel().queryByRole("button", { name: action })).toBeNull();
+    expect(panel().getByTestId("mesures-main-echelle")).toHaveTextContent("1/50");
+    expect(state.commands).toHaveLength(1);
+  });
+
+  it("does not save a dimension pointed elsewhere for this detail or offer one for a crossing", async () => {
+    const user = userEvent.setup();
+    const { client, state } = double({ pages: [page({ scale, traces: [detail, trace(2, [at(100, 200), at(900, 200)])] })] });
+    mount(client);
+    await openPanel();
+    fireEvent.click(await panel().findByRole("button", { name: action }));
+    expect(panel().queryByRole("button", { name: /Poser l’échelle du tracé 2/ })).toBeNull();
+    for (const key of ["Backspace", "Escape"]) {
+      tap(705, 380);
+      fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key });
+      expect(card()).toHaveTextContent("Détail B");
+    }
+    tap(100, 380);
+    tap(300, 380);
+    await user.type(within(card()).getByLabelText("Longueur réelle de la cote"), "2{Enter}");
+    expect(await within(card()).findByRole("alert")).toHaveTextContent("dans « Détail B »");
+    expect(state.commands).toEqual([]);
+  });
+
+  it("does not offer to override excluded views or uncovered paper on a sheet with reviewed frames", async () => {
+    const reviewed: VectorPageRecord["scale"] = { ...scale, zones: [
+      { title: "Hors des cadres", bounds_pt: null, denominator: 1, status: "no_dimension", cotes: [] },
+      { ...scale.zones![0], title: "Zone 1", bounds_pt: { x0: 360, y0: 50, x1: 640, y1: 450 } },
+      { ...scale.zones![1], title: "Zone 2 · hors métré" },
+    ] };
+    mount(double({ pages: [page({ scale: reviewed, traces: [detail, main] })] }).client);
+    await openPanel();
+    expect(await panel().findByTestId("mesures-main-echelle")).toHaveTextContent("Zone 1");
+    expect(panel().queryByRole("button", { name: /Poser l’échelle/ })).toBeNull();
+    expect(panel().getByRole("table")).toHaveTextContent("hors du métré");
+  });
+
+  it("explains the missing scale but offers no change on a page already used by a sent poste", async () => {
+    mount(double({ pages: [page({ scale, traces: [detail, { ...main, itemId: OTHER_ITEM }] })], sent: [OTHER_ITEM] }).client);
+    await openPanel();
+    expect(await panel().findByText("« Détail B » est sans échelle.")).toBeVisible();
+    expect(panel().getByTestId("mesures-main-echelle-figee")).toBeVisible();
+    expect(panel().queryByRole("button", { name: /Poser l’échelle|Reposer/ })).toBeNull();
+  });
+});
 
 describe("the title block's ratio in one gesture", () => {
   it("is offered after a tracé saved without a value, poses the scale in one click, and the tracé then reads its length", async () => {

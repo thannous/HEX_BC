@@ -224,7 +224,7 @@ function instruction(hand: HandMeasuresContextValue, tip: HandTip, uiText: Trans
   const { tool, strokes, laid, follow } = hand;
   const facts = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(" · ");
   // The fixed sentences (the tool's, the strokes' refusal) are kept in French as values: translated here, where shown.
-  if (tool === "scale") return uiText(hand.scaleFirst ? SAY.scaleFirst : hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp);
+  if (tool === "scale") return facts(hand.scaleDraft.view?.title ?? null, uiText(hand.scaleFirst ? SAY.scaleFirst : hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp));
   if (tool === "follow") {
     if (strokes.status === "reading" || strokes.status === "idle") return uiText(SAY.readingStrokes);
     if (strokes.status === "refused") return uiText(strokes.sentence);

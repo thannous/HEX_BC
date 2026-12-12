@@ -6,9 +6,10 @@ import type { PlanTraceHandScale, PlanTracePoint, PlanTraceShape } from "@/lib/t
 import { DRAWN_STROKES_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import { areaInSquarePoints, distanceToPlanTrace, lengthInPoints, planTraceShapeProblem, toPagePoint, type PlanPageSize }
   from "@/lib/takeoff/plan-traces/geometry";
-import { PLAN_TRACE_SCALE_REFUSALS, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
+import { PLAN_TRACE_SCALE_REFUSALS, planTraceScale, planTraceScaleLabel, planTraceView } from "@/lib/takeoff/plan-traces/scale";
 import { toUnitToken } from "@/lib/takeoff/units";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
+import { excludedScaleView } from "@/lib/takeoff/vectors/scale";
 import { overlappedSurfaces, surfaceShares } from "@/lib/takeoff/plan-traces/trace-overlap";
 import { plural } from "@/lib/text/plural";
 
@@ -377,24 +378,42 @@ type PageScale = VectorPageRecord["scale"];
  * scale is to be posed. A page whose own reading is contradicted is not offered a hand scale: its calibration is to be
  * corrected.
  */
-export type HandScaleOffer =
+export type HandScaleView = { index: number; title: string };
+export type HandScaleOffer = {
+  /** The centre guides the first gesture. It says nothing about other views on the same page. */
+  views?: { missing: HandScaleView[]; posed: HandScaleView | null };
+} & (
   /** A page without tracés has no state yet: the reader gives its own scale with its first command. */
   | { kind: "unknown" }
   | { kind: "own"; label: string }
   | { kind: "hand"; label: string; reason: string }
-  | { kind: "none"; reason: string; canPose: boolean };
+  | { kind: "none"; reason: string; canPose: boolean });
 
 export function handScaleOffer(input: { registered: boolean; scale: PageScale | null; hand: PlanTraceHandScale | null;
   size: PlanPageSize; measure: HandMeasure }): HandScaleOffer {
   const { scale, hand, size } = input;
   if (!input.registered) return { kind: "unknown" };
+  const offer = centreScaleOffer(input);
+  if (scale?.status !== "zoned" || !scale.zones) return offer;
+  const targets = scale.zones.flatMap((zone, index) => zone.status === "verified" || excludedScaleView(scale.zones, index)
+    ? [] : [{ index, title: zone.title }]);
+  const posedIndex = hand ? planTraceView(scale, size, { kind: "length", points: [hand.from, hand.to] }) : -1;
+  return { ...offer, views: {
+    missing: targets.filter((view) => view.index !== posedIndex),
+    posed: targets.find((view) => view.index === posedIndex) ?? null,
+  } };
+}
+
+function centreScaleOffer(input: { scale: PageScale | null; hand: PlanTraceHandScale | null;
+  size: PlanPageSize; measure: HandMeasure }): HandScaleOffer {
+  const { scale, hand, size } = input;
   // A probe at the page's middle, its main view: 1 % of its width across, or a square of 1 % of each side.
   const probe = input.measure === "surface"
     ? { kind: "surface" as const, points: [{ x: 0.495, y: 0.495 }, { x: 0.505, y: 0.495 }, { x: 0.505, y: 0.505 }, { x: 0.495, y: 0.505 }] }
     : { kind: "length" as const, points: [{ x: 0.495, y: 0.5 }, { x: 0.505, y: 0.5 }] };
   const own = planTraceScale({ scale, hand: null, size, shape: probe });
   if (own.usable) return { kind: "own", label: planTraceScaleLabel(own) };
-  const contradicted = own.reason === "page_contradicted" || own.reason === "contradicted_here";
+  const contradicted = own.reason === "page_contradicted" || own.reason === "contradicted_here" || own.reason === "excluded_view";
   if (hand && !contradicted) {
     const posed = planTraceScale({ scale, hand, size, shape: probe });
     if (posed.usable) return { kind: "hand", label: planTraceScaleLabel(posed), reason: own.sentence };

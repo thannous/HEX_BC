@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState } from "react";
+import { Fragment, memo, useState } from "react";
 
 import { uiFill, UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import {
   offMeasureSentence,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { describePlanTraceValue, formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
+import { planTraceView } from "@/lib/takeoff/plan-traces/scale";
 import { exclusionSentence, flaggedSentence } from "@/lib/takeoff/shared-bands/bands";
 import { cn } from "@/lib/utils";
 
@@ -79,6 +80,7 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
       {/* Where nothing is measured yet on the page, how to: the poste's gestures, each started from here. */}
       {hand.traces.length === 0 && hand.canEdit && !hand.tool ? <HandMeasuresStart /> : null}
       <TracesSection page={hand.page} traces={hand.traces} selectedId={hand.selectedId} select={hand.select}
+        pageView={hand.pageView} scaleOffer={hand.scaleOffer} poseScale={hand.poseScale} scaleFrozen={hand.scaleFrozen}
         canEdit={hand.canEdit} busy={hand.busy} askRemove={hand.askRemove} />
       {hand.otherPages.length ? (
         <section className={workspaceContent.section} aria-labelledby="mesures-main-autres-pages">
@@ -106,6 +108,7 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
 function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
   const { text: uiText } = useUiLanguage();
   const offer = hand.scaleOffer;
+  const views = offer?.views;
   const [clearing, setClearing] = useState(false);
   const pointed = hand.scaleDraft.from && hand.scaleDraft.to;
   // A page carrying a live tracé of a sent poste keeps its hand scale: the database refuses any change of it.
@@ -137,11 +140,29 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
               <p className="text-sm" data-testid="mesures-main-echelle"><UiText value="Sans échelle : {reason}" values={{ reason: uiText(offer.reason) }} /></p>
               {/* The title block's ratio in one gesture where it may serve, a dimension pointed otherwise or instead; left to
                   the stroke card while it offers them. */}
-              {mayPose && offer.canPose && !pointed && !(hand.scaleEntryInCard && cardOffersScale(hand))
+              {mayPose && offer.canPose && !views && !pointed && !(hand.scaleEntryInCard && cardOffersScale(hand))
                 ? <HandScaleChoice hand={hand} point /> : null}
             </div>
           )}
-      {hand.scaleFrozen && offer?.kind !== "own" ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-echelle-figee">
+      {views?.posed ? (
+        <div className="flex flex-col gap-2 text-sm">
+          <p>Échelle posée dans « {views.posed.title} ». {views.missing.length ? "La poser ailleurs remplacera cette cote." : null}</p>
+          {mayPose && !pointed && offer?.kind !== "hand" ? <div className="flex flex-wrap gap-2">
+            <Button size="xs" variant="outline" className={touch} disabled={hand.busy} onClick={() => hand.poseScale(views.posed ?? undefined)}>Reposer</Button>
+            <Button size="xs" variant="ghost" className={touch} disabled={hand.busy} onClick={() => setClearing(true)}>Retirer</Button>
+          </div> : null}
+        </div>
+      ) : null}
+      {views?.missing.map((view) => (
+        <div key={view.index} className="flex flex-col gap-2 text-sm">
+          <p>Échelle à poser dans « {view.title} ».</p>
+          {mayPose && !pointed ? (
+            <Button size="xs" variant="outline" className="min-h-11 min-w-11 self-start" disabled={hand.busy}
+              aria-label={`Poser l’échelle de « ${view.title} »`} onClick={() => hand.poseScale(view)}>Poser l’échelle</Button>
+          ) : null}
+        </div>
+      ))}
+      {hand.scaleFrozen && (offer?.kind !== "own" || views?.missing.length || views?.posed) ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-echelle-figee">
         {uiText(SAY.scaleFrozen)}</p> : null}
       {clearing ? (
         <Dialog open onOpenChange={(open) => { if (!open) setClearing(false); }}>
@@ -168,7 +189,7 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
 
 // A point laid changes the stroke's controls, not the table of saved measures.
 const TracesSection = memo(function TracesSection(hand: Pick<HandMeasuresContextValue,
-  "page" | "traces" | "selectedId" | "select" | "canEdit" | "busy" | "askRemove">) {
+  "page" | "traces" | "selectedId" | "select" | "canEdit" | "busy" | "askRemove" | "pageView" | "scaleOffer" | "poseScale" | "scaleFrozen">) {
   const { text: uiText } = useUiLanguage();
   const origins = useTraceOrigins();
   return (
@@ -182,8 +203,15 @@ const TracesSection = memo(function TracesSection(hand: Pick<HandMeasuresContext
           <tbody>
             {hand.traces.map((trace, index) => {
               const chosen = hand.selectedId === trace.id;
+              const refused = trace.value && "refused" in trace.value ? trace.value.refused : null;
+              const views = hand.scaleOffer?.views;
+              const viewIndex = refused && views && hand.pageView && (trace.shape.kind === "length" || trace.shape.kind === "surface")
+                ? planTraceView(hand.pageView.scale, hand.pageView.size, trace.shape) : -1;
+              const view = views?.missing.find((candidate) => candidate.index === viewIndex);
+              const mayPose = hand.canEdit && !hand.scaleFrozen && (view || (!views && hand.scaleOffer?.kind === "none" && hand.scaleOffer.canPose));
               return (
-                <tr key={trace.id} aria-current={chosen || undefined} data-testid="mesures-main-trace">
+                <Fragment key={trace.id}>
+                <tr aria-current={chosen || undefined} data-testid="mesures-main-trace">
                   <th scope="row">
                     <Button size="xs" variant="ghost" className={touch} aria-pressed={chosen}
                       aria-label={uiFill(uiText("Tracé {number} : {value}"), { number: index + 1,
@@ -197,6 +225,19 @@ const TracesSection = memo(function TracesSection(hand: Pick<HandMeasuresContext
                     onClick={() => hand.askRemove(trace.id)} aria-label={uiFill(uiText("Retirer le tracé {number}"), { number: index + 1 })}>
                     Retirer</Button> : null}</td>
                 </tr>
+                {refused && (views || mayPose) ? (
+                  <tr><td colSpan={4} className="whitespace-normal">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      {view ? <span>« {view.title} » est sans échelle.</span> : views ? <span>{refused}</span> : null}
+                      {mayPose ? (
+                        <Button size="xs" variant="outline" className="min-h-11 min-w-11" disabled={hand.busy}
+                          aria-label={`Poser l’échelle du tracé ${index + 1}${view ? ` dans « ${view.title} »` : ""}`}
+                          onClick={() => hand.poseScale(view)}>Poser l’échelle</Button>
+                      ) : null}
+                    </div>
+                  </td></tr>
+                ) : null}
+                </Fragment>
               );
             })}
           </tbody>

@@ -4,7 +4,7 @@ import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
 import { activeCalibrationChecks, calibrationPerimeter, surfaceScaleUsable } from "@/lib/takeoff/vectors/calibration-check";
 import { MM_PER_POINT, pointScaleZone, pointsToGeometryMetres, segmentEntersBox, segmentScaleZone, type Box } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
-import { formatDenominator, toLengthMetres } from "@/lib/takeoff/vectors/scale";
+import { excludedScaleView, formatDenominator, toLengthMetres } from "@/lib/takeoff/vectors/scale";
 
 /**
  * Which scale a hand measure may use, and why not (TI-662's rules, applied to a tracé). The verdict on a page's reading
@@ -40,6 +40,7 @@ export const PLAN_TRACE_SCALE_REFUSALS = {
   ambiguous_scale: "Cette page porte plusieurs échelles sans cadre de détail reconnu : calibrez la zone de ce tracé sur une cote connue.",
   crosses_zones: "Ce tracé traverse deux zones d’échelles différentes : mesurez chaque portion dans sa zone.",
   zone_unverified: "Cette zone n’a pas d’échelle vérifiée par une cote : posez l’échelle à la main sur une cote de cette zone.",
+  excluded_view: "Cette zone est hors du métré. Vérifiez les cadres retenus pour cette page.",
   page_contradicted: "Une cote contrôlée contredit l’échelle de cette page : corrigez la calibration avant de mesurer.",
   contradicted_here: "Une cote contrôlée contredit l’échelle à l’endroit de ce tracé : corrigez la calibration avant de mesurer ici.",
   outside_checked_zone: "Cette page porte plusieurs échelles : tracez entièrement dans une zone dont une cote a été contrôlée.",
@@ -155,6 +156,11 @@ function zoneOfEdges(frames: readonly Box[], edges: readonly Segment[]) {
   return zones.size === 1 ? [...zones][0] : -1;
 }
 
+/** The view a manual dimension or a whole trace belongs to. A crossing never has a single target. */
+export function planTraceView(scale: PageScale | null, size: PlanPageSize, shape: PlanTraceMeasureShape) {
+  return scale?.status === "zoned" ? zoneOfEdges(detailFrames(scale), edgesInPoints(shape, size)) : -1;
+}
+
 /** Which condition of the calibration a refused tracé failed, to say it. */
 function calibrationRefusal(scale: PageScale, edges: readonly Segment[], denominator: number): PlanTraceScaleRefusal {
   const calibration = scale.calibration;
@@ -180,6 +186,7 @@ function pageScaleFor(scale: PageScale, shape: PlanTraceMeasureShape, size: Plan
     const zoneIndex = pointScaleZone(frames, first);
     const zone = scale.zones?.[zoneIndex];
     if (!zone) return refuse("unusable");
+    if (excludedScaleView(scale.zones, zoneIndex)) return refuse("excluded_view");
     if (pipeTraceScaleUsable(scale, inMetres(edges, zone.denominator), zoneIndex)) {
       return { usable: true, denominator: zone.denominator, provenance: { kind: "zone", title: zone.title } };
     }
@@ -228,7 +235,7 @@ export function planTraceScale(input: { scale: PageScale | null; hand: PlanTrace
   const page = scale ? pageScaleFor(scale, shape, size) : refuse("no_reading");
   if (page.usable || !hand) return page;
   // A contradicted page is not a page without a scale: its calibration is to be corrected, not bypassed.
-  if (page.reason === "page_contradicted" || page.reason === "contradicted_here") return page;
+  if (page.reason === "page_contradicted" || page.reason === "contradicted_here" || page.reason === "excluded_view") return page;
   if (scale && severalScales(scale)) {
     if (scale.status !== "zoned" || page.reason !== "zone_unverified") return refuse("hand_several_scales");
     // Only a tracé wholly in one view gets here (a crossing is refused first): the dimension must lie in that view.
