@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { verifiedBuild, waitForBuild } from "../../scripts/tester-army/pr-build.mjs";
+import { confirmBase, mergeBase, verifiedBuild, waitForBuild } from "../../scripts/tester-army/pr-build.mjs";
 
 const input = { repository: "owner/repo", head: "a".repeat(40), base: "b".repeat(40), tree: "c".repeat(40),
   sha256: "d".repeat(64), branch: "candidate", pr: 20, run: 42, attempt: 2 };
@@ -14,6 +14,54 @@ const caller = { run: 42, attempt: 2, workflowRef: "owner/repo/.github/workflows
 const verify = (params = input, workflow: unknown = run, jobs = [job], current = { ...caller, run: 44, attempt: 1 }, total = jobs.length) =>
   verifiedBuild(params, (route: string) =>
     Promise.resolve(route === "actions/runs/42/attempts/2" ? workflow : route === "actions/runs/42/attempts/2/jobs?per_page=100" ? { jobs, total_count: total } : {}), current);
+
+describe("tested merge base for shared PR builds", () => {
+  const announced = "e".repeat(40);
+  const event = { base: { ref: "main", sha: announced }, head: { sha: input.head } };
+  const headers = `tree ${input.tree}\nparent ${input.base}\nparent ${input.head}`;
+  const comparison = (sha: string, status = "ahead") => ({ status, merge_base_commit: { sha } });
+
+  it("uses the first parent even in a shallow checkout and binds the receipt to it", async () => {
+    const tested = mergeBase(event, headers);
+    expect(tested).toBe(input.base);
+    const paths: string[] = [];
+    await confirmBase(announced, tested, async (path: string) => {
+      paths.push(path);
+      return path.endsWith("...main?per_page=1") ? comparison(tested) : comparison(announced);
+    });
+    expect(paths).toEqual([`compare/${announced}...${tested}?per_page=1`, `compare/${tested}...main?per_page=1`]);
+    expect(await verify({ ...input, base: tested })).toBe(true);
+    expect(await verify({ ...input, base: announced })).toBe(false);
+  });
+
+  it("accepts the current main tip and makes no lookup when the event already matches", async () => {
+    await confirmBase(input.base, input.base, () => { throw new Error("Unnecessary lookup"); });
+    await confirmBase(announced, input.base, async (path: string) =>
+      path.includes("...main") ? comparison(input.base, "identical") : comparison(announced));
+  });
+
+  it("rejects foreign, incomplete or ambiguous parents and any other target", () => {
+    for (const bad of [headers.split("\n").slice(0, 2).join("\n"), headers + "\nparent " + announced,
+      headers.replace(input.head, announced), headers.replace(input.base, "short")]) {
+      expect(() => mergeBase(event, bad)).toThrow();
+    }
+    expect(() => mergeBase({ ...event, base: { ...event.base, ref: "other" } }, headers)).toThrow();
+  });
+
+  it("never attests a rewind, unrelated base, unmerged branch or unavailable history", async () => {
+    for (const [advance, main] of [
+      [comparison(announced, "behind"), comparison(input.base)],
+      [comparison(input.head), comparison(input.base)],
+      [comparison(announced), comparison(input.base, "diverged")],
+      [comparison(announced), comparison(input.head)],
+      [comparison(announced), {}],
+    ]) {
+      await expect(confirmBase(announced, input.base, async (path: string) =>
+        path.includes("...main") ? main : advance)).rejects.toThrow();
+    }
+    await expect(confirmBase(announced, input.base, async () => { throw new Error("Timeout"); })).rejects.toThrow("Timeout");
+  });
+});
 
 describe("shared PR build cache provenance", () => {
   it("only accepts an active run for its own attempt and finished producer", async () => {

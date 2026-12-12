@@ -461,7 +461,7 @@ describe("prebuilt build workflow wiring", () => {
     expect(job).toContain("github.event.pull_request.head.repo.full_name == github.repository");
     expect(job).toContain("needs.army-pr-scope.outputs.critical");
     expect(job).toContain("needs.army-pr-scope.outputs.takeoff");
-    expect(job).toContain("Army PR build ${{ github.event.number }} ${{ github.event.pull_request.base.sha }} ${{ steps.bundle.outputs.tree }} ${{ steps.bundle.outputs.sha256 }}");
+    expect(job).toContain("Army PR build ${{ github.event.number }} ${{ steps.bundle.outputs.base }} ${{ steps.bundle.outputs.tree }} ${{ steps.bundle.outputs.sha256 }}");
     expect(job).not.toContain("steps.need");
     // The runner starts that build before yielding, for the critical and the takeoff (full) suites alike.
     const runner = read("scripts/run-tester-army-ci.ts");
