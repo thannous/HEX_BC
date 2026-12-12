@@ -330,7 +330,7 @@ export function PlanRevisionComparison({ projectId, documentId, name, notice, ca
   return <>
     <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{title}</Button>
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent size="full" className="overflow-auto"><DialogHeader><DialogTitle>{title}</DialogTitle>
+      <DialogContent size="plan" className="overflow-auto"><DialogHeader><DialogTitle>{title}</DialogTitle>
         <DialogDescription>Superposition des deux PDF déposés dans l’affaire.</DialogDescription></DialogHeader>
         {copies.length>1&&<label>Plan de référence<NativeSelect value={selected.documentId} onChange={event=>setSelectedId(event.target.value)}>{copies.map(copy=><option value={copy.documentId} key={copy.documentId}>{caption(copy.name,copy.revision,copy.version)}</option>)}</NativeSelect></label>}
         {open && <PlanPdfComparison key={selected.documentId} previous={{ label: caption(selected.name, selected.revision, selected.version),

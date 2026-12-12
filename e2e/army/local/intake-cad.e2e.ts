@@ -185,7 +185,13 @@ armyTest("CAD01 accepts DWG DXF RVT originals without claiming extraction", {
   await expect.poll(async () => (await documents()).filter(doc => doc.upload_status === "uploaded"
     && doc.classification_status === "ambiguous").length, { timeout: 60_000 }).toBe(3);
   const rows = await documents();
+  const model = rows.find(row => row.file_name === "maquette.rvt")!;
+  await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${model.id}#intake`);
+  const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
+  await drawer.getByRole("button", /^Tous\s*3$/).click();
   for (const file of files) {
+    const row = drawer.getByRole("row").filter({ hasText: file.name });
+    await expect(row.getByRole("cell", file.name.split(".").at(-1)!.toUpperCase(), { exact: true })).toBeVisible();
     const doc = rows.find(row => row.file_name === file.name)!;
     expect(doc).toMatchObject({ mime_type: "application/octet-stream", document_kind: "plans", classification_source: "heuristic" });
     // A DXF is read in the browser once opened, a DWG once the server has converted it; an RVT is only kept.
@@ -208,7 +214,8 @@ armyTest("CAD01 accepts DWG DXF RVT originals without claiming extraction", {
     expect(response.disposition).toContain("attachment;");
     expect(response.bytes).toEqual([...file.bytes]);
   }
-  await recordEvidence(army, "cad-originals", { files: rows.map(doc => ({ name: doc.file_name, status: doc.classification_status })),
+  const types = await app.screenshot("intake-types-cao");
+  await recordEvidence(army, "cad-originals", { types, files: rows.map(doc => ({ name: doc.file_name, status: doc.classification_status })),
     scope: "Synthetic binary transport, persistence and download; no native CAD parsing or model validation." });
 });
 
