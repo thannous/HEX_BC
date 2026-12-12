@@ -545,8 +545,9 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     // #398: the page's history loads answer only after the launch was clicked, before the launch is sent.
     heldHistory = await holdLabHistoryUntilLaunch(browser);
     await app.open(`${origin}${LAB}`);
-    await expect(screen.getByText("ChatGPT non prêt", { exact: true })).toBeVisible();
-    await expect(screen.getByText(`Clé API OpenAI · •••• ${suffix}`, { exact: true })).toBeVisible();
+    const labStatus = screen.getByRole("group", "Labo métré", { exact: true });
+    await expect(labStatus.getByText("ChatGPT non prêt", { exact: true })).toBeVisible();
+    await expect(labStatus.getByText(`Clé API OpenAI · •••• ${suffix}`, { exact: true })).toBeVisible();
     await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
     const campaign = "cle-api-e2e";
     await screen.getByLabel("Campagne", { exact: true }).fill(campaign);
