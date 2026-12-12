@@ -8,6 +8,10 @@ const RETURN_QUERY = PLAN_REVIEW_CONTEXT_PARAMS.returnQuery;
 export const PLAN_REVIEW_RESUME_ITEM = PLAN_REVIEW_CONTEXT_PARAMS.resumeItem;
 export const PLAN_REVIEW_RETURN_JOB = "planSuivi";
 export const PLAN_SHEET_PENDING = "plansAVerifier";
+const PLAN_SHEET_ALERTS = "plansAnomalies";
+const PLAN_SHEET_SORT = "triPlans";
+export type PlanFilter = "all" | "pending" | "alerts";
+export type PlanSort = "level" | "remaining" | "alerts";
 export const PLAN_REVIEW_RETURN_FILE = "copieSuivie";
 
 export const TAKEOFF_ACTIVITY_FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
@@ -15,9 +19,24 @@ const RETURN_FILTERS = ["tab", ...TAKEOFF_ACTIVITY_FILTER_KEYS, "request", "job"
 type Progress = { jobId: string; itemId: string };
 const unavailableStorage = new Map<string, Progress>();
 
-export function pendingPlansOnly(query: Pick<URLSearchParams, "getAll">) {
-  const values = query.getAll(PLAN_SHEET_PENDING);
-  return values.length === 1 && values[0] === "1";
+export function planSheetView(query: Pick<URLSearchParams, "getAll">): { filter: PlanFilter; sort: PlanSort } {
+  const pending = query.getAll(PLAN_SHEET_PENDING);
+  const alerts = query.getAll(PLAN_SHEET_ALERTS);
+  const order = query.getAll(PLAN_SHEET_SORT);
+  return {
+    filter: pending.length === 1 && pending[0] === "1" && !alerts.length ? "pending"
+      : alerts.length === 1 && alerts[0] === "1" && !pending.length ? "alerts" : "all",
+    sort: order.length !== 1 ? "level" : order[0] === "postes" ? "remaining" : order[0] === "anomalies" ? "alerts" : "level",
+  };
+}
+
+export function setPlanSheetView(query: URLSearchParams, { filter, sort }: ReturnType<typeof planSheetView>) {
+  query.delete(PLAN_SHEET_PENDING);
+  query.delete(PLAN_SHEET_ALERTS);
+  query.delete(PLAN_SHEET_SORT);
+  if (filter === "pending") query.set(PLAN_SHEET_PENDING, "1");
+  if (filter === "alerts") query.set(PLAN_SHEET_ALERTS, "1");
+  if (sort !== "level") query.set(PLAN_SHEET_SORT, sort === "remaining" ? "postes" : "anomalies");
 }
 
 function returnFilters(query: string) {
@@ -25,7 +44,7 @@ function returnFilters(query: string) {
   const filters = new URLSearchParams();
   if (source.get("view") === "takeoff") filters.set("view", "takeoff");
   if (source.get("metreDetails") === "1") filters.set("metreDetails", "1");
-  if (pendingPlansOnly(source)) filters.set(PLAN_SHEET_PENDING, "1");
+  setPlanSheetView(filters, planSheetView(source));
   for (const name of RETURN_FILTERS) {
     const values = source.getAll(name);
     if (values.length === 1 && values[0] && values[0].length <= 128) filters.set(name, values[0]);

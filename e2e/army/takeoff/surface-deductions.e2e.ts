@@ -1,3 +1,4 @@
+import { openPlanSend } from "./plan-sheet-actions";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -468,7 +469,7 @@ describe("Déductions de surface sur le plan", () => {
     const send = sending.getByRole("button", /^Envoyer \d+ postes? dans /);
     async function prepareSending() {
       await app.open(takeoffHref);
-      await screen.getByRole("button", `Envoyer ce plan au devis : « ${planB} »`, { exact: true }).click();
+      await openPlanSend(screen, planB);
       await sending.getByRole("radio", /^Retenir le métré/).check();
       await expect(sending.getByTestId(`item-send-line-${item}-dpgf`)).toContainText(/94 m[²2]/);
       const gap = sending.getByRole("checkbox", /vérifié le rapprochement/);
@@ -600,7 +601,7 @@ describe("Déductions de surface sur le plan", () => {
         querySql(`select quantity,line_total_ht_cents from public.estimate_items where id=${text(quote.line)};`);
       const sendPlan = async (name: string, after: number) => {
         await app.open(takeoffHref);
-        await screen.getByRole("button", `Envoyer ce plan au devis : « ${name} »`, { exact: true }).click();
+        await openPlanSend(screen, name);
         const dialog = screen.getByRole("dialog", `Envoyer le plan « ${name} » au devis`, { exact: true });
         const send = dialog.getByRole("button", /^Envoyer \d+ postes? dans /);
         await expect(dialog.getByTestId(`item-send-line-${item}-dpgf`)).toContainText(new RegExp(after + " m[²2]"));

@@ -28,7 +28,8 @@ afterEach(() => cleanup());
 describe("MeasureRetention confidence", () => {
   it("shows each contribution's level and the proof threshold without a share", () => {
     render(<MeasureRetention projectId="66666666-6666-4666-8666-666666666666" jobId="66666666-6666-4666-8666-666666666667"
-      label="Compteur fictif" planName="plan-fictif.pdf" review={REVIEW} canReview onRefresh={vi.fn()} onRefused={() => false} />);
+      label="Compteur fictif" planName="plan-fictif.pdf" review={REVIEW} canReview canValidate onRefresh={vi.fn()} onRefused={() => false} />);
+    expect(screen.getByText(/Retenir ouvre le contrôle/)).toHaveTextContent("Valider accepte la quantité du poste");
     fireEvent.click(screen.getByRole("button", { name: "Retenir cette mesure" }));
     const dialog = screen.getByRole("dialog", { name: "Retenir cette mesure" });
     expect(within(dialog).getAllByText(/^Confiance · /).map((entry) => entry.textContent)).toEqual(["Confiance · faible", "Confiance · moyenne"]);

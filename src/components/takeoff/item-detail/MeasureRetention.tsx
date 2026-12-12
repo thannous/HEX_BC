@@ -16,9 +16,10 @@ type Props = {
   projectId: string; jobId: string; label: string; planName: string;
   review: MeasureReview; canReview: boolean; onRefresh: () => void; onRefused: (error: unknown) => boolean;
   canRetainVerifiedCount?: boolean;
+  canValidate?: boolean;
 };
 
-export function MeasureRetention({ projectId, jobId, label, planName, review, canReview, onRefresh, onRefused, canRetainVerifiedCount }: Props) {
+export function MeasureRetention({ projectId, jobId, label, planName, review, canReview, onRefresh, onRefused, canRetainVerifiedCount, canValidate }: Props) {
   const [intent, setIntent] = useState<{ id: string; useCount: boolean } | null>(null);
   const [checks, setChecks] = useState({ gap_checked: false, rules_checked: false, proof_checked: false });
   const sending = useRef(false);
@@ -91,7 +92,12 @@ export function MeasureRetention({ projectId, jobId, label, planName, review, ca
     {review.retained && <p>Retenu sur ce plan · {amount(review.retained.quantity, review.retained.unit)}</p>}
     {review.reason && !settledAcceptance && !offeredCount && <p>{measureRefusals[review.reason]}</p>}
     {canReview && review.reason === "justification_required" && links}
-    {actionable && <Button variant="outline" size="sm" onClick={() => open(false)}>Retenir cette mesure</Button>}
+    {actionable && <>
+      <Button variant="outline" size="sm" onClick={() => open(false)}>Retenir cette mesure</Button>
+      {canValidate && <p className="text-xs text-muted-foreground">
+        Retenir ouvre le contrôle de cette mesure sur ce plan. Valider accepte la quantité du poste. L’envoi au devis reste séparé.
+      </p>}
+    </>}
     {offeredCount && <Button variant="outline" size="sm" onClick={() => open(true)}>
       Retenir le comptage vérifié ({amount(offeredCount.quantity, offeredCount.unit)})
     </Button>}

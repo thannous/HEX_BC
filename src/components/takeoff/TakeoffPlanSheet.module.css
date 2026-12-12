@@ -12,14 +12,6 @@
   padding-right: var(--inset-cell-edge);
 }
 
-.frame summary {
-  cursor: pointer;
-}
-
-.frame summary:hover {
-  color: var(--primary);
-}
-
 /* Use the space left by the two navigation rails, independent of viewport width. */
 @container (width < 56rem) {
   .frame :is(table, tbody) {
@@ -49,8 +41,45 @@
     min-width: 0;
   }
 
-  .frame tbody :is(th, td:last-child, td:has(details)) {
+  .frame tbody :where(th, td:last-child, td:has([data-slot="disclosure"])) {
     grid-column: 1 / -1;
+  }
+}
+
+@container (38rem <= width < 56rem) {
+  .frame tbody tr {
+    grid-template-columns: minmax(0, 1fr) 6.5rem 12rem;
+    align-items: center;
+    column-gap: var(--space-4);
+    row-gap: var(--space-1);
+  }
+
+  .frame tbody th {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .frame tbody td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    padding-left: calc(var(--space-4) + var(--space-2));
+  }
+
+  .frame tbody td:nth-child(3):not(:has([data-slot="disclosure"])) {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    text-align: center;
+  }
+
+  .frame tbody td:nth-child(3) > [aria-hidden] {
+    display: block;
+    margin: 0 0 var(--space-1);
+  }
+
+  .frame tbody td:last-child {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    justify-self: end;
   }
 }
 

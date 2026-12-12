@@ -1,3 +1,4 @@
+import { openPlanSend } from "./plan-sheet-actions";
 import { createClient } from "@supabase/supabase-js";
 
 import { apiRequest, readEstimate, recordEvidence } from "../critical/fixtures";
@@ -185,7 +186,7 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     await acceptOnPlan(owner,seeded.projectId,incoming,[itemId]);
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
     await waitForHydration(browser);
-    await screen.getByRole("button",`Envoyer ce plan au devis : « ${incoming.name} »`,exact).click();
+    await openPlanSend(screen, incoming.name);
     const planSend = screen.getByRole("dialog");
     await expect(planSend).toContainText("liaisons verticales déjà au devis");
     await planSend.getByRole("button",/^Envoyer 1 poste dans V1$/).click();
