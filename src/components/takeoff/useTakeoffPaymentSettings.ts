@@ -149,6 +149,9 @@ export function useTakeoffPaymentSettings(projectId: string, request: string | n
       setRead({ key: readKey!, result });
     }
     async function load() {
+      // React may discard and replay this effect in the same turn. Keep a discarded read out of the action queue.
+      await Promise.resolve();
+      if (!current) return;
       try {
         const result = await readTakeoffPaymentOptionsAction({ projectId, ...(live && { live }),
           ...(tenantId && userId && { viewer: { tenantId, userId } }) });
