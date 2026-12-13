@@ -9,15 +9,30 @@ struct MeasurementsView: View {
     @State private var reset = false
     @FocusState private var editing: Bool
 
+    @Environment(\.dynamicTypeSize) private var textSize
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    // Keep the add button above the iPad keyboard in landscape. A stacked
+    // summary still accommodates phones and larger accessibility text.
+    private var summaryLayout: AnyLayout {
+        if isPad && !textSize.isAccessibilitySize {
+            return AnyLayout(HStackLayout(spacing: 16))
+        }
+        return AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Longueur totale").font(.subheadline)
-                        Text("\(Lengths.metres(draft.total)) m")
-                            .font(.system(size: 38, weight: .semibold, design: .serif))
-                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                    summaryLayout {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Longueur totale").font(.subheadline)
+                            Text("\(Lengths.metres(draft.total)) m")
+                                .font(.system(size: 38, weight: .semibold, design: .serif))
+                                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Button(action: copy) {
                             Label(copied ? "Total copié" : "Copier le total", systemImage: copied ? "checkmark" : "doc.on.doc")
                                 .frame(minHeight: 44)
@@ -32,7 +47,7 @@ struct MeasurementsView: View {
                 Section {
                     HStack {
                         TextField("Longueur en mètres", text: $input)
-                            .keyboardType(.decimalPad)
+                            .keyboardType(isPad ? .numbersAndPunctuation : .decimalPad)
                             .focused($editing)
                             .accessibilityIdentifier("longueur")
                             .onChange(of: input) { invalid = false }
@@ -79,9 +94,11 @@ struct MeasurementsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Fermer") { dismiss() }
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Terminer") { editing = false }
+                if !isPad {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Terminer") { editing = false }
+                    }
                 }
             }
             .confirmationDialog("Effacer tous les tronçons ?", isPresented: $reset, titleVisibility: .visible) {
