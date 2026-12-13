@@ -36,6 +36,13 @@ armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage 
   await browser.reload();
   await openTakeoffPreparation(ui);
   preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
+  const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
+  await expect(scope).toContainText(file.file_name);
+  await preparation.getByRole("button", /Vérifier et lancer$/).click();
+  await scope.getByRole("button", "Voir le tracé de Local AEP fictif, page 1", { exact: true }).click();
+  await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
+  await browser.keyboard.press("Escape");
+  await expect(preparation.getByRole("button", /Vérifier et lancer$/)).toHaveAttribute("aria-current", "step");
   await openScopeFilters(preparation);
   await expect(preparation.getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
   await preparation.getByRole("button", "Modifier la zone Local AEP fictif", { exact: true }).click();

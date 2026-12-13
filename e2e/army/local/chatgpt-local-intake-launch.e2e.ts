@@ -15,7 +15,7 @@ import {
   createEstimateViaWizard, recordEvidence,
 } from "../critical/fixtures";
 import { hydratedUi, waitForHydration } from "../critical/hydration-support";
-import { openPreparationStep, openStepContent, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
+import { openPreparationStep, openScopeFilters, openStepContent, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { readPlanSets } from "../critical/plans-support";
 import {
   chatGptLocalServer, liveProbePath, writeDecisionsControl, writePlanFixture, type ChatGptLocalServer,
@@ -437,7 +437,7 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
     const reviewedBrief = (await readOwnedBrief(projectId))?.updated_at;
     const incomplete = screen.getByRole("region", "Préparer le métré", { exact: true });
-    // The page, not a dialog: its four steps, the plans' step first.
+    // The page, not a dialog: its three steps, the plans' step first.
     await expect(incomplete.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(screen.getByRole("dialog", "Préparer le métré", { exact: true })).toHaveCount(0);
     await openPreparationStep(incomplete, "Mes documents");
@@ -447,12 +447,13 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     else await incomplete.getByRole("checkbox", /Utiliser .*plan-CVC-indice-B\.pdf/).uncheck();
     await openPreparationStep(incomplete, "Ce que je veux mesurer");
     await expect(incomplete.getByRole("heading", "Quantités à relever", { exact: true })).toBeVisible();
-    await incomplete.getByText("Restreindre", { exact: true }).click();
+    await incomplete.getByRole("button", "Modifier le périmètre", { exact: true }).click();
     await incomplete.getByLabel("Zones", { exact: true }).fill("R+1, local technique");
     expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
 
     const previousViewport = await browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
     await browser.setViewport({ width: 1440, height: 900 });
+    await incomplete.getByRole("button", "Échelle", { exact: true }).click();
     await incomplete.getByRole("button", "Vérifier l’échelle sur le plan", { exact: true }).click();
     const calibration = screen.getByRole("dialog", "Vérifier l’échelle du plan", { exact: true });
     await expect(calibration.getByRole("button", "Plan de calibration, page 1", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
@@ -474,7 +475,7 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     await incomplete.getByRole("button", "Retour aux métrés", { exact: true }).click();
     await screen.getByRole("link", "Paramètres du métré", { exact: true }).click();
     const preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
-    await openPreparationStep(preparation, "Ce que je veux mesurer");
+    await openScopeFilters(preparation);
     await expect(preparation.getByLabel("Zones", { exact: true })).toHaveValue("R+1, local technique");
     // The brief reviewed above stays the one launched: its review is not lost on the way.
     expect((await readOwnedBrief(projectId))?.updated_at).toBe(reviewedBrief);
