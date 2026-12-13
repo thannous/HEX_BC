@@ -1,7 +1,7 @@
 "use client";
 
 import { FileSpreadsheet } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,6 +23,7 @@ import {
   MODEL_CHECK_STATUS_LABELS,
   modelCheckCsv,
   modelCheckTsv,
+  reviseModelThreshold,
   type ModelCheckStatus,
 } from "@/lib/takeoff/model-check/model-comparison";
 import { loadRetainedQuantities, type RetainedRead } from "@/lib/takeoff/model-check/retained-by-level";
@@ -129,14 +130,29 @@ export function ModelCheckButton({ projectId, loadComparisonAreas }: { projectId
   const scoped = Boolean(model?.axes || scope?.areas.length || scope?.confirmed === false);
   const hasRetainedLengths = retained.state === "ready" && retained.read.quantities.some((quantity) => handMeasureOf(quantity.unit) === "length");
   const comparableRows = scoped ? (sameScope && hasRetainedLengths ? registered?.rows : null) : model?.csv.rows;
-  const check = useMemo(() => comparableRows && retained.state === "ready" ? buildModelCheck(comparableRows,
+  const comparison = useMemo(() => comparableRows && retained.state === "ready" ? buildModelCheck(comparableRows,
     scoped ? retained.read.quantities.filter((quantity) => handMeasureOf(quantity.unit) === "length") : retained.read.quantities, {
-    threshold: thresholdValid ? thresholdValue : DEFAULT_MODEL_CHECK_THRESHOLD, excludedNetworks: excluded, includeOutOfScope, byLevel,
+    threshold: DEFAULT_MODEL_CHECK_THRESHOLD, excludedNetworks: excluded, includeOutOfScope, byLevel,
     levelLinks, posteLinks, modelZeroIsMeasurement: scoped,
-  }) : null, [comparableRows, retained, scoped, thresholdValid, thresholdValue, excluded, includeOutOfScope, byLevel, levelLinks, posteLinks]);
-  const rows = check ? check.rows.filter((row) => !onlyFlagged || isFlaggedModelRow(row.status)) : [];
-  const counts = new Map<ModelCheckStatus, number>();
-  for (const row of check?.rows ?? []) counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
+  }) : null, [comparableRows, retained, scoped, excluded, includeOutOfScope, byLevel, levelLinks, posteLinks]);
+  const appliedThreshold = thresholdValid ? thresholdValue : DEFAULT_MODEL_CHECK_THRESHOLD;
+  const check = useMemo(() => comparison && appliedThreshold !== DEFAULT_MODEL_CHECK_THRESHOLD
+    ? reviseModelThreshold(comparison, appliedThreshold) : comparison, [comparison, appliedThreshold]);
+  const rows = useMemo(() => {
+    if (!check) return [];
+    return onlyFlagged ? check.rows.filter((row) => isFlaggedModelRow(row.status)) : check.rows;
+  }, [check, onlyFlagged]);
+  const counts = useMemo(() => {
+    const totals = new Map<ModelCheckStatus, number>();
+    for (const row of check?.rows ?? []) totals.set(row.status, (totals.get(row.status) ?? 0) + 1);
+    return totals;
+  }, [check]);
+  const changeLevel = useCallback((key: string, choice: string | null | undefined) => {
+    setLevelLinks((current) => relink(current, key, choice));
+  }, []);
+  const changePoste = useCallback((key: string, choice: string | null | undefined) => {
+    setPosteLinks((current) => relink(current, key, choice));
+  }, []);
 
   const exportCsv = () => {
     downloadBlob(new Blob([modelCheckCsv(rows, notes)], { type: "text/csv;charset=utf-8" }),
@@ -296,8 +312,7 @@ export function ModelCheckButton({ projectId, loadComparisonAreas }: { projectId
               <Disclosure label="Correspondances" count={linkedCount(check.postes.filter(({ chosen }) => chosen).length)}>
                 <ModelCheckLinks keys={check.keys} levels={check.levels} locations={check.locations} postes={check.postes}
                   levelLinks={levelLinks} posteLinks={posteLinks}
-                  onLevelLink={(key, choice) => setLevelLinks((current) => relink(current, key, choice))}
-                  onPosteLink={(key, choice) => setPosteLinks((current) => relink(current, key, choice))} />
+                  onLevelLink={changeLevel} onPosteLink={changePoste} />
               </Disclosure>
             </>
           )}
@@ -307,7 +322,7 @@ export function ModelCheckButton({ projectId, loadComparisonAreas }: { projectId
   );
 }
 
-function ModelScopeLengths({ rows, net }: { rows: readonly ModelRow[]; net?: readonly ModelRow[] }) {
+const ModelScopeLengths = memo(function ModelScopeLengths({ rows, net }: { rows: readonly ModelRow[]; net?: readonly ModelRow[] }) {
   const totals = new Map<string, { level: string; label: string; diameter: number | null; gross: number; net: number }>();
   for (const [index, row] of rows.entries()) {
     if (row.length === null || row.inScope === false) continue;
@@ -330,4 +345,4 @@ function ModelScopeLengths({ rows, net }: { rows: readonly ModelRow[]; net?: rea
       </table>
     </div>
   </Disclosure>;
-}
+});

@@ -6,6 +6,7 @@ import {
   defaultExcludedNetworks,
   modelCheckCsv,
   modelCheckTsv,
+  reviseModelThreshold,
   type ModelCheckSettings,
   type RetainedQuantity,
   type TakeoffLocation,
@@ -497,5 +498,31 @@ describe("A comparison across repeated model keys and levels", () => {
       expect(result.rows.map((row) => row.status)).toEqual(["unit_mismatch", "unit_mismatch"]);
       expect(result.rows.every((row) => row.model === null && row.takeoff === null && row.gap === null)).toBe(true);
     }
+  });
+});
+
+describe("A change of the comparison threshold", () => {
+  it("uses the unrounded share at both sides of the limit and preserves all other verdicts", () => {
+    const model = [{ ...MODEL[0], length: 10 }, { ...MODEL[4], length: 0 }, MODEL[1], { ...MODEL[1], length: null }];
+    const quantities = [
+      retained("Tube EUH Ø100", "ml", 11.004, at("SS4")),
+      retained("Tube EUH Ø100", "ml", 1, at("SS3")),
+      retained("Tube EUH Ø125", "ml", 20, at("SS4")),
+    ];
+    const options = settings({ modelZeroIsMeasurement: true });
+    const check = buildModelCheck(model, quantities, options);
+    const target = check.rows.find((row) => row.model === 10)!;
+    expect(target).toMatchObject({ status: "gap", gapPercent: 10 });
+    expect(check.rows.find((row) => row.model === 0)).toMatchObject({ status: "gap", gapPercent: null });
+    expect(check.rows.some((row) => row.status === "model_partial")).toBe(true);
+    for (const threshold of [0, 10.03, 10.05, 1000]) {
+      const updated = reviseModelThreshold(check, threshold);
+      expect(updated).toEqual(buildModelCheck(model, quantities, { ...options, threshold }));
+      expect(updated.rows.find((row) => row.id === target.id)?.status).toBe(threshold > 10.04 ? "ok" : "gap");
+      expect(updated.postes).toBe(check.postes);
+      expect(updated.rows.filter((row) => row.id !== target.id).every((row) => check.rows.includes(row))).toBe(true);
+      expect(reviseModelThreshold(updated, 10)).toEqual(check);
+    }
+    expect(target.status).toBe("gap");
   });
 });

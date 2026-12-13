@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fixtureAnswer, fixtureItemTable, fixturePoste, fixtureReading, FIXTURE_MEMBER } from "@/lib/takeoff/item-table.test-fixtures";
+import * as comparison from "@/lib/takeoff/model-check/model-comparison";
 import { REGISTERED_AXES_HEADINGS } from "@/lib/takeoff/model-check/registered-axes";
 import { rectangleOutline } from "@/lib/takeoff/shared-bands/geometry";
 
@@ -86,6 +87,40 @@ describe("ModelCheckButton", () => {
 
     fireEvent.input(within(dialog).getByRole("textbox", { name: /Seuil d’écart/ }), { target: { value: "25" } });
     await waitFor(() => expect(within(row.closest("tr")!).getByText("Dans le seuil")).toBeTruthy());
+  });
+
+  it("reuses the matched postes across edits, and keeps notes when the flagged row is hidden", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ ok: true, data: table() }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    render(<ModelCheckButton projectId={PROJECT_ID} />);
+    fireEvent.click(screen.getByRole("button", { name: /Comparer à la maquette/ }));
+    const element = await screen.findByRole("dialog");
+    const dialog = within(element);
+    fireEvent.change(element.querySelector("input[type=file]")!, { target: { files: [new File([MODEL_CSV], "mesure.csv")] } });
+    const row = () => dialog.queryAllByText("Tube EUH · Ø 100").find((el) => el.tagName === "TD")?.closest("tr");
+    await waitFor(() => expect(row()?.dataset.status).toBe("gap"));
+    const build = vi.spyOn(comparison, "buildModelCheck");
+    try {
+      const threshold = dialog.getByRole("textbox", { name: /Seuil d’écart/ });
+      const note = () => dialog.getByRole("textbox", { name: /Note du niveau/ });
+      fireEvent.input(note(), { target: { value: "Tube à confirmer" } });
+      fireEvent.input(threshold, { target: { value: "20" } });
+      expect(row()?.dataset.status).toBe("ok");
+      fireEvent.click(dialog.getByRole("checkbox", { name: /Seulement les lignes/ }));
+      expect(row()).toBeUndefined();
+      fireEvent.input(threshold, { target: { value: "19,99" } });
+      expect(row()?.dataset.status).toBe("gap");
+      expect(note()).toHaveProperty("value", "Tube à confirmer");
+      fireEvent.input(threshold, { target: { value: "" } });
+      expect(threshold.getAttribute("aria-invalid")).toBe("true");
+      expect(row()?.dataset.status).toBe("gap");
+      expect(build).not.toHaveBeenCalled();
+      fireEvent.click(dialog.getByRole("checkbox", { name: /SPK/ }));
+      expect(build).toHaveBeenCalled();
+      expect(dialog.getByText("Tube SPK · Ø 50", { selector: "td" })).toBeTruthy();
+    } finally {
+      build.mockRestore();
+    }
   });
 
   it("names a file that is not a model export", async () => {

@@ -198,6 +198,25 @@ function indexLevels(scoped: readonly ModelRow[]) {
   return { levels, levelByKey: uniqueLevels, rowLevels, rank };
 }
 
+function exactGapPercent(gap: number | null, model: number | null) {
+  return gap !== null && model !== null && model > 0 ? gap / model * 100 : null;
+}
+
+function gapStatus(percent: number | null, threshold: number): "gap" | "ok" {
+  return percent === null || Math.abs(percent) > threshold ? "gap" : "ok";
+}
+
+/** Only a complete, comparable row responds to the threshold. Compare the
+ * exact gap again, never the displayed percentage rounded to one decimal. */
+export function reviseModelThreshold(check: ModelCheck, threshold: number): ModelCheck {
+  const rows = check.rows.map((row) => {
+    if (row.status !== "ok" && row.status !== "gap") return row;
+    const status = gapStatus(exactGapPercent(row.gap, row.model), threshold);
+    return status === row.status ? row : { ...row, status };
+  });
+  return { ...check, rows };
+}
+
 /** The comparison as the settings ask for it. */
 export function buildModelCheck(model: readonly ModelRow[], quantities: readonly RetainedQuantity[],
   settings: ModelCheckSettings): ModelCheck {
@@ -333,12 +352,12 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     if (!(modelTotal !== null && modelTotal > 0) && !hasTakeoff && !modelMissing) continue;
     const gap = hasModel && hasTakeoff ? sum([takeoffTotal, -modelTotal]) : null;
     // The threshold reads the exact share; the rounded one is only shown: 10,04 % is beyond 10 %, though shown « 10 ».
-    const exactPercent = gap !== null && modelTotal! > 0 ? gap / modelTotal! * 100 : null;
+    const exactPercent = exactGapPercent(gap, modelTotal);
     const gapPercent = exactPercent !== null ? round(exactPercent, 1) : null;
     // A model whose rows lack the value compared has a partial total: its gap is shown, never as within the threshold, and
     // the takeoff is never said absent from it.
     const status: ModelCheckStatus = !hasTakeoff ? "absent_takeoff" : modelMissing ? "model_partial" : !hasModel ? "absent_model"
-      : exactPercent === null || Math.abs(exactPercent) > settings.threshold ? "gap" : "ok";
+      : gapStatus(exactPercent, settings.threshold);
     rows.push({ id, levelKey: entry.levelKey, levelLabel: entry.levelLabel, label: key.label, measure,
       unit: measure === "length" ? "m" : "u", takeoff: takeoffTotal, model: modelTotal, gap, gapPercent, status, postes: names,
       partial, modelMissing });
