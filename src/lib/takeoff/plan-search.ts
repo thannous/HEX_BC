@@ -282,12 +282,20 @@ function searchCompact(index: PlanSearchSheetIndex, q: string): PlanSearchHit[] 
   const chains: Piece[][] = [];
   const whole = new Set<number>();
   const starts: Piece[] = [];
+  const numericEdge = isDigit(q[0]) || isDigit(q.at(-1));
   for (const piece of index.pieces) {
     if (index.uncertain?.has(piece.id)) continue;
-    if (piece.compact.indexOf(q[0], piece.compact.length - q.length + 1) >= 0) starts.push(piece);
-    for (let at = piece.compact.indexOf(q); at >= 0; at = piece.compact.indexOf(q, at + 1)) {
-      if (opensWell(piece.compact, at, q) && endsWell(piece.compact, at + q.length, q)
-        && !numberGoesOn(index, q, piece, at, piece, at + q.length)) {
+    const term = piece.compact;
+    const first = term.indexOf(q[0]);
+    if (first < 0) continue;
+    // At or beyond this position there is room only for the beginning
+    // of a match continued by a neighbouring run.
+    const suffix = term.length - q.length + 1;
+    if (first >= suffix || term.indexOf(q[0], suffix) >= 0) starts.push(piece);
+    if (first >= suffix) continue;
+    for (let at = term.indexOf(q, first); at >= 0; at = term.indexOf(q, at + 1)) {
+      if (!numericEdge || (opensWell(piece.compact, at, q) && endsWell(piece.compact, at + q.length, q)
+        && !numberGoesOn(index, q, piece, at, piece, at + q.length))) {
         chains.push([piece]);
         whole.add(piece.id);
         break;
@@ -326,13 +334,26 @@ function searchCompact(index: PlanSearchSheetIndex, q: string): PlanSearchHit[] 
 export function planSearchHits(index: PlanSearchSheetIndex, chains: readonly Piece[][]): PlanSearchHit[] {
   const { width, height } = index.size;
   return chains.map((chain): PlanSearchHit => {
-    const box = { x0: Math.min(...chain.map((p) => p.box.x0)), y0: Math.min(...chain.map((p) => p.box.y0)),
-      x1: Math.max(...chain.map((p) => p.box.x1)), y1: Math.max(...chain.map((p) => p.box.y1)) };
+    // Build the identity, label and bounds in reading order without
+    // allocating six intermediate arrays per occurrence.
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    let text = "", id = index.sheetId + ":";
+    for (let i = 0; i < chain.length; i++) {
+      const piece = chain[i];
+      const bounds = piece.box;
+      x0 = Math.min(x0, bounds.x0);
+      y0 = Math.min(y0, bounds.y0);
+      x1 = Math.max(x1, bounds.x1);
+      y1 = Math.max(y1, bounds.y1);
+      text += (i ? " " : "") + piece.text;
+      id += (i ? "+" : "") + piece.id;
+    }
+    const box = { x0, y0, x1, y1 };
     const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
     const zone = index.zones.find((entry) => centre.x >= entry.box.x0 && centre.x <= entry.box.x1 && centre.y >= entry.box.y0 && centre.y <= entry.box.y1);
     return {
-      id: `${index.sheetId}:${chain.map((piece) => piece.id).join("+")}`, sheetId: index.sheetId,
-      text: chain.map((piece) => piece.text).join(" ").slice(0, 120), box, zone: zone?.kind ?? null,
+      id, sheetId: index.sheetId,
+      text: text.slice(0, 120), box, zone: zone?.kind ?? null,
       planBox: { x0: box.x0 / width, y0: box.y0 / height, x1: box.x1 / width, y1: box.y1 / height },
     };
   }).sort((left, right) => left.box.y0 - right.box.y0 || left.box.x0 - right.box.x0);

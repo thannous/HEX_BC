@@ -62,6 +62,16 @@ describe("searchPlanSheet", () => {
     expect(searchPlanSheet(index, "éf-ÀRR")).toHaveLength(1);
   });
 
+  it("checks the last possible start and a second occurrence at a run boundary", () => {
+    const index = sheet("s", [
+      text("ABCAB", 0, 40), text("AB", 25, 40),
+      text("ABCABAB", 10, 70), text("AB", 45, 70),
+    ]);
+    const result = searchPlanSheet(index, "ABAB");
+    expect(result.map(hit => [hit.id, hit.text])).toEqual([["s:0+1", "ABCAB AB"], ["s:2", "ABCABAB"]]);
+    expect(result[0].box).toEqual({ x0: 0, y0: 32, x1: 35, y1: 40 });
+  });
+
   it("finds a tag the PDF cut into pieces on one line", () => {
     const index = sheet("s1", [text("CS-ESC", 200, 200, 30), text("B1", 234, 200, 10), text("B1", 800, 600, 10)]);
     const hits = searchPlanSheet(index, "CS-ESC B1");
