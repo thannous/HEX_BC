@@ -1,6 +1,6 @@
 import { isGrey, isNearWhite } from "@/lib/takeoff/vectors/colors";
 import type { VectorGroupKey, VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
-import { emptyBox, extendBox, polylineLength, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { SegmentGrid, emptyBox, extendBox, polylineLength, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 
 // Groups of one extracted page (TI-662 step 1): a group is a layer (OCG) when
 // the page has layers and the stroke lies in one, otherwise a colour, width and
@@ -59,9 +59,52 @@ export function groupId(key: VectorGroupKey) {
   return key.layer !== null ? `oc:${key.layer}` : `c:${key.color}|w:${key.width}|d:${key.dash ?? ""}`;
 }
 
+type StrokeGeometry = Pick<VectorPageExtraction, "layers" | "groups" | "paths" | "points">;
+
+function visibleLayout(extraction: StrokeGeometry) {
+  const hiddenLayers = new Set(extraction.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
+  const keyHidden = extraction.groups.map((key) => key.layer !== null && hiddenLayers.has(key.layer));
+  let count = 0;
+  for (const path of extraction.paths) if (!keyHidden[path.group]) count += path.count - 1;
+  return { hiddenLayers, keyHidden, count };
+}
+
+function edgeAt(points: Float32Array, index: number): Segment {
+  return { x0: points[2 * index - 2], y0: points[2 * index - 1], x1: points[2 * index], y1: points[2 * index + 1] };
+}
+
+/** A revision only needs visible strokes to check dimensions. Keep their end-point
+ * indices in the original order instead of retaining a second copy of the geometry. */
+export class RevisionSegmentIndex extends SegmentGrid {
+  private readonly points: Float32Array;
+  private readonly ends: Uint32Array;
+
+  constructor(extraction: StrokeGeometry) {
+    const { points } = extraction;
+    const { keyHidden, count } = visibleLayout(extraction);
+    const ends = new Uint32Array(count);
+    super(count, emit => {
+      let next = 0;
+      for (const path of extraction.paths) {
+        if (keyHidden[path.group]) continue;
+        for (let index = path.start + 1; index < path.start + path.count; index++) {
+          ends[next] = index;
+          emit(edgeAt(points, index), next++);
+        }
+      }
+    });
+    this.points = points;
+    this.ends = ends;
+  }
+
+  at(id: number) {
+    return edgeAt(this.points, this.ends[id]);
+  }
+}
+
 export function buildPageModel(extraction: VectorPageExtraction): PageModel {
   const layerNames = new Map(extraction.layers.map((layer) => [layer.id, layer.name]));
-  const hiddenLayers = new Set(extraction.layers.filter((layer) => !layer.visible).map((layer) => layer.id));
+  const { hiddenLayers, keyHidden, count } = visibleLayout(extraction);
   const byId = new Map<string, number>();
   const groups: GroupStats[] = [];
   const groupOf = extraction.groups.map((key) => {
@@ -82,9 +125,6 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
   });
   const { points } = extraction;
   const keyNearWhite = extraction.groups.map((key) => isNearWhite(key.color));
-  const keyHidden = extraction.groups.map((key) => key.layer !== null && hiddenLayers.has(key.layer));
-  let count = 0;
-  for (const path of extraction.paths) if (!keyHidden[path.group]) count += path.count - 1;
   const segments = new Array<Segment>(count);
   let next = 0;
   const segmentGroup = new Int32Array(count);
@@ -103,7 +143,7 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     if (keyHidden[path.group]) return;
     pathSegment[pathId] = next;
     for (let index = path.start + 1; index < path.start + path.count; index += 1) {
-      segments[next] = { x0: points[2 * index - 2], y0: points[2 * index - 1], x1: points[2 * index], y1: points[2 * index + 1] };
+      segments[next] = edgeAt(points, index);
       segmentGroup[next] = groupOf[path.group];
       segmentStyle[next] = path.group;
       segmentNearWhite[next] = keyNearWhite[path.group] ? 1 : 0;
