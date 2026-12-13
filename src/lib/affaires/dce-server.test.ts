@@ -751,6 +751,8 @@ it("reopens cached signals in order without extracting anything in the backgroun
     expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(["GET", "GET"]);
     const opened = await openDce(projectId, id, vi.fn());
     expect(opened.files).toEqual(all);
+    expect(request.mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(2);
+    expect([...objects.keys()].filter((name) => name.includes("/signals/"))).toHaveLength(11);
     request.mockClear();
     expect(await openDce(projectId, id)).toEqual(opened);
     expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(["GET", "GET", "GET"]);
@@ -760,6 +762,23 @@ it("reopens cached signals in order without extracting anything in the backgroun
   } finally {
     request.mockRestore();
   }
+});
+
+it("groups only pages made of paths after inspecting the first five originals", async () => {
+  const projectId = randomUUID();
+  const all = Array.from({ length: 28 }, (_, i) =>
+    ({ ...files[1], path: "Lot 08/Original-" + i + (i < 5 || i === 17 ? ".TXT" : ".dwg") }));
+  const { id } = (await dceAction(projectId, { action: "begin", files: all })) as { id: string };
+  await dceAction(projectId, { action: "part", id, index: 0, part: 0 }, file);
+  const read = { action: "read", id, index: 0, cached: false };
+  const page = await dceAction(projectId, { ...read, namePages: 10 });
+  expect(page).toMatchObject({ files: all.slice(0, 15) });
+  expect(downloads.filter(name => name.includes("/chunks/"))).toHaveLength(5);
+  expect(await dceAction(projectId, { ...read, cached: true, pages: 3 })).toEqual(page);
+  expect(await dceAction(projectId, { ...read, index: 15, namePages: 10 })).toMatchObject({ files: all.slice(15) });
+  expect(downloads.filter(name => name.includes("/chunks/"))).toHaveLength(6);
+  await expect(dceAction(projectId, { ...read, namePages: 11 })).rejects.toThrow();
+  expect(await dceAction(projectId, { ...read, index: 5 })).toMatchObject({ files: all.slice(5, 10) });
 });
 
 async function twoSelections() {

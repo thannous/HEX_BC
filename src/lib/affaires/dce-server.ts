@@ -63,6 +63,7 @@ const commands = z.discriminatedUnion("action", [
     index,
     cached: z.boolean(),
     pages: z.number().int().min(1).max(10).optional(),
+    namePages: z.number().int().min(1).max(10).optional(),
   }),
   z.object({ action: z.literal("approve"), id: dceHash, selection, operation: z.string().uuid() }),
   z.object({ action: z.literal("copy"), id: dceHash, receipt: dceHash, index }),
@@ -281,10 +282,12 @@ async function complete(store: Archive, id: string, files: DceFile[]) {
   if (files.some((file) => file.parts.some((hash) => !sent.has(hash))))
     throw conflict("Dépôt incomplet. Sélectionnez de nouveau le dossier pour reprendre.");
 }
+function needsExcerpt(file: DceFile) {
+  return file.size > 0 && file.size <= 50 * 1024 ** 2 && /\.(pdf|docx|xlsx?|xlsm|txt|eml|csv)$/i.test(file.path);
+}
 async function inspect(store: Archive, id: string, file: DceFile) {
+  if (!needsExcerpt(file)) return identify(file.path);
   const fileName = file.path.split("/").at(-1)!;
-  if (!file.size || file.size > 50 * 1024 ** 2 || !/\.(pdf|docx|xlsx?|xlsm|txt|eml|csv)$/i.test(fileName))
-    return identify(file.path);
   const mimeType = /\.xlsm$/i.test(fileName)
     ? "application/vnd.ms-excel"
     : (inferAffaireIntakeMimeType(fileName) ?? "");
@@ -426,8 +429,6 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   }
   if (cmd.action === "read") {
     at(files, cmd.index);
-    const path = id + "/signals/" + cmd.index;
-    const batch = files.slice(cmd.index, cmd.index + 5);
     if (cmd.cached) {
       // Only group previously stored signals. Extraction is still limited to five originals per request.
       const pages = Math.min(cmd.pages ?? 1, Math.ceil((files.length - cmd.index) / 5));
@@ -438,9 +439,19 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
       );
       return { files: files.slice(cmd.index, cmd.index + pages * 5), signals: signals.flat() };
     }
+    // At most the first five files may read originals. Additional pages must
+    // be entirely derived from paths. Preserve the existing five-file receipts.
+    const batch = files.slice(cmd.index, cmd.index + 5);
+    for (let page = 1; page < (cmd.namePages ?? 1); page++) {
+      const start = cmd.index + page * 5;
+      const more = files.slice(start, start + 5);
+      if (!more.length || more.some(needsExcerpt)) break;
+      batch.push(...more);
+    }
     const signals: Signal[] = [];
     for (const file of batch) signals.push(await inspect(store, id, file));
-    await store.save(path, Buffer.from(JSON.stringify(signals)));
+    for (let page = 0; page < signals.length; page += 5)
+      await store.save(id + "/signals/" + (cmd.index + page), Buffer.from(JSON.stringify(signals.slice(page, page + 5))));
     return { files: batch, signals };
   }
   if (cmd.action === "approve") {

@@ -190,12 +190,14 @@ export async function openDce(
     signal?.throwIfAborted();
     const available = ready.has(String(index));
     let pages = 1;
-    while (available && pages < 10 && index + pages * 5 < count && ready.has(String(index + pages * 5)))
+    // Never re-run an extraction over a page that is ready. Older servers
+    // ignore namePages and return five files. Advance by what actually arrived.
+    while (pages < 10 && index + pages * 5 < count && ready.has(String(index + pages * 5)) === available)
       pages++;
     report?.("Préanalyse des pièces", index, count);
     const batch: { files: DceFile[]; signals: Signal[] } = available
       ? await previewDce(project, { preview: "read", id, index: String(index), pages: String(pages) }, signal)
-      : await callDce(project, { action: "read", id, index, cached: false });
+      : await callDce(project, { action: "read", id, index, cached: false, namePages: pages });
     if (batch.signals.length !== batch.files.length || !batch.files.length)
       throw new Error("Préanalyse incomplète.");
     index += batch.files.length;
