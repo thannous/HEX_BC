@@ -277,6 +277,12 @@ describe("CI and local quality guardrails", () => {
     ).toEqual([]);
   });
 
+  it("can bundle the editor used by UI01 to UI04 for a browser without Node-only Server Actions", async () => {
+    const { bundleComponentFixture } = await import("../../e2e/army/extended/component-fixture");
+    const bundle = await bundleComponentFixture({ entry: "ui-polish" });
+    expect(bundle.outputFiles.some((file) => !file.path.endsWith(".css") && file.contents.length > 0)).toBe(true);
+  }, 15_000);
+
   it("reserves the six protected check names for qualifying revisions and runs verify:fast in draft", () => {
     const drafts = read(".github/workflows/pr-draft.yml");
     expect(drafts).toContain("if: github.event.pull_request.draft == true");

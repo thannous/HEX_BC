@@ -11,17 +11,11 @@ import tailwindcss from "@tailwindcss/postcss";
 import { recordEvidence, type ArmyState } from "../critical/fixtures";
 
 type Route = Parameters<Parameters<Browser["route"]>[1]>[0];
+type Entry = "autosave-navigation" | "catalogue-offer" | "ui-polish" | "deslop-client-list" | "deslop-live-replacements";
 
-/** Real bundled component, same-origin synthetic document; no application writes. */
-export async function mountComponentFixture(
-  ui: { app: App; browser: Browser; army: ArmyState },
-  input: {
-    entry: "autosave-navigation" | "catalogue-offer" | "ui-polish" | "deslop-client-list" | "deslop-live-replacements";
-    query?: string;
-    handle: (route: Route, url: URL) => Promise<boolean>;
-  },
-) {
-  const bundle = await build({
+/** Also compiled by the PR guard. The extended journeys themselves only run in the full campaign. */
+export function bundleComponentFixture(input: { entry: Entry }) {
+  return build({
     absWorkingDir: process.cwd(),
     entryPoints: [path.resolve(`e2e/fixtures/${input.entry}.tsx`)],
     tsconfig: path.resolve("tsconfig.json"),
@@ -34,8 +28,13 @@ export async function mountComponentFixture(
     ...(input.entry === "ui-polish" ? {
       banner: { js: "var process = { env: {}, browser: true };" },
       // esbuild does not turn Next Server Actions into browser-side references.
-      // Keep these transport boundaries local; UI01-UI04 never request AI settings.
+      // Keep these transport boundaries local; UI01-UI04 never load a supply consultation or AI settings.
       plugins: [{ name: "local-server-actions", setup(builder: import("esbuild").PluginBuild) {
+        builder.onResolve({ filter: /^@\/lib\/estimates\/consultation\/read$/ }, () => ({ path: "supply-consultation", namespace: "fixture" }));
+        builder.onLoad({ filter: /^supply-consultation$/, namespace: "fixture" }, () => ({
+          contents: 'export function readSupplyConsultation() { throw new Error("Unexpected supply consultation request in ui-polish fixture"); }',
+          loader: "js",
+        }));
         builder.onResolve({ filter: /\/estimates\/price-gap-actions$/ }, () => ({ path: "price-gaps", namespace: "fixture" }));
         builder.onLoad({ filter: /^price-gaps$/, namespace: "fixture" }, () => ({
           contents: 'function unexpected() { throw new Error("Unexpected price gap request in ui-polish fixture"); } export { unexpected as readPriceGapReasons, unexpected as savePriceGapReason };',
@@ -56,6 +55,18 @@ export async function mountComponentFixture(
       } }],
     } : {}),
   });
+}
+
+/** Real bundled component, same-origin synthetic document; no application writes. */
+export async function mountComponentFixture(
+  ui: { app: App; browser: Browser; army: ArmyState },
+  input: {
+    entry: Entry;
+    query?: string;
+    handle: (route: Route, url: URL) => Promise<boolean>;
+  },
+) {
+  const bundle = await bundleComponentFixture(input);
   const javascript = bundle.outputFiles.find((file) => !file.path.endsWith(".css"))!.text;
   const bundledCss = bundle.outputFiles.find((file) => file.path.endsWith(".css"))?.text ?? "";
   // Synthetic fixture classes live outside the app's intentionally narrow source scope.
