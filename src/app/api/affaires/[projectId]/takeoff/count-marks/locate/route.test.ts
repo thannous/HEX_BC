@@ -9,13 +9,13 @@ vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn()
 vi.mock("@/lib/takeoff/count-mark-label-ocr-server", () => ({ readPageImageWords: vi.fn(async () => ({ texts: [], complete: true })) }));
 vi.mock("@/lib/takeoff/vectors/extraction", async (original) => {
   const actual = await original<typeof import("@/lib/takeoff/vectors/extraction")>();
-  return { ...actual, extractVectorPage: vi.fn() };
+  return { ...actual, createVectorDocumentReader: vi.fn() };
 });
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { countMarksLocateResultSchema } from "@/lib/takeoff/count-mark-locate-contracts";
-import { extractVectorPage, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
+import { createVectorDocumentReader, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
 
 import { POST } from "./route";
@@ -37,6 +37,7 @@ type Rows = Record<string, Array<Record<string, unknown>>>;
 let rows: Rows;
 const reads: string[] = [];
 const rpc = vi.fn();
+const reader = { read: vi.fn<ReturnType<typeof createVectorDocumentReader>["read"]>(), close: vi.fn(async () => {}) };
 
 function database() {
   return {
@@ -99,7 +100,8 @@ beforeEach(async () => {
   document.addPage([600, 400]);
   const bytes = await document.save();
   vi.mocked(readAttestedTakeoffPlan).mockResolvedValue(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
-  vi.mocked(extractVectorPage).mockImplementation(async (_bytes, page) => sheet(page));
+  vi.mocked(createVectorDocumentReader).mockReturnValue(reader);
+  reader.read.mockImplementation(async (page) => sheet(page));
   rpc.mockResolvedValue({ data: { already: false, effective: true, marks: 2, located: 1 }, error: null });
   vi.mocked(createServiceRoleClient).mockReturnValue({ rpc } as never);
 });
@@ -113,6 +115,29 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("reads the two cited marks from the second sheet of an actual PDF", async () => {
+    access("engineer");
+    const document = await PDFDocument.create();
+    document.addPage([600, 400]);
+    const sheet = document.addPage([600, 400]);
+    for (const x of [100, 300]) sheet.drawText("WC", { x, y: 200, size: 12 });
+    const bytes = await document.save();
+    vi.mocked(readAttestedTakeoffPlan).mockResolvedValue(bytes.slice().buffer);
+    const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
+    vi.mocked(createVectorDocumentReader).mockImplementationOnce(actual.createVectorDocumentReader);
+
+    const response = await post({ answerId: ANSWER });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual({ answerId: ANSWER, already: false, marks: 2, located: 1, unlocated: 1, unread: 0 });
+    const marks = rpc.mock.calls[0][1].p_marks;
+    expect(marks).toMatchObject([
+      { page: 2, proposals: [{ method: "label_text", observation_ordinal: 1 }] },
+      { page: 2, proposals: [{ method: "label_text", observation_ordinal: 1 }] },
+    ]);
+    expect(marks[0].x).toBeCloseTo(0.18, 1);
+    expect(marks[1].x - marks[0].x).toBeCloseTo(200 / 600, 4);
+  });
+
   it("proposes the cited labels through the command and says what it located", async () => {
     access("engineer");
     const response = await post({ answerId: ANSWER });
@@ -120,6 +145,8 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
     const { data } = await response.json();
     expect(countMarksLocateResultSchema.parse(data)).toEqual({ answerId: ANSWER, already: false, marks: 2, located: 1, unlocated: 1,
       unread: 0 });
+    expect(reader.read).toHaveBeenCalledWith(2, { timeoutMs: expect.any(Number) });
+    expect(reader.close).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledTimes(1);
     const [name, args] = rpc.mock.calls[0];
     expect(name).toBe("locate_takeoff_answer_count_marks");
@@ -166,7 +193,7 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
 
   it("writes nothing when no cited term is on the plan", async () => {
     access("admin");
-    vi.mocked(extractVectorPage).mockImplementation(async (_bytes, page) => ({ ...sheet(page), texts: [] }));
+    reader.read.mockImplementation(async (page) => ({ ...sheet(page), texts: [] }));
     const response = await post({ answerId: ANSWER });
     expect((await response.json()).data).toEqual({ answerId: ANSWER, already: false, marks: 0, located: 0, unlocated: 2, unread: 0 });
     expect(rpc).not.toHaveBeenCalled();
@@ -174,9 +201,10 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
 
   it("tells a page it could not read apart from terms not found", async () => {
     access("admin");
-    vi.mocked(extractVectorPage).mockRejectedValue(new Error("extraction fictive trop longue"));
+    reader.read.mockRejectedValue(new Error("extraction fictive trop longue"));
     const response = await post({ answerId: ANSWER });
     expect((await response.json()).data).toEqual({ answerId: ANSWER, already: false, marks: 0, located: 0, unlocated: 2, unread: 1 });
+    expect(reader.close).toHaveBeenCalledTimes(1);
     expect(rpc).not.toHaveBeenCalled();
   });
 
