@@ -10,7 +10,7 @@ export type SavedChoice = Selection & {
   done: string[];
   finished: boolean;
 };
-export type Dossier = { id: string; files: DceFile[]; signals: Signal[]; choice?: SavedChoice };
+export type Dossier = { id: string; files: DceFile[]; signals: Signal[]; legacy?: boolean; choice?: SavedChoice };
 
 export function endpoint(project: string) {
   return `/api/affaires/${project}/intake/dce`;
@@ -187,12 +187,16 @@ export async function openDce(
   report?: Progress,
   signal?: AbortSignal,
 ): Promise<Dossier | null> {
-  const { count, choice, cached } = await previewDce<{ count: number; choice?: SavedChoice; cached: string[] }>(
+  const { count, choice, cached, legacy = [] } = await previewDce<{ count: number; choice?: SavedChoice; cached: string[]; legacy?: string[] }>(
     project,
     { preview: "open", id },
     signal,
   );
   const ready = new Set(cached);
+  const old = new Set(legacy);
+  // A passive open must remain read-only. Only a deliberate opening or
+  // resumption upgrades an old analysis under a new immutable key.
+  if (report) for (const key of old) ready.delete(key);
   if (!report) {
     for (let i = 0; i < count; i += 5) if (!ready.has(String(i))) return null;
   }
@@ -216,7 +220,7 @@ export async function openDce(
     files.push(...batch.files);
     signals.push(...batch.signals);
   }
-  return { id, files, signals, choice };
+  return { id, files, signals, choice, ...(!report && old.size > 0 && { legacy: true }) };
 }
 
 export function sameSelection(selection: Selection, previous: Selection) {

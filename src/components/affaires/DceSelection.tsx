@@ -45,7 +45,9 @@ export function DceSelection({
   submit: (v: Selection) => void;
 }) {
   const { files, signals, choice, id } = dossier;
-  const { rows, lots } = useMemo(() => buildTriage(files, signals), [files, signals]);
+  const [priorNames] = useState(() => choice?.lots ??
+    (dossier.legacy ? buildTriage(files, signals).lots.map(l => l.name) : []));
+  const { rows, lots } = useMemo(() => buildTriage(files, signals, priorNames), [files, signals, priorNames]);
   const lotNames = useMemo(() => new Set(lots.map(lot => lot.name)), [lots]);
   const [selected, setSelected] = useState(
     () => choice?.lots ?? lots.filter((l) => l.suggested).map((l) => l.name),

@@ -30,8 +30,12 @@ export async function POST(request: Request, { params }: Params) {
     } catch {
       throw badRequest("Instruction illisible.");
     }
+    const reading = cmd && typeof cmd === "object" && "action" in cmd && cmd.action === "read";
     const response = ok(
-      await dceAction(project.parse((await params).projectId), cmd, part instanceof File ? part : undefined),
+      await dceAction(
+        project.parse((await params).projectId), cmd, part instanceof File ? part : undefined,
+        reading ? request.signal : undefined,
+      ),
     );
     response.headers.set(DCE_PARTS_HEADER, String(MAX_PARTS_PER_REQUEST));
     return response;

@@ -36,6 +36,36 @@ function Example({ submit, source = dossier }: { submit: () => void; source?: Do
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Dossier de consultation", () => {
+  it("reconciles all 242 synthetic originals and keeps manual choices when enriching the reading", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const inventory = Array.from({ length: 242 }, (_, i) => {
+      const path = i < 67 ? "Lot 21/Plan niveau " + i + ".pdf"
+        : i < 81 ? "Copies/Plan " + i + ".pdf"
+        : i < 86 ? "Interfaces/Planning " + i + ".txt"
+        : i === 86 ? "Lot 21/Liste.xlsx" : i === 87 ? "Garde.txt"
+        : i < 98 ? "Autres/Original " + i + ".nwd" : "Lot 22 Ventilation/Annexe " + i + ".txt";
+      return { path, size: 12, parts: [(i >= 67 && i < 81 ? i - 67 : i).toString(16).padStart(64, "0")] };
+    });
+    const source = { ...dossier, files: inventory, signals: inventory.map((f, i) => identify(f.path, i === 86 ? "" : undefined)) };
+    const view = (value: Dossier) => <DceSelection project="demo" view="dossier" dossier={value} submit={submit}
+      disabled={false} navigate={vi.fn()} />;
+    const { rerender } = render(view({ ...source, legacy: true }));
+    await user.click(screen.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }));
+    await user.click(button("Valider les lots"));
+    for (const label of ["Toutes (242)", "Retenues (67)", "À vérifier (21)", "En référence (154)", "Écartées (0)"])
+      expect(button(label)).toBeVisible();
+    await user.selectOptions(screen.getByRole("combobox", { name: /Décision pour .*Liste.xlsx/ }), "skip");
+    const signals = source.signals.slice();
+    signals[86] = identify(inventory[86].path, "Plomberie");
+    rerender(view({ ...source, signals }));
+    await user.click(button("Revoir les lots"));
+    await user.click(button("Valider les lots"));
+    expect(button("Écartées (1)")).toBeVisible();
+    expect(button("À vérifier (20)")).toBeVisible();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it("explains exact duplicates and offers a reading order without changing triage or the original indices", async () => {
     const user = userEvent.setup();
     const submit = vi.fn();

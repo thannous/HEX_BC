@@ -155,6 +155,12 @@ export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, in
         acceptDrop(e.dataTransfer);
       }}
     >
+      {current?.legacy && view === "dossier" && (
+        <Button type="button" size="sm" variant="outline" disabled={!!progress}
+          onClick={() => void run(() => open(current.id))}>
+          Compléter la lecture des classeurs et des plans
+        </Button>
+      )}
       {current && (
         <DceSelection
           key={current.id + ":" + (current.choice?.receipt ?? "")}

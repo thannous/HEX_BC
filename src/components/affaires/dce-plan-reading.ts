@@ -53,6 +53,9 @@ function readingStep(row: PresentedRow, inScope: boolean): Step | undefined {
     if (general && !detail.test(name) && !sheet.test(name)) return "Repères du projet";
     return;
   }
+  const views = row.study?.kind === "pdf" ? row.study.pages.map(p => p.view).filter(Boolean) : [];
+  if (views.length && views.every(v => v === "detail" || v === "coupe")) return "Détails et coupes";
+  if (views.length && views.every(v => v === "synoptique")) return "Schémas de principe";
   if (detail.test(name)) return "Détails et coupes";
   if (sheet.test(name)) return "Plans par niveau ou zone";
   if (schematic.test(name)) return "Schémas de principe";
@@ -60,7 +63,7 @@ function readingStep(row: PresentedRow, inScope: boolean): Step | undefined {
   if (detail.test(folder)) return "Détails et coupes";
   if (schematic.test(folder)) return "Schémas de principe";
   if (overall.test(folder)) return "Plans d’ensemble";
-  if (format !== "dwg" && !drawing.test(context)) return;
+  if (format !== "dwg" && !drawing.test(context) && !views.length) return;
   if (level.test(name) || sheet.test(folder)) return "Plans par niveau ou zone";
   return "Plans à situer";
 }

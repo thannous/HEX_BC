@@ -1,3 +1,4 @@
+import type { DocumentStudy } from "./document-study";
 import { usable, type DceFile } from "./dce";
 
 const trades: [string, RegExp][] = [
@@ -18,7 +19,7 @@ const clean = (s: string) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[-_./]/g, " ");
-const numberPattern = /\blot\s*(?:n[°ºo]?\s*)?(\d{1,4}[a-z]?(?:\.\d+)?)\b/i;
+export const numberPattern = /\blot\s*(?:n[°ºo]?\s*)?(\d{1,4}[a-z]?(?:\.\d+)?)\b/i;
 function tradeNames(text: string) {
   if (!text) return [];
   const normalized = clean(text);
@@ -61,13 +62,23 @@ export function identify(path: string, text?: string) {
     reading: text === undefined ? "path" : text.trim() ? "excerpt" : "empty",
   } as const;
 }
-export type Signal = ReturnType<typeof identify>;
+export type Signal = ReturnType<typeof identify> & { study?: DocumentStudy };
 export type Decision = "keep" | "review" | "skip" | "reference";
 export const labels = { keep: "Retenir", review: "À vérifier", skip: "Écarter", reference: "En référence" };
 
-export function buildTriage(files: DceFile[], signals: Signal[]) {
+function workbookLots(s: Signal) {
+  return !s.number && s.study?.kind === "excel" ? s.study.lots : [];
+}
+
+export function buildTriage(files: DceFile[], signals: Signal[], priorNames: string[] = []) {
   const numbered = new Map<string, { name: string; trades: string[] }>();
-  for (const { number, found, label } of signals) {
+  const direct = new Set<string>();
+  for (const { number, found, label } of signals.flatMap<Pick<Signal, "number" | "found" | "label">>(signal => {
+    const linked = workbookLots(signal);
+    if (signal.number) direct.add(signal.number);
+    else if (linked.length === 1) direct.add(linked[0].number);
+    return linked.length ? linked.map(lot => ({ ...lot, label: undefined })) : [signal];
+  })) {
     if (!number) continue;
     const prev = numbered.get(number);
     if (!prev || (!prev.trades.length && found.length))
@@ -76,10 +87,19 @@ export function buildTriage(files: DceFile[], signals: Signal[]) {
         trades: found,
       });
   }
+  // A more descriptive label cannot uncheck a saved or in-progress lot.
+  const preferred = new Map<string, string | null>();
+  for (const name of priorNames) {
+    const number = name.match(numberPattern)?.[1].toUpperCase();
+    if (number) preferred.set(number, preferred.has(number) ? null : name);
+  }
+  for (const [number, item] of numbered) item.name = preferred.get(number) ?? item.name;
   // Numbered lots can be refined by a later file. Only index their final
   // descriptions, in first-appearance order, before linking unnamed pieces.
   const lotsByTrade = new Map<string, string[]>();
-  for (const { name, trades } of numbered.values()) {
+  for (const [number, { name, trades }] of numbered) {
+    // Multi-lot registers mention other trades without assigning them to this scope.
+    if (!direct.has(number)) continue;
     for (const trade of trades) {
       const names = lotsByTrade.get(trade);
       if (names) names.push(name);
@@ -95,7 +115,8 @@ export function buildTriage(files: DceFile[], signals: Signal[]) {
   );
   keys.forEach((key) => revisions.set(key, (revisions.get(key) ?? 0) + 1));
   const rows = signals.map((s, i) => {
-    const lots = s.number
+    const linked = workbookLots(s);
+    const lots = linked.length ? linked.map(lot => numbered.get(lot.number)!.name) : s.number
       ? [numbered.get(s.number)!.name]
       : s.found.flatMap((name) => lotsByTrade.get(name) ?? [name]);
     const key = files[i].parts.join(",");
@@ -112,15 +133,18 @@ export function buildTriage(files: DceFile[], signals: Signal[]) {
   });
   // Visit each association once. Keep the first source at each priority
   // instead of scanning the entire dossier again for every lot.
-  const groups = new Map<string, { first: string; count: number; explicit?: string; written?: string }>();
+  const groups = new Map<string, { first: string; count: number; explicit?: string; written?: string; cited?: string }>();
   for (const row of rows) {
     let written: boolean | undefined;
     for (const name of row.lots) {
       let group = groups.get(name);
       if (!group) groups.set(name, group = { first: row.file.path, count: 0 });
       group.count++;
-      if (row.number) {
-        group.explicit ??= row.file.path;
+      const tab = workbookLots(row).find(lot => numbered.get(lot.number)?.name === name);
+      if (tab && workbookLots(row).length > 1) {
+        group.cited ??= row.file.path + " · " + tab.source;
+      } else if (row.number || tab) {
+        group.explicit ??= row.file.path + (tab ? " · " + tab.source : "");
       } else if (!group.explicit && !group.written) {
         written ??= /\b(cctp|dpgf|bpu|dqe|specifications?|quantitatif)\b/.test(clean(row.file.path));
         if (written) group.written = row.file.path;
@@ -129,13 +153,13 @@ export function buildTriage(files: DceFile[], signals: Signal[]) {
   }
   const order = new Intl.Collator("fr", { numeric: true });
   const lots = Array.from(groups.keys()).sort(order.compare).map((name) => {
-    const { count, first, explicit, written } = groups.get(name)!;
+    const { count, first, explicit, written, cited } = groups.get(name)!;
     return {
       name,
       count,
-      source: explicit ?? written ?? first,
-      reason: explicit ? "Lot numéroté" : written ? "Pièce écrite" : "Discipline repérée",
-      suggested: Boolean(explicit || (!numbered.size && written)),
+      source: explicit ?? written ?? cited ?? first,
+      reason: explicit ? "Lot numéroté" : written ? "Pièce écrite" : cited ? "Lot cité dans un classeur" : "Discipline repérée",
+      suggested: Boolean(explicit || (!direct.size && written)),
     };
   });
   return { rows, lots };
