@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { TakeoffPreparationFields, type PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
 import { useTakeoffPreparation } from "@/components/takeoff/useTakeoffPreparation";
 import { TakeoffPreparationProfiles } from "@/components/takeoff/TakeoffPreparationProfiles";
+import { canOutlinePage } from "./preparation-scope";
 import { BriefDocumentFraming } from "./BriefDocumentFraming";
 import { TakeoffPreparationAssistance } from "@/components/takeoff/TakeoffPreparationAssistance";
 import { TakeoffPageTriage } from "@/components/takeoff/TakeoffPageTriage";
@@ -252,12 +253,20 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   useEffect(() => {
     refusedPagesNotice.current = refusedPagesKey ? `${refusedPagesKey.split("\n")[0]} Corrigez ou videz ce champ pour continuer.` : null;
   }, [refusedPagesKey]);
-  const canLaunch = Boolean(readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination && !needsTargetDestination
+  // A role can change after a contour was saved. Keep the trace until the user resolves the conflict.
+  const referenceContours = asPage ? (effective?.scope.plan_areas ?? []).flatMap(area => {
+    const source = launchById.get(area.document_id);
+    if (!source?.active || source.kind !== "plan" || (source.pages.length && !source.pages.includes(area.page))
+      || canOutlinePage(source, area.page)) return [];
+    return [{ key: `reference-area-${area.id}`, target: "scope" as const,
+      message: `« ${area.label} » est sur une vue de recoupement (${source.document_name}, p. ${area.page}). Vérifiez le rôle ou retirez ce contour.` }];
+  }) : [];
+  const canLaunch = Boolean(!referenceContours.length && readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination && !needsTargetDestination
     && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
     && saveState !== "error" && !stale && paymentReady && !itemListMissing && !itemListUnsettled);
   // « Confirmer sans lancer » (to measure by hand): the plans and answers the launch needs, without its payment, list or
   // destination, which a launch confirms again.
-  const canConfirmForHand = Boolean(readiness?.can_launch && refusedPages.length === 0 && !locked && !emptyChoice && !briefPlanCountInvalid
+  const canConfirmForHand = Boolean(!referenceContours.length && readiness?.can_launch && refusedPages.length === 0 && !locked && !emptyChoice && !briefPlanCountInvalid
     && saveState !== "error" && !stale);
   const blockerSteps = new Set<number>(readiness?.blockers.map(({ path }) => {
     const field = path.split(".")[0];
@@ -510,6 +519,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
 
   if (asPage) {
     const extraMissing: TakeoffPageMissing[] = [
+      ...referenceContours,
       ...(emptyChoice ? [{ key: "plans-choice", target: "plans" as const, message: !availablePlans.length ? "Aucun plan actif dans ce jeu de plans."
         : isRelaunch ? "Cochez au moins un plan à relancer." : "Cochez au moins un plan à lire." }] : []),
       ...(briefPlanCountInvalid ? [{ key: "brief-plans", target: "plans" as const, message: briefPlans.length ? "Choisissez au maximum 20 plans." : "Retenez au moins un plan disponible." }] : []),

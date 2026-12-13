@@ -14,6 +14,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { areasForPlan, MAX_TAKEOFF_AREA_POINTS, MAX_TAKEOFF_PLAN_AREAS, takeoffPlanAreaSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
+import { canOutlinePage, retainedContour } from "./preparation-scope";
 import { outlineTarget } from "@/lib/takeoff/scope-restrictions";
 import { sheetPointIn } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
@@ -25,6 +26,7 @@ type Props = {
   instruction?: ScopeInstruction;
   openOnMount?: boolean;
   plans: PreparationSourceOption[];
+  sources?: PreparationSourceOption[];
   areas: readonly TakeoffPlanArea[];
   disabled: boolean;
   onChange: (areas: TakeoffPlanArea[]) => void;
@@ -33,11 +35,12 @@ type Props = {
 const closest = (value: number) => Math.max(0, Math.min(1, value));
 const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const;
 
-export function TakeoffPlanAreas({ projectId, plans, areas, disabled, onChange, instruction, openOnMount }: Props) {
+export function TakeoffPlanAreas({ projectId, plans, sources = plans, areas, disabled, onChange, instruction, openOnMount }: Props) {
   const [selection, setSelection] = useState<{ area: TakeoffPlanArea | null } | null>(() => {
     if (!openOnMount || !plans.length) return null;
-    const existing = areas.find(area => area.mode === "include" && plans.some(plan => plan.document_id === area.document_id));
-    if (existing && !plans.some(plan => outlineTarget(plan, areas).page)) return { area: existing };
+    const retained = areas.filter(area => plans.some(plan => retainedContour(plan, area)));
+    const existing = retained.find(area => area.mode === "include");
+    if (existing && !plans.some(plan => outlineTarget(plan, retained).page)) return { area: existing };
     return areas.length < MAX_TAKEOFF_PLAN_AREAS ? { area: null } : null;
   });
   return <section className="space-y-4" aria-label="Zones délimitées sur plan">
@@ -46,22 +49,23 @@ export function TakeoffPlanAreas({ projectId, plans, areas, disabled, onChange, 
     {areas.length > 0 && <ul className="space-y-2">
       {areas.map((area) => {
         const plan = plans.find((candidate) => candidate.document_id === area.document_id);
+        const current = plan && retainedContour(plan, area);
         return <li key={area.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border px-4 py-2">
           <svg aria-hidden="true" viewBox="0 0 100 100" className="size-12 shrink-0 rounded border border-border text-primary">
             <polygon points={svgPointsOf(area.outline, 100, 100)} fill="currentColor" fillOpacity={0.15} stroke="currentColor" strokeWidth={3} />
           </svg>
           <div className="min-w-0 flex-1">
-            <p className="wrap-anywhere font-medium">{area.label} · {area.mode === "include" ? "À mesurer" : "À exclure"}</p>
-            <p className="wrap-anywhere text-xs text-muted-foreground">{plan?.document_name ?? "Plan retiré"} · p. {area.page}</p>
+            <p className="wrap-anywhere font-medium">{area.label} · {!current ? "Contour à vérifier" : area.mode === "include" ? "À mesurer" : "À exclure"}</p>
+            <p className="wrap-anywhere text-xs text-muted-foreground">{sources.find(source => source.document_id === area.document_id)?.document_name ?? "Plan retiré"} · p. {area.page}</p>
           </div>
           {!disabled && <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" aria-label={`Modifier la zone ${area.label}`} onClick={() => setSelection({ area })}>Modifier</Button>
+            <Button type="button" size="sm" variant="outline" disabled={!plan || !canOutlinePage(plan, area.page) || (!!plan.pages.length && !plan.pages.includes(area.page))} aria-label={`Modifier la zone ${area.label}`} onClick={() => setSelection({ area })}>Modifier</Button>
             <Button type="button" size="sm" variant="ghost" aria-label={`Retirer la zone ${area.label}`} onClick={() => onChange(areas.filter((entry) => entry.id !== area.id))}>Retirer</Button>
           </div>}
         </li>;
       })}
     </ul>}
-    {plans.length === 0 ? <p className="takeoff-prep-note">Retenez un plan PDF dans Mes documents pour tracer une zone.</p> : null}
+    {plans.length === 0 ? <p className="takeoff-prep-note">Retenez un plan PDF à mesurer pour tracer une zone.</p> : null}
     {!disabled && <>
       <Button type="button" size="sm" variant="outline" disabled={!plans.length || areas.length >= MAX_TAKEOFF_PLAN_AREAS}
         onClick={() => setSelection({ area: null })}>Délimiter une zone</Button>
@@ -86,7 +90,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
     if (initialTarget) return initialTarget;
     if (!area && include) {
       for (const plan of plans) {
-        const { page } = outlineTarget(plan, areas);
+        const { page } = outlineTarget(plan, areas.filter(entry => retainedContour(plan, entry)));
         if (page) return { document_id: plan.document_id, page };
       }
     }
@@ -94,12 +98,13 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
   });
   const [documentId, setDocumentId] = useState(target?.document_id ?? plans[0]?.document_id ?? "");
   const selected = plans.find((source) => source.document_id === documentId);
-  const [pageText, setPageText] = useState(String(target?.page ?? selected?.pages[0] ?? 1));
+  const [pageText, setPageText] = useState(String(target?.page ?? (selected && outlineTarget(selected, []).page) ?? 1));
   const [label, setLabel] = useState(area?.label ?? "");
   const [mode, setMode] = useState<TakeoffPlanArea["mode"]>(area?.mode ?? (include ? "include" : "exclude"));
   const page = Number(pageText);
   const validPage = selected && Number.isSafeInteger(page) && page > 0
-    && (selected.page_count == null || page <= selected.page_count)
+    && page <= (selected.sealed_page_count ?? selected.page_count ?? Infinity)
+    && canOutlinePage(selected, page)
     && (selected.pages.length === 0 || selected.pages.includes(page));
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent size="plan">
@@ -110,20 +115,20 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
       </DialogHeader>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="min-w-0 space-y-1 text-sm"><span>Plan</span>
-          <NativeSelect value={documentId} onChange={(event) => {
+          <NativeSelect disabled={!!area} value={documentId} onChange={(event) => {
             const source = plans.find(({ document_id }) => document_id === event.target.value);
             setDocumentId(event.target.value);
-            setPageText(String(source?.pages[0] ?? 1));
+            setPageText(String((source && outlineTarget(source, []).page) ?? 1));
           }}>
             {!selected && <option value="">Choisir un plan</option>}
             {plans.map((plan) => <option key={plan.document_id} value={plan.document_id}>{plan.document_name}</option>)}
           </NativeSelect>
         </label>
         <label className="min-w-0 space-y-1 text-sm"><span>Page du plan</span>
-          {selected?.pages.length ? <NativeSelect value={pageText} onChange={(event) => setPageText(event.target.value)}>
+          {selected?.pages.length ? <NativeSelect disabled={!!area} value={pageText} onChange={(event) => setPageText(event.target.value)}>
             {!validPage && <option value={pageText}>Page retirée</option>}
-            {selected.pages.map((entry) => <option key={entry}>{entry}</option>)}
-          </NativeSelect> : <Input type="number" min={1} max={selected?.page_count ?? undefined} value={pageText} onChange={(event) => setPageText(event.target.value)} />}
+            {selected.pages.map((entry) => <option key={entry} disabled={!canOutlinePage(selected, entry)}>{entry}</option>)}
+          </NativeSelect> : <Input type="number" disabled={!!area} min={1} max={selected?.sealed_page_count ?? selected?.page_count ?? undefined} value={pageText} onChange={(event) => setPageText(event.target.value)} />}
         </label>
         <label className="min-w-0 space-y-1 text-sm"><span>Nom de la zone</span><Input value={label} maxLength={80} onChange={(event) => setLabel(event.target.value)} /></label>
         <label className="min-w-0 space-y-1 text-sm"><span>Règle</span>
@@ -134,7 +139,7 @@ export function PlanAreaDialog({ projectId, plans, areas, area, onClose, onSave,
       </div>
       {selected && validPage ? <PlanAreaDrawing key={`${documentId}:${page}:${selected.source_version}`}
         projectId={projectId} documentId={documentId} page={page} label={label} mode={mode} existing={area}
-        areas={areas} onSave={onSave} /> : <p className="text-sm">Choisissez une page retenue pour dessiner.</p>}
+        areas={areas} onSave={onSave} /> : <p className="text-sm">Choisissez une page à mesurer. Les vues de recoupement ne nécessitent aucun tracé.</p>}
     </DialogContent>
   </Dialog>;
 }
@@ -281,8 +286,8 @@ function PlanAreaDrawing({ projectId, documentId, page, label, mode, existing, a
           <canvas aria-hidden ref={detailCanvas} hidden className="pointer-events-none absolute" />
           {size && <svg aria-hidden className="pointer-events-none absolute inset-0"
             style={{ width: size.width * scale, height: size.height * scale }} viewBox={`0 0 ${size.width} ${size.height}`}>
-            {areasHere.map((area) => <polygon key={area.id} points={attributes(area.outline)} fill="var(--color-info)" fillOpacity={0.12}
-              stroke="var(--color-info)" strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
+            {areasHere.map((area) => <polygon key={area.id} points={attributes(area.outline)} fill={area.mode === "include" ? "var(--color-info)" : "var(--warning)"} fillOpacity={0.12}
+              stroke={area.mode === "include" ? "var(--color-info)" : "var(--warning)"} strokeDasharray={area.mode === "exclude" ? "5 3" : undefined} strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
             {points.length > 2 ? <polygon points={attributes(points)} fill={mode === "include" ? "var(--color-info)" : "var(--warning)"} fillOpacity={0.18}
               stroke={mode === "include" ? "var(--color-info)" : "var(--warning)"} strokeWidth={2} vectorEffect="non-scaling-stroke" />
               : <polyline points={attributes(points)} fill="none" stroke="var(--color-info)" strokeWidth={2} vectorEffect="non-scaling-stroke" />}

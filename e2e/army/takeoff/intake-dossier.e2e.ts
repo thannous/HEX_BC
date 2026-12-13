@@ -158,10 +158,12 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await expect(contour.getByText(instruction, { exact: true })).toBeVisible();
   await browser.keyboard.press("Escape");
   const preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
-  await expect(preparation.getByText(/Métré bloqué · La consigne du brief/)).toBeVisible();
+  const missingArea = preparation.getByRole("list", "Pour lancer le métré", { exact: true })
+    .getByRole("button", /^Délimiter sur le plan.*p\. 1/);
+  await expect(missingArea).toBeVisible();
   const roleProposal = preparation.getByRole("button", "Proposer les rôles avec l’IA", { exact: true });
   await expect(roleProposal).toHaveCount(0);
-  await preparation.getByRole("button", "Délimiter sur le plan", { exact: true }).click();
+  await missingArea.click();
   await contour.getByLabel("Nom de la zone", { exact: true }).fill("Atelier");
   const drawing = contour.getByRole("button", "Pointer sur le plan, page 1", { exact: true });
   await expect(drawing).toBeEnabled({ timeout: 45_000 });
@@ -202,7 +204,20 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   }
   await contour.getByRole("button", "Retenir le périmètre", { exact: true }).click();
   await expect(preparation.getByText("Atelier · À mesurer", { exact: true })).toBeVisible();
-  await expect(preparation.getByText(/Métré bloqué · La consigne du brief/)).toHaveCount(0);
+  await expect(missingArea).toHaveCount(0);
+  const scope = preparation.getByRole("region", "Périmètre retenu", { exact: true });
+  const thumbnail = scope.getByRole("button", /^Agrandir le tracé de Atelier/);
+  await expect(thumbnail).toBeEnabled();
+  await expect.poll(() => browser.evaluate(() => {
+    const preview = document.querySelector('[aria-label^="Agrandir le tracé"]');
+    const sheet = preview?.querySelector("canvas");
+    return Boolean(sheet?.width && preview?.querySelector("svg polygon"));
+  }), { timeout: 45_000 }).toBe(true);
+  await thumbnail.focus();
+  await app.screenshot("intake-perimetre-retenu");
+  await scope.getByRole("button", "Voir le tracé de Atelier, page 1", { exact: true }).click();
+  await expect(contour.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
+  await browser.keyboard.press("Escape");
   await preparation.getByRole("button", "Revoir le brief", { exact: true }).click();
   await reviewBriefSections(screen);
   await brief.getByRole("button", "Préparer le métré", { exact: true }).click();

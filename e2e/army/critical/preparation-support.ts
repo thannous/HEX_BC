@@ -21,12 +21,15 @@ type Container = Awaited<ReturnType<typeof openTakeoffOptions>>;
 
 export type PreparationStep = "Mes documents" | "Ce que je veux mesurer" | "Postes à mesurer" | "Points à préciser" | "Vérifier et lancer";
 
-/**
- * The page shows one of its steps at a time (« Postes à mesurer » only where a launch reads a list of items): opens
- * `title` unless it is already the current one.
- */
+// The page groups related fields. The step-by-step dialog keeps its original labels.
+function stepPattern(title: PreparationStep) {
+  const pageTitle = title === "Mes documents" ? "Plans et périmètre"
+    : title === "Vérifier et lancer" ? title : "Postes et mesures";
+  return new RegExp(`(?:${title}|${pageTitle})$`);
+}
+
 export async function openPreparationStep(page: Container, title: PreparationStep) {
-  const step = page.getByRole("navigation", "Étapes de préparation du métré", { exact: true }).getByRole("button", new RegExp(`${title}$`));
+  const step = page.getByRole("navigation", "Étapes de préparation du métré", { exact: true }).getByRole("button", stepPattern(title));
   if ((await step.getAttribute("aria-current")) !== "step") await step.click();
   await expect(step).toHaveAttribute("aria-current", "step");
 }
@@ -36,7 +39,7 @@ export async function openPreparationStep(page: Container, title: PreparationSte
  * change of step), so a text several steps share, such as « Réglages avancés », is looked up in the open one.
  */
 export function openStepContent(page: Container, title: PreparationStep) {
-  return page.getByRole("region", new RegExp(`${title}$`));
+  return page.getByRole("region", stepPattern(title));
 }
 
 /** The page's one confirmation, under « Ce que vous lancez » in its last step: it gives every confirmation at once. */
@@ -101,11 +104,10 @@ export async function openAdvancedSettings(page: Container, step: PreparationSte
   await expect(mark).toBeVisible();
 }
 
-/** Opens the scope filters under « Périmètre : … Restreindre », in the step of what to measure. */
 export async function openScopeFilters(page: Container) {
-  await openPreparationStep(page, "Ce que je veux mesurer");
+  await openPreparationStep(page, "Mes documents");
   const lots = page.getByLabel("Lots", { exact: true });
-  if (!(await lots.isVisible())) await page.getByText("Restreindre", { exact: true }).click();
+  if (!(await lots.isVisible())) await page.getByText("Filtres, zones et exclusions", { exact: true }).click();
   await expect(lots).toBeVisible();
 }
 

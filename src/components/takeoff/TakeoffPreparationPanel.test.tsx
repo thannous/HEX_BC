@@ -144,7 +144,8 @@ describe("TakeoffPreparationPanel", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} asPage onLaunch={vi.fn()} />);
 
-    await user.click(await screen.findByRole("radio", { name: /Choisir les mesures/ }));
+    await user.click(await screen.findByRole("button", { name: /Postes et mesures$/ }));
+    await user.click(screen.getByRole("radio", { name: /Choisir les mesures/ }));
     await user.click(screen.getByRole("checkbox", { name: "Compter les équipements" }));
     await user.click(screen.getByRole("radio", { name: /Produire une estimation avec hypothèses/ }));
 

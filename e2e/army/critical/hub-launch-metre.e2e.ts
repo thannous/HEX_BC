@@ -12,7 +12,7 @@ import { localClient } from "../takeoff/native-ui";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { confirmPreparationStep, fillTakeoffPreparation, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
+import { confirmPreparationStep, fillTakeoffPreparation, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 type PreparationRow = {
@@ -76,9 +76,15 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await openPreparationStep(dialog, "Ce que je veux mesurer");
     await expect(dialog.getByRole("radio", /^Choisir les mesures/)).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "Compter les équipements", exact: true })).toBeChecked();
-    // The scope filters open by themselves once one is set.
-    await expect(dialog.getByText("Périmètre : Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true }).getByText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2", { exact: true })).toBeVisible();
+    await openScopeFilters(dialog);
     await expect(dialog.getByLabel("Exclusions", { exact: true })).toHaveValue("RDC, Zone 2");
+    await dialog.getByLabel("Exclusions", { exact: true }).focus();
+    const back = dialog.getByRole("button", /^Périmètre · Plomberie/);
+    if (await back.isVisible()) {
+      await back.click();
+      await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true })).toBeFocused();
+    }
     await openAdvancedSettings(dialog);
     await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);
     await expect(dialog.getByText("Avec votre forfait ChatGPT", { exact: true })).toBeVisible();
@@ -107,7 +113,7 @@ armyTest("PRE06 long inclusions and exclusions remain readable and survive a rel
   expect(before.draft.scope.exclusions).toEqual([exclusions]);
   await ui.browser.reload();
   dialog = await openTakeoffPreparation(ui);
-  await openPreparationStep(dialog, "Ce que je veux mesurer");
+  await openScopeFilters(dialog);
   await expect(dialog.getByLabel("Éléments à relever", { exact: true })).toHaveValue(inclusions);
   await expect(dialog.getByLabel("Exclusions", { exact: true })).toHaveValue(exclusions);
   const desktopScreenshot = await ui.app.screenshot("PRE06-long-scope-desktop");
@@ -130,8 +136,12 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
     if (result.error) throw new Error(`Owned preparation read failed: ${result.error.code}`);
     return result.data;
   };
+  const navigation = dialog.getByRole("navigation", "Étapes de préparation du métré", { exact: true });
+  await expect(navigation.getByRole("button")).toHaveCount(3);
+  await expect(navigation.getByRole("button", /Plans et périmètre$/)).toHaveAttribute("aria-current", "step");
+  await app.screenshot("PRE05-synthese");
   // Only the confirmation is left: it is the last step's, so no earlier step waits for it.
-  for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser"]) {
+  for (const title of ["Plans et périmètre", "Postes et mesures"]) {
     await expect(dialog.getByRole("button", new RegExp(`${title}$`))).not.toContainText("À compléter");
   }
   await openPreparationStep(dialog, "Vérifier et lancer");
@@ -145,7 +155,7 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await expect(dialog.getByLabel(`Utiliser ${file.file_name}`, { exact: true })).toBeChecked();
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
-  await expect(dialog.getByText("Périmètre : tous les ouvrages des plans retenus", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("region", "Périmètre retenu", { exact: true }).getByText("Tous les ouvrages des plans retenus", { exact: true })).toBeVisible();
   const before = await stored();
   await ui.browser.reload();
   const reopened = await openTakeoffPreparation(ui);
@@ -155,7 +165,6 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await openPreparationStep(reopened, "Vérifier et lancer");
   const recap = reopened.getByRole("region", "Ce que vous lancez", { exact: true });
   await expect(recap).toContainText("Tout mesurer");
-  // The recap's value starts its row: capitalised, where the step's « Périmètre : … » line keeps it lower case.
   await expect(recap).toContainText("Tous les ouvrages des plans retenus");
   await expect(launch).toBeDisabled();
   await confirmPreparationStep(reopened, "Vérifier et lancer");
@@ -201,14 +210,15 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     holding = true;
     // Moving between the steps and closing and opening their disclosures sends nothing either. The assistance sits in
     // the column beside the steps (under them on a narrow screen), whichever is open.
+    await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
     const assistance = dialog.getByText("Assistance au cadrage", { exact: true });
     await expect(assistance).toBeVisible();
     await openStepContent(dialog, "Vérifier et lancer").getByText("Réglages avancés", { exact: true }).click();
     await expect(dialog.getByRole("heading", "Réglages IA", { exact: true })).toBeHidden();
-    await openPreparationStep(dialog, "Ce que je veux mesurer");
-    await dialog.getByText("Restreindre", { exact: true }).click();
+    await openScopeFilters(dialog);
+    await dialog.getByText("Filtres, zones et exclusions", { exact: true }).click();
     await expect(dialog.getByLabel("Lots", { exact: true })).toBeHidden();
-    await dialog.getByText("Restreindre", { exact: true }).click();
+    await dialog.getByText("Filtres, zones et exclusions", { exact: true }).click();
     await openAdvancedSettings(dialog);
     await expect(assistance).toBeVisible();
     holding = false;
@@ -432,8 +442,9 @@ armyTest("PRE02 purchase preparation retains unknown losses across reload and ac
   expect((await read()).draft.conventions.purchase?.waste_percent).toBeNull();
   await ui.browser.reload();
   dialog = await openTakeoffPreparation(ui);
-  // The page opens on the step left to complete, and a chosen usage opens its advanced settings by themselves.
-  await expect(dialog.getByRole("button", /Ce que je veux mesurer$/)).toHaveAttribute("aria-current", "step");
+  await expect(dialog.getByRole("button", /Plans et périmètre$/)).toHaveAttribute("aria-current", "step");
+  await openPreparationStep(dialog, "Ce que je veux mesurer");
+  await expect(dialog.getByRole("button", /Postes et mesures$/)).toHaveAttribute("aria-current", "step");
   await expect(dialog.getByLabel("Pertes (%)", { exact: true })).toHaveValue("");
   await expect(dialog.getByRole("list", "Pour lancer le métré", { exact: true })).toContainText(/zéro perte doit être indiqué explicitement/);
   await openPreparationStep(dialog, "Vérifier et lancer");
@@ -479,6 +490,7 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   await saveTakeoffPreparation(ui);
   const before = await read();
   await openAdvancedSettings(dialog);
+  await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
   await dialog.getByLabel("Consigne pour le métré", { exact: true }).fill("Compter les vannes au R+1, zone 1, sans les locaux techniques.");
   await dialog.getByRole("button", "Analyser la consigne", { exact: true }).click();
   // One muted line says why; a sentence that is no explicit exclusion is not proposed without AI.

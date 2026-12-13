@@ -447,7 +447,7 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     else await incomplete.getByRole("checkbox", /Utiliser .*plan-CVC-indice-B\.pdf/).uncheck();
     await openPreparationStep(incomplete, "Ce que je veux mesurer");
     await expect(incomplete.getByRole("heading", "Quantités à relever", { exact: true })).toBeVisible();
-    await incomplete.getByText("Restreindre", { exact: true }).click();
+    await incomplete.getByRole("button", "Modifier le périmètre", { exact: true }).click();
     await incomplete.getByLabel("Zones", { exact: true }).fill("R+1, local technique");
     expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
 

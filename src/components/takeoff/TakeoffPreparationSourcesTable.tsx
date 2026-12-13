@@ -7,11 +7,13 @@ import {
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
 import { OneLine } from "@/components/ui/one-line";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { readPlanFilenameRevision } from "@/lib/takeoff/plan-revision-identity";
 import { categoryFromName } from "@/lib/affaires/document-triage";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
-import { detectDrawingKind, drawingLabels, drawingMethod } from "@/lib/takeoff/drawing-view";
+import { describePlanRole, planViews } from "./preparation-scope";
+import { drawingMethod } from "@/lib/takeoff/drawing-view";
 import { formatPageSelection } from "@/lib/takeoff/page-selection";
 import { getUnresolvedRevisionReading, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 
@@ -39,12 +41,13 @@ export type PreparationPlanChoice = {
  * its revision or kind, its pages, its reading state, its preview. What a row must still settle (a revision to read,
  * a piece gone from the dossier, the role of a reference) opens as a row under it.
  */
-export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, availableSources, retainedIds, locked, planChoice, briefPlans, labelledBy }: Readonly<{
+export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, availableSources, retainedIds, retainedSources, locked, planChoice, briefPlans, labelledBy }: Readonly<{
   projectId: string;
   draft: TakeoffPreparation;
   onChange: (draft: TakeoffPreparation) => void;
   availableSources: PreparationSourceOption[];
   retainedIds: ReadonlySet<string>;
+  retainedSources: Source[];
   locked: boolean;
   planChoice?: PreparationPlanChoice;
   briefPlans?: BriefPlanOption[];
@@ -67,9 +70,6 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
   }
 
   return <>
-    <p className="takeoff-prep-note">
-      <strong>Plan</strong> + prescriptions du CCTP → <strong>mesures</strong> → comparaison avec la DPGF importée
-    </p>
     <div className="takeoff-prep-table table-scroll">
     <table className="register-table" aria-labelledby={labelledBy}>
       <thead>
@@ -97,10 +97,12 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
             ? source.plan_identity?.revision || readPlanFilenameRevision(source.document_name)
               || /[-_ ]([A-Z])\.pdf$/i.exec(source.document_name)?.[1]?.toUpperCase() : null;
           const rules = source.kind === "other" && categoryFromName(source.document_name) === "reglement";
-          // A plan is read to measure; only a piece read otherwise (CCTP, DPGF) says its role (TI-775).
-          const view = source.kind === "plan" ? source.drawing_view?.kind ?? detectDrawingKind(source.document_name) : null;
+          const retained = retainedSources.find(plan => plan.document_id === source.document_id);
+          const plan = retained ?? source;
+          const views = plan.kind === "plan" ? planViews(plan) : [];
           const role = rules ? "Règlement à vérifier pour les échéances et les livrables, hors lecture du plan."
-            : !checked ? null : view ? `${drawingLabels[view]} · ${drawingMethod[view]}` : sourceRole(source.kind);
+            : !checked ? null : source.kind === "plan" ? (retained ? describePlanRole(retained, draft.scope) : "Sélection à vérifier")
+            : sourceRole(source.kind);
           const state = reading(source, checked);
           // The pages kept (« p. 2, 3 ») or, when all are read, how many there are (« 4 p. »).
           const pages = source.pages.length ? `p. ${formatPageSelection(source.pages)}` : source.page_count ? `${source.page_count} p.` : "—";
@@ -133,7 +135,12 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
               <td />
               <td colSpan={5}>
                 <fieldset disabled={locked} className="takeoff-prep-detail min-w-0">
-                  {role ? <p className="text-xs text-muted-foreground">{role}</p> : null}
+                  {role && views.length ? <Disclosure className="text-xs text-muted-foreground"
+                    label={`${views.length === 1 ? views[0].label : "Vues multiples"} · ${role}`}>
+                    {views.map(({ kind, label }) => <p key={kind} className="pt-1">
+                      {views.length > 1 && <strong>{label} · </strong>}{drawingMethod[kind]}
+                    </p>)}
+                  </Disclosure> : role ? <p className="text-xs text-muted-foreground">{role}</p> : null}
                   {suggestedRevision && <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span>{source.plan_identity?.revision ? "Cartouche" : "Nom du fichier"} · vérifiez l’indice sur le plan.</span>
                     <Button type="button" size="xs" variant="outline" disabled={locked || briefUnavailable}
