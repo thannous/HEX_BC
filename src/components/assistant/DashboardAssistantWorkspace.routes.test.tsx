@@ -100,6 +100,22 @@ it("offers the status bar's entry on a page, and no pill: the entry opens the as
   expect(entry).toHaveAttribute("aria-expanded", "false");
 });
 
+it("keeps the quantity being typed on the page when the conversation finishes opening", async () => {
+  const user = userEvent.setup();
+  render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header />
+    <input aria-label="Quantité" /></DashboardAssistantWorkspace>);
+  const quantity = screen.getByRole("textbox", { name: "Quantité" });
+  fireEvent.click(screen.getByTestId("assistant-toggle"));
+  act(() => quantity.focus());
+  await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
+  await new Promise((done) => requestAnimationFrame(done));
+
+  expect(quantity).toHaveFocus();
+  await user.keyboard("420");
+  expect(quantity).toHaveValue("420");
+  expect(screen.getByTestId("assistant-input")).toHaveValue("");
+});
+
 it("sends the focus where an ordinary fold sends it when the tool frame folds the assistant from its field", async () => {
   const user = userEvent.setup();
   pathname = "/dashboard/affaires/fictive/takeoff";

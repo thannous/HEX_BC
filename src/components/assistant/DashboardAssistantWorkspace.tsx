@@ -71,6 +71,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   const router = useRouter();
   const settings = useAssistantAiSettings();
   const [open, setOpen] = useState(false);
+  const [focusFrom, setFocusFrom] = useState<Element | null>(null);
   const [visited, setVisited] = useState(false);
   // The workbook's controls take the conversation's place while the import page asks for them.
   const [workbookShown, setWorkbookShown] = useState(false);
@@ -449,20 +450,26 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
     setOpen(true);
   }
 
-  function collapse() {
+  function closePanel() {
     setOpen(false);
+    setFocusFrom(null);
+  }
+
+  function collapse() {
+    closePanel();
     // The control that opened it, else the rail's; whichever is not on screen (the rail in « Plan seul », the status
     // bar's entry under 64rem) gives way to the other, so the focus never falls to the page.
     requestAnimationFrame(() => [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true }));
   }
 
-  /** Puts the cursor in the visible composer once its conversation has rendered. */
-  function focusComposer(frames = 120) {
+  /** A conversation that is already shown (for example after discarding a draft), or the workbook's own field. */
+  function focusComposer() {
+    const from = document.activeElement;
     requestAnimationFrame(() => {
+      if (document.activeElement !== from && document.activeElement !== document.body) return;
       const field = Array.from(panel.current?.querySelectorAll<HTMLTextAreaElement>("textarea") ?? [])
         .find((element) => !element.disabled && !element.closest("[hidden]"));
       field?.focus({ preventScroll: true });
-      if (shownOpen.current && frames > 0 && (!field || document.activeElement !== field)) focusComposer(frames - 1);
     });
   }
 
@@ -470,7 +477,8 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   function openAssistant() {
     opener.current = null;
     openPanel();
-    focusComposer();
+    if (open || showWorkbook) focusComposer();
+    else setFocusFrom(document.activeElement);
   }
 
   /** The rail's button and the entry: the focus comes back to the one used, once the assistant folds. */
@@ -550,7 +558,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   // The frame folds the assistant when the member opens one of its panels: the focus stays on that panel.
   const foldLatest = useRef(() => undefined as void);
   foldLatest.current = () => {
-    setOpen(false);
+    closePanel();
     // The focus the member gave elsewhere stays there; one left in the hidden panel goes where an ordinary fold sends it.
     requestAnimationFrame(() => {
       const focused = document.activeElement;
@@ -670,7 +678,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
             <AssistantInteractionContext.Provider value={interaction}>
               {visited || onHome ? <AssistantConversation business={business} context={context} userId={userId} tenantId={tenantId} pathname={pathname}
                 beforeSend={beforeSend}
-                onHome={onHome} openHome={() => openPanel()}
+                onHome={onHome} openHome={() => openPanel()} focusFrom={focusFrom}
                 workbookSnapshot={onWorkbook && !workbookStatus?.running ? workbookStatus?.snapshot : undefined}
                 onWorkbookExclusion={prepareWorkbookExclusion}
                 onWorkbookReliabilityZero={previewWorkbookReliabilityZero}
