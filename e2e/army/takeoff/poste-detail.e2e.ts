@@ -391,6 +391,13 @@ describe("Détail du poste", () => {
       await expect(detail).toHaveCount(0);
       await expect(detailLink(LABELS[2])).toBeFocused();
       await expect.poll(async () => (await search()).get("posteFocus")).toBe(item(2));
+      await expect(ui.locator(`[data-testid="poste-${item(2)}"]`)).toHaveAttribute("aria-current", "true");
+      await expect(detailLink(LABELS[2])).toBeFocused();
+
+      // Restoring focus replaces the table's entry. Forward must still reach the detail we left.
+      await ui.browser.forward();
+      await expect(evidence.getByRole("heading", LABELS[2], { exact: true })).toBeVisible();
+      expect((await search()).get("poste")).toBe(item(2));
 
       const filteredAddress = `${tableAddress}&postePlan=${seeded.planId}`;
       await app.open(filteredAddress);
