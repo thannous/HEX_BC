@@ -1,9 +1,10 @@
 import { dpgfColumnRole, isDpgfHeading, type DpgfColumnRole } from "@/lib/imports/dpgf-column-role";
-import type { CellBounds } from "@/lib/imports/tabular-pdf-headed-table";
+import { readHeadedRows, type CellBounds, type HeadedLine } from "@/lib/imports/tabular-pdf-headed-table";
 import { parseQuoteLine, quoteAmount, quoteCents, type QuoteInput } from "./accepted-quote";
 
 type PdfLine = { cells: string[]; bounds: CellBounds[] | null };
 type Heading = {
+  labels: string[];
   positions: CellBounds[];
   columns: Record<Exclude<DpgfColumnRole, "other">, number>;
   comment: number;
@@ -27,7 +28,7 @@ function readHeading({ cells, bounds }: PdfLine): Heading | null {
   if (description < 0 || unit < description || quantity < description || price < description || total < price ||
     /ttc|achat|cout|debours/u.test(fold(cells[price]).replace(/[^a-z]/g, "")) ||
     /ttc/u.test(fold(cells[total]).replace(/[^a-z]/g, ""))) return null;
-  return { positions: bounds, columns: { description, unit, quantity, "unit-price": price, total },
+  return { labels: cells, positions: bounds, columns: { description, unit, quantity, "unit-price": price, total },
     comment: cells.findIndex(label => /^commentaires?$/u.test(fold(label))) };
 }
 
@@ -105,6 +106,20 @@ function headingsOf(lines: PdfLine[]) {
   return headings;
 }
 
+function joinedTitles(lines: PdfLine[], heading: Heading) {
+  const titles = new Map<number, { title: string; from: number; to: number }>();
+  const positioned: HeadedLine[] = [];
+  for (const { cells, bounds } of lines) {
+    if (cells.length && (!bounds || cells.length !== bounds.length)) return titles;
+    positioned.push(bounds && cells.length ? { cells, bounds } : null);
+  }
+  readHeadedRows(heading.labels, heading.positions, positioned, (from, to, cells) => {
+    const title = cells[heading.columns.description];
+    if (title) for (let index = from; index <= to; index++) titles.set(index, { title, from, to });
+  });
+  return titles;
+}
+
 /** Reuse a previous heading on a continuation only when the printed columns and multiple line totals agree. */
 export function readPositionedQuotePages(pages: PdfLine[][]) {
   const result = new Map<number, QuoteInput[]>();
@@ -121,9 +136,18 @@ export function readPositionedQuotePages(pages: PdfLine[][]) {
       const { heading, end: top } = section;
       if (!heading) continue;
       const bottom = sections[sectionIndex + 1]?.start ?? lines.length;
-      const found = lines.slice(top, bottom).flatMap((line, index) => {
-        const row = readRow(line, heading, `P. ${pageIndex + 1} · ligne ${top + index + 1}`);
-        return row ? [row] : [];
+      const page = `P. ${pageIndex + 1}`;
+      const body = lines.slice(top, bottom);
+      const titles = joinedTitles(body, heading);
+      const found = body.flatMap((line, index) => {
+        const read = readRow(line, heading, `${page} · ligne ${top + index + 1}`);
+        if (!read) return [];
+        const joined = titles.get(index);
+        if (joined && read.row.title && joined.title.includes(read.row.title)) {
+          read.row.title = joined.title;
+          read.row.source = `${page} · lignes ${top + joined.from + 1} à ${top + joined.to + 1}`;
+        }
+        return [read];
       });
       if (section.start < 0 && found.filter(line => line.balanced).length < 2) {
         const balanced = found.some(line => line.balanced);

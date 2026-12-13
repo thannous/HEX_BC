@@ -476,10 +476,17 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await mkdir(dir, { recursive: true });
   const quote = await PDFDocument.create();
   const page = quote.addPage();
-  [["Désignation", "Commentaire", "Qté", "U", "P.U.", "Prix total"],
-    ["Tube aller", "", "24", "m", "45,00", "1 080,00"],
-    ["Tube retour", "", "24", "m", "50,00", "1 200,00"]].forEach((row, i) => row.forEach((value, j) => {
-    if (value) page.drawText(value, { x: [20, 230, 315, 355, 410, 496][j], y: i ? 720 - i * 26 : 780, size: 9 });
+  const quoteRows = [
+    { y: 780, cells: ["Désignation", "Commentaire", "Qté", "U", "P.U.", "Prix total"] },
+    { y: 756, cells: ["Tube aller", "", "24", "m", "45,00", "1 080,00"] },
+    { y: 744, cells: ["hors gaine"] },
+    { y: 732, cells: ["avec raccords"] },
+    { y: 698, cells: ["Tube retour", "", "24", "m", "50,00", "1 200,00"] },
+    { y: 686, cells: ["en gaine"] },
+    { y: 674, cells: ["avec isolation"] },
+  ];
+  quoteRows.forEach(({ y, cells }) => cells.forEach((value, j) => {
+    if (value) page.drawText(value, { x: [20, 230, 315, 355, 410, 496][j], y, size: 9 });
   }));
   const file = path.join(dir, "Vente fictive.pdf");
   await writeFile(file, await quote.save());
@@ -498,6 +505,7 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await drawer.getByRole("link", "Reprendre le devis").click();
   await expect(screen.getByLabel("PU HT 1", { exact: true })).toHaveValue("45,00");
   await expect(screen.getByLabel("PU HT 2", { exact: true })).toHaveValue("50,00");
+  await expect(screen.getByLabel("Poste 1", { exact: true })).toHaveValue("Tube aller hors gaine avec raccords");
   await screen.getByLabel("Montant HT vendu").fill("2270");
   const accepted = screen.getByLabel(/Je confirme que le client/);
   await expect(accepted).toBeDisabled();
@@ -520,9 +528,11 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await screen.getByLabel("Ces indices ont servi au devis accepté").check();
   await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Confirmer les pages et le calage").click();
-  for (const [ordinal, side, quantity] of [[1, "aller", "32"], [2, "retour", "22"]] as const) {
+  for (const [ordinal, side, details, quantity] of [
+    [1, "aller", "hors gaine avec raccords", "32"], [2, "retour", "en gaine avec isolation", "22"],
+  ] as const) {
     await screen.getByRole("button", "Relever un écart").click();
-    await screen.getByLabel("Poste à examiner").selectOption({ label: `${ordinal} · Tube ${side} · 24 m` });
+    await screen.getByLabel("Poste à examiner").selectOption({ label: `${ordinal} · Tube ${side} ${details} · 24 m` });
     await screen.getByLabel(/Quantité révisée/).fill(quantity);
     await screen.getByRole("button", "Ajouter au tableau").click();
     const decision = screen.getByLabel(new RegExp(`Décision.*Tube ${side}`));
@@ -540,8 +550,8 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   const workbook = XLSX.read(await readFile(await resolveDownload(download)));
   const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
   expect(exported.find(row => row[0] === "Solde HT des lignes chiffrées, avant remises du devis")?.[2]).toBe(260);
-  expect(exported.find(row => row[0] === "1 · Tube aller")?.[5]).toBe(360);
-  const reduction = exported.find(row => row[0] === "2 · Tube retour");
+  expect(exported.find(row => row[0] === "1 · Tube aller hors gaine avec raccords")?.[5]).toBe(360);
+  const reduction = exported.find(row => row[0] === "2 · Tube retour en gaine avec isolation");
   expect(reduction?.[5]).toBe(-100);
   expect(reduction?.[6]).toMatch(/4403_0.*p\. 1/);
   expect(reduction?.[7]).toMatch(/4403_A.*p\. 1/);

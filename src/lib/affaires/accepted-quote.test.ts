@@ -96,4 +96,24 @@ describe("reprise de devis", () => {
     expect(parseQuoteLine(result.rows[5])).toBeNull();
     expect(parseQuoteLine(result.rows[6])).toBeNull();
   });
+
+  it("conserve un libellé complet lorsque ses précisions sont imprimées sur plusieurs lignes", async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([595, 842]);
+    const write = (y: number, cells: string[]) => cells.forEach((value, i) => {
+      if (value) page.drawText(value, { x: [24, 54, 300, 348, 409, 489][i], y, size: 9 });
+    });
+    write(790, ["N", "Désignation", "Unité", "Qté", "PU HT", "Total HT"]);
+    write(766, ["B01", "Lavabo", "u", "3", "24,00", "72,00"]);
+    write(754, ["", "sur colonne"]);
+    write(742, ["", "y compris fixations"]);
+    write(708, ["B02", "Mitigeur", "u", "2", "10,00", "20,00"]);
+    write(696, ["", "thermostatique"]);
+    write(684, ["", "chromé"]);
+    const result = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf", { type: "application/pdf" }));
+    expect(result.rows.map(row => row.title)).toEqual([
+      "Lavabo sur colonne y compris fixations", "Mitigeur thermostatique chromé",
+    ]);
+    expect(quoteTotal(result.rows.map(row => parseQuoteLine(row)!))).toBe(9200);
+  });
 });
