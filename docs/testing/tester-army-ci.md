@@ -19,18 +19,13 @@ Sans archive vérifiée, le groupe recompile.
 
 ## Fichiers identiques dans les preuves
 
-Chaque lot conserve le rapport `<phase>/report.json`, les captures dans
-`<phase>/results/` et les pièces dans `<phase>/artifacts/`. La liste `files`
-de son `manifest.json` inventorie les fichiers présents et leurs SHA-256.
+Un lot réussi de `critical` ou `full` peut partager ses fichiers avec son
+archive `runs/<date>/`. Conserver **toute la phase** pour relire cette archive.
+Le champ `archiveCopies` du manifeste de phase compte les copies partagées.
 
-Après les contrôles de confidentialité, les lots réussis de `critical` et
-`full` peuvent conserver un seul exemplaire des fichiers identiques de la
-phase et de son archive `runs/<date>/`. `archiveCopies` en donne le nombre.
-Pour retrouver une entrée du manifeste de l’archive, chercher son chemin
-relatif dans l’archive puis directement dans la phase. Par exemple,
-`full/report.json` remplace alors `full/runs/<date>/report.json`.
-Le contrôle récapitulatif vérifie l’empreinte du manifeste de l’archive,
-celle de chaque entrée et le nombre de fichiers partagés.
+Pour chaque entrée du manifeste de l’archive, ouvrir le chemin relatif dans
+l’archive puis, s’il manque, dans la phase. Par exemple, vérifier l’empreinte
+SHA-256 de `full/report.json` si `full/runs/<date>/report.json` est absent.
 
 Les journaux, les fichiers différents, les lots en échec et les archives
 sources sous `.e2e/army/critical/runs/` restent complets.
