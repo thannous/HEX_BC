@@ -17,13 +17,13 @@ Comparer la publication de `army-build` à `PR build refused`.
 Sans archive vérifiée, le groupe recompile.
 
 Node exige SHA-256 et `.nvmrc`, sinon `setup-node` prend le relais.
-La pile vide démarre avec la restauration de Turbopack. OpenAPI et Next
-tournent ensemble, puis performance, PDF et Word. Ne pas additionner ces
-durées. La qualification du brouillon reste indépendante.
+La pile vide démarre pendant la restauration de Turbopack. OpenAPI et
+Next tournent ensemble, puis performance, PDF et Word.
 
-`parallelCases` signale deux navigateurs sur un fichier vérifié.
-Chaque verdict attend ses groupes. Si l’archive du vérificateur est
-invalide, la CI réinstalle Node.
+Sur PR, les groupes attendent la qualification et le plan Calc de
+`Army PR scope`. `parallelCases` indique deux navigateurs par fichier
+vérifié. Chaque verdict attend ses groupes. Sans vérificateur valide,
+la CI réinstalle Node.
 
 ## Preuves partagées
 

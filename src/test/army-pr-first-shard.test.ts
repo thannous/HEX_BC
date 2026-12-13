@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completedSelector, needsPrBuild, preparedShard, preparedSlots, prMatrix, producerAttempt, routeShards } from "../../scripts/tester-army/pr-first-shard.ts";
+import { completedSelector, needsPrBuild, preparedShard, preparedSlots, prMatrix, producerAttempt, routeShards, selectorDelay } from "../../scripts/tester-army/pr-first-shard.ts";
 import { selectFromRepository } from "../../scripts/tester-army/select-journeys.ts";
 
 const identity = { run: "412", attempt: "2", revision: "a".repeat(40) };
@@ -51,6 +51,14 @@ describe("assign a bounded first wave of PR shards to prepared runners", () => {
     const starter = "army-critical shard 1 (préparé)";
     const first = { name: starter, run_id: 412, run_attempt: 2, status: "in_progress", conclusion: null, started_at: "2026-12-11T13:02:06Z", completed_at: null };
     const plan = { name: "army-critical selection", run_id: 412, run_attempt: 1, status: "completed", conclusion: "success", started_at: "2026-12-11T13:00:02Z", completed_at: "2026-12-11T13:00:28Z" };
+    const step = { name: "Retain the journey selection", status: "completed", conclusion: "success" };
+    const uploading = { ...plan, run_attempt: 2, status: "in_progress", conclusion: null, steps: [step] };
+    expect(completedSelector([first, uploading], "412", "2", starter)).toBeNull();
+    expect(selectorDelay([first, uploading], identity, 0)).toBe(1500);
+    expect(selectorDelay([first, uploading], identity, 3)).toBe(8000);
+    expect(selectorDelay([first, { ...uploading, run_attempt: 1 }], identity, 0)).toBe(8000);
+    expect(selectorDelay([first, { ...uploading, steps: [{ ...step, conclusion: "failure" }] }], identity, 0)).toBe(8000);
+    expect(selectorDelay([first, { ...uploading, steps: [] }], identity, 0)).toBe(8000);
     expect(completedSelector([plan], "412", "2", starter)).toBeNull();
     expect(completedSelector([first, { ...plan, run_id: 777 }], "412", "2", starter)).toBeNull();
     expect(completedSelector([first, { ...plan, run_attempt: 2, status: "queued" }], "412", "2", starter)).toBeNull();

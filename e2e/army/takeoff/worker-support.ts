@@ -189,7 +189,7 @@ export async function launchWorkerCsv(ui: WorkerUi, title: string, provider: "lo
 
 export async function launchWorkerPdf(ui: WorkerUi) {
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
-  const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-TKW04`, title: "Plans worker" }, ui.army);
+  const ids = await prepareEstimate(ui, { projectName: `${ui.army.runPrefix}-TKW04`, title: "Plans worker" }, ui.army);
   expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(3);
   await createLineViaApi(ui.browser, ids.versionId, `${ui.army.runPrefix} existing base`);
   const plans = await createPlanSet(ui, ui.army, ids, `${ui.army.runPrefix} plans`);
@@ -216,7 +216,8 @@ export async function launchWorkerVectorPlan(ui: WorkerUi, fixture?: { bytes: Ui
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
   const owner = await signUpWorkerOwner(ui, "VPL");
   const journey = fixture?.journey ?? "TKW08";
-  const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${journey}`, title: "Plan vectoriel" }, ui.army);
+  const create = fixture ? createEstimateViaWizard : prepareEstimate;
+  const ids = await create(ui, { projectName: `${ui.army.runPrefix}-${journey}`, title: "Plan vectoriel" }, ui.army);
   expect((await readEstimate(ui.browser, ids.versionId)).version.calc_engine_version).toBe(3);
   const plans = await createPlanSet(ui, ui.army, ids, `${ui.army.runPrefix} plans vectoriels`);
   // « R+1 » is the name the user sees and the worker reads the level from; plan_files.file_name keeps the
@@ -268,7 +269,8 @@ export async function launchWorkerVectorUpload(ui: WorkerUi, calibrationDimensio
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
   const owner = await signUpWorkerOwner(ui, objective === "estimate" ? "EST" : calibrationDimensions ? "VCD" : "VUP");
   const journey = objective === "estimate" ? "TKQ06" : calibrationDimensions ? "TKW20" : "TKW09";
-  const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${journey}`, title: "Plan vectoriel téléversé" }, ui.army);
+  const create = journey === "TKW20" ? prepareEstimate : createEstimateViaWizard;
+  const ids = await create(ui, { projectName: `${ui.army.runPrefix}-${journey}`, title: "Plan vectoriel téléversé" }, ui.army);
   const fileName = "plan-vectoriel-R+1-Z2.pdf";
   const bytes = Buffer.from(await buildVectorPlanPdf({ printedScale: false, calibrationDimensions }));
   const hash = createHash("sha256").update(bytes).digest("hex");

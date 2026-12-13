@@ -64,6 +64,7 @@ export function preparedShard(selection: Published, suite: Suite, expected: Prod
 type Job = {
   name: string; run_id: number; run_attempt: number; status: string; conclusion: string | null;
   started_at: string; completed_at: string | null;
+  steps?: { name: string; status: string; conclusion: string | null }[];
 };
 
 function selectorIn(jobs: Job[], run: string) {
@@ -96,6 +97,17 @@ export async function producerAttempt(selector: Job, historical: (attempt: numbe
   return String(origin);
 }
 
+// The last steps only indicate that publication is near. The runner must
+// still observe a successful selector with a complete execution identity.
+export function selectorDelay(jobs: Job[], producer: Producer, fastChecks: number) {
+  const selector = selectorIn(jobs, producer.run);
+  if (fastChecks >= 3 || selector?.status !== "in_progress" || String(selector.run_attempt) !== producer.attempt) return 8000;
+  const publishing = selector.steps?.some(step =>
+    (step.name === "Retain the journey selection" || step.name === "Route the final selection to the prepared and remaining runners") &&
+    (step.status === "in_progress" || (step.status === "completed" && step.conclusion === "success")));
+  return publishing ? 1500 : 8000;
+}
+
 async function waitForSelector(producer: Producer, suite: Suite, slot: number) {
   const base = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/runs/${producer.run}`;
   let token = process.env.GH_TOKEN;
@@ -122,11 +134,14 @@ async function waitForSelector(producer: Producer, suite: Suite, slot: number) {
     }
     throw new Error("Timed out reading the Critical selector's jobs");
   }
+  let fastChecks = 0;
   while (Date.now() < deadline) {
     const latest = await jobs("jobs?filter=latest");
     const selector = completedSelector(latest, producer.run, producer.attempt, `army-${suite} shard ${slot} (préparé)`);
     if (selector) return producerAttempt(selector, attempt => jobs(`attempts/${attempt}/jobs?`));
-    await delay(8000);
+    const interval = selectorDelay(latest, producer, fastChecks);
+    if (interval === 1500) fastChecks++;
+    await delay(interval);
   }
   throw new Error("Timed out waiting for the successful Critical selector");
 }
