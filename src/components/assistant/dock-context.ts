@@ -118,6 +118,8 @@ type DockContext = {
   subscribeOpen?(listener: () => void): () => void;
   isOpen?(): boolean;
   fold?(): void;
+  /** A browser agent has prepared a simulation. Reveal the card without taking keyboard focus. */
+  showPricingProposal?(versionId: string): void;
   /** Opens the assistant on the analysis of the workbook the import page holds. */
   openWorkbook(): void;
 };

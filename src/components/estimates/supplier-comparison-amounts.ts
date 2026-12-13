@@ -49,6 +49,7 @@ export function compareOffersForLine(alternatives: SupplierComparisonAlternative
   const applicable = offers.filter(row => !row.ineligibility);
   const cheapest = applicable.toSorted((left, right) => compareSupplierPrices(
     left.linePrice.priceCents, right.linePrice.priceCents, left.offer.updated_at, right.offer.updated_at,
+    left.offer.supplier_price_id, right.offer.supplier_price_id,
   ))[0];
   return { offers, applicable, cheapest };
 }

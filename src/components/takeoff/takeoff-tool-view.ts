@@ -76,6 +76,8 @@ export type TakeoffToolViews = {
     line: ItemTableResponseLine; planName: string | null; planIdentity: TakeoffToolPlanIdentity; decision: TakeoffToolDecision;
     queue: TakeoffToolQueue | null;
     /** The member may decide here, and the gestures of TAKEOFF_TOOL_GESTURES the detail offers on the item now. */
+    retention?: { answerId: string; revision: string; quantity: number | null; unit: string | null;
+      checks: string[]; justification: boolean };
     canDecide: boolean; offered: readonly TakeoffToolGesture[];
     /** A confirmation of the page is open or its decision is being saved: nothing else is opened nor moved meanwhile. */
     confirming: boolean;

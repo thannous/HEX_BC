@@ -1,5 +1,7 @@
 "use client";
 
+import { sectionPaths } from "@/lib/estimates/section-paths";
+import { businessLabel, findBusinessLine } from "@/lib/assistant/business-label";
 import { PRICING_ROUND_ENGINE_REFUSALS, type PricingRoundAction, type PricingRoundChange } from "@/lib/assistant/pricing-round-contract";
 import type { EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
 import type { EstimateItem } from "@/lib/estimates/editor-read-client";
@@ -58,13 +60,15 @@ export type PricingRoundEditor = {
   readOffers(lineId: string, signal: AbortSignal): Promise<SupplierComparisonResult>;
 };
 
+type RequestedChange = PricingRoundChange | { type: "cheapest" };
+
 type Amounts = { cost: number | null; line: number | null; total: number };
 export type PricingRoundProposal = {
   id: string; lineId: string; title: string; token: string;
   /** The line's write before the change, and the write simulated: compared again before « Appliquer ». */
   lineState: string; data: string; patch: Patch;
   change: string;
-  offer: { supplier: string; reference: string | null; date: string | null; stale: boolean; price: string; fingerprint: string } | null;
+  offer: { supplier: string; reference: string | null; date: string | null; stale: boolean; price: string; fingerprint: string; cheapest?: boolean; unit?: string | null; transport?: string | null } | null;
   basis: "computed" | "stored";
   /** Engine 3: the line's total is net of the allocated discount and commercial rounding (the grid shows it gross). */
   netLineTotal: boolean;
@@ -200,7 +204,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
   }
 
   /** Builds the change's patch on the line as it is now, or says why there is none. */
-  async function buildPatch(item: EstimateItem, change: PricingRoundChange, token: string, signal: AbortSignal) {
+  async function buildPatch(item: EstimateItem, change: RequestedChange, token: string, signal: AbortSignal) {
     const { isV3, currency } = editor.read();
     if (change.type === "k_fo") {
       if (!isV3) return PRICING_ROUND_ENGINE_REFUSALS.kFo;
@@ -217,12 +221,13 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
       return { patch: built.patch, offer: null, change: `Statut « ${pricingRoundStatusLabel(change.status)} »`
         + (change.reason ? `, motif « ${pricingRoundReasonLabel(change.reason)} »` : "") };
     }
-    const offer = await readOffer(item, change.offerId, token, signal);
+    const offer = await readOffer(item, change.type === "cheapest" ? null : change.offerId, token, signal);
     if (typeof offer === "string") return offer;
     const unit = editor.lineUnit(item);
     return {
       patch: offerSelectionPatch(offer.row.offer, unit, isV3), change: "Retenir l’offre",
       offer: {
+        cheapest: change.type === "cheapest", unit: offer.row.linePrice.unit, transport: offer.row.offer.transport_mode,
         supplier: offer.row.offer.supplier_name, reference: offer.row.offer.supplier_reference ?? null,
         date: offer.row.offer.updated_at ?? null, stale: offer.row.offer.is_stale,
         price: formatSupplierPrice(offer.row.linePrice.priceCents, offer.row.offer.currency ?? currency), fingerprint: offer.fingerprint,
@@ -231,7 +236,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
   }
 
   /** One offer of the line, read through the comparator at the version shown, and still proposable. */
-  async function readOffer(item: EstimateItem, offerId: string, token: string, signal: AbortSignal) {
+  async function readOffer(item: EstimateItem, offerId: string | null, token: string, signal: AbortSignal) {
     let comparison: SupplierComparisonResult;
     try {
       comparison = await editor.readOffers(item.id, signal);
@@ -242,12 +247,17 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
       return PRICING_ROUND_REFUSALS.changed;
     }
     const { isV3, currency } = editor.read();
-    const { offers } = compareOffersForLine(comparison.alternatives, { currency, quantity: item.quantity, unit: editor.lineUnit(item), isV3 });
-    const row = offers.find(({ offer }) => offer.supplier_price_id === offerId);
+    const { offers, cheapest } = compareOffersForLine(comparison.alternatives, { currency, quantity: item.quantity, unit: editor.lineUnit(item), isV3 });
+    const row = offerId === null ? cheapest : offers.find(({ offer }) => offer.supplier_price_id === offerId);
+    if (!row && offerId === null) return "Aucune offre applicable à la quantité, l’unité et la devise de cette ligne.";
     if (!row) return PRICING_ROUND_REFUSALS.offerMissing;
     if (row.ineligibility) return `Cette offre n’est pas proposable (${row.ineligibility}) : rien n’a été préparé.`;
     const { offer, linePrice } = row;
-    return { row, fingerprint: JSON.stringify([linePrice.priceCents, linePrice.unit, offer.currency, offer.updated_at, offer.transport_mode, offer.is_stale]) };
+    return { row, fingerprint: JSON.stringify([
+      offer.supplier_price_id, offer.supplier_id, offer.supplier_name, offer.supplier_reference, linePrice.priceCents, linePrice.unit,
+      offer.currency, offer.updated_at, offer.transport_mode, offer.is_stale, offer.zero_price_kind, offer.min_quantity,
+      offer.valid_from, offer.valid_to, offer.estimate_units_per_purchase_unit, offer.purchase_rounding,
+    ]) };
   }
 
   const lineState = (lineId: string) => JSON.stringify(editor.previewItemPatch(lineId, {} as Patch)?.data ?? null);
@@ -257,7 +267,8 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
    * request of an answer or of the browser's agent: it moves no keyboard focus. Resolves with a refusal, with
    * `PRICING_ROUND_SUPERSEDED` when another request replaced it, or with null once the proposal is shown.
    */
-  async function prepare(lineId: string, change: PricingRoundChange): Promise<string | null> {
+  async function prepare(lineId: string, change: RequestedChange, signal = new AbortController().signal): Promise<string | null> {
+    if (signal.aborted) return PRICING_ROUND_SUPERSEDED;
     // A round finished after the question: its last line was left, and a late answer reopens nothing.
     if (view()?.step === "done" && left.delete(lineId)) return refuse(PRICING_ROUND_REFUSALS.lineLeft);
     if (!view() || view()!.step === "done") start(lineId, false);
@@ -279,10 +290,10 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
       place(lineId, false);
     }
     const own = ++ticket;
-    const controller = new AbortController();
     update({ busy: "simulating", proposal: null, notice: null });
-    const built = await buildPatch(item, change, token, controller.signal);
+    const built = await buildPatch(item, change, token, signal);
     if (own !== ticket) return PRICING_ROUND_SUPERSEDED;
+    if (signal.aborted) return refuse(PRICING_ROUND_SUPERSEDED);
     if (typeof built === "string") return refuse(built);
     const before = lineState(lineId);
     const write = editor.previewItemPatch(lineId, built.patch);
@@ -300,7 +311,8 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     if (own !== ticket) return PRICING_ROUND_SUPERSEDED;
     const now = editor.read();
     // Whatever changed during the simulation (a save, a keystroke, another proposal) leaves this one unshown.
-    if (now.token !== token || now.pending || lineState(lineId) !== before) return refuse(PRICING_ROUND_REFUSALS.changed);
+    if (signal.aborted) return refuse(PRICING_ROUND_SUPERSEDED);
+    if (!now.writable || now.token !== token || now.pending || lineState(lineId) !== before) return refuse(PRICING_ROUND_REFUSALS.changed);
     const amounts = amountsOf(preview, lineId);
     if (!amounts) return refuse(PRICING_ROUND_REFUSALS.simulation);
     update({
@@ -337,7 +349,7 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
     if (proposal.offer) {
       const item = itemOf(proposal.lineId);
       const offerId = "selected_supplier_price_id" in proposal.patch ? proposal.patch.selected_supplier_price_id : null;
-      const offer = item && offerId ? await readOffer(item, offerId, proposal.token, new AbortController().signal) : PRICING_ROUND_REFUSALS.offerMissing;
+      const offer = item && offerId ? await readOffer(item, proposal.offer.cheapest ? null : offerId, proposal.token, new AbortController().signal) : PRICING_ROUND_REFUSALS.offerMissing;
       if (own !== ticket) return null;
       if (typeof offer === "string" || offer.fingerprint !== proposal.offer.fingerprint) return settleRefusal(own, PRICING_ROUND_REFUSALS.offerChanged);
     }
@@ -402,6 +414,27 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
   }
 
   /** A request of the written assistant or the voice: resolves with a refusal, or null. It moves no keyboard focus. */
+  // A single, explicitly named request, without advancing the current round or replacing an open card.
+  function findLine(title: string | null, revision: string, action: "simulate" | "menu", selectedId?: string, lot?: string | null) {
+    const { items, token, pending, writable } = editor.read();
+    if (pending) return PRICING_ROUND_REFUSALS.pending;
+    if (!token || !sameEstimateVersionToken(token, revision)) return PRICING_ROUND_REFUSALS.changed;
+    if (view()?.busy || view()?.proposal) return "Terminez la proposition en cours avant de changer de ligne.";
+    if (action === "simulate" && !writable) return PRICING_ROUND_REFUSALS.readOnly;
+    const path = sectionPaths(items);
+    const available = items.filter(item => item.item_type === "line" && !isPendingCreateEstimateItem(item) &&
+      (!lot || path(item).some(section => businessLabel(section) === businessLabel(lot))));
+    if (lot && !available.length) return "Aucune ligne ne correspond à ce lot du devis.";
+    const eligible = action === "simulate" ? new Set(roundLines()) : null;
+    const matches = selectedId ? available.filter(item => item.id === selectedId)
+      : title || !eligible ? available : available.filter(item => eligible.has(item.id));
+    const line = findBusinessLine(matches, title);
+    if (typeof line === "string") return line;
+    if (eligible && !eligible.has(line.id)) return PRICING_ROUND_REFUSALS.otherLine;
+    if (action === "menu" && !editor.showLine(line.id, { focus: false })) return "La ligne n’est pas visible dans la grille.";
+    return { id: line.id, title: line.title, revision: token };
+  }
+
   function run(action: PricingRoundAction): Promise<string | null> {
     if (action.type === "next") {
       next(false);
@@ -411,7 +444,12 @@ export function createPricingRoundController(editor: PricingRoundEditor) {
   }
 
   return {
-    versionId: editor.versionId, store, run, prepare, apply, ignore, openPreselection,
+    versionId: editor.versionId, store, run, findLine, prepare, apply, ignore, openPreselection,
+    blocksNavigation: () => Boolean(editor.read().pending || view()?.busy || view()?.proposal),
+    isCurrentLine(line: { id: string; title: string; revision: string }) {
+      const current = editor.read();
+      return current.token === line.revision && !current.pending && itemOf(line.id)?.title === line.title;
+    },
     /** The member's « Ligne suivante → »: the focus follows the line. */
     next: () => next(true),
     /** The browser's agent moving the round: the focus stays where the member is. */

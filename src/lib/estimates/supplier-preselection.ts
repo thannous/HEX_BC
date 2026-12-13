@@ -28,7 +28,8 @@ export type EstimateSupplierComparisonAlternativeKind =
   | "best_price"
   | "most_recent"
   | "preferred_supplier"
-  | "selected_current";
+  | "selected_current"
+  | "other";
 
 export type EstimateSupplierComparisonCoverageStatus =
   | "covered"

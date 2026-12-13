@@ -7,11 +7,11 @@ import { useUserContext } from "@/lib/auth/user-context";
 
 const DashboardAssistantWorkspace = dynamic(() => import("./DashboardAssistantWorkspace"));
 
-export function AssistantDock({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+export function AssistantDock({ enabled, webMcp = false, children }: { enabled: boolean; webMcp?: boolean; children: ReactNode }) {
   const { profile, tenantId } = useUserContext();
   if (!enabled || !profile?.id || !tenantId) return children;
   return (
-    <DashboardAssistantWorkspace key={profile.id + ":" + tenantId} userId={profile.id} tenantId={tenantId}>
+    <DashboardAssistantWorkspace key={profile.id + ":" + tenantId} userId={profile.id} tenantId={tenantId} webMcp={webMcp}>
       {children}
     </DashboardAssistantWorkspace>
   );

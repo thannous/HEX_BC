@@ -30,6 +30,7 @@ import { verticalLineProof, verticalProofLinks } from "@/lib/takeoff/vertical-li
 import Link from "next/link";
 import { hasTakeoffSourceBadge } from "@/lib/takeoff/source-badge";
 import { Popover } from "@/components/ui-legacy/Popover";
+import { DpgfPostNumber } from "@/components/estimates/components/estimate-editor-row/DpgfPostNumber";
 import { EstimateLineTruthBadges } from "@/components/estimates/components/estimate-editor-row/EstimateLineTruthBadges";
 import {
   ESTIMATE_QUALITY_FLAG_META,
@@ -606,8 +607,6 @@ export function LineRow({
   // Contenus longs ou rares : ils vivent dans le menu « … » de la ligne au lieu
   // d'ajouter un rang de badges et de messages sous le titre.
   const vertical = verticalLineProof(sourceMetadata);
-  const dpgfNumber = sourceMetadata && typeof sourceMetadata === "object" && "dpgf_number" in sourceMetadata &&
-    typeof sourceMetadata.dpgf_number === "string" ? sourceMetadata.dpgf_number : null;
   const hasLineDetails =
     vertical !== null ||
     siteCostLabel !== null ||
@@ -682,11 +681,7 @@ export function LineRow({
             data-testid="estimate-line-checkbox"
           />
           {!hideEditingActions ? dragHandle : null}
-          {dpgfNumber && (
-            <span className="max-w-24 shrink-0 truncate font-mono text-xs text-foreground-secondary" title={`Poste DPGF ${dpgfNumber}`}>
-              <span className="sr-only">Poste DPGF </span>{dpgfNumber}
-            </span>
-          )}
+          <DpgfPostNumber sourceMetadata={sourceMetadata} />
           <div className="estimate-line-designation">
             <div
               ref={setCatalogueSuggestionsAnchor}
@@ -1173,6 +1168,7 @@ export function LineRow({
           <DropdownMenu>
             <DropdownMenuTrigger
               className="btn btn-ghost btn-sm"
+              data-estimate-line-menu={item.id}
               aria-label={`Plus d'actions pour ${item.title || "la ligne"}`}
             >
               <EllipsisVerticalIcon aria-hidden="true" className="size-4" />

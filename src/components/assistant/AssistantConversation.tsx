@@ -1,8 +1,9 @@
 "use client";
 
+import type { BusinessActionsHandle } from "./AssistantBusinessActions";
 import { PipeConversationResult } from "./PipeConversationResult";
 import Link from "next/link";
-import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import { loadAssistantThread } from "@/app/dashboard/_actions/assistant";
 import { assistantTurnSettings, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
@@ -93,11 +94,12 @@ const holdsCard = (anchor: string) => /[^|,+]/.test(anchor);
  * the member asks for it, or when what arrived cannot be read in a line: a card, a refusal that asks for a gesture.
  * Folded, it opens again on one question.
  */
-export default function AssistantConversation({ context, userId, tenantId, visible, covered, pathname, onHome, openHome, workbookSnapshot, beforeSend,
+export default function AssistantConversation({ business, context, userId, tenantId, visible, covered, pathname, onHome, openHome, workbookSnapshot, beforeSend,
   onWorkbookExclusion, onWorkbookReliabilityZero, onCollapse, onAnswered, headerActions, docked, narrow }: {
   /** The page's context: its registration, else its address. */
   context: AssistantSessionContext; userId: string; tenantId: string;
   beforeSend?: { projectId: string; versionId: string };
+  business?: RefObject<BusinessActionsHandle | null>;
   /** The chatbox is open on a page that has it. */
   visible: boolean;
   /** The workbook's controls take the conversation's place; its header stays. */
@@ -133,7 +135,17 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const store = threads.projectId === undefined ? null : saved ? `saved:${saved.projectId}:${threads.key}` : `tab:${storageKey}:${tabGeneration}`;
   // The conversation shown, as a question's late effects read it: set once the change is drawn.
   const shownStore = useRef(store);
-  useEffect(() => { shownStore.current = store; });
+  const shownScope = useRef({ pathname, projectId: threads.projectId });
+  useLayoutEffect(() => {
+    // While an estimate loads, useAssistantThreads retains the previous project. Only a
+    // different conversation in the same resolved project is a manual switch here.
+    if (shownScope.current.pathname === pathname && shownScope.current.projectId === threads.projectId &&
+        shownStore.current !== null && shownStore.current !== store) {
+      business?.current?.resetConversation();
+    }
+    shownScope.current = { pathname, projectId: threads.projectId };
+    shownStore.current = store;
+  }, [business, pathname, store, threads.projectId]);
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   // The answer being written, for the conversation it was asked in (`of`): another conversation never paints it.
@@ -335,6 +347,12 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     const from = aside ? "screen" : level;
     const asked: AssistantSessionContext = toolSignal ? { kind: "home" } : aside ? context : turnContext;
     const askedKey = JSON.stringify(asked);
+    const execute = toolSignal || aside || retry ? null : business?.current?.capture({
+      projectId: asked.kind === "project" || asked.kind === "materials" ? asked.projectId : undefined,
+      versionId: asked.kind === "estimate" ? asked.versionId : asked.kind === "project" ? asked.screen.versionId : undefined,
+      lineId: from === "selection" ? label.selection?.lineId ?? undefined : undefined,
+      itemId: from === "screen" && cards.takeoff ? cards.takeoffItemId ?? undefined : undefined,
+    }, text => { if (here() && !signal.aborted) setNotice(text); });
     const analysisSnapshot = asked.kind === "workbook" ? workbookSnapshot : undefined;
     const fromComposer = !toolSignal && !aside && !retry;
     const attachments = fromComposer ? files : [];
@@ -400,6 +418,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         body: JSON.stringify({ content: question, context: asked, history, userId, tenantId,
           ...(target ? { conversation: { ...target, ...(retry ? { retryOf: retry.id } : {}) } } : {}),
           ...(toolSignal ? { webMcp: true } : pageRequest(from)),
+          ...(execute ? { businessActions: true } : {}),
           ...(analysisSnapshot ? { workbookLoaded: true } : {}),
           ...(encoded.length ? { files: encoded } : {}),
           aiSettings }),
@@ -464,6 +483,9 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         } else if (part.type === "done") {
           cancelText();
           finished = true;
+          if (part.command && part.message?.status === "complete" && !part.error && here() && !signal.aborted) {
+            void execute?.(part.command, signal);
+          }
           const answerId = part.message?.id ?? crypto.randomUUID();
           const criterion = analysisSnapshot ? part.workbookExclusion : undefined;
           if (analysisSnapshot && criterion && here()) setWorkbookAction({ messageId: answerId, snapshot: analysisSnapshot, criterion });
@@ -588,6 +610,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   }
 
   function startNew() {
+    business?.current?.resetConversation();
     if (saved) threads.select(null);
     else {
       try { sessionStorage.removeItem(storageKey); } catch { /* Nothing kept to forget. */ }

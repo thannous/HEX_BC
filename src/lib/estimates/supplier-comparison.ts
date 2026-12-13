@@ -25,7 +25,8 @@ import type {
 
 export type SupplierComparisonAlternativeKind =
   | SupplierAlternativeKind
-  | "selected_current";
+  | "selected_current"
+  | "other";
 
 type SuggestedSupplierAlternative = SupplierAlternative;
 
@@ -73,23 +74,6 @@ export type HydratedSuggestedCatalogueCandidate = Omit<
   supplier_price_id: string;
   supplier_id: string;
   supplier_name: string;
-};
-
-type EstimateSupplierComparisonSourceAlternative = {
-  transport_mode?: "included" | "excluded" | null;
-  supplier_price_id: string;
-  supplier_id: string;
-  supplier_name: string;
-  adjusted_unit_price_cents: number;
-  /** 2.9: price per purchase unit, for a line written in it. */
-  adjusted_purchase_unit_price_cents?: number | null;
-  /** Devise du prix fournisseur ; null = déjà dans la devise du devis. */
-  currency: string | null;
-  supplier_reference: string | null;
-  catalogue_url: string | null;
-  updated_at: string | null;
-  is_stale: boolean;
-  product_designation: string;
 };
 
 export type EstimateSupplierComparisonAlternative = SupplierOfferConditions & {
@@ -145,30 +129,6 @@ export type EstimateSupplierComparisonCoverageSummary = {
   stale_items: number;
 };
 
-export type EstimateSupplierComparisonCandidate = {
-  transport_mode?: "included" | "excluded" | null;
-  supplier_price_id: string;
-  supplier_id: string;
-  supplier_name: string;
-  adjusted_unit_price_cents: number;
-  adjusted_purchase_unit_price_cents?: number | null;
-  /** Devise du prix fournisseur ; null = déjà dans la devise du devis. */
-  currency: string | null;
-  supplier_reference: string | null;
-  catalogue_url: string | null;
-  updated_at: string | null;
-  is_stale: boolean;
-  product_designation: string;
-  alternatives: SuggestedSupplierAlternative[];
-};
-
-const SUPPLIER_COMPARISON_ALTERNATIVE_KIND_ORDER: SupplierComparisonAlternativeKind[] = [
-  "best_price",
-  "most_recent",
-  "selected_current",
-  "preferred_supplier",
-];
-
 export function buildSuggestedCatalogueAlternatives(input: {
   productCandidates: HydratedSuggestedCatalogueCandidate[];
   preferredSupplierId: string | null;
@@ -185,7 +145,7 @@ export function buildSuggestedCatalogueAlternatives(input: {
     alternatives.push({
       kind,
       supplier_price_id: selected.supplier_price_id,
-    transport_mode: selected.transport_mode ?? null,
+      transport_mode: selected.transport_mode ?? null,
       supplier_id: selected.supplier_id,
       supplier_name: selected.supplier_name,
       unit_price_cents: selected.unit_price_cents,
@@ -224,222 +184,62 @@ export function buildSuggestedCatalogueAlternatives(input: {
   return alternatives;
 }
 
-function toEstimateSupplierComparisonSourceAlternative(input: {
-  transport_mode?: "included" | "excluded" | null;
-  supplier_price_id: string;
-  supplier_id: string;
-  supplier_name: string;
-  adjusted_unit_price_cents: number;
-  adjusted_purchase_unit_price_cents?: number | null;
-  currency?: string | null;
-  supplier_reference: string | null;
-  catalogue_url: string | null;
-  updated_at: string | null;
-  is_stale: boolean;
-  product_designation: string;
-}): EstimateSupplierComparisonSourceAlternative {
-  return {
-    supplier_price_id: input.supplier_price_id,
-    transport_mode: input.transport_mode ?? null,
-    supplier_id: input.supplier_id,
-    supplier_name: input.supplier_name,
-    adjusted_unit_price_cents: input.adjusted_unit_price_cents,
-    adjusted_purchase_unit_price_cents: input.adjusted_purchase_unit_price_cents ?? null,
-    currency: input.currency ?? null,
-    supplier_reference: input.supplier_reference,
-    catalogue_url: input.catalogue_url,
-    updated_at: input.updated_at,
-    is_stale: input.is_stale,
-    product_designation: input.product_designation,
-  };
-}
+/** One product, before the catalogue search shortens it to its display badges. */
+export type ComparisonProduct = {
+  candidates: HydratedSuggestedCatalogueCandidate[];
+  preferredSupplierId: string | null;
+};
 
-function toEstimateSupplierComparisonAlternative(input: {
-  kind: SupplierComparisonAlternativeKind;
-  alternative: EstimateSupplierComparisonSourceAlternative;
-  selectedSupplierPriceId: string | null;
-}): EstimateSupplierComparisonAlternative {
-  return {
-    kind: input.kind,
-    supplier_price_id: input.alternative.supplier_price_id,
-    transport_mode: input.alternative.transport_mode ?? null,
-    supplier_id: input.alternative.supplier_id,
-    supplier_name: input.alternative.supplier_name,
-    adjusted_unit_price_cents: input.alternative.adjusted_unit_price_cents,
-    adjusted_purchase_unit_price_cents: input.alternative.adjusted_purchase_unit_price_cents,
-    currency: input.alternative.currency,
-    supplier_reference: input.alternative.supplier_reference,
-    catalogue_url: input.alternative.catalogue_url,
-    updated_at: input.alternative.updated_at,
-    is_stale: input.alternative.is_stale,
-    product_designation: input.alternative.product_designation,
-    is_selected:
-      input.selectedSupplierPriceId !== null &&
-      input.alternative.supplier_price_id === input.selectedSupplierPriceId,
-  };
-}
-
-function findSuggestedAlternativeByKind(
-  alternatives: SuggestedSupplierAlternative[],
-  kind: SupplierAlternativeKind
-) {
-  return alternatives.find((alternative) => alternative.kind === kind) ?? null;
-}
-
+/**
+ * Rank every offer for THIS line before shortening the list. In particular a cheap
+ * price per box must never displace a usable unit price. Keep the current choice
+ * even if withdrawn, and show rejected prices so their refusal can be explained.
+ */
 export function buildEstimateSupplierComparisonAlternatives(input: {
-  candidate: EstimateSupplierComparisonCandidate;
+  product: ComparisonProduct;
   selectedSupplierPriceId: string | null;
+  conditions: ReadonlyMap<string, SupplierOfferConditions>;
+  line: { currency: string; quantity: number; unit: string | null };
 }): EstimateSupplierComparisonAlternative[] {
-  const alternativesByKind = new Map<
-    SupplierComparisonAlternativeKind,
-    EstimateSupplierComparisonAlternative
-  >();
-
-  const registerAlternative = (
-    kind: SupplierComparisonAlternativeKind,
-    alternative: EstimateSupplierComparisonSourceAlternative | null
-  ) => {
-    if (!alternative) {
-      return;
-    }
-
-    const existingEntry = Array.from(alternativesByKind.values()).find(
-      (entry) => entry.supplier_price_id === alternative.supplier_price_id
-    );
-    if (existingEntry) {
-      if (
-        input.selectedSupplierPriceId !== null &&
-        existingEntry.supplier_price_id === input.selectedSupplierPriceId
-      ) {
-        existingEntry.is_selected = true;
-      }
-      return;
-    }
-
-    const normalized = toEstimateSupplierComparisonAlternative({
-      kind,
-      alternative,
-      selectedSupplierPriceId: input.selectedSupplierPriceId,
-    });
-
-    alternativesByKind.set(kind, normalized);
-  };
-
-  const bestPrice = findSuggestedAlternativeByKind(input.candidate.alternatives, "best_price");
-  const mostRecent = findSuggestedAlternativeByKind(input.candidate.alternatives, "most_recent");
-  const preferredSupplier = findSuggestedAlternativeByKind(
-    input.candidate.alternatives,
-    "preferred_supplier"
-  );
-
-  registerAlternative(
-    "best_price",
-    bestPrice
-      ? toEstimateSupplierComparisonSourceAlternative({
-          supplier_price_id: bestPrice.supplier_price_id,
-    transport_mode: bestPrice.transport_mode ?? null,
-          supplier_id: bestPrice.supplier_id,
-          supplier_name: bestPrice.supplier_name,
-          adjusted_unit_price_cents: bestPrice.adjusted_unit_price_cents,
-          adjusted_purchase_unit_price_cents: bestPrice.adjusted_purchase_unit_price_cents ?? null,
-          currency: bestPrice.currency ?? null,
-          supplier_reference: bestPrice.supplier_reference,
-          catalogue_url: bestPrice.catalogue_url,
-          updated_at: bestPrice.updated_at,
-          is_stale: bestPrice.is_stale,
-          product_designation: input.candidate.product_designation,
-        })
-      : null
-  );
-  registerAlternative(
-    "most_recent",
-    mostRecent
-      ? toEstimateSupplierComparisonSourceAlternative({
-          supplier_price_id: mostRecent.supplier_price_id,
-    transport_mode: mostRecent.transport_mode ?? null,
-          supplier_id: mostRecent.supplier_id,
-          supplier_name: mostRecent.supplier_name,
-          adjusted_unit_price_cents: mostRecent.adjusted_unit_price_cents,
-          adjusted_purchase_unit_price_cents: mostRecent.adjusted_purchase_unit_price_cents ?? null,
-          currency: mostRecent.currency ?? null,
-          supplier_reference: mostRecent.supplier_reference,
-          catalogue_url: mostRecent.catalogue_url,
-          updated_at: mostRecent.updated_at,
-          is_stale: mostRecent.is_stale,
-          product_designation: input.candidate.product_designation,
-        })
-      : null
-  );
-  registerAlternative(
-    "preferred_supplier",
-    preferredSupplier
-      ? toEstimateSupplierComparisonSourceAlternative({
-          supplier_price_id: preferredSupplier.supplier_price_id,
-    transport_mode: preferredSupplier.transport_mode ?? null,
-          supplier_id: preferredSupplier.supplier_id,
-          supplier_name: preferredSupplier.supplier_name,
-          adjusted_unit_price_cents: preferredSupplier.adjusted_unit_price_cents,
-          adjusted_purchase_unit_price_cents: preferredSupplier.adjusted_purchase_unit_price_cents ?? null,
-          currency: preferredSupplier.currency ?? null,
-          supplier_reference: preferredSupplier.supplier_reference,
-          catalogue_url: preferredSupplier.catalogue_url,
-          updated_at: preferredSupplier.updated_at,
-          is_stale: preferredSupplier.is_stale,
-          product_designation: input.candidate.product_designation,
-        })
-      : null
-  );
-
-  const selectedAlternative =
-    input.selectedSupplierPriceId === null
-      ? null
-      : input.candidate.supplier_price_id === input.selectedSupplierPriceId
-        ? toEstimateSupplierComparisonSourceAlternative({
-            supplier_price_id: input.candidate.supplier_price_id,
-    transport_mode: input.candidate.transport_mode ?? null,
-            supplier_id: input.candidate.supplier_id,
-            supplier_name: input.candidate.supplier_name,
-            adjusted_unit_price_cents: input.candidate.adjusted_unit_price_cents,
-            adjusted_purchase_unit_price_cents: input.candidate.adjusted_purchase_unit_price_cents ?? null,
-            currency: input.candidate.currency ?? null,
-            supplier_reference: input.candidate.supplier_reference,
-            catalogue_url: input.candidate.catalogue_url,
-            updated_at: input.candidate.updated_at,
-            is_stale: input.candidate.is_stale,
-            product_designation: input.candidate.product_designation,
-          })
-        : (() => {
-            const selected = input.candidate.alternatives.find(
-              (alternative) =>
-                alternative.supplier_price_id === input.selectedSupplierPriceId
-            );
-            if (!selected) {
-              return null;
-            }
-
-            return toEstimateSupplierComparisonSourceAlternative({
-              supplier_price_id: selected.supplier_price_id,
-    transport_mode: selected.transport_mode ?? null,
-              supplier_id: selected.supplier_id,
-              supplier_name: selected.supplier_name,
-              adjusted_unit_price_cents: selected.adjusted_unit_price_cents,
-              adjusted_purchase_unit_price_cents: selected.adjusted_purchase_unit_price_cents ?? null,
-              currency: selected.currency ?? null,
-              supplier_reference: selected.supplier_reference,
-              catalogue_url: selected.catalogue_url,
-              updated_at: selected.updated_at,
-              is_stale: selected.is_stale,
-              product_designation: input.candidate.product_designation,
-            });
-          })();
-
-  registerAlternative("selected_current", selectedAlternative);
-
-  return SUPPLIER_COMPARISON_ALTERNATIVE_KIND_ORDER.map((kind) =>
-    alternativesByKind.get(kind)
-  ).filter((alternative): alternative is EstimateSupplierComparisonAlternative =>
-    Boolean(alternative)
-  );
+  const { candidates, preferredSupplierId } = input.product;
+  const rows = candidates.map((candidate): EstimateSupplierComparisonAlternative => ({
+    ...(input.conditions.get(candidate.supplier_price_id) ?? { is_active: false }),
+    kind: "other",
+    supplier_price_id: candidate.supplier_price_id,
+    supplier_id: candidate.supplier_id,
+    supplier_name: candidate.supplier_name,
+    supplier_reference: candidate.supplier_reference,
+    product_designation: candidate.product_designation,
+    adjusted_unit_price_cents: candidate.adjusted_unit_price_cents,
+    adjusted_purchase_unit_price_cents: candidate.adjusted_purchase_unit_price_cents ?? null,
+    transport_mode: candidate.transport_mode ?? null,
+    currency: candidate.currency ?? null,
+    updated_at: candidate.updated_at,
+    catalogue_url: candidate.catalogue_url,
+    is_stale: candidate.is_stale,
+    is_selected: candidate.supplier_price_id === input.selectedSupplierPriceId,
+  }));
+  const active = rows.filter(row => row.is_active !== false && isSupplierOfferPriceEligible(row));
+  const ranked = active.map(offer => ({
+    offer, price: alternativePriceForLineUnit(offer, input.line.unit).priceCents,
+    refusal: supplierOfferIneligibility(offer, input.line),
+  })).sort((a, b) => compareSupplierPrices(a.price, b.price, a.offer.updated_at, b.offer.updated_at,
+    a.offer.supplier_price_id, b.offer.supplier_price_id));
+  const result = new Map<string, EstimateSupplierComparisonAlternative>();
+  function add(kind: SupplierComparisonAlternativeKind, offer?: EstimateSupplierComparisonAlternative | null) {
+    if (offer && !result.has(offer.supplier_price_id)) result.set(offer.supplier_price_id, { ...offer, kind });
+  }
+  add("best_price", ranked.find(row => !row.refusal)?.offer);
+  add("most_recent", getMostRecentRecord(active));
+  add("selected_current", rows.find(row => row.is_selected));
+  add("preferred_supplier", getMostRecentRecord(active.filter(row => row.supplier_id === preferredSupplierId)));
+  // Bound the response, not the ranking. Preserve the cheapest rejected offer too.
+  add("other", ranked.find(row => row.refusal)?.offer);
+  for (const { offer } of ranked) {
+    if (result.size >= 8) break;
+    add("other", offer);
+  }
+  return [...result.values()];
 }
 
 export function findSelectedSupplierComparisonAlternative(
@@ -489,6 +289,7 @@ export function computeEstimateSupplierComparisonRiskFlags(input: {
 }
 
 export function computeEstimateSupplierComparisonCoverageStatus(input: {
+  line: { currency: string; unit: string | null; quantity: number };
   alternatives: EstimateSupplierComparisonAlternative[];
   selectedAlternative: EstimateSupplierComparisonAlternative | null;
   riskFlags: EstimateSupplierComparisonRiskFlag[];
@@ -501,12 +302,8 @@ export function computeEstimateSupplierComparisonCoverageStatus(input: {
     return "stale" satisfies EstimateSupplierComparisonCoverageStatus;
   }
 
-  // A7: a retained offer that prices nothing (unmarked 0 €, or price unknown) covers nothing.
-  // Needs the offer price and marking merged by readSupplierOfferConditions.
-  if (
-    input.riskFlags.includes("selection_missing") ||
-    (input.selectedAlternative !== null && !isSupplierOfferPriceEligible(input.selectedAlternative))
-  ) {
+  // A historical choice can be displayed but cannot cover a line it cannot price.
+  if (!input.selectedAlternative || supplierOfferIneligibility(input.selectedAlternative, input.line)) {
     return "ambiguous" satisfies EstimateSupplierComparisonCoverageStatus;
   }
 
@@ -726,8 +523,10 @@ export function buildEstimateSupplierPreselectionReview(input: {
 }
 
 /** Lowest unit cost, then most recently updated offer at that price. */
-export function compareSupplierPrices(leftCents: number, rightCents: number, leftDate: string | null, rightDate: string | null) {
-  return leftCents - rightCents || toTimestamp(rightDate) - toTimestamp(leftDate);
+export function compareSupplierPrices(
+  leftCents: number, rightCents: number, leftDate: string | null, rightDate: string | null, leftId = "", rightId = "",
+) {
+  return leftCents - rightCents || toTimestamp(rightDate) - toTimestamp(leftDate) || leftId.localeCompare(rightId);
 }
 
 export function toTimestamp(value: string | null | undefined) {

@@ -13,6 +13,8 @@ export type AssistantTool = {
   /** Shown to the user while the tool runs, e.g. « Lecture du devis ». */
   activity: string;
   input: z.ZodType;
+  /** A sole extraction tool. Only the application's fixed acknowledgement is shown or saved. */
+  handoff?: { pending: string; clarify: string };
   /** `signal` is the answer's: the member's Stop and its time bound. A read that can pass it on to its download does. */
   run(input: unknown, signal: AbortSignal): Promise<unknown>;
 };
@@ -158,6 +160,8 @@ export async function runAssistantLoop(options: {
   const maxToolCalls = options.maxToolCalls ?? ASSISTANT_MAX_TOOL_CALLS;
   const tools = new Map(options.tools.map((tool) => [tool.name, tool]));
   const input = [...options.input];
+  const single = options.tools.length === 1 ? options.tools[0] : undefined;
+  const handoff = single?.handoff;
   const texts: string[] = [];
   const used: AssistantLoopResult["tools"] = [];
   const usage: AssistantTokenUsage = { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0 };
@@ -170,12 +174,15 @@ export async function runAssistantLoop(options: {
     options.documents?.requestStarting();
     const turn = await options.callModel(
       toolsAllowed ? { input, toolsAllowed } : { input, toolsAllowed, finalInstruction: FINAL_REQUEST_INSTRUCTION },
-      options.emit, options.signal,
+      handoff ? () => {} : options.emit, options.signal,
     );
     options.documents?.requestSucceeded();
     options.emit({ type: "model_turn_finished" });
     modelCalls += 1;
     for (const key of ["inputTokens", "outputTokens", "reasoningTokens", "totalTokens"] as const) usage[key] += turn.usage[key];
+    if (handoff && (!toolsAllowed || turn.toolCalls.length !== 1 || turn.toolCalls[0].name !== single?.name)) {
+      return { text: handoff.clarify, tools: used, usage, modelCalls };
+    }
     if (turn.text.trim()) texts.push(turn.text.trim());
     if (turn.toolCalls.length === 0) return { text: texts.join("\n\n"), tools: used, usage, modelCalls };
     // A request without tools is the last one: a call it still makes is not run, and no request follows it. Without
@@ -200,6 +207,7 @@ export async function runAssistantLoop(options: {
       toolCalls += 1;
       used.push({ name: call.name, activity, ok: result.ok });
       options.emit({ type: "tool_finished", callId: call.callId, ok: result.ok });
+      if (handoff) return { text: result.ok ? handoff.pending : handoff.clarify, tools: used, usage, modelCalls };
       input.push({ type: "function_call_output", call_id: call.callId, output: result.output });
       if (result.attachment) attachments.push(result.attachment);
     }
