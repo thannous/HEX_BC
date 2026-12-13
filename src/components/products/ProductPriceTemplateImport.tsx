@@ -371,7 +371,7 @@ export function ProductPriceTemplateImport({
           </DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="gap-6">
+        <DialogBody className="gap-6 overflow-y-auto overscroll-contain">
           <section className="rounded-control border border-border bg-surface-subtle p-4">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>

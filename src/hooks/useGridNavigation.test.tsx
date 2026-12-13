@@ -781,6 +781,24 @@ describe("useGridNavigation", () => {
     listen.mockRestore();
   });
 
+  it("requests a distant row without moving the keyboard from the assistant when the row mounts", async () => {
+    const rows = createRows(120);
+    const onActiveCellNotMounted = vi.fn();
+    let navigation: GridNavigationResult;
+    const harness = (mountedRowIds: string[]) => <Harness rows={rows} mountedRowIds={mountedRowIds}
+      options={{ onActiveCellNotMounted }} onNavigation={value => { navigation = value; }} />;
+    const { rerender } = render(harness(["S", "L1", "L2"]));
+    const outside = screen.getByTestId("outside");
+    outside.focus();
+    const last = { rowId: "L120", columnKey: "title" };
+    act(() => navigation.selectCell(last, { focus: false }));
+    expect(onActiveCellNotMounted).toHaveBeenCalledExactlyOnceWith(last);
+    rerender(harness(["L118", "L119", "L120"]));
+    await act(async () => {});
+    expect(activeCellId()).toBe("L120::title");
+    expect(outside).toHaveFocus();
+  });
+
   it("asks for a row that is not rendered and focuses it when it arrives", async () => {
     const rows = createRows(12);
     const onActiveCellNotMounted = vi.fn();

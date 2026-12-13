@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import type { ItemTemplateEditorRequest, ItemTemplateWorkflow } from "@/lib/assistant/item-template-contract";
 import type { CountSymbolSheetRequest, CountSymbolWorkflow } from "@/lib/assistant/count-symbol-contract";
@@ -127,6 +127,16 @@ export const AssistantDockContext = createContext<DockContext | null>(null);
 
 export function useDashboardAssistant() {
   return useContext(AssistantDockContext);
+}
+
+/** A late cleanup from the previous page must leave its replacement registered. */
+export function usePageRegistration<T extends { pathname: string }>(pathname: string) {
+  const [active, setActive] = useState<T | null>(null);
+  const register = useCallback((value: T) => {
+    setActive(value);
+    return () => setActive(current => current === value ? null : current);
+  }, []);
+  return [active?.pathname === pathname ? active : null, register] as const;
 }
 
 export function useAssistantScreen(scope: AssistantScope | null) {

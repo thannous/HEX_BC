@@ -72,6 +72,7 @@ import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
 import { HandTipScope } from "./HandTipScope";
 import { HandMeasuresRemoveDialog } from "./HandMeasuresRemoveDialog";
+import { draftForTool, liveUndoIds, remainingUndo, type PendingUndo, type StrokeDraft, type UndoBatch } from "./handMeasureTransitions";
 import { useHandCarry, type HandCarry } from "./useHandCarry";
 import { sameTrace, useHandFollow } from "./useHandFollow";
 import { useHandOverlap, type HandOverlapAccepted, type HandOverlapGo } from "./useHandOverlap";
@@ -125,11 +126,6 @@ const inBatches = <T,>(items: readonly T[]) => Array.from({ length: Math.ceil(it
   (_, index) => items.slice(index * PLAN_TRACE_COMMAND_GESTURES, (index + 1) * PLAN_TRACE_COMMAND_GESTURES));
 
 type Failed = { command: PlanTraceCommand; after: After };
-type PendingUndo = { ids: string[]; removedBefore: number };
-function unconfirmedUndo(command: PlanTraceCommand, after: Extract<After, { kind: "undo" }>): PendingUndo {
-  const confirmed = after.through - command.gestures.length;
-  return { ids: after.ids.slice(confirmed), removedBefore: after.removedBefore + confirmed };
-}
 type ScaleDraft = HandMeasuresContextValue["scaleDraft"];
 type Saved = { id: string; page: number; kind: HandMeasure; points: PlanTracePoint[]; origin: "hand" | "drawing" };
 /** Runs taken at once (« Prendre »): each laid as a tracé, in batches, on a page; how many were already measured. */
@@ -139,7 +135,7 @@ type Take = { page: number; adds: Array<{ id: string; points: PlanTracePoint[] }
  * of the take's runs are written once it is (`through`), for a retried batch to end the take as a first send would.
  */
 type After = { kind: "trace" } | { kind: "fill" } | { kind: "take"; ids: string[]; take: Take; through: number }
-  | { kind: "undo"; ids: string[]; through: number; removedBefore: number }
+  | UndoBatch
   | { kind: "remove"; restore: HandNotice["restore"] | null; said: string } | { kind: "restore" } | { kind: "scale" };
 
 export function HandMeasuresScope({ projectId, target, page, showPage, retain = null, client: given, onRefused, carry = null, onCarried,
@@ -171,10 +167,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [scaleFirst, setScaleFirst] = useState<HandTool | null>(null);
   /** The page (of this poste and copy) where the member declined posing the scale first. */
   const [declined, setDeclined] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{
-    page: number; points: PlanTracePoint[];
-    paused?: { tool: "trace" | "pick"; points: PlanTracePoint[] };
-  }>({ page, points: [] });
+  const [draft, setDraft] = useState<StrokeDraft>({ page, points: [] });
   /** « Tracer puis choisir »: the measure chosen (null: the poste's, else a length), the stroke finished, the one erased. */
   const [pickChoice, setPickChoice] = useState<HandMeasure | null>(null);
   const [picked, setPicked] = useState<TracePicked | null>(null);
@@ -223,7 +216,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [failed, setFailed] = useState<Failed | null>(null);
   // An interrupted undo whose command can no longer be replayed (stale revision or turned page). Only offer
   // the remaining ids, on their original page, once a fresh read is available. Never resume writes automatically.
-  const [pausedUndos, setPausedUndos] = useState(new Map<number, PendingUndo>());
+  const [pausedUndos, setPausedUndos] = useState(() => new Map<number, PendingUndo>());
   const pauseUndo = useCallback((at: number, pending: PendingUndo) => {
     setPausedUndos(previous => new Map(previous).set(at, pending));
   }, []);
@@ -282,7 +275,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   if (shownPage !== page) {
     if (identity === shownIdentity) {
       if (failed?.after.kind === "undo" && failed.command.page.page === shownPage) {
-        pauseUndo(shownPage, unconfirmedUndo(failed.command, failed.after));
+        pauseUndo(shownPage, remainingUndo(failed.after, failed.command));
       } else if (notice?.undo && notice.undoRemoved !== undefined) {
         pauseUndo(shownPage, { ids: notice.undo, removedBefore: notice.undoRemoved });
       }
@@ -499,8 +492,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const remaining = new Map(pausedUndos);
     remaining.delete(page);
     setPausedUndos(remaining);
-    const live = new Set(traces.map(trace => trace.id));
-    const undo = paused.ids.filter(id => live.has(id));
+    const undo = liveUndoIds(paused.ids, traces);
     if (undo.length) setNotice({ text: uiText("Annulation interrompue. Vérifiez les tracés restants avant de continuer."),
       tone: "warning", undo, undoRemoved: paused.removedBefore });
   }
@@ -563,16 +555,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     // No tool on, no tool shown as asked first (« Tracer » pressed with nothing on).
     if (next === null) setScaleFirst(null);
     setPointer(null);
-    // Keep only unfinished vertices, never a save or a completed stroke. The existing resets of the
-    // draft on a different poste, page, copy or unit also discard suspended vertices.
-    setDraft(current => {
-      if (pause && (before === "trace" || before === "pick") && current.page === page && current.points.length) {
-        return { page, points: [], paused: { tool: before, points: current.points } };
-      }
-      if (current.paused) return { page, points: current.page === page && current.paused.tool === next ? current.paused.points : [] };
-      if (next !== "trace" && next !== "pick") return { page, points: [] };
-      return (next === "pick") !== (before === "pick") && before !== "scale" ? { page, points: [] } : current;
-    });
+    setDraft(current => draftForTool(current, page, before, next, pause));
     if (next !== "pick") setPicked(null);
     if (next !== "fill") setFill(null);
     // The stroke or the zone left with its tool: its command lost to the network is not sent again from another one.
@@ -753,7 +736,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       if (result.outcome === "stale") {
         setFailed(settled);
         lastRefusal.current = SAY.stale;
-        if (after.kind === "undo") pauseUndo(command.page.page, unconfirmedUndo(command, after));
+        if (after.kind === "undo") pauseUndo(command.page.page, remainingUndo(after, command));
         if (here()) setNotice({ text: SAY.stale, tone: "warning" });
         const next = await read();
         // A stroke or a zone an earlier command already wrote (its answer lost, then sent again): the page read again
@@ -790,14 +773,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         if (!complete && !retrying) return true;
         const next = await read();
         if (latest.current.identity !== at) return false;
-        const count = after.removedBefore + after.through;
+        const remaining = remainingUndo(after);
         if (!here() || (!complete && !next)) {
-          if (!complete) pauseUndo(command.page.page, { ids: after.ids.slice(after.through), removedBefore: count });
+          if (!complete) pauseUndo(command.page.page, remaining);
           return false;
         }
-        // A replay confirms our own batch, not concurrent removals in the unsent tail.
-        const live = new Set(next?.pages.find(row => row.page === command.page.page)?.traces.map(t => t.id));
-        const undo = after.ids.slice(after.through).filter(id => next?.edit.allowed && live.has(id));
+        const count = remaining.removedBefore;
+        const refreshed = next?.edit.allowed && next.pages.find(row => row.page === command.page.page);
+        const undo = refreshed ? liveUndoIds(remaining.ids, refreshed.traces) : [];
         const text = !undo.length
           ? uiFill(count > 1 ? uiText("{count} parcours retirés.") : uiText("{count} parcours retiré."), { count })
           : uiFill(uiText("{count} parcours retirés sur {total}. Vous pouvez annuler le reste."), { count, total: count + undo.length });
@@ -844,7 +827,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       lastRefusal.current = SAY.network;
       // Lost after the page turned: held for none, the page read again shows whether it was written.
       if (!here()) {
-        if (after.kind === "undo") pauseUndo(command.page.page, unconfirmedUndo(command, after));
+        if (after.kind === "undo") pauseUndo(command.page.page, remainingUndo(after, command));
         void read();
         return false;
       }
@@ -1280,9 +1263,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         points: current.restore.points }], sendAdds({ kind: "restore" }));
       return;
     }
-    const live = new Set(traces.map(trace => trace.id));
-    const ids = current.undo?.filter(id => live.has(id));
-    if (!ids?.length) return;
+    const ids = liveUndoIds(current.undo ?? [], traces);
+    if (!ids.length) return;
     abandonFailed(["take"], false);
     void (async () => {
       let through = 0;

@@ -330,18 +330,14 @@ function diffFields(fields: FieldDiff[]): MergeOneFieldChange[] {
     .map((field) => ({ field: field.header, before: field.before, after: field.after }));
 }
 
-function sheetPreview(sheet: MergeOneDataSheetKey, rows: MergeOnePreviewRow[], unchanged: number): MergeOneSheetPreview {
-  return {
-    sheet,
-    name: MERGEONE_SHEETS[sheet],
-    counts: {
-      created: rows.filter((row) => row.status === "create").length,
-      updated: rows.filter((row) => row.status === "update").length,
-      unchanged,
-      errors: rows.filter((row) => row.status === "error").length,
-    },
-    rows,
-  };
+export function sheetPreview(sheet: MergeOneDataSheetKey, rows: MergeOnePreviewRow[], unchanged: number): MergeOneSheetPreview {
+  const counts = { created: 0, updated: 0, unchanged, errors: 0 };
+  for (const { status } of rows) {
+    if (status === "create") counts.created += 1;
+    if (status === "update") counts.updated += 1;
+    if (status === "error") counts.errors += 1;
+  }
+  return { sheet, name: MERGEONE_SHEETS[sheet], counts, rows };
 }
 
 const header = <Key extends string>(columns: readonly MergeOneColumn<Key>[], key: Key) =>

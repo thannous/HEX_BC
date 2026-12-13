@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  ItemDetailQueue, chooseItemDetailPlan, itemDetailAfterRemoval, itemDetailGestureOffer, itemDetailOpeningPage, itemDetailPagesOfInterest, itemTotalPlanCount,
+  ItemDetailQueue, chooseItemDetailPlan, itemDetailAfterRemoval, itemDetailGestureOffer, itemDetailNavigation,
+  itemDetailOpeningPage, itemDetailPagesOfInterest, itemDetailPosition, itemTotalPlanCount,
   type ItemDetailQueuePage,
 } from "@/lib/takeoff/item-detail";
 import { ItemDetailPlanError, createItemDetailReader, isPassingPlanFailure } from "@/lib/takeoff/item-detail-client";
@@ -131,6 +132,10 @@ describe("itemDetailOpeningPage and itemDetailPagesOfInterest", () => {
 });
 
 describe("ItemDetailQueue", () => {
+  function position(queue: ItemDetailQueue, itemId: string) {
+    const found = queue.find(itemId);
+    return itemDetailPosition(found?.page.page, found?.index);
+  }
   const page = (offset: number, ids: string[], total: number): ItemDetailQueuePage => ({
     page: { lines: ids.map((id, index) => ({ ...basinLine, itemId: id, position: offset + index })), total, offset, limit: 2,
       focusFound: false },
@@ -167,6 +172,18 @@ describe("ItemDetailQueue", () => {
     });
   });
 
+  it("keeps the review boundary across pages and distinguishes zero matches from an unknown count", () => {
+    const queue = new ItemDetailQueue();
+    const initial = page(2, ["c", "d"], 5);
+    queue.add(initial);
+    const review = { page: initial.page, notFoundCount: 2 };
+    expect(itemDetailNavigation(position(queue, "c"), review, false)).toMatchObject({ index: 2, total: 3, previous: true, next: false });
+    expect(itemDetailNavigation(position(queue, "d"), review, false)).toMatchObject({ index: null, hidden: true, notFound: true });
+    expect(itemDetailNavigation(position(queue, "d"), review, true)).toMatchObject({ index: 3, total: 5, previous: true, next: true });
+    expect(itemDetailNavigation(null, { ...review, notFoundCount: 5 }, false).listTotal).toBe(0);
+    expect(itemDetailNavigation(null, undefined, false).listTotal).toBeNull();
+  });
+
   it("finds the neighbours across a page boundary, asking for the page to read first", () => {
     const queue = new ItemDetailQueue();
     queue.add(page(2, ["c", "d"], 5));
@@ -175,14 +192,15 @@ describe("ItemDetailQueue", () => {
     queue.add(page(4, ["e"], 5));
     expect(queue.neighbour("d", 1)).toEqual({ itemId: "e" });
     expect(queue.neighbour("e", 1)).toBeNull();
-    expect(queue.position("e")).toEqual({ index: 4, total: 5, previous: null, next: null });
+    expect(position(queue, "e")).toEqual({ index: 4, total: 5, previous: null, next: null });
+    expect(position(queue, "outside")).toBeNull();
   });
 
   it("keeps a page as first read: a later read of it does not move its lines", () => {
     const queue = new ItemDetailQueue();
     queue.add(page(0, ["a", "b"], 4));
     queue.add(page(0, ["b", "a"], 4));
-    expect(queue.position("a")?.index).toBe(0);
+    expect(position(queue, "a")?.index).toBe(0);
   });
 
   it("keeps a bounded number of pages", () => {

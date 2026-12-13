@@ -738,6 +738,28 @@ describe("undoing a take across several batches", () => {
     expect(screen.queryByText("150 parcours retirés.")).toBeNull();
   });
 
+  it("waits for the original page and a fresh undo after an unconfirmed second batch", async () => {
+    const { state, apply, ids, update, pageFrame } = await take150();
+    state.answer = async command => {
+      if (state.commands.length === 5) throw new TakeoffApiError("Réseau coupé.", 0, null, null);
+      return apply(command);
+    };
+    undo();
+    await screen.findByRole("button", { name: "Réessayer" });
+    // Another screen removed one of the remaining strokes while this page was disconnected.
+    state.pages[0].traces.shift();
+    state.pages[0].revision++;
+    update({ page: 2, frame: { ...pageFrame, page: 2 } });
+    expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
+    update({ page: 1, frame: pageFrame });
+    await screen.findByRole("button", { name: "Annuler" });
+    expect(state.commands).toHaveLength(5);
+    undo();
+    await screen.findByText("149 parcours retirés.");
+    expect(state.commands.slice(5).flatMap(command => command.gestures)).toEqual(ids.slice(51).map(id => ({ type: "remove", id })));
+    expect(state.pages[0].traces).toEqual([]);
+  });
+
   it("resumes from a refreshed page even if the first read after a stale revision failed", async () => {
     const { state, apply, client, ids } = await take150();
     state.answer = async command => {
