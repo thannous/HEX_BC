@@ -462,7 +462,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
       const field = Array.from(panel.current?.querySelectorAll<HTMLTextAreaElement>("textarea") ?? [])
         .find((element) => !element.disabled && !element.closest("[hidden]"));
       field?.focus({ preventScroll: true });
-      if ((!field || document.activeElement !== field) && frames > 0) focusComposer(frames - 1);
+      if (shownOpen.current && frames > 0 && (!field || document.activeElement !== field)) focusComposer(frames - 1);
     });
   }
 
@@ -498,7 +498,10 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
     if (!canShow) return;
     const unregister = registerAssistantOpener(() => openLatest.current());
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isAssistantShortcut(event) || event.repeat || event.defaultPrevented || event.isComposing || modalDialogOpen()) return;
+      // While the conversation loads, Escape can still land on the button that opened it.
+      const escapeAtOpener = event.key === "Escape" && shownOpen.current && event.target === opener.current;
+      if (!escapeAtOpener && !isAssistantShortcut(event)) return;
+      if (event.repeat || event.defaultPrevented || event.isComposing || modalDialogOpen()) return;
       event.preventDefault();
       toggle.current();
     };

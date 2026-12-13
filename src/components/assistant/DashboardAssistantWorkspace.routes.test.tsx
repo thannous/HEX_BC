@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -60,16 +60,25 @@ it("hides the old plan and keeps the new plan's tools when the old page unmounts
   expect(result.current[0]).toBeNull();
 });
 
+// The panel can open before its conversation has loaded and focused the composer.
+async function expectComposerFocus() {
+  const field = await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
+  await waitFor(() => expect(field).toHaveFocus());
+}
+
 // jsdom lays nothing out: the room a page keeps for the assistant is measured in the browser (TesterArmy), not here.
 it("offers the status bar's entry on a tool route without a frame, and the header's button opens the assistant too", async () => {
   const user = userEvent.setup();
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><p>Statistiques fictives</p></DashboardAssistantWorkspace>);
   expect(screen.getByRole("button", { name: "Message à l’assistant" }).closest("footer")).not.toBeNull();
 
-  await user.click(screen.getByTestId("assistant-toggle"));
+  const toggle = screen.getByTestId("assistant-toggle");
+  await user.click(toggle);
   expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
+  await expectComposerFocus();
   await user.keyboard("{Escape}");
-  await waitFor(() => expect(screen.getByTestId("assistant-toggle")).toHaveFocus());
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await waitFor(() => expect(toggle).toHaveFocus());
 });
 
 it("offers the status bar's entry on a page, and no pill: the entry opens the assistant", async () => {
@@ -77,8 +86,18 @@ it("offers the status bar's entry on a page, and no pill: the entry opens the as
   pathname = "/dashboard/products";
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /></DashboardAssistantWorkspace>);
   expect(screen.queryByTestId("assistant-pill")).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Message à l’assistant" }));
-  expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
+  const entry = screen.getByRole("button", { name: "Message à l’assistant" });
+  await user.click(entry);
+  const panel = screen.getByRole("region", { name: "Assistant MergeOne" });
+  expect(panel).toBeVisible();
+
+  // The key can reach the opener before the conversation takes focus.
+  act(() => entry.focus());
+  fireEvent.keyDown(entry, { key: "Escape" });
+  expect(panel).not.toBeVisible();
+  // A second Escape outside the closed panel must not reopen it.
+  fireEvent.keyDown(entry, { key: "Escape" });
+  expect(entry).toHaveAttribute("aria-expanded", "false");
 });
 
 it("sends the focus where an ordinary fold sends it when the tool frame folds the assistant from its field", async () => {
@@ -86,8 +105,7 @@ it("sends the focus where an ordinary fold sends it when the tool frame folds th
   pathname = "/dashboard/affaires/fictive/takeoff";
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><FrameFold /><ToolScreen /></DashboardAssistantWorkspace>);
   await user.click(screen.getByRole("button", { name: "Message à l’assistant" }));
-  const field = await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
-  await waitFor(() => expect(field).toHaveFocus());
+  await expectComposerFocus();
 
   act(() => frame.fold?.());
   expect(screen.getByRole("region", { name: "Assistant MergeOne", hidden: true })).not.toBeVisible();
@@ -101,6 +119,8 @@ it("leaves the focus the member gave elsewhere when the frame folds the assistan
   await user.click(screen.getByRole("button", { name: "Message à l’assistant" }));
   const adjust = screen.getByRole("button", { name: "Ajuster" });
   act(() => adjust.focus());
+  fireEvent.keyDown(adjust, { key: "Escape" });
+  expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
   act(() => frame.fold?.());
   await new Promise((done) => requestAnimationFrame(done));
   expect(adjust).toHaveFocus();

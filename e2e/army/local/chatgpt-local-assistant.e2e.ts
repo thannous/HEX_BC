@@ -2339,6 +2339,14 @@ if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état
   await expect(assistant).toBeHidden();
   await expect(entry).toBeFocused();
 
+  // The opener can still have the keyboard when the member immediately folds a loading conversation.
+  await entry.click();
+  await expect(entry).toHaveAttribute("aria-expanded", "true");
+  await entry.press("Escape");
+  await expect(entry).toHaveAttribute("aria-expanded", "false");
+  await expect(assistant).toBeHidden();
+  await expect(entry).toBeFocused();
+
   await ui.browser.setViewport({ width: 390, height: 844 });
   await expect(entry).toBeHidden();
   // On a phone the assistant's entry is in the bottom bar, and the open sheet stands above the bar, which stays in reach.
