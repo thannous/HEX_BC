@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { byDisplayName } from "@/lib/cad/name-order";
 import type { IfcModel } from "@/lib/cad/ifc";
 import { ifcLengthLabel } from "@/lib/cad/ifc-quantities";
 import { ifcChoiceSchema, matchesIfcChoice, type IfcChoice, type IfcIdentity } from "@/lib/cad/ifc-selection";
@@ -89,7 +90,7 @@ function tally(model: IfcModel) {
     if (total) for (const field of ["count", "length", "lengths", "approximate"] as const) total[field] += row[field];
   }
   return totals.sort((a, b) => Number(a.item.kind === "system") - Number(b.item.kind === "system")
-    || a.item.name.localeCompare(b.item.name, "fr", { numeric: true }));
+    || byDisplayName(a.item.name, b.item.name));
 }
 
 export function IntakeIfcNetworks({ model, choice }: { model: IfcModel; choice: Choice }) {

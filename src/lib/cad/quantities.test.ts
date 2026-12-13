@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { readDxf } from "@/lib/cad/dxf";
 import { circle, dxfBytes, hatch, insert, layer, line, lwpolyline, rec, text, type DxfFixture } from "@/lib/cad/dxf.test-utils";
-import { cadQuantitiesCsv, cadUsedLayers, measureCadDrawing } from "@/lib/cad/quantities";
+import { byName, cadQuantitiesCsv, cadUsedLayers, measureCadDrawing } from "@/lib/cad/quantities";
 
 const read = (fixture: DxfFixture) => readDxf(dxfBytes(fixture));
 
@@ -197,5 +197,71 @@ describe("cadQuantitiesCsv", () => {
     })));
     expect(csv).toContain("Longueur;\"EF;EFS\";Tracé direct;10,00;unité");
     expect(csv).toContain("Bloc;\"EF;EFS\";\"'=HYPERLINK(\"\"x\"\")\";1;u");
+  });
+});
+
+describe("French order of CAD quantities", () => {
+  const historical = (a: string, b: string) =>
+    a.localeCompare(b, "fr", { numeric: true, sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
+
+  it("uses the precise label as a tie-breaker, including accents and leading zeroes", () => {
+    const labels = ["Porte 10", "Porte 2", "Porte 02", "Étage", "Etage", "ÉTAGE", "E\u0301tage", "x", "X", ""];
+    for (const a of labels) for (const b of labels)
+      expect(Math.sign(byName(a, b))).toBe(Math.sign(historical(a, b)));
+  });
+
+  it("normalizes the shared source name only once across anonymous variants", () => {
+    const variants = Array.from({ length: 40 }, (_, i) => "*U" + (i + 1));
+    const drawing = read({
+      blockRecords: [
+        rec("BLOCK_RECORD", [5, "2A"], [2, "Lavabo"]),
+        ...variants.map((name, i) => rec("BLOCK_RECORD", [5, (100 + i).toString(16)], [2, name],
+          [1001, "AcDbBlockRepBTag"], [1070, 1], [1005, "2A"])),
+      ],
+      blocks: variants.map((name) => ({ name, flags: 1, entities: [circle("0", 0, 0, 150)] })),
+      entities: variants.map((name, i) => insert("0", name, i * 500, 0)),
+    });
+    const upper = vi.spyOn(String.prototype, "toUpperCase");
+    try {
+      const { blocks } = measureCadDrawing(drawing);
+      const calls = upper.mock.calls.length;
+      expect(blocks).toMatchObject([{ label: "Lavabo", count: variants.length, unnamed: false }]);
+      expect(calls).toBe(1);
+    } finally {
+      upper.mockRestore();
+    }
+  });
+
+  it("orders the visible block rows by label then layer without repeated locale initialization", () => {
+    const floors = ["Aile 12", "Aile 03", "Aile 3", "Aile 2", "Étage 8", "Etage 8", "Aile 1"];
+    const refs = ["Vanne 10", "Vanne 2", "Vanne 01", "Vanne 1", "Évier", "Evier"];
+    const drawing = read({
+      layers: floors.map((name) => layer(name)),
+      blocks: refs.map((name) => ({ name, entities: [line("0", 0, 0, 500, 0)] })),
+      entities: floors.flatMap((floor, i) => refs.flatMap((ref, j) => [
+        insert(floor, ref, i * 1000, j * 1000), insert(floor, ref, i * 1000, j * 1000 + 500),
+      ])),
+    });
+    const check = (hidden: string) => {
+      const shown = drawing.layers.map((l) => l.name !== hidden);
+      const expected = [...refs].sort(historical).flatMap((name) =>
+        floors.filter((floor) => floor !== hidden).sort(historical).map((floor) => [name, floor, 2]));
+      const compare = vi.spyOn(String.prototype, "localeCompare");
+      const upper = vi.spyOn(String.prototype, "toUpperCase");
+      try {
+        const { blocks, totals } = measureCadDrawing(drawing, { shown });
+        const collations = compare.mock.calls.length, normalized = upper.mock.calls.length;
+        expect(blocks.map((b) => [b.label, b.layerName, b.count])).toEqual(expected);
+        expect(totals.blocks).toBe(2 * expected.length);
+        expect(collations).toBe(0);
+        expect(normalized).toBeLessThanOrEqual(refs.length);
+      } finally {
+        upper.mockRestore();
+        compare.mockRestore();
+      }
+    };
+    check("");
+    check("Étage 8");
+    check("");
   });
 });

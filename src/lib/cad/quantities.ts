@@ -3,6 +3,9 @@
 // a network and what a block stands for is decided by the métré.
 
 import { CAD_PATH_CLOSED, cadOpenGates, type CadDrawing } from "./model";
+import { byName } from "./name-order";
+
+export { byName };
 
 export type CadLayerQuantity = {
   layer: number;
@@ -70,7 +73,15 @@ export type CadMeasureOptions = {
 const LAST_TRACE_KIND = 5;
 const LINE_KIND = 0, ARC_KIND = 2, HATCH_KIND = 6;
 
-export const byName = (a: string, b: string) => a.localeCompare(b, "fr", { numeric: true, sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
+/** A stable pass by exact name. Sorting keys preserves the numeric French order
+ * and its spelling tie-breaker without comparing each occurrence separately. */
+function orderByName(rows: CadBlockQuantity[], field: "layerName" | "label") {
+  const groups = Map.groupBy(rows, (row) => row[field]);
+  let i = 0;
+  for (const name of [...groups.keys()].sort(byName)) {
+    for (const row of groups.get(name)!) rows[i++] = row;
+  }
+}
 
 export function measureCadDrawing(drawing: CadDrawing, options: CadMeasureOptions = {}): CadQuantities {
   const { layers, blocks, paths, inserts } = drawing;
@@ -111,15 +122,26 @@ export function measureCadDrawing(drawing: CadDrawing, options: CadMeasureOption
   rows.sort((a, b) => byName(a.name, b.name));
 
   // A dynamic block reference and its source block are one component: they are counted under one name.
-  const counts = new Map<string, CadBlockQuantity>();
+  const blockRows: CadBlockQuantity[] = [];
+  const groups: Array<Map<string, CadBlockQuantity> | undefined> = [];
+  // Many anonymous variants may point to a single source label.
+  const normalized = new Map<string, string>();
+  const blockKeys: string[] = [];
   for (const insert of inserts) {
     const block = blocks[insert.block];
     if (block.xref || !counted(insert.layer, insert.gate)) continue;
-    const key = `${insert.layer}\u0000${block.label.toUpperCase()}`;
-    let row = counts.get(key);
+    let key = blockKeys[insert.block];
+    if (key === undefined) {
+      key = normalized.get(block.label) ?? block.label.toUpperCase();
+      normalized.set(block.label, key);
+      blockKeys[insert.block] = key;
+    }
+    const group = (groups[insert.layer] ??= new Map<string, CadBlockQuantity>());
+    let row = group.get(key);
     if (!row) {
       row = { label: block.label, layer: insert.layer, layerName: layers[insert.layer].name, count: 0, nested: 0, unnamed: block.anonymous && block.label === block.name };
-      counts.set(key, row);
+      blockRows.push(row);
+      group.set(key, row);
     }
     // The name as its definition spells it wins over the spelling of an anonymous copy.
     if (!block.anonymous) row.label = block.label;
@@ -127,7 +149,14 @@ export function measureCadDrawing(drawing: CadDrawing, options: CadMeasureOption
     if (insert.depth > 0) row.nested += 1;
     totals.blocks += 1;
   }
-  const blockRows = [...counts.values()].sort((a, b) => byName(a.label, b.label) || byName(a.layerName, b.layerName));
+  // After resolving dynamic block names, sort each distinct label just once.
+  // Stable layer order breaks ties between rows bearing the same label.
+  if (typeof Map.groupBy === "function" && blockRows.length > layers.length + blocks.length) {
+    orderByName(blockRows, "layerName");
+    orderByName(blockRows, "label");
+  } else {
+    blockRows.sort((a, b) => byName(a.label, b.label) || byName(a.layerName, b.layerName));
+  }
 
   const extents = drawing.extents === null ? null : { width: toLength(drawing.extents.x1 - drawing.extents.x0), height: toLength(drawing.extents.y1 - drawing.extents.y0) };
   return { metresPerUnit: factor, unit: factor === null ? "unité" : "m", layers: rows, blocks: blockRows, totals, extents, partial: drawing.truncated };

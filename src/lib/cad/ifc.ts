@@ -16,6 +16,7 @@
 
 import type { IfcAPI } from "web-ifc";
 
+import { byDisplayName, byName } from "./name-order";
 import { CadReadError } from "./dxf";
 import { clusterSurface } from "./ifc-display";
 import { fieldValue, numberOf, refOf, refsOf, textOf } from "./ifc-fields";
@@ -381,7 +382,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
     const line = reading.line(id), elevation = line ? numberOf(line.Elevation) : null;
     return { id, name: (line && textOf(line.Name)) || "Niveau sans nom", elevation: elevation !== null && Math.abs(elevation * units.length) <= MAX_METRES ? Math.round(elevation * units.length * 1000) / 1000 + 0 : null };
   });
-  storeyLines.sort((a, b) => (a.elevation ?? Infinity) - (b.elevation ?? Infinity) || a.name.localeCompare(b.name, "fr", { numeric: true }) || a.id - b.id);
+  storeyLines.sort((a, b) => (a.elevation ?? Infinity) - (b.elevation ?? Infinity) || byDisplayName(a.name, b.name) || a.id - b.id);
   const storeyIndex = new Map(storeyLines.map((storey, index) => [storey.id, index]));
 
   // What holds what: a storey its elements, an assembly its parts, a storey its rooms.
@@ -511,7 +512,7 @@ function readModel(reading: Reading, schema: string): IfcModel {
   }
   const sorted = [...rows.values()].sort((a, b) =>
     a.cls - b.cls
-    || a.type.localeCompare(b.type, "fr", { numeric: true, sensitivity: "base" }) || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0)
+    || byName(a.type, b.type)
     || (b.section?.[0] ?? 0) - (a.section?.[0] ?? 0) || (b.section?.[1] ?? 0) - (a.section?.[1] ?? 0)
     || a.storey - b.storey);
   if (mesh) for (const group of mesh.groups) group.cls = place.get(group.cls)!;
