@@ -50,6 +50,10 @@ on:
   merge_group:
   workflow_call:
     inputs:
+      pr_groups:
+        description: PR matrix from the caller’s successful phase selection on this merge
+        type: string
+        default: ''
       aggregate_in_caller:
         description: The caller runs the protected aggregate job itself
         type: boolean
@@ -96,6 +100,7 @@ concurrency:
 jobs:
   army-calc-v3-plan:
     name: army-calc-v3 plan
+    if: ${{ !(github.event_name == 'pull_request' && inputs.aggregate_in_caller && inputs.pr_groups != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -375,7 +380,7 @@ jobs:
     name: army-calc-v3 group ${{ matrix.group }}/${{ matrix.total }}
     needs: [army-calc-v3-plan, army-calc-v3-build]
     # A failed or empty army-calc-v3-build only makes the group build its application.
-    if: ${{ !cancelled() && needs.army-calc-v3-plan.result == 'success' && needs.army-calc-v3-plan.outputs.groups != '[]' }}
+    if: ${{ !cancelled() && ((needs.army-calc-v3-plan.result == 'success' && needs.army-calc-v3-plan.outputs.groups != '[]') || (needs.army-calc-v3-plan.result == 'skipped' && github.event_name == 'pull_request' && inputs.aggregate_in_caller && inputs.pr_groups != '' && inputs.pr_groups != '[]')) }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 80
     strategy:
@@ -383,7 +388,7 @@ jobs:
       # The account runs 20 jobs at once: a push campaign takes two of them.
       max-parallel: ${{ github.event_name == 'push' && 2 || 20 }}
       matrix:
-        include: ${{ fromJSON(needs.army-calc-v3-plan.outputs.groups) }}
+        include: ${{ fromJSON(needs.army-calc-v3-plan.outputs.groups || inputs.pr_groups) }}
     env:
       CI: "1"
       DO_NOT_TRACK: "1"
@@ -467,17 +472,6 @@ jobs:
       - name: Install dependencies
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
-      - name: Restore Playwright Chromium cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/@e2e-dev/web/package.json', 'node_modules/@e2e-dev/web/node_modules/playwright-core/browsers.json', 'node_modules/playwright-core/browsers.json') }}
-      - name: Install TesterArmy Chromium
-        run: |
-          set -euo pipefail
-          directory="$RUNNER_TEMP/army-browser-install"
-          mkdir -p "$directory"
-          nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
       - name: Restore Supabase native stack cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -495,6 +489,17 @@ jobs:
           mkdir -m 700 "$directory"
           echo "ARMY_PREPARED_DB_DIR=$directory" >> "$GITHUB_ENV"
           ARMY_PREPARED_DB_DIR="$directory" nohup node --import tsx scripts/tester-army/prepare-runner-db.ts start > "$directory/prepare.log" 2>&1 < /dev/null &
+      - name: Restore Playwright Chromium cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/@e2e-dev/web/package.json', 'node_modules/@e2e-dev/web/node_modules/playwright-core/browsers.json', 'node_modules/playwright-core/browsers.json') }}
+      - name: Install TesterArmy Chromium
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/army-browser-install"
+          mkdir -p "$directory"
+          nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
       # The production build of this run, from army-build: the runner serves it only
       # when it is the build of this checkout for this job's stack (origin, anon
       # key, sources, runtime and output digests; scripts/tester-army/prebuilt-build.ts)

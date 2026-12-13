@@ -500,7 +500,14 @@ describe("CI and local quality guardrails", () => {
       const chromium = stepNamed(job, "Install TesterArmy Chromium");
       expect(chromium).toContain("nohup");
       expect(chromium).toContain('mv "$1/exit-code.tmp" "$1/exit-code"');
-      expect(job.indexOf(chromium)).toBeLessThan(job.indexOf("Restore Supabase native stack cache"));
+      if (jobName === "army-calc-v3-group") {
+        const cache = stepNamed(job, "Restore Playwright Chromium");
+        expect(job.indexOf(cache)).toBeGreaterThan(job.indexOf("prepare-runner-db.ts start"));
+        expect(job.indexOf(chromium)).toBeGreaterThan(job.indexOf(cache));
+        expect(job.indexOf(chromium)).toBeLessThan(job.indexOf("uses: ./.github/actions/restore-army-pr-build"));
+      } else {
+        expect(job.indexOf(chromium)).toBeLessThan(job.indexOf("Restore Supabase native stack cache"));
+      }
       const prepare = stepNamed(job, "Preinitialize this runner's private database");
       expect(prepare).toContain("if: github.event_name == 'pull_request'");
       expect(prepare).toContain("ARMY_DATABASE_CHECKS_DELEGATED_TO: rls-matrix");
@@ -902,9 +909,12 @@ describe("CI and local quality guardrails", () => {
       // The matrix is the plan job's output, and a red shard never cancels the others. A unit also waits for the
       // run's build, whose failure never skips it: only the plan's result and output decide whether it runs.
       expect(jobs[units], file).toMatch(new RegExp(`^ {4}needs: \\[${plan}, ${builds[file]}\\]$`, "mu"));
-      expect(jobs[units], file).toMatch(new RegExp(`^ {4}if: \\$\\{\\{ !cancelled\\(\\) && needs\\.${plan}\\.result == 'success'( && [^\\n]*)? \\}\\}$`, "mu"));
+      // Calc also accepts the PR caller's plan. Both activation paths are exercised below.
+      if (suite === "calc-v3") expect(jobs[units], file).toContain("!cancelled() &&");
+      else expect(jobs[units], file).toMatch(new RegExp(`^ {4}if: \\$\\{\\{ !cancelled\\(\\) && needs\\.${plan}\\.result == 'success'( && [^\\n]*)? \\}\\}$`, "mu"));
       expect(jobs[units], file).toMatch(/^ {6}fail-fast: false$/mu);
-      const matrixSource = suite === "takeoff" ? "github.event_name == 'pull_request' && needs.army-select.outputs.takeoff_remaining || needs.army-select.outputs.takeoff_shards" : `needs.${plan}.outputs.${output}`;
+      const matrixSource = suite === "takeoff" ? "github.event_name == 'pull_request' && needs.army-select.outputs.takeoff_remaining || needs.army-select.outputs.takeoff_shards"
+        : suite === "calc-v3" ? "needs.army-calc-v3-plan.outputs.groups || inputs.pr_groups" : `needs.${plan}.outputs.${output}`;
       expect(jobs[units], file).toContain(`: \${{ fromJSON(${matrixSource}) }}\n`);
       expect(jobs[units], file).toContain(`\n          name: ${unit}\n`);
       if (suite === "critical") {
@@ -999,8 +1009,39 @@ describe("CI and local quality guardrails", () => {
     expect(jobs["army-calc-v3-plan"]).toContain("\n      phases: ${{ steps.plan.outputs.phases }}\n      groups: ${{ steps.plan.outputs.groups }}\n");
     const group = jobs["army-calc-v3-group"];
     expect(group).toContain("\n    name: army-calc-v3 group ${{ matrix.group }}/${{ matrix.total }}\n");
-    expect(group).toContain("\n    if: ${{ !cancelled() && needs.army-calc-v3-plan.result == 'success' && needs.army-calc-v3-plan.outputs.groups != '[]' }}\n");
-    expect(group).toContain("\n        include: ${{ fromJSON(needs.army-calc-v3-plan.outputs.groups) }}\n");
+    const pr = workflowJobs(read(".github/workflows/e2e-army-critical.yml"));
+    const scope = pr["army-pr-scope"];
+    expect(scope).not.toContain("    needs:");
+    expect(stepNamed(scope, "Checkout the pull request merge")).toContain("fetch-depth: 2");
+    const localPlan = jobs["army-calc-v3-plan"];
+    expect(localPlan).toContain("if: ${{ !(github.event_name == 'pull_request' && inputs.aggregate_in_caller && inputs.pr_groups != '') }}");
+    const select = (job: string) => stepNamed(job, "Plan the calc-v3 phases");
+    expect(select(scope)).toBe(select(localPlan).replace("${{ github.event_name == 'workflow_dispatch' && inputs.phase || 'nightly' }}", "nightly"));
+    const retained = (job: string) => stepNamed(job, "Retain the phase selection").split("\n\n")[0].trim();
+    expect(retained(scope)).toBe(retained(localPlan));
+    expect(scope).toContain("calc_groups: ${{ steps.plan.outputs.groups }}");
+    expect(scope).toContain("calc_phases: ${{ steps.plan.outputs.phases }}");
+    expect(pr["calc-pr"]).toContain("needs: [proof, army-pr-scope]");
+    expect(pr["calc-pr"]).toContain("needs.army-pr-scope.result == 'success' && needs.army-pr-scope.outputs.calc_groups != '' && needs.army-pr-scope.outputs.calc_phases != ''");
+    expect(pr["calc-pr"]).toContain("needs.proof.outputs.source == ''");
+    expect(pr["calc-pr"]).toContain("pr_groups: ${{ needs.army-pr-scope.outputs.calc_groups }}");
+    const condition = /\n    if: \$\{\{ (.+) \}\}/u.exec(group)![1]
+      .replaceAll("needs.army-calc-v3-plan", "plan");
+    const enabled = (result: string, groups: string, prepared: string, event = "pull_request", caller = true, cancelled = false) =>
+      vm.runInNewContext(condition, {
+        github: { event_name: event }, inputs: { aggregate_in_caller: caller, pr_groups: prepared },
+        plan: { result, outputs: { groups } }, cancelled: () => cancelled,
+      });
+    const planned = '[{"group":1,"total":1,"phases":"journeys"}]';
+    expect(enabled("success", planned, "", "push", false)).toBe(true);
+    expect(enabled("success", "[]", "", "push", false)).toBe(false);
+    expect(enabled("skipped", "", planned)).toBe(true);
+    expect(enabled("skipped", "", "[]")).toBe(false);
+    expect(enabled("skipped", "", "")).toBe(false);
+    expect(enabled("skipped", "", planned, "push")).toBe(false);
+    expect(enabled("skipped", "", planned, "pull_request", false)).toBe(false);
+    expect(enabled("skipped", "", planned, "pull_request", true, true)).toBe(false);
+    expect(enabled("failure", planned, planned)).toBe(false);
     const step = stepNamed(group, "Run native database and TesterArmy calc-v3 phases");
     expect(step).toContain("\n          CALC_V3_PHASES: ${{ matrix.phases }}\n");
 
@@ -1040,8 +1081,27 @@ describe("CI and local quality guardrails", () => {
     expect(jobs["calc-pr"]).toContain("aggregate_in_caller: true");
     expect(workflow).toMatch(/aggregate_in_caller:\s+description:[^\n]+\s+type: boolean\s+default: false/u);
     expect(standalone).toContain("!cancelled() && !inputs.aggregate_in_caller");
-    expect(pr).toContain("needs: [calc-pr, proof, army-select]");
-    expect(pr).toContain("!cancelled() && needs.calc-pr.result != 'success'");
+    expect(pr).toContain("needs: [calc-pr, proof, army-select, army-pr-scope]");
+    const evaluate = (expression: string, groups: string, phases: string, plan = "success", call = "skipped") =>
+      vm.runInNewContext(expression.replaceAll("needs.army-pr-scope", "scope").replaceAll("needs.calc-pr", "calc"), {
+        github: { event_name: "pull_request", event: { pull_request: { draft: false } } },
+        scope: { result: plan, outputs: { calc_groups: groups, calc_phases: phases } },
+        needs: { proof: { outputs: { source: "" } } }, cancelled: () => false, calc: { result: call, outputs: { group_result: "success" } },
+      });
+    const check = (job: string, key = "if") => new RegExp(`^ +${key}: \\$\\{\\{ (.+) \\}\\}$`, "mu").exec(job)![1];
+    const gate = check(stepNamed(pr, "Fail a rejected phase workflow"));
+    const status = check(stepNamed(pr, "Verify the Calc groups"), "group-result");
+    const start = check(jobs["calc-pr"]);
+    expect(evaluate(start, "[]", "[]")).toBe(false);
+    expect(evaluate(start, "[1]", '["journeys"]')).toBe(true);
+    expect(evaluate(status, "[]", "[]")).toBe("skipped");
+    expect(evaluate(status, "[1]", '["journeys"]', "success", "success")).toBe("success");
+    expect(evaluate(gate, "[]", "[]")).toBe(false);
+    expect(evaluate(gate, "[]", "[]", "failure")).toBe(true);
+    expect(evaluate(gate, "[]", '["journeys"]')).toBe(true);
+    expect(evaluate(gate, "", "")).toBe(true);
+    expect(evaluate(gate, "[1]", '["journeys"]')).toBe(true);
+    expect(evaluate(gate, "[]", "[]", "success", "failure")).toBe(true);
     expect(stepNamed(pr, "Fail a rejected phase workflow")).toContain("run: exit 1");
     for (const [input, output, source] of [
       ["phases", "phases", "army-calc-v3-plan.outputs.phases"], ["groups", "groups", "army-calc-v3-plan.outputs.groups"],
@@ -1051,7 +1111,9 @@ describe("CI and local quality guardrails", () => {
       const declaration = workflow.split(`\n      ${output}:\n`)[1]?.split("\n");
       expect(declaration?.[1].trim()).toBe(`value: \${{ ${value} }}`);
       expect(stepNamed(standalone, "Verify the Calc groups")).toContain(`${input}: \${{ needs.${source} }}`);
-      expect(stepNamed(pr, "Verify the Calc groups")).toContain(`${input}: \${{ needs.calc-pr.outputs.${output} }}`);
+      const origin = output === "group_result" ? "army-pr-scope.outputs.calc_groups == '[]' && needs.calc-pr.result || needs.calc-pr.outputs.group_result"
+        : output === "plan_result" ? "army-pr-scope.result" : `army-pr-scope.outputs.calc_${output}`;
+      expect(stepNamed(pr, "Verify the Calc groups")).toContain(`${input}: \${{ needs.${origin} }}`);
     }
     for (const job of [standalone, pr]) {
       expect(stepNamed(job, "Verify the Calc groups")).toContain(`id: aggregate\n        uses: ./${calcAction}`);

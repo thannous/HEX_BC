@@ -79,16 +79,17 @@ jobs:
 
   calc-pr:
     name: Calc phases
-    needs: proof
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.proof.outputs.source == '' }}
+    needs: [proof, army-pr-scope]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.army-pr-scope.result == 'success' && needs.army-pr-scope.outputs.calc_groups != '' && needs.army-pr-scope.outputs.calc_phases != '' && needs.army-pr-scope.outputs.calc_groups != '[]' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') && needs.proof.outputs.source == '' }}
     uses: ./.github/workflows/e2e-army-calc-v3.yml
     with:
       aggregate_in_caller: true
+      pr_groups: ${{ needs.army-pr-scope.outputs.calc_groups }}
 
   # GitHub publishes the stable PR check directly from the job verifying the group evidence.
   calc-pr-result:
     name: ${{ github.event.pull_request.draft && 'Brouillon · army-calc-v3' || github.event_name == 'pull_request' && 'army-calc-v3' || 'Calc PR only' }}
-    needs: [calc-pr, proof, army-select]
+    needs: [calc-pr, proof, army-select, army-pr-scope]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') }}
     outputs:
       shared_receipt: ${{ steps.aggregate.outputs.shared_receipt }}
@@ -228,15 +229,16 @@ jobs:
         uses: ./.github/actions/aggregate-calc-v3
         with:
           prepared: ${{ steps.verifier.outputs.ready || 'false' }}
-          phases: ${{ needs.calc-pr.outputs.phases }}
-          groups: ${{ needs.calc-pr.outputs.groups }}
-          plan-result: ${{ needs.calc-pr.outputs.plan_result }}
-          group-result: ${{ needs.calc-pr.outputs.group_result }}
+          phases: ${{ needs.army-pr-scope.outputs.calc_phases }}
+          groups: ${{ needs.army-pr-scope.outputs.calc_groups }}
+          plan-result: ${{ needs.army-pr-scope.result }}
+          # For an empty plan the entire reusable workflow is the skipped producer.
+          group-result: ${{ needs.army-pr-scope.outputs.calc_groups == '[]' && needs.calc-pr.result || needs.calc-pr.outputs.group_result }}
       - name: Draft evidence complete
         if: github.event.pull_request.draft && steps.aggregate.outputs.clean == 'true'
         run: echo "Verified selection without quarantined or intermittent journeys."
       - name: Fail a rejected phase workflow
-        if: ${{ needs.proof.outputs.source == '' && !cancelled() && needs.calc-pr.result != 'success' }}
+        if: ${{ needs.proof.outputs.source == '' && !cancelled() && needs.calc-pr.result != 'success' && !(needs.calc-pr.result == 'skipped' && needs.army-pr-scope.result == 'success' && needs.army-pr-scope.outputs.calc_groups == '[]' && needs.army-pr-scope.outputs.calc_phases == '[]') }}
         run: exit 1
 
   # Prepare a bounded first wave per suite during selection. The unfiltered
@@ -253,6 +255,8 @@ jobs:
       takeoff: ${{ steps.scope.outputs.full_only_mode }}
       critical_slots: ${{ steps.scope.outputs.critical_slots }}
       takeoff_slots: ${{ steps.scope.outputs.takeoff_slots }}
+      calc_phases: ${{ steps.plan.outputs.phases }}
+      calc_groups: ${{ steps.plan.outputs.groups }}
     steps:
       - name: Refuse any Supabase target other than loopback or the distinct staging host
         id: target_guard
@@ -343,6 +347,29 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts scope
+      # The same two-parent merge also supplies the authoritative Calc plan.
+      # Its groups and its verifier wait for this job and PR qualification.
+      # phases: the selection; groups: the matrix of the jobs that run it.
+      - name: Plan the calc-v3 phases
+        id: plan
+        env:
+          CALC_V3_SELECTION: nightly
+          EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
+        run: |
+          set -euo pipefail
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/select-calc-v3.ts
+      - name: Retain the phase selection
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: army-calc-v3-selection
+          include-hidden-files: true
+          path: .e2e/army/ci/calc-v3-selection.json
+          if-no-files-found: error
+          retention-days: 7
+          # A rerun replaces the artifact of the attempt before it: the name stays unique.
+          overwrite: true
 
   army-select:
     needs: proof
