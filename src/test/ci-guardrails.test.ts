@@ -8,6 +8,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
 import { planVitest } from "../../scripts/ci-vitest-plan.mjs";
+import { changedScenarioPilots } from "../../scripts/tester-army/scenario-shards";
 
 const root = process.cwd();
 
@@ -268,6 +269,14 @@ function armyRouteContinueSites(): RouteContinueSite[] {
 }
 
 describe("CI and local quality guardrails", () => {
+  // Vitest --changed cannot see the journey sources read through fs by the planner.
+  // This guard runs on lean PRs too, before a stale fingerprint can break the full suite on main.
+  it("only splits reviewed scenario files with a current fingerprint", () => {
+    expect(changedScenarioPilots(root),
+      "Review scenario isolation and coverage before updating the fingerprint in scenario-shards.ts or withdrawing the pilot.",
+    ).toEqual([]);
+  });
+
   it("reserves the six protected check names for qualifying revisions and runs verify:fast in draft", () => {
     const drafts = read(".github/workflows/pr-draft.yml");
     expect(drafts).toContain("if: github.event.pull_request.draft == true");
