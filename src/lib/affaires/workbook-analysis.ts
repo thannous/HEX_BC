@@ -139,7 +139,8 @@ export function studyWorkbook(sheets: SampleSheet[]): WorkbookStudy {
     if (!s.rows.length) study.empty++;
     function inspectLot(text: string, address?: string) {
       if (study.excessLots || !/lot/i.test(text)) return;
-      for (const match of text.replaceAll("_", " ").matchAll(numbers)) {
+      const mentions = Array.from(text.replaceAll("_", " ").matchAll(numbers));
+      for (const match of mentions) {
         const number = match[1].toUpperCase();
         if (seen.has(number)) continue;
         if (seen.size >= 20) {
@@ -148,7 +149,7 @@ export function studyWorkbook(sheets: SampleSheet[]): WorkbookStudy {
         }
         seen.add(number);
         const source = s.name.slice(0, 80) + (address ? " · " + address : "");
-        study.lots.push({ number, sheet: index, source, found: identify(text).found });
+        study.lots.push({ number, sheet: index, source, found: mentions.length === 1 ? identify(text).found : [] });
       }
     }
     inspectLot(s.name);

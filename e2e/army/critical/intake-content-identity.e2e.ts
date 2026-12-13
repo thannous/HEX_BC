@@ -241,6 +241,13 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await expect(b).toHaveValue("keep");
   await expect(button("Retenues (13)")).toBeVisible();
   await expect(button("En référence (2)")).toBeVisible();
+  await page.getByRole("button", { name: /^Aperçu de .*RevA/ }).click();
+  const original = await page.browser.waitForDownload(() =>
+    page.getByRole("link", { name: "Télécharger l’original", exact: true }).click());
+  const earlier = "PLB-DET-019_Eaux-niveau_RevA.pdf";
+  expect(original.suggestedFilename).toBe(earlier);
+  expect((await readFile(original.absolutePath)).equals(pieces[root + "Dessins/" + earlier])).toBe(true);
+  await button("Fermer l’aperçu").click();
   await page.app.open(path + "#intake");
   const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
   await desk.getByRole("button", { name: /^Tous\s*13$/ }).click();

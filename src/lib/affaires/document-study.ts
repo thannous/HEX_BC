@@ -71,10 +71,10 @@ export function studyPage(page: Page): PageStudy {
       );
     const kind = candidate ? drawingTitle(raw) : undefined;
     if (kind) kinds.add(kind);
-    const label = /\b(?:ech(?:elle)?s?|scales?)\b/.test(line);
+    const label = /\b(?:ech(?:elle)?s?|scales?)\b[. :=]*/.exec(line);
     if (/\b(?:sans echelle|hors echelle|non a l.echelle|not to scale|n\.?t\.?s|s\.e)\b/.test(line))
       unscaled = true;
-    const scaleText = label ? line.slice(line.search(/\b(?:ech(?:elle)?s?|scales?)\b/)) : line;
+    const scaleText = label ? line.slice(label.index + label[0].length) : line;
     if ((label || previousLabel) && !/\b(?:pente|slope|gradient|fall|inclinaison|dn)\b/.test(scaleText)) {
       for (const match of scaleText.matchAll(
         /(?<![\d./:,])1\s*[:/]\s*\d+(?:[.,]\d+)?(?:eme|e)?(?![\w./:,]\d|\w)/g,

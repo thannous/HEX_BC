@@ -6,6 +6,10 @@ import { presentRow } from "@/components/affaires/dce-presentation";
 import { planReadingOrder } from "@/components/affaires/dce-plan-reading";
 
 const page = (text: string, n = 1) => ({ page: n, text, textTruncated: false });
+it("reads labelled scales without whitespace", () => {
+  expect(studyPage(page("Échelle:1/100")).scales).toEqual([100]);
+  expect(studyPage(page("Scale:1:50")).scales).toEqual([50]);
+});
 it("retains the page, separates views, and never derives a scale from a date, an index or a DN", () => {
   expect(studyPage(page("Plan de niveau\nÉchelle 1/100e\nCoupe A-A\nSCALE: 1:20", 2))).toMatchObject({
     view: "mixte",

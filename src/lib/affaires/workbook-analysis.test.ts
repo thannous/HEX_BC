@@ -34,6 +34,18 @@ function fixture() {
   return book;
 }
 
+it.each([false, true])("never lets a mixed register redirect another trade, reverse order %s", reverse => {
+  const study = studyWorkbook([{ name: "Lots", state: "read", truncated: false, uncached: false,
+    rows: [{ number: 2, cells: { A: "Lot 21 Plomberie et Lot 22 Ventilation" } }] }]);
+  const paths = ["Registre.xlsx", "Lot 21 Plomberie/CCTP.txt", "Ventilation/Plan.pdf"];
+  if (reverse) paths.reverse();
+  const files = paths.map((path, i) => ({ path, size: 12, parts: [String(i)] }));
+  const signals = paths.map(path => ({ ...identify(path), ...(path === "Registre.xlsx" && { study }) }));
+  const { rows } = buildTriage(files, signals);
+  expect(rows[paths.indexOf("Ventilation/Plan.pdf")].lots).toEqual(["Ventilation"]);
+  expect(rows[paths.indexOf("Lot 21 Plomberie/CCTP.txt")].lots).toEqual(["Lot 21 · Plomberie"]);
+});
+
 it("reaches the 73rd tab past a long cover, excludes hidden sheets and bounds rows, characters and cells", async () => {
   const sheets = await sample(XLSX.write(fixture(), { type: "buffer", bookType: "xlsm" }));
   const study = studyWorkbook(sheets!);

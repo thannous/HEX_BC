@@ -73,19 +73,24 @@ function workbookLots(s: Signal) {
 export function buildTriage(files: DceFile[], signals: Signal[], priorNames: string[] = []) {
   const numbered = new Map<string, { name: string; trades: string[] }>();
   const direct = new Set<string>();
-  for (const { number, found, label } of signals.flatMap<Pick<Signal, "number" | "found" | "label">>(signal => {
-    const linked = workbookLots(signal);
-    if (signal.number) direct.add(signal.number);
-    else if (linked.length === 1) direct.add(linked[0].number);
-    return linked.length ? linked.map(lot => ({ ...lot, label: undefined })) : [signal];
-  })) {
-    if (!number) continue;
+  function remember(number: string, found: string[], label?: string) {
     const prev = numbered.get(number);
     if (!prev || (!prev.trades.length && found.length))
       numbered.set(number, {
         name: ["Lot " + number, found.join(" / ") || label].filter(Boolean).join(" · "),
         trades: found,
       });
+  }
+  for (const signal of signals) {
+    if (signal.number) remember(signal.number, signal.found, signal.label);
+    const linked = workbookLots(signal);
+    if (linked.length === 1) remember(linked[0].number, linked[0].found);
+  }
+  // Cite secondary numbers only after resolving all direct sources. Even an
+  // unlabelled direct lot must never acquire a trade from a shared schedule.
+  for (const key of numbered.keys()) direct.add(key);
+  for (const signal of signals) {
+    for (const lot of workbookLots(signal)) if (!direct.has(lot.number)) remember(lot.number, lot.found);
   }
   // A more descriptive label cannot uncheck a saved or in-progress lot.
   const preferred = new Map<string, string | null>();
