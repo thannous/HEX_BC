@@ -132,7 +132,7 @@ jobs:
             ~/.supabase/cache/stack/slim-services/realtime
             ~/.supabase/cache/stack/slim-services/mailpit
             ~/.supabase/cache/stack/slim-services/edge-runtime
-          key: supabase-stack-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+          key: supabase-stack-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
       - name: Restore Supabase administration tools
         id: supabase_console_cache
         if: needs.proof.outputs.source == '' && steps.rls_proof.outputs.reused != 'true'
