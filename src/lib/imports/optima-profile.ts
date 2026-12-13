@@ -27,7 +27,7 @@ export type ImportProfileMatch = {
   id: ImportProfileId;
   label: string;
   mapping: SourceToTargetMapping;
-  // Declared columns that carry no imported value (row number, TTC, line coefficients…).
+  // Declared columns that carry no imported value (TTC, line coefficients…).
   ignoredColumns: string[];
 };
 
@@ -45,7 +45,7 @@ const OPTIMA_PROFILE: DeclaredProfile = {
   id: "optima",
   label: "Classeur OPTIMA",
   columns: [
-    { header: "N°", target: null },
+    { header: "N°", target: "dpgf_number" },
     { header: "Désignation", target: "designation" },
     { header: "Uté", target: "unit" },
     { header: "Qté", target: "quantity" },

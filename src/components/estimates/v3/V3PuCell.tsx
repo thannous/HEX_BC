@@ -14,9 +14,11 @@ import {
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { describedByIds, InvalidDraftReason } from "@/components/ui/invalid-draft-reason";
 import { Input } from "@/components/ui/input";
-import { useEstimateV3Line } from "@/components/estimates/v3/V3LineCells";
+import { Tooltip, TooltipContent } from "@/components/ui/tooltip";
+import { useEstimateV3Line, useEstimateV3SaleCoefficientFo } from "@/components/estimates/v3/V3LineCells";
 import type { SpreadsheetCellProps, SpreadsheetEditorProps } from "@/hooks/useSpreadsheetNavigation";
 import { readImposedPuGap } from "@/lib/estimate-quality";
+import { resolveEstimateLineNature } from "@/lib/estimates/line-nature";
 import { parseAmountCents } from "@/lib/numeric-input/parsers";
 
 type PatchItem = (itemId: string, patch: ItemPatch, options?: { persist?: boolean }) => void;
@@ -26,6 +28,7 @@ const PERCENT = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFracti
 
 const euros = (cents: number) => `${formatNumberDisplay(cents / 100, MONEY)} €`;
 const priceText = (cents: number | null) => (cents === null ? "" : formatNumberDisplay(cents / 100, MONEY));
+const factorText = (value: number) => formatNumberDisplay(value, { minDecimals: 2, maxDecimals: 6 });
 
 /** Un PU saisi : centimes entiers > 0 ; 0, un signe négatif ou plus de deux décimales sont refusés. */
 function parseImposedPuCents(raw: string): number | null {
@@ -59,6 +62,24 @@ function useImposedPuCopy() {
     },
     clearHint: uiText("Videz le champ pour revenir au PU calculé."),
     computedHint: uiText("PU calculé par les coûts et les coefficients. Saisissez un PU pour l’imposer."),
+    supplyHint: (item: EstimateItem, sale: string | null, readOnly: boolean) => {
+      const nature = resolveEstimateLineNature(item);
+      const provision = item.fo_provision ?? 1;
+      const kFo = item.k_fo ?? 1;
+      if ((nature !== "supply_only" && nature !== "supply_and_labor") ||
+          !sale?.trim() || ![provision, kFo, Number(sale)].every(Number.isFinite)) return null;
+      const formula = fill(
+        provision === 1
+          ? uiText("Part fourniture · Achat HT × K FO {kFo} × vente {sale}.")
+          : uiText("Part fourniture · Achat HT × provision {provision} × K FO {kFo} × vente {sale}."),
+        { provision: factorText(provision), kFo: factorText(kFo), sale: factorText(Number(sale)) },
+      );
+      return [
+        formula,
+        nature === "supply_only" && uiText("Pose à confirmer. Si elle est prévue, choisissez « Fournitures + pose »."),
+        !readOnly && uiText("Saisissez un PU pour l’imposer."),
+      ].filter(Boolean).join(" ");
+    },
     cellLabel: (title: string) => fill(uiText("Prix de vente unitaire HT pour {title}"), { title }),
     gapLabel: (title: string) => fill(uiText("Écart avec le PU calculé pour {title}"), { title }),
     fieldLabel: (title: string) => fill(uiText("PU de vente imposé HT pour {title}"), { title }),
@@ -81,6 +102,7 @@ function useImposedPuDraft(shown: string, commit: (cents: number | null) => void
   const invalid = draft !== null && draft.trim() !== "" && parseImposedPuCents(draft) === null;
   return {
     value: draft ?? shown,
+    hasDraft: draft !== null,
     invalid,
     refused,
     onFocus: () => {
@@ -132,6 +154,7 @@ export function V3PuCell({
   editorProps,
   navigation,
   item,
+  showSupplyFactors = false,
   isReadOnly,
   onPatchItem,
 }: {
@@ -140,16 +163,20 @@ export function V3PuCell({
   editorProps: SpreadsheetEditorProps<HTMLInputElement>;
   navigation: SpreadsheetNavigationResult;
   item: EstimateItem;
+  showSupplyFactors?: boolean;
   isReadOnly: boolean;
   onPatchItem: PatchItem;
 }) {
   const line = useEstimateV3Line(item.id);
+  const saleCoefficientFo = useEstimateV3SaleCoefficientFo();
+  const [hintAnchor, setHintAnchor] = useState<HTMLInputElement | null>(null);
   const gap = readImposedPuGap(line);
   const imposed = item.imposed_pu_ht_cents ?? null;
   const priced = (item.pricing_status ?? "priced") === "priced";
   const copy = useImposedPuCopy();
   const label = item.title || copy.untitled;
   const ids = useId();
+  const factorsId = `${ids}-factors`;
   const describedId = `${ids}-imposed`;
   const refusedId = `${ids}-refused`;
   const description = copy.description(imposed, line);
@@ -161,9 +188,15 @@ export function V3PuCell({
     if (cents === imposed || (imposed === null && cents === item.pu_ht_cents)) return;
     onPatchItem(item.id, { imposed_pu_ht_cents: cents }, { persist: true });
   });
+  // Reprendre les facteurs de l’aperçu uniquement quand il correspond au PU affiché.
+  const supplyHint = showSupplyFactors && !draft.hasDraft && draft.refused === null &&
+    priced && imposed === null && (item.unit_price_ht_cents ?? 0) > 0 &&
+    line?.computed_pu_ht_cents != null && !line.pu_imposed && line.computed_pu_ht_cents === item.pu_ht_cents
+    ? copy.supplyHint(item, saleCoefficientFo, isReadOnly)
+    : null;
   const title = imposed !== null
     ? `${description} ${copy.clearHint}`
-    : copy.computedHint;
+    : supplyHint ?? copy.computedHint;
 
   const input = (
     // A cell of the estimate spreadsheet: its `.estimate-input` field, driven by the grid's editor props, like the unit
@@ -178,18 +211,28 @@ export function V3PuCell({
       value={draft.value}
       aria-label={copy.cellLabel(label)}
       aria-invalid={draft.invalid || undefined}
-      aria-describedby={describedByIds(description && describedId, draft.refused !== null && refusedId)}
-      title={draft.invalid ? copy.refusal(draft.value) : title}
+      aria-describedby={describedByIds(
+        description && describedId,
+        draft.refused !== null && refusedId,
+        hintAnchor && supplyHint && factorsId,
+      )}
+      title={draft.invalid ? copy.refusal(draft.value) : hintAnchor && supplyHint ? undefined : title}
       onFocus={(event) => {
+        if (supplyHint) setHintAnchor(event.currentTarget);
         draft.onFocus();
         editorProps.onFocus(event);
       }}
       onKeyDown={(event) => {
+        if (event.key === "Escape") setHintAnchor(null);
         draft.onKeyDown(event);
         editorProps.onKeyDown(event);
       }}
-      onChange={(event) => draft.onChange(event.currentTarget.value)}
+      onChange={(event) => {
+        setHintAnchor(null);
+        draft.onChange(event.currentTarget.value);
+      }}
       onBlur={(event) => {
+        setHintAnchor(null);
         editorProps.onBlur(event);
         draft.onBlur(event.currentTarget.value);
       }}
@@ -227,6 +270,11 @@ export function V3PuCell({
         </div>
       )}
       {description ? <span id={describedId} className="sr-only">{description}</span> : null}
+      {hintAnchor && supplyHint ? (
+        <Tooltip open onOpenChange={(open) => { if (!open) setHintAnchor(null); }}>
+          <TooltipContent id={factorsId} anchor={hintAnchor}>{supplyHint}</TooltipContent>
+        </Tooltip>
+      ) : null}
       {draft.refused !== null ? (
         <InvalidDraftReason id={refusedId} refusedDraft={draft.refused}>{copy.refusal(draft.refused)}</InvalidDraftReason>
       ) : null}

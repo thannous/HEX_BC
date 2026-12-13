@@ -10,9 +10,6 @@ import {
 import {
   RiskPortfolioDashboard,
 } from "@/components/direction/RiskPortfolioDashboard";
-import {
-  WeeklySendPriorityQueue,
-} from "@/components/direction/WeeklySendPriorityQueue";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatCard, StatGrid } from "@/components/layout/stat-card";
 import { Button } from "@/components/ui/button";
@@ -35,8 +32,8 @@ const HORIZON_OPTIONS: Array<{
   label: string;
 }> = [
   { value: "all", label: "Tout voir" },
-  { value: "this_week", label: "Cette semaine" },
-  { value: "this_month", label: "Ce mois" },
+  { value: "this_week", label: "Sous 7 jours" },
+  { value: "this_month", label: "Sous 31 jours" },
 ];
 
 function normalizePageParam(value: string | null, fallback: number) {
@@ -187,7 +184,7 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
 
             <div role="group" aria-labelledby="direction-horizon-label" className="space-y-2">
               <span id="direction-horizon-label" className="block text-xs font-semibold text-foreground-secondary">
-                Horizon
+                Remise client
               </span>
               <div className="flex flex-wrap gap-2">
                 {HORIZON_OPTIONS.map((option) => {
@@ -260,11 +257,6 @@ export function DirectionDashboardPage({ data, initialQuery }: Readonly<Props>) 
         )}
       >
         <RiskAlertBanner alerts={data.alerts} />
-
-        <WeeklySendPriorityQueue
-          items={data.weeklyQueue}
-          ownerOptions={data.ownerOptions}
-        />
 
         <RiskPortfolioDashboard cards={data.cards} />
 

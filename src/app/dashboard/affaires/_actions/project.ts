@@ -1,5 +1,6 @@
 "use server";
 
+import { readTender, tenderFields, tenderColumns, type ProjectType } from "@/lib/affaires/tender-details";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -22,6 +23,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 const updateAffaireProjectMetadataSchema = z.object({
+  ...tenderFields,
   projectId: z.string().uuid("projectId invalide."),
   projectName: z.string().trim().min(1, "Nom projet requis.").max(200),
   clientName: z.string().trim().max(200).nullable().optional(),
@@ -54,6 +56,9 @@ export type UpdatedAffaireProject = {
   projectId: string;
   projectName: string;
   clientName: string | null;
+  projectType?: ProjectType | null;
+  lotName?: string | null;
+  submissionDeadlineAt?: string | null;
   siteAddress: string | null;
   reference: string | null;
   siteContacts: ReturnType<typeof readAffaireSiteContacts>;
@@ -74,13 +79,16 @@ class AffaireMetadataRefusal extends Error {}
 
 const SAVE_FAILURE = "Impossible de mettre à jour les informations affaire.";
 
-const RETURNED_COLUMNS = `id, name, client_name, reference, site_address, site_contacts, customer_id, customer_contact_id, customer:customers!estimate_projects_customer_fkey(id, name), ${AFFAIRE_CUSTOMER_CONTACT_EMBED}`;
+const RETURNED_COLUMNS = `id, name, client_name, reference, project_type, lot_name, submission_deadline_at, site_address, site_contacts, customer_id, customer_contact_id, customer:customers!estimate_projects_customer_fkey(id, name), ${AFFAIRE_CUSTOMER_CONTACT_EMBED}`;
 
 type ReturnedProject = {
   id: string;
   name: string;
   client_name: string | null;
   reference: string | null;
+  project_type?: string | null;
+  lot_name?: string | null;
+  submission_deadline_at?: string | null;
   site_address: string | null;
   site_contacts: unknown;
   customer_id?: string | null;
@@ -175,6 +183,7 @@ async function saveAffaireProjectMetadata(parsed: UpdateAffaireProjectMetadataIn
         ? { site_address: toNonEmptyString(parsed.siteAddress) }
         : {}),
       ...(parsed.siteContacts !== undefined ? { site_contacts: parsed.siteContacts } : {}),
+      ...tenderColumns(parsed),
       ...link,
     })
     .eq("id", parsed.projectId)
@@ -201,6 +210,8 @@ async function saveAffaireProjectMetadata(parsed: UpdateAffaireProjectMetadataIn
   const data = row as unknown as ReturnedProject;
   const customer = Array.isArray(data.customer) ? data.customer[0] ?? null : data.customer ?? null;
 
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/direction");
   revalidatePath("/dashboard/affaires");
   revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
   revalidatePath("/dashboard/estimates");
@@ -209,6 +220,7 @@ async function saveAffaireProjectMetadata(parsed: UpdateAffaireProjectMetadataIn
     projectId: data.id,
     projectName: data.name,
     clientName: data.client_name,
+    ...readTender(data),
     siteAddress: data.site_address,
     reference: data.reference,
     siteContacts: readAffaireSiteContacts(data.site_contacts),

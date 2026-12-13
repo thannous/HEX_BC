@@ -117,4 +117,16 @@ describe("PricesTable", () => {
     expect(row).not.toHaveTextContent("3 ml par barre");
     expect(within(row).getByTitle("dès 10 barre · 3 ml par barre · commande en unités entières")).toBeInTheDocument();
   });
+
+  it("keeps a long article reference and its designation independently readable in compact rows", () => {
+    const reference = "FOURNISSEUR-ARTICLE-TUBE-FONTE-DN100-0004";
+    render(<PricesTable items={[{ ...OFFER, _productReference: reference }]} density="compact"
+      isInitialLoading={false} isEmpty={false} totalItems={1} sort={{ key: "updated_at", direction: "desc" }}
+      onSort={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const article = screen.getByRole("cell", { name: /Tube fonte DN100$/ });
+    expect(within(article).getByTitle(reference)).toHaveTextContent(reference);
+    expect(within(article).getByTitle(OFFER._productName)).toHaveTextContent(OFFER._productName);
+    expect(within(article).getByText(reference)).toHaveClass("truncate", "max-w-[40%]");
+    expect(within(article).getByText(OFFER._productName)).toBeVisible();
+  });
 });

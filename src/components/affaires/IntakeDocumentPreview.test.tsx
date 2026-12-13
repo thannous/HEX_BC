@@ -43,6 +43,23 @@ afterEach(() => {
 });
 
 describe("IntakeDocumentPreview", () => {
+  it("shows a read-only workbook beside its import action without sending the original to the browser", async () => {
+    const open = vi.fn();
+    const fetch = vi.fn(async () => Response.json({ ok: true, data: {
+      kind: "excel", sheets: ["DPGF Lot 08"], columns: ["A", "B"], truncated: false,
+      rows: [{ number: 1, cells: { A: "Désignation", B: "Quantité" } }, { number: 2, cells: { A: "Lavabo", B: "3" } }],
+    } }));
+    vi.stubGlobal("fetch", fetch);
+    render(<IntakeDocumentPreview projectId={PROJECT} document={dossierDocument("04-DPGF.xlsx", "application/octet-stream")}
+      importDpgf={{ busy: false, open }} />);
+    expect(await screen.findByRole("table", { name: "DPGF Lot 08" })).toHaveTextContent("Lavabo");
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(ENDPOINT + "?preview=office&sheet=0", expect.objectContaining({
+      cache: "no-store", headers: { "X-MergeOne-DCE": "1" },
+    }));
+    expect(open).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Importer cette DPGF" }));
+    expect(open).toHaveBeenCalledOnce();
+  });
   it("reads a CAD original in the browser, from its download", async () => {
     const fetchMock = installFetch();
     render(<IntakeDocumentPreview projectId={PROJECT} document={dossierDocument("Réseaux.dxf", "image/vnd.dxf")} canManage />);

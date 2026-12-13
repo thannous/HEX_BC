@@ -428,7 +428,7 @@ async function processClaimedAffaireIntakeUpload(input: {
       }>(
         supabase
           .from("estimate_projects")
-          .select(AFFAIRE_ACCESS_PROJECT_COLUMNS)
+          .select(`${AFFAIRE_ACCESS_PROJECT_COLUMNS}, lot_name`)
           .eq("id", upload.project_id)
           .maybeSingle()
       ),

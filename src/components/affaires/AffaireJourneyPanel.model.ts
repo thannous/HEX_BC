@@ -1,4 +1,4 @@
-import { isAffaireIntakeDocumentNeedingReview, isAffaireIntakeDocumentProcessing } from "@/lib/affaires/intake";
+import { dossierDocumentState } from "@/lib/affaires/document-triage";
 import type { AffaireHubFinishLineSummaryResult } from "@/lib/affaires/server";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
 import {
@@ -18,6 +18,7 @@ export type JourneyInput = {
   approvalSummary: EstimateApprovalSummary | null;
   currentVersion: AffairePilotageCurrentVersion;
   lineCount: number;
+  totalHtCents?: number | null;
   structureMode?: AffairePilotageStructureMode;
   finishLineSummary?: AffaireHubFinishLineSummaryResult | null;
   takeoffEnabled?: boolean;
@@ -28,9 +29,11 @@ export type JourneyInput = {
 /** Presentation only. Sending, approval and purchase writes keep their server gates. */
 export function buildAffaireJourney(input: JourneyInput) {
   const documents = input.intakeWorkspace?.documents ?? [];
-  const reviewCount = documents.filter(isAffaireIntakeDocumentNeedingReview).length;
-  const processingCount = documents.filter(isAffaireIntakeDocumentProcessing).length;
-  const briefConfirmed = input.intakeWorkspace?.briefDraft?.status === "confirme";
+  const states = documents.map(dossierDocumentState);
+  const waitingCount = states.filter(state => state === "awaiting_launch").length;
+  const reviewCount = states.filter(state => state === "review").length;
+  const processingCount = states.filter(state => state === "processing").length;
+  const briefConfirmed = !input.intakeWorkspace?.briefOutdated && input.intakeWorkspace?.briefDraft?.status === "confirme";
   const issued = input.currentVersion?.status === "sending" || input.currentVersion?.status === "sent" || input.currentVersion?.status === "accepted" || input.currentVersion?.status === "archived";
   const accepted = input.currentVersion?.status === "accepted";
   const order = input.finishLineSummary?.readyToOrder;
@@ -47,15 +50,25 @@ export function buildAffaireJourney(input: JourneyInput) {
     [null, "validated", "applied"].includes(input.dpgfSource.mappingStatus);
   const cadrageReady = input.intakeWorkspace !== null && (documents.length === 0
     ? input.lineCount > 0 || linkedDpgfReady || (input.plansSummary?.planFileCount ?? 0) > 0
-    : reviewCount === 0 && processingCount === 0 && !documents.some(doc => doc.classificationStatus === "awaiting_launch") && briefConfirmed);
+    : reviewCount === 0 && processingCount === 0 && waitingCount === 0 && briefConfirmed);
   const canShowOutput = issued || (cadrageReady && structureReady && !takeoffNeedsWork);
+  const readiness = input.finishLineSummary?.versionId === input.currentVersion?.id ? input.finishLineSummary?.readyToSend : null;
+  // A tenant may allow sending with a warning. A missing supply cost still qualifies the displayed total.
+  const draftChecks = input.currentVersion?.status === "draft" && input.lineCount > 0 ? [
+    ...(readiness?.blockingFlags ?? []).filter(flag => flag.category === "estimate_quality" || flag.category === "pdf"),
+    ...(readiness?.warningFlags ?? []).filter(flag => flag.key === "missing_price"),
+  ] : [];
+  const missingPrices = draftChecks.find(flag => flag.key === "missing_price")?.count ?? 0;
+  const needsPricing = input.lineCount > 0 && (input.totalHtCents === 0 ||
+    Boolean(readiness?.blockingFlags?.some(flag => flag.category === "estimate_quality")));
+  const readyForClient = canShowOutput && !needsPricing && (readiness?.status === "ready" || readiness?.status === "warning");
   const current: JourneyStage = showPurchases && accepted ? "achats"
-    : issued ? "remise" : !cadrageReady ? "cadrage" : !canShowOutput ? "etude" : "remise";
+    : issued ? "remise" : !cadrageReady ? "cadrage" : !canShowOutput || needsPricing ? "etude" : "remise";
   const stages = [
     { key: "cadrage" as const, label: "Cadrage" as const, description: "Documents, périmètre et brief" },
     { key: "etude" as const, label: "Étude" as const, description: "Structure, métrés et prix" },
     { key: "remise" as const, label: "Remise" as const, description: "Validation, PDF et email client" },
     ...(showPurchases ? [{ key: "achats" as const, label: "Achats" as const, description: "Brouillons de commandes fournisseurs" }] : []),
   ];
-  return { current, stages, reviewCount, processingCount, briefConfirmed, canShowOutput, showPurchases, issued, accepted };
+  return { current, draftChecks, missingPrices, briefOutdated: Boolean(input.intakeWorkspace?.briefOutdated), needsPricing, readyForClient, stages, waitingCount, reviewCount, processingCount, briefConfirmed, canShowOutput, showPurchases, issued, accepted };
 }

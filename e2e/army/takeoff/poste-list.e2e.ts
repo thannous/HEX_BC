@@ -93,7 +93,7 @@ async function openImportConfirmation(ui: NativeUi, projectId: string, format: F
   const submitUpload = format === "pdf" ? "Valider les tableaux et lancer l'import" : "Lancer l'import";
   await screen.getByRole("button", submitUpload, { exact: true }).click();
   const next = screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-  const edit = screen.getByRole("button", "Modifier le mapping", { exact: true });
+  const edit = screen.getByRole("button", "Modifier les colonnes", { exact: true });
   await expect.poll(async () => (await next.isVisible()) || (await edit.isVisible())).toBe(true);
   if (await edit.isVisible()) await edit.click();
 
@@ -306,8 +306,8 @@ describe("Aperçu des postes à mesurer", () => {
       const file = fixtureFile(ui, filename, bytes);
       const href = `/dashboard/affaires/${projectId}/takeoff`;
       await openImportConfirmation(ui, projectId, format, file);
-      await screen.getByRole("button", "Retour au hub", { exact: true }).click();
-      await expect(screen.getByRole("heading", "Mapping enregistré", { exact: true })).toBeVisible();
+      await screen.getByRole("button", "Enregistrer les colonnes seules", { exact: true }).click();
+      await expect(screen.getByRole("heading", "Colonnes enregistrées", { exact: true })).toBeVisible();
 
       const stored = await readStoredDpgf(client, projectId);
       if (format === "csv") {

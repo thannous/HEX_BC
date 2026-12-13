@@ -1,4 +1,7 @@
 import {
+  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
+  intakeCoverCategory,
+  type AffaireIntakeDocumentKind,
   isAffaireIntakeDocumentAwaitingLaunch,
   isAffaireIntakeDocumentNeedingReview,
   isAffaireIntakeDocumentProcessing,
@@ -12,6 +15,46 @@ import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-ser
 export const CLASSIFICATION_BATCH_SIZE = 10;
 
 export type DossierDocument = AffaireIntakeWorkspace["documents"][number];
+// The RC is an administrative annex. It must never enter the plan reader as a prescription.
+export type DossierCategory = AffaireIntakeDocumentKind | "reglement";
+export const dossierLabels = { ...AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, reglement: "RC · Règlement de consultation" };
+type FiledDocument = Pick<DossierDocument, "detectedCategory" | "extractedMetadata">;
+export function classificationChoice(category: DossierCategory, document: FiledDocument) {
+  return category === "reglement" || (category === "annexes" && document.extractedMetadata.consultationRules)
+    ? { category: "annexes" as const, consultationRules: category === "reglement" }
+    : { category };
+}
+export function savedCategory(document: FiledDocument): DossierCategory {
+  return document.detectedCategory === "annexes" && document.extractedMetadata.consultationRules
+    ? "reglement" : document.detectedCategory;
+}
+
+export function isConsultationRule(doc: DossierDocument) {
+  return savedCategory(doc) === "reglement" ||
+    (["a_classer", "annexes"].includes(doc.detectedCategory) && doc.extractedMetadata.consultationRules !== false
+      && categoryFromName(doc.fileName) === "reglement");
+}
+
+export function categoryFromName(fileName: string): DossierCategory | undefined {
+  const name = fileName.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
+  const matches = ([
+    ["reglement", /\b(?:rc|reglement (?:de (?:la )?)?consultation)\b/],
+    ["dpgf", /\bdpgf\b/],
+    ["cctp", /\bcctp\b/],
+    ["bpu_dqe", /\b(?:bpu|dqe)\b/],
+    // A generic filename such as Plan-scan.pdf is not evidence that the file is a plan.
+    ["plans", /\bplans?\b.*\b(?:rdc|r\s*\d+|ss\d+|plb|cvc|implantation|niveau|coupe|etage)\b/],
+  ] as const).filter(([, pattern]) => pattern.test(name));
+  return matches.length === 1 ? matches[0][0] : undefined;
+}
+
+export function suggestedCategory(document: DossierDocument): DossierCategory | undefined {
+  const hint = depositHint(document);
+  if (hint) return intakeCoverCategory(hint);
+  if (dossierDocumentState(document) !== "awaiting_launch" || document.detectedCategory !== "a_classer"
+    || document.classificationSource === "manual" || document.manuallyOverriddenAt) return;
+  return categoryFromName(document.fileName);
+}
 // Eligibility for document tools does not require a human validation.
 export function dossierDocumentClassificationState(
   document: DossierDocument,

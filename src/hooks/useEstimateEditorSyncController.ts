@@ -106,6 +106,7 @@ export function useEstimateEditorSyncController({
     get current() { return document.getPendingUpdates(); },
   }), [document]);
   const [hasPendingTotalsSave, setHasPendingTotalsSave] = useState(false);
+  const [hasPendingRecovery, setHasPendingRecovery] = useState(false);
   const [hasPendingMutations, setHasPendingMutations] = useState(false);
   const [readRequiredMessage, setReadRequiredMessage] = useState<string | null>(null);
   const [recoveryReloadMessage, setRecoveryReloadMessage] = useState<string | null>(null);
@@ -126,6 +127,7 @@ export function useEstimateEditorSyncController({
   const routeVersionIdRef = useRef(routeVersionId);
   const structuralGenerationRef = useRef(0);
   const restoredConflictDraftRef = useRef(false);
+  const recoveredDraftScope = useRef<typeof documentScope | null>(null);
   const pendingSettingsRef = useRef(hasPendingSettingsChanges);
   const savingSettingsRef = useRef(isSavingSettings);
   const itemsRef = useRef(items);
@@ -217,6 +219,7 @@ export function useEstimateEditorSyncController({
     isRecoveringReadRef.current = false;
     recoveryReloadInFlightRef.current = false;
     setHasPendingMutations(false);
+    setHasPendingRecovery(false);
     setReadRequiredMessage(null);
     setRecoveryReloadMessage(null);
     setIsRecoveringRead(false);
@@ -276,7 +279,8 @@ export function useEstimateEditorSyncController({
           structuralGenerationRef.current += 1;
           const needsTotalsSave = (!totals && writesEditorTotals(snapshot)) || pendingItemUpdatesRef.current.size > 0 || pendingSettingsRef.current;
           updateHasPendingTotalsSave(needsTotalsSave);
-          mutationObserverRef.current.setTotalsOutOfSync(needsTotalsSave);
+          // Scheduling another save is not a failed attempt.
+          if (!needsTotalsSave) mutationObserverRef.current.setTotalsOutOfSync(false);
         }
       },
     });
@@ -326,18 +330,21 @@ export function useEstimateEditorSyncController({
       if (!document.isCurrent(scope)) return;
       const draft = readDocumentAutoSaveDraft<EstimateItemUpdatePayload>(scope);
       if (!draft) return;
+      recoveredDraftScope.current = scope;
       // Legacy standalone consumers provide their rows directly. A shared owner
       // has already retained its confirmed document, previews and in-flight data.
       if (!suppliedDocument) document.setDraftItems(itemsRef.current);
       document.replacePending(draft.buffered_updates);
       pendingBufferedUpdateCountRef.current = document.getPendingUpdates().size;
       replaceItems(document.getSnapshot().items);
-      if (document.getPendingUpdates().size > 0) {
-        setTotalsOutOfSync(true);
-        reportError("Des modifications locales ont été récupérées. Elles restent en attente de synchronisation.");
-      }
+      setHasPendingRecovery(document.getPendingUpdates().size > 0);
     });
-  }, [document, suppliedDocument, replaceItems, reportError, routeVersionId, setTotalsOutOfSync]);
+  }, [document, suppliedDocument, replaceItems, routeVersionId]);
+
+  // A server read may also confirm the recovered edit before autosave starts.
+  useEffect(() => {
+    if (!hasPendingBufferedUpdates) setHasPendingRecovery(false);
+  }, [hasPendingBufferedUpdates]);
 
   const registerVersionConflict = useCallback(
     (error: unknown) => {
@@ -725,7 +732,7 @@ export function useEstimateEditorSyncController({
 
       const structureChanged = structuralGeneration !== structuralGenerationRef.current;
       updateHasPendingTotalsSave(structureChanged);
-      setTotalsOutOfSync(structureChanged);
+      setTotalsOutOfSync(false);
       const confirmedReceipt = receipt;
       document.transaction(() => {
         document.acceptSave(capture, confirmedReceipt.version.updated_at);
@@ -850,6 +857,7 @@ export function useEstimateEditorSyncController({
     isSaveBlocked,
     isSaveBlockedRef,
     hasPendingAutoSaveChanges,
+    hasPendingRecovery,
     hasPendingChanges,
     hasPendingSettingsChanges,
     hasPendingMutations,
@@ -944,10 +952,6 @@ export function useEstimateEditorSyncController({
         position: item.position,
       });
     });
-    if (restoredItems.length > 0) {
-      setTotalsOutOfSync(true);
-    }
-
     setRestorableDraft(null);
     reportError(null);
     reportNotice(
@@ -963,7 +967,6 @@ export function useEstimateEditorSyncController({
     reportError,
     reportNotice,
     restorableDraft,
-    setTotalsOutOfSync,
   ]);
 
   const ensureGroupedActionCanProceed = useCallback(
@@ -1042,7 +1045,13 @@ export function useEstimateEditorSyncController({
     return () => {
       saveSession.reset();
       if (document.isCurrent(scope)) {
-        persistBufferedItemUpdatesToLocal();
+        // Strict Mode can run cleanup before the deferred draft read. An empty
+        // snapshot here is not an acknowledgement of the previous page's edits.
+        const { pendingCount, inFlightCount } = document.getSnapshot();
+        // A later server read can also prune an already-saved recovery draft.
+        if (pendingCount || inFlightCount || (recoveredDraftScope.current && document.isCurrent(recoveredDraftScope.current))) {
+          persistBufferedItemUpdatesToLocal();
+        }
         // A shared document owns its lifetime; only the standalone fallback is
         // discarded here. A stale cleanup cannot erase another actor's draft.
         if (!suppliedDocument) document.clearPending();

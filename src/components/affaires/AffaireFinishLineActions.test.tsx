@@ -162,6 +162,24 @@ describe("AffaireFinishLineActions", () => {
     vi.spyOn(window, "open").mockImplementation(() => null);
   });
 
+  it("names the missing costs and links to the first affected draft line", () => {
+    const summary = makeFinishLineSummary();
+    summary.submissionReadiness!.status = "blocked";
+    summary.submissionReadiness!.blockers = [
+      { category: "estimate_quality", key: "missing_price", severity: "blocking", count: 2,
+        label: "Prix manquant", description: "", item_ids: ["line-1", "line-2"] },
+      { category: "pdf", key: "no_pdf_generated", severity: "blocking", count: 1,
+        label: "PDF", description: "", item_ids: [] },
+    ];
+    renderActions({ finishLineSummary: summary });
+    const checks = within(screen.getByRole("list", { name: "Contrôles avant envoi" }));
+    expect(checks.getByRole("link", { name: /2 lignes sans prix de fourniture/ })).toHaveAttribute(
+      "href", "/dashboard/estimates/version-1/edit?focusItemId=line-1");
+    expect(checks.getByText("PDF du devis à générer")).toBeVisible();
+    expect(checks.getByText("Prix à revalider")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Préparer l'envoi" })).toBeDisabled();
+  });
+
   it("keeps a queued sending dispatch resumable after reload", async () => {
     const user = userEvent.setup();
     renderActions({

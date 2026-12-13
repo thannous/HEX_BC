@@ -31,7 +31,11 @@ type ConfirmationStepProps = {
   structurePlan: { decisions: StructureDecision[] };
   laborRoleId?: string | null;
   saleCoefficients?: { fo: number; mo: number };
+  onConfirmingChange?: (pending: boolean) => void;
+  onReturnToProject?: (result: ConfirmUnifiedImportFlowResult) => void;
   onResultReady?: (result: ConfirmUnifiedImportFlowResult) => void;
+  existingPlanCount: number;
+  onOpenEstimate: () => void;
   onSuccess: (result: ConfirmUnifiedImportFlowResult) => void;
 };
 
@@ -42,11 +46,15 @@ export function ConfirmationStep({
   validation,
   onBack,
   onSuccess,
+  existingPlanCount,
+  onOpenEstimate,
   structurePreview,
   structurePlan,
   laborRoleId,
   saleCoefficients,
   onResultReady,
+  onConfirmingChange,
+  onReturnToProject,
 }: ConfirmationStepProps) {
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -107,6 +115,7 @@ export function ConfirmationStep({
   const handleConfirm = useCallback(
     async (createEstimate: boolean) => {
       setIsConfirming(true);
+      onConfirmingChange?.(true);
       setConfirmError(null);
 
       try {
@@ -138,9 +147,10 @@ export function ConfirmationStep({
         );
       } finally {
         setIsConfirming(false);
+        onConfirmingChange?.(false);
       }
     },
-    [importId, laborRoleId, mapping, onResultReady, previewSourceVersionId, projectId, saleCoefficients, structurePlan,
+    [importId, laborRoleId, mapping, onConfirmingChange, onResultReady, previewSourceVersionId, projectId, saleCoefficients, structurePlan,
       structurePreview],
   );
 
@@ -158,189 +168,97 @@ export function ConfirmationStep({
     const rejectedCount = confirmationResult.stats.invalidRows;
     const ignoredCount = confirmationResult.stats.ignoredRows ?? 0;
 
+    const { lineSummary, versionNumber } = confirmationResult;
+    const canOpenEstimate = isVersionCreated && confirmationResult.redirectTo && existingPlanCount > 0;
+    const versionLabel = versionNumber ? `V${versionNumber}` : "le chiffrage";
     return (
-      <div
-        data-slot="card" className="rounded-card border border-border bg-surface shadow-card border border-success/30 p-card"
-        role="status"
-      >
-        <div className={cn("flex items-start gap-4", flowMotion.successHeader)}>
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-success-light text-success">
-            <CheckIcon strokeWidth="2.5" aria-hidden="true" size={18} />
-          </div>
+      <div data-slot="card" className="space-y-4 rounded-card border border-success/30 bg-surface p-card shadow-card" role="status">
+        <div className={cn("flex items-start gap-2", flowMotion.successHeader)}>
+          <CheckIcon strokeWidth="2.5" aria-hidden="true" size={18} className="text-success" />
           <div>
             <h3 className="text-sm font-semibold text-foreground">
-              {isVersionCreated ? "Devis créé" : "Mapping enregistré"}
+              {isVersionCreated ? "Devis créé" : "Colonnes enregistrées"}
             </h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Le résultat de l&apos;import est disponible avant de continuer.
+            <p className="mt-1 text-sm text-foreground-secondary">
+              {versionNumber && `V${versionNumber} · `}{primaryCount} ligne{primaryCount > 1 ? "s" : ""}
+              {lineSummary && ` · ${lineSummary.positiveQuantities} quantité${lineSummary.positiveQuantities > 1 ? "s importées" : " importée"}`}
+              {lineSummary && lineSummary.missingPrices > 0 && ` · ${lineSummary.missingPrices} prix à compléter`}
+              {confirmationResult.stats.insertedSections > 0 && ` · ${confirmationResult.stats.insertedSections} titre(s)`}
+              {ignoredCount > 0 && ` · ${ignoredCount} ligne(s) ignorée(s)`}
             </p>
+            {rejectedCount > 0 && <p className="text-sm text-warning">{rejectedCount} ligne(s) rejetée(s)</p>}
+            {lineSummary && lineSummary.withoutQuantity > 0 && (
+              <p className="text-sm text-warning">{lineSummary.withoutQuantity} ligne(s) à quantité nulle · vérifier le bordereau.</p>
+            )}
+            {canOpenEstimate && <p className="mt-2 text-sm">{existingPlanCount} plan{existingPlanCount > 1 ? "s" : ""} au dossier · aucun nouveau dépôt nécessaire.</p>}
           </div>
         </div>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded-card border border-success-border bg-success-subtle px-4 py-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-success">
-              {isVersionCreated ? "Lignes créées" : "Lignes prêtes"}
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-success">
-              {primaryCount}
-            </p>
-          </div>
-          <div className="rounded-card border border-warning-border bg-warning-subtle px-4 py-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-warning">
-              Lignes rejetées
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-warning">
-              {rejectedCount}
-            </p>
-          </div>
-          <div className="rounded-card border border-border bg-surface-subtle px-4 py-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Lignes ignorées
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-foreground-secondary">
-              {ignoredCount}
-            </p>
-          </div>
-          <div className="rounded-card border border-info-border bg-info-subtle px-4 py-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-info">
-              Sections créées
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-info">
-              {confirmationResult.stats.insertedSections ?? 0}
-            </p>
-          </div>
-          <div className="rounded-card border border-border bg-surface-subtle px-4 py-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Lignes à 0 €
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-foreground">
-              {confirmationResult.stats.zeroPriceRows ?? 0}
-            </p>
-          </div>
-        </div>
-
-        {isVersionCreated && (
-          <p className="mt-4 text-xs text-muted-foreground">
-            Les lignes sans quantité ou avec une quantité égale à 0 sont conservées.
-            Leur total reste à 0 jusqu&apos;à la saisie d&apos;une quantité.
-          </p>
-        )}
-
-        <div className="mt-6 flex justify-end">
-          <button
-            type="button"
-            className={buttonVariants({ variant: "primary", size: "lg" })}
-            onClick={() => onSuccess(confirmationResult)}
-          >
-            Continuer
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={buttonVariants({ variant: canOpenEstimate ? "outline" : "primary", size: "md" })}
+            onClick={() => onSuccess(confirmationResult)}>
+            {canOpenEstimate ? "Ajouter un autre plan" : "Continuer"}
           </button>
+          {onReturnToProject && isVersionCreated && (
+            <Button variant="outline" size="md" onClick={() => onReturnToProject(confirmationResult)}>
+              Retour à l’affaire
+            </Button>
+          )}
+          {canOpenEstimate && (
+            <Button type="button" variant="primary" size="md" onClick={onOpenEstimate}>
+              Ouvrir {versionLabel}
+            </Button>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <div data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card">
-      <h3 className="text-sm font-semibold text-foreground">
-        Confirmation
-      </h3>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Vérifiez le résumé avant de continuer.
-      </p>
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-card border border-border bg-surface-subtle px-4 py-4">
-          <p className="text-micro uppercase tracking-wide text-muted-foreground">
-            Champs mappes
-          </p>
-          <p className="mt-1 text-lg font-semibold text-foreground">
-            {validation?.mapped_targets_count ?? "-"}
-          </p>
-        </div>
-        <div
-          className={`rounded-card border px-4 py-4 ${
-            validation?.is_valid
-              ? "border-success bg-success-subtle"
-              : "border-border bg-surface-subtle"
-          }`}
-        >
-          <p className="text-micro uppercase tracking-wide text-muted-foreground">
-            Validation
-          </p>
-          <p
-            className={`mt-1 text-sm font-semibold ${
-              validation?.is_valid
-                ? "text-success"
-                : "text-foreground"
-            }`}
-          >
-            {validation?.is_valid ? "Prêt" : "Mapping en cours…"}
-          </p>
-        </div>
-        <div className="rounded-card border border-border bg-surface-subtle px-4 py-4">
-          <p className="text-micro uppercase tracking-wide text-muted-foreground">
-            Champs manquants
-          </p>
-          <p className="mt-1 text-lg font-semibold text-foreground">
-            {validation?.missing_required_fields.length ?? "-"}
-          </p>
-        </div>
+    <div data-slot="card" className="space-y-4 rounded-card border border-border bg-surface p-card shadow-card">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">Créer une nouvelle version du devis</h3>
+        <p className="mt-1 text-sm text-foreground-secondary">
+          {carryOverPreview?.sourceVersionNumber
+            ? `La V${carryOverPreview.sourceVersionNumber} reste disponible, même si elle est vide. `
+            : "Les versions existantes sont conservées. "}
+          Vous pouvez aussi enregistrer les colonnes seules et revenir à l’affaire.
+        </p>
       </div>
-
-      <div className="mt-4">
-        {structurePreview && (
-          <div className="mt-4 rounded-card border border-info-border bg-info-subtle/60 px-4 py-4">
-            <p className="text-micro font-medium uppercase tracking-wide text-info">
-              Structure source
-            </p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
-              <div>
-                <p className="text-xs text-muted-foreground">Sections retenues</p>
-                <p className="mt-1 text-lg font-semibold text-foreground">
-                  {selectedSectionCount}
-                </p>
-              </div>
-              {structurePreview.summary.not_priced_rows > 0 ? (
-                <div>
-                  <p className="text-xs text-muted-foreground">Lignes « Non chiffrée »</p>
-                  <p className="mt-1 text-lg font-semibold text-foreground">
-                    {structurePreview.summary.not_priced_rows}
-                  </p>
-                </div>
-              ) : null}
-              {structurePreview.summary.zero_price_rows > 0 || !structurePreview.summary.not_priced_rows ? (
-                <div>
-                  <p className="text-xs text-muted-foreground">Lignes à 0 €</p>
-                  <p className="mt-1 text-lg font-semibold text-foreground">
-                    {structurePreview.summary.zero_price_rows}
-                  </p>
-                </div>
-              ) : null}
-              <div>
-                <p className="text-xs text-muted-foreground">Pied de tableau ignoré</p>
-                <p className="mt-1 text-lg font-semibold text-foreground">
-                  {structurePreview.summary.ignored_footer_rows}
-                </p>
-              </div>
-            </div>
-            <p className="mt-4 text-xs text-muted-foreground">
-              Le serveur revalidera les titres, leurs niveaux et les lignes de fin avant
-              de créer la version.
-            </p>
+      {structurePreview && (
+        <div>
+          <p className="text-xs font-medium text-muted-foreground">Structure source</p>
+          <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            <div><span>Lignes lues</span> <strong>{structurePreview.summary.total_rows}</strong></div>
+            {selectedSectionCount > 0 && <div><span>Sections retenues</span> <strong>{selectedSectionCount}</strong></div>}
+            {structurePreview.summary.not_priced_rows > 0 && (
+              <div><span>Lignes « Non chiffrée »</span> <strong>{structurePreview.summary.not_priced_rows}</strong></div>
+            )}
+            {structurePreview.summary.zero_price_rows > 0 && (
+              <div><span>Lignes sans prix source</span> <strong>{structurePreview.summary.zero_price_rows}</strong></div>
+            )}
+            {structurePreview.summary.ignored_footer_rows > 0 && (
+              <div><span>Pied de tableau ignoré</span> <strong>{structurePreview.summary.ignored_footer_rows}</strong></div>
+            )}
           </div>
-        )}
-
+        </div>
+      )}
+      {saleCoefficients && (
+        <p className="text-sm text-foreground-secondary">
+          Coefficients retenus · fournitures × {saleCoefficients.fo.toLocaleString("fr-FR", { maximumFractionDigits: 4 })} · main-d’œuvre × {saleCoefficients.mo.toLocaleString("fr-FR", { maximumFractionDigits: 4 })}
+        </p>
+      )}
+      <div>
         {isCarryOverPreviewLoading ? (
           <div className="rounded-card border border-border bg-surface-subtle px-4 py-4 text-sm text-muted-foreground">
-            Analyse du carry-over takeoff…
+            Vérification des métrés…
           </div>
-        ) : carryOverPreview ? (
+        ) : carryOverPreview && (carryOverPreview.totalJobs > 0 || carryOverPreview.state === "unavailable") ? (
           <div
             className={`rounded-card border px-4 py-4 ${carryOverPreviewCopy?.toneClassName ?? ""}`}
           >
             <p className="text-micro uppercase tracking-wide text-muted-foreground">
-              Carry-over takeoff
+              Reprise du métré
             </p>
             <p className="mt-1 text-sm font-semibold text-foreground">
               {carryOverPreviewCopy?.title}
@@ -348,7 +266,7 @@ export function ConfirmationStep({
             <p className="mt-1 text-sm text-muted-foreground">
               {carryOverPreviewCopy?.description}
             </p>
-            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            {carryOverPreview.totalJobs > 0 && <div className="mt-4 grid gap-2 sm:grid-cols-3">
               <div className="rounded-control border border-surface/60 bg-surface/70 px-4 py-2">
                 <p className="text-micro uppercase tracking-wide text-muted-foreground">
                   Acquis
@@ -373,7 +291,7 @@ export function ConfirmationStep({
                   {carryOverPreview.actionRequiredJobs}
                 </p>
               </div>
-            </div>
+            </div>}
           </div>
         ) : null}
       </div>
@@ -412,12 +330,12 @@ export function ConfirmationStep({
             disabled={isConfirming}
             onClick={() => void handleConfirm(false)}
           >
-            Retour au hub
+            Enregistrer les colonnes seules
           </button>
           <button
             type="button"
             className={buttonVariants({ variant: "primary", size: "lg" })}
-            disabled={isConfirming || isCarryOverPreviewLoading}
+            disabled={isConfirming || isCarryOverPreviewLoading || !validation?.is_valid}
             onClick={() => void handleConfirm(true)}
           >
             {isConfirming ? (
@@ -426,7 +344,7 @@ export function ConfirmationStep({
                 Création…
               </span>
             ) : isCarryOverPreviewLoading ? (
-              "Analyse du carry-over…"
+              "Vérification des métrés…"
             ) : (
               "Créer le chiffrage"
             )}

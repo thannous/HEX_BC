@@ -465,7 +465,7 @@ export async function confirmUnifiedImportFlow(
     parsed.data.previewSourceVersionId !== versionContext.version_id
   ) {
     throw new Error(
-      "La version source du carry-over takeoff a change. Rechargez la confirmation avant de créer le chiffrage."
+      "La version source du métré a changé. Rechargez la confirmation avant de créer le chiffrage."
     );
   }
 
@@ -673,6 +673,14 @@ export async function confirmUnifiedImportFlow(
     projectId,
     mappingId,
     versionId: createdVersion.version.id,
+    versionNumber: createdVersion.version.version_number,
+    lineSummary: {
+      positiveQuantities: normalizedRows.validLines.filter((line) => line.quantity > 0).length,
+      withoutQuantity: normalizedRows.validLines.filter((line) => line.quantity === 0).length,
+      // Compare unit prices, never row amounts. Labour or an imposed PU may price a line with no supply cost.
+      missingPrices: normalizedRows.validLines.filter((line) =>
+        (line.pricingStatus ?? "priced") === "priced" && line.puHtCents === 0).length,
+    },
     redirectTo,
     takeoffCarryOver,
     totals: {

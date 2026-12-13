@@ -165,7 +165,7 @@ function businessSnapshot(estimate: ArmyEstimate) {
       await screen.getByRole("button", "Lancer l'import", { exact: true }).tap();
 
       const nextMapping = screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-      const editMapping = screen.getByRole("button", "Modifier le mapping", { exact: true });
+      const editMapping = screen.getByRole("button", "Modifier les colonnes", { exact: true });
       await expect.poll(async () => (await nextMapping.isVisible()) || (await editMapping.isVisible()), {
         timeout: 30_000,
       }).toBe(true);
@@ -239,7 +239,7 @@ function businessSnapshot(estimate: ArmyEstimate) {
       await confirm.tap();
       await expect(screen.getByRole("heading", "Devis créé", { exact: true })).toBeVisible({ timeout: 45_000 });
       await screen.getByRole("button", "Continuer", { exact: true }).tap();
-      const skipPlans = screen.getByRole("button", "Continuer sans ajouter de plans", { exact: true });
+      const skipPlans = screen.getByRole("button", "Ouvrir le chiffrage", { exact: true });
       await expect.poll(async () => {
         return /\/dashboard\/estimates\/[0-9a-f-]{36}\/edit(?:[?#].*)?$/i.test(await browser.url()) || await skipPlans.isVisible();
       }, { timeout: 30_000 }).toBe(true);
@@ -446,7 +446,7 @@ armyTest("DPGFZONE01 lit, corrige et approuve une zone scannée depuis le fichie
   await approve.click();
 
   const next = screen.getByRole("button", "Suivant : Aperçu", exact);
-  const edit = screen.getByRole("button", "Modifier le mapping", exact);
+  const edit = screen.getByRole("button", "Modifier les colonnes", exact);
   await expect.poll(async () => await next.isVisible() || await edit.isVisible(), { timeout: 45_000 }).toBe(true);
   if (await edit.isVisible()) await edit.click();
   const fields = ["hex_code", "designation", "unit", "quantity", "unit_price_ht", "total_ht"];
@@ -461,7 +461,7 @@ armyTest("DPGFZONE01 lit, corrige et approuve une zone scannée depuis le fichie
   await expect(screen.getByRole("heading", "Devis créé", exact)).toBeVisible({ timeout: 45_000 });
   await screen.getByRole("button", "Continuer", exact).click();
   const estimateEdit = /\/estimates\/([0-9a-f-]{36})\/edit/;
-  const skipPlans = screen.getByRole("button", "Continuer sans ajouter de plans", exact);
+  const skipPlans = screen.getByRole("button", "Ouvrir le chiffrage", exact);
   await expect.poll(async () => estimateEdit.test(await browser.url()) || await skipPlans.isVisible()).toBe(true);
   if (await skipPlans.isVisible()) await skipPlans.click();
   await expect(browser).toHaveURL(estimateEdit);

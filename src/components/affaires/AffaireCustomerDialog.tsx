@@ -57,7 +57,7 @@ function draftOf(contact: CustomerContact): ContactDraft {
 }
 
 /** The interlocutor's form: the contract's checks, said under each field, before anything is sent. */
-function ContactForm({ customerId, contact, pending, onSubmit, onCancel }: Readonly<{
+export function ContactForm({ customerId, contact, pending, onSubmit, onCancel }: Readonly<{
   customerId: string;
   /** The interlocutor edited, or none for a new one. */
   contact: CustomerContact | null;

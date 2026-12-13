@@ -1,3 +1,4 @@
+import { trackBriefEdits } from "./intake-brief-edits";
 import type { BriefTakeoffChoice } from "@/lib/takeoff/brief-takeoff-framing";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import type { BriefPlanSelection } from "@/lib/takeoff/brief-plan-choice";
@@ -52,7 +53,7 @@ function remapBriefSourcesForEditedDraft(input: {
   }
 
   const remapListBlock = (
-    blockKey: "scope" | "assumptions" | "vigilance_points" | "missing_elements",
+    blockKey: "scope" | "lots" | "assumptions" | "vigilance_points" | "missing_elements",
     previousValues: ReadonlyArray<string>,
     nextValues: ReadonlyArray<string>
   ) => {
@@ -83,11 +84,13 @@ function remapBriefSourcesForEditedDraft(input: {
   );
 
   remapListBlock("missing_elements", input.previous.missingElements, input.next.missingElements);
+  remapListBlock("lots", input.previous.lots, input.next.lots);
 
   for (const source of input.previous.sources) {
     if (
       source.blockKey !== "summary" &&
       source.blockKey !== "scope" &&
+      source.blockKey !== "lots" &&
       source.blockKey !== "assumptions" &&
       source.blockKey !== "vigilance_points" &&
       source.blockKey !== "missing_elements"
@@ -118,6 +121,7 @@ export async function updateAffaireBrief(input: {
   expectedUpdatedAt?: string;
   summary?: string;
   scope?: string[];
+  lots?: string[];
   scopeInstruction?: AffaireIntakeBriefDraft["scopeInstruction"] | null;
   vigilancePoints?: string[];
   assumptions?: string[];
@@ -149,6 +153,7 @@ export async function updateAffaireBrief(input: {
     summary: input.summary?.trim() ?? existing.draft.summary,
     scopeInstruction: input.scopeInstruction === undefined ? existing.draft.scopeInstruction : input.scopeInstruction ?? undefined,
     scope: editedList(input.scope, existing.draft.scope),
+    lots: input.lots === undefined ? existing.draft.lots : normalizeAffaireIntakeTextList(input.lots, { maxItems: 20, maxLength: 160 }),
     vigilancePoints: editedList(input.vigilancePoints, existing.draft.vigilancePoints),
     assumptions: editedList(input.assumptions, existing.draft.assumptions),
     missingElements,
@@ -179,10 +184,13 @@ export async function updateAffaireBrief(input: {
     p_changes: {
       summary: nextDraft.summary,
       scope: nextDraft.scope,
+      ...(input.lots !== undefined && { lots: nextDraft.lots }),
       vigilance_points: nextDraft.vigilancePoints,
       assumptions: nextDraft.assumptions,
       missing_elements: missingElements,
       generation_metadata: { ...existing.brief.generation_metadata, resolved_plan_gap_indexes: resolvedPlanGapIndexes,
+        member_edits: trackBriefEdits(existing.draft, nextDraft, existing.brief.generation_metadata),
+        ...(input.lots !== undefined && { lots_edited: true }),
         ...(input.scopeInstruction !== undefined && { scope_instruction: nextDraft.scopeInstruction ?? null }) } as Json,
     },
     p_sources: nextSources,

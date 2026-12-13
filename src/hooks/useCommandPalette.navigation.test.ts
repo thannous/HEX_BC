@@ -2,9 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 
-import { buildNavigationItemsFromNavGroups } from "./useCommandPalette";
+import { assignmentCommands, buildNavigationItemsFromNavGroups, fuzzyMatch } from "./useCommandPalette";
 
 describe("command palette navigation", () => {
+  it("finds the current assignment by team vocabulary only in the administrator’s palette", () => {
+    const path = "/dashboard/affaires/00000000-0000-4000-8000-000000000001";
+    for (const word of ["affecter", "assigner", "équipe"]) {
+      expect(assignmentCommands(path, "admin").find((item) => fuzzyMatch(word, item))?.href).toBe(path + "#affectation");
+    }
+    expect(assignmentCommands("/dashboard", "admin")[0].href).toBe("/dashboard/affaires");
+    for (const role of ["director", "engineer", "viewer", null] as const) {
+      expect(assignmentCommands(path, role)).toEqual([]);
+    }
+  });
   it.each(["admin", "director", "engineer", "viewer", null] as const)("limits the planning shortcut for %s", (role) => {
     const groups = buildNavGroups({ role, uiMode: "simplified", featureFlags: { takeoffEnabled: false } });
     const commands = buildNavigationItemsFromNavGroups(groups);

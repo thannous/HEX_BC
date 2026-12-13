@@ -589,6 +589,16 @@ describe("mapping server workflows", () => {
     expect(result.suggestions.Reference).toBeUndefined();
   });
 
+  it("recognises a numbered schedule without stealing an explicit supplier reference", async () => {
+    const rawRows = ["06.01", "06.02", "06.03"].map((number, row_index) => ({
+      row_index: row_index + 1, payload: { Référence: number, Désignation: "Tube", Quantité: 3, "Référence fournisseur": "F-01" },
+    }));
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(createSupabaseMock({ rawRows }) as never);
+    const { suggestions } = await suggestMapping({ import_id: IMPORT_ID });
+    expect(suggestions.Référence).toBe("dpgf_number");
+    expect(suggestions["Référence fournisseur"]).not.toBe("dpgf_number");
+  });
+
   it("never proposes an imposed PU beside a supply cost or hours, as on a re-imported MergeOne export", async () => {
     const suggest = async (payload: Record<string, unknown>) => {
       vi.mocked(createSupabaseServerClient).mockResolvedValue(
@@ -623,7 +633,9 @@ describe("mapping server workflows", () => {
 type AcceptedGuess = Array<string | null>;
 
 const OPTIMA_HEADERS: Array<[string, AcceptedGuess]> = [
-  ["N°", [null]],
+  ["N°", ["dpgf_number"]],
+  ["N° de poste DPGF", ["dpgf_number"]],
+  ["Numéro de ligne", ["dpgf_number"]],
   ["Désignation", ["designation"]],
   ["Uté", ["unit"]],
   ["Qté", ["quantity"]],

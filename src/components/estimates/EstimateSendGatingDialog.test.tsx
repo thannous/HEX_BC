@@ -43,6 +43,17 @@ const priceFlag = {
 };
 
 describe("the lines of the send check", () => {
+  it.each([
+    { flags: [priceFlag], title: "Un point bloque l’envoi." },
+    { flags: [priceFlag, flag("no_pdf_generated", "PDF absent")], title: "2 points bloquent l’envoi." },
+  ])("résume les motifs de blocage de l’éditeur en une phrase ($title)", ({ flags, title }) => {
+    render(<EstimateSendBlockers collapsible versionId={versionId} versionStatus="draft" lines={orderedLines} flags={flags} />);
+    const summary = screen.getByText(title).closest("summary");
+    expect(summary).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Voir le détail"));
+    expect(screen.getByRole("list", { name: "Points bloquant l’envoi" }).children).toHaveLength(flags.length);
+  });
+
   it.each([[], [priceFlag]])("ouvre la revue sans confirmer ni forcer l’envoi", (...flags) => {
     const onConfirm = vi.fn(), onForceConfirm = vi.fn(), onClose = vi.fn(), onReviewBeforeSend = vi.fn();
     render(<EstimateSendGatingDialog isOpen versionId={versionId} sendBlockerLines={orderedLines}

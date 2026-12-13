@@ -176,6 +176,10 @@ async function openDossierDpgfImport(page: Page, projectId: string, documentId: 
   await gotoHydrated(page, `/dashboard/affaires/${projectId}?intakeDocument=${documentId}#intake`);
   await page.getByRole("dialog", { name: "Documents du dossier", exact: true })
     .getByRole("button", { name: "Importer cette DPGF", exact: true }).click();
+  const next = page.getByRole("button", { name: /Suivant : Aperçu/i });
+  const edit = page.getByRole("button", { name: "Modifier les colonnes" });
+  await expect.poll(async () => await next.isVisible() || await edit.isVisible(), { timeout: 30_000 }).toBe(true);
+  if (await edit.isVisible()) await edit.click();
 }
 
 async function fetchLatestProjectVersion(projectId: string) {
@@ -426,18 +430,16 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await ensureMapping(page, "total_ht", "total_ht");
 
     await expect(
-      page.getByRole("heading", { name: /Aperçu des données mapp[ée]es/i })
+      page.getByRole("heading", { name: /Aperçu des lignes/i })
     ).toBeVisible();
     const previewSection = page
       .locator("section")
-      .filter({ has: page.getByRole("heading", { name: /Aperçu des données mapp[ée]es/i }) })
+      .filter({ has: page.getByRole("heading", { name: /Aperçu des lignes/i }) })
       .first();
-    await expect(previewSection.getByText("Validation", { exact: true })).toBeVisible();
-    await expect(previewSection.getByText("Champs à compléter", { exact: true })).toBeVisible();
-    await expect(previewSection.getByText("Doublons", { exact: true })).toBeVisible();
-    await expect(
-      previewSection.getByText(/groupes? de doublons détectés?|Aucun doublon détecté/i)
-    ).toBeVisible();
+    await expect(previewSection.getByRole("columnheader", { name: "Désignation" })).toBeVisible();
+    await expect(previewSection.getByRole("columnheader", { name: "Quantité" })).toBeVisible();
+    await expect(previewSection.getByRole("columnheader", { name: "Prix fourniture" })).toBeVisible();
+    await expect(previewSection.getByText("Champs à associer")).toHaveCount(0);
   });
 
   test("US-2.2 reviews tabular PDF imports before entering the canonical flow", async ({ ui: page }) => {
@@ -489,15 +491,6 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     ]);
 
     await openDossierDpgfImport(page, projectId, documentId);
-    await expect(page.getByText("Glissez-déposez votre fichier DPGF ici")).toBeVisible();
-
-    await page.locator('input[type="file"]').first().setInputFiles(fixturePath);
-    await page.getByRole("button", { name: "Lancer l'import" }).click();
-
-    await expect(page.getByRole("button", { name: /Suivant : Aperçu/i })).toBeVisible({
-      timeout: 30_000,
-    });
-
     await ensureMapping(page, "hex_code", "hex_code");
     await ensureMapping(page, "designation", "designation");
     await ensureMapping(page, "quantity", "quantity");
@@ -537,14 +530,6 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     const documentId = await uploadAndClassifyIntakeDpgf(page, { projectId, fixturePath });
 
     await openDossierDpgfImport(page, projectId, documentId);
-    await expect(page.getByText("Glissez-déposez votre fichier DPGF ici")).toBeVisible();
-
-    await page.locator('input[type="file"]').first().setInputFiles(fixturePath);
-    await page.getByRole("button", { name: "Lancer l'import" }).click();
-    await expect(page.getByRole("button", { name: /Suivant : Aperçu/i })).toBeVisible({
-      timeout: 30_000,
-    });
-
     await ensureMapping(page, "column_1", "designation");
     await ensureMapping(page, "Qte", "quantity");
     await ensureMapping(page, "U", "unit");
@@ -562,7 +547,7 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     await page.getByRole("button", { name: /Suivant : Confirmation/i }).click();
     await expect(page.getByText("Structure source")).toBeVisible();
     await expectSummaryValue(page, "Sections retenues", "2");
-    await expectSummaryValue(page, "Lignes à 0 €", "1");
+    await expectSummaryValue(page, "Lignes sans prix source", "1");
     await expectSummaryValue(page, "Pied de tableau ignoré", "2");
 
     await page.getByRole("button", { name: /Créer le chiffrage/i }).click();
@@ -1172,17 +1157,13 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
     await expect(page.getByRole("region", { name: "Du plan au prix", exact: true })).toBeVisible();
     await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
-    const flowHierarchy = page
-      .locator("section")
-      .filter({ has: page.getByText("Prochaine étape", { exact: true }) })
-      .first();
-
+    const flowHierarchy = page.getByRole("region", { name: "Base du devis", exact: true });
     await expect(flowHierarchy).toBeVisible();
-    await expect(flowHierarchy.getByText("Documents à confirmer", { exact: true })).toBeVisible();
-    await expect(
-      flowHierarchy.getByRole("button", { name: "Pourquoi TIMAX hésite" })
-    ).toBeVisible();
-    await expect(flowHierarchy.getByText("Blocages à traiter")).toBeVisible();
+    await expect(flowHierarchy.getByRole("button", { name: "Confirmer 1 pièce à revoir", exact: true })).toBeVisible();
+    const pieces = page.getByRole("table", { name: "Pièces de l'affaire", exact: true });
+    const ambiguous = pieces.getByRole("row").filter({ hasText: `${page.army.runPrefix}-piece-a-revoir.pdf` });
+    await expect(ambiguous).toContainText("À vérifier");
+    await expect(ambiguous.getByRole("link")).toBeVisible();
     await expect(flowHierarchy.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
   });
 });

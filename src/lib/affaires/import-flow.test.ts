@@ -11,6 +11,20 @@ import {
 } from "@/lib/affaires/import-flow";
 
 describe("import-flow helpers", () => {
+  it("keeps the original DPGF number separate from the article and amount", () => {
+    const rows = normalizeMappedRowsForEstimateCreation([{
+      id: "numbered",
+      payload: { row_index: 2, mapped_row: {
+        dpgf_number: "08.01", hex_code: "PLB-99", designation: "Lavabo", quantity: 3, unit: "u",
+      } },
+    }], { engine: 3, marginMultiplier: 1, defaultTaxRateBp: 2000, saleCoefficientFo: 1.3, saleCoefficientMo: 1.2 });
+    expect(rows.validLines).toHaveLength(1);
+    expect(rows.validLines[0]).toMatchObject({
+      sourceMetadata: { dpgf_number: "08.01", row_index: 2 },
+      title: "Lavabo", quantity: 3, puHtCents: 0,
+    });
+  });
+
   it("parses localized numbers in FR/EN formats", () => {
     expect(parseLocalizedNumber("1 234,56")).toBe(1234.56);
     expect(parseLocalizedNumber("1,234.56")).toBe(1234.56);

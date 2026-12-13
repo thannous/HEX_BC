@@ -5,7 +5,7 @@ import { waitForHydration } from "../critical/hydration-support";
 
 /**
  * TI-768 : la fiche client d'une affaire, par l'écran « Vue d'ensemble → Modifier la fiche » : le champ « Client »
- * cherche les fiches de l'espace et crée celle d'un nom qu'aucune ne porte, « Interlocuteur du devis » choisit l'un de
+ * cherche les fiches de l'espace et crée celle d'un nom qu'aucune ne porte, « Destinataire de l’offre » choisit l'un de
  * ses interlocuteurs, « Fiche client » les ajoute ou les modifie, enregistrés aussitôt. Données fictives seulement.
  */
 type Ui = { app: App; screen: Screen; browser: Browser };
@@ -14,7 +14,7 @@ export type FicheContact = { lastName: string; firstName: string; jobTitle: stri
 
 /** « Prénom Nom » d'un interlocuteur, comme l'offre l'imprime. */
 export const contactName = (contact: FicheContact) => `${contact.firstName} ${contact.lastName}`;
-/** L'interlocuteur tel que la liste « Interlocuteur du devis » le propose. */
+/** L'interlocuteur tel que la liste « Destinataire de l’offre » le propose. */
 export const contactLabel = (contact: FicheContact) => `${contactName(contact)} — ${contact.jobTitle}`;
 /** Les lignes que le bloc « Client » du devis imprime sous le nom du client. */
 export const printedContact = (contact: FicheContact) =>
@@ -36,12 +36,12 @@ export async function chooseFiche(ui: Ui, name: string, how: "create" | "existin
   await client.fill(name);
   await ui.screen.getByRole("option", how === "create" ? `Créer la fiche « ${name} »` : name, { exact: true }).click({ timeout: 30_000 });
   await expect(client).toHaveValue(name, { timeout: 30_000 });
-  await expect(ui.screen.getByRole("combobox", "Interlocuteur du devis", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(ui.screen.getByRole("combobox", "Destinataire de l’offre", { exact: true })).toBeVisible({ timeout: 30_000 });
 }
 
 /** Choisit l'interlocuteur du devis de l'affaire (« Aucun » pour aucun). */
 export async function chooseInterlocutor(ui: Ui, label: string) {
-  const select = ui.screen.getByRole("combobox", "Interlocuteur du devis", { exact: true });
+  const select = ui.screen.getByRole("combobox", "Destinataire de l’offre", { exact: true });
   await select.selectOption({ label });
 }
 

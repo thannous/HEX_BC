@@ -299,7 +299,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
         await app.open(`/dashboard/affaires/${ids.targetProjectId}?created=1`);
         await openImportFlow(ui, fixturePath);
         const nextMapping = screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-        const editMapping = screen.getByRole("button", "Modifier le mapping", { exact: true });
+        const editMapping = screen.getByRole("button", "Modifier les colonnes", { exact: true });
         await expect.poll(async () => (await nextMapping.isVisible()) || (await editMapping.isVisible()), { timeout: 60_000 }).toBe(true);
         const imports = await apiRequest<Envelope<Array<{ id: string; project_id: string; filename: string; source_format: string; status: string; row_count: number }>>>(
           browser, "GET", `/api/imports?project_id=${ids.targetProjectId}`);
@@ -366,7 +366,7 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
         await confirm.tap();
         await expect(screen.getByRole("heading", "Devis créé", { exact: true })).toBeVisible({ timeout: 60_000 });
         await screen.getByRole("button", "Continuer", { exact: true }).tap();
-        const skipPlans = screen.getByRole("button", "Continuer sans ajouter de plans", { exact: true });
+        const skipPlans = screen.getByRole("button", "Ouvrir le chiffrage", { exact: true });
         await expect.poll(async () => /\/dashboard\/estimates\/[0-9a-f-]{36}\/edit(?:[?#].*)?$/i.test(await browser.url()) ||
           await skipPlans.isVisible(), { timeout: 30_000 }).toBe(true);
         if (await skipPlans.isVisible()) await skipPlans.tap();

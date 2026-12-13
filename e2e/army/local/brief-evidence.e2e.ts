@@ -108,15 +108,15 @@ test("brief document associations remain distinct from proof after edit and relo
     return null;
   });
   await reviewBriefSections(screen);
-  await brief.getByRole("button", "Confirmer le brief", { exact: true }).tap();
+  await brief.getByRole("button", "Préparer le métré", { exact: true }).tap();
   const confirmation = screen.getByRole("region", "Préparer le métré", { exact: true });
   await confirmation.getByText("Points ouverts du brief", { exact: true }).tap();
   await expect(confirmation.getByText("Ces points restent à traiter après confirmation.", { exact: true })).toBeVisible();
   await confirmation.getByRole("button", "Retour au brief", { exact: true }).tap();
   await expect(brief.getByText("À confirmer", { exact: true })).toBeVisible();
   await reviewBriefSections(screen);
-  await brief.getByRole("button", "Confirmer le brief", { exact: true }).tap();
-  await confirmation.getByRole("button", "Confirmer le brief sans lancer", { exact: true }).tap();
+  await brief.getByRole("button", "Confirmer sans métré", { exact: true }).tap();
+  await expect(confirmation).not.toBeVisible();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();
   await browser.reload();
   await expect(brief.getByText("Brief de référence", { exact: true })).toBeVisible();

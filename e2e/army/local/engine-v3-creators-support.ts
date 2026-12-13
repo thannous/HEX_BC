@@ -636,7 +636,7 @@ export async function createAffaireFromOnboarding(ui: Ui, army: ArmyState, proje
   await ui.app.open("/dashboard/affaires/new");
   await expect(ui.screen.getByRole("heading", "Nouvelle affaire", { exact: true })).toBeVisible({ timeout: 60_000 });
   await ui.browser.locator("#details-project-name").fill(projectName);
-  await ui.screen.getByRole("button", "Créer l'affaire", { exact: true }).tap();
+  await ui.screen.getByRole("button", "Créer l’affaire", { exact: true }).tap();
   await expect.poll(async () => {
     const url = await ui.browser.url();
     return AFFAIRE_URL.test(url) || EDITOR_URL.test(url) || (await visibleAlert(ui.browser)) !== null;
@@ -650,7 +650,7 @@ export async function createAffaireFromOnboarding(ui: Ui, army: ArmyState, proje
 export type LinkedDpgf = { importId: string; filename: string; lines: { tube: string; robinet: string } };
 
 /**
- * A two-line DPGF CSV linked to the affaire through the hub's import flow, mapping only (« Retour au hub ») :
+ * A two-line DPGF CSV linked to the affaire through the hub's import flow, mapping only (« Enregistrer les colonnes seules ») :
  * nothing is created, the import becomes the affaire's linked DPGF source that the wizard offers by default.
  */
 export async function linkDpgfThroughHub(ui: Ui, army: ArmyState, projectId: string): Promise<LinkedDpgf> {
@@ -680,7 +680,7 @@ export async function linkDpgfThroughHub(ui: Ui, army: ArmyState, projectId: str
   }, { timeout: 30_000 }).toBe(true);
   await launch.tap();
   const nextMapping = screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-  const editMapping = screen.getByRole("button", "Modifier le mapping", { exact: true });
+  const editMapping = screen.getByRole("button", "Modifier les colonnes", { exact: true });
   await expect.poll(async () => (await nextMapping.isVisible()) || (await editMapping.isVisible()), { timeout: 60_000 }).toBe(true);
   if (await editMapping.isVisible()) await editMapping.tap();
   const column = (header: string) => screen.getByRole("row").filter({ has: screen.getByText(header, { exact: true }) }).getByRole("combobox");
@@ -690,10 +690,10 @@ export async function linkDpgfThroughHub(ui: Ui, army: ArmyState, projectId: str
   const nextPreview = screen.getByRole("button", "Suivant : Confirmation", { exact: true });
   await expect(nextPreview).toBeEnabled({ timeout: 60_000 });
   await nextPreview.tap();
-  const backToHub = screen.getByRole("button", "Retour au hub", { exact: true });
+  const backToHub = screen.getByRole("button", "Enregistrer les colonnes seules", { exact: true });
   await expect(backToHub).toBeEnabled({ timeout: 30_000 });
   await backToHub.tap();
-  await expect(screen.getByRole("heading", "Mapping enregistré", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Colonnes enregistrées", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Continuer", { exact: true }).tap();
   let source: { status: number; body: Envelope<Record<string, unknown> | null> } | null = null;
   await expect.poll(async () => {

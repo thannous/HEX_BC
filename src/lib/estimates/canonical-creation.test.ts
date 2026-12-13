@@ -458,6 +458,35 @@ describe("persistCanonicalEstimate under tenant policy 3 (review of 2.5)", () =>
     } as never);
   });
 
+  it.each([
+    ["2026-12-12T22:59:59Z", "2026-12-12", "12/12/2026 23:59"],
+    ["2026-12-12T23:58:00Z", "2026-12-13", "13/12/2026 00:58"],
+    ["2026-06-30T22:00:00Z", "2026-07-01", "01/07/2026 00:00"],
+  ])("uses the Paris day for new drafts and DPGF imports at %s", async (instant, day, timestamp) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(instant) });
+    try {
+      const base = {
+        supabase: createSupabaseStub(POLICY_THREE) as never,
+        tenantId: TENANT_ID,
+        actorUserId: USER_ID,
+        project: { kind: "new" as const, name: "Affaire de nuit" },
+        expectedCalcEngineVersion: 3 as const,
+      };
+      await persistCanonicalEstimate({ ...base, source: { kind: "blank" } });
+      await persistCanonicalEstimate({
+        ...base,
+        source: { kind: "import", engine: 3, importId: IMPORT_ID, mappingId: null, filename: "dpgf.xlsx", items: [] },
+        version: { sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2 },
+      });
+      const [draft, imported] = serviceRoleRpc.mock.calls.map(call => call[1]);
+      expect(draft.p_version_payload.date_devis).toBe(day);
+      expect(imported.p_version_payload.date_devis).toBe(day);
+      expect(imported.p_items[0].title).toBe(`Import DPGF ${timestamp}`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refuses a DPGF import by name, never as a retryable CONTEXT_CHANGED, and writes nothing", async () => {
     await expect(
       persistCanonicalEstimate({
@@ -512,7 +541,7 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
     projectBuilder.select.mockReturnValue(projectBuilder);
     projectBuilder.eq.mockReturnValue(projectBuilder);
     const latestVersionBuilder = { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn(), maybeSingle: vi.fn()
-      .mockResolvedValue({ data: { max_section_depth: latestDepth, tax_rate_bp: 2000, contractor_role: "principal" }, error: null }) };
+      .mockResolvedValue({ data: { date_devis: "2026-10-25", max_section_depth: latestDepth, tax_rate_bp: 2000, contractor_role: "principal" }, error: null }) };
     latestVersionBuilder.select.mockReturnValue(latestVersionBuilder);
     latestVersionBuilder.eq.mockReturnValue(latestVersionBuilder);
     latestVersionBuilder.order.mockReturnValue(latestVersionBuilder);
@@ -650,6 +679,18 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
       category_id: null, supply_type_id: null, line_total_ht_cents: null, line_tax_cents: null, line_total_ttc_cents: null,
     };
   }
+
+  it("retains the inherited date for a DPGF version unless another date was supplied", async () => {
+    const imported = async (date?: string) => {
+      mockSingleLineSnapshot({ ht: 1000, tax: 200, ttc: 1200 });
+      return createThroughRoutePayload(POLICY_THREE, 1, {
+        expected_calc_engine_version: 3, sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2,
+        ...(date ? { date_devis: date } : {}),
+      }, { creationMode: "linked_dpgf_source", source: dpgfImport([]) });
+    };
+    expect((await imported()).date_devis).toBe("2026-10-25");
+    expect((await imported("2026-12-30")).date_devis).toBe("2026-12-30");
+  });
 
   it("gives an import into an existing affaire the depth its sections need, never less than the inherited depth", async () => {
     const wizard = (latestDepth: number, sectionLevels: Array<1 | 2>) => {

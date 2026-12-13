@@ -31,6 +31,7 @@ type EstimateEditorCommandBarProps = {
   uiMode: UiMode;
   isViewerMode?: boolean;
   qualityCounts: EstimateQualityFlagCounts;
+  sendBlockerCount?: number | null;
   qualityFilter: EstimateQualityFilter;
   outlierDetectionMethod: EstimateOutlierMethod;
   outlierThreshold: number;
@@ -157,6 +158,7 @@ export function EstimateEditorCommandBar({
   uiMode,
   isViewerMode = false,
   qualityCounts,
+  sendBlockerCount,
   qualityFilter,
   outlierDetectionMethod,
   outlierThreshold,
@@ -471,6 +473,25 @@ export function EstimateEditorCommandBar({
                 aria-label="Contrôles du chiffrage"
                 className={cn(RIGHT_PANEL_CLASS, SECTION_STACK_CLASS)}
               >
+                {qualityFilter === "to_price" && (
+                  <Button type="button" variant="outline" onClick={() => {
+                    controlsClose();
+                    onQualityFilterChange("all_lines");
+                  }}>Afficher toutes les lignes</Button>
+                )}
+                {qualityCounts.byFlag.missing_price > 0 && (
+                  <section className="space-y-1">
+                    <Button type="button" variant="outline" aria-pressed={qualityFilter === "missing_price"}
+                      onClick={() => {
+                        controlsClose();
+                        onQualityFilterChange(qualityFilter === "missing_price" ? "all_lines" : "missing_price");
+                      }}>
+                      {qualityFilter === "missing_price" ? "Afficher toutes les lignes" :
+                        `${qualityCounts.byFlag.missing_price} ligne${qualityCounts.byFlag.missing_price > 1 ? "s" : ""} sans coût de fourniture`}
+                    </Button>
+                    <p className="text-xs text-muted-foreground">Vérifiez la nature de chaque ligne et les heures de pose avant de retenir un prix.</p>
+                  </section>
+                )}
                 {onOpenPriceProposalDialog && <PanelAction label="Proposer les prix" testId="estimate-editor-price-proposal-button"
                   disabled={meta.isReadOnly} onSelect={() => { controlsClose(); onOpenPriceProposalDialog(); }} />}
                 {onOpenPriceGaps && <PanelAction label="Écarts de prix" testId="estimate-price-gap-control" disabled={false}
@@ -486,7 +507,9 @@ export function EstimateEditorCommandBar({
                           Finalisation
                         </h3>
                         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                          Critères, blocages et anomalies avant l’envoi.
+                          {sendBlockerCount != null && sendBlockerCount > 0 &&
+                            `${sendBlockerCount} motif${sendBlockerCount > 1 ? "s" : ""} avant envoi · `}
+                          Générer le PDF après vérification des prix.
                         </p>
                       </div>
                       <Button
@@ -579,9 +602,7 @@ export function EstimateEditorCommandBar({
                       <option value="with_anomalies">
                         Lignes concernées ({qualityCounts.linesWithAnomaliesCount})
                       </option>
-                      {qualityFilter === "to_price" ? (
-                        <option value="to_price">Lignes à chiffrer</option>
-                      ) : null}
+                      <option value="to_price">Lignes à chiffrer</option>
                       {ESTIMATE_QUALITY_FLAG_KEYS.filter(
                         (flag) => qualityCounts.byFlag[flag] > 0,
                       ).map((flag) => (

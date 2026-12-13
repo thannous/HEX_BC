@@ -183,6 +183,12 @@ beforeAll(async () => {
   vi.stubEnv("TAKEOFF_MODULE_ENABLED_BY_DEFAULT", "");
 }, 120_000);
 
+// Importing Next's dependency tree on a mounted Windows checkout can take
+// longer than the render timeout. No request or render is made in this hook.
+beforeAll(async () => {
+  if (enabled) await import("@/app/dashboard/affaires/[projectId]/page");
+}, 240_000);
+
 afterAll(() => {
   vi.unstubAllEnvs();
 });

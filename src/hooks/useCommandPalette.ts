@@ -10,7 +10,9 @@ import {
 } from "@/lib/stores/cockpit-suggestions-store";
 
 import { getAssistantOpener, subscribeAssistantOpener } from "@/lib/assistant/assistant-opener";
+import { normalizeAffaireSearch } from "@/lib/affaires/list-search";
 import { useUserContext } from "@/lib/auth/user-context";
+import { UUID_PATTERN } from "@/lib/value-guards";
 import { useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
 import { useUiMode } from "@/hooks/useUiMode";
 import { dispatchCockpitExecuteAction } from "@/lib/cockpit/events";
@@ -108,7 +110,26 @@ export function buildNavigationItems(input: BuildNavGroupsInput): CommandItem[] 
   return buildNavigationItemsFromNavGroups(buildNavGroups(input));
 }
 
+export function assignmentCommands(pathname: string, role: BuildNavGroupsInput["role"]): CommandItem[] {
+  if (role !== "admin") return [];
+  const id = /^\/dashboard\/affaires\/([^/]+)/.exec(pathname)?.[1];
+  const current = Boolean(id && UUID_PATTERN.test(id));
+  const items: CommandItem[] = [{
+    id: "action-assign-affaire", group: "actions", label: "Affecter le chiffrage",
+    description: current ? "Responsable de cette affaire" : "Affaires · Plus d’actions sur la ligne de l’affaire",
+    keywords: ["assigner", "équipe", "equipe", "confier", "responsable"],
+    href: current ? `/dashboard/affaires/${id}#affectation` : "/dashboard/affaires",
+  }];
+  items.push({
+    id: "action-manage-members", group: "actions", label: "Gérer les membres de l’organisation",
+    keywords: ["ajouter", "équipe", "equipe", "utilisateur"], href: "/dashboard/memberships",
+  });
+  return items;
+}
+
 const RECENTS_KEY = "command-palette-recents";
+const AFFAIRE_SEARCH_ID = "nav-search-affaires";
+const AFFAIRES_PATH = "/dashboard/affaires";
 const MAX_RECENTS = 5;
 
 export function fuzzyMatch(query: string, item: CommandItem): boolean {
@@ -195,6 +216,7 @@ export function useCommandPalette() {
       }),
     [pathname, tenantRole, isExpert, takeoffStatus, isTakeoffEnabled]
   );
+  const canSearchAffaires = navigationItems.some((item) => item.href === AFFAIRES_PATH);
   const cockpitSuggestions = useSyncExternalStore(
     subscribeCockpit,
     getCockpitSnapshot,
@@ -235,8 +257,8 @@ export function useCommandPalette() {
               }),
           }),
     }));
-    return [...ACTION_ITEMS, ...assistantActions, ...contextualActions, ...navigationItems];
-  }, [navigationItems, cockpitSuggestions, openAssistant]);
+    return [...ACTION_ITEMS, ...assignmentCommands(pathname, tenantRole), ...assistantActions, ...contextualActions, ...navigationItems];
+  }, [navigationItems, cockpitSuggestions, openAssistant, pathname, tenantRole]);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -271,6 +293,22 @@ export function useCommandPalette() {
     }
 
     const navigation = filtered.filter((i) => i.group === "navigation");
+    // Keep existing shortcuts first. Only the list page reads matching projects, after selection.
+    const term = canSearchAffaires ? normalizeAffaireSearch(query) : null;
+    if (term) {
+      navigation.push({
+        id: AFFAIRE_SEARCH_ID,
+        group: "navigation",
+        label: `Rechercher « ${term} » dans les affaires`,
+        action: () => {
+          // From the list, keep the same filters as a search typed into its own field.
+          const params = new URLSearchParams(pathname === AFFAIRES_PATH ? window.location.search : "");
+          if (params.get("q") !== term) params.delete("cursor");
+          params.set("q", term);
+          router.push(`${AFFAIRES_PATH}?${params}`);
+        },
+      });
+    }
     if (navigation.length > 0) {
       result.push({
         key: "navigation",
@@ -280,7 +318,7 @@ export function useCommandPalette() {
     }
 
     return result;
-  }, [query, recents, allItems]);
+  }, [query, recents, allItems, canSearchAffaires, pathname, router]);
 
   const flatItems = useMemo(
     () => groups.flatMap((g) => g.items),
@@ -293,7 +331,7 @@ export function useCommandPalette() {
   const execute = useCallback(
     (item: CommandItem) => {
       closePalette();
-      saveRecent(item.id);
+      if (item.id !== AFFAIRE_SEARCH_ID) saveRecent(item.id);
 
       if (item.action) {
         item.action();
@@ -352,6 +390,7 @@ export function useCommandPalette() {
 
   return {
     open,
+    canSearchAffaires,
     setOpen: closePalette,
     query,
     setQuery,

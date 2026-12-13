@@ -98,7 +98,11 @@ export async function refreshAffaireBriefFromDocuments(input: {
   if (error) throw internalError("Impossible de lire les entrées du brief.", error);
   const snapshot = briefInputsSchema.parse(data);
   const project = { ...input.project, ...snapshot.project };
-  const missingPieces = buildAffaireIntakeMissingPieces([]).filter(piece => snapshot.missing_piece_codes.includes(piece.code));
+  // The SQL snapshot inventories each kind independently, including plan copies.
+  // Apply the same price-schedule rule as the dossier before publishing any gap.
+  const absent = new Set(snapshot.missing_piece_codes);
+  const missingPieces = buildAffaireIntakeMissingPieces([]).filter(piece =>
+    absent.has(piece.code) && (piece.code !== "missing_bpu_dqe" || absent.has("missing_dpgf")));
 
   const syncGaps = async () => {
     await syncAffaireRegisterMissingPieces({ supabase: input.supabase as never, project, missingPieces, actorUserId: input.actorUserId });

@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 import { briefDocumentRoleSchema, protectedRole, readingRole, reviewDocumentRoles } from "./brief-document-roles";
-import { scopePassage } from "./plan-reading-passages";
+import { scopeInstructionPassage } from "./plan-reading-passages";
 import { ApiKeyError, isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
@@ -223,7 +223,7 @@ export async function generateTakeoffPreparationAssistance(input: {
     const selected = preparation.sources.filter(source => source.active && source.source_version && ids.has(source.document_id)
       && readingRole(source) && sources.some(known => known.document_id === source.document_id && known.source_version === source.source_version && known.kind === source.kind));
     const rule = preparation.scope.instruction;
-    if (!rule || !scopePassage(rule.text) || !ids.size || ids.size > 80 || ids.size !== input.briefDocumentIds.length
+    if (!rule || !scopeInstructionPassage(rule.text) || !ids.size || ids.size > 80 || ids.size !== input.briefDocumentIds.length
       || selected.length !== ids.size || !selected.some(source => readingRole(source) === "measure")) {
       return { ...result, status: "unavailable", message: "Vérifiez la consigne et les pièces retenues avant de proposer un cadrage." };
     }

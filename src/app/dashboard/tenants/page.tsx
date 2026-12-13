@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { TenantMembershipManager } from "@/components/tenants/TenantMembershipManager";
+import { MembershipsManager } from "@/components/memberships/MembershipsManager";
 import { getUserContext } from "@/lib/auth/server";
 
 export default async function TenantsPage() {
@@ -10,5 +10,5 @@ export default async function TenantsPage() {
     redirect("/dashboard/profile");
   }
 
-  return <TenantMembershipManager />;
+  return <MembershipsManager />;
 }

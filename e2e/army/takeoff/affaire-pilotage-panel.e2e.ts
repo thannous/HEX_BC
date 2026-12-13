@@ -687,7 +687,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     // Each open point of the register is its own item, the blocking one first, counted as the affaire's column counts it.
     const points = pilotageSection.getByRole("region", { name: "Points à traiter", exact: true });
-    await expect(points.getByText("1 point critique", { exact: true })).toBeVisible();
+    await expect(points.getByText("2 décisions · 1 suivi · 1 point critique", { exact: true })).toBeVisible();
     const criticalPoint = points.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" });
     await expect(criticalPoint.getByText("Bloquant", { exact: true })).toBeVisible();
     await expect(pilotageSection.getByRole("link", { name: "Consulter le brief" })).toBeVisible();
@@ -741,15 +741,19 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
       supplyTypeId,
     });
 
-    const pilotageSection = await openAffaireHub(page, projectId);
-
-    // The current step « Remise » names the stage: its content says only what is left to do.
+    const overview = await openAffaireHub(page, projectId);
+    // The zero-total draft stays in the estimate. Sending is available for inspection in Remise.
+    await expect(overview.getByRole("link", { name: "Reprendre le devis", exact: true })).toBeVisible();
+    await expect(page.locator("#finish-line-output")).toHaveCount(0);
+    await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
+      .getByRole("link", { name: "Remise", exact: true }).click();
+    const pilotageSection = page.getByRole("region", { name: "Remise et commandes", exact: true });
     await expect(pilotageSection.getByText("Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client.", { exact: true })).toBeVisible();
     await expect(page.locator("#finish-line-output")).toHaveCount(1);
     await expect(page.locator("#finish-line-orders")).toHaveCount(0);
     await expect(pilotageSection.getByText("Finish line", { exact: true })).toHaveCount(0);
     await expect(pilotageSection.getByRole("button", { name: "Préparer l'envoi", exact: true })).toBeDisabled();
-    await expect(pilotageSection).toContainText("PDF · 1 blocage");
+    await expect(pilotageSection.getByRole("list", { name: "Contrôles avant envoi" })).toContainText("PDF du devis à générer");
 
   });
 
@@ -884,7 +888,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     // The study's tools stay folded under the steps, whatever the step.
     await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
-    await expect(page.getByText("Prochaine étape")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Base du devis", exact: true })).toBeVisible();
     await expect(page.getByText("Reprise par l’ancien parcours")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
     // The action bar and its link to the affaire's takeoffs belong to « Chiffrage ».

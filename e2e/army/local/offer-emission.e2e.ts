@@ -952,7 +952,7 @@ offerTest("OF02 resend retains the original commercial identity and PDF", option
   await client.fill("ARMY client modifié");
   await ui.screen.getByLabel("Référence", { exact: true }).fill("ARMY-REF-MODIFIEE");
   await expect(client).toHaveValue("ARMY client modifié");
-  await expect(ui.screen.getByRole("combobox", "Interlocuteur du devis", { exact: true })).toHaveCount(0);
+  await expect(ui.screen.getByRole("combobox", "Destinataire de l’offre", { exact: true })).toHaveCount(0);
   await ui.screen.getByLabel("Adresse du chantier", { exact: true }).fill("ARMY chantier modifié");
   await ui.screen.getByRole("button", "Enregistrer", { exact: true }).click();
   await expect(ui.screen.getByLabel(/Nom du projet/)).toHaveCount(0);

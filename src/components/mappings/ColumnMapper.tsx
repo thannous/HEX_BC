@@ -165,10 +165,9 @@ export function ColumnMapper({
   }, [sourceColumns, mapping, filterMode]);
 
   const mappedCount = visibleMappings.length;
-  const valueTargetFields = targetFields.filter((field) => !field.group || field.group === "value");
-  const valueTargetSet = new Set(valueTargetFields.map((field) => field.value));
-  const totalTargetFields = valueTargetFields.length;
-  const mappedTargetCount = [...mappedTargets].filter((target) => valueTargetSet.has(target)).length;
+  const ignoredCount = sourceColumns.length - mappedCount;
+  const showConfidence = sourceColumns.some((source) => mapping[source] && confidenceBySource?.[source] &&
+    confidenceBySource[source].band !== "high");
   const optionGroups = targetFields.reduce<Array<{ group: string; options: TargetFieldOption[] }>>(
     (groups, field) => {
       const group = field.group ?? "value";
@@ -181,8 +180,8 @@ export function ColumnMapper({
   );
   const filters: Array<{ mode: FilterMode; label: string }> = [
     { mode: "all", label: `Toutes (${sourceColumns.length})` },
-    { mode: "mapped", label: `Mappées (${mappedCount})` },
-    { mode: "unmapped", label: `Non mappées / ignorées (${sourceColumns.length - mappedCount})` },
+    { mode: "mapped", label: `Associées (${mappedCount})` },
+    { mode: "unmapped", label: `Ignorées (${sourceColumns.length - mappedCount})` },
   ];
 
   function setMapping(sourceColumn: string, nextTarget: string) {
@@ -223,13 +222,13 @@ export function ColumnMapper({
         <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <h2 id="column-mapper-title" className="text-sm font-semibold text-foreground">
-              Mapping des colonnes
+              Correspondance des colonnes
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Associez les colonnes source aux champs métier.
-              <span className="ml-2 font-medium text-foreground-secondary">
-                {mappedTargetCount}/{totalTargetFields} champs
-              </span>
+            <p className="mt-1 text-xs text-foreground-secondary" role="status">
+              {duplicateTargetMap.size ? "Corrigez les associations en double" :
+                missingRequiredTargets.length ? `À associer · ${missingRequiredTargets.map(getTargetLabel).join(", ")}` :
+                "Champs obligatoires complets"}
+              {ignoredCount > 0 && ` · ${ignoredCount} colonne${ignoredCount > 1 ? "s ignorées" : " ignorée"}`}
             </p>
           </div>
 
@@ -258,19 +257,6 @@ export function ColumnMapper({
           </div>
         </div>
 
-        <div
-          role="progressbar"
-          aria-label="Champs métier mappés"
-          aria-valuemin={0}
-          aria-valuemax={totalTargetFields}
-          aria-valuenow={mappedTargetCount}
-          className="h-2.5 w-full overflow-hidden bg-muted"
-        >
-          <div
-            className="h-full bg-success transition-all duration-300 motion-reduce:transition-none"
-            style={{ width: `${totalTargetFields > 0 ? (mappedTargetCount / totalTargetFields) * 100 : 0}%` }}
-          />
-        </div>
       </div>
 
       {sourceColumns.length === 0 ? (
@@ -289,7 +275,7 @@ export function ColumnMapper({
               <tr>
                 <th scope="col">Colonne source</th>
                 <th scope="col">Aperçu</th>
-                {confidenceBySource && <th scope="col">Confiance</th>}
+                {showConfidence && <th scope="col">Confiance</th>}
                 <th scope="col">Champ cible</th>
               </tr>
             </thead>
@@ -297,7 +283,6 @@ export function ColumnMapper({
               {sortedAndFilteredColumns.map((sourceColumn, rowIndex) => {
                 const currentTarget = mapping[sourceColumn] ?? "";
                 const isMapped = Boolean(currentTarget);
-                const isRequiredTarget = requiredTargets.includes(currentTarget);
                 const duplicateSources = currentTarget ? duplicateTargetMap.get(currentTarget) : undefined;
                 const hasDuplicateConflict = duplicateSources && duplicateSources.length > 1;
                 const rowConflictId = `${conflictId}-conflict-${rowIndex}`;
@@ -324,7 +309,7 @@ export function ColumnMapper({
                             isMapped ? "bg-success" : "bg-border-strong"
                           )}
                         />
-                        <span className="sr-only">{isMapped ? "Mappée : " : "Non mappée : "}</span>
+                        <span className="sr-only">{isMapped ? "Associée · " : "Ignorée · "}</span>
                         <span className="font-medium text-foreground">{sourceColumn}</span>
                       </div>
                     </td>
@@ -337,9 +322,9 @@ export function ColumnMapper({
                         <span className="text-xs text-subtle-foreground">—</span>
                       )}
                     </td>
-                    {confidenceBySource && (
+                    {showConfidence && (
                       <td>
-                        {confidence ? (
+                        {isMapped && confidence && confidence.band !== "high" ? (
                           <ConfidenceBadge confidence={confidence} />
                         ) : (
                           <span className="text-xs text-subtle-foreground">—</span>
@@ -358,7 +343,7 @@ export function ColumnMapper({
                           onChange={(event) => setMapping(sourceColumn, event.target.value)}
                           disabled={disabled}
                         >
-                          <option value="">Ne pas mapper</option>
+                          <option value="">Ignorer cette colonne</option>
                           {optionGroups.map(({ group, options }) => {
                             const renderedOptions = options.map((target) => (
                               <option key={target.value} value={target.value}>
@@ -375,9 +360,6 @@ export function ColumnMapper({
                             );
                           })}
                         </NativeSelect>
-                        {isRequiredTarget ? (
-                          <span className="text-micro text-danger">Champ requis</span>
-                        ) : null}
                         {hasDuplicateConflict ? (
                           <div className="flex flex-wrap items-center gap-2 text-micro text-warning">
                             <span id={rowConflictId}>
@@ -405,20 +387,6 @@ export function ColumnMapper({
         </div>
       )}
 
-      <div className="border-t border-border px-card py-section-y text-xs text-muted-foreground">
-        {missingRequiredTargets.length === 0 ? (
-          <span className="text-success">Tous les champs requis sont mappés.</span>
-        ) : (
-          <span className="flex flex-wrap items-center gap-2">
-            À mapper :
-            {missingRequiredTargets.map((v) => (
-              <Badge key={v} variant="warning" size="sm">
-                {targetFields.find((f) => f.value === v)?.label ?? v}
-              </Badge>
-            ))}
-          </span>
-        )}
-      </div>
     </section>
   );
 }

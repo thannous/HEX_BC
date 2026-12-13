@@ -383,5 +383,26 @@ select results_eq(
   'a v3 created atomically passes the projection check, with one revision step and audit rows per item'
 );
 
+-- A new project and its first version share the same transaction.
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+set local role service_role;
+do $tender_test$
+begin
+  perform public.persist_estimate_creation_atomic(current_setting('test.tenant_id')::uuid,
+    '28100000-0000-4000-8000-000000000001', null,
+    '{"id":"28100000-0000-4000-8000-00000000ab01","name":"Centre fictif","lot_name":" Éclairage ",
+      "project_type":"renovation","submission_deadline_at":"2027-01-22T12:00:00+01:00"}'::jsonb,
+    pg_temp.ec28_version('28100000-0000-4000-8000-00000000ab02') ||
+      jsonb_build_object('sale_coefficient_fo', 1, 'sale_coefficient_mo', 1), '[]'::jsonb, null);
+end
+$tender_test$;
+reset role;
+select ok(exists (
+  select from public.estimate_projects p join public.estimate_versions v on v.project_id = p.id
+  where p.id = '28100000-0000-4000-8000-00000000ab01' and v.id = '28100000-0000-4000-8000-00000000ab02'
+    and p.lot_name = 'Éclairage' and p.project_type = 'renovation'
+    and p.submission_deadline_at = '2027-01-22T11:00:00Z'::timestamptz
+), 'creation stores lot, project type and absolute deadline with V1');
+
 select * from finish();
 rollback;

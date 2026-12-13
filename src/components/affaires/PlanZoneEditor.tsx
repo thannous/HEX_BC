@@ -42,6 +42,8 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmExclusion, setConfirmExclusion] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [initial, setInitial] = useState<SheetZone[]>([]);
   const started = useRef(false);
   const [retained, setRetained] = useState(false);
@@ -88,6 +90,8 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
   }, [badge, pdf.numPages, number, onSummary]);
   if (!zones) return <div className="plan-zone-tools" role="status">Repérage des échelles…</div>;
   const dirty = drafts.has(key);
+  const included = zones.filter(item => item.include).length;
+  const excludesSheet = !controlOnly && zones.length > 0 && !included;
   const status = dirty ? "Modifications à enregistrer" : (stored && !stale) || retained ? "Cadres enregistrés" : zones.length ? "Cadres proposés" : "";
   const result = zoneSheetSchema.safeParse({ width, height, page: number, zones });
   const issue = !result.success && (zones.some(item => !item.ratio || item.ratio > 10000 || item.ratio < 1)
@@ -96,12 +100,14 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
       : result.error.issues[0].code === "custom" ? result.error.issues[0].message : "Vérifiez les dimensions et les cotes des cadres.");
 
   function select(index: number) {
+    setConfirmExclusion(false);
     setActive(index);
     setPointing(null);
     setError("");
     setHidden(false);
   }
   function change(next: SheetZone[]) {
+    setConfirmExclusion(false);
     setError("");
     drafts.set(key, next);
     setZones(next);
@@ -109,8 +115,14 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
   function patch(changes: Partial<SheetZone>) {
     if (zones) change(zones.map((item, i) => i === active ? { ...item, ...changes } : item));
   }
-  async function save() {
-    if (!editable || !result.success || !updatedAt || !zones) return;
+  async function save(exclusionAccepted = false) {
+    if (!editable || !updatedAt || !zones || pointing) return;
+    setAttempted(true);
+    if (!result.success) return;
+    if (excludesSheet && !exclusionAccepted) {
+      setConfirmExclusion(true);
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -119,6 +131,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
       if ("error" in response) { setError(response.error); return; }
       drafts.delete(key);
       setInitial(zones);
+      setAttempted(false);
       setRetained(true);
       select(-1);
     } catch { setError("Impossible d’enregistrer les cadres. Vérifiez la connexion et réessayez."); }
@@ -128,6 +141,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
     <div>
       <Ruler size={15} aria-hidden="true" />
       <strong>{summary}</strong>
+      {!!zones.length && !controlOnly && <span>{included} incluse{included > 1 ? "s" : ""} au métré</span>}
       <span role="status">{status}</span>
       {zones.length > 0 && <Button variant="ghost" size="xs" type="button" className="document-desk-icon" aria-label={hidden ? "Afficher les cadres" : "Masquer les cadres"}
         onClick={() => { select(-1); setHidden(!hidden); }}>{hidden ? <Eye size={16}/> : <EyeOff size={16}/>}</Button>}
@@ -137,15 +151,23 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
           change([...zones, { bounds: { x0: width * .35, y0: height * .35, x1: width * .65, y1: height * .65 }, ratio: 0, include: false }]);
           select(zones.length);
         }}><Plus size={14}/> Ajouter une zone</Button>}
-        {(dirty || (!retained && (stale || (!stored && !!zones.length)))) && <Button variant="ghost" size="xs" className="plan-zone-save" disabled={!!issue || !!pointing}
+        {!confirmExclusion && (dirty || (!retained && (stale || (!stored && !!zones.length)))) && <Button variant="ghost" size="xs" className="plan-zone-save" disabled={!!pointing}
           type="button" onClick={() => void save()}>Enregistrer les cadres</Button>}
-        {dirty && <Button variant="ghost" size="xs" type="button" onClick={() => { drafts.delete(key); setZones(initial); select(-1); }}>Annuler</Button>}
+        {dirty && <Button variant="ghost" size="xs" type="button" onClick={() => { drafts.delete(key); setAttempted(false); setZones(initial); select(-1); }}>Annuler</Button>}
       </>}
       {saving && <span>Enregistrement…</span>}
     </div>
     {stale && !retained && <p role="alert">Le PDF a changé. Enregistrer ces cadres remplacera les anciens sur toutes les pages. Vérifiez à nouveau le métré.</p>}
-    {editable && !controlOnly && !!zones.length && !zones.some(item => item.include) &&
-      <p>{stored && !dirty ? "Feuille hors métré automatique. Pointez une cote pour inclure une zone." : "Sans zone cochée, enregistrer exclut la feuille du métré automatique."}</p>}
+    {editable && excludesSheet && !pointing && (confirmExclusion ?
+      <div role="group" aria-label="Confirmer l’exclusion de la feuille">
+        <strong>Aucune zone cochée. Exclure la page {number} du métré automatique ?</strong>
+        <Button type="button" size="xs" variant="outline" onClick={() => select(active < 0 ? 0 : active)}>Revoir les zones</Button>
+        <Button type="button" size="xs" variant="ghost" onClick={() => void save(true)}>Enregistrer et exclure la feuille</Button>
+      </div> : !zone &&
+      <div>
+        <span>{(stored && !stale || retained) && !dirty ? "Feuille hors métré automatique." : "Pour inclure une zone, vérifiez une cote puis cochez son inclusion."}</span>
+        <Button variant="link" size="xs" type="button" onClick={() => select(0)}>Contrôler la zone 1</Button>
+      </div>)}
     {dirty && !zones.length && <p>Enregistrer sans cadre rétablit la lecture habituelle de la feuille.</p>}
     {zone && <>
       <div>
@@ -174,7 +196,7 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
             onChange={event => patch({ include: event.target.checked })}/> Inclure au métré automatique</label>}
         </div>}
     </>}
-    {error || issue ? <p role="alert">{error || issue}</p> : null}
+    {error || (attempted && issue) ? <p role="alert">{error || issue}</p> : null}
     {!hidden && host && createPortal(<PlanZoneFrames zones={zones} width={width} height={height} active={active} editable={editable}
       select={select} update={(i, bounds) => change(zones.map((item, j) => i === j
         ? { ...item, bounds, reference: undefined, include: false } : item))}

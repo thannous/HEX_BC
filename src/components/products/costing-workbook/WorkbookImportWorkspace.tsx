@@ -22,6 +22,8 @@ export default function WorkbookImportWorkspace({ visible = true }: { visible?: 
     if (visible) setLastQuery(query);
   }, [query, visible]);
   const catalogueQuery = new URLSearchParams(visible ? query : lastQuery);
+  const fileTicket = catalogueQuery.get("file");
+  catalogueQuery.delete("file");
   catalogueQuery.delete("product_id");
 
   const draftsQuery = new URLSearchParams({ catalogue_status: "draft" });
@@ -47,6 +49,7 @@ export default function WorkbookImportWorkspace({ visible = true }: { visible?: 
 
   return (
     <CostingWorkbookImport
+      fileTicket={fileTicket}
       catalogueHref={catalogueQuery.size ? `${CATALOGUE_PATH}?${catalogueQuery}` : CATALOGUE_PATH}
       draftsHref={draftsHref}
       visible={visible}

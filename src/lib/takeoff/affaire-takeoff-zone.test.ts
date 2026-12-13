@@ -43,6 +43,14 @@ function zone(overrides: Partial<AffaireTakeoffZoneInput> = {}) {
 }
 
 describe("buildAffaireTakeoffZone", () => {
+  it("points to an unsynced plan in the dossier without requesting another upload", () => {
+    const model = zone({ data: data({ active: false }), dossier: "brief_to_confirm", planFileCount: 0, receivedPlanCount: 1 });
+    expect(model?.status).toBe("Plans au dossier");
+    expect(model?.links).toContainEqual(expect.objectContaining({ kind: "documents" }));
+    expect(model?.links.some(link => link.key === "plans")).toBe(false);
+    expect(model?.options).toBeNull();
+  });
+
   it("shows nothing for an affaire without plans, dossier, request or analysis", () => {
     expect(zone({ data: data({ active: false }), dossier: "empty", planFileCount: 0 })).toBeNull();
   });

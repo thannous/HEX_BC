@@ -97,7 +97,18 @@
 .brief-review-count { font-size: var(--font-size-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .brief-review-count span { color: var(--muted-foreground); font-weight: 400; }
 .brief-edit-field { display: block; width: 100%; min-width: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-control); padding: var(--space-2) var(--space-4); color: var(--foreground); background: var(--surface); font-size: var(--font-size-sm); line-height: var(--line-height-normal); resize: vertical; }
-@container brief (width < 46rem) {
+/* Leave the scope and its actions room beside the dossier navigation on a laptop. */
+@container brief (width < 56rem) {
+  .brief-review-header, .brief-reference-status { margin-bottom: var(--space-2); }
+  .brief-review-tabs { padding-block: var(--space-4); }
+  .brief-generation-date { flex-basis: auto; }
+  .brief-section-card { gap: var(--space-2); }
+}
+@container brief (40rem <= width < 56rem) {
+  .brief-review-list { width: 12.5rem; }
+  .brief-section-card { margin-inline-start: var(--space-4); padding-inline-start: var(--space-4); }
+}
+@container brief (width < 40rem) {
   .brief-review-tabs { flex-direction: column; gap: var(--space-4); padding-block: var(--space-4); }
   .brief-review-list, .brief-review-panel { width: 100%; }
   .brief-section-card { padding: var(--space-4) 0 0; margin: 0; border-inline-start: 0; border-top: 1px solid var(--border); }
