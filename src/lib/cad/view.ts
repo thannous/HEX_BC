@@ -61,6 +61,62 @@ export function panCadViewport(viewport: CadViewport, dx: number, dy: number): C
   return { scale: viewport.scale, x: viewport.x - dx / viewport.scale, y: viewport.y + dy / viewport.scale };
 }
 
+// Most paths in a drawing sit next to related paths. Bound consecutive runs in
+// paint order so that skipping a run never changes colour batches or fill order.
+const GROUP_SIZE = 128;
+// Scene geometry is fixed. Layer masks and viewport bounds are evaluated on every draw.
+const grouped = new WeakMap<CadScene, Float64Array>();
+
+function groupBounds({ boxes, order, fills, drawing }: CadScene) {
+  // Pack [x0, y0, x1, y1, end] in one array, including the end after any extra loops.
+  const groups = new Float64Array(5 * Math.ceil(order.length / GROUP_SIZE));
+  for (let first = 0, to = 0; first < order.length; to += 5) {
+    let end = Math.min(first + GROUP_SIZE, order.length);
+    // A hatch and all its holes must always reach the canvas together.
+    while (end < fills && (drawing.paths.flags[order[end]] & CAD_PATH_COMPOUND) !== 0) end++;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = first; i < end; i++) {
+      const k = 4 * order[i];
+      x0 = Math.min(x0, boxes[k]);
+      y0 = Math.min(y0, boxes[k + 1]);
+      x1 = Math.max(x1, boxes[k + 2]);
+      y1 = Math.max(y1, boxes[k + 3]);
+    }
+    groups[to] = x0; groups[to + 1] = y0; groups[to + 2] = x1; groups[to + 3] = y1;
+    groups[to + 4] = end;
+    first = end;
+  }
+  return groups;
+}
+
+function visiblePaths(scene: CadScene, wx0: number, wx1: number, wy0: number, wy1: number) {
+  const { drawing, order, fills } = scene, box = drawing.extents;
+  if (order.length < 8192 || !box || (wx1 - wx0 >= box.x1 - box.x0 && wy1 - wy0 >= box.y1 - box.y0)) return scene;
+  let groups = grouped.get(scene);
+  if (!groups) {
+    groups = groupBounds(scene);
+    grouped.set(scene, groups);
+  }
+  const spans: number[] = [];
+  let length = 0, filled = 0;
+  for (let g = 0, start = 0; start < order.length; start = groups[g + 4], g += 5) {
+    if (groups[g + 2] < wx0 || groups[g] > wx1 || groups[g + 3] < wy0 || groups[g + 1] > wy1) continue;
+    const end = groups[g + 4];
+    length += end - start;
+    // A broad view costs less to draw directly than to copy into a new list.
+    if (length > order.length / 4) return scene;
+    if (start < fills) filled += Math.min(end, fills) - start;
+    if (start === spans[spans.length - 1]) spans[spans.length - 1] = end;
+    else spans.push(start, end);
+  }
+  const kept = new Uint32Array(length);
+  for (let i = 0, to = 0; i < spans.length; i += 2) {
+    kept.set(order.subarray(spans[i], spans[i + 1]), to);
+    to += spans[i + 1] - spans[i];
+  }
+  return { order: kept, fills: filled };
+}
+
 export type CadScene = {
   drawing: CadDrawing;
   /** x0, y0, x1, y1 of each path. The first loop of a hatch holds the box of all its loops. */
@@ -205,7 +261,7 @@ export type CadViewStats = {
 
 /** Draws what the viewport shows of the scene: a white sheet, the fills, the tracé, then the texts. */
 export function drawCadView(ctx: CadViewContext, scene: CadScene, viewport: CadViewport, options: CadViewOptions): CadViewStats {
-  const { drawing, boxes, order, fills, textBoxes } = scene, { paths, points, layers, texts } = drawing;
+  const { drawing, boxes, textBoxes } = scene, { paths, points, layers, texts } = drawing;
   const { scale, x: vx, y: vy } = viewport, { width, height } = options;
   const stats: CadViewStats = { paths: 0, texts: 0, textsOverLimit: 0 };
 
@@ -220,6 +276,7 @@ export function drawCadView(ctx: CadViewContext, scene: CadScene, viewport: CadV
   // The canvas in drawing units, a pixel wider on each side for the width of the lines.
   const wx0 = vx - 1 / scale, wx1 = vx + (width + 1) / scale, wy0 = vy - (height + 1) / scale, wy1 = vy + 1 / scale;
   const outside = (from: Float64Array, at: number) => from[at + 2] < wx0 || from[at] > wx1 || from[at + 3] < wy0 || from[at + 1] > wy1;
+  const { order, fills } = visiblePaths(scene, wx0, wx1, wy0, wy1);
   const span = (at: number) => Math.max(boxes[at + 2] - boxes[at], boxes[at + 3] - boxes[at + 1]) * scale;
 
   const outline = (index: number, closed: boolean) => {
@@ -262,7 +319,7 @@ export function drawCadView(ctx: CadViewContext, scene: CadScene, viewport: CadV
   };
   for (let at = fills; at < order.length; at += 1) {
     const index = order[at], box = 4 * index;
-    if (paths.size[index] < 2 || !counted(paths.layer[index], paths.gate[index]) || outside(boxes, box)) continue;
+    if (outside(boxes, box) || paths.size[index] < 2 || !counted(paths.layer[index], paths.gate[index])) continue;
     const size = span(box);
     if (!(size >= MIN_MARK)) continue;
     if (paths.color[index] !== color || pending >= STROKE_BATCH) {
@@ -288,7 +345,7 @@ export function drawCadView(ctx: CadViewContext, scene: CadScene, viewport: CadV
   ctx.textBaseline = "alphabetic";
   texts.forEach((entry, index) => {
     const capHeight = entry.height * scale;
-    if (!(capHeight >= MIN_TEXT) || !writable(entry) || !counted(entry.layer, entry.gate) || outside(textBoxes, 4 * index)) return;
+    if (!(capHeight >= MIN_TEXT) || outside(textBoxes, 4 * index) || !counted(entry.layer, entry.gate) || !writable(entry)) return;
     if (stats.texts >= most) { stats.textsOverLimit += 1; return; }
     const size = `${Math.round((capHeight / CAD_CAP_HEIGHT) * 2) / 2}px Helvetica, Arial, sans-serif`;
     if (size !== font) { ctx.font = size; font = size; }
