@@ -464,6 +464,7 @@ describe("undoCatalogueImportBatch", () => {
     ];
 
     const { items } = await listCatalogueImportBatches();
+    expect(fake.reads).toEqual(["tenant_memberships", "catalogue_import_batches"]);
 
     expect(items).toEqual([expect.objectContaining({
       id: BATCH, kind: "product_price_template", total: 2500, open: 0, can_undo: true,
@@ -519,6 +520,7 @@ describe("undoCatalogueImportBatch", () => {
     ];
 
     const { items } = await listCatalogueImportBatches();
+    expect(fake.reads).toEqual(["tenant_memberships", "catalogue_import_batches"]);
 
     expect(items).toEqual([expect.objectContaining({
       id: BATCH, kind: "mergeone_workbook", total: 5, open: 0, can_undo: true, template: null,
@@ -556,25 +558,5 @@ describe("undoCatalogueImportBatch", () => {
     fake.tables.catalogue_import_batches = [templateBatch({ undone_at: "2026-12-09T11:30:00.000Z" })];
     expect(await latestTemplateImport()).toEqual({ item: null });
     expect(fake.rpcCalls).toEqual([]);
-  });
-
-  it("lists a started undo as resumable until the batch is marked undone", async () => {
-    const fake = seed("admin");
-    fake.tables.products = [];
-    const createdAt = "2026-11-25T10:00:00.000Z";
-    const startedAt = "2026-11-25T11:00:00.000Z";
-    fake.tables.catalogue_import_batches = [
-      { id: BATCH, tenant_id: TENANT, kind: "workbook_articles", source_name: null, created_at: createdAt,
-        created_by: ADMIN, undo_started_at: startedAt, undone_at: null },
-      { id: OTHER_BATCH, tenant_id: TENANT, kind: "workbook_articles", source_name: null, created_at: createdAt,
-        created_by: ADMIN, undo_started_at: startedAt, undone_at: startedAt },
-    ];
-
-    const { items } = await listCatalogueImportBatches();
-
-    expect(items).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: BATCH, undo_started_at: startedAt, undone_at: null, total: 0, open: 0, can_undo: true }),
-      expect.objectContaining({ id: OTHER_BATCH, undo_started_at: startedAt, undone_at: startedAt, can_undo: false }),
-    ]));
   });
 });

@@ -308,6 +308,9 @@ export async function bulkUpdateProducts(input: BulkProductsInput): Promise<Bulk
   return result;
 }
 
+const batchCount = z.tuple([z.object({ count: z.number().int().nonnegative() })]);
+const batchCounts = z.object({ total: batchCount, open: batchCount });
+
 export async function listCatalogueImportBatches(position?: CatalogueImportBatchPosition): Promise<CatalogueImportBatchPage> {
   const { supabase, tenantId, tenantRole, userId } = await getAuthenticatedTenantContext();
   const query = supabase.from("catalogue_import_batches")
@@ -328,16 +331,34 @@ export async function listCatalogueImportBatches(position?: CatalogueImportBatch
   if (batches.error) throw mapSupabaseError(batches.error, "Impossible de lire les imports du catalogue.");
 
   const rows = batches.data ?? [];
-  const counted = ({ count: rows, error }: { count: number | null; error: SupabaseErrorLike | null }) => {
-    if (error) throw mapSupabaseError(error, "Impossible de lire les imports du catalogue.");
-    return rows ?? 0;
-  };
-  /** What the import created that still exists, and among it what is still a draft, or still to check. */
-  const articles = (batchId: string) => supabase.from("products").select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId).eq("import_batch_id", batchId);
-  const references = (batchId: string) => supabase.from("supplier_catalog_items").select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId).eq("import_batch_id", batchId);
-  const items = await Promise.all(rows.slice(0, CATALOGUE_IMPORT_BATCH_PAGE_SIZE).map(async (batch) => {
+  const page = rows.slice(0, CATALOGUE_IMPORT_BATCH_PAGE_SIZE);
+  const articles = page.filter(({ kind }) => kind === "workbook_articles").map(({ id }) => id);
+  const references = page.filter(({ kind }) => kind === "workbook_supplier_references").map(({ id }) => id);
+  // One snapshot of the remaining lines per kind, for the visible batches
+  // only. Both composite foreign keys include the tenant. A recorded
+  // template or MergeOne workbook already has counts and needs no query.
+  const groups = await Promise.all([
+    articles.length ? supabase.from("catalogue_import_batches")
+      .select("id, total:products!products_import_batch_fkey(count), open:products!products_import_batch_fkey(count)")
+      .eq("tenant_id", tenantId).in("id", articles).eq("open.catalogue_status", "draft") : null,
+    references.length ? supabase.from("catalogue_import_batches")
+      .select("id, total:supplier_catalog_items!supplier_catalog_items_import_batch_fkey(count), open:supplier_catalog_items!supplier_catalog_items_import_batch_fkey(count)")
+      .eq("tenant_id", tenantId).in("id", references).eq("open.reference_needs_review", true) : null,
+  ]);
+  const live = new Map<string, { total: number; open: number }>();
+  for (const group of groups) {
+    if (!group) continue;
+    if (group.error) throw mapSupabaseError(group.error, "Impossible de lire les imports du catalogue.");
+    for (const row of group.data) {
+      const parsed = batchCounts.safeParse(row);
+      if (!parsed.success) throw new Error("Comptage des imports incomplet.");
+      const total = parsed.data.total[0].count;
+      const open = parsed.data.open[0].count;
+      if (open > total || live.has(row.id)) throw new Error("Comptage des imports incohérent.");
+      live.set(row.id, { total, open });
+    }
+  }
+  const items = page.map((batch) => {
     const kind = batch.kind;
     const canUndo = !batch.undone_at && canAddToCatalogue(tenantRole) && (tenantRole === "admin" || batch.created_by === userId);
     if (kind === "mergeone_workbook") {
@@ -358,14 +379,14 @@ export async function listCatalogueImportBatches(position?: CatalogueImportBatch
         total: template.created_products + template.updated_products, open: 0, can_undo: canUndo, template,
       };
     }
-    const [total, open] = kind === "workbook_articles"
-      ? await Promise.all([articles(batch.id).then(counted), articles(batch.id).eq("catalogue_status", "draft").then(counted)])
-      : await Promise.all([references(batch.id).then(counted), references(batch.id).eq("reference_needs_review", true).then(counted)]);
+    const counts = live.get(batch.id);
+    if (!counts) throw new Error("Import manquant pendant le comptage.");
+    const { total, open } = counts;
     return {
       id: batch.id, kind, source_name: batch.source_name, created_at: batch.created_at,
       undo_started_at: batch.undo_started_at, undone_at: batch.undone_at, total, open, can_undo: canUndo, template: null,
     };
-  }));
+  });
   const last = items.at(-1);
   return { items, next_cursor: last && rows.length > CATALOGUE_IMPORT_BATCH_PAGE_SIZE ? `${last.created_at},${last.id}` : null };
 }
