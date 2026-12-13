@@ -117,34 +117,53 @@ export function prepareVectorPage(extraction: VectorPageExtraction, options: Rea
   const startedAt = clock();
   const model = buildPageModel(extraction);
   const index = scaleIndex(model);
-  const page = classifyPage(model, options, index);
-  const reading = measurePage(page, options, index, clock, startedAt);
+  const page = classifyPage(pageContext(model, options, index), options);
+  // Count both local passes before rounding, leaving the classifier's wait out.
+  const { reading, elapsedMs } = measurePage(page, options, index, clock, startedAt);
   return {
     model, reading,
     withDecisions: (decisions: ReadonlyMap<string, DecisionsAnswer>) =>
-      measurePage(page, { ...options, decisions }, scaleIndex(model), clock, clock()),
+      measurePage(page, { ...options, decisions }, scaleIndex(model), clock, clock(), elapsedMs).reading,
   };
 }
 
-function classifyPage(model: PageModel, options: ReadOptions, index: () => SegmentIndex) {
+/** Compare the same drawing with and without a pen. A mapping can change label votes, never the printed legend or scale. */
+export function compareNetworkReadings(model: PageModel, calibration: PageCalibration | null,
+  before: ReadonlyMap<string, VectorClass>, after: ReadonlyMap<string, VectorClass>) {
+  const index = scaleIndex(model);
+  const context = pageContext(model, { calibration }, index);
+  const read = (correspondences: ReadonlyMap<string, VectorClass>) => {
+    const options: ReadOptions = correspondences.size ? { correspondences, correspondenceSource: "user" } : {};
+    const { groups, networks } = measureDrawing(classifyPage(context, options), options, index);
+    return { groups, networks };
+  };
+  return { before: read(before), after: read(after) };
+}
+
+function pageContext(model: PageModel, options: ReadOptions, index: () => SegmentIndex) {
   const { extraction } = model;
   const mode: VectorPageReading["mode"] = isRasterExtraction(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
   const pageScale = readPageScale({ texts: extraction.texts, get index() { return index(); },
     width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null });
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
-  let labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts, { air: true })
+  const labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts, { air: true })
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre)));
+  return { model, mode, pageScale, legend, labels } as const;
+}
+
+function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOptions) {
+  const { model, mode, legend } = context;
+  let { labels } = context;
   let classes: GroupClass[] = classifyByKeywords(model, legend);
   let tintHeldLabels: LabelBlock[] = [];
   if (mode === "colours" || labels.some((block) => block.label.unlistedFluid)) {
     ({ classes, labels, tintHeldLabels } = classifyByLabels(model, classes, labels, options.correspondences));
   }
-  return { model, mode, pageScale, legend, labels, tintHeldLabels, classes } as const;
+  return { ...context, labels, tintHeldLabels, classes };
 }
 
-function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentIndex,
-  clock: () => number, startedAt: number): VectorPageReading {
+function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentIndex) {
   const { model, mode, pageScale, legend, labels, tintHeldLabels } = page;
   const { extraction } = model;
   let { classes } = page;
@@ -167,8 +186,6 @@ function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions
   const networks = mode === "raster" ? null : local?.networks ?? measureNetworks({
     model, classes, legend, labels, tintHeldLabels, denominator: measurementDenominator,
   });
-  // Raster pages give no wall to fill between.
-  const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes });
   const groups: VectorGroupReading[] = model.groups.map((group, position) => ({
     id: group.id, layer: group.layer, layerName: group.layerName, colors: group.colors, width: group.width, dash: group.dash,
     paths: group.paths, segments: group.segments, closed: group.closed, nearWhite: group.nearWhite, grey: group.grey,
@@ -176,13 +193,26 @@ function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions
     bbox: Number.isFinite(group.bbox.x0) ? [round(group.bbox.x0), round(group.bbox.y0), round(group.bbox.x1), round(group.bbox.y1)] : null,
     ...classes[position],
   }));
-  return {
+  return { classes, local, scale, measurementDenominator, networks, groups };
+}
+
+function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentIndex,
+  clock: () => number, startedAt: number, previousMs = 0) {
+  const { model, mode, legend } = page;
+  const { extraction } = model;
+  const { classes, local, scale, measurementDenominator, networks, groups } = measureDrawing(page, options, index);
+  // Raster pages give no wall to fill between.
+  const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes });
+  const reading: VectorPageReading = {
     version: VECTOR_READING_VERSION, page: extraction.page, mode, size_pt: [round(extraction.width), round(extraction.height)],
     userUnit: extraction.userUnit, rotate: extraction.rotate,
     counts: { ...extraction.counts, texts: extraction.texts.length, groups: model.groups.length,
       groups_visible: model.groups.filter((group) => !group.nearWhite).length, to_review: local?.toReview ?? groupsToReview(model, classes) },
     scale, legend, groups, detection: detectionShare(model, classes), networks, surfaces,
-    timings: { ...extraction.timings, reading_ms: Math.round(clock() - startedAt) },
+    timings: { ...extraction.timings, reading_ms: 0 },
     memory: extraction.memory,
   };
+  const elapsedMs = previousMs + (clock() - startedAt);
+  reading.timings.reading_ms = Math.round(elapsedMs);
+  return { reading, elapsedMs };
 }

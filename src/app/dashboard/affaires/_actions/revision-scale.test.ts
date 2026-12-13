@@ -7,11 +7,13 @@ import { inspectRevisionScale } from "./revision-scale";
 
 vi.mock("@/lib/affaires/intake-document-preview", () => ({ readAffaireDocumentPreview: vi.fn() }));
 
-it.each(["Détail sans échelle", "Échelle 1/100 - 1/50", "Échelle 1/100 - détail 1/20"])(
+it.each(["Détail sans échelle", "Échelle 1/100 - 1/50", "Échelle 1/100 - détail 1/20", "Échelle 1/100\n1/20"])(
   "does not measure rooms or accept a single scale from %s", async (label) => {
     const doc = await PDFDocument.create();
     const sheet = doc.addPage([595.28, 841.89]);
-    sheet.drawText(label, { x: 100, y: 200, size: 10 });
+    const [main, detail] = label.split("\n");
+    sheet.drawText(main, { x: 100, y: 200, size: 10 });
+    if (detail) sheet.drawText(detail, { x: 420, y: 725, size: 10 });
     sheet.drawText("Format A4", { x: 100, y: 182, size: 10 });
     const bytes = await doc.save();
     vi.mocked(readAffaireDocumentPreview).mockResolvedValue({ bytes, fileName: "plan.pdf", mimeType: "application/pdf" });

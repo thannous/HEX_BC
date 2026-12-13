@@ -1,8 +1,8 @@
 import { NETWORKS, PIPE_NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { distanceToSegment, pointsToMetres, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
-import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
-import { isRasterExtraction, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import { buildPageModel, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
+import { compareNetworkReadings, isRasterExtraction, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { PageCalibration } from "@/lib/takeoff/vectors/scale";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -86,11 +86,20 @@ function round(value: number) {
 
 /** The pen under a tap (page points): the group of the nearest visible stroke within the tolerance. */
 export function penAtPoint(extraction: VectorPageExtraction, point: Point, tolerancePt: number) {
-  const model = buildPageModel(extraction);
-  const index = new SegmentIndex(model.segments, Math.max(extraction.width, 1));
+  return penFromModel(buildPageModel(extraction), point, tolerancePt);
+}
+
+function penFromModel(model: PageModel, point: Point, tolerancePt: number) {
+  // A single tap needs only its neighbourhood. Keep grid traversal order for equidistant pens.
+  const pad = 2 * tolerancePt + 1;
+  const index = new SegmentIndex(model.segments, Math.max(model.extraction.width, 1), undefined, (id) => {
+    if (model.segmentNearWhite[id]) return false;
+    const { x0, y0, x1, y1 } = model.segments[id];
+    return Math.min(x0, x1) <= point.x + pad && Math.max(x0, x1) >= point.x - pad
+      && Math.min(y0, y1) <= point.y + pad && Math.max(y0, y1) >= point.y - pad;
+  });
   let best: { group: number; distance: number } | null = null;
   for (const id of index.near(point, tolerancePt)) {
-    if (model.segmentNearWhite[id]) continue;
     const distance = distanceToSegment(point, model.segments[id]);
     if (distance > tolerancePt) continue;
     const group = model.segmentGroup[id];
@@ -106,7 +115,7 @@ function penOf(group: GroupStats): UserCorrespondencePen {
   return { group_id: group.id, colors: [...group.colors], width: group.width, dash: group.dash, layer_name: group.layerName };
 }
 
-function networkRuns(reading: VectorPageReading, network: NetworkCode) {
+function networkRuns(reading: Pick<VectorPageReading, "networks">, network: NetworkCode) {
   return (reading.networks?.runs ?? []).filter((run) => run.network === network);
 }
 
@@ -131,18 +140,13 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   const model = buildPageModel(extraction);
   const group = "groupId" in input.target
     ? model.groups.find((entry) => entry.id === (input.target as { groupId: string }).groupId) ?? null
-    : penAtPoint(extraction, input.target.point, input.target.tolerancePt);
+    : penFromModel(model, input.target.point, input.target.tolerancePt);
   if (!group) return { kind: "refused", message: "groupId" in input.target ? USER_CORRESPONDENCE_SENTENCES.unknownPen : USER_CORRESPONDENCE_SENTENCES.nothing };
   if (group.hidden) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.hidden };
   if (group.nearWhite || group.grey) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.background };
 
   const others = new Map([...input.kept].filter(([id]) => id !== group.id));
-  const calibration = input.calibration ?? null;
-  const read = (correspondences: ReadonlyMap<string, NetworkCode>) => correspondences.size > 0
-    ? readVectorPage(extraction, { calibration, correspondences, correspondenceSource: "user" })
-    : readVectorPage(extraction, { calibration });
-  const before = read(others);
-  const after = read(new Map([...others, [group.id, input.network]]));
+  const { before, after } = compareNetworkReadings(model, input.calibration ?? null, others, new Map([...others, [group.id, input.network]]));
   const said = after.groups.find((entry) => entry.id === group.id);
   if (!said || said.class !== input.network || said.source !== "user") return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.shared };
 
@@ -157,9 +161,14 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   const width = Math.max(extraction.width, 1), height = Math.max(extraction.height, 1);
   const seen = new Set<string>();
   const segments: Segment4[] = [];
+  let cut = false;
   for (const run of runs) {
     const key = runKey(run);
     if (seen.has(key)) continue;
+    if (segments.length === USER_CORRESPONDENCE_LIMITS.segments) {
+      cut = true;
+      break;
+    }
     seen.add(key);
     segments.push([run.segment.x0 / width, run.segment.y0 / height, run.segment.x1 / width, run.segment.y1 / height]
       .map((value) => Math.min(1, Math.max(0, Math.round(value * 1e5) / 1e5))) as Segment4);
@@ -168,8 +177,7 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
     kind: "preview", pen: penOf(group), network: input.network,
     previous,
     network_pt: round(network_pt), added_pt: round(added_pt),
-    segments: segments.slice(0, USER_CORRESPONDENCE_LIMITS.segments),
-    segments_cut: segments.length > USER_CORRESPONDENCE_LIMITS.segments,
+    segments, segments_cut: cut,
     runs_pt: runs.map((run) => [run.segment.x0, run.segment.y0, run.segment.x1, run.segment.y1]),
     page_size_pt: [round(width), round(height)],
   };

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { OpenAiDecisionsResult } from "@/lib/ai/decisions";
-import { LAB_VECTOR_TASK_ID, type LabRun } from "@/lib/takeoff/lab/contracts";
+import { LAB_VECTOR_MAX_SEGMENTS, LAB_VECTOR_TASK_ID, type LabRun } from "@/lib/takeoff/lab/contracts";
 import type { LabDocument } from "@/lib/takeoff/lab/dataset";
 import { findLabTask } from "@/lib/takeoff/lab/tasks";
 import { decisionsOfLabRun, readLabVectorPage, runVectorGroupsConfig } from "@/lib/takeoff/lab/vectors";
@@ -97,13 +97,39 @@ function configure(options: { render: GroupDecisionsRender; decide: GroupDecisio
   });
 }
 
+it("spends the drawing cap on the longest visible groups, keeping path order and hidden counts", async () => {
+  const extraction = page(3);
+  const cap = LAB_VECTOR_MAX_SEGMENTS;
+  extraction.groups[2].layer = "hidden";
+  extraction.layers = [{ id: "hidden", name: "Masqué", visible: false }];
+  // Isolate the drawing preview on a raster page. Group 1 takes all but one place.
+  extraction.counts.imageCoverage = 1;
+  const points = [...extraction.points];
+  for (let i = 0; i < cap - 2; i += 1) {
+    extraction.paths.push({ group: 1, start: points.length / 2, count: 2, closed: false });
+    points.push(10, i % 800, 900, i % 800);
+  }
+  extraction.paths.push({ group: 0, start: points.length / 2, count: 2, closed: false });
+  points.push(10, 40, 100, 40);
+  extraction.points = Float32Array.from(points);
+  extraction.counts.strokePaths = extraction.paths.length;
+  const result = await readLabVectorPage({ document: DOCUMENT, page: 1, run: null, extract: async () => extraction });
+  expect(result.segments).toEqual({ total: cap + 1, shown: cap, cap, capped: true });
+  expect(result.groups[0]).toMatchObject({ segments: 2, geometry_capped: true, geometry: [100, 10, 1100, 10] });
+  expect(result.groups[1].geometry).toHaveLength((cap - 1) * 4);
+  expect(result.groups[1].geometry.slice(0, 8)).toEqual([100, 11.5, 1099, 11.5, 10, 0, 900, 0]);
+  expect(result.groups[1].geometry_capped).toBe(false);
+  expect(result.groups[2]).toMatchObject({ segments: 1, geometry_capped: false, geometry: [] });
+});
+
 it("reports only measured pipe in the lab total when the reader holds a fragment for review", async () => {
   const extraction = page(1, true);
-  const reading = pipeline.readVectorPage(extraction);
+  const prepared = pipeline.prepareVectorPage(extraction);
+  const { reading } = prepared;
   const pipe: MeasuredNetwork = { network: "EU", material: null, dn: null, runs: 1,
     length_pt: 100, length_m: 2, insulated_pt: 0, insulated_m: null };
   const networks = { ...reading.networks!, totals: [pipe, { ...pipe, length_pt: 20, length_m: 0.4, reviewExtent: true as const }] };
-  const spy = vi.spyOn(pipeline, "readVectorPage").mockReturnValueOnce({ ...reading, networks });
+  const spy = vi.spyOn(pipeline, "prepareVectorPage").mockReturnValueOnce({ ...prepared, reading: { ...reading, networks } });
   try {
     const result = await readLabVectorPage({ document: DOCUMENT, page: 1, run: null, extract: async () => extraction });
     expect(result.networks.map(row => row.length_m)).toEqual([2]);

@@ -1,9 +1,12 @@
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { extractVectorPage, type VectorGroupKey, type VectorPageExtraction, type VectorPath } from "@/lib/takeoff/vectors/extraction";
 import { groupId } from "@/lib/takeoff/vectors/page-model";
-import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
+import * as pageModel from "@/lib/takeoff/vectors/page-model";
+import * as scale from "@/lib/takeoff/vectors/scale";
+import * as surfaces from "@/lib/takeoff/vectors/surfaces";
+import { prepareVectorPage, readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { AIR_NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import {
   correspondenceMetres, penAtPoint, previewUserCorrespondence, USER_CORRESPONDENCE_NETWORKS, USER_CORRESPONDENCE_SENTENCES,
@@ -52,6 +55,43 @@ const BLUE_ID = groupId({ layer: null, color: BLUE, width: 0.7, dash: null });
 const RED_ID = groupId({ layer: null, color: RED, width: 0.7, dash: null });
 
 describe("previewUserCorrespondence", () => {
+  it("uses one drawing and one scale for the tap and both readings, without calculating room surfaces", () => {
+    const models = vi.spyOn(pageModel, "buildPageModel");
+    const scales = vi.spyOn(scale, "readPageScale");
+    const rooms = vi.spyOn(surfaces, "readRoomSurfaces");
+    try {
+      const result = previewUserCorrespondence(page(SHEET), {
+        kept: new Map([[RED_ID, "ECS"]]), network: "EF", target: { point: { x: 300, y: 301.5 }, tolerancePt: 4 },
+      });
+      expect(result.kind).toBe("preview");
+      expect(models).toHaveBeenCalledTimes(1);
+      expect(scales).toHaveBeenCalledTimes(1);
+      expect(rooms).not.toHaveBeenCalled();
+    } finally {
+      models.mockRestore();
+      scales.mockRestore();
+      rooms.mockRestore();
+    }
+  });
+
+  it("counts the two local passes without the wait for an answer or earlier replays", () => {
+    const times = [10, 23.4, 1000, 1007.4, 2000, 2004];
+    const prepared = prepareVectorPage(page(SHEET), { clock: () => times.shift()! });
+    const decisions = new Map([[BLUE_ID, { class: "EF" as const, confidence: 0.9 }]]);
+    expect(prepared.reading.timings.reading_ms).toBe(13);
+    expect(prepared.withDecisions(decisions).timings.reading_ms).toBe(21);
+    expect(prepared.withDecisions(decisions).timings.reading_ms).toBe(17);
+  });
+
+  it("keeps the first cell's pen on a tie exactly at the tolerance, even across a cell boundary", () => {
+    const drawing = page([
+      { color: RED, points: [28, 100, 28, 500] },
+      { color: BLUE, points: [20, 100, 20, 500] },
+    ]);
+    expect(penAtPoint(drawing, { x: 24, y: 250 }, 4)?.id).toBe(BLUE_ID);
+    expect(penAtPoint(drawing, { x: 24, y: 250 }, 3.99)).toBeNull();
+  });
+
   it("reads the page again with the pen tapped as the network and gives the length the reading measures", () => {
     const extraction = page(SHEET);
     const result = previewUserCorrespondence(extraction, {
