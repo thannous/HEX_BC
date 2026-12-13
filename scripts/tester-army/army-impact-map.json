@@ -1284,6 +1284,24 @@
       ]
     },
     {
+      "id": "takeoff-consultation",
+      "note": "TI834 vérifie les besoins, les indices et les consultations à partir de deux plans. La préparation des relevés utilise la pile de métré à un seul worker.",
+      "paths": [
+        "src/components/estimates/consultation/**",
+        "src/lib/estimates/consultation/**",
+        "src/components/estimates/EstimateEditorTable.tsx",
+        "src/components/estimates/components/EstimateEditorCommandBar.tsx",
+        "src/components/estimates/v3/V3SiteCostControl.tsx",
+        "src/lib/takeoff/item-table*.ts",
+        "src/lib/estimates/review/plans-server.ts",
+        "src/lib/material-requests/consultation-message.ts",
+        "e2e/army/takeoff/poste-send-support.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/poste-consultation.e2e.ts"
+      ]
+    },
+    {
       "id": "takeoff-retain-measure",
       "note": "POSTE-RETENIR01 à 04 couvrent la justification des contributions, la décision individuelle sur un plan et le rapprochement avec la ligne du devis à l’envoi.",
       "paths": [
