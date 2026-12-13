@@ -256,7 +256,7 @@ export const retainedItemPageSchema = z.object({
   projectId: uuid,
   list: itemTableResponseSchema.shape.list,
   offset: count,
-  limit: z.number().int().positive().max(ITEM_REVIEW_LIMITS.items),
+  limit: z.number().int().positive().max(2 * ITEM_REVIEW_LIMITS.items),
   rows: z.array(z.union([
     z.object({
       itemId: uuid, label: z.string(), unit, partial: z.boolean(), sections: z.array(z.string()),
@@ -266,7 +266,7 @@ export const retainedItemPageSchema = z.object({
       }).strict()),
     }).strict(),
     z.object({ itemId: uuid, observed: z.boolean() }).strict(),
-  ])).max(ITEM_REVIEW_LIMITS.items),
+  ])).max(2 * ITEM_REVIEW_LIMITS.items),
 }).strict();
 export type RetainedItemPage = z.infer<typeof retainedItemPageSchema>;
 

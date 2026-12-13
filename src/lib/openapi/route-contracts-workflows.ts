@@ -1175,7 +1175,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
     queryParameters: [
-      { name: "retainedByLevel", schema: z.literal("1"), description: "Pour comparer une maquette, lire les quantités retenues par lieu du métré sur toute l’affaire. Seul offset est compatible. Le nombre de postes est limité à 1 000 par page et ajusté selon le poids en octets. Avancer de rows.length jusqu’à list.itemCount. Recommencer à zéro si la révision change ou si un poste revient." },
+      { name: "retainedByLevel", schema: z.literal("1"), description: "Pour comparer une maquette, lire les quantités retenues par lieu du métré sur toute l’affaire. Seul offset est compatible. Le nombre de postes est limité à 2 000 par page et ajusté selon le nombre de plans et le poids en octets. Avancer de rows.length jusqu’à list.itemCount. Recommencer à zéro si la révision change ou si un poste revient." },
       { name: "detail", schema: z.literal("1"), description: "Pour un poste sans lecture, inclure les plans de la préparation confirmée." },
       { name: "includeDpgfReference", schema: z.literal("1"), description: "Joindre hasDpgfReference à la réponse : vrai quand un poste au moins de la dernière révision de la liste porte une quantité DPGF, faux quand aucun n’en porte ou que l’affaire n’a pas de liste." },
       { name: "proofPlanNames", schema: z.literal("1"), description: "Joindre les noms des plans des réponses affichées pour les choix de l’Atelier." },

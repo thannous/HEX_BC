@@ -702,29 +702,47 @@ export async function readRetainedItemPage(projectId: string, offset: number): P
   const scope = { kind: "affaire" } as const;
   const [list, facets] = await Promise.all([latestList(access), readFacets(access, scope), reviewerRight(access)]);
   // A row can carry one reading per plan. Bound the raw reads as well, down to the old table's 100-poste page.
-  const limit = Math.max(100, Math.floor(ITEM_REVIEW_LIMITS.items / Math.max(1, facets.plans.length)));
-  const rows = list ? await readRows(access, { scope, offset, limit }) : [];
+  const planCount = Math.max(1, facets.plans.length);
+  const size = Math.max(100, Math.floor(ITEM_REVIEW_LIMITS.items / planCount));
   const total = list?.itemCount ?? 0;
-  if (rows.length !== Math.min(limit, total - offset) || (offset > 0 && !rows.length)
-    || rows.some((row) => row.page_offset !== offset || row.matching_items !== total)
-    || new Set(rows.map((row) => row.item_id)).size !== rows.length) {
-    throw conflict("La liste des postes a changé pendant sa lecture. Rechargez la page.");
-  }
-  // Read at most two chunks per source at a time for the larger pages.
-  const lines = buildItemLines(await tableRows(access, rows, scope, false, 2), { scope, plans: plansOf(facets) });
-  await checkSectionRevision(access, list);
+  // Share the access, facets and revision checks for two reads. With many plans even 100 postes
+  // can already carry more than a thousand readings. Keep those pages to a single read.
+  const paired = offset + size < total && size * planCount <= ITEM_REVIEW_LIMITS.items;
+  const limit = paired ? size * 2 : size;
+  const seen = new Set<string>();
+  const load = async (position: number) => {
+    const rows = list ? await readRows(access, { scope, offset: position, limit: size }) : [];
+    if (rows.length !== Math.min(size, total - position) || (position > 0 && !rows.length)
+      || rows.some((row) => row.page_offset !== position || row.matching_items !== total)) {
+      throw conflict("La liste des postes a changé pendant sa lecture. Rechargez la page.");
+    }
+    for (const row of rows) {
+      if (seen.has(row.item_id)) throw conflict("La liste des postes a changé pendant sa lecture. Rechargez la page.");
+      seen.add(row.item_id);
+    }
+    return rows;
+  };
   // Page by UTF-8 bytes as well as by row count. Never separate a poste from its other locations.
   const page: RetainedItemPage = { projectId: access.project.id, list, offset, limit, rows: [] };
   let bytes = Buffer.byteLength(JSON.stringify({ ok: true, data: page }));
-  for (const item of retainedItemsOf(lines, facets.locations)) {
-    bytes += Buffer.byteLength(JSON.stringify(item)) + (page.rows.length ? 1 : 0);
-    if (bytes > 3 * 1024 * 1024) {
-      if (!page.rows.length) throw unprocessableEntity("Les quantités de ce poste dépassent la taille maximale d’une page.");
-      page.limit = page.rows.length;
-      break;
+  // At most two chunks per source. Only one batch is enriched at a time.
+  const append = async (rows: TableRow[]) => {
+    const lines = buildItemLines(await tableRows(access, rows, scope, false, 2), { scope, plans: plansOf(facets) });
+    for (const item of retainedItemsOf(lines, facets.locations)) {
+      bytes += Buffer.byteLength(JSON.stringify(item)) + (page.rows.length ? 1 : 0);
+      if (bytes > 3 * 1024 * 1024) {
+        if (!page.rows.length) throw unprocessableEntity("Les quantités de ce poste dépassent la taille maximale d’une page.");
+        page.limit = page.rows.length;
+        return false;
+      }
+      page.rows.push(item);
     }
-    page.rows.push(item);
-  }
+    return true;
+  };
+
+  const fits = await append(await load(offset));
+  if (fits && paired) await append(await load(offset + size));
+  await checkSectionRevision(access, list);
   return page;
 }
 
