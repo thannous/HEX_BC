@@ -71,7 +71,7 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     const points = page.getByRole("region", { name: "Points à traiter", exact: true });
     await expect(points.getByText("Prix fournisseurs à confirmer après la première passe de chiffrage.", { exact: true })).toBeVisible();
     await expect(points.getByText("À trancher", { exact: true })).toBeVisible();
-    await expect(studyPanel.getByRole("button", { name: "État du métré", exact: true })).toBeVisible();
+    await expect(studyPanel.getByRole("button", { name: "Voir l’état du métré", exact: true })).toBeVisible();
     // The contextual actions of the affaire are offered in « Chiffrage ».
     await page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
       .getByRole("link", { name: "Chiffrage", exact: true }).click();
@@ -106,7 +106,7 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     const studyPanel = await openTeamAStudyPanel(page);
 
     await expect(studyPanel.getByRole("button", { name: "Traiter 1 clarification client", exact: true })).toBeVisible();
-    await expect(studyPanel.getByRole("button", { name: "État du métré", exact: true })).toHaveCount(0);
+    await expect(studyPanel.getByRole("button", { name: /^(?:Voir l’)?état du métré$/iu })).toHaveCount(0);
     const registerSection = await openTeamARegisterSection(page);
     await expect(
       registerSection.getByText(
@@ -133,7 +133,7 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
     const studyPanel = await openTeamAStudyPanel(page);
 
     await expect(studyPanel.getByRole("button", { name: "Relancer 1 revalidation critique", exact: true })).toBeVisible();
-    await expect(studyPanel.getByRole("button", { name: "État du métré", exact: true })).toHaveCount(0);
+    await expect(studyPanel.getByRole("button", { name: /^(?:Voir l’)?état du métré$/iu })).toHaveCount(0);
     const registerSection = await openTeamARegisterSection(page);
     await expect(
       registerSection.getByText(
