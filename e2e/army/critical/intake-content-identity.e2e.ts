@@ -64,8 +64,10 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   const plan = await PDFDocument.create();
   plan.addPage().drawText("Plan fictif");
   plan.addPage().drawText("Suite");
-  await writeFile(path.join(source,"Dessin.pdf"), await plan.save());
-  await writeFile(path.join(source,"Dessin.dwg"), await readFile("src/test/fixtures/cad/libredwg-example-2018.dwg"));
+  await mkdir(path.join(source, "Plans généraux"));
+  await mkdir(path.join(source, "Détails"));
+  await writeFile(path.join(source,"Plans généraux","Dessin.pdf"), await plan.save());
+  await writeFile(path.join(source,"Détails","Dessin.dwg"), await readFile("src/test/fixtures/cad/libredwg-example-2018.dwg"));
   await writeFile(path.join(source,"Chaufferie.ifc"), boilerRoomIfc());
   await writeFile(path.join(source,"Photo.png"), createCanvas(40,40).toBuffer("image/png"));
   await writeFile(path.join(source,"Notice.docx"), await readFile("e2e/fixtures/word/intake-word.docx"));
@@ -80,6 +82,14 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button", { name: "Originaux 8" }).click();
   await expect(page.getByRole("link", { name: /Lot 01\.02\/notice\.txt/ })).toBeVisible();
   await page.getByRole("button",{name:"Valider les lots"}).click();
+  await page.getByRole("button",{name:"Plans à étudier (2)",exact:true}).click();
+  await expect(page.getByRole("button",{name:/1\. Plans d’ensemble/})).toBeVisible();
+  await expect(page.getByRole("button",{name:/2\. Détails et coupes/})).toBeVisible();
+  await page.getByRole("button",{name:"Commencer la lecture",exact:true}).click();
+  await expect(page.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
+  await page.getByRole("button",{name:"Pièce suivante",exact:true}).click();
+  await expect(page.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
+  await page.getByRole("button",{name:"Fermer l’aperçu",exact:true}).click();
   await page.getByRole("button",{name:"Toutes (8)",exact:true}).click();
   const preview=async(name:string)=>{
     await search.fill(name);
