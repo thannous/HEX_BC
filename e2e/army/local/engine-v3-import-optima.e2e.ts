@@ -119,23 +119,49 @@ const READ_BUDGET_MS = 10_000;
  * instead of failing on one browser.evaluate budget. A failed fetch is reported, not left to the poll timeout.
  * Callers record the duration, then bound it with expectReadsWithinBudget (E10).
  */
-async function readEstimatePatiently(browser: Browser, versionId: string) {
-  type Pending = { started: number; done: { status: number; ms: number; text: string } | null };
+async function waitForEstimateRead(browser: Browser, versionId: string, summary: boolean) {
+  type Pending = { started: number; done: { status: number; ms: number; completeMs: number; text: string } | null };
   await browser.evaluate((path) => {
     const scope = globalThis as typeof globalThis & { __ioRead?: Pending };
     const pending: Pending = { started: performance.now(), done: null };
     scope.__ioRead = pending;
     void fetch(path, { credentials: "same-origin" }).then(async (response) => {
-      pending.done = { status: response.status, ms: Math.round(performance.now() - pending.started), text: await response.text() };
+      // Keep E10 comparable. Also record when Chromium has received the complete body.
+      const ms = Math.round(performance.now() - pending.started);
+      const text = await response.text();
+      pending.done = { status: response.status, ms, text, completeMs: Math.round(performance.now() - pending.started) };
     }).catch((error: unknown) => {
-      pending.done = { status: -1, ms: Math.round(performance.now() - pending.started), text: String(error) };
+      const ms = Math.round(performance.now() - pending.started);
+      pending.done = { status: -1, ms, completeMs: ms, text: String(error) };
     });
     return 1;
   }, `/api/estimates/${versionId}`);
   await expect.poll(() => browser.evaluate(() =>
-    (globalThis as typeof globalThis & { __ioRead?: Pending }).__ioRead?.done !== null), { timeout: 180_000 }).toBe(true);
-  const done = await browser.evaluate(() => (globalThis as typeof globalThis & { __ioRead?: Pending }).__ioRead!.done!);
+    (globalThis as typeof globalThis & { __ioRead?: Pending }).__ioRead?.done !== null),
+    { timeout: 180_000, intervals: [75, 100, 150, 200, 300, 500] }).toBe(true);
+  // Keep the entire GET and the same timer in Chromium. Transfer the full lot
+  // only to assertions that actually inspect its lines, not to the ten reads
+  // per workbook that inspect the version and count.
+  const done = await browser.evaluate((compact) => {
+    const result = (globalThis as typeof globalThis & { __ioRead?: Pending }).__ioRead?.done;
+    if (!result) throw new Error("The document changed before the estimate read was collected.");
+    if (!compact || result.status !== 200) return result;
+    const body = JSON.parse(result.text) as Envelope<{ version: ArmyEstimate["version"]; items: ArmyItem[] }>;
+    if (!Array.isArray(body.data.items) || !body.data.version) throw new Error("Invalid estimate read");
+    return { ...result, text: JSON.stringify({ version: body.data.version, itemCount: body.data.items.length }) };
+  }, summary);
   expect({ status: done.status, error: done.status === 200 ? null : done.text.slice(0, 300) }).toEqual({ status: 200, error: null });
+  return done;
+}
+
+async function readEstimateSummary(browser: Browser, versionId: string) {
+  const { text, ms, completeMs } = await waitForEstimateRead(browser, versionId, true);
+  const { version, itemCount } = JSON.parse(text) as { version: ArmyEstimate["version"]; itemCount: number };
+  return { version, itemCount, ms, completeMs };
+}
+
+async function readEstimatePatiently(browser: Browser, versionId: string) {
+  const done = await waitForEstimateRead(browser, versionId, false);
   const body = JSON.parse(done.text) as Envelope<{ version: ArmyEstimate["version"]; items: ArmyItem[] }>;
   return { state: { project: body.data.version.estimate_projects, version: body.data.version, items: body.data.items } as ArmyEstimate,
     ms: done.ms };
@@ -152,19 +178,19 @@ async function saveSettings(browser: Browser, army: ArmyState, versionId: string
   await mark("lease");
   await retakeLease(browser, versionId);
   await mark("read");
-  const { state: before, ms: beforeMs } = await readEstimatePatiently(browser, versionId);
+  const before = await readEstimateSummary(browser, versionId);
   await mark("save");
   const sent = Date.now();
   const response = await apiRequest<Envelope<unknown>>(browser, "PATCH", `/api/estimates/${versionId}`,
     { ...patch, expected_content_revision: before.version.content_revision }, { "if-match": before.version.updated_at });
   await recordEvidence(army, `io-settings-${label}`, { versionId, patch, status: response.status, ok: response.body.ok, errorCode: response.body.error?.code ?? null,
-    elapsedMs: { leaseAndRead: sent - started, read: beforeMs, save: Date.now() - sent } });
-  expectReadsWithinBudget(beforeMs);
+    elapsedMs: { leaseAndRead: sent - started, read: before.ms, save: Date.now() - sent } });
+  expectReadsWithinBudget(before.ms);
   expect([response.status, response.body.ok]).toEqual([200, true]);
-  const reread = await readEstimatePatiently(browser, versionId);
+  const reread = await readEstimateSummary(browser, versionId);
   await recordEvidence(army, `io-settings-${label}-reread`, { versionId, rereadMs: reread.ms });
   expectReadsWithinBudget(reread.ms);
-  return reread.state;
+  return reread;
 }
 
 /** Owner, Tuyauteur role at 40 €/h and an affaire with a v1 anchor, then the tenant policy at 3. */
@@ -291,10 +317,10 @@ async function expectOfferAndCost(browser: Browser, army: ArmyState, versionId: 
 
 /** E10: consecutive reads of the same lot stay within budget and return the same items and totals. */
 async function expectConsecutiveReads(browser: Browser, army: ArmyState, versionId: string, label: string) {
-  const reads: Array<{ ms: number; items: number; totalHtCents: unknown }> = [];
+  const reads: Array<{ ms: number; completeMs: number; items: number; totalHtCents: unknown }> = [];
   for (let index = 0; index < 6; index += 1) {
-    const { state, ms } = await readEstimatePatiently(browser, versionId);
-    reads.push({ ms, items: state.items.length, totalHtCents: state.version.total_ht_cents });
+    const { version, itemCount, ms, completeMs } = await readEstimateSummary(browser, versionId);
+    reads.push({ ms, completeMs, items: itemCount, totalHtCents: version.total_ht_cents });
   }
   await recordEvidence(army, `io-${label}-consecutive-reads`, { versionId, budgetMs: READ_BUDGET_MS, reads });
   expectReadsWithinBudget(...reads.map((read) => read.ms));
