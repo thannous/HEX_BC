@@ -128,9 +128,36 @@ function horizontal(text: VectorText) {
   return Math.abs(Math.sin(text.angle)) < 0.02 && Math.cos(text.angle) > 0;
 }
 
-function pathBoxesOf(model: PageModel): Box[] {
-  const { points, paths } = model.extraction;
-  return paths.map((entry) => {
+type SamplePath = Box & { id: number };
+
+/** Index by the centre of a row. A legend compares only row centres, so each
+ * stroke or text is visited at most once, even if it straddles several cells. */
+function rowIndex<T>(cell: number) {
+  const rows = new Map<number, T[]>();
+  return {
+    add(y: number, entry: T) {
+      const row = Math.floor(y / cell);
+      const list = rows.get(row);
+      if (list) list.push(entry);
+      else rows.set(row, [entry]);
+    },
+    visit(y: number, radius: number, accept: (entry: T) => void) {
+      const top = Math.floor((y - radius) / cell), bottom = Math.floor((y + radius) / cell);
+      for (let row = top; row <= bottom; row++) {
+        const list = rows.get(row);
+        if (list) for (const entry of list) accept(entry);
+      }
+    },
+  };
+}
+
+function samplePaths(model: PageModel, cell: number, minHeight: number, maxHeight: number) {
+  const rule = GROUP_EVIDENCE.sample;
+  const { points, paths, groups } = model.extraction;
+  const coloured = groups.map(({ color }) => !isNearWhite(color) && !isGrey(color));
+  const rows = rowIndex<SamplePath>(cell);
+  paths.forEach((entry, id) => {
+    if (!coloured[entry.group]) return;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let index = entry.start; index < entry.start + entry.count; index += 1) {
       const x = points[2 * index], y = points[2 * index + 1];
@@ -139,36 +166,81 @@ function pathBoxesOf(model: PageModel): Box[] {
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
     }
-    return { x0, y0, x1, y1 };
-  });
-}
-
-/** Ids of items by the rows of a grid along y, for the boxes they span. */
-function rowIndex(boxes: readonly Box[], cell: number) {
-  const rows = new Map<number, number[]>();
-  boxes.forEach((box, id) => {
-    if (!Number.isFinite(box.y0)) return;
-    for (let row = Math.floor(box.y0 / cell); row <= Math.floor(box.y1 / cell); row += 1) {
-      const list = rows.get(row);
-      if (list) list.push(id);
-      else rows.set(row, [id]);
+    if (y1 - y0 <= rule.maxThicknessHeights * maxHeight && x1 - x0 >= rule.minHeights * minHeight
+      && x1 - x0 <= rule.maxHeights * maxHeight && Number.isFinite(y0)) {
+      rows.add((y0 + y1) / 2, { id, x0, y0, x1, y1 });
     }
   });
-  return {
-    near(y0: number, y1: number) {
-      const found = new Set<number>();
-      for (let row = Math.floor(y0 / cell); row <= Math.floor(y1 / cell); row += 1) for (const id of rows.get(row) ?? []) found.add(id);
-      return [...found].sort((left, right) => left - right);
-    },
-  };
+  return rows;
 }
 
 type Row = { y: number; h: number; texts: string[]; x0: number; x1: number; sampleX0: number; samples: LegendSample[] };
 
+/** Connect neighbouring rows, keeping the rows and their components in
+ * document order. Two rows farther apart than the tallest one's reach cannot
+ * belong to the same pair, even on a drawing with several text sizes. */
+function rowClusters<T extends { y: number }>(rows: readonly T[], x: (row: T) => number, height: (row: T) => number,
+  across: number, along: number) {
+  const parent = rows.map((_, index) => index);
+  const root = (i: number) => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  let reach = 0;
+  for (const row of rows) reach = Math.max(reach, across * height(row));
+  const order = parent.slice().sort((a, b) => rows[a].y - rows[b].y);
+  for (let i = 0; i < order.length; i++) {
+    const a = order[i], left = rows[a];
+    for (let j = i + 1; j < order.length; j++) {
+      const b = order[j], right = rows[b];
+      const dy = right.y - left.y;
+      if (dy > reach) break;
+      const h = Math.max(height(left), height(right));
+      if (dy <= across * h && Math.abs(x(left) - x(right)) <= along * h) parent[root(a)] = root(b);
+    }
+  }
+  const groups = new Map<number, T[]>();
+  rows.forEach((row, id) => {
+    const key = root(id);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  });
+  return groups.values();
+}
+
+/** One column aligns both the captions and the samples. Count only the
+ * captions in range, resolving ties by the first reference in source order. */
+function largestColumn(rows: Row[]) {
+  const sorted = rows.slice().sort((a, b) => a.x0 - b.x0);
+  let largest = 0, chosen = rows[0];
+  for (const reference of rows) {
+    const reach = 2 * reference.h;
+    let low = 0, high = sorted.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (reference.x0 - sorted[middle].x0 > reach) low = middle + 1;
+      else high = middle;
+    }
+    let count = 0;
+    for (let i = low; i < sorted.length && sorted[i].x0 - reference.x0 <= reach; i++) {
+      if (Math.abs(sorted[i].sampleX0 - reference.sampleX0) <= 3 * reference.h) count++;
+    }
+    if (count > largest) {
+      largest = count;
+      chosen = reference;
+      if (count === rows.length) return rows;
+    }
+  }
+  return rows.filter(row => Math.abs(row.x0 - chosen.x0) <= 2 * chosen.h && Math.abs(row.sampleX0 - chosen.sampleX0) <= 3 * chosen.h);
+}
+
 /** The legend blocks of a page: sample rows grouped into aligned, titled or distinct columns, then the « CODE - description » lists. */
 export function readLegendBlocks(model: PageModel, reading: Pick<VectorPageReading, "groups">, lines: readonly VectorText[]): LegendBlock[] {
   const { extraction } = model;
-  const boxes = pathBoxesOf(model);
   const rule = GROUP_EVIDENCE.sample;
   const flat = lines.filter(horizontal);
   if (flat.length === 0) return [];
@@ -179,30 +251,35 @@ export function readLegendBlocks(model: PageModel, reading: Pick<VectorPageReadi
   }
   const cell = Math.max(2, minHeight);
   // Only a stroke thin and short enough for some text's row can be a sample: the others are never indexed.
-  const paths = rowIndex(boxes.map((box) => (box.y1 - box.y0 <= rule.maxThicknessHeights * maxHeight && box.x1 - box.x0 >= rule.minHeights * minHeight
-    && box.x1 - box.x0 <= rule.maxHeights * maxHeight ? box : { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity })), cell);
-  const texts = rowIndex(flat.map((text) => ({ x0: text.x, y0: text.y - text.height, x1: text.x + text.width, y1: text.y })), cell);
+  const paths = samplePaths(model, cell, minHeight, maxHeight);
+  const texts = rowIndex<VectorText>(cell);
+  for (const text of flat) texts.add(text.y - text.height / 2, text);
   const rows: Row[] = [];
   for (const text of flat) {
     const h = text.height;
     const centre = text.y - h / 2;
     const end = text.x + text.width;
-    const sameRow = texts.near(centre - 2 * h, centre + 2 * h).map((id) => flat[id])
-      .filter((other) => other !== text && Math.abs(other.y - other.height / 2 - centre) <= rule.rowHeights * h);
-    const nextText = Math.min(end + rule.reachHeights * h, ...sameRow.filter((other) => other.x > end - 0.5).map((other) => other.x));
-    const previousText = Math.max(text.x - rule.reachHeights * h, ...sameRow.filter((other) => other.x + other.width < text.x + 0.5).map((other) => other.x + other.width));
-    const samples: LegendSample[] = [];
-    let sampleX0 = Infinity;
-    for (const id of paths.near(centre - rule.rowHeights * h, centre + rule.rowHeights * h)) {
-      const box = boxes[id];
-      if (box.y1 - box.y0 > rule.maxThicknessHeights * h || box.x1 - box.x0 < rule.minHeights * h || box.x1 - box.x0 > rule.maxHeights * h) continue;
-      if (Math.abs((box.y0 + box.y1) / 2 - centre) > rule.rowHeights * h) continue;
+    let nextText = end + rule.reachHeights * h, previousText = text.x - rule.reachHeights * h;
+    texts.visit(centre, rule.rowHeights * h, (other) => {
+      if (other === text || Math.abs(other.y - other.height / 2 - centre) > rule.rowHeights * h) return;
+      if (other.x > end - 0.5) nextText = Math.min(nextText, other.x);
+      if (other.x + other.width < text.x + 0.5) previousText = Math.max(previousText, other.x + other.width);
+    });
+    const nearby: SamplePath[] = [];
+    paths.visit(centre, rule.rowHeights * h, (box) => {
       const after = box.x0 >= end - 0.5 && box.x0 <= nextText;
       const before = box.x1 <= text.x + 0.5 && box.x1 >= previousText;
-      if (!after && !before) continue;
-      const entry = extraction.paths[id];
+      if (!after && !before) return;
+      if (box.y1 - box.y0 > rule.maxThicknessHeights * h || box.x1 - box.x0 < rule.minHeights * h || box.x1 - box.x0 > rule.maxHeights * h) return;
+      if (Math.abs((box.y0 + box.y1) / 2 - centre) <= rule.rowHeights * h) nearby.push(box);
+    });
+    if (nearby.length === 0) continue;
+    const samples: LegendSample[] = [];
+    let sampleX0 = Infinity;
+    // Keep the first occurrence of each ink in the document's order.
+    for (const box of nearby.sort((a, b) => a.id - b.id)) {
+      const entry = extraction.paths[box.id];
       const key = extraction.groups[entry.group];
-      if (isNearWhite(key.color) || isGrey(key.color)) continue;
       const group = model.groupOf[entry.group];
       sampleX0 = Math.min(sampleX0, box.x0);
       if (!samples.some((sample) => sample.color === key.color && sample.width === key.width && sample.dash === key.dash)) {
@@ -213,25 +290,11 @@ export function readLegendBlocks(model: PageModel, reading: Pick<VectorPageReadi
     rows.push({ y: centre, h, texts: [text.str.trim()], x0: text.x, x1: end, sampleX0, samples });
   }
   // Blocks: rows near one another (5 heights across, within 60 heights along).
-  const parent = rows.map((_, index) => index);
-  const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
-  for (let a = 0; a < rows.length; a += 1) {
-    for (let b = a + 1; b < rows.length; b += 1) {
-      const h = Math.max(rows[a].h, rows[b].h);
-      if (Math.abs(rows[a].y - rows[b].y) <= 5 * h && Math.abs(rows[a].x0 - rows[b].x0) <= 60 * h) parent[find(a)] = find(b);
-    }
-  }
-  const clusters = new Map<number, Row[]>();
-  rows.forEach((row, index) => clusters.set(find(index), [...(clusters.get(find(index)) ?? []), row]));
+  const clusters = rowClusters(rows, row => row.x0, row => row.h, 5, 60);
   const blocks: LegendBlock[] = [];
   const inBlocks = (text: VectorText) => blocks.some(({ box }) => text.x >= box.x0 && text.x <= box.x1 && text.y >= box.y0 && text.y <= box.y1);
-  for (const cluster of clusters.values()) {
-    // A legend is a column: its texts start at one x and its samples at another; the largest aligned subset is kept.
-    let members: Row[] = [];
-    for (const reference of cluster) {
-      const aligned = cluster.filter((row) => Math.abs(row.x0 - reference.x0) <= 2 * reference.h && Math.abs(row.sampleX0 - reference.sampleX0) <= 3 * reference.h);
-      if (aligned.length > members.length) members = aligned;
-    }
+  for (const cluster of clusters) {
+    const members = largestColumn(cluster);
     if (members.length < 2) continue;
     const hh = Math.max(...members.map((row) => row.h));
     const top = Math.min(...members.map((row) => row.y)) - 10 * hh, bottom = Math.max(...members.map((row) => row.y)) + hh;
@@ -262,17 +325,8 @@ export function readLegendBlocks(model: PageModel, reading: Pick<VectorPageReadi
   }
   // Lists of a schematic: at least 3 stacked lines « CODE - description », without samples.
   const listed = flat.filter((text) => /^\s*[A-Z][A-Z0-9./]*(?:[ -][A-Z0-9]+)*\s+-\s+[A-Za-zÀ-ÿ]/.test(text.str) && !inBlocks(text));
-  const listParent = listed.map((_, index) => index);
-  const listFind = (index: number): number => (listParent[index] === index ? index : (listParent[index] = listFind(listParent[index])));
-  for (let a = 0; a < listed.length; a += 1) {
-    for (let b = a + 1; b < listed.length; b += 1) {
-      const h = Math.max(listed[a].height, listed[b].height);
-      if (Math.abs(listed[a].y - listed[b].y) <= 4 * h && Math.abs(listed[a].x - listed[b].x) <= 40 * h) listParent[listFind(a)] = listFind(b);
-    }
-  }
-  const lists = new Map<number, VectorText[]>();
-  listed.forEach((text, index) => lists.set(listFind(index), [...(lists.get(listFind(index)) ?? []), text]));
-  for (const members of lists.values()) {
+  const lists = rowClusters(listed, text => text.x, text => text.height, 4, 40);
+  for (const members of lists) {
     if (members.length < 3) continue;
     const h = Math.max(...members.map((text) => text.height));
     const box = { x0: Math.min(...members.map((text) => text.x)) - 12 * h, y0: Math.min(...members.map((text) => text.y)) - 4 * h,
@@ -313,7 +367,6 @@ function colourWords(hex: string) {
   return `${hex} (luminosité ${round(lightness, 2)}, saturation ${round(saturation, 2)})`;
 }
 
-const NONE: Segment = { x0: Number.NaN, y0: Number.NaN, x1: Number.NaN, y1: Number.NaN };
 
 /** Whether a segment starts or ends at a point (within the 0.5 pt leaderTips joins strokes at). */
 const endsAt = (segment: Segment, point: { x: number; y: number }) =>
@@ -405,41 +458,45 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
     const rgb = parseHexColor(color);
     return rgb !== null && lightnessSaturation(rgb).lightness < 0.5;
   }));
-  const leaderIndex = new SegmentIndex(model.segments.map((segment, id) => (dark[model.segmentGroup[id]] ? segment : NONE)), width);
-  const unclassedIndex = new SegmentIndex(model.segments.map((segment, id) => (unclassed.has(model.segmentGroup[id]) && !model.segmentNearWhite[id] ? segment : NONE)), width);
   const attached = new Map<number, Map<string, number>>();
   const pointing = new Map<number, Map<string, number>>();
-  for (const block of labelBlocks) {
-    if (inLegend(block.centre.x, block.centre.y)) continue;
-    let best: { group: number; distance: number } | null = null;
-    let pointed: { group: number; distance: number } | null = null;
-    for (const tip of leaderTips(block, leaderIndex)) {
-      // The leader's own strokes end at its tip (0 pt): the group the leader points at is the nearest other stroke (its
-      // group's other strokes count: a pipe may draw its leader in its own style). The models' evidence keeps the
-      // nearest stroke of all, as measured (TI-704, reserve P1: three « E-M. » labels went to the black leaders).
-      const own = new Set(leaderIndex.near(tip, 0.6).filter((id) => endsAt(model.segments[id], tip)));
-      for (const id of unclassedIndex.near(tip, LEADER_REACH_PT)) {
-        const distance = distanceToSegment(tip, model.segments[id]);
-        if (distance > LEADER_REACH_PT) continue;
-        if (!best || distance < best.distance) best = { group: model.segmentGroup[id], distance };
-        // Neither a grey group (black leaders, their arrows and dots: never a network) nor the leader's own strokes.
-        if (!own.has(id) && !model.groups[model.segmentGroup[id]].grey && (!pointed || distance < pointed.distance)) pointed = { group: model.segmentGroup[id], distance };
+  if (labelBlocks.length) {
+    const leaderIndex = new SegmentIndex(model.segments, width, undefined, (id) => dark[model.segmentGroup[id]]);
+    const unclassedIndex = new SegmentIndex(model.segments, width, undefined, (id) =>
+      unclassed.has(model.segmentGroup[id]) && !model.segmentNearWhite[id]);
+    for (const block of labelBlocks) {
+      if (inLegend(block.centre.x, block.centre.y)) continue;
+      let best: { group: number; distance: number } | null = null;
+      let pointed: { group: number; distance: number } | null = null;
+      for (const tip of leaderTips(block, leaderIndex)) {
+        // The leader's own strokes end at its tip (0 pt): the group the leader points at is the nearest other stroke (its
+        // group's other strokes count: a pipe may draw its leader in its own style). The models' evidence keeps the
+        // nearest stroke of all, as measured (TI-704, reserve P1: three « E-M. » labels went to the black leaders).
+        const own = new Set(leaderIndex.near(tip, 0.6).filter((id) => endsAt(model.segments[id], tip)));
+        for (const id of unclassedIndex.near(tip, LEADER_REACH_PT)) {
+          const distance = distanceToSegment(tip, model.segments[id]);
+          if (distance > LEADER_REACH_PT) continue;
+          if (!best || distance < best.distance) best = { group: model.segmentGroup[id], distance };
+          // Neither a grey group (black leaders, their arrows and dots: never a network) nor the leader's own strokes.
+          if (!own.has(id) && !model.groups[model.segmentGroup[id]].grey && (!pointed || distance < pointed.distance)) pointed = { group: model.segmentGroup[id], distance };
+        }
       }
-    }
-    const text = block.text.slice(0, GROUP_EVIDENCE.labelChars);
-    for (const [target, tallies] of [[best, attached], [pointed, pointing]] as const) {
-      if (!target) continue;
-      const tally = tallies.get(target.group) ?? new Map<string, number>();
-      tally.set(text, (tally.get(text) ?? 0) + 1);
-      tallies.set(target.group, tally);
+      const text = block.text.slice(0, GROUP_EVIDENCE.labelChars);
+      for (const [target, tallies] of [[best, attached], [pointed, pointing]] as const) {
+        if (!target) continue;
+        const tally = tallies.get(target.group) ?? new Map<string, number>();
+        tally.set(text, (tally.get(text) ?? 0) + 1);
+        tallies.set(target.group, tally);
+      }
     }
   }
   const labelsOf = (tallies: ReadonlyMap<number, ReadonlyMap<string, number>>, group: number, limit: number) => [...(tallies.get(group) ?? new Map<string, number>()).entries()]
     .sort((left, right) => right[1] - left[1]).slice(0, limit).map(([text, count]) => ({ text, count }));
   // An air duct's strokes give no band either: their network is never hinted to a stroke drawn along them.
-  const networkIds = model.segments.flatMap((_, id) => {
+  const networkIds: number[] = [];
+  model.segments.forEach((_, id) => {
     const network = networkOf[model.segmentGroup[id]];
-    return network !== null && !isAirNetwork(network) && !model.segmentNearWhite[id] ? [id] : [];
+    if (network !== null && !isAirNetwork(network) && !model.segmentNearWhite[id]) networkIds.push(id);
   });
   // Cells of twice the band's reach: a query meets few network segments (the default 24 pt cells hold hundreds on a dense plan).
   const networkIndex = new SegmentIndex(networkIds.map((id) => model.segments[id]), width, 2 * GROUP_EVIDENCE.band.reachPt);
@@ -451,6 +508,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
   });
   const bandOf = (groupIndex: number): BandHint => {
     let total = 0;
+    if (!networkIds.length) return { share: 0, network: null, agreement: null };
     const banded = new Map<NetworkCode, number>();
     for (const id of ownSegments.get(groupIndex) ?? []) {
       const segment = model.segments[id];
@@ -483,7 +541,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
       agreement: bandedTotal > 0 ? round(agreeing / bandedTotal, 3) : null };
   };
   const near = new Map<number, Array<{ text: string; distance: number }>>(candidates.map((candidate) => [candidate.group, []]));
-  const allIndex = new SegmentIndex(model.segments.map((segment, id) => (wanted.has(model.segmentGroup[id]) && !model.segmentNearWhite[id] ? segment : NONE)), width);
+  const allIndex = new SegmentIndex(model.segments, width, undefined, (id) => wanted.has(model.segmentGroup[id]) && !model.segmentNearWhite[id]);
   const reach = GROUP_EVIDENCE.nearTextReachPt;
   for (const line of lines) {
     if (inLegend(line.x, line.y)) continue;
@@ -492,11 +550,11 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
     const best = new Map<number, number>();
     for (const id of allIndex.near(centre, reach)) {
       const group = model.segmentGroup[id];
-      if (!wanted.has(group) || model.segmentNearWhite[id]) continue;
       const distance = distanceToSegment(centre, model.segments[id]);
       if (distance <= reach && distance < (best.get(group) ?? Infinity)) best.set(group, distance);
     }
-    for (const [group, distance] of best) near.get(group)?.push({ text: line.str.trim().slice(0, GROUP_EVIDENCE.textChars), distance });
+    const text = line.str.trim().slice(0, GROUP_EVIDENCE.textChars);
+    for (const [group, distance] of best) near.get(group)?.push({ text, distance });
   }
   const legendRowed = new Set<number>();
   const records = candidates.map((candidate): CandidateEvidence => {
@@ -519,7 +577,8 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
     if (ownRows.length > 0) legendRowed.add(candidate.group);
     const unique: Array<{ text: string; distance: number }> = [];
     for (const entry of (near.get(candidate.group) ?? []).sort((left, right) => left.distance - right.distance)) {
-      if (!unique.some((other) => other.text === entry.text) && unique.length < GROUP_EVIDENCE.nearTexts) unique.push({ text: entry.text, distance: round(entry.distance, 1) });
+      if (unique.length === GROUP_EVIDENCE.nearTexts) break;
+      if (!unique.some((other) => other.text === entry.text)) unique.push({ text: entry.text, distance: round(entry.distance, 1) });
     }
     const bbox = reading.groups[candidate.group]?.bbox ?? null;
     const denominator = reading.scale.denominator;

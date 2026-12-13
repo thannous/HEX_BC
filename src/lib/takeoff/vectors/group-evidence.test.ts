@@ -9,7 +9,7 @@ import {
   decisionsAnswerOf, GROUP_DECISIONS_DEVELOPER, GROUP_DECISIONS_PROMPT_VERSION, groupQuestions, groupQuestionText, readGroupAnswers, selectDecisionCandidates,
 } from "@/lib/takeoff/vectors/group-decisions";
 import {
-  buildGroupEvidence, groupAnswerChoices, groupJson, labelHeadCode, PAGE_JSON_MAX_BYTES, pageJson, type CandidateEvidence,
+  buildGroupEvidence, readLegendBlocks, groupAnswerChoices, groupJson, labelHeadCode, PAGE_JSON_MAX_BYTES, pageJson, type CandidateEvidence,
 } from "@/lib/takeoff/vectors/group-evidence";
 import { GROUP_EVIDENCE_IMAGES, planEvidenceImages, planGroupImage, planLegendImages } from "@/lib/takeoff/vectors/group-evidence-images";
 import {
@@ -141,6 +141,32 @@ const answer = (name: string, probabilities: Record<string, number>): OpenAiDeci
 };
 
 describe("evidence of the v2 group questions (group-evidence.ts)", () => {
+  it("resolves tied columns and draws samples in source order across row cells", () => {
+    // The second column in reading order is listed first in the document.
+    // The blue sample is physically lower than the red one and drawn first.
+    const labels = [text("LEGENDE", 38, 40, 8), text("DROITE 2", 150, 88, 8), text("GAUCHE 1", 38, 64, 8),
+      text("DROITE 1", 150, 64, 8), text("GAUCHE 2", 38, 88, 8)];
+    const ink = [64, 88].flatMap(y => [line(BLUE, 202, y, 222, y), line(RED, 202, y - 8, 222, y - 8),
+      line(GREY, 202, y - 4, 225, y - 4), line(ORANGE, 85, y - 4, 108, y - 4)]);
+    const model = buildPageModel(page(ink, labels));
+    const reading = readVectorPage(model.extraction, { clock: () => 0 });
+    const blocks = readLegendBlocks(model, reading, labels);
+    expect(blocks.map(block => block.rows.map(row => row.samples.map(sample => sample.color)))).toEqual([
+      [[BLUE, RED, ORANGE], [BLUE, RED, ORANGE]],
+    ]);
+  });
+
+  it("connects a legend through a taller row even when the small rows are too far apart", () => {
+    const labels = [text("RETURN - Retour", 250, 160, 4), text("FEED - Alimentation", 250, 100, 4),
+      text("AXIS - Axe", 250, 130, 8)];
+    const model = buildPageModel(page([], labels));
+    const reading = readVectorPage(model.extraction, { clock: () => 0 });
+    const blocks = readLegendBlocks(model, reading, labels);
+    expect(blocks.map(block => block.rows.map(row => row.texts))).toEqual([
+      [["FEED - Alimentation"], ["AXIS - Axe"], ["RETURN - Retour"]],
+    ]);
+  });
+
   it("reads a titled legend of any codes, a schematic's list, and never two untitled rows", () => {
     // Rows of codes the vocabulary does not know (an air row « AIR NEUF » is now an air network's: air ducts, lot 1).
     const air = [legendRow("XYZ NEUF", 0, [ORANGE], 600), legendRow("XYZ EXTRAIT", 1, [MAGENTA], 600)];

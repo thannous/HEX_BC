@@ -166,6 +166,21 @@ describe("readRoomSurfaces", () => {
     expect(readRoomSurfaces(page([...distant, ...room], []), null)).toEqual(expected);
   });
 
+  it("preserves reading order for two labels at the same height on a sloped baseline", () => {
+    // At 3:4 both labels are five points above the area. Sorting on y
+    // visits "nord" first, the opposite of the reading order.
+    const angle = -Math.atan2(3, 4);
+    const room = [
+      { ...line("Atelier", 447, 446, 3), angle },
+      { ...line("nord", 475, 425, 3), angle },
+      { ...line("24,10 m²", 450, 450, 3), angle, width: 50 },
+    ];
+    const distant = Array.from({ length: 180 }, (_, i) => line("Repère " + i, 80, 10 + i * 4));
+    const expected = readRoomSurfaces(page(room, []), null);
+    expect(expected).toMatchObject([{ room: "Atelier nord" }]);
+    expect(readRoomSurfaces(page([...distant, ...room], []), null)).toEqual(expected);
+  });
+
   it("keeps the first segment and original style aligned across hidden layers", () => {
     const extraction = page([], [ROOM_14, ROOM_14, ROOM_14]);
     extraction.layers.push({ id: "hidden", name: "Masqué", visible: false });
