@@ -77,7 +77,10 @@ const overlap = (a: CellBounds, left: number, right: number) => Math.min(a[1], r
  * The table stops before the title of a summary and before a page footer printed far below it; `consumed` counts the
  * lines read, the rest is left to the caller.
  */
-export function readHeadedRows(headers: string[], header: CellBounds[], lines: HeadedLine[]): { rows: TabularPdfDetectedRow[]; consumed: number } | null {
+export function readHeadedRows(
+  headers: string[], header: CellBounds[], lines: HeadedLine[],
+  onJoinedRow?: (from: number, to: number, cells: string[]) => void,
+): { rows: TabularPdfDetectedRow[]; consumed: number } | null {
   const roles = headers.map(dpgfColumnRole);
   const description = roles.indexOf("description");
   if (description < 0 || header.length !== headers.length || header.some(([left, right], i) => right <= left || (i > 0 && left < header[i - 1][1]))) {
@@ -273,7 +276,11 @@ export function readHeadedRows(headers: string[], header: CellBounds[], lines: H
   });
   if (designations.some((right) => right > rightOfDesignation)) return null;
 
-  const rows = joinDesignations(body, roles, description);
+  const spans: [number, number][] | undefined = onJoinedRow ? [] : undefined;
+  const rows = joinDesignations(body, roles, description, spans);
+  if (rows && spans && onJoinedRow) spans.forEach(([from, to], index) => {
+    if (from !== to) onJoinedRow(from, to, rows[index].cells);
+  });
   return rows && { rows, consumed: lines.length };
 }
 
@@ -282,11 +289,13 @@ export function readHeadedRows(headers: string[], header: CellBounds[], lines: H
  * lines of text and a number printed on a line of its own are attached to it. Null when values are printed without
  * a designation and none waits for them.
  */
-function joinDesignations(lines: (string[] | null)[], roles: DpgfColumnRole[], description: number): TabularPdfDetectedRow[] | null {
+function joinDesignations(
+  lines: (string[] | null)[], roles: DpgfColumnRole[], description: number, spans?: [number, number][],
+): TabularPdfDetectedRow[] | null {
   const valued = (cells: string[]) => cells.some((cell, column) => column > description && cell);
   const totals = (cells: string[]) => isTotalLine(cells[description]);
   // A line that printed only a currency sign or dashes holds nothing and separates nothing.
-  const printed = lines.filter((line) => !line || line.some(Boolean));
+  const printed = lines.flatMap((line, index) => !line || line.some(Boolean) ? [{ line, index }] : []);
 
   // Where the page prints the values of a designation on several lines: on its last line (« bottom ») or on its
   // first (« top »). Groups of three lines or more, set apart by blank lines, with a single line of values say so:
@@ -296,7 +305,7 @@ function joinDesignations(lines: (string[] | null)[], roles: DpgfColumnRole[], d
   const votes = { bottom: 0, top: 0 };
   const against = { bottom: 0, top: 0 };
   let group: string[][] = [];
-  for (const line of [...printed, null]) {
+  for (const { line } of [...printed, { line: null }]) {
     if (line) {
       if (!totals(line)) group.push(line);
       continue;
@@ -323,24 +332,32 @@ function joinDesignations(lines: (string[] | null)[], roles: DpgfColumnRole[], d
   let pendingValued = false;
   let pendingText = false;
   let pendingNumbered = false;
+  let first = 0, last = 0;
   const numbered = (cells: string[]) => cells.slice(0, description).some(Boolean);
   const flush = () => {
-    if (pending) rows.push({ row_index: rows.length, cells: pending.map((texts) => texts.join(" ")) });
+    if (pending) {
+      rows.push({ row_index: rows.length, cells: pending.map((texts) => texts.join(" ")) });
+      spans?.push([first, last]);
+    }
     pending = null;
     pendingValued = false;
     pendingText = false;
     pendingNumbered = false;
   };
-  const add = (cells: string[]) => {
+  const add = (cells: string[], index: number) => {
     // Two lines that both print a number in the same column are two rows.
     if (pending?.some((texts, column) => column !== description && texts.length && cells[column])) flush();
-    pending ??= roles.map(() => []);
+    if (!pending) {
+      pending = roles.map(() => []);
+      first = index;
+    }
+    last = index;
     cells.forEach((cell, column) => cell && pending![column].push(cell));
     pendingValued ||= valued(cells);
     pendingText ||= Boolean(cells[description]);
     pendingNumbered ||= numbered(cells);
   };
-  for (const [index, line] of printed.entries()) {
+  for (const [index, { line, index: sourceIndex }] of printed.entries()) {
     if (!line) {
       flush();
       continue;
@@ -351,20 +368,20 @@ function joinDesignations(lines: (string[] | null)[], roles: DpgfColumnRole[], d
     if (valued(line) && !line[description] && (joins !== "bottom" || pendingValued || !pendingText)) return null;
     if (!joins || totals(line)) {
       flush();
-      add(line);
+      add(line, sourceIndex);
       flush();
     } else if (joins === "bottom") {
       // The line of values closes the row.
       if (pendingValued) flush();
-      add(line);
+      add(line, sourceIndex);
     } else {
       // A value or a number opens a row; the lines of text under it continue its designation. A number printed
       // under values that have none, with text under it, may be theirs, printed at mid-height, as well as the
       // number of a title.
-      const next = printed[index + 1];
+      const next = printed[index + 1]?.line;
       if (numbered(line) && !valued(line) && pendingValued && !pendingNumbered && next && !valued(next) && !numbered(next)) return null;
       if (line.some((cell, column) => column !== description && cell)) flush();
-      add(line);
+      add(line, sourceIndex);
     }
   }
   flush();

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { comparisonEstimateLines } from "./plan-comparison-estimate-lines";
 import {
-  comparisonAmounts, comparisonDraftError, comparisonTotals, planComparisonDraftSchema, suggestPlanPairs,
-  type ComparisonEstimateLine, type ComparisonFile, type ComparisonRow,
+  comparisonAmounts, comparisonDraftError, comparisonTotals, planComparisonDraftSchema, planComparisonSelectionSchema, suggestPlanPairs,
+  type ComparisonDraft, type ComparisonEstimateLine, type ComparisonFile, type ComparisonRow,
 } from "./plan-set-comparison";
 
 const id = (n: number) => `7cb10000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -14,6 +14,15 @@ const before = [sheet(1, "PLB-01_A.pdf", "aa"), sheet(2, "PLB-02_A.pdf", "bb")];
 const after = [sheet(11, "PLB-01_B.pdf", "cc")];
 const pipe: ComparisonEstimateLine = { id: id(50), title: "Tube", unit: "m", priceCents: 4500, quantity: 24 };
 const proof = { before: { fileId: id(1), page: 1 }, after: { fileId: id(11), page: 1 }, anchors: null };
+
+it("demande deux fichiers distincts pour un seul jeu et conserve la sélection historique entre jeux", () => {
+  const selection = { estimateId: id(50), referenceId: id(90), revisedId: id(91) };
+  expect(planComparisonSelectionSchema.parse(selection)).toEqual(selection);
+  const sameSet = { ...selection, revisedId: id(90) };
+  expect(planComparisonSelectionSchema.safeParse(sameSet).success).toBe(false);
+  expect(planComparisonSelectionSchema.safeParse({ ...sameSet, referenceFileId: id(1), revisedFileId: id(1) }).success).toBe(false);
+  expect(planComparisonSelectionSchema.safeParse({ ...sameSet, referenceFileId: id(1), revisedFileId: id(2) }).success).toBe(true);
+});
 const row: ComparisonRow = { kind: "existing", id: pipe.id, quantity: 32, decision: "retained", proof };
 
 describe("comparison of plan sets", () => {
@@ -88,5 +97,19 @@ describe("comparison of plan sets", () => {
     expect(comparisonDraftError({ ...draft, rows: [{ ...row, proof: { ...proof, before: null } }] }, before, after, [pipe])).toMatch(/chacun/);
     expect(comparisonDraftError({ ...draft, rows: [{ ...row, proof: { ...proof, after: { fileId: id(88), page: 1 } } }] }, before, after, [pipe])).toMatch(/justificative/);
     expect(planComparisonDraftSchema.safeParse({ ...draft, rows: [{ ...row, quantity: -1 }] }).success).toBe(false);
+  });
+
+  it("refuse les preuves et appariements incohérents pour deux indices déjà choisis", () => {
+    const draft = { partial: true, referenceConfirmed: true, pairings: [], rows: [row] };
+    const check = (changed: ComparisonDraft) => comparisonDraftError(changed, before.slice(0, 1), after, [pipe], true);
+    expect(check(draft)).toBeNull();
+    expect(check({ ...draft, pairings: [{ beforeId: before[0].id, afterId: null }] })).toMatch(/associés/);
+    expect(check({ ...draft, rows: [{ kind: "new", title: "Tube neuf", unit: "m", quantity: 1, id: id(66),
+      decision: "pending", proof: { ...proof, before: null } }] })).toMatch(/deux pages/);
+    expect(check({ ...draft, rows: [{ ...row, proof: { ...proof, after: { fileId: after[0].id, page: 999 } } }] }))
+      .toMatch(/justificative/);
+    expect(check({ ...draft, rows: [{ ...row, proof: { ...proof, anchors: [
+      { x: 0.1, y: 0.2 }, { x: 0.3, y: 0.4 }, { x: 0.1, y: 0.2 }, { x: 0.4, y: 0.5 },
+    ] } }] })).toMatch(/distincts/);
   });
 });

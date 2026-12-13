@@ -93,6 +93,7 @@ function PostForm({ lines, proof, currentProof, label, rows, newPost, onRow, onC
       {!proofMatches && currentProof && !needsReference && <Button className="justify-self-start" type="button" variant="outline"
         onClick={() => { onUseProof(currentProof); quantityRef.current?.focus(); }}>Utiliser la preuve affichée</Button>}
     </div>
+    {line?.referenceSource && <p className="text-sm text-muted-foreground">Source dans le devis · {line.referenceSource}</p>}
     {!newPost ? <label className="grid gap-1 text-sm font-medium">Poste à examiner
       <NativeSelect value={lineId} onChange={event => { setLineId(event.target.value); setIssue(""); }} required>
         <option value="">Choisir un poste</option>
@@ -154,8 +155,10 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
       const book = xlsx.utils.book_new();
       const retained = rows.filter(row => row.decision === "retained").map(row => {
         const { title, unit, before, delta, impact } = detail(row);
+        const line = row.kind === "existing" ? byLine.get(row.id) : undefined;
         return [title, unit, before, row.quantity, delta, impact === null ? "À chiffrer" : impact / 100,
-          label(row.proof.before), label(row.proof.after)];
+          label(row.proof.before), label(row.proof.after), line?.referenceSource ?? null,
+          line?.priceCents == null ? null : line.priceCents / 100];
       });
       xlsx.utils.book_append_sheet(book, xlsx.utils.aoa_to_sheet([
         ["Devis accepté", exportContext.estimate],
@@ -164,7 +167,8 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
         ["Feuilles de référence sans correspondance", exportContext.unmatched],
         ["Postes à vérifier", totals.review, "Postes à chiffrer", totals.unpriced],
         [],
-        ["Poste", "Unité", "Qté du devis", "Qté révisée", "Écart", `Impact HT (${currency})`, "Plan de référence", "Plan révisé"],
+        ["Poste", "Unité", "Qté du devis", "Qté révisée", "Écart", `Impact HT (${currency})`, "Plan de référence", "Plan révisé",
+          "Source dans le devis", `PU du devis (${currency})`],
         ...retained,
         [],
         ["Solde HT des lignes chiffrées, avant remises du devis", currency, totals.net / 100],
@@ -203,6 +207,8 @@ export function PlanComparisonPosts({ rows, lines, files, currency, proof, readO
             return <tr key={row.id}>
               <th scope="row">
                 <span className="block">{title}</span>
+                {row.kind === "existing" && byLine.get(row.id)?.referenceSource &&
+                  <small className="block text-muted-foreground">{byLine.get(row.id)?.referenceSource}</small>}
                 <Button variant="ghost" size="sm" onClick={() => onProof(row.proof)}
                   aria-label={`Voir la preuve · ${title}`}>Voir les pages</Button>
                 {!readOnly && row.kind === "new" ? (

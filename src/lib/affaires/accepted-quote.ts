@@ -13,7 +13,12 @@ const line = z.strictObject({
 });
 export const frozenQuoteLines = z.array(line.extend({ id: z.uuid() })).min(1).max(MAX_QUOTE_LINES);
 export type QuoteLine = z.infer<typeof line>;
-export type QuoteInput = Pick<QuoteLine, "title" | "source" | "unit"> & { quantity: string; price: string };
+export type QuoteInput = Pick<QuoteLine, "title" | "source" | "unit"> & {
+  quantity: string;
+  price: string;
+  reviewNote?: string;
+  unquantified?: true;
+};
 
 export function quoteAmount(item: QuoteLine) {
   const result = roundCentsByParsedFactor(item.priceCents, parseDecimalFactor(item.quantity));
@@ -60,7 +65,7 @@ export function quoteCents(value: string) {
 export function parseQuoteLine(input: QuoteInput) {
   const quantity = decimal(input.quantity);
   if (!quantity || (quantity.split(".")[1]?.length ?? 0) > 3) return null;
-  const { price, ...details } = input;
-  const parsed = line.safeParse({ ...details, quantity: Number(quantity), priceCents: quoteCents(price) });
+  const { price, title, source, unit } = input;
+  const parsed = line.safeParse({ title, source, unit, quantity: Number(quantity), priceCents: quoteCents(price) });
   return parsed.success && quoteAmount(parsed.data) !== null ? parsed.data : null;
 }

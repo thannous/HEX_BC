@@ -1,7 +1,8 @@
 import { dpgfColumnRole, isDpgfHeading } from "@/lib/imports/dpgf-column-role";
 import { parseWorkbookMatrixWithTimeout } from "@/lib/imports/parser";
-import { extractTabularPdfTablesFromFile } from "@/lib/imports/tabular-pdf-extraction";
-import { MAX_QUOTE_LINES, type QuoteInput } from "./accepted-quote";
+import { detectTabularPdfTablesFromLayout, extractTabularPdfSource, positionedTabularPdfPages } from "@/lib/imports/tabular-pdf-extraction";
+import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, type QuoteInput } from "./accepted-quote";
+import { readPositionedQuotePages } from "./accepted-quote-pdf";
 
 const cell = (value: unknown) => String(value ?? "").trim();
 function findColumns(headers: string[]) {
@@ -13,6 +14,7 @@ function findColumns(headers: string[]) {
   return {
     title: unique("description"), unit: unique("unit"), quantity: unique("quantity"),
     price: price < 0 || /ttc|achat|cout|debours/i.test(headers[price].normalize("NFD").replace(/[^a-z]/gi, "")) ? -1 : price,
+    total: unique("total"),
   };
 }
 
@@ -20,22 +22,53 @@ export async function extractQuote(file: File) {
   const rows: QuoteInput[] = [];
   let ignored = 0;
   let scope = "Tableaux du PDF";
-  function add(columns: ReturnType<typeof findColumns>, values: unknown[], source: string, uncertain = false) {
+  function keep(row: QuoteInput) {
+    if (rows.length >= MAX_QUOTE_LINES) ignored++;
+    else rows.push(row);
+  }
+  function add(columns: ReturnType<typeof findColumns>, values: unknown[], source: string, pdf?: { uncertain: boolean }) {
     const title = cell(values[columns.title]);
     const quantity = cell(values[columns.quantity]);
     const price = cell(values[columns.price]).replace(/\s*€$/, "");
     const unit = cell(values[columns.unit]);
-    if ((!quantity && !price && !unit) || /^(?:sous[- ]?total|total|tva|net à payer)\b/i.test(title)) return;
-    if (rows.length >= MAX_QUOTE_LINES) { ignored++; return; }
-    rows.push({ title, unit, quantity, price: uncertain ? "" : price, source });
+    if ((!quantity && !price && !unit) || (!unit && !quantity && /^(?:sous[- ]?total|total|tva|net à payer)\b/i.test(title))) return;
+    const row = { title, unit, quantity, price, source };
+    if (pdf?.uncertain) {
+      keep({ ...row, unit: "", quantity: "", price: "", reviewNote: "Colonnes à vérifier sur le PDF." });
+      return;
+    }
+    if (pdf && columns.total >= 0) {
+      const parsed = parseQuoteLine({ ...row, title: title || "Poste", unit: unit || "u" });
+      const total = quoteCents(cell(values[columns.total]).replace(/\s*(?:€|EUR)$/iu, ""));
+      if (total === null || !parsed || quoteAmount(parsed) !== total) {
+        keep({ ...row, price: "", reviewNote: "Quantité et prix non rapprochés du total imprimé. Vérifiez la ligne sur le PDF." });
+        return;
+      }
+    }
+    keep(row);
   }
   if (/\.pdf$/i.test(file.name)) {
-    const tables = await extractTabularPdfTablesFromFile(file);
-    for (const table of tables) {
-      if (!isDpgfHeading(table.headers)) { ignored += table.rows.length; continue; }
-      const columns = findColumns(table.headers);
-      for (const row of table.rows) {
-        add(columns, row.cells, `P. ${table.source_page} · tableau ${table.table_index + 1} · ligne ${row.row_index + 1}`, row.position_uncertain);
+    const layout = await extractTabularPdfSource(file);
+    const positioned = readPositionedQuotePages(positionedTabularPdfPages(layout));
+    const tables = new Map<number, ReturnType<typeof detectTabularPdfTablesFromLayout>>();
+    for (const table of detectTabularPdfTablesFromLayout(layout)) {
+      const page = tables.get(table.source_page) ?? [];
+      page.push(table);
+      tables.set(table.source_page, page);
+    }
+    for (const page of [...new Set([...positioned.keys(), ...tables.keys()])].sort((a, b) => a - b)) {
+      const confirmedPositions = positioned.get(page);
+      if (confirmedPositions) {
+        confirmedPositions.forEach(keep);
+        continue;
+      }
+      for (const table of tables.get(page) ?? []) {
+        if (!isDpgfHeading(table.headers)) { ignored += table.rows.length; continue; }
+        const columns = findColumns(table.headers);
+        for (const row of table.rows) {
+          add(columns, row.cells, `P. ${page} · tableau ${table.table_index + 1} · ligne ${row.row_index + 1}`,
+            { uncertain: Boolean(row.position_uncertain) || row.cells.length !== table.headers.length });
+        }
       }
     }
   } else {

@@ -441,6 +441,127 @@ armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis é
   await recordEvidence(army, "external-quote", { soldCents: 227000, discountCents: 1000, impactCents: 36000 });
 });
 
+armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices d’un même jeu", {
+  session: "army", trace: "off", tags: ["critical", "takeoff-worker", "local"], timeout: 180_000,
+}, async ({ app, screen, browser, army }) => {
+  const setup = comparisonFixture();
+  await app.open("/dashboard/affaires");
+  const { tenantId, userId } = await signUpWorkerOwner({ app, screen, browser, army }, "PR");
+  const projectId = randomUUID(), planSetId = randomUUID();
+  expect((await setup.from("estimate_projects").insert({
+    id: projectId, tenant_id: tenantId, user_id: userId, name: `${army.runPrefix} reprise PDF fictive`,
+  })).error).toBeNull();
+  (army.ownedTakeoffAffaires ??= []).push(projectId);
+  expect((await setup.from("plan_sets").insert({
+    id: planSetId, tenant_id: tenantId, project_id: projectId, name: "Plans import",
+  })).error).toBeNull();
+  (army.ownedPlanSets ??= []).push({ projectId, planSetId, tenantId });
+  const sheets: string[] = [];
+  for (const [index, length, second] of [["0", 24, 24], ["A", 32, 22]] as const) {
+    const id = randomUUID(), name = `TIL_EXE_FLU_PLN_512_TIL_ZA_SS1_4403_${index} - Plan de local Ouest.pdf`;
+    const storage = `${tenantId}/${planSetId}/${id}/${index}.pdf`;
+    const pdf = await PDFDocument.create();
+    await drawPair(pdf, length, 4, false, false);
+    pdf.getPage(0).drawLine({ start: { x: 100, y: 210 }, end: { x: 100 + second * 10, y: 210 }, thickness: 2 });
+    const bytes = await pdf.save();
+    expect((await setup.storage.from("plan-files").upload(storage, bytes, { contentType: "application/pdf" })).error).toBeNull();
+    expect((await setup.from("plan_files").insert({
+      id, tenant_id: tenantId, plan_set_id: planSetId, file_name: `${index}.pdf`, file_path: storage,
+      file_type: "application/pdf", metadata: { original_file_name: name },
+      file_size_bytes: bytes.length, file_hash: null, page_count: null,
+    })).error).toBeNull();
+    sheets.push(id);
+  }
+  const dir = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
+  await mkdir(dir, { recursive: true });
+  const quote = await PDFDocument.create();
+  const page = quote.addPage();
+  const quoteRows = [
+    { y: 780, cells: ["Désignation", "Commentaire", "Qté", "U", "P.U.", "Prix total"] },
+    { y: 756, cells: ["Tube aller", "", "24", "m", "45,00", "1 080,00"] },
+    { y: 744, cells: ["hors gaine"] },
+    { y: 732, cells: ["avec raccords"] },
+    { y: 698, cells: ["Tube retour", "", "24", "m", "50,00", "1 200,00"] },
+    { y: 686, cells: ["en gaine"] },
+    { y: 674, cells: ["avec isolation"] },
+  ];
+  quoteRows.forEach(({ y, cells }) => cells.forEach((value, j) => {
+    if (value) page.drawText(value, { x: [20, 230, 315, 355, 410, 496][j], y, size: 9 });
+  }));
+  const file = path.join(dir, "Vente fictive.pdf");
+  await writeFile(file, await quote.save());
+  await app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+  await waitForHydration(browser);
+  await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();
+  await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
+    .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
+  await expect.poll(async () => (await setup.from("affaire_intake_documents").select("file_name,upload_status").eq("project_id", projectId)).data)
+    .toEqual([{ file_name: "Vente fictive.pdf", upload_status: "uploaded" }]);
+  await app.open(`/dashboard/affaires/${projectId}?view=dossier#intake`);
+  const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
+  await drawer.getByRole("button", /^Tous\s*1$/).click();
+  await drawer.getByLabel("Catégorie de Vente fictive.pdf").selectOption({ label: "Devis accepté" });
+  await drawer.getByRole("button", "Valider", { exact: true }).click();
+  await drawer.getByRole("link", "Reprendre le devis").click();
+  await expect(screen.getByLabel("PU HT 1", { exact: true })).toHaveValue("45,00");
+  await expect(screen.getByLabel("PU HT 2", { exact: true })).toHaveValue("50,00");
+  await expect(screen.getByLabel("Poste 1", { exact: true })).toHaveValue("Tube aller hors gaine avec raccords");
+  await screen.getByLabel("Montant HT vendu").fill("2270");
+  const accepted = screen.getByLabel(/Je confirme que le client/);
+  await expect(accepted).toBeDisabled();
+  await screen.getByLabel("Remise globale HT").fill("10");
+  await accepted.check();
+  await screen.getByRole("button", "Figer la référence").click();
+  await expect(screen.getByText(/Référence figée/)).toBeVisible();
+  const frozen = async () => (await setup.from("affaire_accepted_quotes").select("lines,total_ht_cents")
+    .eq("project_id", projectId).single()).data;
+  const reference = await frozen();
+  await screen.getByRole("link", "Comparer les jeux de plans", { exact: true }).click();
+  const referenceFile = screen.getByLabel("PDF de référence", { exact: true });
+  const revisedFile = screen.getByLabel("PDF révisé", { exact: true });
+  await referenceFile.selectOption({ value: sheets[0] });
+  await revisedFile.selectOption({ value: sheets[0] });
+  await screen.getByRole("button", "Afficher la comparaison").click();
+  await expect(screen.getByText("Choisissez deux PDF distincts.")).toBeVisible();
+  await revisedFile.selectOption({ value: sheets[1] });
+  await screen.getByRole("button", "Afficher la comparaison").click();
+  await screen.getByLabel("Ces indices ont servi au devis accepté").check();
+  await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "Confirmer les pages et le calage").click();
+  for (const [ordinal, side, details, quantity] of [
+    [1, "aller", "hors gaine avec raccords", "32"], [2, "retour", "en gaine avec isolation", "22"],
+  ] as const) {
+    await screen.getByRole("button", "Relever un écart").click();
+    await screen.getByLabel("Poste à examiner").selectOption({ label: `${ordinal} · Tube ${side} ${details} · 24 m` });
+    await screen.getByLabel(/Quantité révisée/).fill(quantity);
+    await screen.getByRole("button", "Ajouter au tableau").click();
+    const decision = screen.getByLabel(new RegExp(`Décision.*Tube ${side}`));
+    await expect(decision).toHaveValue("pending");
+    await decision.selectOption({ value: "retained" });
+  }
+  await screen.getByRole("button", "Enregistrer la comparaison").click();
+  await expect(screen.getByText("Comparaison enregistrée", { exact: true })).toBeVisible();
+  // Populating the copy's cached pagination after the comparison must not change its identity.
+  expect((await setup.from("plan_files").update({ page_count: 1 }).in("id", sheets)).error).toBeNull();
+  await browser.reload();
+  await screen.getByRole("button", /Voir la preuve.*Tube retour/).click();
+  await expect(screen.getByText("Pages et calage confirmés.", { exact: true })).toBeVisible();
+  const download = await browser.waitForDownload(() => screen.getByRole("button", "Exporter les écarts (Excel)", { exact: true }).click());
+  const workbook = XLSX.read(await readFile(await resolveDownload(download)));
+  const exported = XLSX.utils.sheet_to_json<unknown[]>(workbook.Sheets["Écarts retenus"], { header: 1 });
+  expect(exported.find(row => row[0] === "Solde HT des lignes chiffrées, avant remises du devis")?.[2]).toBe(260);
+  expect(exported.find(row => row[0] === "1 · Tube aller hors gaine avec raccords")?.[5]).toBe(360);
+  const reduction = exported.find(row => row[0] === "2 · Tube retour en gaine avec isolation");
+  expect(reduction?.[5]).toBe(-100);
+  expect(reduction?.[6]).toMatch(/4403_0.*p\. 1/);
+  expect(reduction?.[7]).toMatch(/4403_A.*p\. 1/);
+  expect(reduction?.[8]).toMatch(/^P\. 1 /);
+  expect(reduction?.[9]).toBe(50);
+  expect(await frozen()).toEqual(reference);
+  expect((await setup.from("estimate_versions").select("id").eq("project_id", projectId)).data).toEqual([]);
+  await recordEvidence(army, "pdf-single-set-comparison", { plusCents: 36000, minusCents: -10000, netCents: 26000, unchangedQuote: true });
+});
+
 armyTest("TKPC03 reconnaître une offre classée DPGF sans présumer la vente", {
   session: "army", trace: "off", tags: ["critical", "takeoff-worker", "local"], timeout: 120_000,
 }, async ({ app, screen, browser, army }) => {

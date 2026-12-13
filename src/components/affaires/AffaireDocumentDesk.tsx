@@ -5,6 +5,7 @@ import { PlanDocumentTools } from "./PlanDocumentTools";
 import { scaleSummary, type SheetZone } from "@/lib/takeoff/sheet-zones";
 import { DrawingComparison } from "./DrawingComparison";
 import { detectDrawingKind, drawingKindSchema, drawingLabels, drawingMethod, type DrawingKind } from "@/lib/takeoff/drawing-view";
+import { planIndexLabel } from "@/lib/takeoff/plan-index-label";
 import { canBeCommercialQuote } from "@/lib/affaires/intake-commercial-quote";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
@@ -275,6 +276,8 @@ function DeskContents({
       selection.includes(document.documentId) &&
       canClassifyDossierDocument(document),
   );
+  const visibleIds = new Set(rows.map(document => document.documentId));
+  const hiddenSelection = selectedDocuments.filter(document => !visibleIds.has(document.documentId)).length;
   const selectedAnalyzableDocuments = selectedDocuments.filter(canAnalyzeSelectedDocument);
   const canRelaunchSelection = selectedAnalyzableDocuments.length > 0 && selectedAnalyzableDocuments.every(hasPreviousDossierDocumentAnalysis);
   const [retrySelection, setRetrySelection] = useState<DossierDocument[]>([]);
@@ -622,6 +625,13 @@ function DeskContents({
           </div>
           {canManage && (selectedDocuments.length > 0 || pendingRows.length > 1) && (
             <div className="document-desk-bulk">
+              {hiddenSelection > 0 && <>
+                <span role="status">{selectedDocuments.length} sélectionnés · {hiddenSelection} hors de cette page</span>
+                <Button type="button" variant="link" size="sm" className="document-desk-text" disabled={busy}
+                  onClick={() => setSelection(ids => ids.filter(id => visibleIds.has(id)))}>
+                  Retirer les pièces masquées
+                </Button>
+              </>}
               {selectedDocuments.length > 0 && <select
                 aria-label="Catégorie de la sélection"
                 disabled={busy}
@@ -726,6 +736,7 @@ function DeskContents({
                   const category = categoryFor(document);
                   const view = viewDrafts[document.documentId] ?? document.extractedMetadata.drawingView?.kind ?? detectDrawingKind(document.fileName) ?? "autre";
                   const plan = category === "plans";
+                  const indexLabel = plan ? planIndexLabel(document.fileName) : null;
                   const saved = document.extractedMetadata.drawingView?.scaleSheets?.sheets;
                   const scaleLabel = scaleLabels[coverKey(document)] ?? (saved?.length === 1 && saved[0].page === 1
                     ? scaleSummary(saved[0].zones) : "Échelles");
@@ -766,10 +777,13 @@ function DeskContents({
                         <button
                           className="document-desk-file"
                           title={document.fileName}
+                          aria-label={document.fileName}
                           onClick={() => setActiveId(document.documentId)}
                         >
                           <FileText size={19} />
-                          <span>{document.fileName}</span>
+                          <span>{indexLabel && <strong className="block">
+                            {[indexLabel.reference, `indice ${indexLabel.index}`].filter(Boolean).join(" · ")}
+                          </strong>}{indexLabel?.description || document.fileName}</span>
                         </button>
                         {document.sizeBytes !== undefined && (
                           <small className="document-desk-file-size">

@@ -1101,9 +1101,10 @@ export function detectTabularPdfTablesFromLayout(layout: PdfLayout) {
   return detectLayout(layout).tables;
 }
 
-export async function extractTabularPdfLayoutFromFile(file: File) {
+/** Text and positions from a single bounded reading. The layout fallback has no positions. */
+export async function extractTabularPdfSource(file: File) {
   try {
-    return detectLayout(await extractLayoutTextFromPdf(file));
+    return await extractLayoutTextFromPdf(file);
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Extraction PDF tabulaire indisponible.";
@@ -1112,6 +1113,17 @@ export async function extractTabularPdfLayoutFromFile(file: File) {
       { cause: error },
     );
   }
+}
+
+export function positionedTabularPdfPages(layout: PdfLayout) {
+  if (typeof layout === "string") return [];
+  return splitLayoutPages(layout.text).map((page, index) => page.split("\n").map((text, line) => ({
+    cells: splitColumns(text), bounds: layout.positions[index]?.[line] ?? null,
+  })));
+}
+
+export async function extractTabularPdfLayoutFromFile(file: File) {
+  return detectLayout(await extractTabularPdfSource(file));
 }
 
 export async function extractTabularPdfTablesFromFile(file: File) {
