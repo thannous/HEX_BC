@@ -3,8 +3,7 @@
 import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
 import { PdfNavigation } from "@/components/plan-traces/PdfNavigation";
 
-import { useEffect, useMemo, useState } from "react";
-import useSWR from "swr";
+import { useEffect, useState } from "react";
 import { DownloadIcon, XIcon } from "lucide-react";
 
 import { LoadingState } from "@/components/layout/loading-state";
@@ -19,49 +18,12 @@ import {
 } from "@/components/ui/dialog";
 
 import type { DevisItem } from "./DevisList";
+import { attachmentBlob, useAttachmentUrl, useDevisEmail, type EmailAttachment } from "./purchase-orders/useDevisEmail";
 
 type DevisPreviewModalProps = {
   open: boolean;
   onClose: () => void;
   devis: DevisItem | null;
-};
-
-type EmailAddress = {
-  name?: string | null;
-  address?: string | null;
-};
-
-type EmailPreview = {
-  subject: string;
-  from: string;
-  to: string;
-  date: string;
-  text: string;
-  html: string;
-  attachments: EmailAttachment[];
-};
-
-type EmailAttachment = {
-  id: string;
-  filename: string;
-  mimeType: string;
-  size: number;
-  content: Uint8Array | null;
-};
-
-type ParsedEmailResponse = {
-  subject?: string | null;
-  from?: EmailAddress | EmailAddress[] | null;
-  to?: EmailAddress[] | null;
-  date?: string | null;
-  text?: string | null;
-  html?: string | null;
-  attachments?: Array<{
-    filename?: string | null;
-    mimeType?: string | null;
-    content?: unknown;
-    size?: number | null;
-  }> | null;
 };
 
 function isPreviewableType(mimeType: string, filename?: string): boolean {
@@ -73,30 +35,6 @@ function isPreviewableType(mimeType: string, filename?: string): boolean {
     mimeType === "application/pdf" ||
     Boolean(isEmlFile)
   );
-}
-
-function formatEmailDate(value?: string | null) {
-  if (!value) return "";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "";
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(parsed);
-}
-
-function formatAddress(address?: EmailAddress | null) {
-  if (!address) return "";
-  const name = address.name?.trim();
-  const email = address.address?.trim();
-  if (name && email) return `${name} <${email}>`;
-  return name || email || "";
-}
-
-function formatAddressList(value?: EmailAddress | EmailAddress[] | null) {
-  if (!value) return "";
-  const list = Array.isArray(value) ? value : [value];
-  return list.map(formatAddress).filter(Boolean).join(", ");
 }
 
 function buildEmailHtmlDocument(html: string) {
@@ -119,23 +57,6 @@ function isAttachmentPreviewable(attachment: EmailAttachment) {
     || filename.endsWith(".pdf");
 }
 
-function toUint8Array(value: unknown): Uint8Array | null {
-  if (!value) return null;
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (Array.isArray(value)) return new Uint8Array(value);
-  if (typeof value === "string") {
-    return new TextEncoder().encode(value);
-  }
-  return null;
-}
-
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const buffer = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(buffer).set(bytes);
-  return buffer;
-}
-
 function formatAttachmentSize(bytes: number) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "";
   if (bytes < 1024) return `${bytes} o`;
@@ -144,41 +65,6 @@ function formatAttachmentSize(bytes: number) {
   const megabytes = kilobytes / 1024;
   return `${megabytes.toFixed(1)} Mo`;
 }
-
-const emailPreviewFetcher = async ([, downloadUrl]: readonly [string, string]) => {
-  const response = await fetch(downloadUrl);
-  if (!response.ok) {
-    throw new Error("fetch failed");
-  }
-
-  const buffer = await response.arrayBuffer();
-  const { default: PostalMime } = await import("postal-mime");
-  const parser = new PostalMime();
-  const parsed = (await parser.parse(buffer)) as ParsedEmailResponse;
-
-  const attachments = (parsed.attachments ?? []).map((attachment, index) => {
-    const content = toUint8Array(attachment.content);
-    const size = attachment.size ?? content?.byteLength ?? 0;
-    const filename = attachment.filename?.trim() || `piece-jointe-${index + 1}`;
-    return {
-      id: `${index}-${filename}`,
-      filename,
-      mimeType: attachment.mimeType?.trim() || "application/octet-stream",
-      size,
-      content,
-    };
-  });
-
-  return {
-    subject: parsed.subject?.trim() || "(Sans objet)",
-    from: formatAddressList(parsed.from),
-    to: formatAddressList(parsed.to),
-    date: formatEmailDate(parsed.date ?? undefined),
-    text: parsed.text?.trim() || "",
-    html: parsed.html?.trim() || "",
-    attachments,
-  } satisfies EmailPreview;
-};
 
 export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalProps) {
   const [loading, setLoading] = useState(true);
@@ -193,24 +79,10 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
   const normalizedFilename = originalFilename.toLowerCase();
   const isEmail = mimeType === "message/rfc822" || normalizedFilename.endsWith(".eml");
   const canPreview = isPreviewableType(mimeType, originalFilename) && Boolean(downloadUrl);
-  const shouldLoadEmailPreview = open && isEmail && Boolean(downloadUrl);
-
-  const {
-    data: emailPreviewData,
-    error: emailPreviewError,
-    isLoading: isEmailPreviewLoading,
-  } = useSWR(
-    shouldLoadEmailPreview ? (["devis-email-preview", downloadUrl] as const) : null,
-    emailPreviewFetcher,
-    {
-      revalidateOnFocus: false,
-      shouldRetryOnError: false,
-    }
-  );
-
-  const emailPreview = emailPreviewData ?? null;
-  const previewError = error ?? (emailPreviewError ? "Impossible de lire l’email." : null);
-  const isPreviewLoading = isEmail ? isEmailPreviewLoading : loading;
+  const emailPreview = useDevisEmail(open && isEmail ? downloadUrl : null);
+  useEffect(() => setActiveAttachmentId(null), [open, downloadUrl]);
+  const previewError = error ?? (emailPreview === null ? "Impossible de lire l’email." : null);
+  const isPreviewLoading = isEmail ? emailPreview === undefined : loading;
 
   function handleLoad() {
     setLoading(false);
@@ -229,24 +101,12 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
 
   const activeAttachment =
     emailPreview?.attachments.find((attachment) => attachment.id === activeAttachmentId) ?? null;
-  const activeAttachmentUrl = useMemo(() => {
-    if (!activeAttachment?.content) return null;
-    const previewBlob = new Blob([toArrayBuffer(activeAttachment.content)], {
-      type: activeAttachment.mimeType || "application/octet-stream",
-    });
-    return URL.createObjectURL(previewBlob);
-  }, [activeAttachment]);
-
-  useEffect(() => {
-    if (!activeAttachmentUrl) return undefined;
-    return () => URL.revokeObjectURL(activeAttachmentUrl);
-  }, [activeAttachmentUrl]);
+  const preview = useAttachmentUrl(activeAttachment);
+  const activeAttachmentUrl = preview?.url;
 
   function handleAttachmentDownload(attachment: EmailAttachment) {
     if (!attachment.content) return;
-    const blob = new Blob([toArrayBuffer(attachment.content)], {
-      type: attachment.mimeType || "application/octet-stream",
-    });
+    const blob = preview?.attachment === attachment ? preview.blob : attachmentBlob(attachment.content, attachment.mimeType);
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = objectUrl;
