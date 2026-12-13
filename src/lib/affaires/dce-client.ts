@@ -1,4 +1,4 @@
-import { inventory, split, type Source } from "./dce-input";
+import { inventory, split, zipGroup, type Source } from "./dce-input";
 import { DCE_PARTS_HEADER, MANIFEST_PAGE, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES, type DceFile } from "./dce";
 import type { Decision, Signal } from "./dce-triage";
 
@@ -112,8 +112,10 @@ export async function transfer(project: string, sources: Source[], report: Progr
     buffered = 0;
   }
   report("Transfert", 0, total);
+  const complete = (index: number) => files[index].parts.every(hash => sent.has(hash));
+  let blocks: Uint8Array<ArrayBuffer>[] = [], groupStart = 0;
   for (const [index, source] of ordered.entries()) {
-    if (files[index].parts.every((hash) => sent.has(hash))) {
+    if (complete(index)) {
       done += source.size;
       report("Transfert", done, total);
       continue;
@@ -142,10 +144,20 @@ export async function transfer(project: string, sources: Source[], report: Progr
       buffered += size;
       if (pending.size === limit || buffered >= MAX_BATCH_BYTES) await flush();
     };
-    const file = source.file;
+    if (index >= groupStart + blocks.length) {
+      groupStart = index;
+      blocks = source.zip ? await zipGroup(ordered, index, complete) : [];
+    }
+    const block = blocks[index - groupStart];
+    if (block) {
+      await send(0, source.size, () => block);
+      continue;
+    }
+    const { zip } = source;
+    const file = zip?.stored ? zip.archive.slice(zip.offset, zip.offset + zip.packed) : source.file;
     if (file) {
       // The inventory has read every byte. Slice only missing parts of the
-      // same File and let FormData send them without a second JS buffer.
+      // same file or stored ZIP entry without a second JS buffer.
       for (let part = 0; part < files[index].parts.length; part++) {
         const start = PART_BYTES * part;
         const end = Math.min(file.size, start + PART_BYTES);

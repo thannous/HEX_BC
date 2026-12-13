@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { zipSync } from "fflate";
+import { zipSync, type Zippable } from "fflate";
 import { DCE_BYTES, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES, dceManifest, usable } from "./dce";
 import { inventory, zipSources, fromFile } from "./dce-input";
 import { buildTriage, identify, propose } from "./dce-triage";
@@ -99,6 +99,100 @@ describe("Dossier complet", () => {
     vi.spyOn(sources[0].file!, "arrayBuffer").mockResolvedValueOnce(new ArrayBuffer(1));
     await expect(inventory(sources, report)).rejects.toThrow("Contenu incomplet ou modifié.");
     expect(report).not.toHaveBeenCalled();
+  });
+
+  it("opens nearby ZIP headers together and validates each compressed or stored entry before any upload", async () => {
+    const raw = new Uint8Array(1700).fill(61);
+    const entries: Zippable = {};
+    for (let i = 0; i < 64; i++) entries[String(i).padStart(2, "0") + ".txt"] = i % 2 ? raw : [raw, { level: 0 }];
+    const file = new File([new Uint8Array(zipSync(entries))], "lot.zip");
+    const slices = vi.spyOn(file, "slice");
+    const sources = await zipSources(file);
+    expect(slices.mock.calls.length).toBeLessThan(8);
+    slices.mockClear();
+    const progress: number[] = [];
+    const files = await inventory(sources, value => progress.push(value));
+    expect(slices).toHaveBeenCalledTimes(4);
+    expect(progress).toEqual(sources.map((_, i) => (i + 1) * raw.length));
+    const plain = sources.map(({ path, size, crc, stream }) => ({ path, size, crc, stream }));
+    expect(files).toEqual(await inventory(plain, vi.fn()));
+
+    const post = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Envoi inattendu"));
+    try {
+      for (const index of [0, 1]) {
+        const broken = sources.map((s, i) => i === index ? { ...s, crc: s.crc! ^ 1 } : s);
+        await expect(transfer("project", broken, vi.fn())).rejects.toThrow("Contenu incomplet ou modifié.");
+        const tooLong = sources.map((s, i) => i === index ? { ...s, size: 2 } : s);
+        await expect(transfer("project", tooLong, vi.fn())).rejects.toThrow("Contenu incomplet ou modifié.");
+      }
+      expect(post).not.toHaveBeenCalled();
+    } finally {
+      post.mockRestore();
+    }
+  });
+
+  it("keeps a resumed ZIP ordered across skipped files, repeated bytes and a large stored entry", async () => {
+    const fields = ["abc", "déjà reçu", "ghi", "ghi", "jkl", "mno", "p".repeat(PART_BYTES + 2)];
+    const archive = new File([new Uint8Array(zipSync(Object.fromEntries(fields.map((value, i) =>
+      [i + ".txt", new TextEncoder().encode(value)])), { level: 0 }))], "lot.zip");
+    const sources = await zipSources(archive);
+    const inventoryOnly = await inventory(sources, vi.fn());
+    const total = sources.reduce((sum, source) => sum + source.size, 0);
+    const fragments: [number, number, number][] = [];
+    const stream = vi.spyOn(sources.at(-1)!, "stream");
+    const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = init?.body as FormData;
+      const command = JSON.parse(String(body.get("command")));
+      if (command.action === "begin") {
+        expect(command.files).toEqual(inventoryOnly);
+        return Response.json({ ok: true, data: { id: hash, sent: [inventoryOnly[1].parts[0], inventoryOnly[6].parts[0]] } });
+      }
+      const blob = body.get("part") as Blob;
+      fragments.push([command.index, command.part, blob.size]);
+      expect(await blob.text()).toBe(fields[command.index].slice(PART_BYTES * command.part));
+      return Response.json({ ok: true, data: {} });
+    });
+    try {
+      const progress = vi.fn();
+      await transfer("project", sources, progress);
+      expect(stream).toHaveBeenCalledTimes(1);
+      expect(fragments).toEqual([[0, 0, 3], [2, 0, 3], [4, 0, 3], [5, 0, 3], [6, 1, 2]]);
+      expect(progress).toHaveBeenLastCalledWith("Transfert", total, total);
+    } finally {
+      request.mockRestore();
+    }
+  });
+
+  it("reads local headers once in physical order without changing a shuffled directory", async () => {
+    const name = (index: number) => String(index).padStart(4, "0") + ".txt";
+    const count = 800;
+    const zip = new Uint8Array(zipSync(Object.fromEntries(Array.from({ length: count }, (_, i) =>
+      [name(i), new Uint8Array(12).fill(i)])), { level: 0 }));
+    const directory = new DataView(zip.buffer).getUint32(zip.length - 6, true);
+    const stride = 46 + name(0).length;
+    const headers = zip.slice(directory, zip.length - 22);
+    expect(headers.byteLength).toBe(stride * count);
+    const order = Array.from({ length: count }, (_, i) => (i >> 1) + (i % 2) * (count / 2));
+    order.forEach((index, i) => zip.set(headers.subarray(index * stride, (index + 1) * stride), directory + i * stride));
+    const file = new File([zip], "dossier.zip");
+    const slices = vi.spyOn(file, "slice");
+    const sources = await zipSources(file);
+    expect(sources.map(s => s.path)).toEqual(order.map(i => "dossier.zip/" + name(i)));
+    const bytesRead = slices.mock.results.reduce((n, result) => n + (result.value as Blob).size, 0);
+    expect(bytesRead).toBeLessThanOrEqual(file.size + 65557);
+    expect(slices.mock.calls.length).toBeLessThan(5);
+    for (const i of [0, 1, 398, 799]) {
+      const content = await new Response(sources[i].stream()).arrayBuffer();
+      expect(new Uint8Array(content)).toEqual(new Uint8Array(12).fill(order[i]));
+    }
+  });
+
+  it("still rejects an invalid local header inside a shared read window", async () => {
+    const raw = new Uint8Array(zipSync({ "a.txt": bytes, "b.txt": bytes, "c.txt": bytes }, { level: 0 }));
+    const second = 30 + "a.txt".length + bytes.length;
+    expect(raw[second]).toBe(0x50);
+    raw[second] = 0;
+    await expect(zipSources(new File([raw], "lot.zip"))).rejects.toThrow("Archive ZIP illisible");
   });
 
   it("streams a ZIP across fragment boundaries, checks CRC and rejects unsafe names", async () => {
