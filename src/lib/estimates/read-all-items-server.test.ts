@@ -1,10 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import type { Database } from "@/types/database";
+import type { EstimateV3LineRecord } from "./v3-persistence";
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import { conflict } from "@/lib/http/api-response";
-import { assertEstimateVersionUnchanged, readAllEstimateItems, readUnchangedEstimateVersion } from "./read-all-items-server";
+import { assertEstimateVersionUnchanged, readAllEstimateItems, readEstimateGatingItems, readUnchangedEstimateVersion } from "./read-all-items-server";
 
 function fixture(options: {
   size?: number;
@@ -57,6 +58,46 @@ function fixture(options: {
 }
 
 describe("complete estimate item transport", () => {
+  it("uses the same authorized RPC, order and counts with wider pages without selecting the whole provenance", async () => {
+    const f = fixture({ size: 5001 });
+    const preview = await readEstimateGatingItems(f.input);
+    // Include optional pricing inputs too. Omitting one would silently change an imposed price warning.
+    expectTypeOf(preview[0]).toExtend<Record<Exclude<keyof EstimateV3LineRecord, "parent_id">, unknown>>();
+    expect(preview.map(item => item.id)).toEqual(f.rows.map(row => row.id));
+    expect(f.peak()).toBe(4);
+    expect(f.requests).toHaveLength(6);
+    for (const url of f.requests) {
+      expect(url.pathname).toBe("/rest/v1/rpc/read_estimate_version_items");
+      expect(url.searchParams.get("p_tenant_id")).toBe("tenant");
+      expect(url.searchParams.get("p_version_id")).toBe("version");
+      expect(url.searchParams.get("order")).toBe("position.asc,id.asc");
+      expect(url.searchParams.get("limit")).toBe("1000");
+      const fields = url.searchParams.get("select")?.split(",");
+      expect(fields).toEqual(expect.arrayContaining(["position", "id", "fo_price_origin", "status_reason", "offer_choice", "line_nature",
+        "unit_price_ht_cents", "h_mo_majoration", "h_mo_per_unit", "k_mo_atelier", "k_mo_chantier", "imposed_pu_ht_cents",
+        "takeoff_provision:source_metadata->takeoff_provision"]));
+      expect(fields).not.toContain("source_metadata");
+      expect(fields).not.toContain("source_file_name");
+    }
+    const full = await readAllEstimateItems(f.input);
+    expect(f.requests).toHaveLength(17);
+    expect(f.requests.slice(6).every(url => !url.searchParams.has("select") && url.searchParams.get("limit") === "500")).toBe(true);
+    expect(full[0].tenant_id).toBe("tenant");
+  });
+  it.each([500, 750])("covers the same lines under a configured cap of %i", async cap => {
+    const f = fixture({ cap });
+    const preview = await readEstimateGatingItems(f.input);
+    expect(preview.map(item => item.id)).toEqual(f.rows.map(row => row.id));
+    expect(f.requests.slice(1).map(url => Number(url.searchParams.get("offset")))).toEqual(
+      Array.from({ length: Math.ceil(f.rows.length / cap) - 1 }, (_, index) => (index + 1) * cap)
+    );
+  });
+  it.each([{ cap: 200 }, { changedAt: 1000 }, { duplicateAt: 2000 }, { failAt: 1000 },
+    { origin: { transport_mode: "included" } }, { statusReason: { not: "a reason" } }])(
+    "also refuses a partial or malformed send preview: %j", async options => {
+      await expect(readEstimateGatingItems(fixture(options).input)).rejects.toThrow();
+    }
+  );
   it("assembles reversed pages in position/id order with at most four requests", async () => {
     const f = fixture();
     expect(await readAllEstimateItems(f.input)).toEqual(f.rows.map(row => ({ ...row, fo_price_origin: null, status_reason: null, offer_choice: null })));

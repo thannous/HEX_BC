@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The HTTP pagination contract is exercised with the real SDK in read-all.test.ts.
@@ -37,6 +38,7 @@ vi.mock("@/lib/estimates/fixed-discount-evidence-server", async (importOriginal)
 
 import {
   evaluateEstimateSendGating,
+  evaluateEstimateSendGatingWithItems,
 } from "@/lib/estimates/gating";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
 import {
@@ -76,6 +78,25 @@ function createOrderBuilder(result: QueryResult) {
   });
 
   return builder;
+}
+
+function previewReader(items: Record<string, unknown>[]) {
+  const requests: URL[] = [];
+  const reader = createClient("https://example.test", "anonymous-test", { global: { fetch: async input => {
+    const url = new URL(String(input));
+    requests.push(url);
+    const selection = url.searchParams.get("select");
+    const rows = selection ? items.map(item => Object.fromEntries(selection.split(",").map(key => {
+      if (key === "takeoff_provision:source_metadata->takeoff_provision") {
+        return ["takeoff_provision", (item.source_metadata as Record<string, unknown> | null)?.takeoff_provision ?? null];
+      }
+      return [key, item[key]];
+    }))) : items;
+    return new Response(JSON.stringify(rows), { headers: {
+      "content-type": "application/json", "content-range": `0-${items.length - 1}/${items.length}`,
+    } });
+  } } });
+  return { requests, rpc: reader.rpc.bind(reader) };
 }
 
 function createSupabaseGatingMock(input: {
@@ -885,13 +906,20 @@ describe("estimate send gating", () => {
         select: () => versionQuery, eq: () => versionQuery, maybeSingle: async () => ({ data: versionRow, error: null }),
       };
       const supabase = { ...gating, from: (table: string) => (table === "estimate_versions" ? versionQuery : gating.from(table)) };
-      const result = await evaluateEstimateSendGating({
+      const input: Parameters<typeof evaluateEstimateSendGating>[0] = {
         supabase: supabase as never,
         tenantId: TENANT_ID,
         version: { id: VERSION_ID, margin_mode: "fixed", margin_multiplier: 1, total_ht_cents: 1_710_000_000,
           project_id: "55555555-5555-4555-8555-555555555555", calc_engine_version: 3, ...settings },
         project: { id: "55555555-5555-4555-8555-555555555555", client_name: "Client A", notes: null, user_id: "owner-1" },
-      });
+      };
+      const result = await evaluateEstimateSendGating(input);
+      // Exercise the real price review with only the fields returned by the HTTP preview.
+      const { rpc, requests } = previewReader(items);
+      vi.mocked(readImposedPuLines).mockImplementationOnce(actual.readImposedPuLines);
+      const preview = await evaluateEstimateSendGating({ ...input, preview: true, supabase: { ...supabase, rpc } as never });
+      expect(requests[0].searchParams.get("select")?.split(",")).toContain("imposed_pu_ht_cents");
+      expect(preview).toEqual({ ...result, checkedAt: expect.any(String) });
       expect(result.blockingFlags.map((flag) => flag.key)).not.toEqual(expect.arrayContaining(["imposed_pu_below_computed"]));
       expect(result.warningFlags).toEqual(expect.arrayContaining([
         expect.objectContaining({ key: "imposed_pu_below_computed", item_ids: [near] }),
@@ -1252,6 +1280,46 @@ describe("estimate send gating", () => {
       // Another engine carries no choice: nothing is read there.
       expect(keys(await evaluate([pricedLine("line-unreadable", { offer_choice: provisional({ established_on: 12 }) })],
         { engine: 1, exclusions: "Réseaux enterrés non compris." })).blocking).not.toContain("offer_choice_unreadable");
+    });
+
+    it("keeps all send decisions when the HTTP preview reads the flags without the editor's rows", async () => {
+      const items: Record<string, unknown>[] = [
+        pricedLine("marker", { source_metadata: { ...marker(), unrelated: "x".repeat(8192) } }),
+        pricedLine("declared", { offer_choice: provisional() }),
+        pricedLine("bad-choice", { offer_choice: provisional({ established_on: 12 }) }),
+        pricedLine("bad-status", { pricing_status: "out_of_scope", was_not_priced: true }),
+        pricedLine("split", { h_mo_atelier: 0, h_mo_atelier_per_unit: 2, labor_role_atelier_id: "atelier" }),
+        pricedLine("missing", { pricing_status: "not_priced", source_metadata: {} }),
+      ];
+      const full = await evaluate(items);
+      expect(keys(full).blocking).toContain("offer_choice_unreadable");
+      expect(keys(full).warning).toContain("takeoff_hypothesis_without_mention");
+
+      const { requests, rpc } = previewReader(items);
+      const rest = createSupabaseGatingMock({ items, marginTiers: [], documents: [{ id: "doc-1" }] });
+      const input: Parameters<typeof evaluateEstimateSendGating>[0] = {
+        supabase: { ...rest, rpc } as never,
+        tenantId: TENANT_ID,
+        version: {
+          id: VERSION_ID, margin_mode: "fixed", margin_multiplier: 1, total_ht_cents: 18000,
+          project_id: "55555555-5555-4555-8555-555555555555", calc_engine_version: 3, exclusions: null,
+        },
+        project: { id: "55555555-5555-4555-8555-555555555555", client_name: "Client A", notes: null },
+      };
+      const preview = await evaluateEstimateSendGating({ ...input, preview: true });
+      expect(preview).toEqual({ ...full, checkedAt: expect.any(String) });
+      expect(requests).toHaveLength(1);
+      expect(requests[0].searchParams.get("select")?.split(",")).toContain("takeoff_provision:source_metadata->takeoff_provision");
+      // A projection must neither seed the cache of whole lines nor be used for a legacy discount, even zero.
+      await evaluateEstimateSendGating({
+        ...input, preview: true, version: { ...input.version, calc_engine_version: 1, discount_amount_cents: 0 },
+      });
+      expect(requests).toHaveLength(2);
+      expect(requests[1].searchParams.has("select")).toBe(false);
+      const explanation = await evaluateEstimateSendGatingWithItems(input);
+      expect(explanation.gating).toEqual({ ...full, checkedAt: expect.any(String) });
+      expect(explanation.items[0].source_metadata).toEqual(items[0].source_metadata);
+      expect(requests.slice(1).every(url => !url.searchParams.has("select"))).toBe(true);
     });
 
     it("lists the priced hypotheses nobody declared, as a warning only", async () => {

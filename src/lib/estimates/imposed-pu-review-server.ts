@@ -1,7 +1,6 @@
 import "server-only";
 
 import type { EstimateImposedPuLine } from "@/lib/estimate-quality";
-import type { EstimateItemRecord } from "@/lib/estimate-calculations";
 import { computeEstimateV3LinesAlone } from "@/lib/estimates/engine-v3";
 import { buildEstimateV3Input, type EstimateV3LineRecord } from "@/lib/estimates/v3-persistence";
 import { resolveEstimateV3LineContext } from "@/lib/estimates/version-totals";
@@ -13,14 +12,12 @@ import { resolveEstimateV3LineContext } from "@/lib/estimates/version-totals";
 // seule n'a pas de signal ; l'aide ne lève jamais d'erreur de montant.
 
 type Supabase = Parameters<typeof resolveEstimateV3LineContext>[0]["supabase"];
-type ReviewItem = EstimateItemRecord & EstimateV3LineRecord & { pricing_status?: string | null };
-
 export async function readImposedPuLines(input: {
   supabase: Supabase;
   tenantId: string;
   versionId: string;
   projectUserId: string | null | undefined;
-  items: readonly ReviewItem[];
+  items: readonly EstimateV3LineRecord[];
 }): Promise<Map<string, EstimateImposedPuLine>> {
   const imposed = input.items.filter((item) => item.item_type === "line" && (item.pricing_status ?? "priced") === "priced" &&
     item.imposed_pu_ht_cents != null);

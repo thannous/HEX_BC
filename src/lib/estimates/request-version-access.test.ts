@@ -94,6 +94,9 @@ describe("GET estimate send gating version access", () => {
 
     const response = await request();
     expect(response.status).toBe(200);
+    expect(vi.mocked(evaluateEstimateSendGating).mock.calls[0][0]).toMatchObject({
+      preview: true, tenantId: TENANT_ID, version: { id: VERSION_ID },
+    });
     expect(await response.json()).toMatchObject({ data: { gating: { versionUpdatedAt: row.updated_at, draft: false } } });
     const reread = requests.at(-1)!;
     expect([reread.table, ...["id", "tenant_id", "select"].map(key => reread.url.searchParams.get(key))])
@@ -157,6 +160,7 @@ describe("the finish line's version access in one server request", () => {
       listEstimateItemRows(VERSION_ID),
     ]));
 
+    expect(vi.mocked(evaluateEstimateSendGating).mock.calls[0][0].preview).not.toBe(true);
     expect(reading.gating).toMatchObject({ draft: true, versionUpdatedAt: version(VERSION_ID).updated_at });
     expect(accessReads()).toEqual([{ id: `eq.${VERSION_ID}`, columns: "editor" }]);
     expect(vi.mocked(evaluateEstimateSendGating).mock.calls[0][0]).toMatchObject({

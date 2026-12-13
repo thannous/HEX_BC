@@ -9,7 +9,10 @@ import {
   resolveEstimateLineNature,
 } from "@/lib/estimates/line-nature";
 
-type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
+type EstimateItem = Pick<Database["public"]["Tables"]["estimate_items"]["Row"],
+  | "id" | "item_type" | "pricing_status" | "quantity" | "product_id" | "k_mo_atelier" | "k_mo_chantier"
+  | keyof Parameters<typeof resolveEstimateLineNature>[0]
+>;
 
 export const ESTIMATE_QUALITY_FLAG_KEYS = [
   "missing_price",

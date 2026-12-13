@@ -43,6 +43,7 @@ export async function getEstimateSendGating(versionId: string, options?: { rerea
   const { version, project } = await readEditorVersionAccess(versionId);
 
   const gating = await evaluateEstimateSendGating({
+    ...(options?.rereadRevision ? { preview: true } : {}),
     supabase,
     tenantId,
     version,

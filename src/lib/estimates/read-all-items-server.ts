@@ -18,7 +18,7 @@ import {
   estimateStatusReasonSchema,
   type EstimateStatusReason,
 } from "@/lib/estimates/status-reason";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestResponse, SupabaseClient } from "@supabase/supabase-js";
 
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import { ApiError, conflict, internalError, mapSupabaseError, notFound } from "@/lib/http/api-response";
@@ -40,6 +40,8 @@ type ItemsScope = { supabase: Supabase; tenantId: string; versionId: string };
 type UnreadableOfferChoices = { unreadableOfferChoiceIds?: Set<string>; fresh?: boolean };
 
 const PAGE_SIZE = 500;
+// The smaller send projection fits twice as many rows in a response. Keep whole editor rows at their existing size.
+const SEND_PAGE_SIZE = 1000;
 const PAGE_CONCURRENCY = 4;
 /** Identifiers per `in` filter: about 3,7 Ko of query string. */
 const IN_FILTER_CHUNK = 100;
@@ -296,35 +298,68 @@ async function readItemsWhereIn(input: ItemsScope, column: "id" | "parent_id", v
   return items;
 }
 
+type ItemFilter = { column: "id" | "parent_id"; values: readonly string[] };
+
+function itemPage(input: ItemsScope, start: number, pageSize: number, filter?: ItemFilter) {
+  // The items of the version as its select policy shows them, checked once per statement: run per item when
+  // Postgres's statistics predate a large version, the policy exceeded the 8 s statement timeout (57014).
+  // The function is not inlined, so each page reads the whole version before PostgREST filters and slices it:
+  // 35-50 ms per page of a 10 000-item version locally, against 22-28 ms from the table with fresh statistics.
+  // supabase/migrations/20261024130000_read_estimate_version_items.sql.
+  let query = input.supabase.rpc("read_estimate_version_items",
+    { p_tenant_id: input.tenantId, p_version_id: input.versionId }, { count: "exact", get: true });
+  if (filter) query = query.in(filter.column, [...filter.values]);
+  return query.order("position", { ascending: true }).order("id", { ascending: true })
+    .range(start, start + pageSize - 1);
+}
+
 /** Every item of the version, or those whose `column` is in `values`, by pages; never a partial set. */
-async function readItemPages(input: ItemsScope & UnreadableOfferChoices, filter?: { column: "id" | "parent_id"; values: readonly string[] }) {
-  const pageSize = PAGE_SIZE;
-  const items: Item[] = [];
+function readItemPages(input: ItemsScope & UnreadableOfferChoices, filter?: ItemFilter) {
+  return readCheckedPages(input, PAGE_SIZE, (start, size) => itemPage(input, start, size, filter));
+}
+
+/** The HTTP send check only displays flags. This read never fills the cache of complete editor rows. */
+export function readEstimateGatingItems(input: ItemsScope & UnreadableOfferChoices) {
+  // PostgREST must see both sort keys in the projection, including position even though the flags do not use it.
+  return readCheckedPages(input, SEND_PAGE_SIZE,
+    (start, size) => itemPage(input, start, size).select(`
+      category_id,fo_price_origin,fo_provision,h_mo,h_mo_atelier,h_mo_atelier_per_unit,h_mo_chantier,
+      h_mo_chantier_per_unit,h_mo_majoration,h_mo_per_unit,id,imposed_pu_ht_cents,item_type,k_fo,k_mo,
+      k_mo_atelier,k_mo_chantier,labor_role_atelier_id,labor_role_chantier_id,labor_role_id,line_nature,
+      offer_choice,position,pricing_status,product_id,pu_ht_cents,quantity,selected_supplier_price_id,
+      takeoff_provision:source_metadata->takeoff_provision,status_reason,supply_type_id,tax_rate_bp,title,
+      unit_code,unit_price_ht_cents,was_not_priced
+    `)
+  );
+}
+
+type CheckedFields = "fo_price_origin" | "status_reason" | "offer_choice";
+
+async function readCheckedPages<Row extends { id: string } & Record<CheckedFields, unknown>>(
+  input: UnreadableOfferChoices,
+  requestedSize: number,
+  loadPage: (start: number, size: number) => PromiseLike<PostgrestResponse<Row>>
+) {
+  let pageSize = requestedSize;
+  const items: Array<Omit<Row, CheckedFields> & Pick<Item, CheckedFields>> = [];
   const ids = new Set<string>();
   let expectedCount: number | null = null;
   for (let offset = 0; ;) {
     const offsets: number[] = Array.from({ length: expectedCount === null ? 1 : PAGE_CONCURRENCY }, (_, index) => offset + index * pageSize)
       .filter(start => expectedCount === null || start < expectedCount);
-    const pages = await Promise.all(offsets.map(async start => {
-      // The items of the version as its select policy shows them, checked once per statement: run per item when
-      // Postgres's statistics predate a large version, the policy exceeded the 8 s statement timeout (57014).
-      // The function is not inlined, so each page reads the whole version before PostgREST filters and slices it:
-      // 35-50 ms per page of a 10 000-item version locally, against 22-28 ms from the table with fresh statistics.
-      // supabase/migrations/20261024130000_read_estimate_version_items.sql.
-      let query = input.supabase.rpc("read_estimate_version_items",
-        { p_tenant_id: input.tenantId, p_version_id: input.versionId }, { count: "exact", get: true });
-      if (filter) query = query.in(filter.column, [...filter.values]);
-      return query.order("position", { ascending: true }).order("id", { ascending: true })
-        .range(start, start + pageSize - 1);
-    }));
+    const pages = await Promise.all(offsets.map(start => loadPage(start, pageSize)));
     for (const { data, error, count } of pages) {
       if (error) throw mapSupabaseError(error, "Impossible de charger les lignes.");
       if (count === null || !Number.isSafeInteger(count) || count < 0 ||
         (expectedCount !== null && count !== expectedCount)) {
         throw internalError("Impossible de vérifier la lecture complète des lignes.");
       }
-      expectedCount = count;
       const batch = data ?? [];
+      // An installation may cap the response below 1000. Keep covering the exact count, in order, even there.
+      if (expectedCount === null && batch.length >= PAGE_SIZE && batch.length < pageSize && batch.length < count) {
+        pageSize = batch.length;
+      }
+      expectedCount = count;
       for (const item of batch) {
         if (ids.has(item.id)) {
           throw internalError("La lecture des lignes est incohérente. Rechargez le chiffrage.");
