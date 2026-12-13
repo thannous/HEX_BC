@@ -19,6 +19,25 @@ const TITLES = ["Pose de fenêtres PVC", "Réparations des fenêtres", "PVC", "C
 const KEYWORDS = ["pose de fenetre pvc", "fenêtres", "pose feneetre pvd", "reparation des feneetre", "pvc", "cloison", "enduit", "isolation thermique", "menuiserie"];
 const UUID = /^[0-9a-f-]{36}$/i;
 
+// A new receipt must not make an empty or reordered ranking its own oracle.
+function verifySuggestions(receipt: { ruleCount: number; titles: Array<{ title: string; suggestions: Array<{ text: string }> }> }) {
+  expect(receipt.titles.map(({ title }) => title)).toEqual(TITLES);
+  for (const { suggestions } of receipt.titles) expect(suggestions.length).toBeGreaterThan(0);
+  // An owner with other rules can also receive suggestions from that catalogue.
+  if (receipt.ruleCount === 80) {
+    expect(receipt.titles.map(({ suggestions }) => suggestions.map(({ text }) =>
+      text.replace(/^ARMY performance rule /, "")))).toEqual([
+      ["00 (score 100,00)", "01 (score 72,00)", "04 (score 72,00)", "02 (score 60,74)"],
+      ["01 (score 72,00)", "03 (score 65,13)"],
+      ["04 (score 100,00)", "00 (score 72,00)", "02 (score 59,33)"],
+      ["05 (score 100,00)"],
+      ["06 (score 100,00)"],
+      ["07 (score 100,00)"],
+      ["08 (score 100,00)"],
+    ]);
+  }
+}
+
 /** The existing UI importer preserves the real workbook hierarchy, values and provenance.
  * The temporary policy window affects only this owned local campaign's tenant. It is
  * closed before any measured edit, and no estimate status, access or email is changed. */
@@ -33,6 +52,7 @@ export async function editorDraftFixture(ui: Ui, army: ArmyState) {
       retained.supabaseHost !== process.env.E2E_ALLOWED_SUPABASE_HOST || !UUID.test(retained.projectId) || !UUID.test(retained.versionId)) {
       throw new Error("The retained editor receipt does not identify this owned local fixture and selected corpus; prepare a new owned receipt explicitly.");
     }
+    verifySuggestions(retained);
     return retained;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -100,6 +120,7 @@ export async function editorDraftFixture(ui: Ui, army: ArmyState) {
     titles: TITLES.map((title) => ({ title, suggestions: rankSuggestions({ title, rules, limit: 5 })
       .map(({ rule, score }) => ({ value: rule.id, text: `${rule.name} (score ${score.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` })) })),
   };
+  verifySuggestions(receipt);
   await mkdir(path.dirname(fixturePath), { recursive: true });
   await writeFile(fixturePath, JSON.stringify(receipt, null, 2) + "\n", { flag: "wx" });
   return receipt;
