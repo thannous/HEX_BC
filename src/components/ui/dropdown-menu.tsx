@@ -245,9 +245,11 @@ function DropdownMenuChoiceItem({
       )}
       {...props}
     >
-      <span className="pointer-events-none absolute right-2 flex items-center justify-center">
-        {checked ? <CheckIcon aria-hidden="true" /> : null}
-      </span>
+      {checked ? (
+        <span className="pointer-events-none absolute right-2 flex items-center justify-center">
+          <CheckIcon aria-hidden="true" />
+        </span>
+      ) : null}
       {children}
     </MenuPrimitive.MenuItem>
   )
