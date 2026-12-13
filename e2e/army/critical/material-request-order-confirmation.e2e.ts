@@ -187,7 +187,12 @@ armyTest(
     }, order.id);
     const entries = unzipSync(new Uint8Array(archive));
     expect(acknowledgement.equals(entries["documents/accuse-reception.pdf"])).toBe(true);
-    expect(strFromU8(entries["bon-de-commande.html"])).toMatch(/119,40\s€/);
+    const amount = await browser.evaluate((html) => {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const label = Array.from(doc.querySelectorAll(".totals .label")).find(node => node.textContent === "Total HT");
+      return label?.nextElementSibling?.textContent?.trim().replace(/\s+/g, " ") ?? null;
+    }, strFromU8(entries["bon-de-commande.html"]));
+    expect(amount).toBe("119,40 €");
 
     // The request line keeps the quote's price; the request sees its order confirmed.
     const detail = await apiRequest<Envelope<{ lines: Line[] }>>(browser, "GET", one);

@@ -790,6 +790,7 @@ describe("listActivityCenterJobs: the resume of stopped analyses", () => {
     signIn(supabase, tenantRole);
 
     const response = await listActivityCenterJobs({ project_id: PROJECT_ID, limit: 20, offset: 0 });
+    expect(response.jobs.map(row => row.jobId).sort()).toEqual(ids.slice(0, cases.length));
     expect(supabase.rpc.mock.calls.some(([name]) => name === "read_takeoff_apply_items")).toBe(false);
     for (const row of response.jobs) {
       const { job } = await getTakeoffJobDetails(row.jobId, {});
