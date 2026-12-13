@@ -13,6 +13,7 @@ import { suggestPlanPairs, type ComparisonFile, type ComparisonProof, type Compa
   type ComparisonSelection,
 } from "@/lib/affaires/plan-set-comparison";
 import type { loadPlanComparison } from "@/lib/affaires/plan-set-comparison-server";
+import { labelledPlanFile } from "@/lib/takeoff/plan-index-label";
 
 type Data = Awaited<ReturnType<typeof loadPlanComparison>>;
 type View = { beforeId: string | null; afterId: string | null; before: number; after: number };
@@ -56,10 +57,13 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
   const afterById = useMemo(() => new Map(after.map(file => [file.id, file])), [after]);
   const pairs = useMemo(() => {
     const fixed = new Map(draft.pairings.map(pair => [pair.beforeId, pair.afterId]));
+    if (selection.referenceFileId && selection.revisedFileId) {
+      return new Map([[selection.referenceFileId, selection.revisedFileId]]);
+    }
     const reserved = new Set(fixed.values());
     const suggested = suggestPlanPairs(before.filter(file => !fixed.has(file.id)), after.filter(file => !reserved.has(file.id)));
     return new Map([...suggested.map(pair => [pair.beforeId, pair.afterId] as const), ...fixed]);
-  }, [before, after, draft.pairings]);
+  }, [before, after, draft.pairings, selection.referenceFileId, selection.revisedFileId]);
   const paired = new Set(pairs.values());
   const [view, setView] = useState(() => sheetView(before[0]?.id ?? null, pairs.get(before[0]?.id) ?? null));
   const old = view.beforeId ? beforeById.get(view.beforeId) : undefined;
@@ -151,7 +155,7 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
                 className="h-auto min-h-11 w-full justify-start py-2 text-left whitespace-normal"
                 onClick={() => browse(sheetView(file.id, afterId))}>
                 <span className="min-w-0 break-words">
-                  <span className="block">{file.name}</span>
+                  <span className="block">{labelledPlanFile(file.name)}</span>
                   <span className="block text-xs text-muted-foreground">{proof?.before?.fileId === file.id && proof.after.fileId === afterId
                     ? `p. ${proof.before.page} → p. ${proof.after.page} · Calage confirmé`
                     : !match ? absence : file.hash && file.hash === match.hash ? "PDF identique" : "À superposer"}</span>
@@ -172,11 +176,11 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
       </aside>
       <section ref={reader} tabIndex={-1} aria-labelledby="plan-comparison-reader" className="grid min-w-0 content-start gap-2 rounded-card border p-4">
         <h2 id="plan-comparison-reader" className="sr-only">Lecteur de comparaison</h2>
-        {old ? <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Feuille PDF correspondante
+        {old && !selection.referenceFileId ? <label className="flex flex-wrap items-center gap-2 text-sm font-medium">Feuille PDF correspondante
           <NativeSelect size="sm" wrapperClassName="flex-1 basis-44" value={revised?.id ?? ""} disabled={!editable}
             onChange={event => chooseMatch(old.id, event.target.value)}>
             <option value="">{absence}</option>
-            {after.map(file => <option key={file.id} value={file.id}>{file.name}</option>)}
+            {after.map(file => <option key={file.id} value={file.id}>{labelledPlanFile(file.name)}</option>)}
           </NativeSelect>
         </label> : null}
         {old && revised ? <PlanPdfComparison key={`${old.id}/${revised.id}/${viewGeneration}`}

@@ -19,7 +19,9 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
   projectId: string; documentId: string;
   review: { rows: QuoteInput[]; scope: string; ignored: number; sha256: string; updatedAt: string };
 }) {
-  const [rows, setRows] = useState(() => (review.rows.length ? review.rows : [blank]).map((row, id) => ({ id, row })));
+  const [rows, setRows] = useState<{ id: number; row: QuoteInput; excluded?: boolean }[]>(
+    () => (review.rows.length ? review.rows : [blank]).map((row, id) => ({ id, row }))
+  );
   const [nextId, setNextId] = useState(rows.length);
   const [currency, setCurrency] = useState<SupportedEstimateCurrency>("EUR");
   const [discount, setDiscount] = useState("0");
@@ -29,8 +31,11 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const parsed = rows.map(({ row }) => parseQuoteLine(row));
-  const lines = parsed.filter(line => line !== null);
-  const total = lines.length === rows.length && rows.length ? quoteTotal(lines) : null;
+  const lines = parsed.flatMap((line, index) => line && !rows[index].excluded ? [line] : []);
+  const includedCount = rows.filter(item => !item.excluded).length;
+  const total = lines.length === includedCount && includedCount ? quoteTotal(lines) : null;
+  const unquantified = rows.filter(item => item.row.unquantified && !item.excluded).length;
+  const excluded = rows.length - includedCount;
   const soldCents = quoteCents(sold);
   const discountCents = quoteCents(discount);
   const net = total === null || discountCents === null ? null : total - discountCents;
@@ -71,6 +76,16 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
         {" "}Saisissez les quantités au millième et les prix au centime.</p>
       {!review.rows.length && <p className="text-sm text-warning">Aucun tableau exploitable. Recopiez les postes ou déposez un fichier Excel avec les colonnes Poste, Unité, Quantité et PU HT.</p>}
       {review.ignored > 0 && <p className="text-sm text-warning">{review.ignored} ligne(s) non importée(s). Vérifiez la source avant de poursuivre.</p>}
+      {(unquantified > 0 || excluded > 0) && <div className="mt-2 flex flex-wrap items-center gap-2">
+        {unquantified > 0 && <Button size="sm" variant="outline" type="button" onClick={() => {
+          edited();
+          setRows(rows.map(item => item.row.unquantified ? { ...item, excluded: true } : item));
+        }}>Écarter les {unquantified} postes sans quantité ou à zéro</Button>}
+        {excluded > 0 && <Button size="sm" variant="ghost" type="button" onClick={() => {
+          edited();
+          setRows(rows.map(item => item.excluded ? { ...item, excluded: false } : item));
+        }}>Rétablir les {excluded} postes écartés</Button>}
+      </div>}
     </div>
     <div className="max-h-[50vh] overflow-auto rounded-card border">
       <table className="w-full text-left text-sm tabular-nums" aria-label="Postes du devis accepté">
@@ -78,7 +93,8 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
           {columns.map(([key, label]) => <th key={key} className="p-2">{label}</th>)}
           <th className="whitespace-nowrap p-2 text-right">Total HT</th><th><span className="sr-only">Actions</span></th>
         </tr></thead>
-        <tbody>{rows.map(({ id, row }, index) => {
+        <tbody>{rows.map(({ id, row, excluded }, index) => {
+          if (excluded) return null;
           const line = parsed[index];
           return <tr key={id} className="border-t align-top">
             {columns.map(([key, label, width]) => <td key={key} className={`p-2 ${width}`}>
@@ -87,9 +103,14 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
                 onChange={event => {
                   const value = event.target.value;
                   edited();
-                  setRows(rows.map(item => item.id === id ? { id, row: { ...row, [key]: value } } : item));
+                  setRows(rows.map(item => item.id === id
+                    ? { id, row: { ...row, [key]: value, unquantified: undefined } }
+                    : item));
                 }} />
-              {key === "title" && <small className="block pt-1 text-muted-foreground">{row.source}</small>}
+              {key === "title" && <>
+                <small className="block pt-1 text-muted-foreground">{row.source}</small>
+                {!line && row.reviewNote && <small className="block pt-1 text-warning">{row.reviewNote}</small>}
+              </>}
             </td>)}
             <td className="whitespace-nowrap p-2 pt-4 text-right">{line ? formatCurrency(quoteAmount(line)!, currency) :
               <span className="text-warning">À vérifier</span>}</td>

@@ -314,6 +314,21 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   await expect(drawer.getByText(/DN · (40 \/ 50|50 \/ 40)/)).toBeVisible();
   await drawer.getByRole("button", "Synoptique · Synoptique.pdf · p. 2", { exact: true }).click();
   await expect(drawer.getByText("2 / 2", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("img", "Synoptique.pdf — page 2", { exact: true })).toBeVisible();
+  const enlargePdf = drawer.getByRole("button", "Agrandir le document", { exact: true });
+  const plus = "Agrandir le PDF";
+  await drawer.getByRole("button", plus, { exact: true }).click();
+  await drawer.getByRole("button", plus, { exact: true }).click();
+  await enlargePdf.click();
+  const synoptic = screen.getByRole("dialog", "Synoptique.pdf", { exact: true });
+  await expect(synoptic.getByRole("img", "Synoptique.pdf — page 2", { exact: true })).toBeVisible();
+  await expect(synoptic.getByRole("button", "150 %", { exact: true })).toBeVisible();
+  await synoptic.getByRole("button", "Page PDF précédente", { exact: true }).click();
+  await expect(synoptic.getByRole("img", "Synoptique.pdf — page 1", { exact: true })).toBeVisible();
+  await synoptic.getByRole("button", plus, { exact: true }).click();
+  await synoptic.getByRole("button", "Fermer", { exact: true }).click();
+  await expect(drawer.getByRole("img", "Synoptique.pdf — page 1", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("button", "175 %", { exact: true })).toBeVisible();
   const comparison = await app.screenshot("intake-drawing-views");
   await drawer.getByText(/1 écart possible/).click();
   await drawer.getByLabel("Catégorie de Coupe.pdf", { exact: true }).selectOption({ value: "plans:synoptique" });
@@ -375,10 +390,22 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   }
   await expect.poll(async () => (await planView()).left).toBeGreaterThan(beforeDrag.left + 40);
   expect((await activeFrame()).position).toBeCloseTo(zone.position, 1);
-  await expanded.getByRole("region", "Échelles par zone").getByRole("button", "Fermer", { exact: true }).click();
-  await expanded.getByRole("button", "Fermer", { exact: true }).click();
+  const selectedZone = expanded.getByRole("button", "Zone 1 · 1:100", { exact: true });
+  await expanded.getByRole("button", plus, { exact: true }).click();
+  await expect(selectedZone).toHaveAttribute("aria-pressed", "true");
+  const keptInView = await browser.evaluate(() => {
+    const zone = document.querySelector(".plan-zone-box[data-active=true]")!;
+    const view = zone.closest(".document-pdf-pages")!.getBoundingClientRect();
+    const bounds = zone.getBoundingClientRect();
+    return Math.min(view.bottom, bounds.bottom) > Math.max(view.top, bounds.top) &&
+      Math.min(view.right, bounds.right) > Math.max(view.left, bounds.left);
+  });
+  expect(keptInView).toBe(true);
+  await browser.keyboard.press("Escape");
   await expect(expanded).toBeHidden();
   const first = drawer.getByRole("button", "Zone 1 · 1:100", { exact: true });
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await drawer.getByRole("button", "150 %", { exact: true }).click();
   await first.click();
   const point = async (x: number) => {
     const pos = await browser.evaluate(left => {
@@ -397,6 +424,12 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   };
   await controls.getByRole("button", "Pointer une cote", { exact: true }).click();
   await point(.1);
+  await expect(controls.getByText(/pointez la seconde extrémité/)).toBeVisible();
+  await enlargePdf.click();
+  await expect(expanded.getByText(/pointez la seconde extrémité/)).toBeVisible();
+  await browser.keyboard.press("Escape");
+  await expect(expanded).toBeHidden();
+  await expect(controls.getByText(/pointez la seconde extrémité/)).toBeVisible();
   await point(.82);
   await expect(controls.getByRole("alert")).toContainText("dans la zone sélectionnée");
   await point(.3);

@@ -65,11 +65,16 @@ test("Parcours opens its real documents in a right drawer and preserves classifi
   await expect(drawer.getByRole("button", { name: fileName, exact: true })).toBeVisible();
   await drawer.getByRole("combobox", { name: `Catégorie de ${fileName}`, exact: true }).selectOption({ value: "plans" });
   await drawer.getByRole("checkbox", { name: `Sélectionner ${fileName}`, exact: true }).check();
-  const geometry = await page.browser.evaluate(() => {
+  const drawerGeometry = () => page.browser.evaluate(() => {
     const box = document.querySelector(".affaire-documents-drawer")!.getBoundingClientRect();
     return { right: box.right, height: box.height, width: box.width, viewport: [innerWidth, innerHeight], path: location.pathname + location.search };
   });
-  expect(Math.abs(geometry.right - geometry.viewport[0])).toBeLessThan(2);
+  // Visible is reached before the slide-in ends. Wait for the drawer at the edge before checking its final geometry.
+  await expect.poll(async () => {
+    const { right, viewport } = await drawerGeometry();
+    return Math.abs(right - viewport[0]);
+  }).toBeLessThan(2);
+  const geometry = await drawerGeometry();
   expect(Math.abs(geometry.height - geometry.viewport[1])).toBeLessThan(2);
   expect(geometry.width).toBeGreaterThan(geometry.viewport[0] * 0.7);
   expect(geometry.path).toBe(href);

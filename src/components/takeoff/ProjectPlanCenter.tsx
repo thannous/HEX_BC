@@ -173,7 +173,7 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
                 <span className="typo-meta">
                   {loaded.length} {loaded.length === 1 ? "jeu" : "jeux"}
                 </span>
-                {loaded.filter(set => set.file_count > 0).length >= 2 ? (
+                {loaded.some(set => set.file_count > 0) ? (
                   <Link href={`/dashboard/affaires/${projectId}/plans/comparer`} className={buttonVariants({ variant: "outline", className: "h-10" })}>
                     <GitCompareArrows aria-hidden="true" />Comparer les jeux de plans
                   </Link>
