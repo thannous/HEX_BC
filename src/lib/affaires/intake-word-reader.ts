@@ -21,7 +21,8 @@ export function isWordFile(fileName: string, mimeType: string) {
 }
 
 /** Bounds input/output, V8 heap and elapsed time; no source file or document text is written to disk. */
-export async function readWordText(bytes: ArrayBuffer, mode: "analysis" | "preview" = "analysis"): Promise<{ text: string; truncated: boolean }> {
+export async function readWordText(bytes: ArrayBuffer, mode: "analysis" | "preview" = "analysis", request?: AbortSignal): Promise<{ text: string; truncated: boolean }> {
+  request?.throwIfAborted();
   if (bytes.byteLength > WORD_MAX_INPUT_BYTES) throw new WordReadError("WORD_TOO_LARGE");
   const input = Buffer.from(bytes);
   const ole = input.subarray(0, 8).equals(Buffer.from("d0cf11e0a1b11ae1", "hex"));
@@ -39,7 +40,19 @@ export async function readWordText(bytes: ArrayBuffer, mode: "analysis" | "previ
   return new Promise((resolve, reject) => {
     let output = ""; let outputBytes = 0; let failure: WordReadError | null = null; let settled = false;
     const timer = setTimeout(() => { failure = new WordReadError("WORD_TIMEOUT"); child.kill("SIGKILL"); }, 10_000);
-    const fail = (error: WordReadError) => { if (!settled) { settled = true; clearTimeout(timer); reject(error); } };
+    // Keep the shared preview slot until the subprocess closes.
+    const stop = () => { child.kill("SIGKILL"); };
+    request?.addEventListener("abort", stop, { once: true });
+    const dispose = () => {
+      settled = true;
+      clearTimeout(timer);
+      request?.removeEventListener("abort", stop);
+    };
+    const fail = (error: WordReadError) => {
+      if (settled) return;
+      dispose();
+      reject(request?.aborted ? request.reason : error);
+    };
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       outputBytes += Buffer.byteLength(chunk, "utf8");
@@ -50,14 +63,18 @@ export async function readWordText(bytes: ArrayBuffer, mode: "analysis" | "previ
     child.stdin.on("error", () => undefined);
     child.once("close", (code, signal) => {
       if (settled) return;
-      clearTimeout(timer);
+      if (request?.aborted) {
+        dispose();
+        reject(request.reason);
+        return;
+      }
       if (failure) return fail(failure);
       if (code !== 0) return fail(new WordReadError(signal === "SIGABRT" || signal === "SIGKILL" ? "WORD_LIMIT" : "WORD_INVALID"));
       try {
         const result = JSON.parse(output);
         if (typeof result.error === "string" && Object.hasOwn(WORD_MESSAGES, result.error)) return fail(new WordReadError(result.error as keyof typeof WORD_MESSAGES));
         if (typeof result.text !== "string" || !result.text.trim() || result.text.length > (mode === "preview" ? 500000 : 12000) || typeof result.truncated !== "boolean") return fail(new WordReadError("WORD_INVALID"));
-        settled = true; resolve({ text: result.text, truncated: result.truncated });
+        dispose(); resolve({ text: result.text, truncated: result.truncated });
       } catch { fail(new WordReadError("WORD_INVALID")); }
     });
     child.stdin.end(input);

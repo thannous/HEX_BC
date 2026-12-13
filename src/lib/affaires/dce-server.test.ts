@@ -60,6 +60,7 @@ const probe = vi.fn(async (path: string) => ({
 }));
 const downloads: string[] = [];
 const readPart = vi.fn<(signal?: AbortSignal) => void>();
+const readManifest = vi.fn<(signal?: AbortSignal) => void>();
 let created = "today";
 let tenant = "a",
   owner = "owner";
@@ -91,7 +92,10 @@ vi.mock("@/lib/supabase/service-role", () => ({
         download: async (path: string, _options?: unknown, request?: { signal?: AbortSignal }) => {
           downloads.push(path);
           if (/\/(chunks|parts)\//.test(path)) readPart(request?.signal);
-          if (path.includes("/manifests/")) manifestReads++;
+          if (path.includes("/manifests/")) {
+            manifestReads++;
+            readManifest(request?.signal);
+          }
           return { data: objects.has(path) ? new Blob([new Uint8Array(objects.get(path)!)]) : null };
         },
         upload: uploadObject,
@@ -582,6 +586,22 @@ it.each([["plan.dwg", "1"], ["notice.docx", "0"]])("stops a cancelled %s before 
     : previewDceOffice(projectId, id, 0, 0, request.signal);
   await expect(result).rejects.toMatchObject({ name: "AbortError" });
   expect(readPart).toHaveBeenCalledExactlyOnceWith(request.signal);
+});
+
+it.each(["word", "drawing", "download"])("cancels the inventory read before assembling the %s", async kind => {
+  const { projectId, id } = await storedOriginal(kind === "drawing" ? "plan.dwg" : "notice.docx", Buffer.from("abc"));
+  // Move the one-entry inventory cache to a different project.
+  await storedOriginal("autre.txt", Buffer.from("z"));
+  readPart.mockClear();
+  readManifest.mockClear();
+  const request = new AbortController();
+  readManifest.mockImplementationOnce(() => request.abort());
+  const result = kind === "word" ? previewDceOffice(projectId, id, 0, 0, request.signal)
+    : kind === "drawing" ? previewDceDrawing(projectId, id, 0, request.signal)
+    : downloadDce(projectId, id, 0, request.signal);
+  await expect(result).rejects.toMatchObject({ name: "AbortError" });
+  expect(readManifest).toHaveBeenCalledExactlyOnceWith(request.signal);
+  expect(readPart).not.toHaveBeenCalled();
 });
 
 it("cancels the in-flight storage read when the original's response is closed", async () => {

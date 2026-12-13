@@ -1,3 +1,5 @@
+import { getEventListeners } from "node:events";
+import { readWordText } from "./intake-word-reader";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
@@ -17,6 +19,19 @@ beforeEach(() => {
 });
 
 for (const extension of ["doc", "docx"]) describe(`Word ${extension}`, () => {
+  it("stops a Word preview on close and releases its listener before the next read", async () => {
+    const bytes = new Uint8Array(await readFile(`e2e/fixtures/word/intake-word.${extension}`)).buffer;
+    const request = new AbortController();
+    const pending = readWordText(bytes, "preview", request.signal);
+    request.abort();
+    await expect(pending).rejects.toBe(request.signal.reason);
+    expect(getEventListeners(request.signal, "abort")).toHaveLength(0);
+
+    const next = new AbortController();
+    expect((await readWordText(bytes, "preview", next.signal)).text).toContain("Tube cuivre DN20");
+    expect(getEventListeners(next.signal, "abort")).toHaveLength(0);
+  });
+
   it("sends real extracted text and table cells to AI, never the binary document", async () => {
     const bytes = await readFile(`e2e/fixtures/word/intake-word.${extension}`);
     const result = await classifyAffaireIntakeDocument({ fileName: `piece.${extension}`,

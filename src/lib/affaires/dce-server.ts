@@ -163,8 +163,8 @@ async function archive(projectId: string) {
     signal?.throwIfAborted();
     return error ? null : data;
   }
-  async function load(path: string) {
-    const blob = await blobAt(path);
+  async function load(path: string, signal?: AbortSignal) {
+    const blob = await blobAt(path, signal);
     if (!blob) throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
     return new Uint8Array(await blob.arrayBuffer());
   }
@@ -179,16 +179,19 @@ async function archive(projectId: string) {
     if (sha(await load(path)) !== sha(bytes)) throw conflict("Le dépôt a changé. Rechargez-le.");
     return false;
   }
-  async function read<T>(path: string): Promise<T> {
-    return JSON.parse(new TextDecoder().decode(await load(path)));
+  async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+    const bytes = await load(path, signal);
+    signal?.throwIfAborted();
+    return JSON.parse(new TextDecoder().decode(bytes));
   }
-  async function inventory(id: string) {
+  async function inventory(id: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     const key = root + manifest(id);
     if (recent?.key === key) {
       recent.expiry.refresh();
       return recent.files;
     }
-    const files = await read<DceFile[]>(manifest(id));
+    const files = await read<DceFile[]>(manifest(id), signal);
     if (recent) clearTimeout(recent.expiry);
     const expiry = setTimeout(() => {
       recent = undefined;
@@ -557,7 +560,7 @@ export async function previewDceOffice(
   const id = dceHash.parse(key);
   const i = index.parse(position);
   const store = await archive(projectId);
-  const file = at(await store.inventory(id), i);
+  const file = at(await store.inventory(id, signal), i);
   const kind = previewKind(file.path);
   if (kind !== "excel" && kind !== "word") throw badRequest("Ce fichier n’est pas un document Office.");
   if (kind === "word" && file.size > WORD_MAX_INPUT_BYTES)
@@ -569,9 +572,10 @@ export async function previewDceOffice(
     const bytes = await store.original(id, file, signal);
     signal.throwIfAborted();
     try {
-      if (kind === "word") return { kind, ...(await readWordText(bytes.buffer, "preview")) };
+      if (kind === "word") return { kind, ...(await readWordText(bytes.buffer, "preview", signal)) };
       return await readDceWorkbook(bytes, sheet, signal);
     } catch (error) {
+      signal.throwIfAborted();
       if (error instanceof WordReadError) throw badRequest(error.message);
       throw badRequest("Lecture du classeur impossible. Il peut être protégé, endommagé ou trop volumineux.");
     }
@@ -592,7 +596,7 @@ export async function previewDceDrawing(
   const id = dceHash.parse(key);
   const i = index.parse(position);
   const store = await archive(projectId);
-  const file = at(await store.inventory(id), i);
+  const file = at(await store.inventory(id, signal), i);
   if (previewKind(file.path) !== "dwg")
     throw badRequest("Seul un plan DWG peut être converti.");
   if (file.size > DWG_CONVERSION_LIMITS.maxInputBytes)
@@ -631,7 +635,7 @@ export async function downloadDce(projectId: string, key: unknown, position: unk
   const id = dceHash.parse(key),
     i = index.parse(position);
   const store = await archive(projectId);
-  const file = at(await store.inventory(id), i);
+  const file = at(await store.inventory(id, request), i);
   let next = 0;
   const stopped = new AbortController();
   const signal = request ? AbortSignal.any([request, stopped.signal]) : stopped.signal;
