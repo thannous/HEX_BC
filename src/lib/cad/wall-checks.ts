@@ -1,6 +1,6 @@
 import { CAD_PATH_COMPOUND, cadOpenGates, type CadDrawing } from "./model";
 import type { XY } from "../takeoff/measurement-shapes";
-import { pointInRing } from "../takeoff/vectors/geometry";
+import { boxesOverlap, emptyBox, extendBox, pointInRing, type Box } from "../takeoff/vectors/geometry";
 
 export const WALL_TYPES = [
   "mur",
@@ -111,7 +111,7 @@ function wallAxis(points: XY[]): [XY, XY] | null {
 /** Split the wall axis at every boundary, then measure the union of covered intervals exactly once. */
 export function netWallLength(
   [a, b]: [XY, XY],
-  obstacles: XY[][][],
+  obstacles: Iterable<XY[][]>,
 ): { gross: number; deduction: number; net: number } {
   const dx = b[0] - a[0],
     dy = b[1] - a[1],
@@ -138,8 +138,12 @@ export function netWallLength(
     for (let i = 1; i < crossings.length; i++) {
       const middle = (crossings[i - 1] + crossings[i]) / 2,
         point = { x: a[0] + middle * dx, y: a[1] + middle * dy };
-      if (flat.reduce((inside, ring) => inside !== pointInRing(point, ring, 0, ring.length / 2), false))
+      if (flat.reduce((inside, ring) => inside !== pointInRing(point, ring, 0, ring.length / 2), false)) {
+        // A first interval covering the axis wins even after a stable sort.
+        if (crossings.length === 2 && !intervals.length && Number.isFinite(gross))
+          return { gross, deduction: gross, net: 0 };
         intervals.push([crossings[i - 1], crossings[i]]);
+      }
     }
   }
   let end = 0,
@@ -152,30 +156,100 @@ export function netWallLength(
   return { gross, deduction, net: gross - deduction };
 }
 
+// Include every ring, even if an imported inner loop extends outside its outline.
+// Keep near-boundary and exceptional coordinates on the exact intersection path.
+function wallBounds(rings: XY[][]): Box | null {
+  const box = emptyBox();
+  for (const ring of rings) {
+    for (const [x, y] of ring) {
+      // Preserve the original point-in-ring math even if an edge could underflow.
+      const ax = Math.abs(x), ay = Math.abs(y);
+      if (!(ax < 1e100 && ay < 1e100) || (ax > 0 && ax < 1e-100) || (ay > 0 && ay < 1e-100)) return null;
+      extendBox(box, x, y);
+    }
+  }
+  if (box.x0 === Infinity) return null;
+  const margin = 16 * Number.EPSILON * Math.max(1, Math.abs(box.x0), Math.abs(box.x1), Math.abs(box.y0), Math.abs(box.y1));
+  return { x0: box.x0 - margin, x1: box.x1 + margin, y0: box.y0 - margin, y1: box.y1 + margin };
+}
+
+type Axis = [XY, XY];
+type Obstacle = { rings: XY[][]; box: Box | null; parallel?: { axis: Axis; length: number } };
+
+// A strip covering the entire axis contains every possible obstacle, in
+// insertion order. Fall back to the full list if neither direction fits.
+function wallIndex(hatches: readonly Obstacle[]) {
+  const full = emptyBox();
+  for (const { box } of hatches) {
+    if (!box) continue;
+    extendBox(full, box.x0, box.y0);
+    extendBox(full, box.x1, box.y1);
+  }
+  const last = Math.min(127, Math.floor(Math.sqrt(hatches.length)));
+  function strips(from: "x0" | "y0", to: "x1" | "y1") {
+    const bins = Array.from({ length: last + 1 }, () => [] as Obstacle[]);
+    const scale = last / (full[to] - full[from] || 1);
+    const index = (n: number) => Math.min(last, Math.max(0, Math.floor((n - full[from]) * scale)));
+    return {
+      add(obstacle: Obstacle) {
+        const { box } = obstacle;
+        const end = box ? index(box[to]) : last;
+        for (let i = box ? index(box[from]) : 0; i <= end; i++) bins[i].push(obstacle);
+      },
+      covering(box: Box) {
+        const i = index(box[from]);
+        return i === index(box[to]) ? bins[i] : null;
+      },
+    };
+  }
+  const columns = strips("x0", "x1"), rows = strips("y0", "y1");
+  const all: Obstacle[] = [];
+  return {
+    add(obstacle: Obstacle) {
+      columns.add(obstacle);
+      rows.add(obstacle);
+      all.push(obstacle);
+    },
+    near(box: Box | null) {
+      if (!box) return all;
+      const a = columns.covering(box), b = rows.covering(box);
+      return a && (!b || a.length < b.length) ? a : b ?? all;
+    },
+  };
+}
+
+function* obstaclesForWall(axis: Axis, length: number, rings: XY[][], index: ReturnType<typeof wallIndex>) {
+  const [[x, y], [u, v]] = axis;
+  const box = wallBounds([axis]);
+  for (const other of index.near(box)) {
+    if (box && other.box && !boxesOverlap(box, other.box)) continue;
+    if (other.parallel) {
+      const [[a, b], [c, d]] = other.parallel.axis;
+      const cross = (u - x) * (d - b) - (v - y) * (c - a);
+      if (!(Math.abs(cross) <= 0.01 * length * other.parallel.length)) continue;
+    }
+    yield other.rings;
+  }
+  for (let i = 1; i < rings.length; i++) yield [rings[i]];
+}
+
 export function checkHatchedWalls(hatches: Hatch[], classes: Record<string, WallType>) {
-  const entries = hatches.filter((h) => !h.swatch).map((h) => ({ ...h, kind: classes[h.key] ?? h.guess }));
-  const exclusions = entries
-    .filter((h) => ["comptoir", "retombée", "panneau de chambre froide"].includes(h.kind))
-    .map((h) => h.rings);
-  const retained: { axis: [XY, XY]; rings: XY[][] }[] = [];
+  const entries = hatches.filter((h) => !h.swatch).map((h) => {
+    const kind = classes[h.key] ?? h.guess;
+    return { ...h, kind, box: kind === "à revoir" ? null : wallBounds(h.rings) };
+  });
+  const index = wallIndex(entries);
+  for (const h of entries) {
+    if (h.kind === "comptoir" || h.kind === "retombée" || h.kind === "panneau de chambre froide") index.add(h);
+  }
   return entries
     .filter((h) => h.kind === "mur" || h.kind === "cloison")
     .map((h) => {
       const axis = wallAxis(h.rings[0]);
       if (!axis) return { id: h.id, kind: h.kind, label: h.label, measurement: null };
-      const [[x, y], [u, v]] = axis,
-        len = dist(axis[0], axis[1]);
-      const parallel = retained.filter(
-        (w) =>
-          Math.abs((u - x) * (w.axis[1][1] - w.axis[0][1]) - (v - y) * (w.axis[1][0] - w.axis[0][0])) <=
-          0.01 * len * dist(...w.axis),
-      );
-      const measure = netWallLength(axis, [
-        ...exclusions,
-        ...parallel.map((w) => w.rings),
-        ...h.rings.slice(1).map((r) => [r]),
-      ]);
-      retained.push({ axis, rings: h.rings });
+      const length = dist(...axis);
+      const measure = netWallLength(axis, obstaclesForWall(axis, length, h.rings, index));
+      index.add({ rings: h.rings, box: h.box, parallel: { axis, length } });
       return { id: h.id, kind: h.kind, label: h.label, measurement: measure };
     });
 }
