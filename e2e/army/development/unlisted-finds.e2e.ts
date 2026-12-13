@@ -169,12 +169,24 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       // The streamed review redirects to the poste. Wait for the destination and its button before checking
       // hydration, otherwise the check can finish on the redirect and the click can land on the server HTML.
       await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/affaires/${project}/takeoff[?](?:[^#]*&)?posteAnalyse=${next.id}(?:&|$)`));
+      await ui.browser.evaluate(() => { performance.setResourceTimingBufferSize(2000); return true; });
       const findingsButton = button("Autres ouvrages repérés");
       await expect(findingsButton).toBeVisible();
       await waitForHydration(ui.browser);
       await findingsButton.click();
       await expect(findingsButton).toHaveAttribute("aria-expanded", "true");
       const workshopFinds = ui.screen.getByRole("tabpanel", "Autres ouvrages repérés", { exact: true });
+      // The detail and the PDF may finish in either order. Include their first reads before
+      // saving a template and adding the finds. Neither action changes the item shown in this review.
+      const reviewReads = () => ui.browser.evaluate(({ itemPath, pdfPath }) => {
+        const paths = performance.getEntriesByType("resource").map((entry) => new URL(entry.name).pathname);
+        const shown = paths.find((path) => path.startsWith(itemPath + "/") && /^[/][0-9a-f-]{36}$/u.test(path.slice(itemPath.length)));
+        return {
+          item: paths.filter((path) => path === shown).length,
+          pdf: paths.filter((path) => path === pdfPath).length,
+        };
+      }, { itemPath: itemsPath, pdfPath: `/api/takeoff/jobs/${next.id}/vector-plans/${plan.id}` });
+      await expect.poll(reviewReads).toEqual({ item: 1, pdf: 1 });
       const findRow = (name: string) => workshopFinds.getByRole("listitem").filter({ hasText: name });
       // Two finds of this reading are left to sort: each one judged, none ticked for all at once.
       await expect(workshopFinds.getByRole("checkbox")).toHaveCount(2);
@@ -212,6 +224,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       const workshopSelection = await openRemeasure(() =>
         workshopFinds.getByRole("button", "Mesurer les 3 postes", { exact: true }).click(), 3);
       await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 3 postes sur 1 plan");
+      expect(await reviewReads()).toEqual({ item: 1, pdf: 1 });
       const workshopDecisions = await dossier.setup.from("takeoff_find_decisions").select("item_id,designation,evidence").eq("job_id", next.id);
       expect(workshopDecisions.error).toBeNull();
       expect(workshopDecisions.data?.filter(decision => decision.item_id)).toHaveLength(3);
