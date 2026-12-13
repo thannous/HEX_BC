@@ -218,6 +218,17 @@ async function collected(messageId: string) {
   return { ...match, packet, pdf, portalUrl };
 }
 
+// The automatic supply coefficient is 1.02 without a supply type. Both first-offer paths
+// need the same 20.00 EUR sale price, including the one that never opens the estimate detail.
+async function saveTwentyEuroLine(ui: OfferUi, title: string) {
+  await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "20.00" });
+  await showEstimateColumn(ui.screen, "K FO");
+  const supplyCoefficient = ui.screen.getByLabel(`Coefficient fourniture K FO pour ${title}`, { exact: true });
+  await supplyCoefficient.fill("1");
+  await supplyCoefficient.press("Tab");
+  await ui.browser.keyboard.press("Control+s");
+}
+
 async function prepare(ui: OfferUi, caseId: string) {
   let originalTerms: { title: string; version: number } | null = null;
   let requestedPdfLayout: Record<string, unknown> | null = null;
@@ -247,12 +258,7 @@ async function prepare(ui: OfferUi, caseId: string) {
   await ui.browser.keyboard.press("Tab");
   await ui.screen.getByLabel(`Unité pour ${title}`, { exact: true }).fill("u");
   await ui.browser.keyboard.press("Tab");
-  await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "20.00" });
-  await showEstimateColumn(ui.screen, "K FO");
-  const supplyCoefficient = ui.screen.getByLabel(`Coefficient fourniture K FO pour ${title}`, { exact: true });
-  await supplyCoefficient.fill("1");
-  await supplyCoefficient.press("Tab");
-  await ui.browser.keyboard.press("Control+s");
+  await saveTwentyEuroLine(ui, title);
   await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
   await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
   // The totals prove quantity and price only. Wait for the typed unit too (a historical line keeps it in
@@ -2502,10 +2508,14 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     const title = `${ui.army.runPrefix}-NF03-prestation`;
     await ui.screen.getByTestId("estimate-line-title-input").fill(title); await ui.browser.keyboard.press("Tab");
     await ui.screen.getByLabel(`Unité pour ${title}`, { exact: true }).fill("u"); await ui.browser.keyboard.press("Tab");
-    await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "20.00" }); await ui.browser.keyboard.press("Control+s");
+    await saveTwentyEuroLine(ui, title);
     await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
     await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
     const beforePdf = await readEstimate(ui.browser, ids.versionId);
+    expect(beforePdf.items.find((item) => item.id === line.data.item.id)).toMatchObject({
+      quantity: 1, unit_code: "u", unit_price_ht_cents: 2000, k_fo: 1, k_fo_manual: true,
+      pu_ht_cents: 2000, line_total_ht_cents: 2000,
+    });
     await recordOfferEvidence(ui.army, "NF03-before-editor-pdf", { source: nf03Source(beforePdf), lineId: line.data.item.id, lineTitle: title, pages, receiptCount: (await receiptNames()).length });
     if (!Object.hasOwn(beforePdf.version, "approval_evaluated_at") || beforePdf.version.approval_evaluated_at !== null) throw new Error("NF03 missing prerequisite: approval_evaluated_at must really be NULL before editor PDF, without resetting it.");
     expect(beforePdf.project.name).toBe(originalName); expect(beforePdf.version.calc_engine_version).toBe(3); expect(beforePdf.version.status).toBe("draft");
