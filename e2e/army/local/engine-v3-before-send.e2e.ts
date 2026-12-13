@@ -1,9 +1,8 @@
 import { expect } from "e2e";
-import { PDFDocument } from "pdf-lib";
 
 import { apiRequest, armyTest, readEstimate, recordEvidence } from "../critical/fixtures";
 import { waitForAutoSave } from "../critical/wait-for-auto-save";
-import { querySql } from "./calculation-gate-support";
+import { importDpgf, manualMeasurement, uploadPiece } from "./engine-v3-before-send-support";
 import {
   fillCell, openV3Editor, prepareV3Draft, seedLines, showStandardColumns, waitForDraftLease, type Envelope, type Ui,
 } from "./engine-v3-editor-support";
@@ -75,27 +74,9 @@ armyTest("V3E26 la revue du brouillon retrouve le CCTP et une baisse du PU par D
     const [target] = await seedLines(ui, army, draft, "v3e26", [tube(40, 2400), tube(25, 3200),
       supply("Raccord acier DN30", 2, 100, { imposed_pu_ht_cents: 500 }), tube(32, 4100)]);
     const native = process.env.E2E_ARMY_NATIVE_WEBMCP === "1";
-    let documentId: string | undefined;
-    if (native) {
-      const pdf = await PDFDocument.create();
-      pdf.addPage().drawText("Hors lot : robinetterie de jardin.");
-      pdf.addPage().drawText("Le titulaire devra prevoir un disconnecteur.");
-      documentId = await browser.evaluate(async ({ id, bytes }) => {
-        const body = new FormData();
-        body.append("files", new Blob([new Uint8Array(bytes)], { type: "application/pdf" }), "CCTP-B.pdf");
-        const response = await fetch(`/api/affaires/${id}/intake/files`, { method: "POST", body });
-        if (response.status !== 201) throw new Error("Dépôt du CCTP fictif refusé.");
-        return (await response.json()).data.files[0].documentId as string;
-      }, { id: projectId, bytes: Array.from(await pdf.save()) });
-      if (![projectId, documentId, draft.owner.userId, draft.owner.tenantId].every(id => /^[a-f0-9-]{36}$/.test(id)))
-        throw new Error("Identifiants de la pièce fictive invalides.");
-      // Local fixture only, as the worker classifying incoming pieces is disabled in this suite.
-      const assigned = await querySql("update public.affaire_intake_documents set document_kind='cctp', classification_status='classified'," +
-        " confidence=1, issues=ARRAY[]::text[], classification_source='manual', classified_at=now(), manually_overridden_at=now()" +
-        " where id='" + documentId + "' and project_id='" + projectId + "' and tenant_id='" + draft.owner.tenantId +
-        "' and created_by='" + draft.owner.userId + "' and upload_status='uploaded' returning id;");
-      expect(assigned).toContain(documentId);
-    }
+    const documentId = native ? await uploadPiece(ui, draft, "cctp", "CCTP-B.pdf", [
+      "Hors lot : robinetterie de jardin.", "Le titulaire devra prevoir un disconnecteur.",
+    ]) : undefined;
     await openV3Editor(ui, army, draft, "v3e26");
     await waitForDraftLease(ui);
     await showStandardColumns(ui);
@@ -160,4 +141,112 @@ armyTest("V3E26 la revue du brouillon retrouve le CCTP et une baisse du PU par D
     expect(await status()).toEqual(corrected);
     await recordEvidence(army, "v3e26-before-send", { versionId, screenshot, cctp: { page: 2, missing: true, excluded: true },
       initial, corrected, unchangedByReview: true, decrease: "−41,5 %", stale: true, correctedAfterRelaunch: true });
+  });
+
+armyTest("V3E27 le chiffreur choisit la DPGF, distingue les impacts et retrouve les décisions sur un brouillon inchangé",
+  options, async ({ app, screen, browser, army }) => {
+    const ui: Ui = { app, screen, browser };
+    const draft = await prepareV3Draft(ui, army, "V3E27", { uiMode: "expert", withHistory: false });
+    const { projectId, versionId } = draft;
+    const tube = (title: string, pu: number) => supply(title, 1, 500, { imposed_pu_ht_cents: pu });
+    await seedLines(ui, army, draft, "v3e27", [
+      ...Array.from({ length: 26 }, (_, i) => supply("Attente " + (i + 1), 0, 0)),
+      supply("Clapet à chiffrer", 3, 0), supply("Vanne à chiffrer", 5, 0),
+      supply("Robinet mural", 10, 500, { imposed_pu_ht_cents: 1000 }),
+      supply("Purge fictive", 2, 500), supply("Purge fictive", 2, 500),
+      tube("Tube Cu DN: 25 mm", 1000), tube("Tube cuivre DN32", 1490), tube("Tube Cu DN40", 2235),
+    ]);
+    const native = process.env.E2E_ARMY_NATIVE_WEBMCP === "1";
+    const item = native && await manualMeasurement(ui, draft);
+    const chosen = native && await importDpgf(ui, draft, "B", 12);
+    if (native) {
+      await importDpgf(ui, draft, "A", 99); // The latest import must never win by default.
+      await uploadPiece(ui, draft, "cctp", "CCTP-C.pdf",
+        ["Hors lot : robinetterie de jardin.", "Le titulaire devra prevoir un disconnecteur."]);
+    }
+    await openV3Editor(ui, army, draft, "v3e27");
+    await waitForDraftLease(ui);
+    const snapshot = async () => {
+      const { version, items } = await readEstimate(browser, versionId);
+      return { status: version.status, revision: version.updated_at, total: version.total_ht_cents,
+        lines: items.map(i => [i.id, i.quantity, i.pu_ht_cents, i.pricing_status]).sort() };
+    };
+    const before = await snapshot();
+    expect(before.status).toBe("draft");
+    const exact = { exact: true } as const;
+    await screen.getByTestId("estimate-page-toolbar-more-actions-button").click({ timeout: 30_000 });
+    const menu = screen.getByRole("menuitem", "Revue du chiffrage", exact);
+    if (!chosen || !item) {
+      await expect(menu).toHaveCount(0);
+      await browser.keyboard.press("Escape");
+      expect(await snapshot()).toEqual(before);
+      await recordEvidence(army, "v3e27-review-disabled", { unchanged: true, reviewOff: true });
+      return;
+    }
+    await menu.click();
+    await screen.getByRole("dialog", "Revue du chiffrage", exact).getByRole("button", "Revoir le chiffrage avec l’IA", exact).click();
+    const review = screen.getByRole("dialog", "Revue avant envoi", exact);
+    const cards = review.getByRole("article");
+    const zero = review.getByRole("button", /Sans prix à quantité nulle/);
+    const estimated = review.getByRole("button", /Écarts chiffrés/);
+    const refresh = review.getByRole("button", "Actualiser la revue", exact);
+    const wait = { timeout: 55_000 };
+    await expect(review).toContainText("DPGF non contrôlée", wait);
+    await expect(review).toContainText("2 paires de DN comparées");
+    await expect(cards.first()).toContainText("à chiffrer");
+    await expect(cards.first()).toContainText("Impact inconnu");
+    await expect(review.getByRole("button", /Quantifiées sans prix/)).toContainText("2");
+    await expect(zero).toContainText("26");
+    await expect(cards.filter({ hasText: "Attente 1" })).toHaveCount(0);
+    await expect(cards.filter({ hasText: "Doublon possible" })).toHaveCount(1);
+    const coverage = review.getByRole("button", /Pièces, indices et contrôles réalisés/);
+    await coverage.click();
+    await expect(review).toContainText(/Non lus ou incomplets.*DPGF-A.pdf/);
+    await coverage.click();
+    await review.getByLabel("DPGF contractuelle de référence").selectOption({ value: chosen.id });
+    await review.getByRole("button", "Comparer cette DPGF", exact).click();
+    await expect(review).toContainText("DPGF comparée · DPGF-B.pdf", wait);
+    await expect(cards.filter({ hasText: "Poste à retrouver" }).filter({ hasText: "disconnecteur" })).toHaveCount(1);
+    await expect(review.getByText(/Exclusion · Hors lot/)).toBeVisible();
+    await expect(review).toContainText(/Plus grand écart estimé · 30,00/);
+    await expect(review).toContainText("Revue partielle");
+    const overview = await app.screenshot("v3e27-priorites");
+    await estimated.click();
+    await expect(cards).toHaveCount(3);
+    const measured = cards.filter({ hasText: "Quantité 13 u" });
+    await expect(measured).toContainText("30,00");
+    await expect(measured.getByRole("link", "Voir le métré")).toHaveAttribute("href", new RegExp(item));
+    const compared = cards.filter({ hasText: "Quantité 12 u" });
+    await expect(compared).toContainText("20,00");
+    await expect(compared.getByRole("link", "Voir la page 1")).toHaveAttribute("href",
+      `/api/affaires/${projectId}/intake/files/${chosen.documentId}/preview#page=1`);
+    await expect(compared.getByRole("button", /Voir la ligne .*Robinet mural/)).toBeVisible();
+    await expect(cards.filter({ hasText: "Hausse inhabituelle" })).toContainText("+50 %");
+    await expect(review).not.toContainText("+49 %");
+    await coverage.click();
+    await expect(review).toContainText("référence choisie");
+    await expect(review).toContainText(/Écartés du contrôle.*DPGF-A.pdf/);
+    await coverage.click();
+    await zero.click();
+    await review.getByRole("button", /Afficher la suite · \d+ sur 26/).click(wait);
+    await expect(cards).toHaveCount(26, wait);
+    await cards.last().getByRole("button", "À revoir", exact).click();
+    await estimated.click();
+    await refresh.click();
+    await expect(refresh).toBeEnabled(wait);
+    await zero.click();
+    await expect(cards.last().getByRole("button", "Retirer la décision", exact)).toBeVisible(wait);
+    await chosen.invalidate();
+    await refresh.click();
+    await expect(review).toContainText(/DPGF non contrôlée · DPGF-B.pdf.*non validée/, wait);
+    await expect(cards.filter({ hasText: /Quantité (12|99) u/ })).toHaveCount(0);
+    await expect(review.getByRole("button", /Copier les décisions/)).toHaveCount(0);
+    await expect(review.getByText("Revue partielle", exact)).toBeVisible();
+    const incomplete = await app.screenshot("v3e27-reference-incomplete");
+    await review.getByRole("button", "Fermer la revue", exact).click();
+    await expect(review).toBeHidden();
+    expect(await snapshot()).toEqual(before);
+    await recordEvidence(army, "v3e27-coverage", { versionId, overview, incomplete, unpriced: 2, grouped: 26,
+      prices: { pairs: 2, threshold: 50 }, reference: chosen.documentId, impactCents: [3000, 2000, 745],
+      unchanged: true, decisionRechecked: true, noFallback: true });
   });

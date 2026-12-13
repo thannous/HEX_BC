@@ -11,11 +11,12 @@ import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { crossCheck } from "./before-send-documents";
 import { reviewPrices } from "./before-send-prices";
 import { beforeSendSources } from "./before-send-sources-server";
+import { groupObservations, type BeforeSendDetails } from "./before-send-summary";
 import type { Analysis, Card } from "./contract";
 import { moneyFor, type Item, type Line } from "./lines";
 
-const rank = { alerte: 0, controle: 1, info: 2 };
 type Input = {
+  dpgfReference?: string;
   projectId: string; versionId: string; number: number; signal: AbortSignal; local: boolean;
   member: AuthenticatedContext; currency: SupportedEstimateCurrency; clauses: string; items: Item[]; lines: Line[];
   calculated: number; stored: number | null; missingRates: Set<string>;
@@ -31,14 +32,15 @@ async function reviewCatalogue(input: Input, cards: Card[]) {
   }
 }
 
-export async function beforeSend(input: Input): Promise<Analysis> {
+export async function beforeSend(input: Input): Promise<Analysis & { details?: BeforeSendDetails }> {
   const { projectId, versionId, signal, items, lines, clauses, currency, calculated, stored, local } = input;
   const money = moneyFor(currency);
-  const dossier = await beforeSendSources(projectId, versionId, items, signal, local);
+  const dossier = await beforeSendSources(projectId, versionId, items, signal, local, input.dpgfReference);
   signal.throwIfAborted();
-  const { cards, checks, notes, gapCards, incomplete } = reviewPrices(items, lines, versionId, money, input.missingRates);
+  const { cards, checks, notes, gapCards, incomplete, prices, pairs } = reviewPrices(items, lines, versionId, money, input.missingRates);
   const usable = lines.map(line => incomplete.has(line.id) ? { ...line, pu: undefined } : line);
-  crossCheck(dossier, items, usable, clauses, money);
+  const unpriced = local ? new Map([...prices.keys()].map(card => [card.ligne!, card])) : undefined;
+  crossCheck(dossier, items, usable, clauses, money, unpriced);
   if (local) {
     try {
       await reviewCatalogue(input, cards);
@@ -64,10 +66,10 @@ export async function beforeSend(input: Input): Promise<Analysis> {
     titre: "Total HT à contrôler", niveau: "alerte", impactHtCentimes: Math.abs(stored - calculated),
     constat: "Total du devis enregistré " + money(stored) + ", total recalculé " + money(calculated) + ". Vérifiez les paramètres et les remises.",
   });
-  const all = [...cards, ...dossier.cards].sort((a, b) => rank[a.niveau] - rank[b.niveau] ||
-    (b.impactHtCentimes ?? -1) - (a.impactHtCentimes ?? -1));
+  const { all, groups, largest } = groupObservations([...cards, ...dossier.cards], prices, local);
   const count = (level: Card["niveau"]) => all.filter(c => c.niveau === level).length;
   return { cards: all, notes: [...dossier.notes, ...notes],
+    ...(local && { details: { ...dossier.coverage, groups, largest, pairs } }),
     sourceRevision: createHash("sha256").update(JSON.stringify([dossier.revisions, dossier.demands,
       lines.map(l => [l.id, l.pu, l.qty, l.net])])).digest("hex"),
     bilan: { numero: input.number, montantHtCentimes: calculated, pieces: dossier.pieces, controles: [...checks, ...dossier.checks],

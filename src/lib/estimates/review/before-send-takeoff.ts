@@ -30,7 +30,7 @@ export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[]
     (!meta.import_id || meta.import_id === source.id) ? toNonEmptyString(meta.mapped_row_id) : null);
   const old = items.filter(i => i.source_provider === "dpgf" && asRecord(i.source_metadata)?.import_id &&
     asRecord(i.source_metadata)?.import_id !== source.id);
-  if (old.length) dossier.notes.push(old.length + " ligne(s) d’un import antérieur. Vérifiez l’indice de la DPGF.");
+  if (old.length) dossier.notes.push(old.length + " ligne(s) d’un autre import. Vérifiez l’indice de la DPGF.");
   for (const row of normalized.validLines) {
     const meta = row.sourceMetadata;
     const id = toNonEmptyString(asRecord(meta[IMPORT_ROW_PROVENANCE_KEY])?.source_document_id);
@@ -47,9 +47,18 @@ export function mappedDemands(dossier: Dossier, rows: ImportFlowMappedRowInput[]
         status === "included" || status === "for_memory" || status === "not_applicable" ? status : undefined,
       access: { piece, page: row.sourcePage ?? undefined } });
   }
-  dossier.checks.push(normalized.validLines.length + " lignes d’articles de la DPGF rapprochées de la version.");
-  if (normalized.invalidLines.length) dossier.notes.push(normalized.invalidLines.length + " ligne(s) DPGF illisibles ou non exploitables.");
+  const { validLines, validSections, ignoredRows, invalidLines } = normalized;
+  dossier.checks.push("DPGF · " + validLines.length + " articles examinés sur " + rows.length + " lignes importées.");
+  if (validSections.length || ignoredRows.length)
+    dossier.coverage.excluded.push("DPGF · " + validSections.length + " rubriques et " + ignoredRows.length + " lignes hors articles");
+  if (invalidLines.length) {
+    dossier.notes.push(invalidLines.length + " ligne(s) DPGF illisibles ou non exploitables.");
+    dossier.coverage.unread.push("DPGF · lignes d’import non exploitables · " + invalidLines.map(r => r.rowIndex).join(", "));
+  }
+  const missing = dossier.demands.filter(d => d.kind === "DPGF" && !d.treatment && (d.quantity == null || !d.unit)).length;
+  if (missing) dossier.notes.push("DPGF · quantité ou unité absente pour " + missing + " article(s). Comparaison des quantités incomplète.");
   if (!normalized.validLines.length) dossier.notes.push("DPGF sans article exploitable. Impossible de vérifier son périmètre.");
+  return validLines.length;
 }
 
 export type PlanProofs = Map<string, { label: string; pages: number[]; pageCount?: number | null }>;
@@ -93,7 +102,9 @@ export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], pr
       source: "Référence de la liste de métré, indice à confirmer · " + (row.reference.dpgfReference || "Poste " + row.position),
       quantity: row.reference.quantity, unit: row.expectedUnit, access: { poste: row.itemId } });
     if (row.decision === "set_aside") continue;
-    if (!approved || !current || !row.retained || row.retained.partial || !["accepted", "entered"].includes(row.decision)) {
+    // The table reports "none" without plan answers, even for an included whole-affaire entry.
+    const whole = row.decision === "none" && row.coverage.answered === 0 && entered && row.retained?.source === "entered";
+    if (!approved || !current || !row.retained || row.retained.partial || (!whole && !["accepted", "entered"].includes(row.decision))) {
       pending++;
       if (readings.some(r => r.answer?.unreadablePages.length || r.answer?.uncertainty?.planUnavailable)) unreadable++;
       continue;
@@ -111,6 +122,9 @@ export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], pr
           "Quantité retenue " + figure(value.quantity) + " " + value.unit, reading].filter(Boolean).join(" · ") });
     }
   }
+  const ignored = lines.length - retained - pending;
+  if (ignored) dossier.coverage.excluded.push("Métré · " + ignored + " poste(s) écartés manuellement");
+  if (pending) dossier.coverage.unread.push("Métré · " + pending + " quantités en attente de validation");
   if (pending) dossier.notes.push(pending + " poste(s) de métré sans quantité complète validée sur les indices retenus" +
     (unreadable ? ", dont " + unreadable + " avec des pages illisibles" : "") + ".");
   if (!retained) dossier.notes.push("Aucun métré validé exploitable. Comparaison des quantités au devis impossible.");

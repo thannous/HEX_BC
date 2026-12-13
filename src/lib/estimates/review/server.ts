@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { AssistantToolError } from "@/lib/assistant/loop";
 import { offerRows } from "./offer-rows";
+import type { BeforeSendDetails } from "./before-send-summary";
 import { usesEstimateV3LaborSplit } from "@/lib/estimates/v3-export";
 import { requireEstimateEngineVersion, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { computeVersionBreakdown } from "@/lib/estimates/engine/compute";
@@ -57,7 +58,7 @@ async function pastCadences(member: AuthenticatedContext, version: Version, refe
 
 export async function reviewDraft(member: AuthenticatedContext, input: {
   projectId: string; versionId: string; query: ReviewQuery; token?: string; signal: AbortSignal;
-  memberReview?: boolean;
+  memberReview?: boolean; dpgfReference?: string;
 }) {
   const { supabase, tenantId } = member;
   const { versionId, projectId, query, signal } = input;
@@ -69,7 +70,7 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
   const currency = normalizeEstimateCurrency(version.currency ?? "EUR");
   if (!currency) throw new AssistantToolError("Devise du devis non reconnue.");
   const money = moneyFor(currency);
-  let analysis: Analysis;
+  let analysis: Analysis & { details?: BeforeSendDetails };
   let facts: OfferFacts | undefined;
   let references: { id: string; label: string }[] | undefined;
   if (query.theme === "pose" && input.token && !query.debut) {
@@ -95,7 +96,8 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
     if (query.theme === "avant_envoi") {
       const { beforeSend } = await import("./before-send-server");
       analysis = await beforeSend({ member, projectId, versionId, number: version.version_number ?? 0, signal,
-        local: Boolean(input.memberReview && input.token), currency, clauses, items, lines, stored: version.total_ht_cents,
+        local: Boolean(input.memberReview && input.token), dpgfReference: input.dpgfReference,
+        currency, clauses, items, lines, stored: version.total_ht_cents,
         calculated: breakdown.totals.total_ht_cents,
         missingRates: new Set(breakdown.warnings.filter(w => w.code === "ESTIMATE_V3_LABOR_RATE_MISSING").map(w => w.line_id)) });
     } else if (query.theme === "achats") {
@@ -168,7 +170,8 @@ export async function reviewDraft(member: AuthenticatedContext, input: {
   // Prices, prescriptions and plan readings can change without touching estimate_versions.
   const empreinte = createHash("sha256").update(JSON.stringify([version.id, version.updated_at, query.theme, analysis, facts])).digest("hex");
   if (query.debut && query.empreinte !== empreinte) throw new AssistantToolError("Les données de la revue ont changé. Relancez le contrôle.");
-  return { report: pageOf(analysis, query, version.id, version.updated_at, currency, empreinte), facts, references };
+  return { report: pageOf(analysis, query, version.id, version.updated_at, currency, empreinte), facts, references,
+    details: analysis.details };
 }
 
 /** The conversation must still have access to this project, in addition to the editor's owner check. */
