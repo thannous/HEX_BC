@@ -134,6 +134,7 @@ export function IntakeDocumentPreview({
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfView, setPdfView] = useState<{ url: string; view: IntakePdfView }>();
   const pdfReader = useRef<IntakePdfReader>(null);
   const [cadEnlargeable, setCadEnlargeable] = useState(false);
@@ -146,11 +147,11 @@ export function IntakeDocumentPreview({
     !document.isBeingDeleted;
   const workbook = !detached && !cad && document.uploadStatus === "uploaded" &&
     !document.isBeingDeleted && previewKind(document.fileName) === "excel";
-  const canExpand = cad ? cadEnlargeable : workbook || Boolean(resource);
+  const canExpand = !pdfBusy && (cad ? cadEnlargeable : workbook || Boolean(resource));
   const isPdf = resource?.format === "pdf";
   const endpoint = affaireIntakeFileUrl(projectId, document.documentId, "preview");
   function expand(next: boolean) {
-    if (expanded === next) return;
+    if (expanded === next || pdfBusy) return;
     if (isPdf && pdfReader.current) setPdfView({ url: resource.url, view: pdfReader.current.snapshot() });
     setExpanded(next);
   }
@@ -249,6 +250,7 @@ export function IntakeDocumentPreview({
     if (resource.format === "pdf")
       return large === expanded && <IntakePdfPreview ref={pdfReader} url={resource.url} name={document.fileName} target={target} onQuoteCover={onQuoteCover}
         initialView={pdfView?.url === resource.url ? pdfView.view : undefined}
+        busy={pdfBusy} onBusy={setPdfBusy}
         scales={planScales ? { ...planScales, projectId, name: document.fileName, documentId: document.documentId,
           view: document.extractedMetadata.drawingView, updatedAt: document.classificationUpdatedAt } : undefined} />;
     if (resource.format === "image") {

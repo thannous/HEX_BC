@@ -167,7 +167,7 @@ export async function savePlanComparison(projectId: string, input: unknown) {
   if (!await canWriteAffaireItemList(project.id)) throw forbidden("Vous pouvez consulter cette comparaison.");
   const current = await readSources(access, selection);
   if (current.sourceKey !== sourceKey) throw conflict("Les plans ou le devis de référence ont changé. Rouvrez la comparaison.");
-  const issue = comparisonDraftError(draft, current.before, current.after, current.lineItems);
+  const issue = comparisonDraftError(draft, current.before, current.after, current.lineItems, selection.referenceId === selection.revisedId);
   if (issue) throw badRequest(issue);
 
   const service = createServiceRoleClient();

@@ -123,6 +123,7 @@ export function suggestPlanPairs(before: ComparisonFile[], after: ComparisonFile
 
 export function comparisonDraftError(
   draft: ComparisonDraft, before: ComparisonFile[], after: ComparisonFile[], estimateLines: ComparisonEstimateLine[],
+  fixedPair = false,
 ) {
   if (new Set(draft.rows.map(row => row.id)).size !== draft.rows.length) return "Un poste figure plusieurs fois.";
   if (new Set(draft.pairings.map(pair => pair.beforeId)).size !== draft.pairings.length) return "Une feuille de référence est associée plusieurs fois.";
@@ -132,6 +133,9 @@ export function comparisonDraftError(
   const afterById = new Map(after.map(file => [file.id, file]));
   if (draft.pairings.some(pair => !beforeById.has(pair.beforeId) || (pair.afterId && !afterById.has(pair.afterId)))) {
     return "Une feuille rapprochée n’appartient plus aux jeux choisis.";
+  }
+  if (fixedPair && draft.pairings.some(pair => pair.afterId !== after[0]?.id)) {
+    return "Les deux indices choisis restent associés pour cette comparaison.";
   }
   if (draft.rows.length && !draft.referenceConfirmed) return "Confirmez les plans de référence du devis accepté.";
   const estimateIds = new Set(estimateLines.map(line => line.id));
@@ -144,6 +148,13 @@ export function comparisonDraftError(
     }
     if (row.kind === "existing" && (!proof.before || !estimateIds.has(row.id))) {
       return "Un poste du devis doit être lié à une feuille sur chacun des deux jeux.";
+    }
+    if (fixedPair && !proof.before) return "Indiquez les deux pages justificatives pour cet écart.";
+    if (fixedPair && proof.anchors) {
+      const [oldA, newA, oldB, newB] = proof.anchors;
+      if ((oldA.x === oldB.x && oldA.y === oldB.y) || (newA.x === newB.x && newA.y === newB.y)) {
+        return "Les deux repères de calage doivent être distincts sur chaque page.";
+      }
     }
     if (row.kind === "new" && row.quantity <= 0) return "Renseignez une quantité positive pour le poste ajouté.";
   }

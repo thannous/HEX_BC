@@ -38,9 +38,9 @@ export async function extractQuote(file: File) {
       return;
     }
     if (pdf && columns.total >= 0) {
-      const parsed = parseQuoteLine(row);
+      const parsed = parseQuoteLine({ ...row, title: title || "Poste", unit: unit || "u" });
       const total = quoteCents(cell(values[columns.total]).replace(/\s*(?:€|EUR)$/iu, ""));
-      if (parsed && quoteAmount(parsed) !== total) {
+      if (total === null || !parsed || quoteAmount(parsed) !== total) {
         keep({ ...row, price: "", reviewNote: "Quantité et prix non rapprochés du total imprimé. Vérifiez la ligne sur le PDF." });
         return;
       }

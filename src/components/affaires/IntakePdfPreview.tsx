@@ -54,6 +54,7 @@ function visibleZoneCentre(frame: HTMLElement): Point | undefined {
 type ReaderProps = {
   scales?: PlanScaleSource; url: string; name: string; target?: { page: number }; onQuoteCover?: () => void;
   initialView?: IntakePdfView; ref?: Ref<IntakePdfReader>;
+  busy?: boolean; onBusy?: (busy: boolean) => void;
 };
 
 /** Canvas rendering also works in browsers that do not provide a native PDF plugin. */
@@ -61,7 +62,7 @@ export function IntakePdfPreview(props: ReaderProps) {
   return <PdfReader key={props.url} {...props} />;
 }
 
-function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref }: ReaderProps) {
+function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, busy, onBusy }: ReaderProps) {
   const instructionsId = useId();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(initialView?.page ?? target?.page ?? 1);
@@ -78,7 +79,11 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref }
   const previousTarget = useRef(target);
   const restore = useRef(initialView);
   const selectedZone = useRef(initialView?.zones);
-  const updateZone = useCallback((state: ZonePresentation) => { selectedZone.current = state; }, []);
+  const [zonesReady, setZonesReady] = useState(false);
+  const updateZone = useCallback((state: ZonePresentation) => {
+    selectedZone.current = state;
+    setZonesReady(true);
+  }, []);
   const currentPage = loadedPage && loadedPage.pdf === pdf && loadedPage.number === page ? loadedPage : null;
   const scale = currentPage && width > 0 ? Math.max(0.05, (width - 32) / currentPage.size.width) * zoom : 0;
   const ready = currentPage !== null && paintedPage === currentPage.source && !error;
@@ -118,18 +123,19 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref }
     const saved = restore.current;
     const frame = container.current;
     const sheet = canvas.current;
-    if (!saved || !ready || !frame || !sheet) return;
+    if (!saved || !ready || !frame || !sheet || (scales && saved.zones && !zonesReady)) return;
     restore.current = undefined;
     if (!saved.centre || saved.page !== page) return;
     const rect = sheet.getBoundingClientRect();
     const box = frame.getBoundingClientRect();
     frame.scrollLeft += rect.left + rect.width * saved.centre.x - box.left - frame.clientWidth / 2;
     frame.scrollTop += rect.top + rect.height * saved.centre.y - box.top - frame.clientHeight / 2;
-  }, [ready, page, width]);
+  }, [ready, page, width, scales, zonesReady]);
 
   function showPage(number: number) {
     if (number === page) return;
     selectedZone.current = undefined;
+    setZonesReady(false);
     restore.current = undefined;
     if (container.current) container.current.scrollTop = container.current.scrollLeft = 0;
     setPage(number);
@@ -197,6 +203,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref }
     if (target && target.page >= 1 && target.page <= pdf.numPages) {
       restore.current = undefined;
       selectedZone.current = undefined;
+      setZonesReady(false);
       if (container.current) container.current.scrollTop = container.current.scrollLeft = 0;
       setPage(target.page);
       setZoom(1);
@@ -269,7 +276,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref }
         <div>
           <button
             className="document-desk-icon"
-            disabled={!pdf || page <= 1}
+            disabled={busy || !pdf || page <= 1}
             aria-label="Page PDF précédente"
             onClick={() => showPage(page - 1)}
           >
@@ -280,7 +287,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref }
           </span>
           <button
             className="document-desk-icon"
-            disabled={!pdf || page >= pdf.numPages}
+            disabled={busy || !pdf || page >= pdf.numPages}
             aria-label="Page PDF suivante"
             onClick={() => showPage(page + 1)}
           >
@@ -320,7 +327,8 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref }
       </div>
       {scales && ready && paintedPage && pdf && <PlanZoneEditor key={page + "/" + scales.updatedAt}
         source={scales} canvas={canvas} pdf={pdf} page={paintedPage}
-        initialPresentation={initialView?.page === page ? initialView.zones : undefined} onPresentation={updateZone} />}
+        initialPresentation={initialView?.page === page ? initialView.zones : undefined}
+        onPresentation={updateZone} onSaving={onBusy} />}
       <span className="sr-only" id={instructionsId}>Glissez pour déplacer le PDF. Sur un repère, maintenez Espace ou le bouton central. Pincez ou utilisez Ctrl ou Commande avec la molette pour zoomer.</span>
       <div {...navigation.viewport} className={planViewportClass + " document-pdf-pages"} ref={container} tabIndex={ready ? 0 : -1} role="region" aria-label="Aperçu PDF"
         aria-describedby={instructionsId}>

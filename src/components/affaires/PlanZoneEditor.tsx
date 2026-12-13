@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createPortal } from "react-dom";
@@ -20,15 +20,16 @@ export type PlanScaleControls = {
 export type PlanScaleSource = PlanScaleControls & {
   projectId: string; documentId: string; name: string; updatedAt?: string | null; view?: DrawingView;
 };
-export type ZonePresentation = { active: number; hidden: boolean };
+export type ZonePresentation = { active: number; hidden: boolean; pointing: Point[] | null };
 
 const plural = (count: number) => count + (count > 1 ? " zones" : " zone");
 const rounded = (n: number) => Number(n.toFixed(3));
 
-export default function PlanZoneEditor({ source, canvas, pdf, page, initialPresentation, onPresentation }: {
+export default function PlanZoneEditor({ source, canvas, pdf, page, initialPresentation, onPresentation, onSaving }: {
   source: PlanScaleSource; canvas: RefObject<HTMLCanvasElement | null>; pdf: PDFDocumentProxy; page: PDFPageProxy;
   initialPresentation?: ZonePresentation;
   onPresentation?: (state: ZonePresentation) => void;
+  onSaving?: (saving: boolean) => void;
 }) {
   const { projectId, documentId, view, drafts, updatedAt, onSummary } = source;
   const saved = view?.scaleSheets;
@@ -41,8 +42,11 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
   const [zones, setZones] = useState<SheetZone[] | null>(null);
   const [hidden, setHidden] = useState(initialPresentation?.hidden ?? false);
   const [active, setActive] = useState(initialPresentation?.active ?? -1);
-  useEffect(() => onPresentation?.({ active, hidden }), [active, hidden, onPresentation]);
-  const [pointing, setPointing] = useState<Point[] | null>(null);
+  const [pointing, setPointing] = useState<Point[] | null>(initialPresentation?.pointing ?? null);
+  const loaded = zones !== null;
+  useLayoutEffect(() => {
+    if (loaded) onPresentation?.({ active, hidden, pointing });
+  }, [active, hidden, pointing, loaded, onPresentation]);
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -128,18 +132,20 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
       return;
     }
     setSaving(true);
+    onSaving?.(true);
     setError("");
+    const submittedDraft = drafts.get(key);
     try {
       const sha256 = await planFingerprint(pdf);
       const response = await savePlanZones({ projectId, documentId, updatedAt, sha256, sheet: result.data });
       if ("error" in response) { setError(response.error); return; }
-      drafts.delete(key);
+      if (drafts.get(key) === submittedDraft) drafts.delete(key);
       setInitial(zones);
       setAttempted(false);
       setRetained(true);
       select(-1);
     } catch { setError("Impossible d’enregistrer les cadres. Vérifiez la connexion et réessayez."); }
-    finally { setSaving(false); }
+    finally { setSaving(false); onSaving?.(false); }
   }
   return <section className="plan-zone-tools" aria-label="Échelles par zone">
     <div>
