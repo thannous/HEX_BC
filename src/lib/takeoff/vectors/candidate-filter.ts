@@ -5,7 +5,7 @@ import { boxContains, boxesOverlap, emptyBox, extendBox, type Box } from "@/lib/
 import { isTint, isTintOrShade, readAirDuctLegend } from "@/lib/takeoff/vectors/legend";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
-import { mergeTextLines, readLabelBlocks } from "@/lib/takeoff/vectors/labels";
+import { mergeTextLines, readMergedLabelBlocks } from "@/lib/takeoff/vectors/labels";
 import { nonNetworkLayerKind, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // The groups never sent to Decisions (TI-704): they can never be a network. On
@@ -101,10 +101,11 @@ const isLabelText = (str: string) => {
  * or that belongs to a label block (labels.ts readLabelBlocks: « QRS » then « DN 22 », a label on two lines).
  */
 function labelPieces(texts: readonly VectorText[]) {
-  const lines = mergeTextLines(texts).map((line) => textBox(line).box);
+  const merged = mergeTextLines(texts);
+  const lines = merged.map((line) => textBox(line).box);
   const inLines = boxIndex(lines);
   const labelled = new Set<number>();
-  for (const block of readLabelBlocks(texts)) for (const box of block.lines) for (const id of inLines(centreOf(box))) labelled.add(id);
+  for (const block of readMergedLabelBlocks(merged)) for (const box of block.lines) for (const id of inLines(centreOf(box))) labelled.add(id);
   for (const text of texts) if (isLabelText(text.str)) for (const id of inLines(centreOf(textBox(text).box))) labelled.add(id);
   return (text: VectorText) => isLabelText(text.str) || inLines(centreOf(textBox(text).box)).some((id) => labelled.has(id));
 }

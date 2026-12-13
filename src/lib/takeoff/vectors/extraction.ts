@@ -107,7 +107,9 @@ const write = (message) => process.stdout.write("${MARKER}" + JSON.stringify(mes
 async function openDocument() {
   const bytes = require("node:fs").readFileSync(${SCRIPT_ON_STDIN ? 4 : 0});
   const pdfjs = await import(input.pdfUrl);
-  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), standardFontDataUrl: input.packageRoot + "/standard_fonts/",
+  // Give pdfjs the exact input buffer. Small, pooled Buffers stay isolated.
+  const data = bytes.byteLength === bytes.buffer.byteLength ? new Uint8Array(bytes.buffer) : new Uint8Array(bytes);
+  const task = pdfjs.getDocument({ data, standardFontDataUrl: input.packageRoot + "/standard_fonts/",
     cMapUrl: input.packageRoot + "/cmaps/", cMapPacked: true, wasmUrl: input.packageRoot + "/wasm/", iccUrl: input.packageRoot + "/iccs/",
     useWorkerFetch: false, isEvalSupported: false, enableScripting: false, useSystemFonts: false, verbosity: 0, stopAtErrors: true,
     // For a font whose texts hold control characters (glyph-index-text.ts): the widths it declares, the code and the
@@ -295,7 +297,7 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
     const shown = [];
     const groupIndex = new Map();
     const groups = [];
-    const paths = [];
+    const pathRuns = [];
     let points = new Float32Array(1 << 16);
     let used = 0;
     const counts = { operators: ops.fnArray.length, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: 0 };
@@ -483,7 +485,12 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
               }
               const begin = used / 2;
               for (let k = 0; k < coords.length; k += 2) push(coords[k], coords[k + 1]);
-              paths.push(group, begin, used / 2 - begin, Number(closed));
+              // The vertices of successive paths are contiguous. A run carries
+              // [group, repetitions, vertex count per path, end flags].
+              const prev = pathRuns.length - 4, count = used / 2 - begin, flags = Number(closed);
+              if (prev >= 0 && pathRuns[prev] === group && pathRuns[prev + 2] === count && pathRuns[prev + 3] === flags) {
+                pathRuns[prev + 1]++;
+              } else pathRuns.push(group, 1, count, flags);
             };
             // The fill of this paint lies under its own stroke; a fill-only paint before it under a stroke of its ring.
             const ownFill = FILL.has(paint) && state.fillAlpha > 0;
@@ -803,7 +810,7 @@ async function read({ page: pageNumber, includeFilledSymbols }) {
     const view = Array.from(page.view);
     return { ok: true, version: input.version, page: pageNumber, pages: pdf.numPages,
       width: viewport.width, height: viewport.height, userUnit: page.userUnit, rotate: page.rotate, view,
-      layers, groups, texts, fonts, paths, points: Buffer.from(points.buffer, 0, used * 4).toString("base64"),
+      layers, groups, texts, fonts, pathRuns, points: Buffer.from(points.buffer, 0, used * 4).toString("base64"),
       counts: { ...counts, imageCoverage: covered.reduce((sum, cell) => sum + cell, 0) / (GRID * GRID) },
       timings: { operators_ms: Math.round(t1 - t0), walk_ms: Math.round(t2 - t1), text_ms: Math.round(t3 - t2) },
       memory: { max_rss_kb: process.resourceUsage().maxRSS, heap_used_mb: Math.round(process.memoryUsage().heapUsed / 1048576) } };
@@ -840,12 +847,16 @@ const GlyphFontSchema = z.object({
   /** The embedded font file as pdfjs kept it, in base64, or null when it has none or exceeds maxFontBytes or maxFontsBytes. */
   file: z.string().nullable(),
 }).strict();
+// The page can contain millions of path indices. Validate the JSON array in
+// place with the same non-negative safe-integer constraint, without cloning it.
+const PathIndices = z.custom<number[]>((value) =>
+  Array.isArray(value) && value.every(n => Number.isSafeInteger(n) && n >= 0));
 const OutputSchema = z.discriminatedUnion("ok", [
   z.object({
     ok: z.literal(true), version: z.literal(VECTOR_EXTRACTION_VERSION), page: z.number().int().positive(), pages: z.number().int().positive(),
     width: z.number().positive(), height: z.number().positive(), userUnit: z.number().positive(), rotate: z.number().int(),
     view: z.array(z.number()).length(4), layers: z.array(LayerSchema), groups: z.array(GroupKeySchema),
-    texts: z.array(RawTextSchema), fonts: z.array(GlyphFontSchema), paths: z.array(z.number().int().nonnegative()), points: z.string(),
+    texts: z.array(RawTextSchema), fonts: z.array(GlyphFontSchema), pathRuns: PathIndices, points: z.string(),
     counts: z.object({
       operators: z.number().int(), strokePaths: z.number().int(), fillPaths: z.number().int(), clipPaths: z.number().int(),
       images: z.number().int(), imageCoverage: z.number().min(0).max(1),
@@ -895,16 +906,36 @@ export class VectorExtractionError extends Error {
 
 function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: number): VectorPageExtraction {
   const bytes = Buffer.from(raw.points, "base64");
-  if (bytes.byteLength % 4 !== 0) throw new VectorExtractionError("invalid_output", "Tampon de points invalide.");
-  const points = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-  if (raw.paths.length % 4 !== 0) throw new VectorExtractionError("invalid_output", "Index des tracés invalide.");
-  const paths: VectorPath[] = [];
-  for (let index = 0; index < raw.paths.length; index += 4) {
-    const [group, start, count, closed] = raw.paths.slice(index, index + 4);
-    if (group >= raw.groups.length || (start + count) * 2 > points.length || count < 2 || closed > 5) {
+  if (bytes.byteLength % 8 !== 0 || bytes.byteLength > VECTOR_EXTRACTION_LIMITS.maxPoints * 8) {
+    throw new VectorExtractionError("invalid_output", "Tampon de points invalide.");
+  }
+  const points = new Float32Array(bytes.byteLength === bytes.buffer.byteLength
+    ? bytes.buffer
+    : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  // Each run describes consecutive paths of the same style, size and end
+  // flags. Prove complete coverage of the point buffer before expanding it.
+  const runs = raw.pathRuns;
+  if (runs.length % 4 !== 0) throw new VectorExtractionError("invalid_output", "Index des tracés invalide.");
+  let pathsCount = 0, used = 0;
+  for (let i = 0; i < runs.length; i += 4) {
+    const group = runs[i], repeat = runs[i + 1], count = runs[i + 2], closed = runs[i + 3];
+    used += repeat * count;
+    if (group >= raw.groups.length || repeat < 1 || count < 2 || closed > 5 || used * 2 > points.length) {
       throw new VectorExtractionError("invalid_output", "Tracé hors du tampon de points.");
     }
-    paths.push({ group, start, count, closed: closed === 1 || closed === 2, ...(closed === 2 && { filled: true }), ...(closed > 2 && { clipped: closed - 2 }) });
+    pathsCount += repeat;
+  }
+  if (used * 2 !== points.length) throw new VectorExtractionError("invalid_output", "Tampon de points incomplet.");
+  const paths = new Array<VectorPath>(pathsCount);
+  let start = 0, next = 0;
+  for (let i = 0; i < runs.length; i += 4) {
+    const group = runs[i], repeat = runs[i + 1], count = runs[i + 2], closed = runs[i + 3];
+    for (let n = 0; n < repeat; n++) {
+      paths[next++] = closed > 2 ? { group, start, count, closed: false, clipped: closed - 2 }
+        : closed === 2 ? { group, start, count, closed: true, filled: true }
+        : { group, start, count, closed: closed === 1 };
+      start += count;
+    }
   }
   return {
     page: raw.page, pages: raw.pages, width: raw.width, height: raw.height, userUnit: raw.userUnit, rotate: raw.rotate,

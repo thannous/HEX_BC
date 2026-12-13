@@ -326,6 +326,12 @@
   max-inline-size: 100%;
 }
 
+/* The open results cover the symbol tool's flyout (layer 3) on a one-page
+   plan. Let a click reach the result, and restore the usual order on close. */
+.planSearch:has(> .planSearchCard[data-open]) {
+  z-index: 4;
+}
+
 .planSearchField {
   padding-inline-start: var(--space-2);
 }

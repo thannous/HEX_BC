@@ -13,6 +13,7 @@ import {
   locatableObservations,
   observationTerms,
   ocrLabelLines,
+  prepareLabelSearch,
   quotedTerms,
 } from "./count-mark-labels";
 import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
@@ -83,6 +84,49 @@ describe("the observations a reading lets locate", () => {
 });
 
 describe("the label locator on a vector page", () => {
+  it("reuses a page's postings across observations, preserving plurals, line order and compound boundaries", () => {
+    let unrelatedReads = 0;
+    const line = (source: VectorText) => ({ line: source, runs: [{ text: source, start: 0, end: source.str.length }] });
+    const others = Array.from({ length: 170 }, (_, i) => line({
+      ...text("Hall", i * 10, 55),
+      get str() { unrelatedReads++; return "Hall"; },
+    }));
+    const lines = [
+      line(text("LAVABOS", 70, 180)), ...others, line(text("Évier", 40, 100)),
+      line(text("LAVABOX", 60, 120)), line(text("EU-EV", 70, 30)), line(text("Eaux usées", 70, 45)),
+    ];
+    const find = prepareLabelSearch(lines, () => true);
+    for (let i = 0; i < 5; i++) expect(find(["absent"])).toEqual([]);
+    unrelatedReads = 0;
+    expect(find(["evier", "Lavabo", "LAVABOS"]).map(({ text }) => text)).toEqual(["LAVABOS", "Évier", "LAVABOX"]);
+    expect(find(["evier", "Lavabo"], true).map(({ text }) => text)).toEqual(["LAVABOS"]);
+    expect(find(["EU"])).toEqual([]);
+    expect(find(["EU-EV"])).toHaveLength(1);
+    expect(find(["Eau usée"])).toHaveLength(1);
+    expect(find(["Salle de bain"])).toHaveLength(0);
+    expect(unrelatedReads).toBe(0);
+    const image = ocrLabelLines([{ text: text("Douche", 40, 180), confidence: 0.6 }]);
+    expect(find(["Douche"])).toHaveLength(0);
+    const reread = prepareLabelSearch([...lines, ...image], () => true);
+    for (let i = 0; i < 4; i++) expect(reread(["Douche"])[0]?.ocr?.confidence).toBe(0.6);
+  });
+
+  it("keeps dense occurrences distinct and joins duplicates even across the search bands", () => {
+    const texts = Array.from({ length: 150 }, (_, i) => text("WC", 20 + i * 13, 24 + i * 24));
+    const repeated = [texts[4], texts[72], text("WC", texts[66].x, texts[66].y + 3)];
+    const lines = [...texts, ...repeated].map((source) => ({
+      line: source, runs: [{ text: source, start: 0, end: source.str.length }],
+    }));
+    const ocr = ocrLabelLines([{ text: texts[132], confidence: 0.6 }, { text: text("WC", 40, 100), confidence: 0.9 }]);
+    const find = prepareLabelSearch([...lines, ...ocr], () => true);
+    const first = find(["WC"]);
+    expect(first).toHaveLength(151);
+    expect(first[132].ocr).toBeUndefined();
+    expect(first.at(-1)?.ocr?.confidence).toBe(0.9);
+    expect(find(["absent"])).toEqual([]);
+    expect(find(["WC"])).toEqual(first);
+  });
+
   it("proposes every whole-token occurrence of the quoted term, case and accents ignored, more than counted included", () => {
     const page = sheet([text("WC", 100, 100), text("wc", 300, 100), text("Wc PMR", 500, 100), text("WCX", 100, 300),
       text("lavabo", 200, 300)]);

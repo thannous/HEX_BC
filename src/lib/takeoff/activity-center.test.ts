@@ -344,7 +344,19 @@ function createSupabaseMock(input?: {
   ];
 
   return {
-    rpc: vi.fn(async (name: string, args: { p_limit?: number; p_offset?: number; p_job_id?: string | null } = {}) => {
+    rpc: vi.fn((
+      name: string,
+      args: { p_limit?: number; p_offset?: number; p_job_id?: string | null; p_tenant_id?: string } = {},
+      options?: SelectOptions
+    ) => {
+      if (name === "read_takeoff_apply_items") {
+        return {
+          select: vi.fn(() => createSelectBuilder(
+            takeoffItems.filter(item => item.tenant_id === args.p_tenant_id && item.job_id === args.p_job_id),
+            options
+          )),
+        };
+      }
       if (name !== "list_affaire_takeoff_completions") throw new Error(`Unexpected RPC: ${name}`);
       if (input?.completions) {
         const offset = args.p_offset ?? 0;
@@ -778,8 +790,15 @@ describe("listActivityCenterJobs: the resume of stopped analyses", () => {
     signIn(supabase, tenantRole);
 
     const response = await listActivityCenterJobs({ project_id: PROJECT_ID, limit: 20, offset: 0 });
+    expect(response.jobs.map(row => row.jobId).sort()).toEqual(ids.slice(0, cases.length));
+    expect(supabase.rpc.mock.calls.some(([name]) => name === "read_takeoff_apply_items")).toBe(false);
     for (const row of response.jobs) {
       const { job } = await getTakeoffJobDetails(row.jobId, {});
+      expect(supabase.rpc).toHaveBeenCalledWith(
+        "read_takeoff_apply_items",
+        { p_tenant_id: TENANT_ID, p_job_id: row.jobId },
+        { count: "exact" }
+      );
       expect(row.resume, row.jobId).toBeDefined();
       expect(job.resume, row.jobId).toEqual({ action: row.resume!.action, reason: row.resume!.reason, available_at: row.resume!.availableAt });
       expect(job.can_resubmit, row.jobId).toBe(row.canResubmit);

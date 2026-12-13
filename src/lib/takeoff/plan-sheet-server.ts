@@ -57,7 +57,7 @@ export async function readPlanSheet(
       supabase
         .from("takeoff_jobs")
         .select(
-          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,sources:preparation_snapshot->preparation->sources,choices:preparation_snapshot->plan_reading_choices",
+          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,choices:preparation_snapshot->plan_reading_choices",
           { count: "exact" },
         )
         .eq("tenant_id", tenantId)
@@ -122,6 +122,36 @@ export async function readPlanSheet(
   );
   if (requests.error) throw mapSupabaseError(requests.error, READ_ERROR);
   const requestById = new Map(requests.data?.map((request) => [request.id, request]));
+  // Jobs launched together share one sealed manifest. Index its files once,
+  // keeping the first occurrence just like the unindexed single-plan lookup.
+  const manifests = new Map<string, { files: ReadingFile[]; byId: Map<string, ReadingFile> }>();
+  const declared = new Set<string>();
+  for (const request of requestById.values()) {
+    const listed = manifestReadingFiles(request.plans);
+    const byId = new Map<string, ReadingFile>();
+    for (const file of listed) if (!byId.has(file.id)) byId.set(file.id, file);
+    manifests.set(request.id, { files: listed, byId });
+    if (request.item_list_revision_id && Array.isArray(request.plans)) {
+      for (const plan of request.plans) {
+        const logicalId = asRecord(plan)?.logical_id;
+        if (typeof logicalId === "string") declared.add(logicalId.toLowerCase());
+      }
+    }
+  }
+  // A sealed launch already carries the files for all its units. Only
+  // legacy or unmatched jobs need the (often identical) list of sources
+  // from their individual snapshots. Read it under the same member scope.
+  const unsealed = sortedJobs.filter(job => !job.launch_request_id || job.plan_set_id !== planSetId ||
+    !manifests.get(job.launch_request_id)?.files.length).map(job => job.id);
+  const legacy = await readAllRowsInChunks(unsealed, chunk => supabase
+    .from("takeoff_jobs")
+    .select("id,sources:preparation_snapshot->preparation->sources", { count: "exact" })
+    .eq("tenant_id", tenantId)
+    .eq("project_id", projectId)
+    .in("id", chunk));
+  if (legacy.error) throw mapSupabaseError(legacy.error, READ_ERROR);
+  const fallback = new Map(legacy.data?.map(row => [row.id, row.sources]));
+  if (unsealed.some(id => !fallback.has(id))) throw new Error(READ_ERROR);
   const ids = new Set(files.map((file) => file.id));
   const fileNames = files.map((f) => ({
     id: f.id,
@@ -130,20 +160,20 @@ export async function readPlanSheet(
   }));
   const jobFiles = sortedJobs.map((job) => {
     const request = job.launch_request_id ? requestById.get(job.launch_request_id) : null;
-    const jobSources = (Array.isArray(job.sources) ? job.sources : []) as unknown as typeof sources;
-    const plans = jobSources.filter((s) => s.kind === "plan" && s.active && s.plan_set_id === planSetId);
+    const prior = fallback.get(job.id);
+    const jobSources = (Array.isArray(prior) ? prior : []) as unknown as typeof sources;
     const unit = job.launch_unit_key?.startsWith("plan:") ? job.launch_unit_key.slice(5) : null;
-    const manifest = job.plan_set_id === planSetId ? manifestReadingFiles(request?.plans) : [];
-    let scoped: ReadingFile[] = manifest.length
-      ? manifest
-      : plans.map((p) => ({
+    const manifest = request && job.plan_set_id === planSetId ? manifests.get(request.id) : null;
+    let scoped: ReadingFile[] = manifest?.files.length
+      ? manifest.files
+      : jobSources.filter(s => s.kind === "plan" && s.active && s.plan_set_id === planSetId).map((p) => ({
           id: p.document_id,
           name: p.document_name,
           pages: p.pages,
         }));
     if (unit && job.plan_set_id === planSetId)
       scoped = [
-        scoped.find((p) => p.id === unit) ?? {
+        (manifest?.files.length ? manifest.byId.get(unit) : scoped.find(p => p.id === unit)) ?? {
           id: unit,
           name: null,
           pages: [],
@@ -374,65 +404,98 @@ export async function readPlanSheet(
       [entry.plan_logical_id, entry.item_id, entry.note?.split(" · réponse ").at(-1)].join("/"),
     ),
   );
+  // Historical sheets can name many files outside the sealed list readings.
+  // A missing manifest key is only a hint: the member's table facets (same
+  // takeoff_item_table_pairs as the scoped reader) decide which have no pair.
+  const uncertain = effective.flatMap(({ row, job }) =>
+    job.listRevisionId && !declared.has(row.key.toLowerCase()) ? [row.key.toLowerCase()] : []);
+  const absent = new Set<string>();
+  if (uncertain.length >= 8) {
+    const present = await readAllRowsInChunks(uncertain, chunk => supabase
+      .rpc("count_takeoff_item_table", { p_tenant_id: tenantId, p_project_id: projectId }, { count: "exact" })
+      .select("value").eq("facet", "plan").in("value", chunk), { primaryKey: "value" });
+    if (present.error) throw mapSupabaseError(present.error, READ_ERROR);
+    for (const key of uncertain) absent.add(key);
+    for (const { value } of present.data ?? []) absent.delete(value.toLowerCase());
+  }
   const labels = new Map(result.items.map((item) => [item.id, item.label]));
-  await Promise.all(
-    effective.map(async ({ row, job }) => {
-      for (const attempt of row.attempts) {
-        if (byJob.has(attempt.id)) attempt.sendAction = null;
+  await readCounters(effective, async ({ row, job }) => {
+    for (const attempt of row.attempts) {
+      if (byJob.has(attempt.id)) attempt.sendAction = null;
+    }
+    const pending = new Set<string>();
+    const offered = new Set<string>();
+    // Keep the most recent proposal for each poste, even when the last request asked for other postes.
+    for (const attempt of row.attempts) {
+      for (const answer of byJob.get(attempt.id) ?? []) {
+        if (answer.plan_logical_id !== row.key || offered.has(answer.item_id)) continue;
+        offered.add(answer.item_id);
+        if (accepted.has([row.key, answer.item_id, answer.id].join("/"))) continue;
+        row.proposals.push({
+          id: answer.id,
+          jobId: attempt.id,
+          itemId: answer.item_id,
+          label: labels.get(answer.item_id) ?? "Poste de la liste précédente",
+          quantity: answer.quantity,
+          unit: answer.unit,
+          pages: answer.searched_pages,
+        });
+        pending.add(answer.item_id);
       }
-      const pending = new Set<string>();
-      const offered = new Set<string>();
-      // Keep the most recent proposal for each poste, even when the last request asked for other postes.
-      for (const attempt of row.attempts) {
-        for (const answer of byJob.get(attempt.id) ?? []) {
-          if (answer.plan_logical_id !== row.key || offered.has(answer.item_id)) continue;
-          offered.add(answer.item_id);
-          if (accepted.has([row.key, answer.item_id, answer.id].join("/"))) continue;
-          row.proposals.push({
-            id: answer.id,
-            jobId: attempt.id,
-            itemId: answer.item_id,
-            label: labels.get(answer.item_id) ?? "Poste de la liste précédente",
-            quantity: answer.quantity,
-            unit: answer.unit,
-            pages: answer.searched_pages,
-          });
-          pending.add(answer.item_id);
-        }
-      }
-      if (!job.listRevisionId) {
-        const review = await readTakeoffAnalysisReview(
-          supabase,
-          { ...scope, jobIds: [job.id], file: job.anchor },
-          null,
-        );
-        row.pending = (review?.pending ?? 0) + pending.size;
-        return;
-      }
-      // Ask the same scoped table as the review. Previous successes still own items omitted from a partial relaunch.
-      let offset = 0;
-      for (;;) {
-        const { data, error } = await supabase
-          .rpc("read_takeoff_item_table", {
-            p_tenant_id: tenantId,
-            p_project_id: projectId,
-            p_plan_logical_id: row.key,
-            p_states: ["measured", "uncertain"],
-            p_decisions: ["pending"],
-            p_offset: offset,
-            p_limit: 100,
-          })
-          .select("item_id,matching_items,readings");
-        if (error) throw mapSupabaseError(error, READ_ERROR);
-        for (const record of data ?? []) {
-          if (Array.isArray(record.readings) && record.readings.some((v) => asRecord(v)?.sent !== true))
-            pending.add(record.item_id);
-        }
-        offset += data?.length ?? 0;
-        if (!data?.length || offset >= data[0].matching_items) break;
-      }
+    }
+    if (!job.listRevisionId) {
+      const review = await readTakeoffAnalysisReview(
+        supabase,
+        { ...scope, jobIds: [job.id], file: job.anchor },
+        null,
+      );
+      row.pending = (review?.pending ?? 0) + pending.size;
+      return;
+    }
+    if (absent.has(row.key.toLowerCase())) {
       row.pending = pending.size;
-    }),
-  );
+      return;
+    }
+    // Ask the same scoped table as the review. Previous successes still own items omitted from a partial relaunch.
+    let offset = 0;
+    for (;;) {
+      const { data, error } = await supabase
+        .rpc("read_takeoff_item_table", {
+          p_tenant_id: tenantId,
+          p_project_id: projectId,
+          p_plan_logical_id: row.key,
+          p_states: ["measured", "uncertain"],
+          p_decisions: ["pending"],
+          p_offset: offset,
+          p_limit: 1000,
+        })
+        // In a single logical plan each measured or uncertain item has one
+        // reading (takeoff_item_reading_pairs). Leave its answer and proof in SQL.
+        .select("item_id,matching_items,sent:readings->0->sent");
+      if (error) throw mapSupabaseError(error, READ_ERROR);
+      for (const record of data ?? []) {
+        if (record.sent === false) pending.add(record.item_id);
+      }
+      offset += data?.length ?? 0;
+      if (!data?.length || offset >= data[0].matching_items) break;
+    }
+    row.pending = pending.size;
+  });
   return result;
+}
+
+// Leave capacity for an operator's preview and writes when refreshing a
+// dossier with many readings. Finish outstanding reads before reporting a failure.
+async function readCounters<T>(plans: T[], read: (plan: T) => Promise<void>) {
+  let next = 0;
+  let failed = false;
+  const workers = await Promise.allSettled(Array.from({ length: Math.min(8, plans.length) }, async () => {
+    try {
+      while (!failed && next < plans.length) await read(plans[next++]);
+    } catch (error) {
+      failed = true;
+      throw error;
+    }
+  }));
+  for (const result of workers) if (result.status === "rejected") throw result.reason;
 }

@@ -22,7 +22,7 @@ import { spreadSizes, type SizeSeed } from "@/lib/takeoff/vectors/size-spread";
 import { hasPipeSpecification, railCallouts, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
 import { straightPathIds } from "@/lib/takeoff/vectors/pipe-insulation";
 import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
 import { foldSubNetwork, isDuctSectionLabel, isDuctSizeAlone, preferredSpelling, subNetworkOfLabel, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 import { findDiagramFrames } from "@/lib/takeoff/vectors/drawing-frames";
@@ -222,15 +222,20 @@ export function measureNetworks(input: {
   viewFrame?: Box | null;
 }): NetworkMeasure {
   const { model, classes } = input;
-  const frames = findDiagramFrames(model, classes, input.viewFrame);
+  // A diagram frame must contain some network ink. Without any, neither
+  // the frame test nor the segment pass below can select a stroke.
+  const eligible = classes.map(entry => isMeasuredNetwork(entry) || entry.candidates.length > 0);
+  const active = eligible.some(Boolean);
+  const frames = active ? findDiagramFrames(model, classes, input.viewFrame) : [];
   const excludedBoxes = [...input.legend.boxes, ...frames];
   const read: number[] = [];
   let excluded = 0;
-  model.segments.forEach((segment, id) => {
-    const entry = classes[model.segmentGroup[id]];
-    if (!isMeasuredNetwork(entry) && entry.candidates.length === 0) return;
+  const at = readStrokes(model);
+  if (active) model.segmentGroup.forEach((group, id) => {
+    if (!eligible[group]) return;
     // A near-white stroke of a network layer is background drawn in that layer, never pipe.
     if (model.segmentNearWhite[id]) return;
+    const segment = at(id);
     const mid = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
     if (excludedBoxes.some((box) => boxContains(box, mid))) {
       excluded += 1;
@@ -239,7 +244,8 @@ export function measureNetworks(input: {
     if (segmentLength(segment) > 1e-6) read.push(id);
   });
   const width = Math.max(model.extraction.width, 1);
-  const leaders = darkLeaderIndex(model, classes, width);
+  const leaders = input.labels.length || input.tintHeldLabels?.length
+    ? darkLeaderIndex(model, classes, width) : { index: new SegmentIndex([], width) };
   const { excluded: retained, review: scopeReview } = retainedExistingSegments(model, classes, input.labels, read,
     block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), LEADER_REACH_PT);
   excluded += retained.size;
@@ -249,7 +255,7 @@ export function measureNetworks(input: {
     return isAirNetwork(entry.class) || (!isMeasuredNetwork(entry) && isAirDuct(null, entry.candidates));
   };
   // An air duct's band is as wide as the widest duct the page prints (air-ducts.ts), a pipe's BAND_MAX_PT.
-  const ductBand = airDuctBand(input.labels, input.denominator, { segments: read.filter(isDuctSegment).map((id) => model.segments[id]), width,
+  const ductBand = airDuctBand(input.labels, input.denominator, { segments: read.filter(isDuctSegment).map((id) => at(id)), width,
     tips: (block) => traceLeaderTips(block, leaders, "size").map((trace) => trace.tip) });
   // A closed outline is its band: the edges facing each other across its inside are its two sides, cut to its axis.
   const outlined = retained.size ? read.filter(id => !retained.has(id)) : read;
@@ -258,9 +264,9 @@ export function measureNetworks(input: {
   if (ductOutlined.length) {
     for (const [id, side] of closedOutlineBands(model, new Set(ductOutlined), { angle: ANGLE_SPAN, width: ductBand.width })) outlines.set(id, side);
   }
-  const straight = straightPathIds(model);
+  const straight = read.length ? straightPathIds(model, eligible) : [];
   const clipped = new Map<number, number>();
-  model.extraction.paths.forEach((path, id) => {
+  if (read.length) model.extraction.paths.forEach((path, id) => {
     const start = model.pathSegment[id];
     if (!path.clipped || start < 0) return;
     const last = start + path.count - 2;
@@ -270,7 +276,7 @@ export function measureNetworks(input: {
   const raw = read.map((id): RawSegment => {
     const entry = classes[model.segmentGroup[id]];
     const side = outlines.get(id);
-    return { segment: side?.segment ?? model.segments[id], network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates,
+    return { segment: side?.segment ?? at(id), network: isMeasuredNetwork(entry) ? entry.class : null, candidates: entry.candidates,
       style: model.segmentStyle[id], band: side?.band, straight: straight[id], ...(clipped.has(id) && { clipped: clipped.get(id) }), ...(retained.has(id) && { retained: true }) };
   });
   // Networks are bundled apart: two pipes of different networks side by side never make one run.

@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { WORKSPACE_PANE_ATTRIBUTE } from "@/components/workspace";
 import { COUNT_FORMAT } from "@/lib/format/fr";
 import {
-  compactSearchText, PLAN_SEARCH_MIN_LENGTH, searchPlanSheets, type PlanSearchHit, type PlanSearchSheet, type PlanSearchSheetIndex,
+  compactSearchText, PLAN_SEARCH_MIN_LENGTH, preparePlanSearch, type PlanSearchHit, type PlanSearchSheet, type PlanSearchSheetIndex,
 } from "@/lib/takeoff/plan-search";
 import { cn } from "@/lib/utils";
 
@@ -30,15 +30,17 @@ const pageOf = (sheetId: string) => Number(sheetId.slice(sheetId.lastIndexOf("#"
  * so that the PDF is opened once while its plan is shown.
  */
 const detailPlanStore = (sourceKey: string | null, pageCount: number) => planSearchStore(`detail:${sourceKey ?? ""}:${pageCount}`, pageCount);
-const detailPlanSource = (sourceKey: string, href: string, page: number): PlanSearchSource => ({
+const detailPlanSource = (sourceKey: string, href: string, page: number, borrowText?: PlanSearchSource["borrowText"]): PlanSearchSource => ({
+  borrowText,
   sheetId: `${sourceKey}#${page}`, pdfKey: sourceKey, page, url: () => Promise.resolve(href),
 });
 
 /** The plan the detail shows, as its text is read: its copy (itemDetailPlanPdfSource) and its page count. */
-export type ItemDetailPlanText = { key: string; href: string; pageCount: number };
-export function itemDetailPlanText(plan: Pick<ItemDetailPlan, "view" | "pageCount">): ItemDetailPlanText | null {
+type ViewerText = Pick<PlanSearchSource, "borrowText">;
+export type ItemDetailPlanText = ViewerText & { key: string; href: string; pageCount: number };
+export function itemDetailPlanText(plan: ViewerText & Pick<ItemDetailPlan, "view" | "pageCount">): ItemDetailPlanText | null {
   const source = itemDetailPlanPdfSource(plan.view);
-  return source && plan.pageCount ? { ...source, pageCount: plan.pageCount } : null;
+  return source && plan.pageCount ? { ...source, pageCount: plan.pageCount, borrowText: plan.borrowText } : null;
 }
 
 /**
@@ -54,8 +56,8 @@ export function useItemDetailPlanPageText(text: ItemDetailPlanText | null, page:
   useEffect(() => store.hold(), [store]);
   useEffect(() => {
     if (!wanted || !sourceKey || !href || page < 1 || page > pageCount) return;
-    store.start([detailPlanSource(sourceKey, href, page)]);
-  }, [href, page, pageCount, sourceKey, store, wanted]);
+    store.start([detailPlanSource(sourceKey, href, page, text?.borrowText)]);
+  }, [href, page, pageCount, sourceKey, store, wanted, text?.borrowText]);
   return sourceKey ? index.indexes.get(`${sourceKey}#${page}`) ?? null : null;
 }
 
@@ -75,7 +77,7 @@ export function useItemDetailPlanPageText(text: ItemDetailPlanText | null, page:
  */
 export function useItemDetailPlanSearch({ plan, enabled, target }: {
   target?: TradeTarget;
-  plan: Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "onPage" | "bringOn">;
+  plan: ViewerText & Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "onPage" | "bringOn">;
   /** Offered where the detail shows a plan it can read (a poste shown, its copy available). */
   enabled: boolean;
 }) {
@@ -106,14 +108,15 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
   useEffect(() => store.hold(), [store]);
   useEffect(() => {
     if (!asked || !sourceKey || !href || pageCount === 0) return;
-    store.start(Array.from({ length: pageCount }, (_, at) => detailPlanSource(sourceKey, href, at + 1)));
-  }, [asked, href, pageCount, sourceKey, store]);
+    store.start(Array.from({ length: pageCount }, (_, at) => detailPlanSource(sourceKey, href, at + 1, plan.borrowText)));
+  }, [asked, href, pageCount, sourceKey, store, plan.borrowText]);
 
   const sheetId = `${sourceKey}#${plan.page}`;
   const pageText = index.indexes.get(sheetId);
   const trade = useTradeLabels(target, sourceKey, plan.page, open, pageText);
   const byPoste = !query && trade.label && sheets.length > 0;
-  const groups = useMemo(() => searchPlanSheets(sheets, index.indexes, deferredQuery, trade.scans), [deferredQuery, index.indexes, sheets, trade.scans]);
+  const search = useMemo(() => preparePlanSearch(deferredQuery), [deferredQuery]);
+  const groups = useMemo(() => search(sheets, index.indexes, trade.scans), [search, index.indexes, sheets, trade.scans]);
   const freeHits = useMemo(() => groups.flatMap((group) => group.hits), [groups]);
   const [originId, setOriginId] = useState<string | null>(null);
   const from = !byPoste && query === deferredQuery ? freeHits.find(hit => hit.id === (originId ?? currentId)) : undefined;

@@ -5,8 +5,7 @@ import { z } from "zod";
 import { readAffaireDocumentPreview } from "@/lib/affaires/intake-document-preview";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
-import { cartoucheScale } from "@/lib/takeoff/vectors/scale";
-import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
+import { readRevisionScale } from "@/lib/takeoff/vectors/scale";
 
 const reference = z.strictObject({
   projectId: z.uuid(),
@@ -23,22 +22,12 @@ export async function inspectRevisionScale(input: z.infer<typeof reference>) {
     if (createHash("sha256").update(bytes).digest("hex") !== args.hash)
       throw Error("La source du nouvel indice a changé.");
     const page = await extractVectorPage(bytes, args.page);
-    const { scale } = readVectorPage(page);
-    const denominator =
-      (scale.status === "verified" || scale.status === "format") &&
-      !scale.calibration?.multiple_scales &&
-      !cartoucheScale(page.texts).multipleScales
-        ? scale.denominator
-        : null;
-    const scaleStatus: "verified" | "format" | null =
-      denominator !== null && (scale.status === "verified" || scale.status === "format")
-        ? scale.status
-        : null;
+    const scale = readRevisionScale(page);
     return {
       width: page.width,
       height: page.height,
-      denominator,
-      scaleStatus,
+      denominator: scale?.denominator ?? null,
+      scaleStatus: scale?.scaleStatus ?? null,
     };
   });
 }

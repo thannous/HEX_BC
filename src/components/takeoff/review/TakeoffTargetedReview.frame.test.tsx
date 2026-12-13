@@ -15,8 +15,8 @@ vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ succ
 vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ profile: { tenant_role: "member" }, tenantId: "tenant" }) }));
 vi.mock("@/hooks/useFeatureFlag", () => ({ useFeatureFlag: () => ({ enabled: false, value: null }) }));
 vi.mock("@/lib/takeoff/client", () => ({
-  fetchTakeoffJobWithAllItems: vi.fn(),
-  fetchTakeoffDpgfComparison: vi.fn(),
+  fetchTakeoffReview: vi.fn(),
+  fetchTakeoffDpgfSummary: vi.fn(),
   patchTakeoffItems: vi.fn(),
   applyTakeoffJob: vi.fn(),
   isTakeoffApiError: () => false,
@@ -29,7 +29,7 @@ vi.mock("@/lib/takeoff/page-contributions-client", () => ({
 vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({ useTakeoffRequestActivity: () => ({ data: undefined }) }));
 
 import { TakeoffTargetedReview } from "@/components/takeoff/review/TakeoffTargetedReview";
-import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, patchTakeoffItems } from "@/lib/takeoff/client";
+import { fetchTakeoffDpgfSummary, fetchTakeoffReview, patchTakeoffItems } from "@/lib/takeoff/client";
 import { fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
@@ -51,7 +51,7 @@ function item(id: string, designation: string, extra: Partial<TakeoffJobItem> = 
 const ITEMS = [item(ids[0], "Réseau fictif A"), item(ids[1], "Réseau fictif B"), item(ids[2], "Réseau fictif C")];
 
 function job(level: "B" | "C", items = ITEMS) {
-  vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+  vi.mocked(fetchTakeoffReview).mockResolvedValue({
     job: { id: JOB_ID, status: "completed", level, source_file_name: "plan-fictif.pdf", plan_set_id: null, version_number: 1 },
     items: { data: items, pagination: { total: items.length, offset: 0, limit: 200 } },
   } as never);
@@ -77,7 +77,7 @@ function stubFetch(context: unknown, onRequest?: (url: string, init?: RequestIni
 
 beforeEach(() => {
   job("B");
-  vi.mocked(fetchTakeoffDpgfComparison).mockResolvedValue({ summary: { total_lines: 0, to_confirm: 0, significant_gaps: 0,
+  vi.mocked(fetchTakeoffDpgfSummary).mockResolvedValue({ summary: { total_lines: 0, to_confirm: 0, significant_gaps: 0,
     lines_without_proof: 0, forced_manual: 0, unused_takeoff_items: 0 } } as never);
   vi.mocked(fetchTakeoffJobPageContributions).mockResolvedValue({ version_id: VERSION_ID, pages: [], jobs: [],
     unidentified_item_ids: [], other_takeoff_line_count: 0 });
@@ -338,11 +338,47 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     expect(sendNote()).toBeVisible();
   });
 
+  it("drops a failed DPGF check when the same review is reused without a destination", async () => {
+    job("C", ITEMS.map(line => ({ ...line, rule_results: [], confidence: 0.99 })));
+    vi.mocked(fetchTakeoffDpgfSummary).mockRejectedValueOnce(new Error("indisponible"));
+    stubFetch(CONTEXT);
+    const { rerender } = review();
+    await screen.findByText(/Rapprochement DPGF indisponible/, {}, { timeout: 4000 });
+    expect(sendNote()).toHaveTextContent("Rapprochement DPGF indisponible");
+    const send = () => screen.getByRole("button", { name: "Envoyer au tableau de chiffrage" });
+    expect(send()).toBeDisabled();
+    rerender(<TakeoffTargetedReview jobId={JOB_ID} projectId={PROJECT_ID} versionId={null} canEdit />);
+    expect(screen.queryByText(/Rapprochement DPGF indisponible/)).toBeNull();
+    expect(send()).toBeEnabled();
+    expect(fetchTakeoffDpgfSummary).toHaveBeenCalledOnce();
+  });
+
+  it("does not unlock sending when a cancelled summary finishes after a version change", async () => {
+    job("C", ITEMS.map(line => ({ ...line, rule_results: [], confidence: 0.99 })));
+    stubFetch(CONTEXT);
+    let release = () => {};
+    vi.mocked(fetchTakeoffDpgfSummary).mockImplementationOnce(() => new Promise(resolve => {
+      release = () => resolve({
+        projection: "summary", job_id: JOB_ID, version_id: VERSION_ID, view: "all",
+        summary: { reliable_matches: 1, total_lines: 1, to_confirm: 0, significant_gaps: 0,
+          forced_manual: 0, lines_without_proof: 0, unused_takeoff_items: 0 },
+      });
+    })).mockImplementationOnce(() => new Promise(() => undefined));
+    const { rerender } = review();
+    await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
+    rerender(<TakeoffTargetedReview jobId={JOB_ID} projectId={PROJECT_ID}
+      versionId="55555555-5555-4555-8555-555555555555" canEdit />);
+    await waitFor(() => expect(fetchTakeoffDpgfSummary).toHaveBeenCalledTimes(2));
+    await act(async () => release());
+    expect(sendNote()).toHaveTextContent("Chargement du rapprochement DPGF…");
+    expect(screen.getByRole("button", { name: "Envoyer au tableau de chiffrage" })).toBeDisabled();
+  });
+
   // Round 2 of the lot's review: passing states (loading, saving) flashed as warnings in « Plan seul ».
   it("says a passing state as a neutral note, which leaves in « Plan seul », the same note warning once it blocks", async () => {
     job("C", ITEMS.map((line) => ({ ...line, rule_results: [], confidence: 0.99 })));
     let fail: (error: unknown) => void = () => undefined;
-    vi.mocked(fetchTakeoffDpgfComparison).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }) as never);
+    vi.mocked(fetchTakeoffDpgfSummary).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }) as never);
     stubFetch(CONTEXT);
     review();
     await screen.findByRole("region", { name: "Lecture vectorielle du plan" });

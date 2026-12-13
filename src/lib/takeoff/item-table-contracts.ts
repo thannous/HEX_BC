@@ -2,6 +2,7 @@ import { drawingKindSchema } from "./drawing-view";
 import { takeoffPaymentChoiceSchema } from "./payment-choice";
 import { markCoverageSchema, countMarkScheduleSchema } from "./count-mark-schedule";
 import { z } from "zod";
+import { itemTableGapSchema, itemTableSectionTitleSchema } from "./item-table-address-contracts";
 
 import { itemDpgfProposalSchema } from "./item-dpgf-proposal";
 
@@ -37,7 +38,7 @@ import { SHARED_BAND_LIMITS, sharedBandExclusionZoneSchema } from "@/lib/takeoff
  * the same key replays the same answer.
  */
 
-export const ITEM_TABLE_PAGE_SIZES = [25, 50, 100] as const;
+export { ITEM_TABLE_PAGE_SIZES, itemTableGapSchema, itemTableSectionTitleSchema } from "./item-table-address-contracts";
 export const ITEM_REVIEW_COMMAND_VERSION = 1 as const;
 
 const quantity = z.number().finite();
@@ -57,9 +58,6 @@ export const itemTableScopeSchema = z.discriminatedUnion("kind", [
 
 export const itemListOriginSchema = z.enum(ITEM_LIST_ORIGINS).describe(
   "Ce dont la dernière révision de la liste est issue : dpgf, gabarit, plans du dossier, ou autre ; nulle sans liste. Présent seulement si la demande porte listOrigin=1.");
-
-export const itemTableSectionTitleSchema = z.string().min(1).max(4000);
-export const itemTableGapSchema = z.literal("review");
 
 export const itemTableFilterSchema = z.object({
   states: z.array(z.enum(ITEM_AGGREGATE_STATES)).max(ITEM_AGGREGATE_STATES.length).optional(),

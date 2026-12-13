@@ -69,9 +69,12 @@ export class GoogleDriveReader {
     const listing = z.object({ files: z.array(driveFileSchema), nextPageToken: z.string().optional() }).parse(await response.json());
     return { location, folder, ...listing };
   }
-  private async readBytes(response: Response, maxBytes: number, overflow: DriveError) {
+  private async readBytes(response: Response, maxBytes: number, overflow: DriveError, exactSize = false) {
     if (!response.body) throw new DriveError(422, "DRIVE_EMPTY", "La pièce Drive est vide.");
     const reader = response.body.getReader();
+    // A media file has a validated size. Copy chunks directly into its one
+    // output buffer. A Workspace export has no declared media length.
+    const bytes = exactSize ? Buffer.alloc(maxBytes) : null;
     const chunks: Uint8Array[] = [];
     let size = 0;
     try {
@@ -82,12 +85,13 @@ export class GoogleDriveReader {
         if (done) break;
         size += value.byteLength;
         if (size > maxBytes) throw overflow;
-        chunks.push(value);
+        if (bytes) bytes.set(value, size - value.byteLength);
+        else chunks.push(value);
       }
     } finally {
       await reader.cancel().catch(() => undefined);
     }
-    return Buffer.concat(chunks, size);
+    return bytes ? bytes.subarray(0, size) : Buffer.concat(chunks, size);
   }
 
   private async verifyRead(file: DriveFile, bytes: Buffer) {
@@ -124,7 +128,7 @@ export class GoogleDriveReader {
     const expectedSize = Number(file.size);
     const response = await this.get(`files/${encodeURIComponent(file.id)}`, { alt: "media", ...ALL_DRIVES });
     const bytes = await this.readBytes(response, Math.min(expectedSize, DRIVE_MAX_FILE_BYTES),
-      new DriveError(422, "DRIVE_CHANGED", "Taille réelle refusée ou pièce modifiée pendant la lecture."));
+      new DriveError(422, "DRIVE_CHANGED", "Taille réelle refusée ou pièce modifiée pendant la lecture."), true);
     if (bytes.byteLength !== expectedSize)
       throw new DriveError(422, "DRIVE_INCOMPLETE", "Lecture Drive incomplète. Réessayez.");
     await this.verifyRead(file, bytes);

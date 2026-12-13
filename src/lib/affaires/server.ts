@@ -59,7 +59,7 @@ import {
   resolveAffairePreliminaryStructureCapability,
   type AffairePreliminaryStructureCapability,
 } from "@/lib/affaires/intake";
-import { fetchTakeoffDpgfSummaryForHub } from "@/lib/takeoff/server";
+import { fetchTakeoffDpgfSummaryForHub } from "@/lib/takeoff/dpgf-comparison-server";
 import {
   getTakeoffFailureReasonLabel,
   resolveTakeoffVisibleJobStatus,

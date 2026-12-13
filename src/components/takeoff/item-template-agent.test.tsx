@@ -8,7 +8,7 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { ApplyItemTemplateDialog, ITEM_TEMPLATE_PREVIEW_OPEN, ItemTemplatesUnavailable } from "./ApplyItemTemplateDialog";
 import { createItemTemplatePreviewController, ITEM_TEMPLATE_OUTSIDE } from "./item-template-webmcp";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
-import { TakeoffPageTools } from "./TakeoffPageTools";
+import { TakeoffToolsProvider as TakeoffPageTools } from "./TakeoffToolsProvider";
 import { createTakeoffToolViewStore } from "./takeoff-tool-view";
 
 // The preview of a template's application asked by an agent on the affaire's takeoff page (TI-741). Ways it could

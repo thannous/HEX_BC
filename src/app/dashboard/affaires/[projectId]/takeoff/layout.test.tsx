@@ -6,7 +6,7 @@ vi.mock("@/lib/auth/server", () => ({ getUserContext: vi.fn() }));
 vi.mock("@/lib/takeoff/feature-flags", () => ({ isTakeoffEnabled: vi.fn() }));
 vi.mock("@/lib/affaires/server", () => ({ fetchAffaireProjectBasic: vi.fn() }));
 
-import { TakeoffPageTools } from "@/components/takeoff/TakeoffPageTools";
+import { TakeoffToolsProvider } from "@/components/takeoff/TakeoffToolsProvider";
 import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { isAssistantEnabled } from "@/lib/assistant/model";
 import { getUserContext } from "@/lib/auth/server";
@@ -36,7 +36,7 @@ describe("the takeoff page's layout", () => {
     vi.stubEnv("MERGEONE_WEBMCP", "");
     vi.mocked(isAssistantEnabled).mockReturnValue(true);
     const element = await layout() as ReactElement<{ enabled: boolean; projectId: string }>;
-    expect(isValidElement(element) && element.type).toBe(TakeoffPageTools);
+    expect(isValidElement(element) && element.type).toBe(TakeoffToolsProvider);
     expect(element.props).toMatchObject({ enabled: false, projectId, userId });
   });
 

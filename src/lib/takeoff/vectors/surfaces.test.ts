@@ -4,6 +4,7 @@ import type { VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff
 import { fillCellPt } from "@/lib/takeoff/vectors/fill";
 import { ringArea, squarePointsToSquareMetres } from "@/lib/takeoff/vectors/geometry";
 import { vectorItems } from "@/lib/takeoff/vectors/items";
+import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { vectorItemRecords, vectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { readRoomSurfaces } from "@/lib/takeoff/vectors/surfaces";
@@ -151,6 +152,49 @@ function page(texts: VectorText[], rings: Ring[]): VectorPageExtraction {
 const ROOM_14: Ring = { x: 100, y: 100, width: sheet(4), height: sheet(3.5) };
 
 describe("readRoomSurfaces", () => {
+  it.each([0, Math.PI / 4, -Math.PI / 2, Math.PI, 2.7])("retains a long label and line order on dense sheets at %s rad", angle => {
+    const area = { ...line("24,10 m²", 450, 450, 3), angle };
+    const near = (str: string, along: number, up: number, width: number) => ({
+      ...line(str, area.x + along * Math.cos(angle) + up * Math.sin(angle),
+        area.y + along * Math.sin(angle) - up * Math.cos(angle), 3),
+      width, angle,
+    });
+    const room = [near("Atelier", -202, 7, 205), near("nord", 0, 3.5, 9), area];
+    const distant = Array.from({ length: 180 }, (_, i) => line("Repère " + i, 80, 10 + i * 4));
+    const expected = readRoomSurfaces(page(room, []), null);
+    expect(expected).toMatchObject([{ room: "Atelier nord", printed_m2: 24.1 }]);
+    expect(readRoomSurfaces(page([...distant, ...room], []), null)).toEqual(expected);
+  });
+
+  it("preserves reading order for two labels at the same height on a sloped baseline", () => {
+    // At 3:4 both labels are five points above the area. Sorting on y
+    // visits "nord" first, the opposite of the reading order.
+    const angle = -Math.atan2(3, 4);
+    const room = [
+      { ...line("Atelier", 447, 446, 3), angle },
+      { ...line("nord", 475, 425, 3), angle },
+      { ...line("24,10 m²", 450, 450, 3), angle, width: 50 },
+    ];
+    const distant = Array.from({ length: 180 }, (_, i) => line("Repère " + i, 80, 10 + i * 4));
+    const expected = readRoomSurfaces(page(room, []), null);
+    expect(expected).toMatchObject([{ room: "Atelier nord" }]);
+    expect(readRoomSurfaces(page([...distant, ...room], []), null)).toEqual(expected);
+  });
+
+  it("keeps the first segment and original style aligned across hidden layers", () => {
+    const extraction = page([], [ROOM_14, ROOM_14, ROOM_14]);
+    extraction.layers.push({ id: "hidden", name: "Masqué", visible: false });
+    extraction.groups.push({ ...extraction.groups[0], layer: "hidden" }, { ...extraction.groups[0], color: "#ffffff" });
+    extraction.paths[1].group = 1;
+    extraction.paths[2].group = 2;
+    const model = buildPageModel(extraction);
+    expect(Array.from(model.pathSegment)).toEqual([0, -1, 4]);
+    expect(model.segments).toHaveLength(8);
+    expect(Array.from(model.segmentGroup)).toEqual([0, 0, 0, 0, 2, 2, 2, 2]);
+    expect(Array.from(model.segmentStyle)).toEqual([0, 0, 0, 0, 2, 2, 2, 2]);
+    expect(Array.from(model.segmentNearWhite)).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+  });
+
   it("measures rooms only within retained frames and stores their geometry at the checked local scale", () => {
     const raw = page([line("Atelier 14.00m²", 150, 200), line("Réserve 56.00m²", 650, 200)], [ROOM_14, { ...ROOM_14, x: 600 }]);
     const zones = [50, 100].map((ratio, i) => ({

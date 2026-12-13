@@ -249,6 +249,7 @@ export function WorkspaceToolAction({ children, icon, shortcut, primary = false,
       aria-keyshortcuts={shortcut ? KEY_NAMES[shortcut] ?? shortcut : undefined}
       aria-pressed={pressed}
       data-primary={primary ? "" : undefined}
+      data-compact-label={compactLabel ? "" : undefined}
       className={styles.toolAction}
     >
       {icon}

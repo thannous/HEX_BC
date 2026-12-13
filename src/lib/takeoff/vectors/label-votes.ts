@@ -115,6 +115,8 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
  */
 export function classifyByLabels(model: PageModel, classes: readonly GroupClass[], labels: readonly LabelBlock[],
   correspondences?: ReadonlyMap<string, VectorClass>) {
+  // Page titles, areas and dimensions need no colour vote or leader index.
+  if (!labels.length) return { classes: [...classes], labels: [], tintHeldLabels: [] };
   const width = Math.max(model.extraction.width, 1);
   const leaders = darkLeaderIndex(model, classes, width, correspondences);
   // Prefer neutral strokes anchored at the label of an unlisted fluid when present.
@@ -123,8 +125,8 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   // A leader lands on the closest visible pipe, including a pipe already named by the legend.
   // Looking only at unclassified colours would redirect a drain's labels onto its neighbour.
   const pipeInk = model.extraction.groups.map((key) => !isGrey(key.color));
-  const candidates = new SegmentIndex(model.segments.map((segment, id) => (pipeInk[model.segmentStyle[id]] && !model.segmentNearWhite[id]
-    ? segment : { x0: NaN, y0: NaN, x1: NaN, y1: NaN })), width);
+  const candidates = new SegmentIndex(model.segments, width, undefined,
+    id => pipeInk[model.segmentStyle[id]] && !model.segmentNearWhite[id]);
   const votes = new Map<number, Map<NetworkCode, number>>();
   const unlisted = new Map<number, Set<LabelBlock>>();
   const ambiguous = new Set<number>();

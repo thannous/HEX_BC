@@ -369,6 +369,9 @@ describe("Déductions de surface sur le plan", () => {
       await expect.poll(async () => (await browser.webmcp.tools()).map(({ name }) => name)).toContain("proposer_deduction_metre");
       expect(await browser.webmcp.callTool("lire_surface_metre")).toMatchObject({ surface: target.vectorId, feuille: target.pageId,
         plan: planB, revision: "B", page: 7, surface_brute_m2: 100, surface_nette_m2: 100 });
+      // The tools remain registered during a repaint. Wait for the same
+      // editable sheet as a manual deduction before making the one proposal.
+      await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toBeEnabled();
       const staged = await browser.webmcp.callTool("proposer_deduction_metre", {
         surface: target.vectorId, feuille: target.pageId, point_m: [2.5, 2.5], motif: "Ouverture",
       });

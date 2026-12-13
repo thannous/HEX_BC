@@ -16,9 +16,9 @@ import {
 import { selectDecisionCandidates } from "@/lib/takeoff/vectors/group-decisions";
 import type { CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filter";
 import { vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
-import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import type { NetworkMeasure } from "@/lib/takeoff/vectors/measure";
-import { isRasterExtraction, readVectorPage, VECTOR_READING_VERSION, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { isRasterExtraction, prepareVectorPage, VECTOR_READING_VERSION, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { GroupEvidenceSession } from "@/lib/takeoff/vectors/group-evidence-render-server";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 import type { TakeoffItem } from "@/lib/takeoff/types";
@@ -164,7 +164,7 @@ export type VectorDecisionsHook = {
   drawWithExtraction?: boolean;
   /** One page of one pass (`pass` from 1): its groups classified, with the drawing started for it (the hook ends it). */
   classify: (document: VectorBenchDocument, page: number, extraction: VectorPageExtraction, reading: VectorPageReading, pass: number,
-    session?: GroupEvidenceSession | null) => Promise<GroupDecisionsOutcome>;
+    session: GroupEvidenceSession | null, model: PageModel) => Promise<GroupDecisionsOutcome>;
 };
 
 export type VectorDocumentSummary = { id: string; pages: VectorPageSummary[] };
@@ -454,9 +454,10 @@ export async function runVectorBench(input: {
           }
           const calibration = groups?.calibrations?.find((entry) => entry.page === page) ?? null;
           const options = { calibration, correspondences: correspondencesOf(groups, page), correspondenceSource: "document" as const };
-          let reading = readVectorPage(extraction, options);
+          const prepared = prepareVectorPage(extraction, options);
+          let reading = prepared.reading;
           // The groups the keyword reading would send (the hook selects the same ones), recorded with or without it.
-          const selection = selectDecisionCandidates(buildPageModel(extraction), reading);
+          const selection = selectDecisionCandidates(prepared.model, reading);
           const candidates: VectorPageCandidates = { selected: selection.candidates.map((candidate) => candidate.id), eligible: selection.eligible,
             left_out: selection.left_out, filtered: selection.filtered.map((entry) => ({ group: entry.id, reason: entry.reason })) };
           const read = clock();
@@ -466,14 +467,14 @@ export async function runVectorBench(input: {
             const given = drawing;
             drawing = null;
             try {
-              decided = await input.decisions.classify(document, page, extraction, reading, pass, given);
+              decided = await input.decisions.classify(document, page, extraction, reading, pass, given, prepared.model);
             } finally {
               // A drawing the hook left running ends here (a real one ends once).
               given?.cancel();
             }
             classified = clock();
             const answers = decisionsOfOutcome(decided);
-            if (answers.size > 0) reading = readVectorPage(extraction, { ...options, decisions: answers });
+            if (answers.size > 0) reading = prepared.withDecisions(answers);
           }
           const vector = reading.mode === "raster" ? { items: [], doubts: [] } : vectorItemsWithDoubts(reading, document.id);
           let items = vector.items;

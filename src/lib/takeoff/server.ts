@@ -1,6 +1,6 @@
 // Public compatibility facade; domain operations live in their server modules.
 
-export { fetchDpgfTakeoffComparison, fetchTakeoffDpgfSummaryForHub } from "@/lib/takeoff/dpgf-comparison-server";
+export { fetchDpgfTakeoffComparison, fetchTakeoffDpgfSummaryForHub, fetchDpgfQuantityBatch } from "@/lib/takeoff/dpgf-comparison-server";
 
 export { fetchTakeoffLineEvidencePanel } from "@/lib/takeoff/line-evidence-server";
 

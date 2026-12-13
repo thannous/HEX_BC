@@ -27,18 +27,21 @@ export type AffaireDossier = {
   // failed read keeps the documents on screen, and the next poll asks again. `itemDecisions`: the
   // plans' summary also counts the list's decisions (the overview's review step), which the poll never asks.
   reload: (options?: { itemDecisions?: boolean }) => Promise<void>;
+  // After an analysis, only enable the next edit if we could apply the new read.
+  reloadDocuments: () => Promise<boolean>;
 };
 
 class RefusedRead extends Error {}
+type ReadOutcome = "applied" | "superseded" | "failed";
 
-export async function readAffaireDossier(projectId: string, plans = false, itemDecisions = false): Promise<AffaireDossierRead> {
+export async function readAffaireDossier(projectId: string, plans = false, itemDecisions = false, signal?: AbortSignal): Promise<AffaireDossierRead> {
   const query = plans ? `?plans=1${itemDecisions ? "&items=1" : ""}` : "";
   const response = await fetch(`/api/affaires/${encodeURIComponent(projectId)}/intake${query}`, {
-    cache: "no-store", headers: { accept: "application/json" },
+    cache: "no-store", signal, headers: { accept: "application/json" },
   });
   if ([401, 403, 404].includes(response.status)) throw new RefusedRead(String(response.status));
   const payload = await response.json() as { ok?: boolean; data?: AffaireDossierRead };
-  if (!response.ok || !payload.ok || !payload.data) throw new Error("Lecture du dossier impossible.");
+  if (!response.ok || !payload.ok || !payload.data?.workspace) throw new Error("Lecture du dossier impossible.");
   return payload.data;
 }
 
@@ -95,8 +98,8 @@ export function useAffaireDossier(
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  const inFlight = useRef<Promise<void> | null>(null);
-  const next = useRef<Promise<void> | null>(null);
+  const inFlight = useRef<Promise<ReadOutcome> | null>(null);
+  const next = useRef<Promise<ReadOutcome> | null>(null);
   const refused = useRef(false);
   const plans = options.plans === true;
   const live = options.live !== false;
@@ -105,8 +108,10 @@ export function useAffaireDossier(
     const base = serverWorkspace.current;
     const items = itemsAsked.current;
     itemsAsked.current = false;
-    const pending = readAffaireDossier(projectId, plans, items).then((data) => {
-      if (!mounted.current || serverWorkspace.current !== base) return;
+    // A stalled poll must also release any read queued behind it.
+    const pending = readAffaireDossier(projectId, plans, items, AbortSignal.timeout(30_000)).then((data): ReadOutcome => {
+      if (!mounted.current) return "failed";
+      if (serverWorkspace.current !== base) return "superseded";
       const shown = fingerprint(data.workspace);
       lastShown.set(projectId, shown);
       setRead((prior) => {
@@ -120,27 +125,39 @@ export function useAffaireDossier(
         if (kept !== null && kept.key === key) return kept;
         return { base, key, data: plansSummary === undefined ? { workspace: data.workspace } : { workspace: data.workspace, plansSummary } };
       });
-    }, (error: unknown) => {
+      return "applied";
+    }, (error: unknown): ReadOutcome => {
       // An expired session or a withdrawn access: the page's own request redirects or refuses.
       if (error instanceof RefusedRead && mounted.current && !refused.current) {
         refused.current = true;
         window.location.reload();
       }
+      return "failed";
     }).finally(() => { inFlight.current = null; });
     inFlight.current = pending;
     return pending;
   }, [plans, projectId]);
 
-  const reload = useCallback((options?: { itemDecisions?: boolean }) => {
-    if (!live || refused.current) return Promise.resolve();
+  const queueRead = useCallback((options?: { itemDecisions?: boolean }): Promise<ReadOutcome> => {
+    if (!live || refused.current || !mounted.current) return Promise.resolve("failed");
     if (options?.itemDecisions) itemsAsked.current = true;
     if (inFlight.current === null) return start();
-    next.current ??= inFlight.current.then(() => {
+    next.current ??= inFlight.current.then((): ReadOutcome | Promise<ReadOutcome> => {
       next.current = null;
-      return refused.current ? undefined : start();
+      return refused.current || !mounted.current ? "failed" : start();
     });
     return next.current;
   }, [live, start]);
+
+  const reload = useCallback(async (options?: { itemDecisions?: boolean }) => {
+    await queueRead(options);
+  }, [queueRead]);
+  const reloadDocuments = useCallback(async () => {
+    // A server render from the action can replace the read's base. Try once
+    // against that new base, without repeating the action itself.
+    const outcome = await queueRead();
+    return (outcome === "superseded" ? await queueRead() : outcome) === "applied";
+  }, [queueRead]);
 
   const planConfirmedAt = server.workspace?.documents.reduce((latest, document) =>
     document.detectedCategory === "plans" && document.manuallyOverriddenAt && document.manuallyOverriddenAt > latest
@@ -172,6 +189,7 @@ export function useAffaireDossier(
     fromRead: current !== null,
     plansFromRead: current?.plansSummary !== undefined,
     reload,
+    reloadDocuments,
   };
 }
 

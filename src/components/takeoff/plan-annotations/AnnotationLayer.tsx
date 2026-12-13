@@ -26,7 +26,10 @@ export function AnnotationLayer({ frame, navigating = true }: { frame: ItemDetai
 }
 
 function Surface({ frame, model, navigating }: { frame: ItemDetailPageFrame; model: AnnotationState; navigating: boolean }) {
-  const { active, marks, tool, selected, draft, setDraft } = model;
+  const { marks, tool, selected, draft, setDraft } = model;
+  // A keyboard shortcut can arm a measurement before the palette's close
+  // effect runs. The annotation layer must yield the very first press.
+  const active = model.active && navigating;
   const root = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const [preview, show] = useState<Gesture | null>(null);

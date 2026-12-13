@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -104,10 +105,9 @@ const LazyValidationReviewPanel = dynamic(
   }
 );
 import {
-  fetchTakeoffDpgfComparison,
+  fetchTakeoffDpgfSummary,
   fetchAllTakeoffDpgfComparison,
-  fetchTakeoffJob,
-  fetchTakeoffJobWithAllItems,
+  fetchTakeoffReview,
   isTakeoffApiError,
   patchTakeoffItems,
 } from "@/lib/takeoff/client";
@@ -123,7 +123,6 @@ import type {
   TakeoffDpgfComparisonView,
   TakeoffItemBatchPatchResponse,
   TakeoffItemPatchEntry,
-  TakeoffJobItem,
   TakeoffTable,
 } from "@/lib/takeoff/types";
 
@@ -153,7 +152,6 @@ type DpgfFetchMode = "summary" | "detail";
 
 const AUTO_SAVE_DEBOUNCE_MS = 500;
 const POSED_NOTICE = "rounded-card border-border bg-surface p-6";
-const REVIEW_ITEMS_PAGE_SIZE = 200;
 const DPGF_COMPARE_PAGE_SIZE = 200;
 const DEFAULT_COMPARE_THRESHOLD = 0.8;
 const TAKEOFF_ITEM_PATCH_BATCH_MAX = 100;
@@ -309,13 +307,16 @@ export default function TakeoffReviewPage({
   const [applySelectionSubmitting, setApplySelectionSubmitting] = useState(false);
   const [applySelectionError, setApplySelectionError] = useState<string | null>(null);
 
-  const [dpgfCompare, setDpgfCompare] = useState<{
-    data: TakeoffDpgfComparisonResponse;
-    mode: DpgfFetchMode;
-  } | null>(null);
+  const [dpgfCompare, setDpgfCompare] = useState<
+    | { mode: "detail"; data: TakeoffDpgfComparisonResponse }
+    | { mode: "summary"; data: Awaited<ReturnType<typeof fetchTakeoffDpgfSummary>> }
+    | null
+  >(null);
   const dpgfCompareData = dpgfCompare?.data ?? null;
-  const [dpgfCompareLoading, setDpgfCompareLoading] = useState(false);
-  const [dpgfCompareError, setDpgfCompareError] = useState<string | null>(null);
+  const [readingDpgf, setDpgfCompareLoading] = useState(false);
+  const [dpgfReadError, setDpgfCompareError] = useState<string | null>(null);
+  const dpgfCompareLoading = versionId !== null && readingDpgf;
+  const dpgfCompareError = versionId !== null ? dpgfReadError : null;
   // TI-721: the read in flight. A newer read aborts it, so the comparison shown is always the last one asked for.
   const dpgfCompareReadRef = useRef<AbortController | null>(null);
 
@@ -345,41 +346,18 @@ export default function TakeoffReviewPage({
         setLoading(true);
         setLoadError(null);
 
-        const firstPage = await fetchTakeoffJob(jobId, {
-          signal: abortController.signal,
-          itemsLimit: REVIEW_ITEMS_PAGE_SIZE,
-          itemsOffset: 0,
-        });
+        const detail = await fetchTakeoffReview(jobId, { signal: abortController.signal });
         if (canceled) return;
+        const allItems = detail.items.data;
+        setJobFileName(detail.job.source_file_name);
+        setJobPlanSetId(detail.job.plan_set_id ?? null);
+        setJobLevel(detail.job.level);
+        setJobStatus(detail.job.status);
+        setJobVersionNumber(detail.job.version_number ?? null);
+        setGlobalConfidence(detail.result?.confidence ?? null);
+        setUnmeasuredQuantities(takeoffUnmeasuredQuantityMessages(detail.result?.warnings));
 
-        const allItems: TakeoffJobItem[] = [...firstPage.items.data];
-        const totalItems = firstPage.items.pagination.total;
-        let nextOffset =
-          firstPage.items.pagination.offset + firstPage.items.data.length;
-
-        while (allItems.length < totalItems) {
-          const page = await fetchTakeoffJob(jobId, {
-            signal: abortController.signal,
-            itemsLimit: REVIEW_ITEMS_PAGE_SIZE,
-            itemsOffset: nextOffset,
-          });
-          if (canceled) return;
-          if (page.items.data.length === 0) {
-            break;
-          }
-          allItems.push(...page.items.data);
-          nextOffset += page.items.data.length;
-        }
-
-        setJobFileName(firstPage.job.source_file_name);
-        setJobPlanSetId(firstPage.job.plan_set_id ?? null);
-        setJobLevel(firstPage.job.level);
-        setJobStatus(firstPage.job.status);
-        setJobVersionNumber(firstPage.job.version_number ?? null);
-        setGlobalConfidence(firstPage.result?.confidence ?? null);
-        setUnmeasuredQuantities(takeoffUnmeasuredQuantityMessages(firstPage.result?.warnings));
-
-        const resultTables = firstPage.result?.tables;
+        const resultTables = detail.result?.tables;
         if (Array.isArray(resultTables)) {
           setTables(resultTables as TakeoffTable[]);
         }
@@ -394,7 +372,7 @@ export default function TakeoffReviewPage({
         );
 
         if (
-          firstPage.job.level === "B" &&
+          detail.job.level === "B" &&
           Array.isArray(resultTables) &&
           resultTables.length > 0 &&
           !viewParam
@@ -427,28 +405,13 @@ export default function TakeoffReviewPage({
       try {
         setDpgfCompareLoading(true);
         setDpgfCompareError(null);
-        const response =
-          mode === "detail"
-            ? await fetchAllTakeoffDpgfComparison(
-                jobId,
-                {
-                  version_id: versionId,
-                  page_size: DPGF_COMPARE_PAGE_SIZE,
-                  view: dpgfCompareView,
-                },
-                { signal: read.signal }
-              )
-            : await fetchTakeoffDpgfComparison(
-                jobId,
-                {
-                  version_id: versionId,
-                  page_size: 1,
-                  view: dpgfCompareView,
-                },
-                { signal: read.signal }
-              );
+        const query = { version_id: versionId, view: dpgfCompareView };
+        const options = { signal: read.signal };
+        const result = mode === "detail"
+          ? { mode, data: await fetchAllTakeoffDpgfComparison(jobId, { ...query, page_size: DPGF_COMPARE_PAGE_SIZE }, options) } as const
+          : { mode, data: await fetchTakeoffDpgfSummary(jobId, query, options) } as const;
         if (read.signal.aborted) return;
-        setDpgfCompare({ data: response, mode });
+        setDpgfCompare(result);
       } catch (error) {
         if (read.signal.aborted) return;
         // A failed refresh keeps the comparison shown, and what is typed in it, under the error.
@@ -470,32 +433,41 @@ export default function TakeoffReviewPage({
     [dpgfCompareView, jobId, versionId]
   );
 
-  useEffect(() => () => dpgfCompareReadRef.current?.abort(), []);
+  useEffect(() => () => dpgfCompareReadRef.current?.abort(), [jobId, versionId]);
 
-  // The comparison of another view is dropped while rendering, so the read below starts once for the new view.
-  if (dpgfCompare && dpgfCompare.data.view !== dpgfCompareView) {
+  // A reused screen must not display or reuse the previous job's or version's counters.
+  if (dpgfCompare && (dpgfCompare.data.view !== dpgfCompareView ||
+      dpgfCompare.data.job_id.toLowerCase() !== jobId.toLowerCase() ||
+      dpgfCompare.data.version_id.toLowerCase() !== versionId?.toLowerCase())) {
     setDpgfCompare(null);
   }
 
+  // Losing a summary on a failed detail read doesn't change the need for details. Depending on the
+  // response object here would immediately fetch every page again on the same tab.
+  const nextMode: DpgfFetchMode = activeTab === "dpgf" ? "detail" : "summary";
+  const hasRequiredData =
+    dpgfCompare?.data.view === dpgfCompareView &&
+    (dpgfCompare.mode === "detail" || dpgfCompare.mode === nextMode);
   useEffect(() => {
-    const nextMode: DpgfFetchMode = activeTab === "dpgf" ? "detail" : "summary";
-    const hasRequiredData =
-      dpgfCompare?.data.view === dpgfCompareView &&
-      (dpgfCompare.mode === "detail" || dpgfCompare.mode === nextMode);
-
-    if (hasRequiredData) {
-      return;
-    }
-
-    void loadDpgfComparison(nextMode);
-  }, [activeTab, currentReviewMode, dpgfCompare, dpgfCompareView, loadDpgfComparison]);
+    if (!hasRequiredData) void loadDpgfComparison(nextMode);
+  }, [activeTab, currentReviewMode, hasRequiredData, loadDpgfComparison, nextMode]);
 
   // TI-721: the comparison stays shown while it is read again, so the decision being typed in it is kept. Emptying it
   // showed the loading state in its place and started a second read beside this one.
+  // A save can finish after navigation. Only refresh the same job and version,
+  // using the filter now on screen, before cancelling any in-flight read.
+  const activeRefresh = useRef<((job: string, version: string | null) => void) | null>(null);
+  useLayoutEffect(() => {
+    activeRefresh.current = (job, version) => {
+      // Never replace an already editable comparison with a summary on a quick tab switch.
+      if (job === jobId && version === versionId) void loadDpgfComparison("detail");
+    };
+    return () => { activeRefresh.current = null; };
+  }, [jobId, versionId, loadDpgfComparison]);
   const refreshDpgfCompare = useCallback(() => {
-    void loadDpgfComparison("detail");
-  }, [loadDpgfComparison]);
-  // The DPGF tab shows every line of its view. Until they are read (only the one-line summary read, or nothing yet, as
+    activeRefresh.current?.(jobId, versionId);
+  }, [jobId, versionId]);
+  // The DPGF tab shows every line of its view. Until they are read (only counters read, or nothing yet, as
   // on a view change before its read starts), it shows the loading state.
   const dpgfCompareDetail = dpgfCompare?.mode === "detail" ? dpgfCompare.data : null;
 
@@ -577,7 +549,7 @@ export default function TakeoffReviewPage({
       if (fresh && response.rule_states_refresh_required) {
         // Until the whole paginated refresh succeeds, no evaluated partner is displayed as settled.
         setItems((previous) => previous.map((item) => item.rules_evaluated_at ? { ...item, rules_stale: true } : item));
-        void fetchTakeoffJobWithAllItems(jobId).then((detail) => {
+        void fetchTakeoffReview(jobId).then((detail) => {
           if (patchSequence.current.sent !== sequence) return;
           const byId = new Map(detail.items.data.map((item) => [item.id, item]));
           setItems((previous) => previous.map((item) => item._dirty || item._saving || !byId.has(item.id) ? item
@@ -1017,12 +989,12 @@ export default function TakeoffReviewPage({
         editDeductions={canEdit && jobStatus === "completed"} reviewQuery={searchParams.toString()} surfaceLabels={visibleItems}
         calibrationDisabled={hasDirtyOrSaving}
         onCalibrationSaved={canEdit && jobStatus === "completed" ? async () => {
-          const detail = await fetchTakeoffJobWithAllItems(jobId);
+          const detail = await fetchTakeoffReview(jobId);
           const fresh = new Map(detail.items.data.map(item => [item.id, item]));
           setItems(previous => previous.map(item => item._dirty || item._saving ? item : { ...item, ...fresh.get(item.id) }));
         } : undefined}
         onRoomOutlineSaved={canEdit && jobStatus === "completed" ? async () => {
-          const detail = await fetchTakeoffJobWithAllItems(jobId);
+          const detail = await fetchTakeoffReview(jobId);
           setItems((previous) => {
             const byId = new Map(previous.map((item) => [item.id, item]));
             return detail.items.data.map((item) => {
@@ -1102,7 +1074,7 @@ export default function TakeoffReviewPage({
           applySelectionError={applySelectionError}
           dpgfCompareData={dpgfCompareDetail}
           dpgfCompareView={dpgfCompareView}
-          dpgfCompareLoading={dpgfCompareLoading || (dpgfCompareDetail === null && dpgfCompareError === null)}
+          dpgfCompareLoading={versionId !== null && (dpgfCompareLoading || (dpgfCompareDetail === null && dpgfCompareError === null))}
           dpgfCompareError={dpgfCompareError}
           onSetDpgfCompareView={setDpgfCompareView}
           onRefreshDpgfCompare={refreshDpgfCompare}

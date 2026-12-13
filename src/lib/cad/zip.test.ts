@@ -1,12 +1,25 @@
+import { crc32 as referenceCrc32 } from "node:zlib";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
-import { isZip, openZip } from "./zip";
+import { crc32, isZip, openZip } from "./zip";
 
 const text = (bytes: Uint8Array | null) => (bytes ? new TextDecoder().decode(bytes) : null);
 const LONG = "MergeOne ".repeat(4000);
 
 describe("zip archives", () => {
+  it("matches the ZIP checksum across short tails, unaligned views and incremental fragments", () => {
+    const bytes = Uint8Array.from({ length: 8213 }, (_, i) => (i * 41) ^ (i >>> 4));
+    for (let offset = 0; offset < 9; offset++) {
+      for (const size of [0, 1, 7, 8, 255, 256, 257, 1024 + offset, 8192]) {
+        const data = bytes.subarray(offset, offset + size);
+        const first = crc32(data.subarray(0, 259));
+        expect(crc32(data)).toBe(referenceCrc32(data));
+        expect(crc32(data.subarray(259), first)).toBe(referenceCrc32(data));
+      }
+    }
+  });
+
   it("preserves accented paths from legacy Windows ZIP exports", async () => {
     const name = "Etage/Reseau.pdf";
     const bytes = zipSync({ [name]: strToU8("plan") });

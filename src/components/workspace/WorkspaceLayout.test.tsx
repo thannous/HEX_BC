@@ -627,6 +627,19 @@ describe("Workspace sheets as the workspace turns", () => {
 });
 
 describe("Workspace toolbar actions", () => {
+  it("only keeps an icon in place of words for an action with a compact label", () => {
+    render(
+      <WorkspaceToolbar label="Verdict">
+        <WorkspaceToolAction icon={<ExternalLink />} compactLabel onClick={() => {}}>Ouvrir</WorkspaceToolAction>
+        <WorkspaceToolAction onClick={() => {}}>Annuler</WorkspaceToolAction>
+      </WorkspaceToolbar>,
+    );
+    const compact = screen.getByRole("button", { name: "Ouvrir" });
+    expect(compact).toHaveAttribute("data-compact-label");
+    expect(compact.querySelector("[data-tool-text]")).toHaveTextContent("Ouvrir");
+    expect(screen.getByRole("button", { name: "Annuler" })).not.toHaveAttribute("data-compact-label");
+  });
+
   it("words an action with its key, announces the key and keeps a disabled action reachable", async () => {
     const user = userEvent.setup();
     const onGood = vi.fn();

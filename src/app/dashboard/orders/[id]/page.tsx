@@ -30,7 +30,8 @@ import {
   type PurchaseOrderSendRouting,
 } from "@/lib/purchase-orders/send";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { DEVIS_BUCKET } from "@/lib/storage/buckets";
+import { signDevisLinks } from "@/lib/purchase-orders/devis-links-server";
+import { toDevisResponseItem } from "@/lib/purchase-orders/devis-response";
 
 import { OrderLineHistory } from "../_components/OrderLineHistory";
 import { loadTemplates } from "../templates/load";
@@ -136,23 +137,11 @@ export default async function OrderPage({
   const canManageDevis = order.status !== "canceled";
 
   const devisRecords = devisResult.error ? [] : devisResult.data ?? [];
+  const links = await signDevisLinks(supabase.storage, order.id, devisRecords);
   const devisItems: DevisItem[] = await Promise.all(
-    devisRecords.map(async (record) => {
-      const { data: signedData } = await supabase.storage
-        .from(DEVIS_BUCKET)
-        .createSignedUrl(record.storage_path, 60 * 10);
-
-      return {
-        id: record.id,
-        name: record.name,
-        originalFilename: record.original_filename,
-        fileSizeBytes: record.file_size_bytes,
-        mimeType: record.mime_type,
-        createdAt: record.created_at,
-        position: record.position,
-        downloadUrl: await browserStorageUrl(signedData?.signedUrl ?? null),
-      };
-    })
+    devisRecords.map(async (record, index) =>
+      toDevisResponseItem(record, await browserStorageUrl(links[index].data?.signedUrl ?? null))
+    )
   );
 
   const isDraft = order.status === "draft";

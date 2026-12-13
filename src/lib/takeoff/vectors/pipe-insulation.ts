@@ -1,6 +1,6 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { distanceToSegment, orientation, orientationGap, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { RawSegment } from "@/lib/takeoff/vectors/measure";
 
 export type IndependentRails = (rails: readonly (readonly RawSegment[])[]) => boolean;
@@ -15,16 +15,17 @@ export const INK_TOLERANCE = 0.18;
 
 /** Consecutive collinear strokes of one printed path are one straight for recognition. The measuring
  * pass still receives the original printed segments and every original station for changes of bore. */
-export function straightPathIds(model: PageModel) {
-  const ids = new Int32Array(model.segments.length);
+export function straightPathIds(model: PageModel, eligible?: readonly boolean[]) {
+  const at = readStrokes(model);
+  const ids = new Int32Array(model.segmentGroup.length);
   model.extraction.paths.forEach((path, i) => {
     const first = model.pathSegment[i];
-    if (path.count < 3 || first < 0) return;
+    if (path.count < 3 || first < 0 || (eligible && !eligible[model.segmentGroup[first]])) return;
     let start = first;
     const end = first + path.count - 1;
     for (let id = first + 1; id <= end; id++) {
       if (id < end) {
-        const a = model.segments[id - 1], b = model.segments[id];
+        const a = at(id - 1), b = at(id);
         const dx = a.x1 - a.x0, dy = a.y1 - a.y0, ex = b.x1 - b.x0, ey = b.y1 - b.y0;
         if (dx * ex + dy * ey > 0 && Math.abs(dx * ey - dy * ex) <= 0.001 * Math.min(Math.hypot(dx, dy), Math.hypot(ex, ey))) continue;
       }

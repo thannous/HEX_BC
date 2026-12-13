@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 
-import { AffaireQuantityReview } from "@/components/takeoff/AffaireQuantityReview";
-import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
+import { AffaireQuantityReview, TakeoffItemDetailScreen } from "../_components/TakeoffScreens";
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { getUserContext } from "@/lib/auth/server";
@@ -102,7 +101,7 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
       // The detail takes the whole height: a tool screen, its trail in the shell's status bar (at the start of its top
       // row under 64rem), no line of its own over the plan, which would move it.
       <div className="flex h-full min-h-0 flex-col">
-        <Suspense>
+        <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Chargement du poste…</p>}>
           <TakeoffItemDetailScreen projectId={projectId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} sentCountProofKey={sentCountProofKey}
             analysis={opening?.analysis} reviewNavigation={opening?.navigation}
             trail={[

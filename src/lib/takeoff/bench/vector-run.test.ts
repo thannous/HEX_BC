@@ -484,7 +484,9 @@ describe("Decisions classes in the vector bench (TI-662 L3c)", () => {
       documents: [benchDocument("a-plan-01", 1)], groups: new Map(), repeat: 1, extract: async () => plan(1, 1),
       decisions: {
         promptVersion: "fixture-groups-v1",
-        classify: async (document, pageNumber, _extraction, reading) => {
+        classify: async (document, pageNumber, extraction, reading, _pass, _session, model) => {
+          expect(model.extraction).toBe(extraction);
+          expect(model.groups.map(group => group.id)).toEqual(reading.groups.map(group => group.id));
           seen.push([document.id, pageNumber, reading.groups.find((group) => group.id === RED_ID)?.class ?? null]);
           return outcome([[RED_ID, "groupe_01", "EF", 0.9, "batch"], [BLUE_ID, "groupe_02", "EU", 0.42, "batch"]]);
         },

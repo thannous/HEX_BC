@@ -398,19 +398,19 @@ async function runVector(args: VectorBenchArgs, owner: ChatGptOwner | null) {
   const hook: VectorDecisionsHook | undefined = owner && localCall ? {
     promptVersion: GROUP_LOCAL_MODEL_PROMPT_VERSION,
     ...drawing("local"),
-    classify: async (document, _page, extraction, reading, pass, session) => {
+    classify: async (document, _page, extraction, reading, pass, session, model) => {
       // Each document's allowance, per pass.
       const key = `${pass}:${document.id}`;
       const left = localLeft.get(key) ?? GROUP_LOCAL_MODEL_LIMITS.requestsPerDocument;
-      const outcome = await classifyVectorGroupsLocal({ bytes: document.bytes, extraction, reading, call: localCall, limits: { maxRequests: left }, log, session });
+      const outcome = await classifyVectorGroupsLocal({ bytes: document.bytes, extraction, reading, model, call: localCall, limits: { maxRequests: left }, log, session });
       localLeft.set(key, left - outcome.calls.length);
       return outcome;
     },
   } : owner && budget ? {
     promptVersion: GROUP_DECISIONS_PROMPT_VERSION,
     ...drawing("server"),
-    classify: (document, _page, extraction, reading, _pass, session) => classifyVectorGroups({
-      bytes: document.bytes, extraction, reading, owner, budget, log, session,
+    classify: (document, _page, extraction, reading, _pass, session, model) => classifyVectorGroups({
+      bytes: document.bytes, extraction, reading, model, owner, budget, log, session,
       context: { tenantId: owner.tenantId, projectId: `bench:${document.id}`,
         preparationFingerprint: createHash("sha256").update(`${document.sha256}:${GROUP_DECISIONS_PROMPT_VERSION}`).digest("hex") },
     }),

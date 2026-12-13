@@ -100,7 +100,7 @@ export async function listTakeoffDpgfEstimateItems(input: {
     .eq("item_type" as never, "line" as never)
     .order("position" as never, { ascending: true })
     .order("created_at" as never, { ascending: true })
-    .order("id" as never, { ascending: true }));
+    .order("id" as never, { ascending: true }), { pageSize: 1000 });
 
   if (error) {
     throw toTakeoffError(
@@ -224,7 +224,8 @@ export async function readDpgfMappedFacts(input: {
   const facts = new Map<string, { quantity: number | null; unit: string | null }>();
   const { data, error } = await selectInChunks([...new Set(input.mappedIds)], ids =>
     input.supabase.from("dpgf_rows_mapped")
-      .select("id, payload, dpgf_imports!inner(project_id)")
+      // Keep the project filter on the inner join without sending its id once per row.
+      .select("id, payload, dpgf_imports!inner()")
       .eq("tenant_id", input.tenantId)
       .eq("dpgf_imports.project_id", input.projectId)
       .in("id", ids)

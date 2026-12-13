@@ -8,6 +8,7 @@ import { ChevronDown, CircleHelp } from "lucide-react";
 
 import { RevisionQuantities } from "@/components/takeoff/contribution-revision/RevisionQuantities";
 import type { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
+import { prepareItemDetailScreen } from "@/components/takeoff/item-detail/ItemDetailScreenEntry";
 import { rememberItemDetailOpener } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -207,7 +208,15 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
   const blocking = reasons.find(([, blocks]) => blocks)?.[0];
   // Without the « Unité » column the unit reads in the quantities; a line that shows none says it after its family.
   const unitShown = comparison.measured.kind === "value" || line.retained !== null;
-  const remember = (from?: "label") => () => rememberItemDetailOpener(projectId, viewerKey, query, line.itemId, from);
+  const remember = (href: string, from?: "label") => () => {
+    rememberItemDetailOpener(projectId, viewerKey, query, line.itemId, from);
+    // Start the chosen screen alongside its server read, only on navigation.
+    // The destination owns loading errors and the user's retry.
+    const screen = new URL(href, document.baseURI).searchParams.get("revue") === "affaire"
+      ? import("@/components/takeoff/AffaireQuantityReview")
+      : prepareItemDetailScreen();
+    void screen.catch(() => undefined);
+  };
   const sent: ReactNode[] = line.readings.filter((reading) => reading.sent && reading.answer).flatMap((reading) =>
     revisions.data?.[reading.answer!.jobId]?.flatMap((version) => {
       const item = version.items.find((entry) => entry.item_id === line.itemId);
@@ -229,7 +238,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
         {/* A wrapping line: the label grows to its own width only, so what follows it stays beside it; what opens or
             unfolds under it takes a line of its own (CellDisclosure). */}
         <span className="flex min-w-0 flex-wrap items-center gap-x-1">
-          <Link href={proofHref} prefetch={false} data-poste-label-link="" title={line.label} onNavigate={remember("label")}
+          <Link href={proofHref} prefetch={false} data-poste-label-link="" title={line.label} onNavigate={remember(proofHref, "label")}
             className="min-w-0 max-w-fit grow basis-0 font-medium text-primary underline underline-offset-2">
             {/* Two lines tell long designations apart; the line's detail says it whole. */}
             <span id={`poste-libelle-${line.itemId}`} className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere]">{line.label}</span>
@@ -290,7 +299,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
             {comparison.measured.partial ? <span className="text-muted-foreground"> partiel</span> : null}
             {proofPage !== null ? (
               <Link href={pageHref} prefetch={false} className="ml-2 font-sans text-xs text-primary underline underline-offset-2"
-                aria-label={`Voir page ${proofPage} : « ${line.label} »`} onNavigate={remember("label")}>
+                aria-label={`Voir page ${proofPage} : « ${line.label} »`} onNavigate={remember(pageHref, "label")}>
                 Voir page {proofPage}
               </Link>
             ) : null}</>
@@ -318,7 +327,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
             ) : comparison.reference.kind === "value" ? "—" : null}
             {hasItemGapToExamine(line, comparison) ? (
               <Link href={detailHref} prefetch={false} className="ml-2 font-sans text-xs text-primary underline underline-offset-2"
-                aria-label={`${ITEM_COMPARISON_LABELS.examine} de « ${line.label} »`} onNavigate={remember()}>
+                aria-label={`${ITEM_COMPARISON_LABELS.examine} de « ${line.label} »`} onNavigate={remember(detailHref)}>
                 {ITEM_COMPARISON_LABELS.examine}
               </Link>
             ) : null}
@@ -378,7 +387,7 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
         <span className="inline-flex items-center gap-1">
           {/* The item on its plan, the second depth of the review; the way back restores this page. */}
           <Link data-poste-detail-link="" prefetch={false} className="text-xs text-primary underline underline-offset-2"
-            aria-label={`Détail de « ${line.label} » sur le plan`} href={detailHref} onNavigate={remember()}>
+            aria-label={`Détail de « ${line.label} » sur le plan`} href={detailHref} onNavigate={remember(detailHref)}>
             Détail
           </Link>
           <Button variant="ghost" size="icon-xs" aria-expanded={open} aria-controls={`poste-detail-ligne-${line.itemId}`}

@@ -43,7 +43,7 @@ import {
   type VectorPageDecisions,
   type VectorPageRecord,
 } from "@/lib/takeoff/vectors/persistence";
-import { isRasterExtraction, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import { isRasterExtraction, prepareVectorPage, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
@@ -334,14 +334,14 @@ function startPageDrawing(run: DecisionsRun | null, bytes: Uint8Array, page: num
  */
 async function decidePage(run: DecisionsRun, input: {
   bytes: Uint8Array;
-  extraction: VectorPageExtraction;
-  reading: VectorPageReading;
-  readOptions: Parameters<typeof readVectorPage>[1];
+  prepared: ReturnType<typeof prepareVectorPage>;
   allowance: { batch: number };
   fingerprint: () => string;
   take: () => GroupEvidenceSession | null;
   log: { jobId: string | null; tenantId: string | null; document: TakeoffSourceDocumentRef; page: number };
 }): Promise<{ reading: VectorPageReading; decisions: VectorPageDecisions; render?: GroupRenderOmissions }> {
+  const { model, reading: initial } = input.prepared;
+  const page = { bytes: input.bytes, extraction: model.extraction, model, reading: initial };
   const promptVersion = run.hook.local ? GROUP_LOCAL_MODEL_PROMPT_VERSION : GROUP_DECISIONS_PROMPT_VERSION;
   if (run.stop) {
     // The rules need no call nor canvas: a page after the job's stop still takes their classes (TI-704). A local job takes
@@ -349,15 +349,15 @@ async function decidePage(run: DecisionsRun, input: {
     const stop = run.stop;
     try {
       const ruled = run.hook.local
-        ? await classifyVectorGroupsLocal({ bytes: input.bytes, extraction: input.extraction, reading: input.reading, call: null })
-        : await classifyVectorGroups({ bytes: input.bytes, extraction: input.extraction, reading: input.reading, owner: run.hook.owner,
+        ? await classifyVectorGroupsLocal({ ...page, call: null })
+        : await classifyVectorGroups({ ...page, owner: run.hook.owner,
           context: { tenantId: run.hook.owner.tenantId, projectId: run.hook.projectId, preparationFingerprint: input.fingerprint() },
           budget: run.budget, decide: run.hook.decide, render: run.hook.render, limits: { maxBatchCalls: 0 } });
       const answers = decisionsOfOutcome(ruled);
-      const reading = answers.size > 0 ? readVectorPage(input.extraction, { ...input.readOptions, decisions: answers }) : input.reading;
+      const reading = answers.size > 0 ? input.prepared.withDecisions(answers) : initial;
       return { reading, decisions: { ...pageDecisionsSummary(ruled, null, promptVersion), stop: { reason: stop.reason, message: stop.message, from_earlier_page: true } } };
     } catch {
-      return { reading: input.reading, decisions: stoppedSummary(stop, promptVersion) };
+      return { reading: initial, decisions: stoppedSummary(stop, promptVersion) };
     }
   }
   // Its calls and tokens stay on the page even when an error follows them.
@@ -381,10 +381,10 @@ async function decidePage(run: DecisionsRun, input: {
           ? error : new LocalGroupsStop("local_access", "Le forfait ChatGPT n’a pas pu être lu.")));
       }
       const call = await run.localCall;
-      outcome = await classifyVectorGroupsLocal({ bytes: input.bytes, extraction: input.extraction, reading: input.reading, call,
+      outcome = await classifyVectorGroupsLocal({ ...page, call,
         render: run.hook.render, limits: { maxRequests: input.allowance.batch }, beforeCall, session: input.take() });
     } else outcome = await classifyVectorGroups({
-      bytes: input.bytes, extraction: input.extraction, reading: input.reading, owner: run.hook.owner,
+      ...page, owner: run.hook.owner,
       context: { tenantId: run.hook.owner.tenantId, projectId: run.hook.projectId, preparationFingerprint: input.fingerprint() },
       budget: run.budget, decide: run.hook.decide, render: run.hook.render,
       limits: { maxBatchCalls: input.allowance.batch }, beforeCall, session: input.take(),
@@ -397,7 +397,7 @@ async function decidePage(run: DecisionsRun, input: {
     const stop = outcome.stop ? stopOf(outcome.stop.reason, outcome.stop.message, local) : outcome.left_out > 0 ? stopOf("call_limit", "", local) : null;
     if (outcome.stop && (isDecisionsRunStop(outcome.stop.reason) || outcome.stop.reason === "canvas_unavailable")) run.stop = stop;
     const answers = decisionsOfOutcome(outcome);
-    const reading = answers.size > 0 ? readVectorPage(input.extraction, { ...input.readOptions, decisions: answers }) : input.reading;
+    const reading = answers.size > 0 ? input.prepared.withDecisions(answers) : initial;
     return { reading, decisions: pageDecisionsSummary(outcome, stop, promptVersion), render: outcome.render };
   } catch (error) {
     if (run.jobError) throw run.jobError.error;
@@ -409,13 +409,17 @@ async function decidePage(run: DecisionsRun, input: {
     console.error("takeoff.vector.decisions_failed", { job_id: input.log.jobId, tenant_id: input.log.tenantId, document: input.log.document,
       page: input.log.page, message: (error instanceof Error ? error.message : String(error)).slice(0, 500) });
     run.stop = stopOf("exception", "", Boolean(run.hook.local));
-    if (outcome) return { reading: input.reading, decisions: pageDecisionsSummary(outcome, run.stop, promptVersion), render: outcome.render };
-    return { reading: input.reading, decisions: { ...stoppedSummary(run.stop, promptVersion), stop: { ...run.stop, from_earlier_page: false } } };
+    if (outcome) return { reading: initial, decisions: pageDecisionsSummary(outcome, run.stop, promptVersion), render: outcome.render };
+    return { reading: initial, decisions: { ...stoppedSummary(run.stop, promptVersion), stop: { ...run.stop, from_earlier_page: false } } };
   }
 }
 
+/** Borrow a successfully read drawing while its page model is still available. */
+export type ObserveDrawing = (bytes: Uint8Array, page: number, model: ReturnType<typeof prepareVectorPage>["model"]) => void;
+
 export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, options: {
   onPage?: () => Promise<void>;
+  onDrawing?: ObserveDrawing;
   /** Identity of the job, for the log of a failed page. */
   context?: { jobId: string; tenantId: string };
   /** The classification of the groups without keyword class (takeoffVectorLocalGroupsHook); none: keywords only. */
@@ -488,15 +492,21 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
             ? options.correspondences?.get(original.document.plan_file_id)?.get(page) : undefined;
           const readOptions = { sheet, calibration: preparationCalibration(source.preparationSnapshot, documentId, page),
             ...(said?.size ? { correspondences: said, correspondenceSource: "user" as const } : {}) };
-          let reading = readVectorPage(extraction, readOptions);
+          const prepared = (run || options.onDrawing) && !isRasterExtraction(extraction) ? prepareVectorPage(extraction, readOptions) : null;
+          let reading = prepared?.reading ?? readVectorPage(extraction, readOptions);
           let decisions: VectorPageDecisions | undefined;
           let render: GroupRenderOmissions | undefined;
-          if (run && reading.mode !== "raster") {
+          if (run && prepared) {
             ({ reading, decisions, render } = await decidePage(run, {
-              bytes, extraction, reading, readOptions, allowance, take,
+              bytes, prepared, allowance, take,
               fingerprint: () => (fingerprint ??= sha256Hex(`${run.hook.local ? GROUP_LOCAL_MODEL_PROMPT_VERSION : GROUP_DECISIONS_PROMPT_VERSION}:${sha256Hex(bytes)}`)),
               log: { jobId: options.context?.jobId ?? null, tenantId: options.context?.tenantId ?? null, document: original.document, page },
             }));
+          }
+          if (prepared && options.onDrawing) {
+            // The optional locator will read this sheet again itself on a miss.
+            // Its failure must never drop the paid answer or the vector reading.
+            try { options.onDrawing(bytes, page, prepared.model); } catch { /* use the independent extraction */ }
           }
           // TI-664 (MERGEONE_TAKEOFF_RULES=1): the page's registration anchors, read with the classes of its final reading
           // (a model's proposal under its accepted confidence is no class: never a building line, TI-704).

@@ -1,10 +1,11 @@
+import { StringDecoder } from "node:string_decoder";
 import { validateXlsxArchiveBudget } from "@/lib/affaires/intake-office-archive";
-import * as XLSX from "xlsx";
 import { getAffaireIntakeFileExtension, isMimeTypeSupportedForAiClassification } from "@/lib/affaires/intake";
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
 import { readWordText, WordReadError, isWordFile } from "@/lib/affaires/intake-word-reader";
 
 const TEXT_SNIPPET_MAX_LENGTH = 12_000;
+const TEXT_DECODE_BYTES = 32 * 1024;
 const SPREADSHEET_MAX_INPUT_BYTES = 10 * 1024 * 1024;
 const SPREADSHEET_MAX_SHEETS = 32;
 const SPREADSHEET_MAX_ROWS_PER_SHEET = 20;
@@ -30,8 +31,11 @@ export function validateSpreadsheetBudget(fileName: string, bytes: ArrayBuffer) 
 
 export async function buildSpreadsheetSnippet(fileName: string, bytes: ArrayBuffer) {
   validateSpreadsheetBudget(fileName, bytes);
+  const XLSX = await import("xlsx");
   const workbook = XLSX.read(Buffer.from(bytes), {
     type: "buffer",
+    // SheetNames still covers the complete workbook for the sheet budget.
+    sheets: [0, 1, 2],
     sheetRows: SPREADSHEET_MAX_ROWS_PER_SHEET,
   });
   if (workbook.SheetNames.length > SPREADSHEET_MAX_SHEETS) {
@@ -68,8 +72,34 @@ export async function buildSpreadsheetSnippet(fileName: string, bytes: ArrayBuff
   return lines.join("\n").slice(0, TEXT_SNIPPET_MAX_LENGTH);
 }
 
-function buildTextFilePayload(text: string, mimeType = "text/plain"): StructuredCallFile | null {
-  const snippet = text.trim().slice(0, TEXT_SNIPPET_MAX_LENGTH);
+// Match UTF-8 decode → trim → slice, even when the cut falls in a run
+// of spaces. A later non-space makes those spaces part of the excerpt.
+export function createIntakeTextSnippet() {
+  const decoder = new StringDecoder("utf8");
+  let snippet = "";
+  let complete = false;
+
+  function append(text: string) {
+    const next = snippet ? snippet + text : text.trimStart();
+    complete = next.length >= TEXT_SNIPPET_MAX_LENGTH && next.trimEnd().length >= TEXT_SNIPPET_MAX_LENGTH;
+    snippet = next.slice(0, TEXT_SNIPPET_MAX_LENGTH);
+  }
+
+  return {
+    write(bytes: Uint8Array) {
+      for (let offset = 0; offset < bytes.length && !complete; offset += TEXT_DECODE_BYTES) {
+        append(decoder.write(bytes.subarray(offset, offset + TEXT_DECODE_BYTES)));
+      }
+    },
+    finish() {
+      if (!complete) append(decoder.end());
+      // The former UTF-8 round trip replaced a final unpaired surrogate.
+      return (complete ? snippet : snippet.trimEnd()).toWellFormed();
+    },
+  };
+}
+
+function encodeTextSnippet(snippet: string, mimeType = "text/plain"): StructuredCallFile | null {
   if (snippet.length === 0) {
     return null;
   }
@@ -78,6 +108,10 @@ function buildTextFilePayload(text: string, mimeType = "text/plain"): Structured
     data: Buffer.from(snippet, "utf8").toString("base64"),
     mimeType,
   };
+}
+
+function buildTextFilePayload(text: string, mimeType?: string) {
+  return encodeTextSnippet(text.trim().slice(0, TEXT_SNIPPET_MAX_LENGTH), mimeType);
 }
 
 export async function buildClassificationFilePayload(input: {
@@ -117,11 +151,13 @@ export async function buildClassificationFilePayload(input: {
     extension === "csv" ||
     extension === "eml"
   ) {
-    const text = Buffer.from(input.bytes).toString("utf8");
-    return buildTextFilePayload(
-      text,
-      normalizedMimeType === "text/csv" ? "text/csv" : "text/plain"
-    );
+    const type = normalizedMimeType === "text/csv" ? "text/csv" : "text/plain";
+    if (input.bytes.byteLength <= TEXT_DECODE_BYTES) {
+      return buildTextFilePayload(Buffer.from(input.bytes).toString("utf8"), type);
+    }
+    const snippet = createIntakeTextSnippet();
+    snippet.write(new Uint8Array(input.bytes));
+    return encodeTextSnippet(snippet.finish(), type);
   }
 
   if (input.readScans === false && normalizedMimeType.startsWith("image/")) return null;

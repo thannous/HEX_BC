@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { frame, PLAN, pointerEvent, PROJECT, setUpHandMeasuresTests, VIEWER } from "@/components/takeoff/hand-measures/HandMeasures.test-utils";
@@ -19,11 +20,11 @@ const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => fireEvent.click(button(name));
 const surface = () => screen.getByTestId("annotations-feuille");
 
-function sheet(page = 1, canReview = true) {
+function sheet(page = 1, canReview = true, otherTool = false) {
   return <div data-workspace="">
     <AnnotationScope projectId={PROJECT} page={page} canReview={canReview} plan={PLAN}>
-      <WorkspaceToolbar label="Outils du plan"><AnnotationButton rail otherTool={false} leave={() => {}} /></WorkspaceToolbar>
-      <AnnotationLayer frame={frame({ page, overlay: document.body })} />
+      <WorkspaceToolbar label="Outils du plan"><AnnotationButton rail otherTool={otherTool} leave={() => {}} /></WorkspaceToolbar>
+      <AnnotationLayer frame={frame({ page, overlay: document.body })} navigating={!otherTool} />
       <AnnotationPalette sheetWidth={1000} />
     </AnnotationScope>
   </div>;
@@ -51,6 +52,24 @@ beforeEach(() => {
 afterEach(() => { Reflect.deleteProperty(document, "elementFromPoint"); });
 
 describe("Annoter", () => {
+  it("yields the first press to a newly armed measurement before the palette's close effect", async () => {
+    const seen: boolean[] = [];
+    function Tool({ measuring }: { measuring: boolean }) {
+      useLayoutEffect(() => {
+        if (measuring) seen.push(surface().classList.contains("pointer-events-none") && !surface().hasAttribute("data-tool"));
+      }, [measuring]);
+      return sheet(1, true, measuring);
+    }
+    const view = render(<Tool measuring={false} />);
+    press("Annoter");
+    await waitFor(() => expect(surface()).toHaveAttribute("data-tool", "ink"));
+    expect(surface()).toHaveClass("pointer-events-auto");
+    view.rerender(<Tool measuring />);
+    expect(seen).toEqual([true]);
+    expect(button("Annoter")).toHaveAttribute("aria-pressed", "false");
+    expect(client.save).not.toHaveBeenCalled();
+  });
+
   it("keeps a whole stroke, ignores the palm, cancels interrupted strokes and switches pages without leakage", async () => {
     const { rerender } = await start();
     point("down", 50, 50);

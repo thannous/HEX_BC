@@ -1,4 +1,4 @@
-import type { PDFDocumentLoadingTask, PDFPageProxy } from "pdfjs-dist";
+import type { PDFDocumentLoadingTask, PDFPageProxy, PDFWorker } from "pdfjs-dist";
 import { SegmentIndex } from "./vectors/geometry";
 import { createGlyphIndexReader, type GlyphIndexReader } from "./vectors/glyph-index-reader";
 import { holdsControl } from "./vectors/glyph-index-text";
@@ -7,7 +7,37 @@ import { cartoucheScale, readPageScale, parseCote } from "./vectors/scale";
 /** The reader of each opened plan's pages set in a font coded by glyph index (glyph-index-reader.ts). */
 const glyphIndexReaders = new WeakMap<PDFDocumentLoadingTask, GlyphIndexReader>();
 
+export type PlanPdfLocation = string | { url: string; bytes: number | null };
+
+// One pair of canvases, never a global worker or a shared document. Large plans
+// benefit from decoding in parallel. For small PDFs startup dominates the work.
+export function createPlanPdfPair() {
+  let worker: PDFWorker | null = null;
+  let users = 0;
+  return (pdfjs: typeof import("pdfjs-dist")) => {
+    worker ??= new pdfjs.PDFWorker();
+    users++;
+    return {
+      worker,
+      release() {
+        if (--users === 0) {
+          const last = worker;
+          worker = null;
+          last?.destroy();
+        }
+      },
+    };
+  };
+}
+
 export async function openPlanPdf(url: string, renderText: "screen" | "outlines" = "screen"): Promise<PDFDocumentLoadingTask> {
+  return (await openPlanPage(url, renderText)).pdf;
+}
+
+export async function openPlanPage(source: PlanPdfLocation, renderText: "screen" | "outlines",
+  pair?: ReturnType<typeof createPlanPdfPair>) {
+  const url = typeof source === "string" ? source : source.url;
+  const bytes = typeof source === "string" ? null : source.bytes;
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
     "pdfjs-dist/build/pdf.worker.min.mjs",
@@ -25,7 +55,18 @@ export async function openPlanPdf(url: string, renderText: "screen" | "outlines"
     wasmUrl: root + "wasm/",
     iccUrl: root + "iccs/",
   };
-  const task = pdfjs.getDocument({ url, ...options });
+  const shared = renderText === "outlines" && bytes != null && Number.isSafeInteger(bytes) && bytes > 0 && bytes <= 64 * 1024
+    ? pair?.(pdfjs) : undefined;
+  let task: PDFDocumentLoadingTask;
+  try {
+    task = pdfjs.getDocument({ url, ...options, worker: shared?.worker });
+  } catch (error) {
+    // Invalid input may throw before PDF.js starts listening to worker.promise.
+    // Destroying a still-starting worker can then reject it after we return.
+    void shared?.worker.promise.catch(() => undefined);
+    shared?.release();
+    throw error;
+  }
   // Opened only for a page whose texts hold glyph indices, on the bytes the viewer read (no second download, no expired
   // link), with the font files kept and stopping at errors as the server does.
   const openAnnex = () => {
@@ -38,7 +79,13 @@ export async function openPlanPdf(url: string, renderText: "screen" | "outlines"
     };
   };
   glyphIndexReaders.set(task, createGlyphIndexReader(pdfjs, openAnnex, () => task.destroyed));
-  return task;
+  // Passing a PDFWorker to getDocument leaves its lifetime to the caller.
+  // Wait for this document's transport to close before releasing its worker.
+  let closing: Promise<void> | undefined;
+  return {
+    pdf: task,
+    destroy: () => closing ??= task.destroy().finally(() => shared?.release()),
+  };
 }
 
 /**

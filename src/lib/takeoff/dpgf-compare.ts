@@ -1,14 +1,12 @@
-import { normalizeTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-unit";
 import { canRetainDpgfQuantity } from "@/lib/takeoff/dpgf-review-guards";
 import { earlierDpgfParts, type DpgfComposedLinePlace, type DpgfContribution } from "@/lib/takeoff/dpgf-composition";
 import { dpgfQuantityPolicy } from "@/lib/takeoff/dpgf-quantity-policy";
-import { haveSameQuantityIdentity, quantityIdentity, type QuantityIdentity } from "@/lib/takeoff/quantity-compatibility";
+import { haveSameQuantityIdentity, createQuantityIdentityReader, type QuantityIdentity } from "@/lib/takeoff/quantity-compatibility";
 import { dpgfReviewQuantitySnapshot, sameQuantitySnapshot } from "@/lib/takeoff/dpgf-review-quantity";
 import {
   TAKEOFF_COMPARE_DEFAULT_THRESHOLD,
   TAKEOFF_COMPARE_MAX_THRESHOLD,
   TAKEOFF_COMPARE_MIN_THRESHOLD,
-  computeTakeoffSimilarityRatio,
 } from "@/lib/takeoff/diff";
 import type {
   TakeoffDpgfComparisonDpgfLine,
@@ -25,10 +23,11 @@ import type {
   TakeoffDpgfReviewDecisionRecord,
   TakeoffDpgfReviewStatus,
 } from "@/lib/takeoff/types";
-import { normalizeCompareText } from "@/lib/text/fuzzy-compare";
+import { levenshteinDistance, normalizeCompareText } from "@/lib/text/fuzzy-compare";
+import { commonLabelPrefix, labelCounts, mayMatchLabels, prepareLabelDistance } from "./label-distance";
 
 export const TAKEOFF_DPGF_COMPARE_DEFAULT_PAGE_SIZE = 50;
-import { TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE } from "@/lib/takeoff/limits";
+import { TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE, TAKEOFF_DPGF_QUANTITY_BATCH_SIZE } from "@/lib/takeoff/limits";
 
 export { TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE };
 
@@ -77,13 +76,11 @@ type CompositionContext = Pick<BuildTakeoffDpgfComparisonInput, "jobId" | "dpgfC
 type NormalizedDpgfLine = TakeoffDpgfComparisonDpgfLine & {
   quantityIdentity: QuantityIdentity;
   searchText: string;
-  normalizedUnit: string | null;
 };
 
 type NormalizedTakeoffLine = TakeoffDpgfComparisonTakeoffLine & {
   quantityIdentity: QuantityIdentity;
   searchText: string;
-  normalizedUnit: string | null;
 };
 
 type MatchedTakeoffCandidate = {
@@ -98,6 +95,7 @@ type AggregatedTakeoffMetrics = {
   hasUnitConflict: boolean;
 };
 
+const MAX_MATCH_SCORE = 0.9999;
 const RELIABLE_MATCH_MIN_SCORE = 0.9;
 const TO_CONFIRM_MIN_CONFIDENCE = 0.72;
 const EXCEPTION_STATUSES = new Set<TakeoffDpgfReviewStatus>([
@@ -163,21 +161,6 @@ function decodeCursor(cursor: string | null | undefined) {
   }
 }
 
-function areUnitsCompatible(left: string | null, right: string | null) {
-  if (!left || !right) return true;
-  return left === right;
-}
-
-function buildDpgfSearchText(line: TakeoffDpgfComparisonDpgfLine) {
-  return normalizeCompareText(
-    [line.title, line.description].filter(Boolean).join(" ")
-  );
-}
-
-function buildTakeoffSearchText(line: TakeoffDpgfComparisonTakeoffLine) {
-  return normalizeCompareText(line.designation);
-}
-
 export function buildTakeoffDpgfReviewReference(input: {
   sourceFileName: string | null;
   sourcePage: number | null;
@@ -196,31 +179,35 @@ export function buildTakeoffDpgfReviewReference(input: {
   );
 }
 
+function compatibleLabels(dpgf: NormalizedDpgfLine, takeoff: NormalizedTakeoffLine) {
+  return Boolean(dpgf.searchText && takeoff.searchText) &&
+    haveSameQuantityIdentity(dpgf.quantityIdentity, takeoff.quantityIdentity);
+}
+
+// Even with both bonuses, a gap beyond the bound cannot pass. Allow half
+// a rounding step and a small margin for floating-point arithmetic.
+function editLimit(length: number, threshold: number) {
+  return Math.floor((1 + 0.05 + 0.03 + 0.000051 - threshold) * length);
+}
+
 function computeMatchScore(input: {
   dpgf: NormalizedDpgfLine;
   takeoff: NormalizedTakeoffLine;
-}) {
-  if (!areUnitsCompatible(input.dpgf.normalizedUnit, input.takeoff.normalizedUnit)) {
-    return null;
-  }
-  if (!haveSameQuantityIdentity(input.dpgf.quantityIdentity, input.takeoff.quantityIdentity)) return null;
-
-  if (!input.dpgf.searchText || !input.takeoff.searchText) {
-    return null;
-  }
-
-  let score = computeTakeoffSimilarityRatio(
-    input.dpgf.searchText,
-    input.takeoff.searchText
-  );
-
-  if (
-    input.dpgf.normalizedUnit &&
-    input.takeoff.normalizedUnit &&
-    input.dpgf.normalizedUnit === input.takeoff.normalizedUnit
-  ) {
-    score += 0.05;
-  }
+}, threshold = 0, distance?: ReturnType<typeof prepareLabelDistance>, suffix?: string) {
+  const left = input.dpgf.searchText;
+  const right = input.takeoff.searchText;
+  const length = Math.max(left.length, right.length);
+  const limit = editLimit(length, threshold);
+  if (Math.abs(left.length - right.length) > limit) return null;
+  if (!compatibleLabels(input.dpgf, input.takeoff)) return null;
+  if (left === right) return MAX_MATCH_SCORE;
+  // Removing a shared prefix preserves the distance, not the score's
+  // denominator or the containment bonus. Those use the complete labels.
+  const edits = distance ? distance(suffix ?? right, limit) : levenshteinDistance(left, right);
+  if (edits > limit) return null;
+  // haveSameQuantityIdentity requires equal, non-empty units.
+  let score = 1 - edits / length + 0.05;
+  if (score >= MAX_MATCH_SCORE) return MAX_MATCH_SCORE;
 
   if (
     input.dpgf.searchText.includes(input.takeoff.searchText) ||
@@ -229,7 +216,7 @@ function computeMatchScore(input: {
     score += 0.03;
   }
 
-  return Math.min(0.9999, Number(score.toFixed(4)));
+  return Math.min(MAX_MATCH_SCORE, Number(score.toFixed(4)));
 }
 
 function aggregateTakeoffMetrics(input: {
@@ -246,11 +233,7 @@ function aggregateTakeoffMetrics(input: {
     };
   }
 
-  const normalizedUnits = [...new Set(input.items.map((item) => item.normalizedUnit))].filter(
-    (unit): unit is string => Boolean(unit)
-  );
-  const hasUnitConflict = normalizedUnits.length > 1 || input.items.some(item => !areUnitsCompatible(input.dpgf.normalizedUnit, item.normalizedUnit)
-    || !haveSameQuantityIdentity(input.dpgf.quantityIdentity, item.quantityIdentity));
+  const hasUnitConflict = input.items.some(item => !haveSameQuantityIdentity(input.dpgf.quantityIdentity, item.quantityIdentity));
   const quantity = hasUnitConflict
     ? null
     : toStableNumber(
@@ -499,75 +482,143 @@ function suggestDecision(input: {
   return null;
 }
 
+type CandidateGroup = {
+  lines: NormalizedTakeoffLine[];
+  next: number;
+  suffix: string;
+  counts: ReturnType<typeof labelCounts>;
+};
+
+// All fields used by the score and quantity compatibility must agree.
+// Quantities, confidence, proofs and IDs stay on the original items.
+function comparisonKey(line: NormalizedTakeoffLine | NormalizedDpgfLine) {
+  const q = line.quantityIdentity;
+  return JSON.stringify([line.searchText, q.designation, q.unit, q.kind, q.network,
+    q.material, q.dn, q.basis, [...q.sizes]]);
+}
+
+function candidateGroups(lines: NormalizedTakeoffLine[], first: number) {
+  const groups = new Map<string, CandidateGroup>();
+  for (const line of lines) {
+    if (!line.quantityIdentity.unit || !line.searchText) continue;
+    const key = comparisonKey(line);
+    const group = groups.get(key);
+    if (group) group.lines.push(line);
+    else groups.set(key, { lines: [line], next: 0, suffix: line.searchText.slice(first), counts: labelCounts(line.searchText) });
+  }
+  const byUnit = new Map<string, CandidateGroup[]>();
+  for (const group of groups.values()) {
+    group.lines.sort(compareTakeoffPriority);
+    const unit = group.lines[0].quantityIdentity.unit!;
+    const bucket = byUnit.get(unit);
+    if (bucket) bucket.push(group);
+    else byUnit.set(unit, [group]);
+  }
+  // A group's first item is an upper bound on the priority of its remaining members.
+  for (const bucket of byUnit.values()) bucket.sort((a, b) => compareTakeoffPriority(a.lines[0], b.lines[0]));
+  return byUnit;
+}
+
+function compareTakeoffPriority(a: NormalizedTakeoffLine, b: NormalizedTakeoffLine) {
+  return (b.confidence ?? 0) - (a.confidence ?? 0) || a.item_id.localeCompare(b.item_id);
+}
+
 /**
- * Affectation automatique métré <-> DPGF par meilleur score GLOBAL.
- *
- * L'ancienne version était gloutonne dans l'ordre de lecture du DPGF : la
- * première ligne dépassant le seuil consommait définitivement un item de métré,
- * même si une ligne DPGF ultérieure lui correspondait bien mieux (ex. « Cloisons »
- * à 0,91 capturait l'item avant « Cloison BA13 ep.72mm » à 0,99, qui se
- * retrouvait alors en exception « non rapproché »).
- *
- * On construit désormais toutes les paires au-dessus du seuil, on les trie par
- * score décroissant, puis on affecte dans cet ordre — chaque ligne DPGF et
- * chaque item de métré n'étant retenus qu'une fois. Le tri est totalement
- * déterministe (score, puis confiance, puis identifiants).
+ * Descending global score. At equal score, competing edges with the same item
+ * prefer the lowest DPGF ID, and those with the same DPGF line prefer the highest
+ * confidence then lowest item ID. Disjoint edges commute, so we can process DPGF
+ * IDs in order and consume only the best available member of each tied group.
  */
 function resolveGlobalAutoMatches(input: {
   dpgfLines: NormalizedDpgfLine[];
   takeoffLines: NormalizedTakeoffLine[];
   threshold: number;
 }): Map<string, MatchedTakeoffCandidate> {
-  const pairs: Array<{
-    dpgfId: string;
-    line: NormalizedTakeoffLine;
-    score: number;
-  }> = [];
+  const matches = new Map<string, MatchedTakeoffCandidate>();
+  if (!input.dpgfLines.length || !input.takeoffLines.length) return matches;
+  const byScore = new Map<number, { id: string; groups: CandidateGroup[] }[]>();
+  const used = new Set<string>();
+  // A unique search text cannot share a candidate list. Only repeated
+  // labels need the full key (including quantity identity) and all scores.
+  const repeated = new Map<string, boolean>();
+  for (const { searchText } of input.dpgfLines) repeated.set(searchText, repeated.has(searchText));
+  const first = commonLabelPrefix(repeated, input.takeoffLines.map(line => line.searchText));
+  const groups = candidateGroups(input.takeoffLines, first);
+  input.dpgfLines.sort((a, b) => a.estimate_item_id.localeCompare(b.estimate_item_id));
 
-  for (const dpgf of input.dpgfLines) {
-    for (const candidate of input.takeoffLines) {
-      const score = computeMatchScore({ dpgf, takeoff: candidate });
-      if (score === null || score < input.threshold) {
-        continue;
+  function available(group: CandidateGroup) {
+    while (group.next < group.lines.length && used.has(group.lines[group.next].item_id)) group.next++;
+    return group.lines[group.next];
+  }
+  function consume(id: string, score: number, options?: CandidateGroup[]) {
+    if (!options?.length || matches.has(id)) return false;
+    let best: CandidateGroup | undefined;
+    for (const group of options) {
+      const line = available(group);
+      if (line && (!best || compareTakeoffPriority(line, best.lines[best.next]) < 0)) best = group;
+    }
+    if (!best) return false;
+    const line = best.lines[best.next++];
+    used.add(line.item_id);
+    matches.set(id, { line, score });
+    return true;
+  }
+
+  // Many takeoffs reuse the wording of the estimate. In that case settle
+  // *all* ties at the score cap first, including imperfect matches, then
+  // score only what remains. The overlap decides the cost, never eligibility.
+  const staged = input.threshold < MAX_MATCH_SCORE && input.takeoffLines.length >= 192 && input.dpgfLines.length >= 192
+    && input.takeoffLines.reduce((n, line) => repeated.has(line.searchText) ? n + 1 : n, 0) >= input.takeoffLines.length / 4;
+  for (const threshold of staged ? [MAX_MATCH_SCORE, input.threshold] : [input.threshold]) {
+    const scores = new Map<string, Map<number, CandidateGroup[]>>();
+    for (const dpgf of input.dpgfLines) {
+      if (matches.has(dpgf.estimate_item_id)) continue;
+      const candidates = groups.get(dpgf.quantityIdentity.unit ?? "");
+      if (!candidates || !dpgf.searchText) continue;
+      const id = dpgf.estimate_item_id;
+      const key = repeated.get(dpgf.searchText) ? comparisonKey(dpgf) : null;
+      let options = key ? scores.get(key) : undefined;
+      if (!options) {
+        options = new Map();
+        if (key) scores.set(key, options);
+        const counts = labelCounts(dpgf.searchText);
+        const distance = prepareLabelDistance(dpgf.searchText.slice(first));
+        let winner: NormalizedTakeoffLine | undefined;
+        for (const group of candidates) {
+          if (group.next >= group.lines.length) continue;
+          // Score is capped, including for nearly identical labels. Once no
+          // remaining group can beat the current tie-breaker, this single line
+          // needs no more pairs. Repeated lines still need the rest of the list.
+          if (winner && compareTakeoffPriority(group.lines[0], winner) > 0) break;
+          const limit = editLimit(Math.max(counts.length, group.counts.length), threshold);
+          if (!mayMatchLabels(counts, group.counts, limit)) continue;
+          const score = computeMatchScore({ dpgf, takeoff: group.lines[0] }, threshold, distance, group.suffix);
+          if (score === null || score < threshold) continue;
+          if (!key && score === MAX_MATCH_SCORE) {
+            const line = available(group);
+            if (line && (!winner || compareTakeoffPriority(line, winner) < 0)) winner = line;
+          }
+          const tied = options.get(score);
+          if (tied) tied.push(group);
+          else options.set(score, [group]);
+        }
       }
-      pairs.push({
-        dpgfId: dpgf.estimate_item_id,
-        line: candidate,
-        score,
-      });
+      // The highest score is always processed first, in DPGF ID order. Match
+      // it here so later lines skip consumed items and no lower edges survive.
+      if (consume(id, MAX_MATCH_SCORE, options.get(MAX_MATCH_SCORE))) continue;
+      for (const [score, tied] of options) {
+        if (score === MAX_MATCH_SCORE) continue;
+        const bucket = byScore.get(score);
+        if (bucket) bucket.push({ id, groups: tied });
+        else byScore.set(score, [{ id, groups: tied }]);
+      }
     }
+    if (used.size === input.takeoffLines.length) break;
   }
-
-  pairs.sort((left, right) => {
-    if (right.score !== left.score) {
-      return right.score - left.score;
-    }
-    const confidenceDelta =
-      (right.line.confidence ?? 0) - (left.line.confidence ?? 0);
-    if (confidenceDelta !== 0) {
-      return confidenceDelta;
-    }
-    if (left.dpgfId !== right.dpgfId) {
-      return left.dpgfId.localeCompare(right.dpgfId);
-    }
-    return left.line.item_id.localeCompare(right.line.item_id);
-  });
-
-  const matchByDpgfId = new Map<string, MatchedTakeoffCandidate>();
-  const assignedTakeoffIds = new Set<string>();
-
-  for (const pair of pairs) {
-    if (
-      matchByDpgfId.has(pair.dpgfId) ||
-      assignedTakeoffIds.has(pair.line.item_id)
-    ) {
-      continue;
-    }
-    matchByDpgfId.set(pair.dpgfId, { line: pair.line, score: pair.score });
-    assignedTakeoffIds.add(pair.line.item_id);
+  for (const [score, rows] of [...byScore].sort(([a], [b]) => b - a)) {
+    for (const { id, groups } of rows) consume(id, score, groups);
   }
-
-  return matchByDpgfId;
+  return matches;
 }
 
 /**
@@ -813,16 +864,25 @@ function normalizeView(view: TakeoffDpgfComparisonView | undefined) {
 
 export function computeTakeoffDpgfRows(input: BuildTakeoffDpgfComparisonInput) {
   const threshold = normalizeThreshold(input.threshold);
+  const quantityIdentity = createQuantityIdentityReader();
+  // Repeated accessories occur throughout a bill of quantities. Keep a
+  // small dictionary for this comparison only, including across both sides.
+  const normalized = new Map<string, string>();
+  function searchText(raw: string) {
+    const cached = normalized.get(raw);
+    if (cached !== undefined) return cached;
+    const value = normalizeCompareText(raw);
+    if (normalized.size < 256) normalized.set(raw, value);
+    return value;
+  }
   const normalizedDpgfLines: NormalizedDpgfLine[] = input.dpgfLines.map((line) => ({
     ...line,
-    searchText: buildDpgfSearchText(line),
-    normalizedUnit: normalizeTakeoffDpgfUnit(line.unit),
+    searchText: searchText(line.description ? [line.title, line.description].filter(Boolean).join(" ") : line.title),
     quantityIdentity: quantityIdentity({ designation: line.title, description: line.description, unit: line.unit ?? "", quantity: line.quantity ?? 0 }),
   }));
   const normalizedTakeoffLines: NormalizedTakeoffLine[] = input.takeoffLines.map((line) => ({
     ...line,
-    searchText: buildTakeoffSearchText(line),
-    normalizedUnit: normalizeTakeoffDpgfUnit(line.unit),
+    searchText: searchText(line.designation),
     quantityIdentity: quantityIdentity(line),
   }));
 
@@ -870,13 +930,31 @@ export function computeTakeoffDpgfRows(input: BuildTakeoffDpgfComparisonInput) {
   // extends an automatic match; fuzzy competitors keep the global one-to-one allocation above.
   const automaticallyUsed = new Set([...autoMatchByDpgfId.values()].map(match => match.line.item_id));
   const additionalMatches = new Map<string, NormalizedTakeoffLine[]>();
+  const matchedByTitle = new Map<string, NormalizedDpgfLine[]>();
+  for (const dpgf of normalizedDpgfLines) {
+    if (!autoMatchByDpgfId.has(dpgf.estimate_item_id)) continue;
+    const title = dpgf.description ? searchText(dpgf.title) : dpgf.searchText;
+    const group = matchedByTitle.get(title);
+    if (group) group.push(dpgf);
+    else matchedByTitle.set(title, [dpgf]);
+  }
   for (const candidate of normalizedTakeoffLines) {
     if (automaticallyUsed.has(candidate.item_id) || manuallyUsedTakeoffIds.has(candidate.item_id)) continue;
-    const eligible = normalizedDpgfLines.filter(dpgf => autoMatchByDpgfId.has(dpgf.estimate_item_id)
-      && normalizeCompareText(dpgf.title) === candidate.searchText && computeMatchScore({ dpgf, takeoff: candidate }) !== null);
-    if (eligible.length !== 1) continue;
-    const id = eligible[0].estimate_item_id;
-    additionalMatches.set(id, [...(additionalMatches.get(id) ?? []), candidate]);
+    const group = matchedByTitle.get(candidate.searchText);
+    if (!group) continue;
+    let id: string | undefined;
+    for (const dpgf of group) {
+      if (!compatibleLabels(dpgf, candidate)) continue;
+      if (id !== undefined) {
+        id = undefined; // A second eligible title makes the page ambiguous.
+        break;
+      }
+      id = dpgf.estimate_item_id;
+    }
+    if (id === undefined) continue;
+    const items = additionalMatches.get(id);
+    if (items) items.push(candidate);
+    else additionalMatches.set(id, [candidate]);
   }
   const rows: TakeoffDpgfComparisonRow[] = [];
 
@@ -957,33 +1035,49 @@ export function computeTakeoffDpgfRows(input: BuildTakeoffDpgfComparisonInput) {
   return { rows, normalizedTakeoffLines, usedTakeoffIds, threshold };
 }
 
-export function buildTakeoffDpgfComparison(input: BuildTakeoffDpgfComparisonInput): TakeoffDpgfComparisonResponse {
+/** One authorized snapshot, scoped to this request. All pages share the same global assignment. */
+export function prepareTakeoffDpgfComparison(input: BuildTakeoffDpgfComparisonInput) {
+  return prepareComparison(input, normalizePageSize(input.pageSize));
+}
+
+// Only the read-only quantities projection consumes this wider internal page.
+// It must never be returned as a full comparison.
+export function buildDpgfQuantityBatch(input: BuildTakeoffDpgfComparisonInput) {
+  return prepareComparison({ ...input, view: "all" }, TAKEOFF_DPGF_QUANTITY_BATCH_SIZE)(input.cursor);
+}
+
+function prepareComparison(input: BuildTakeoffDpgfComparisonInput, pageSize: number) {
   const { rows, normalizedTakeoffLines, usedTakeoffIds, threshold } = computeTakeoffDpgfRows(input);
-  const pageSize = normalizePageSize(input.pageSize);
-  const offset = decodeCursor(input.cursor);
   const view = normalizeView(input.view);
+  const manualLinkCandidates = buildManualLinkCandidates(normalizedTakeoffLines);
   const unusedTakeoffItems = buildUnusedTakeoffItems(normalizedTakeoffLines, usedTakeoffIds);
   const summary = buildTakeoffDpgfComparisonSummary({ rows, unusedTakeoffItems });
   const visibleRows =
     view === "exceptions_only"
       ? rows.filter((row) => row.is_exception)
       : rows;
-  const paginatedRows = visibleRows.slice(offset, offset + pageSize);
-  const nextOffset = offset + paginatedRows.length;
-
-  return {
-    version_id: input.versionId,
-    job_id: input.jobId,
-    view,
-    threshold,
-    summary,
-    rows: paginatedRows,
-    manual_link_candidates: buildManualLinkCandidates(normalizedTakeoffLines),
-    unused_takeoff_items: unusedTakeoffItems,
-    pagination: {
-      page_size: pageSize,
-      next_cursor: nextOffset < visibleRows.length ? encodeCursor(nextOffset) : null,
-      total: visibleRows.length,
-    },
+  return (cursor?: string | null): TakeoffDpgfComparisonResponse => {
+    const offset = decodeCursor(cursor);
+    const paginatedRows = visibleRows.slice(offset, offset + pageSize);
+    const nextOffset = offset + paginatedRows.length;
+    return {
+      version_id: input.versionId,
+      job_id: input.jobId,
+      view,
+      threshold,
+      summary,
+      rows: paginatedRows,
+      manual_link_candidates: manualLinkCandidates,
+      unused_takeoff_items: unusedTakeoffItems,
+      pagination: {
+        page_size: pageSize,
+        next_cursor: nextOffset < visibleRows.length ? encodeCursor(nextOffset) : null,
+        total: visibleRows.length,
+      },
+    };
   };
+}
+
+export function buildTakeoffDpgfComparison(input: BuildTakeoffDpgfComparisonInput): TakeoffDpgfComparisonResponse {
+  return prepareTakeoffDpgfComparison(input)(input.cursor);
 }

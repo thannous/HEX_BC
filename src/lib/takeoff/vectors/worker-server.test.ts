@@ -15,6 +15,9 @@ import { getLocalChatGptCredential } from "@/lib/ai/chatgpt-local-auth";
 import { assertLocalChatGptOverride, callLocalChatGptStructured } from "@/lib/ai/chatgpt-local-inference";
 import type { OpenAiDecisionsResult } from "@/lib/ai/decisions";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
+import * as pageModel from "@/lib/takeoff/vectors/page-model";
+import * as pageScale from "@/lib/takeoff/vectors/scale";
+import { prepareVectorPage, readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import * as vectorExtraction from "@/lib/takeoff/vectors/extraction";
 import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { GROUP_DECISIONS_CALL_ESTIMATE_TOKENS, type GroupDecisionsDecide, type GroupDecisionsRender } from "@/lib/takeoff/vectors/group-decisions-server";
@@ -225,6 +228,50 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     }
   });
 
+  it("uses the page geometry and printed scale once across classification and its resulting reading", async () => {
+    const models = vi.spyOn(pageModel, "buildPageModel");
+    const scales = vi.spyOn(pageScale, "readPageScale");
+    try {
+      const { decide } = fakeDecide(() => ({ value: "fond", margin: 0.9 }));
+      const [classified] = await read([[page(1, 5, { scale: true })]], hook(decide));
+      expect(classified.error).toBeNull();
+      expect(classified.record?.groups.some(group => group.class === "fond")).toBe(true);
+      expect(models).toHaveBeenCalledTimes(1);
+      expect(scales).toHaveBeenCalledTimes(1);
+    } finally {
+      models.mockRestore();
+      scales.mockRestore();
+    }
+  });
+
+  it("replays each classification from the original votes, before the user's own choices", () => {
+    const drawing = page(1, 5, { scale: true, hidden: true, keyword: true });
+    const [first, second] = readVectorPage(drawing).groups;
+    const options = { clock: () => 0, correspondenceSource: "user" as const,
+      correspondences: new Map([[second.id, "texte" as const]]) };
+    const prepared = prepareVectorPage(drawing, options);
+    for (const choice of ["EF", "fond"] as const) {
+      const decisions = new Map([first, second].map(g => [g.id, { class: choice, confidence: 0.98 }]));
+      const replay = prepared.withDecisions(decisions);
+      expect(replay).toEqual(readVectorPage(drawing, { ...options, decisions }));
+      expect(replay.groups[0].class).toBe(choice);
+      expect(replay.groups[1]).toMatchObject({ class: "texte", source: "user" });
+    }
+    expect(prepared.reading).toEqual(readVectorPage(drawing, options));
+  });
+
+  it("offers a drawing once, keeps scans out and preserves its outcome even if locating fails", async () => {
+    const drawing = page(1, 3);
+    const { source, extract } = job([[drawing, page(2, 1, { raster: true })]]);
+    const onDrawing = vi.fn(() => { throw new Error("locator unavailable"); });
+    const [first, second] = await readTakeoffVectorPages(source, { extract, onDrawing });
+    expect(onDrawing).toHaveBeenCalledOnce();
+    expect(onDrawing).toHaveBeenCalledWith(expect.any(Uint8Array), 1, expect.objectContaining({ extraction: drawing }));
+    expect(first.error).toBeNull();
+    expect(first.record?.groups).toHaveLength(3);
+    expect(second.record?.mode).toBe("raster");
+  });
+
   it("sends no call without the hook: the groups stay « à revoir » and the page record has no Decisions summary", async () => {
     const outcomes = await read([[page(1, 3)]]);
     expect(outcomes).toHaveLength(1);
@@ -307,7 +354,14 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
 
   it("measures a class answered at a margin of 0.5 and keeps one at 0.49 as a proposal, with their source and confidence", async () => {
     const { decide } = fakeDecide((alias) => (alias === "groupe_01" ? { value: "EU", margin: 0.5 } : { value: "EU", margin: 0.49 }));
-    const [outcome] = await read([[page(1, 2, { scale: true, grey: 2 })]], hook(decide));
+    // Account for the request itself independently of scheduling on a busy runner.
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const [outcome] = await read([[page(1, 2, { scale: true, grey: 2 })]], hook(input => {
+      now += 17;
+      return decide(input);
+    }, { beforeCall: async () => { now += 11; } })).finally(() => clock.mockRestore());
+    expect(now).toBe(28);
     const record = VectorPageRecordSchema.parse(outcome.record);
     expect(record.scale).toMatchObject({ status: "format", denominator: 50 });
     const [first, second] = record.groups;
@@ -321,7 +375,7 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(network[0].geometry.length_m).toBeCloseTo((900 * 25.4 / 72) * 50 / 1000, 2);
     expect(record.decisions).toEqual({ prompt_version: "takeoff-vector-groups-v2", rules_version: 6, filtered: { grey: 2 },
       ruled: { same_colour: 0, band: 0, propagated: 0 }, candidates: 2, eligible: 2, left_out: 0, dedicated_left_out: 0, answered: 2,
-      calls: { batch: 1, dedicated: 0, failed: 0 }, total_tokens: 1000, latency_ms: 0, stop: null });
+      calls: { batch: 1, dedicated: 0, failed: 0 }, total_tokens: 1000, latency_ms: 17, stop: null });
     // The proposal under the margin and the two grey groups stay « à revoir ».
     expect(record.to_review).toBe(3);
     expect(JSON.stringify(record)).not.toContain("AAAA");

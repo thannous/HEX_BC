@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as labels from "./label-distance";
+import * as fuzzy from "@/lib/text/fuzzy-compare";
+import { createQuantityIdentityReader, quantityIdentity } from "./quantity-compatibility";
+import { ruleInputsFromVector } from "./rules/inputs";
 
 import {
   buildTakeoffDpgfComparison,
@@ -13,6 +17,181 @@ const DPGF_ITEM_ID_2 = "44444444-4444-4444-8444-444444444444";
 const TAKEOFF_ITEM_ID = "55555555-5555-4555-8555-555555555555";
 
 describe("buildTakeoffDpgfComparison", () => {
+  it("only shares the text reading across lines with different surface evidence", () => {
+    const read = createQuantityIdentityReader();
+    const surface = { designation: "Surface habitable", quantity: 18, unit: "m²" };
+    const vector = ruleInputsFromVector({ kind: "surface", network: null, material: null, dn: null, quantity: 15 });
+    const details = { expected_basis: "equipped" as const };
+    const lines = [
+      surface,
+      { ...surface, quantity: 15, metadata: { rule_inputs: vector } },
+      { ...surface, quantity: 12, rule_results: [{ rule: "area_printed", details }] },
+      { ...surface, quantity: 11, equipped_surface: true as const },
+      { ...surface, quantity: 13 },
+    ];
+    const readings = lines.map(read);
+    expect(readings).toEqual(lines.map(quantityIdentity));
+    expect(readings.map(row => row.basis)).toEqual(["shab", "net_floor", "equipped", "equipped", "shab"]);
+    expect(readings.map(row => row.model_quantity)).toEqual([18, 15, 12, 11, 13]);
+  });
+
+  it("normalizes the same raw title once across the estimate and the measuring job", () => {
+    const normalize = vi.spyOn(fuzzy, "normalizeCompareText");
+    try {
+      const row = { quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+      const title = "Robinet d’arrêt";
+      const result = buildTakeoffDpgfComparison({
+        versionId: VERSION_ID, jobId: JOB_ID, pageSize: 200, threshold: 0.8,
+        dpgfLines: [DPGF_ITEM_ID, DPGF_ITEM_ID_2].map((id, i) => ({
+          ...row, estimate_item_id: id, title, description: i ? "avec purge" : null, position: i,
+        })),
+        takeoffLines: [{ ...row, item_id: TAKEOFF_ITEM_ID, designation: title, confidence: 1, evidence: null, metadata: {} }],
+      });
+      expect(result.rows.map(line => line.linked_takeoff_items.length)).toEqual([1, 0]);
+      expect(normalize.mock.calls.filter(([raw]) => raw === title)).toHaveLength(1);
+      expect(normalize).toHaveBeenCalledWith(title + " avec purge");
+    } finally {
+      normalize.mockRestore();
+    }
+  });
+
+  it("settles capped ties before weaker fallback matches on a large, repeated estimate", () => {
+    const row = { description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { quantity: 1, unit: "u", source_file_name: "plan.pdf", source_page: 2, evidence: null, metadata: {} };
+    const prefix = "Groupe A ";
+    const long = "Armoire de distribution du niveau repère ";
+    const titles = ["Porte 135", "Porte 130", long + "1", long + "2", ...Array<string>(196).fill("Bonde")];
+    const designations = ["Porte 130", "Porte 200", long + "1", long + "2", ...titles.slice(4)];
+    const result = buildTakeoffDpgfComparison({
+      versionId: VERSION_ID, jobId: JOB_ID, pageSize: 200, threshold: 0.8,
+      dpgfLines: titles.map((title, i) => ({ ...row, estimate_item_id: String(i).padStart(3, "0"), position: i, title: prefix + title })),
+      takeoffLines: designations.map((text, i) => ({
+        ...item, item_id: String(i), designation: prefix + text, confidence: i === 3 ? 0.95 : 0.8,
+      })),
+    });
+    // The later exact door wins. The two cabinet scores are capped even
+    // with an edit, so the first one gets the most confident measurement.
+    expect(result.rows.slice(0, 4).map(row => row.linked_takeoff_items.map(item => item.item_id)))
+      .toEqual([["1"], ["0"], ["3"], ["2"]]);
+    expect(result.unused_takeoff_items).toEqual([]);
+  });
+
+  it("does not compute exact distances across unrelated lots", () => {
+    const original = labels.prepareLabelDistance;
+    let calls = 0;
+    const spy = vi.spyOn(labels, "prepareLabelDistance").mockImplementation(pattern => {
+      const distance = original(pattern);
+      return (text, limit) => { calls++; return distance(text, limit); };
+    });
+    try {
+      const indexes = Array.from({ length: 216 }, (_, i) => String(i).padStart(3, "0"));
+      const result = buildTakeoffDpgfComparison({
+        versionId: VERSION_ID, jobId: JOB_ID, threshold: 0.9,
+        dpgfLines: indexes.map((id, i) => ({ estimate_item_id: id, title: "Plaque zinc " + id, description: null, quantity: 1,
+          unit: "u", position: i, source_page: 1, source_file_name: "lot.xlsx" })),
+        takeoffLines: indexes.map(id => ({ item_id: id, designation: "Tuyau droit " + id, quantity: 1, unit: "u",
+          confidence: 0.9, source_file_name: "plan.pdf", source_page: 2, evidence: null, metadata: {} })),
+      });
+      expect(result.unused_takeoff_items).toHaveLength(indexes.length);
+      expect(calls).toBe(0);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("orders saturated scores by confidence and IDs without consuming an ambiguous extra page", () => {
+    const title = "Robinet de puisage chromé";
+    const line = { title, description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { designation: title, unit: "pce", source_file_name: "plan.pdf",
+      confidence: 0.96, evidence: null, metadata: {} };
+    const second = "66666666-6666-4666-8666-666666666666";
+    const third = "77777777-7777-4777-8777-777777777777";
+    const input = {
+      versionId: VERSION_ID,
+      jobId: JOB_ID,
+      dpgfLines: [
+        { ...line, estimate_item_id: DPGF_ITEM_ID_2, position: 1 },
+        { ...line, estimate_item_id: DPGF_ITEM_ID, position: 2 },
+      ],
+      takeoffLines: [
+        { ...item, item_id: TAKEOFF_ITEM_ID, quantity: 3, source_page: 1, confidence: 0.7 },
+        { ...item, item_id: third, quantity: 4, source_page: 2, designation: title + "s" },
+        { ...item, item_id: second, quantity: 5, source_page: 3 },
+      ],
+    };
+    const result = buildTakeoffDpgfComparison(input);
+    expect(result.rows.map(row => [row.line_id, row.linked_takeoff_items.map(i => i.item_id)])).toEqual([
+      [DPGF_ITEM_ID_2, [third]],
+      [DPGF_ITEM_ID, [second]],
+    ]);
+    expect(result.unused_takeoff_items.map(i => i.item_id)).toEqual([TAKEOFF_ITEM_ID]);
+    // With just one matching title the other exact page contributes its OWN quantity.
+    const single = buildTakeoffDpgfComparison({ ...input, dpgfLines: input.dpgfLines.slice(0, 1) });
+    expect(single.rows[0].takeoff_quantity).toBe(8);
+    expect(single.unused_takeoff_items.map(i => i.item_id)).toEqual([third]);
+  });
+
+  it("uses the current priority after a saturated match consumes a group's first item", () => {
+    const title = "Armoire électrique de distribution du niveau repère ";
+    const row = { description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { quantity: 1, unit: "u", source_file_name: "plan.pdf", source_page: 2, evidence: null, metadata: {} };
+    const result = buildTakeoffDpgfComparison({
+      versionId: VERSION_ID,
+      jobId: JOB_ID,
+      dpgfLines: ["b", "c", "a"].map((id, i) =>
+        ({ ...row, position: i, estimate_item_id: id, title: title + id })),
+      takeoffLines: [
+        { ...item, item_id: "third", designation: title + "a", confidence: 0.4 },
+        { ...item, item_id: "second", designation: title + "c", confidence: 0.9 },
+        { ...item, item_id: "first", designation: title + "a", confidence: 0.99 },
+      ],
+    });
+    // The second row in ID order still has two groups to consider. The one
+    // whose former head had 0.99 now has only its 0.4 item left.
+    expect(result.rows.map(row => [row.line_id, row.linked_takeoff_items.map(item => item.item_id)])).toEqual([
+      ["b", ["second"]], ["c", ["third"]], ["a", ["first"]],
+    ]);
+  });
+
+  it("keeps a weaker fallback available when a later DPGF ID takes the highest score", () => {
+    const row = { description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { quantity: 1, unit: "u", source_file_name: "plan.pdf", source_page: 2,
+      evidence: null, metadata: {}, confidence: 0.92 };
+    const result = buildTakeoffDpgfComparison({
+      versionId: VERSION_ID, jobId: JOB_ID, threshold: 0.6,
+      dpgfLines: [
+        { ...row, estimate_item_id: "a", title: "Porte 135", position: 0 },
+        { ...row, estimate_item_id: "b", title: "Porte 130", position: 1 },
+      ],
+      takeoffLines: [
+        { ...item, item_id: "target", designation: "Porte 130" },
+        { ...item, item_id: "other", designation: "Porte 200" },
+      ],
+    });
+    expect(result.rows.map(row => row.linked_takeoff_items.map(item => item.item_id))).toEqual([["other"], ["target"]]);
+  });
+
+  it("separates identically named surfaces and different network readings", () => {
+    const line = { description: null, quantity: 2, source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { quantity: 1, source_page: 1, source_file_name: "plan.pdf", metadata: {} };
+    const response = buildTakeoffDpgfComparison({
+      versionId: VERSION_ID,
+      jobId: JOB_ID,
+      threshold: 0.5,
+      dpgfLines: [
+        { ...line, estimate_item_id: DPGF_ITEM_ID, position: 1, title: "Sol net", unit: "m2" },
+        { ...line, estimate_item_id: DPGF_ITEM_ID_2, position: 2, title: "ECS cuivre DN 20", unit: "ml" },
+      ],
+      takeoffLines: [
+        { ...item, item_id: "a", designation: "Sol net", unit: "m²", confidence: 1, evidence: null, equipped_surface: true },
+        { ...item, item_id: "b", designation: "Sol net", unit: "m²", confidence: 0.6, evidence: null },
+        { ...item, item_id: "c", designation: "Cuivre DN 20", unit: "ml", confidence: 1, evidence: "EF" },
+        { ...item, item_id: "d", designation: "Cuivre DN 20", unit: "ml", confidence: 0.6, evidence: "ECS" },
+        { ...item, item_id: "e", designation: "ECS cuivre DN 32", unit: "ml", confidence: 1, evidence: null },
+      ],
+    });
+    expect(response.rows.map(row => row.linked_takeoff_items.map(i => i.item_id))).toEqual([["b"], ["d"]]);
+    expect(response.unused_takeoff_items.map(i => i.item_id)).toEqual(["a", "c", "e"]);
+  });
+
   it("marks a significant gap when quantities diverge despite an auto match", () => {
     const response = buildTakeoffDpgfComparison({
       versionId: VERSION_ID,

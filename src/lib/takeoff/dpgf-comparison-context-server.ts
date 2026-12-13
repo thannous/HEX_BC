@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import {
   getAuthenticatedTakeoffContext,
-  listAllTakeoffItemsByJobId,
+  readDpgfSourceItems,
   type AuthenticatedTakeoffContext,
 } from "@/lib/takeoff/job-read-server";
 import {
@@ -67,7 +67,7 @@ export async function loadTakeoffDpgfComparisonContext(input: {
   const linkedFromVersionId = accessibleJob.linked_from_version_id;
   const [takeoffItems, allEstimateItems, manualLinks, storedDecisions, projectId] =
     await Promise.all([
-      listAllTakeoffItemsByJobId({ supabase, tenantId, jobId }),
+      readDpgfSourceItems({ supabase, tenantId, jobId }),
       listTakeoffDpgfEstimateItems({ supabase, tenantId, versionId }),
       listTakeoffDpgfManualLinks({ supabase, tenantId, versionId, jobId }),
       listTakeoffDpgfReviewDecisions({ supabase, tenantId, versionId, jobId }),

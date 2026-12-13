@@ -372,6 +372,20 @@ describe("syncTakeoffPlanSetFromAffaireIntake", () => {
       warn.mockRestore();
     });
 
+    it("rejects a concurrent Drive revision of the same size without overwriting the first copy", async () => {
+      const harness = createHarness({ planSets: [{ id: "plan-set-existing", estimate_version_id: null, name: "Plans import",
+        metadata: { source: "import-flow", default_import_plan_set: true } }] });
+      const project = { id: PROJECT_ID, tenant_id: TENANT_ID };
+      const results = await Promise.allSettled(["pdf-1", "pdf-2"].map(body =>
+        syncTakeoffPlanSetFromAffaireIntake({ supabase: harness.supabase, project, documents: [drivePlan()],
+          readDriveDocument: async () => ({ bytes: new TextEncoder().encode(body) }) })));
+      expect(results.map(result => result.status)).toEqual(["fulfilled", "rejected"]);
+      expect(results[1]).toMatchObject({ reason: { message: expect.stringContaining("Une copie de plan est incomplète") } });
+      expect(harness.uploadedPaths).toHaveLength(1);
+      expect(harness.planFiles).toHaveLength(1);
+      expect(await harness.planStorageFiles.get(harness.planFiles[0].file_path)?.text()).toBe("pdf-1");
+    });
+
     it("renews the caller's lease before each Drive read, and stops when it is lost", async () => {
       const project = { id: PROJECT_ID, tenant_id: TENANT_ID };
       const order: string[] = [];

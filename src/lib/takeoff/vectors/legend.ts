@@ -190,7 +190,7 @@ function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text
  * the text or before it.
  */
 function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: string) => T | null, side: SampleSide = "after"): LegendRow<T>[] {
-  const { extraction, segments, segmentGroup, segmentNearWhite, groups } = model;
+  const { extraction, segmentGroup, segmentNearWhite, groups } = model;
   // Rows are read in the sheet's frame (along its horizontal, up across it), reversed for a code that reads the other way.
   const sheet = textFrame((axis * Math.PI) / 2);
   const placed = extraction.texts.flatMap((text): PlacedLegendText[] => {
@@ -223,7 +223,7 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     return { from: Math.max(code.start - 40 * code.h, ...ends.filter((end) => end <= code.start)), to: code.start };
   });
   const samples = codes.map(() => ({ styles: new Map<number, LegendStroke>(), box: emptyBox(), first: Infinity, last: -Infinity }));
-  segments.forEach((segment, id) => {
+  model.segments.forEach((segment, id) => {
     const top = Math.min(segment.y0, segment.y1), bottom = Math.max(segment.y0, segment.y1);
     const left = Math.min(segment.x0, segment.x1), right = Math.max(segment.x0, segment.x1);
     // The segment in the sheet's frame: its extent along the rows (a0..a1) and across them (u0..u1).

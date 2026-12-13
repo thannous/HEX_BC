@@ -24,7 +24,7 @@ import {
   type GroupLocalModelAnswer, type LocalModelEntries,
 } from "@/lib/takeoff/vectors/group-local-model";
 import { heldProposal, ruleClassOf } from "@/lib/takeoff/vectors/group-rules";
-import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
+import { buildPageModel, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 
 // The local-mode classification of one page's vector groups (TI-704 option
@@ -172,6 +172,7 @@ export async function localGroupsCall(owner: ChatGptOwner, selection?: LocalGrou
 export async function classifyVectorGroupsLocal(input: {
   bytes: Uint8Array;
   extraction: VectorPageExtraction;
+  model?: PageModel;
   /** The keyword reading of the page (readVectorPage without decisions). */
   reading: VectorPageReading;
   /**
@@ -196,7 +197,7 @@ export async function classifyVectorGroupsLocal(input: {
     const render = input.render ?? ((bytes: Uint8Array, page: number) => startGroupEvidenceRender(bytes, page));
     const clock = input.clock ?? (() => performance.now());
     const maxRequests = Math.max(0, Math.min(GROUP_LOCAL_MODEL_LIMITS.requestsPerPage, Math.floor(input.limits?.maxRequests ?? Number.POSITIVE_INFINITY)));
-    const model = buildPageModel(input.extraction);
+    const model = input.model?.extraction === input.extraction ? input.model : buildPageModel(input.extraction);
     const selection = selectDecisionCandidates(model, input.reading);
     const filtered: GroupDecisionsOutcome["filtered"] = {};
     for (const entry of selection.filtered) filtered[entry.reason] = (filtered[entry.reason] ?? 0) + 1;

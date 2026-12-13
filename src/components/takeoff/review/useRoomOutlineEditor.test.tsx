@@ -766,7 +766,11 @@ describe("useRoomOutlineEditor update and remove with optimistic concurrency", (
     fireEvent.change(screen.getByLabelText("Remarque (facultatif)"), { target: { value: "Accès PMR" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
-    await waitFor(() => expect(onUpdated).toHaveBeenCalledTimes(1));
+    // onUpdated runs before React commits the cleared draft. Wait for the
+    // editor used by startEdit to reflect the completed update.
+    await waitFor(() => expect(editorRef.current!.statusMessage).toBe("Pièce mise à jour."));
+    expect(screen.getByText("Pièce mise à jour.")).toBeVisible();
+    expect(onUpdated).toHaveBeenCalledTimes(1);
 
     expect(sentCommands[0]).toMatchObject({
       action: "update",
@@ -807,6 +811,14 @@ describe("useRoomOutlineEditor update and remove with optimistic concurrency", (
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("La pièce a changé depuis sa lecture. Rechargez le plan."),
     );
+    expect(sentCommands).toHaveLength(2);
+    expect(sentCommands[1]).toMatchObject({
+      action: "update",
+      item_id: ITEM_1,
+      expected_updated_at: UPDATED_AT,
+      designation: "Autre nom",
+    });
+    expect(onUpdated).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Recharger le plan" }));
     expect(reload).toHaveBeenCalledTimes(1);
   });

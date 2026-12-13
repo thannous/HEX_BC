@@ -2,7 +2,7 @@ import { parseTakeoffItemBatchPatchResponse } from "@/lib/takeoff/item-response-
 
 import { ok } from "@/lib/http/api-response";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import { batchUpdateTakeoffItems } from "@/lib/takeoff/server";
+import { batchUpdateTakeoffItems } from "@/lib/takeoff/item-patch-server";
 
 export async function PATCH(
   request: Request,

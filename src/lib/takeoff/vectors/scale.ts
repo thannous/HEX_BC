@@ -1,8 +1,9 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
-  MM_PER_POINT, SegmentIndex, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
+  MM_PER_POINT, type SegmentGrid, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
-import type { VectorText } from "@/lib/takeoff/vectors/extraction";
+import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
+import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 
 // Scale of a page (TI-662 step 2): the cartouche scale, checked by a cote.
 // - Cartouche: a « 1/n » or « 1 : n » text labelled by « Échelle » / « Scale »
@@ -241,22 +242,18 @@ export function parseCote(text: string): { value_m: number; unit_m: number } | n
  * lies within its middle 70 % (a crossing, not a frame corner), on the line or
  * up to 2 % past it: CAD lines often run a little past their ticks.
  */
-function crossingAt(line: Segment, other: Segment): number | null {
-  if (orientationGap(orientation(line), orientation(other)) < Math.PI / 6) return null;
+function crossingAt(line: Segment, other: Segment, end?: 0 | 1): number | null {
   const rx = line.x1 - line.x0, ry = line.y1 - line.y0, sx = other.x1 - other.x0, sy = other.y1 - other.y0;
   const denominator = rx * sy - ry * sx;
   if (Math.abs(denominator) < 1e-9) return null;
   const qx = other.x0 - line.x0, qy = other.y0 - line.y0;
-  const t = (qx * sy - qy * sx) / denominator;
   const u = (qx * ry - qy * rx) / denominator;
-  if (u < 0.15 || u > 0.85 || t < -0.02 || t > 1.02) return null;
+  if (u < 0.15 || u > 0.85) return null;
+  const t = (qx * sy - qy * sx) / denominator;
+  // A cote needs a tick in the first or the last 15 %. A scale bar accepts the whole segment.
+  if (t < (end === 1 ? 0.85 : -0.02) || t > (end === 0 ? 0.15 : 1.02)) return null;
+  if (orientationGap(orientation(line), orientation(other)) < Math.PI / 6) return null;
   return t;
-}
-
-/** Where a tick crosses the dimension line within the first or last 15 % of it (or up to 2 % past it), or null. */
-function tickAt(line: Segment, other: Segment, end: 0 | 1): number | null {
-  const t = crossingAt(line, other);
-  return t === null || (end === 0 ? t > 0.15 : t < 0.85) ? null : t;
 }
 
 /**
@@ -264,10 +261,17 @@ function tickAt(line: Segment, other: Segment, end: 0 | 1): number | null {
  * text heights from the line and facing it between parameters `from` and `to`, the line at least 4 text heights
  * and 1.5 text widths long.
  */
-function besideLine(text: VectorText, line: Segment, from: number, to: number, c = textCentre(text)) {
+function besideLine(text: VectorText, line: Segment, from: number, to: number, c: Point) {
   const h = text.height;
+  // Reject distant or tiny strokes in the same grid cells before computing
+  // a length and angle. The final distance limit is 1.5 heights.
+  const pad = 2 * h;
+  if (c.x < Math.min(line.x0, line.x1) - pad || c.x > Math.max(line.x0, line.x1) + pad
+    || c.y < Math.min(line.y0, line.y1) - pad || c.y > Math.max(line.y0, line.y1) + pad) return null;
+  const min = Math.max(1.5 * text.width, 4 * h);
+  if (Math.abs(line.x1 - line.x0) < min / 2 && Math.abs(line.y1 - line.y0) < min / 2) return null;
   const length = segmentLength(line);
-  if (length < Math.max(1.5 * text.width, 4 * h) || orientationGap(orientation(line), ((text.angle % Math.PI) + Math.PI) % Math.PI) > (2 * Math.PI) / 180) return null;
+  if (length < min || orientationGap(orientation(line), ((text.angle % Math.PI) + Math.PI) % Math.PI) > (2 * Math.PI) / 180) return null;
   const t = ((c.x - line.x0) * (line.x1 - line.x0) + (c.y - line.y0) * (line.y1 - line.y0)) / (length * length);
   if (t < from || t > to) return null;
   const distance = distanceToSegment(c, line);
@@ -283,41 +287,68 @@ type Graduation = { text: VectorText; number: PrintedNumber; t: number; offset: 
  * anywhere along the line). A line is a bar with two graduations or more, one
  * of them 0: two cotes printed on ticks of one line are no bar.
  */
-function barsAtAnchor(texts: readonly VectorText[], index: SegmentIndex, atStart: boolean): Map<Segment, Graduation[]> {
-  const bars = new Map<Segment, Graduation[]>();
-  const segments = index.segments;
-  for (const text of texts) {
-    const number = readNumber(text.str);
-    if (!number || text.height <= 0) continue;
+function barsAtAnchor(texts: readonly VectorText[], index: SegmentGrid, nearby: ReturnType<typeof nearbyStrokes>,
+  zeroes: readonly VectorText[], atStart: boolean): Map<number, Graduation[]> {
+  const bars = new Map<number, Graduation[]>();
+  const locate = (text: VectorText, scaleLines?: number[]) => {
     const h = text.height;
-    let best: { line: Segment; t: number; distance: number; offset: number } | null = null;
+    let best: { line: number; t: number; distance: number; offset: number } | null = null;
     const anchor = textCentre(text);
     if (atStart) {
       anchor.x -= Math.cos(text.angle) * text.width / 2;
       anchor.y -= Math.sin(text.angle) * text.width / 2;
     }
-    for (const id of index.near(anchor, Math.max(1.5 * h, text.width))) {
-      const line = segments[id];
+    // A competing non-bar line can still win. Only skip an anchor if no
+    // line with a zero could possibly have been selected.
+    if (scaleLines && !scaleLines.some(id => besideLine(text, index.at(id), -0.02, 1.02, anchor))) return null;
+    for (const id of nearby(anchor, Math.max(1.5 * h, text.width), anchor, anchor, 2 * h + 1)) {
+      const line = index.at(id);
       const beside = besideLine(text, line, -0.02, 1.02, anchor);
       if (!beside || (best && beside.distance >= best.distance)) continue;
       const length = segmentLength(line);
       const facing = { x: line.x0 + beside.t * (line.x1 - line.x0), y: line.y0 + beside.t * (line.y1 - line.y0) };
-      const ticks = index.near(facing, 3 * h).flatMap((other) => {
-        if (segments[other] === line || segmentLength(segments[other]) > 6 * h) return [];
-        const t = crossingAt(line, segments[other]);
-        return t === null || Math.abs(t - beside.t) * length > h / 2 ? [] : [t];
-      }).sort((left, right) => Math.abs(left - beside.t) - Math.abs(right - beside.t));
-      if (ticks.length > 0) best = { line, t: ticks[0], distance: beside.distance, offset: Math.abs(ticks[0] - beside.t) * length };
+      let tick: number | undefined;
+      for (const other of nearby(facing, 3 * h, facing, facing, h / 2 + 1)) {
+        if (other === id) continue;
+        const candidate = index.at(other);
+        const t = crossingAt(line, candidate);
+        if (t === null || Math.abs(t - beside.t) * length > h / 2 || segmentLength(candidate) > 6 * h) continue;
+        if (tick === undefined || Math.abs(t - beside.t) < Math.abs(tick - beside.t)) tick = t;
+      }
+      if (tick !== undefined) best = { line: id, t: tick, distance: beside.distance, offset: Math.abs(tick - beside.t) * length };
     }
-    if (best) bars.set(best.line, [...(bars.get(best.line) ?? []), { text, number, t: best.t, offset: best.offset }]);
+    return best;
+  };
+  // On large drawings a single unrelated « 0 » would otherwise make
+  // every dimension search for a graduation, twice. Bound the shortlist.
+  let scaleLines: number[] | undefined;
+  if (texts.length >= 128 && zeroes.length <= 8) {
+    scaleLines = [];
+    for (const zero of zeroes) {
+      if (zero.height <= 0) continue;
+      const match = locate(zero);
+      if (match && !scaleLines.includes(match.line)) scaleLines.push(match.line);
+    }
+    if (!scaleLines.length) return bars;
+  }
+  for (const text of texts) {
+    const number = readNumber(text.str);
+    if (!number || text.height <= 0) continue;
+    const best = locate(text, scaleLines);
+    if (best) {
+      const entries = bars.get(best.line) ?? [];
+      entries.push({ text, number, t: best.t, offset: best.offset });
+      bars.set(best.line, entries);
+    }
   }
   return new Map([...bars].filter(([, graduations]) => graduations.length >= 2 && graduations.some((graduation) => graduation.number.value === 0)));
 }
 
-function scaleBars(texts: readonly VectorText[], index: SegmentIndex): [Segment, Graduation[][]][] {
-  if (!texts.some(text => readNumber(text.str)?.value === 0)) return [];
-  const bars = new Map([...barsAtAnchor(texts, index, false)].map(([line, marks]) => [line, [marks]]));
-  for (const [line, start] of barsAtAnchor(texts, index, true)) {
+function scaleBars(texts: readonly VectorText[], index: SegmentGrid, nearby: ReturnType<typeof nearbyStrokes>): [Segment, Graduation[][]][] {
+  const zeroes = texts.filter(text => readNumber(text.str)?.value === 0);
+  if (!zeroes.length) return [];
+  const bars = new Map([...barsAtAnchor(texts, index, nearby, zeroes, false)].map(([line, marks]) => [line, [marks]]));
+  for (const [line, start] of barsAtAnchor(texts, index, nearby, zeroes, true)) {
     const middle = bars.get(line)?.[0];
     if (!middle) {
       bars.set(line, [start]);
@@ -344,7 +375,7 @@ function scaleBars(texts: readonly VectorText[], index: SegmentIndex): [Segment,
     for (const mark of [...preferred, ...other]) if (!marks.has(mark.text)) marks.set(mark.text, mark);
     bars.set(line, [[...marks.values()]]);
   }
-  return [...bars];
+  return Array.from(bars, ([id, marks]) => [index.at(id), marks]);
 }
 
 type DimensionFilter = (ends: [Point, Point], expectedMetres: number) => boolean;
@@ -377,13 +408,60 @@ function barCotes(line: Segment, graduations: readonly Graduation[], denominator
   });
 }
 
+// Include a spare point around each query for floating-point roundoff.
+// Coarse bounds for dense dimension queries. Round both ends down into
+// one-point bins. A span of 255 or more is always kept on that axis.
+// An overlap implies 0 <= strokeEnd - low <= querySpan + strokeSpan.
+// Taking only its low byte may admit extra cells but never drops a hit.
+function nearbyStrokes(index: SegmentGrid) {
+  let boxes: Uint8Array | undefined;
+  let visited = 0;
+  return (point: Point, radius: number, a: Point, b: Point, pad: number) => {
+    const ids = index.near(point, radius);
+    visited += ids.length;
+    // Do not pay for an index if a drawing has only a few candidates.
+    if (!boxes && (index.length < 512 || visited <= index.length / 8)) return ids;
+    // Keep the ordinary path for off-sheet coordinates well outside PDF precision.
+    if (Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(b.x), Math.abs(b.y)) > 2 ** 24) return ids;
+    if (!boxes) {
+      boxes = new Uint8Array(index.length * 4);
+      for (let id = 0; id < index.length; id++) {
+        const stroke = index.at(id);
+        if (!stroke) continue; // An unassigned id cannot occur in a grid cell.
+        const { x0, x1, y0, y1 } = stroke;
+        const i = id * 4;
+        if (Math.max(Math.abs(x0), Math.abs(y0), Math.abs(x1), Math.abs(y1)) > 2 ** 24) {
+          boxes[i + 1] = boxes[i + 3] = 255;
+          continue;
+        }
+        const x = Math.floor(Math.max(x0, x1)), y = Math.floor(Math.max(y0, y1));
+        boxes[i] = x;
+        boxes[i + 1] = Math.min(255, x - Math.floor(Math.min(x0, x1)));
+        boxes[i + 2] = y;
+        boxes[i + 3] = Math.min(255, y - Math.floor(Math.min(y0, y1)));
+      }
+    }
+    const left = Math.floor(Math.min(a.x, b.x) - pad), width = Math.floor(Math.max(a.x, b.x) + pad) - left;
+    const top = Math.floor(Math.min(a.y, b.y) - pad), height = Math.floor(Math.max(a.y, b.y) + pad) - top;
+    let n = 0;
+    for (const id of ids) {
+      const i = 4 * id;
+      const dx = boxes[i + 1], dy = boxes[i + 3];
+      if (((boxes[i] - left) & 255) > width + dx || ((boxes[i + 2] - top) & 255) > height + dy) continue;
+      ids[n++] = id;
+    }
+    ids.length = n;
+    return ids;
+  };
+}
+
 /** Readable cotes of the page with the length the drawing gives them at 1/denominator: cotes, then scale bar graduations. */
-export function findCotes(texts: readonly VectorText[], index: SegmentIndex, denominator: number,
+export function findCotes(texts: readonly VectorText[], index: SegmentGrid, denominator: number,
   include: DimensionFilter = allDimensions, detailed = false): Cote[] {
   const cotes: Cote[] = [];
-  const segments = index.segments;
+  const nearby = nearbyStrokes(index);
   // A bar that is not read gives its numbers back to the cotes.
-  const bars = scaleBars(texts, index).flatMap(([line, readings]) => {
+  const bars = scaleBars(texts, index, nearby).flatMap(([line, readings]) => {
     const cotes = readings.flatMap(marks => barCotes(line, marks, denominator, include, detailed));
     // Plausibility identifies a bar. It cannot resolve equally good text anchors.
     return cotes.some(entry => entry.plausible) ? [{ graduations: readings.flat(), cotes }] : [];
@@ -394,24 +472,43 @@ export function findCotes(texts: readonly VectorText[], index: SegmentIndex, den
     const parsed = parseCote(text.str);
     if (!parsed || text.height <= 0) continue;
     const h = text.height;
-    let best: { segment: Segment; distance: number } | null = null;
-    for (const id of index.near(textCentre(text), Math.max(1.5 * h, text.width))) {
-      const beside = besideLine(text, segments[id], 0.1, 0.9);
-      if (beside && (!best || beside.distance < best.distance)) best = { segment: segments[id], distance: beside.distance };
+    let best: { id: number; segment: Segment; distance: number } | null = null;
+    const centre = textCentre(text);
+    for (const id of nearby(centre, Math.max(1.5 * h, text.width), centre, centre, 2 * h + 1)) {
+      const segment = index.at(id);
+      const beside = besideLine(text, segment, 0.1, 0.9, centre);
+      if (beside && (!best || beside.distance < best.distance)) best = { id, segment, distance: beside.distance };
     }
     if (!best) continue;
-    const line = best.segment;
+    const { segment: line, id: lineId } = best;
+    // Even the closest and furthest possible pair of ticks must bracket a plausible length.
+    // Preserve all spans presented to a caller-supplied filter.
+    if (include === allDimensions) {
+      const shortest = dimensionSpan([pointAlong(line, 0.15), pointAlong(line, 0.85)]);
+      const longest = dimensionSpan([pointAlong(line, -0.02), pointAlong(line, 1.02)]);
+      if (pointsToMetres(shortest, denominator) > COTE_PLAUSIBLE_RATIO * parsed.value_m ||
+          pointsToMetres(longest, denominator) * COTE_PLAUSIBLE_RATIO < parsed.value_m) continue;
+    }
     const reach = 3 * h;
     const ends = [{ x: line.x0, y: line.y0 }, { x: line.x1, y: line.y1 }];
     // The cote spans its two ticks, even when the line runs past them.
-    const ticks = ([0, 1] as const).map((end) => index.near(ends[end], reach).flatMap((id) => {
-      const other = segments[id];
-      if (other === line || segmentLength(other) > 2 * reach) return [];
-      const t = tickAt(line, other, end);
-      return t === null ? [] : [t];
-    }).sort((left, right) => (end === 0 ? right - left : left - right))[0]);
-    const [start, end] = ticks;
-    if (start === undefined || end === undefined) continue;
+    const tickAt = (end: 0 | 1) => {
+      let closest: number | undefined;
+      const a = pointAlong(line, end === 0 ? -0.02 : 0.85);
+      const b = pointAlong(line, end === 0 ? 0.15 : 1.02);
+      for (const id of nearby(ends[end], reach, a, b, 1)) {
+        const other = index.at(id);
+        if (id === lineId || Math.abs(other.x1 - other.x0) > 2 * reach || Math.abs(other.y1 - other.y0) > 2 * reach) continue;
+        const t = crossingAt(line, other, end);
+        if (t === null || segmentLength(other) > 2 * reach) continue;
+        if (closest === undefined || (end === 0 ? t > closest : t < closest)) closest = t;
+      }
+      return closest;
+    };
+    const start = tickAt(0);
+    if (start === undefined) continue;
+    const end = tickAt(1);
+    if (end === undefined) continue;
     const span: [Point, Point] = [pointAlong(line, start), pointAlong(line, end)];
     if (!include(span, parsed.value_m)) continue;
     const measured = pointsToMetres(dimensionSpan(span), denominator);
@@ -429,15 +526,36 @@ export function calibrationDenominator(calibration: PageCalibration) {
   return sheetMm > 0 ? (calibration.distance_m * 1000) / sheetMm : NaN;
 }
 
-export function readPageScale(input: {
+/** Transfer between revisions accepts only an unambiguous printed scale.
+ * The worker can zone an ambiguous page, but never turn it into a single
+ * verified scale. The check uses the worker's visible lines and dimension checks. */
+export function readRevisionScale(page: VectorPageExtraction) {
+  const title = cartoucheScale(page.texts);
+  if (!title.scale || title.multipleScales) return null;
+  const scale = checkPageScale({
+    texts: page.texts, width: page.width, height: page.height,
+    index: new RevisionSegmentIndex(page),
+  }, title);
+  return (scale.status === "verified" || scale.status === "format") && scale.denominator !== null
+    ? { denominator: scale.denominator, scaleStatus: scale.status }
+    : null;
+}
+
+type ScaleInput = {
   texts: readonly VectorText[];
-  index: SegmentIndex;
+  index: SegmentGrid;
   width: number;
   height: number;
   calibration?: PageCalibration | null;
-}): PageScale {
+};
+
+export function readPageScale(input: ScaleInput): PageScale {
+  return checkPageScale(input, cartoucheScale(input.texts));
+}
+
+function checkPageScale(input: ScaleInput, title: ReturnType<typeof cartoucheScale>): PageScale {
   const page_mm: [number, number] = [Math.round(input.width * MM_PER_POINT), Math.round(input.height * MM_PER_POINT)];
-  const { scale, ambiguous, candidates, multipleScales } = cartoucheScale(input.texts);
+  const { scale, ambiguous, candidates, multipleScales } = title;
   const format = cartoucheFormat(input.texts);
   const formatInfo = { cartouche: format?.text ?? null, cartouche_mm: format?.mm ?? null, page_mm,
     matches: format ? formatMatches(format.mm, page_mm) : null };

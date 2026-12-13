@@ -1,7 +1,7 @@
 import "server-only";
 
 import {
-  blockTargetsOf, LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, labelLocateTrace, locateLabelGeneration, withLabelMarks,
+  blockTargetsOf, collectLabelText, LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, labelLocateTrace, locateLabelGeneration, withLabelMarks,
 } from "./count-mark-labels-server";
 import {
   blockReadingWarning, countMarkExecution, prepareCountMarkReading, produceCountMarkGeneration,
@@ -28,7 +28,8 @@ import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context
 import { refreshTakeoffRulesAfterResult } from "@/lib/takeoff/result-finalization";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { storableVectorOutcomes, vectorRenderWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
-import { preparationPageScale, takeoffVectorGroupCallsBound, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
+import { preparationPageScale, takeoffVectorGroupCallsBound, type ObserveDrawing, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 
 /**
  * The worker's side of the second measuring order (lot 4): a job of one analysis per plan whose request sealed the
@@ -182,7 +183,7 @@ export async function processItemListLevelC(input: {
   now: () => Date;
   renewLease: () => Promise<void>;
   /** The vector reading of the job's pages, as the processor makes it for the first format. */
-  readVectors: (paidClassifier?: boolean) => Promise<VectorPageOutcome[]>;
+  readVectors: (paidClassifier?: boolean, onDrawing?: ObserveDrawing) => Promise<VectorPageOutcome[]>;
 }): Promise<ProcessItemListResult> {
   const { job, sourceFile } = input;
   if (!readTakeoffLaunchUnit(job.preparation_snapshot)?.key.startsWith("plan:")) {
@@ -232,7 +233,21 @@ export async function processItemListLevelC(input: {
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage,
       originalBytes: original?.bytes } });
   // The vector reading travels with the answers: what the database could not store of it is left out before the call.
-  const pages = await input.readVectors(paidClassifier);
+  // Only original pages with observations on counted items could need labels.
+  // The merged and published answers below still decide exactly what to locate.
+  const counted = new Set(items.filter(item => isTakeoffCountUnit(item.expectedUnit)).map(item => item.id));
+  const cited = new Set<number>();
+  for (const fragment of reading.fragments) for (const answer of fragment.answers) {
+    if (answer.outcome === "measured" && counted.has(answer.itemId)) {
+      for (const observation of answer.observations) {
+        if (observation.evidence.trim() && (observation.method === "symbol_count" || isTakeoffCountUnit(observation.unit))) {
+          cited.add(observation.page);
+        }
+      }
+    }
+  }
+  const vectorText = original && cited.size ? collectLabelText(new Uint8Array(original.bytes), cited) : undefined;
+  const pages = await input.readVectors(paidClassifier, vectorText?.observe);
   const renderWarnings = vectorRenderWarnings(pages);
   const vectors = storableVectorOutcomes(pages);
   const vectorOutcomes = vectors.outcomes;
@@ -249,15 +264,16 @@ export async function processItemListLevelC(input: {
   const draft = publicationAt(completedAt);
   // Where each counted observation's cited text stands on its page: free proposals to verify, linked to their observation,
   // located before the lease is renewed. Locating never stops a paid reading: a failure, a scan or nothing found publishes
-  // the answers without them. (The vector reading above keeps no page's extraction: each page cited is extracted again.)
+  // the answers without them.
   // Located before the paid marks: the schematics whose labels it found say which sanitary blocks those read.
   const labelAnswers = labelAnswersOf(draft.p_answers, items);
   let labelFailure: string | null = original ? null : "no original PDF";
-  const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes),
+  const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes), vectorText,
     deadline: performance.now() + LABEL_LOCATE_JOB_BUDGET_MS, answers: labelAnswers }).catch((error: unknown) => {
     labelFailure = error instanceof Error ? error.message : String(error);
     return null;
   }) : null;
+  vectorText?.clear();
   // What the locator did is kept in the server's log, per job: counts, pages and reasons, never the plan's content.
   if (labelAnswers.length) console.info("Takeoff label locate", { jobId: job.id, ...labelLocateTrace(labelAnswers, labels, labelFailure) });
   // These positions are evidence for human review. Only the independent item reading above supplies observations.

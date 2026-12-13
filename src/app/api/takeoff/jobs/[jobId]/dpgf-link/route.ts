@@ -2,7 +2,7 @@ import { parseSaveTakeoffDpgfManualLinkResponse } from "@/lib/takeoff/review-res
 
 import { ok } from "@/lib/http/api-response";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import { saveTakeoffDpgfManualLink } from "@/lib/takeoff/server";
+import { saveTakeoffDpgfManualLink } from "@/lib/takeoff/dpgf-review-server";
 
 export async function PATCH(
   request: Request,

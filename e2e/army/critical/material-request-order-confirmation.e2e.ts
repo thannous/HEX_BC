@@ -3,6 +3,7 @@ import path from "node:path";
 
 import type { Browser } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { strFromU8, unzipSync } from "fflate";
 
 import type { AffaireSupplyCost as SupplyCost } from "@/lib/material-requests/supply-cost-contracts";
 
@@ -152,7 +153,8 @@ armyTest(
     const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
     await mkdir(directory, { recursive: true });
     const proofPath = path.join(directory, "accuse-reception.pdf");
-    await writeFile(proofPath, inventedPdf("Accuse de reception invente AR-4471 : vis 3,52 les 100"));
+    const acknowledgement = inventedPdf("Accuse de reception invente AR-4471 : vis 3,52 les 100");
+    await writeFile(proofPath, acknowledgement);
     await browser.locator('[role="dialog"] input[type="file"]').first().setInputFiles([proofPath]);
     await dialog.getByRole("button", "Confirmer la commande", { exact: true }).tap();
 
@@ -176,6 +178,21 @@ armyTest(
     const deletion = await apiRequest<{ error?: string }>(browser, "DELETE", `/api/purchase-orders/${order.id}/devis/${proof.id}`);
     expect([deletion.status, deletion.body.error]).toEqual([409, "Ce document prouve la commande confirmée : il ne peut pas être supprimé."]);
     expect((await documentsOf(browser, order.id)).map((document) => document.id)).toContain(proof.id);
+
+    // The ZIP must carry the actual confirmation together with the agreed amount.
+    const archive = await browser.evaluate(async (orderId) => {
+      const response = await fetch(`/api/purchase-orders/${orderId}/zip`);
+      if (!response.ok) throw new Error(`Order archive failed (${response.status})`);
+      return Array.from(new Uint8Array(await response.arrayBuffer()));
+    }, order.id);
+    const entries = unzipSync(new Uint8Array(archive));
+    expect(acknowledgement.equals(entries["documents/accuse-reception.pdf"])).toBe(true);
+    const amount = await browser.evaluate((html) => {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const label = Array.from(doc.querySelectorAll(".totals .label")).find(node => node.textContent === "Total HT");
+      return label?.nextElementSibling?.textContent?.trim().replace(/\s+/g, " ") ?? null;
+    }, strFromU8(entries["bon-de-commande.html"]));
+    expect(amount).toBe("119,40 €");
 
     // The request line keeps the quote's price; the request sees its order confirmed.
     const detail = await apiRequest<Envelope<{ lines: Line[] }>>(browser, "GET", one);

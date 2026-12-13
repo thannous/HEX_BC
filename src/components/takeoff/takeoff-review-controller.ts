@@ -6,7 +6,7 @@ import {
   TAKEOFF_DPGF_PROPOSAL_WEBMCP_DESCRIPTION, TAKEOFF_REVIEW_GESTURE_LABELS, TAKEOFF_REVIEW_PREPARE_WEBMCP_DESCRIPTION, takeoffDpgfProposalTool,
   takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool, type TakeoffReviewAction,
 } from "@/lib/assistant/takeoff-review-contract";
-import { modalDialogOpen } from "@/lib/assistant/dock-presentation";
+import { modalDialogOpen } from "@/lib/modal-dialog";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
 import { itemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";

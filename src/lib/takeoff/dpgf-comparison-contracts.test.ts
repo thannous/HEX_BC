@@ -13,6 +13,18 @@ describe("DPGF comparison response contract", () => {
     expect(() => parseTakeoffDpgfComparisonResponse(data, { ...IDENTITY, cursor: data.pagination.next_cursor })).toThrow();
   });
 
+  it("keeps the larger quantity source private and checks its bound and references", () => {
+    const data = comparisonFixture();
+    data.pagination.page_size = 2000;
+    expect(() => parseTakeoffDpgfComparisonResponse(data, IDENTITY)).toThrow();
+    expect(parseTakeoffDpgfComparisonResponse(data, IDENTITY, "quantity_batch")).toEqual(data);
+    data.pagination.page_size++;
+    expect(() => parseTakeoffDpgfComparisonResponse(data, IDENTITY, "quantity_batch")).toThrow();
+    data.pagination.page_size--;
+    data.manual_link_candidates = [];
+    expect(() => parseTakeoffDpgfComparisonResponse(data, IDENTITY, "quantity_batch")).toThrow();
+  });
+
   it("accepts an empty exceptions view while retaining the full summary", () => {
     const data = comparisonFixture();
     data.view = "exceptions_only";

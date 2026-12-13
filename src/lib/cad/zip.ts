@@ -21,6 +21,19 @@ const STORED = 0, DEFLATED = 8;
 const ZIP64 = 0xffffffff;
 
 let crcTable: Uint32Array | null = null;
+let crcSlices: Uint32Array | null = null;
+
+// Each slice advances the previous byte's remainder by another zero byte.
+// Little-endian reads also work on unaligned Blob chunks and subarrays.
+function makeCrcSlices(table: Uint32Array) {
+  const slices = new Uint32Array(8 * 256);
+  slices.set(table);
+  for (let i = 256; i < slices.length; i++) {
+    const previous = slices[i - 256];
+    slices[i] = table[previous & 255] ^ (previous >>> 8);
+  }
+  return slices;
+}
 
 /** The CRC-32 a zip keeps of each entry. */
 export function crc32(bytes: Uint8Array, previous = 0): number {
@@ -30,7 +43,22 @@ export function crc32(bytes: Uint8Array, previous = 0): number {
     return value >>> 0;
   });
   let crc = previous ^ 0xffffffff;
-  for (let at = 0; at < bytes.length; at += 1) crc = crcTable[(crc ^ bytes[at]) & 0xff] ^ (crc >>> 8);
+  let at = 0;
+  if (bytes.length >= 256) {
+    const table = crcSlices ??= makeCrcSlices(crcTable);
+    // Eight 256-entry slices, from the first byte (7 advances) to the last (none).
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const end = bytes.length - 7;
+    for (; at < end; at += 8) {
+      const first = crc ^ view.getUint32(at, true);
+      const last = view.getUint32(at + 4, true);
+      crc = table[1792 + (first & 255)] ^ table[1536 + ((first >>> 8) & 255)]
+        ^ table[1280 + ((first >>> 16) & 255)] ^ table[1024 + (first >>> 24)]
+        ^ table[768 + (last & 255)] ^ table[512 + ((last >>> 8) & 255)]
+        ^ table[256 + ((last >>> 16) & 255)] ^ table[last >>> 24];
+    }
+  }
+  for (; at < bytes.length; at += 1) crc = crcTable[(crc ^ bytes[at]) & 0xff] ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;
 }
 
@@ -62,31 +90,28 @@ export function isZip(bytes: Uint8Array): boolean {
 }
 
 /** Unfolds deflated data into exactly `size` bytes; null when it is damaged or unfolds into more or less. */
-async function inflate(packed: Uint8Array, size: number): Promise<Uint8Array | null> {
-  const source = new ReadableStream<Uint8Array<ArrayBuffer>>({
-    start(controller) {
-      controller.enqueue(packed.slice());
-      controller.close();
-    },
-  });
-  const reader = source.pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+export async function inflateZipEntry(packed: Uint8Array<ArrayBuffer>, size: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const stream = new DecompressionStream("deflate-raw");
+  const writer = stream.writable.getWriter();
+  const reader = stream.readable.getReader();
   const out = new Uint8Array(size);
-  let filled = 0;
-  try {
+  async function drain() {
+    let filled = 0;
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) return filled === size;
       if (filled + value.length > size) {
-        await reader.cancel().catch(() => undefined);
-        return null;
+        await reader.cancel();
+        return false;
       }
       out.set(value, filled);
       filled += value.length;
     }
-  } catch {
-    return null;
   }
-  return filled === size ? out : null;
+  // Feeding a complete entry and draining it must progress together. Even on
+  // a truncated stream or a size violation, wait for both sides to settle.
+  const [write, read] = await Promise.allSettled([writer.write(packed).then(() => writer.close()), drain()]);
+  return write.status === "fulfilled" && read.status === "fulfilled" && read.value ? out : null;
 }
 
 /** Null when the bytes are not a zip whose directory can be read whole. */
@@ -142,7 +167,7 @@ export function openZip(bytes: Uint8Array, options?: { maxEntries: number; uniqu
       const data = entry.offset + 30 + view.getUint16(entry.offset + 26, true) + view.getUint16(entry.offset + 28, true);
       if (data + entry.packedSize > bytes.length) return null;
       const packed = bytes.subarray(data, data + entry.packedSize);
-      const unfolded = entry.method === STORED ? (entry.packedSize === entry.size ? packed.slice() : null) : entry.method === DEFLATED ? await inflate(packed, entry.size) : null;
+      const unfolded = entry.method === STORED ? (entry.packedSize === entry.size ? packed.slice() : null) : entry.method === DEFLATED ? await inflateZipEntry(packed.slice(), entry.size) : null;
       return unfolded && crc32(unfolded) === entry.crc ? unfolded : null;
     },
   };

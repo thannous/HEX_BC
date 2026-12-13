@@ -1,5 +1,5 @@
 import { orientation, orientationGap, segmentEntersBox, segmentLength, type Segment } from "@/lib/takeoff/vectors/geometry";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 
 // A pipe drawn as a closed outline (TI-751): the drawing tool exports the band as a polygon, filled, then stroked
 // along its edge. The fill is not a stroke, so nothing lies between the two long edges: further apart than two
@@ -77,13 +77,15 @@ function parallelPairs(edges: readonly Edge[], angle: number): number[][] {
  */
 export function closedOutlineBands(model: PageModel, measured: ReadonlySet<number>, limits: { angle: number; width: number }) {
   const sides = new Map<number, OutlineSide>();
+  if (!measured.size) return sides;
+  const at = readStrokes(model);
   model.extraction.paths.forEach((path, pathId) => {
     const first = model.pathSegment[pathId];
     if (!path.filled || first < 0 || path.count < 5 || path.count - 1 > MAX_OUTLINE_EDGES) return;
     const edges: Edge[] = [];
     let twiceArea = 0;
     for (let offset = 0; offset < path.count - 1; offset += 1) {
-      const segment = model.segments[first + offset];
+      const segment = at(first + offset);
       twiceArea += segment.x0 * segment.y1 - segment.x1 * segment.y0;
       const length = segmentLength(segment);
       if (length > 1e-6) edges.push({ id: first + offset, segment, length, theta: orientation(segment),

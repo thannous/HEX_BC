@@ -1603,7 +1603,7 @@ export function AffaireHub({
           uploadRequestId={documents.uploadRequest}
           initialAddFiles={documents.adding}
           uploadFeedback={uploadFeedback}
-          onReload={dossier.reload}
+          onReload={dossier.reloadDocuments}
           returnFocus={documents.returnFocus}
           open={documents.open}
           onOpenChange={documents.onOpenChange}

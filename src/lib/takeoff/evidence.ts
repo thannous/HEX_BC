@@ -19,7 +19,8 @@ export {
 } from "@/lib/takeoff/evidence-repository";
 
 export async function syncTakeoffLineEvidences(
-  input: TakeoffLineEvidenceSyncInput & { supabase: EvidenceSupabaseClient }
+  input: TakeoffLineEvidenceSyncInput & { supabase: EvidenceSupabaseClient },
+  mode: "synchronize" | "existing" = "synchronize"
 ) {
   const lineIds = [...new Set(input.rows.map((row) => row.line_id))];
   if (lineIds.length === 0) {
@@ -38,6 +39,18 @@ export async function syncTakeoffLineEvidences(
     existingRows,
     now: new Date().toISOString(),
   });
+  // No write means these active proofs are already the desired snapshot.
+  // Match the history reader's ordering (created_at DESC, then id ASC).
+  // After any write the caller must read back the actual persisted IDs.
+  if (!plan.inserts.length && !plan.invalidateIds.length) {
+    return existingRows.sort((a, b) => {
+      if (a.created_at !== b.created_at) return a.created_at < b.created_at ? 1 : -1;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
+  }
+  // A speculative page may only reuse a matching snapshot. A fresh request
+  // will reload that page's authoritative decisions before any write.
+  if (mode === "existing") return null;
   await applyTakeoffLineEvidenceSyncPlan({
     supabase: input.supabase,
     tenantId: input.tenantId,

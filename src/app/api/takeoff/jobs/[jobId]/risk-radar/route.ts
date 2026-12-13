@@ -2,10 +2,8 @@ import { parseTakeoffRiskRadarResponse } from "@/lib/takeoff/risk-response-contr
 
 import { ok } from "@/lib/http/api-response";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import {
-  fetchTakeoffRiskRadar,
-  parseTakeoffRiskRadarQuery,
-} from "@/lib/takeoff/server";
+import { fetchTakeoffRiskRadar } from "@/lib/takeoff/risk-radar-server";
+import { parseTakeoffRiskRadarQuery } from "@/lib/takeoff/query-parsers";
 import { searchParamsObject } from "@/lib/http/request";
 
 export async function GET(

@@ -21,8 +21,8 @@ import {
   classifyVectorGroups, GROUP_DECISIONS_CALL_ESTIMATE_TOKENS, type GroupDecisionsDecide, type GroupDecisionsRender,
   type GroupDecisionsStop,
 } from "@/lib/takeoff/vectors/group-decisions-server";
-import { buildPageModel, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
-import { readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import type { GroupStats, PageModel } from "@/lib/takeoff/vectors/page-model";
+import { prepareVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 
 // The vectors page of the takeoff lab (TI-662 L3c) and its task « classe de
 // calque », on a document page of the lab (dataset or fixture):
@@ -141,14 +141,13 @@ export async function runVectorGroupsConfig(input: {
   const { task, document, page } = input;
   const bytes = new Uint8Array(document.bytes);
   const extraction = await extractOrRefuse(bytes, page, input.extract ?? ((source, number) => extractVectorPage(source, number)));
-  const reading = readVectorPage(extraction);
-  const model = buildPageModel(extraction);
+  const { reading, model } = prepareVectorPage(extraction);
   const keywords = classifyByKeywords(model, reading.legend);
   /** Each call's result in the order the calls started (they may end in any order: TI-704); null for one that threw. */
   const results: Array<OpenAiDecisionsResult | null> = [];
   const budget = createDecisionsTokenBudget(Math.max(1, input.remainingTokens), GROUP_DECISIONS_CALL_ESTIMATE_TOKENS);
   const outcome = await classifyVectorGroups({
-    bytes, extraction, reading, owner: input.access.owner, budget, render: input.render,
+    bytes, extraction, reading, model, owner: input.access.owner, budget, render: input.render,
     context: { tenantId: input.access.owner.tenantId, projectId: "takeoff-lab",
       preparationFingerprint: sha256Hex(`${document.sha256}\u0000${task.id}\u0000${input.promptVersion}`) },
     decide: async (request) => {
@@ -211,21 +210,29 @@ export async function runVectorGroupsConfig(input: {
 
 /** Bounded geometry of the groups: their segments, longest groups first, LAB_VECTOR_MAX_SEGMENTS for the page. */
 function boundedGeometry(model: PageModel, cap: number) {
-  const perGroup: number[][] = model.groups.map(() => []);
-  for (let index = 0; index < model.segments.length; index += 1) {
-    const segment = model.segments[index];
-    perGroup[model.segmentGroup[index]].push(round(segment.x0, 1), round(segment.y0, 1), round(segment.x1, 1), round(segment.y1, 1));
-  }
+  // Reserve the available drawing space before rounding a single coordinate.
+  const limits = new Uint32Array(model.groups.length);
   const order = model.groups.map((group, index) => ({ index, length: group.visibleLength_pt })).sort((left, right) => right.length - left.length);
   let left = cap;
   const shown = model.groups.map(() => ({ geometry: [] as number[], capped: false }));
   for (const { index } of order) {
-    const count = perGroup[index].length / 4;
+    const group = model.groups[index];
+    const count = group.hidden ? 0 : group.segments;
     const take = Math.min(count, left);
-    shown[index] = { geometry: take === count ? perGroup[index] : perGroup[index].slice(0, take * 4), capped: take < count };
+    shown[index].capped = take < count;
+    limits[index] = take * 4;
     left -= take;
   }
-  return { shown, total: model.segments.length, drawn: cap - left };
+  const drawn = cap - left;
+  for (let index = 0, emitted = 0; index < model.segments.length && emitted < drawn; index += 1) {
+    const group = model.segmentGroup[index];
+    const { geometry } = shown[group];
+    if (geometry.length >= limits[group]) continue;
+    const segment = model.segments[index];
+    geometry.push(round(segment.x0, 1), round(segment.y0, 1), round(segment.x1, 1), round(segment.y1, 1));
+    emitted += 1;
+  }
+  return { shown, total: model.segments.length, drawn };
 }
 
 /** The keyword reading of a document page, or, with a « classe de calque » run of that page, the reading with its answers. */
@@ -240,10 +247,10 @@ export async function readLabVectorPage(input: { document: LabDocument; page: nu
     }
   }
   const extraction = await extractOrRefuse(new Uint8Array(document.bytes), page, input.extract ?? ((source, number) => extractVectorPage(source, number)));
-  const model = buildPageModel(extraction);
-  const keywordReading = readVectorPage(extraction);
+  const prepared = prepareVectorPage(extraction);
+  const { model, reading: keywordReading } = prepared;
   const decisions = run ? decisionsOfLabRun(run) : new Map<string, DecisionsAnswer>();
-  const reading = decisions.size > 0 ? readVectorPage(extraction, { decisions }) : keywordReading;
+  const reading = decisions.size > 0 ? prepared.withDecisions(decisions) : keywordReading;
   const keywords = classifyByKeywords(model, keywordReading.legend);
   const geometry = boundedGeometry(model, LAB_VECTOR_MAX_SEGMENTS);
   const denominator = reading.scale.denominator;

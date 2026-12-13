@@ -37,7 +37,7 @@ import { WorkspaceNote, bareKeyMayDecide } from "@/components/workspace";
 import { useUserContext } from "@/lib/auth/user-context";
 import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL } from "@/lib/takeoff/apply-readiness";
 import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
-import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, isTakeoffApiError, patchTakeoffItems, saveTakeoffPageBasis } from "@/lib/takeoff/client";
+import { fetchTakeoffDpgfSummary, fetchTakeoffReview, isTakeoffApiError, patchTakeoffItems, saveTakeoffPageBasis } from "@/lib/takeoff/client";
 import { hasBlockingTakeoffDpgfExceptions } from "@/lib/takeoff/dpgf-review-guards";
 import { hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
 import { isUndecidedHypothesis, takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
@@ -214,7 +214,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchTakeoffJobWithAllItems(jobId, { signal: controller.signal }).then((detail) => {
+    void fetchTakeoffReview(jobId, { signal: controller.signal }).then((detail) => {
       setJob(detail.job);
       setItems(detail.items.data);
       setProviderMeta(detail.result?.provider_meta ?? null);
@@ -230,7 +230,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     const controller = new AbortController();
     setDpgf((previous) => ({ ...previous, loading: true }));
     // The application refuses DPGF links still to settle: read as the review reads them.
-    void fetchTakeoffDpgfComparison(jobId, { version_id: versionId, page_size: 1, view: "all" }, { signal: controller.signal }).then((response) => {
+    void fetchTakeoffDpgfSummary(jobId, { version_id: versionId, view: "all" }, { signal: controller.signal }).then((response) => {
+      if (controller.signal.aborted) return;
       setDpgf({ loading: false, error: null, blocking: hasBlockingTakeoffDpgfExceptions(response.summary) });
     }, (error: unknown) => {
       if (!controller.signal.aborted) {
@@ -364,7 +365,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const patchDecisions = useCallback(async (request: Parameters<typeof patchTakeoffItems>[1]) => {
     const response = await patchTakeoffItems(jobId, request);
     if (response.rule_states_refresh_required) {
-      const detail = await fetchTakeoffJobWithAllItems(jobId);
+      const detail = await fetchTakeoffReview(jobId);
       setItems(detail.items.data);
     } else {
       const saved = new Map(response.results.flatMap((result) => result.success ? [[result.item_id, result.item] as const] : []));
@@ -416,7 +417,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     setSaving(new Set(savingRef.current));
     try {
       const saved = await saveTakeoffPageBasis(jobId, pageId, expectedRevision, declaration);
-      const detail = await fetchTakeoffJobWithAllItems(jobId).catch(() => {
+      const detail = await fetchTakeoffReview(jobId).catch(() => {
         setItems(previous => previous.map(item => item.rules_evaluated_at ? { ...item, rules_stale: true } : item));
         throw new Error("Déclaration enregistrée. Rechargez la revue pour relire les règles et les quantités.");
       });
@@ -675,9 +676,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             : included.some(hasBlockingTakeoffAnomaly) ? "Corrigez les anomalies bloquantes (désignation vide, quantité nulle) dans la revue complète."
             : !review.guard.passed ? `${review.guard.blocked_items.length} ligne${review.guard.blocked_items.length > 1 ? "s" : ""} à trancher avant l’application.`
               // Lot 2 M2: no DPGF reconciliation to wait for without a version (the send's preview refuses a DPGF draft).
-              : versionId && dpgf.loading ? LOADING_DPGF
-                : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l’application."
-                  : dpgf.blocking ? "Des rapprochements DPGF restent à trancher dans la revue complète." : null;
+              : !versionId ? null
+                : dpgf.loading ? LOADING_DPGF
+                  : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l’application."
+                    : dpgf.blocking ? "Des rapprochements DPGF restent à trancher dans la revue complète." : null;
 
   const reviewHref = takeoffReviewHref({ projectId, jobId, versionId });
   const targetedHref = (otherJobId: string, itemId: string) =>
@@ -925,13 +927,13 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             onLocateSurface={(itemId) => { focusPlanItem(itemId, true); setPanel("settings", true); }}
             calibrationDisabled={busy}
             onCalibrationSaved={!readOnly ? async () => {
-              const detail = await fetchTakeoffJobWithAllItems(jobId);
+              const detail = await fetchTakeoffReview(jobId);
               mutationRevision.current += 1;
               setItems(detail.items.data);
               setDpgfRead(value => value + 1);
             } : undefined}
             onRoomOutlineSaved={!readOnly ? async () => {
-              const detail = await fetchTakeoffJobWithAllItems(jobId);
+              const detail = await fetchTakeoffReview(jobId);
               mutationRevision.current += 1;
               setItems(detail.items.data);
               setDpgfRead(value => value + 1);

@@ -1,9 +1,12 @@
 import { z } from "zod";
+import { dpgfRowRetainedQuantity } from "@/lib/takeoff/dpgf-quantity-policy";
 
 import {
   TAKEOFF_COMPARE_MAX_THRESHOLD,
   TAKEOFF_COMPARE_MIN_THRESHOLD,
   TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE,
+  TAKEOFF_DPGF_QUANTITY_BATCH_SIZE,
+  TAKEOFF_DPGF_REVIEW_PAGES,
 } from "@/lib/takeoff/limits";
 
 const uuid = z.string().uuid();
@@ -131,7 +134,7 @@ export const takeoffDpgfComparisonSummarySchema = z.object({
   }
 });
 
-export const takeoffDpgfComparisonResponseSchema = z.object({
+const comparisonFields = z.object({
   version_id: uuid, job_id: uuid, view: takeoffDpgfComparisonViewSchema,
   threshold: finite.min(TAKEOFF_COMPARE_MIN_THRESHOLD).max(TAKEOFF_COMPARE_MAX_THRESHOLD),
   summary: takeoffDpgfComparisonSummarySchema, rows: z.array(takeoffDpgfComparisonRowSchema),
@@ -142,7 +145,9 @@ export const takeoffDpgfComparisonResponseSchema = z.object({
     // Cursor contents belong to the producer; clients only preserve and compare them.
     next_cursor: nonempty.nullable(), total: count,
   }),
-}).superRefine((response, context) => {
+});
+
+function validateComparisonPage(response: z.infer<typeof comparisonFields>, context: z.RefinementCtx) {
   const { rows, summary, pagination } = response;
   const candidateIds = new Set(response.manual_link_candidates.map((item) => item.item_id.toLowerCase()));
   const unusedIds = new Set(response.unused_takeoff_items.map((item) => item.item_id.toLowerCase()));
@@ -175,7 +180,9 @@ export const takeoffDpgfComparisonResponseSchema = z.object({
       context.addIssue({ code: "custom", path: ["rows", index, "applied_decision"], message: "Identité de décision incohérente." });
     }
   });
-});
+}
+
+export const takeoffDpgfComparisonResponseSchema = comparisonFields.superRefine(validateComparisonPage);
 
 export type TakeoffDpgfComparisonView = z.infer<typeof takeoffDpgfComparisonViewSchema>;
 export type TakeoffDpgfComparisonEvidenceKind = z.infer<typeof takeoffDpgfComparisonEvidenceKindSchema>;
@@ -192,10 +199,150 @@ export type TakeoffDpgfComparisonRow = z.infer<typeof takeoffDpgfComparisonRowSc
 export type TakeoffDpgfComparisonSummary = z.infer<typeof takeoffDpgfComparisonSummarySchema>;
 export type TakeoffDpgfComparisonResponse = z.infer<typeof takeoffDpgfComparisonResponseSchema>;
 
+export const DPGF_REVIEW_MEDIA_TYPE = "application/vnd.mergeone.dpgf-review+json";
+
+// The full review consumes consecutive 200-line pages. Keep the candidates once
+// and each page's own summary and cursor, with the same checks as a single GET.
+const reviewSection = comparisonFields.pick({ rows: true, summary: true, pagination: true }).strict();
+export const takeoffDpgfReviewResponseSchema = comparisonFields.omit({
+  rows: true, summary: true, pagination: true,
+}).extend({
+  projection: z.literal("review"),
+  pages: z.array(reviewSection).min(1).max(TAKEOFF_DPGF_REVIEW_PAGES),
+}).strict().superRefine(({ pages, ...shared }, context) => {
+  if (!pages.length) return;
+  const cursors = new Set<string>();
+  const ids = new Set<string>();
+  for (const [index, section] of pages.entries()) {
+    validateComparisonPage({ ...shared, ...section }, context);
+    const { page_size, total, next_cursor } = section.pagination;
+    if (page_size !== TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE || total !== pages[0].pagination.total ||
+        (next_cursor === null ? index < pages.length - 1 : section.rows.length !== page_size || cursors.has(next_cursor))) {
+      context.addIssue({ code: "custom", message: "Suite de pages DPGF incohérente." });
+    }
+    if (next_cursor !== null) cursors.add(next_cursor);
+    for (const row of section.rows) {
+      const id = row.line_id.toLowerCase();
+      if (ids.has(id)) context.addIssue({ code: "custom", message: "Ligne DPGF répétée." });
+      ids.add(id);
+    }
+  }
+  if (ids.size > pages[0].pagination.total) context.addIssue({ code: "custom", message: "Nombre de lignes DPGF incohérent." });
+});
+
+type ReviewIdentity = {
+  jobId: string; versionId: string; view?: TakeoffDpgfComparisonView; cursor?: string | null;
+};
+
+export function validateDpgfReview(payload: unknown, identity: ReviewIdentity) {
+  const result = takeoffDpgfReviewResponseSchema.safeParse(payload);
+  if (!result.success || !sameUuid(result.data.job_id, identity.jobId) ||
+      !sameUuid(result.data.version_id, identity.versionId) || result.data.view !== (identity.view ?? "all") ||
+      (identity.cursor != null && result.data.pages.some(page => page.pagination.next_cursor === identity.cursor))) {
+    throw new Error("La suite de pages DPGF est invalide. Rechargez la comparaison.");
+  }
+  return result.data;
+}
+
+export function parseTakeoffDpgfReviewResponse(payload: unknown, identity: ReviewIdentity): TakeoffDpgfComparisonResponse {
+  if (!payload || typeof payload !== "object" || !("projection" in payload)) {
+    return parseTakeoffDpgfComparisonResponse(payload, identity);
+  }
+  const { pages, job_id, version_id, view, threshold, manual_link_candidates, unused_takeoff_items } =
+    validateDpgfReview(payload, identity);
+  return { job_id, version_id, view, threshold, manual_link_candidates, unused_takeoff_items,
+    ...pages[pages.length - 1], rows: pages.flatMap(page => page.rows) };
+}
+
+export const DPGF_QUANTITIES_MEDIA_TYPE = "application/vnd.mergeone.dpgf-quantities+json";
+
+const quantityPagination = takeoffDpgfComparisonResponseSchema.shape.pagination.extend({
+  page_size: z.number().int().min(1).max(TAKEOFF_DPGF_QUANTITY_BATCH_SIZE),
+}).strict();
+
+// Reuse all row, proof and cross-reference checks once for the complete batch.
+const quantitySourceSchema = takeoffDpgfComparisonResponseSchema.safeExtend({
+  view: z.literal("all"),
+  pagination: quantityPagination,
+});
+
+export const takeoffDpgfQuantitiesResponseSchema = z.object({
+  projection: z.literal("quantities"),
+  job_id: uuid,
+  version_id: uuid,
+  view: z.literal("all"),
+  rows: z.array(z.object({ line_id: uuid, retained_quantity: quantity.nullable() }).strict()),
+  pagination: quantityPagination,
+}).strict().superRefine(({ rows, pagination }, context) => {
+  if (rows.length > pagination.page_size || rows.length > pagination.total ||
+      (pagination.next_cursor !== null && (!rows.length || rows.length >= pagination.total)) ||
+      !unique(rows.map(row => row.line_id))) {
+    context.addIssue({ code: "custom", message: "Page de quantités incohérente." });
+  }
+});
+
+// Keep one entry per line so pagination, omissions and duplicates remain checkable.
+// The quote quantity itself comes from the current editor, including unsaved edits.
+export function projectDpgfQuantities(page: TakeoffDpgfComparisonResponse) {
+  return {
+    projection: "quantities" as const, job_id: page.job_id, version_id: page.version_id, view: page.view,
+    pagination: page.pagination,
+    rows: page.rows.map(row => ({
+      line_id: row.line_id,
+      retained_quantity: !row.linked_takeoff_items.length || row.applied_decision?.decision === "out_of_scope"
+        ? null : dpgfRowRetainedQuantity(row),
+    })),
+  };
+}
+
+export function parseTakeoffDpgfQuantitiesResponse(payload: unknown, identity: {
+  jobId: string; versionId: string; cursor?: string;
+}) {
+  const page = payload && typeof payload === "object" && "projection" in payload ? payload :
+    projectDpgfQuantities(parseTakeoffDpgfComparisonResponse(payload, identity));
+  const result = takeoffDpgfQuantitiesResponseSchema.safeParse(page);
+  if (!result.success || !sameUuid(result.data.job_id, identity.jobId) ||
+      !sameUuid(result.data.version_id, identity.versionId) ||
+      (identity.cursor !== undefined && result.data.pagination.next_cursor === identity.cursor)) {
+    throw new Error("Les quantités de la comparaison DPGF sont invalides. Rechargez la comparaison.");
+  }
+  return result.data;
+}
+
+export const DPGF_SUMMARY_MEDIA_TYPE = "application/vnd.mergeone.dpgf-summary+json";
+
+export const takeoffDpgfSummaryResponseSchema = z.object({
+  projection: z.literal("summary"),
+  job_id: uuid,
+  version_id: uuid,
+  view: takeoffDpgfComparisonViewSchema,
+  summary: takeoffDpgfComparisonSummarySchema,
+}).strict();
+
+export function projectDpgfSummary({ job_id, version_id, view, summary }: TakeoffDpgfComparisonResponse) {
+  return { projection: "summary" as const, job_id, version_id, view, summary };
+}
+
+/** A server that predates the compact representation still sends the full
+ * page. Validate that whole contract before projecting it locally. */
+export function parseTakeoffDpgfSummaryResponse(payload: unknown, identity: {
+  jobId: string; versionId: string; view: TakeoffDpgfComparisonView;
+}) {
+  if (!payload || typeof payload !== "object" || !("projection" in payload))
+    return projectDpgfSummary(parseTakeoffDpgfComparisonResponse(payload, identity));
+  const result = takeoffDpgfSummaryResponseSchema.safeParse(payload);
+  if (!result.success || !sameUuid(result.data.job_id, identity.jobId) ||
+      !sameUuid(result.data.version_id, identity.versionId) || result.data.view !== identity.view) {
+    throw new Error("Le résumé de comparaison DPGF est invalide. Rechargez la comparaison avant toute nouvelle action.");
+  }
+  return result.data;
+}
+
 export function parseTakeoffDpgfComparisonResponse(payload: unknown, identity: {
   jobId: string; versionId: string; view?: TakeoffDpgfComparisonView; cursor?: string | null;
-}): TakeoffDpgfComparisonResponse {
-  const result = takeoffDpgfComparisonResponseSchema.safeParse(payload);
+}, source: "page" | "quantity_batch" = "page"): TakeoffDpgfComparisonResponse {
+  const schema = source === "quantity_batch" ? quantitySourceSchema : takeoffDpgfComparisonResponseSchema;
+  const result = schema.safeParse(payload);
   if (!result.success || !sameUuid(result.data.job_id, identity.jobId) || !sameUuid(result.data.version_id, identity.versionId)
     || result.data.view !== (identity.view ?? "all")
     || (identity.cursor != null && result.data.pagination.next_cursor === identity.cursor)) {

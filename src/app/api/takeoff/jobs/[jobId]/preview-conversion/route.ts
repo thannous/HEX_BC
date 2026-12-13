@@ -2,7 +2,7 @@ import { parseTakeoffPreviewConversionResponse } from "@/lib/takeoff/apply-respo
 
 import { ok } from "@/lib/http/api-response";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import { previewTakeoffJobConversion } from "@/lib/takeoff/server";
+import { previewTakeoffJobConversion } from "@/lib/takeoff/mapping-preview-server";
 
 export async function POST(
   request: Request,

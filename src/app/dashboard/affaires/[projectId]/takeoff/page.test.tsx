@@ -22,12 +22,14 @@ vi.mock("@/lib/takeoff/sent-count-proof-server", () => ({ readSentCountProofKey:
 vi.mock("@/lib/takeoff/analysis-point-proof-server", () => ({ readTakeoffAnalysisPointProof: vi.fn() }));
 vi.mock("@/lib/takeoff/earlier-analysis-server", () => ({ readEarlierTakeoffAnalysis: vi.fn() }));
 vi.mock("@/lib/takeoff/analysis-perimeter-server", () => ({ openAnalysisPerimeter: vi.fn() }));
-vi.mock("@/components/takeoff/item-detail/TakeoffItemDetailScreen", () => ({ TakeoffItemDetailScreen: function Screen() { return null; } }));
-vi.mock("@/components/takeoff/AffaireQuantityReview", () => ({ AffaireQuantityReview: () => null }));
+vi.mock("../_components/TakeoffScreens", () => ({
+  TakeoffItemDetailScreen: function Screen() { return null; },
+  AffaireQuantityReview: () => null,
+}));
 vi.mock("@/components/takeoff/TakeoffEarlierAnalysis", () => ({ TakeoffEarlierAnalysisScreen: () => null }));
 vi.mock("../_components/AffaireTakeoffContent", () => ({ AffaireTakeoffContent: () => null }));
 
-import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
+import { TakeoffItemDetailScreen } from "../_components/TakeoffScreens";
 import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { getUserContext } from "@/lib/auth/server";
 import { openAnalysisPerimeter } from "@/lib/takeoff/analysis-perimeter-server";

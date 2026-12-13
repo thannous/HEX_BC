@@ -9,5 +9,8 @@ export default function DashboardAffairesProjectIdTakeoffError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="Le centre des métrés n’a pas pu être chargé" source="route.affaires.takeoff" />;
+  // A rejected dynamic import is cached for the lifetime of the page.
+  const retryPage = error?.name === "ChunkLoadError" ? () => window.location.reload() : retry;
+
+  return <RouteError error={error} retry={retryPage} title="Le centre des métrés n’a pas pu être chargé" source="route.affaires.takeoff" />;
 }

@@ -599,6 +599,9 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     const queue = screen.getByRole("listbox", "Liste des postes", { exact: true });
     await expect(detail.getByRole("heading", "Lavabo", { exact: true })).toBeVisible();
     await expect(detail).toContainText("1 u");
+    // The streamed review can redirect after app.open has waited on the first document.
+    // Wait for the destination's controls once its selected item is visible.
+    await waitForHydration(ui.browser);
     // From 64rem the review opens on its « Poste sélectionné » window alone: the list is a window of the rail at the right.
     const queueWindow = screen.getByRole("button", "Liste des postes", { exact: true });
     if (await queueWindow.getAttribute("aria-expanded") !== "true") await queueWindow.click();

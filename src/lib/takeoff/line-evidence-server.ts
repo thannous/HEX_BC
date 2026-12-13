@@ -5,7 +5,7 @@ import { type AuthenticatedTakeoffContext, getAuthenticatedTakeoffContext } from
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { takeoffJobIdSchema, type TakeoffLineEvidencePanelQuery } from "@/lib/takeoff/schemas";
 import type { TakeoffDpgfComparisonResponse, TakeoffLineEvidencePanelResponse } from "@/lib/takeoff/types";
-import type { SupplierPriceEvidenceRow } from "@/lib/takeoff/evidence-preparation";
+import type { ProofRow, SupplierPriceEvidenceRow } from "@/lib/takeoff/evidence-preparation";
 import { type TakeoffDpgfEstimateItem } from "@/lib/takeoff/dpgf-comparison-preparation";
 import { loadTakeoffDpgfComparisonContext } from "@/lib/takeoff/dpgf-comparison-context-server";
 import type { TakeoffDpgfComparisonContext } from "@/lib/takeoff/dpgf-comparison-context-server";
@@ -64,7 +64,7 @@ export function rowsWithDecisionNotes(context: TakeoffDpgfComparisonContext, row
   });
 }
 
-export async function syncAndHydrateTakeoffLineProofs(input: {
+type LineProofInput = {
   supabase: AuthenticatedTakeoffContext["supabase"];
   tenantId: string;
   userId: string | null;
@@ -74,23 +74,34 @@ export async function syncAndHydrateTakeoffLineProofs(input: {
   rows: TakeoffDpgfComparisonResponse["rows"];
   evidenceRows?: TakeoffDpgfComparisonResponse["rows"];
   supplierPriceByEstimateItemId: Map<string, SupplierPriceEvidenceRow>;
-}) {
-  if (input.rows.length === 0) {
-    return input.rows;
-  }
+};
 
-  await syncTakeoffLineEvidences({
+type ProofPage = { rows: TakeoffDpgfComparisonResponse["rows"]; synchronized: boolean };
+
+export async function syncAndHydrateTakeoffLineProofs(input: LineProofInput) {
+  return (await hydrateLineProofPage(input, "synchronize")).rows;
+}
+
+export function hydrateLineProofPage(input: LineProofInput, mode: "synchronize"): Promise<ProofPage>;
+export function hydrateLineProofPage(input: LineProofInput, mode: "existing"): Promise<ProofPage | null>;
+export async function hydrateLineProofPage(input: LineProofInput, mode: "synchronize" | "existing") {
+  if (input.rows.length === 0) return { rows: input.rows, synchronized: false };
+
+  const source = input.evidenceRows ?? input.rows;
+  const unchanged = await syncTakeoffLineEvidences({
     supabase: input.supabase as never,
     tenantId: input.tenantId,
     userId: input.userId,
     projectId: input.projectId,
     versionId: input.versionId,
     jobId: input.jobId,
-    rows: input.evidenceRows ?? input.rows,
+    rows: source,
     supplierPriceByEstimateItemId: input.supplierPriceByEstimateItemId,
-  });
+  }, mode);
+  if (unchanged === null) return null;
 
-  const evidenceRows = await listTakeoffLineEvidenceRows({
+  const sameLines = source.length === input.rows.length && source.every((row, i) => row.line_id === input.rows[i].line_id);
+  const evidenceRows = (sameLines && unchanged) || await listTakeoffLineEvidenceRows({
     supabase: input.supabase as never,
     tenantId: input.tenantId,
     versionId: input.versionId,
@@ -99,17 +110,18 @@ export async function syncAndHydrateTakeoffLineProofs(input: {
     includeHistory: false,
   });
 
-  const proofsByLineId = new Map<string, ReturnType<typeof mapActiveLineEvidenceRowsToProofs>>();
-  for (const evidenceRow of evidenceRows) {
-    const current = proofsByLineId.get(evidenceRow.estimate_item_id) ?? [];
-    current.push(...mapActiveLineEvidenceRowsToProofs([evidenceRow]));
-    proofsByLineId.set(evidenceRow.estimate_item_id, current);
+  const byLine = new Map<string, ProofRow[]>();
+  for (const row of evidenceRows) {
+    const current = byLine.get(row.estimate_item_id);
+    if (current) current.push(row);
+    else byLine.set(row.estimate_item_id, [row]);
   }
 
-  return input.rows.map((row) => ({
-    ...row,
-    proofs: proofsByLineId.get(row.line_id) ?? row.proofs,
-  }));
+  const rows = input.rows.map(row => {
+    const proofs = byLine.get(row.line_id);
+    return { ...row, proofs: proofs ? mapActiveLineEvidenceRowsToProofs(proofs) : row.proofs };
+  });
+  return { rows, synchronized: unchanged === undefined };
 }
 
 export async function refreshTakeoffLineEvidenceSnapshot(input: {

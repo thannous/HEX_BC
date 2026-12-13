@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getTakeoffJobDetails, getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
+import { readTakeoffJobSummary, getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { loadTakeoffDpgfComparisonContext } from "@/lib/takeoff/dpgf-comparison-context-server";
 import { computeTakeoffDpgfRows } from "@/lib/takeoff/dpgf-compare";
 import { readAllEstimateItems, assertEstimateVersionUnchanged } from "@/lib/estimates/read-all-items-server";
@@ -28,31 +28,31 @@ async function readSendContextDrift(tenantId: string, projectId: string | null |
 
 /** Current authorized draft amounts, using the same engines as the estimate. */
 export async function getTakeoffReviewContext(jobId: string) {
-  const detail = await getTakeoffJobDetails(jobId, { items_limit: 1, items_offset: 0 });
   const auth = await getAuthenticatedTakeoffContext();
-  const detailScaleWarnings = await readDetailScaleWarnings(auth, detail.job).catch(() => {
-    console.error("takeoff.review.detail_scale_unavailable", { job_id: detail.job.id });
+  const job = await readTakeoffJobSummary(auth, jobId);
+  const detailScaleWarnings = await readDetailScaleWarnings(auth, job).catch(() => {
+    console.error("takeoff.review.detail_scale_unavailable", { job_id: job.id });
     return [];
   });
   const scaleContext = detailScaleWarnings.length ? { detail_scale_warnings: detailScaleWarnings } : {};
-  const versionId = detail.job.estimate_version_id;
+  const versionId = job.estimate_version_id;
   if (versionId === null) {
     return takeoffReviewContextResponseSchema.parse({ version_id: null, posts: [], unlinked_item_ids: [], item_pricing: [],
       send_context: null, ...scaleContext });
   }
-  const sendContext = await readSendContextDrift(auth.tenantId, detail.job.project_id, jobId);
+  const sendContext = await readSendContextDrift(auth.tenantId, job.project_id, jobId);
   const context = await loadTakeoffDpgfComparisonContext({ jobId, versionId, auth });
   const versionRead = await auth.supabase.from("estimate_versions").select("*")
     .eq("id", versionId).eq("tenant_id", auth.tenantId).single();
   if (versionRead.error) throw mapSupabaseError(versionRead.error, "Impossible de lire les montants du devis.");
   const version = versionRead.data;
   if (!version) throw notFound("Version introuvable.");
-  const rows = computeTakeoffDpgfRows(context.comparisonInput).rows;
   // A historical sealed version is never recalculated at today's catalogue or labor rates.
   if (version.status !== "draft") {
     return takeoffReviewContextResponseSchema.parse({ version_id: versionId, posts: [], unlinked_item_ids: [], item_pricing: [],
       send_context: sendContext, ...scaleContext });
   }
+  const rows = computeTakeoffDpgfRows(context.comparisonInput).rows;
   const [items, project] = await Promise.all([
     readAllEstimateItems({ supabase: auth.supabase, tenantId: auth.tenantId, versionId }),
     auth.supabase.from("estimate_projects").select("user_id").eq("id", version.project_id).eq("tenant_id", auth.tenantId).single(),
@@ -66,12 +66,16 @@ export async function getTakeoffReviewContext(jobId: string) {
   const destinations = new Map<string, typeof items>();
   for (const item of items.filter(item => item.item_type === "line" && item.source_provider !== "dpgf")) {
     const key = takeoffExactDestinationKey(item.title, item.unit_code ?? item.description ?? "");
-    destinations.set(key, [...(destinations.get(key) ?? []), item]);
+    const group = destinations.get(key);
+    if (group) group.push(item);
+    else destinations.set(key, [item]);
   }
   const sources = new Map<string, typeof context.takeoffItems>();
   for (const item of context.takeoffItems.filter(item => !item.is_excluded)) {
     const key = takeoffExactDestinationKey(item.designation, item.unit);
-    sources.set(key, [...(sources.get(key) ?? []), item]);
+    const group = sources.get(key);
+    if (group) group.push(item);
+    else sources.set(key, [item]);
   }
   for (const [key, lines] of destinations) {
     for (const item of lines) {

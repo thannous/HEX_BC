@@ -3,6 +3,7 @@
 import { PlanViewport } from "@/components/plan-traces/PlanNavigation";
 
 import type { PDFPageProxy } from "pdfjs-dist";
+import { createPlanPdfPair, type PlanPdfLocation } from "@/lib/takeoff/plan-pdf-client";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,7 @@ import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { RevisionMeasureTransfer, type TransferContext } from "./RevisionMeasureTransfer";
 import type { RevisionRaster } from "@/lib/affaires/revision-transfer";
 
-export type ComparisonPdf = { url: string; label: string; resolveUrl?: () => Promise<string> };
+export type ComparisonPdf = { url: string; label: string; resolveUrl?: () => Promise<PlanPdfLocation> };
 type Anchors = [ImagePoint, ImagePoint, ImagePoint, ImagePoint];
 type ReviewOverlay = {
   initialAnchors: Anchors | null;
@@ -31,9 +32,11 @@ type Mode = "diff" | "previous" | "current";
 const registrationNumber = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const MODES = { diff: "Superposition", previous: "Plan précédent", current: "Plan déposé" };
 
-function useRevision(version: ComparisonPdf, page: number, canvas: RefObject<HTMLCanvasElement | null>, renderText: "screen" | "outlines" = "screen") {
+function useRevision(version: ComparisonPdf, page: number, canvas: RefObject<HTMLCanvasElement | null>, pair?: ReturnType<typeof createPlanPdfPair>) {
   const [scale, setScale] = useState(1);
-  const read = usePdfPage({ canvas, scale, page, source: { key: version.url, renderText, url: version.resolveUrl ?? (async () => version.url) } });
+  const read = usePdfPage({ canvas, scale, page, source: {
+    key: version.url, pair, renderText: pair ? "outlines" : "screen", url: version.resolveUrl ?? (async () => version.url),
+  } });
   useEffect(() => {
     if (read.size) setScale(Math.min(3, 1800 / Math.max(read.size.width, read.size.height)));
   }, [read.size]);
@@ -93,7 +96,8 @@ export function PlanPdfComparison({ previous, current, transfer, review }: { pre
   const [beforePage, setBefore] = useState(1), [afterPage, setAfter] = useState(1);
   const before = review?.before ?? beforePage, after = review?.after ?? afterPage;
   const oldCanvas = useRef<HTMLCanvasElement>(null), newCanvas = useRef<HTMLCanvasElement>(null);
-  const old = useRevision(previous, before, oldCanvas, "outlines"), next = useRevision(current, after, newCanvas, "outlines");
+  const [pair] = useState(createPlanPdfPair);
+  const old = useRevision(previous, before, oldCanvas, pair), next = useRevision(current, after, newCanvas, pair);
   const ready = old.painted && next.painted;
   return <div className="grid min-h-0 min-w-0 gap-2 overflow-auto text-sm">
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-2">

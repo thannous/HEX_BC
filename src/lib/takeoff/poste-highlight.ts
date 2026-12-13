@@ -173,15 +173,14 @@ export function posteHighlightCitedEvidence(observations: readonly PosteHighligh
 }
 
 /** Whether a hit's text holds the term as whole words (« LM » is not in « FILM »), a plural of the plan's allowed. */
-function wholeWords(text: string, term: string) {
+function wholeWords(text: string, wanted: string) {
   const tokens = labelTokens(text).map((token) => token.text);
-  const wanted = labelTokens(term).map((token) => token.text).join("");
-  const forms = wanted.length >= 3 ? [wanted, `${wanted}s`, `${wanted}x`] : [wanted];
   for (let first = 0; first < tokens.length; first += 1) {
     let joined = "";
     for (let last = first; last < tokens.length && joined.length < wanted.length + 1; last += 1) {
       joined += tokens[last];
-      if (forms.includes(joined)) return true;
+      if (joined === wanted || (wanted.length >= 3 && joined.length === wanted.length + 1 &&
+        joined.startsWith(wanted) && (joined.endsWith("s") || joined.endsWith("x")))) return true;
     }
   }
   return false;
@@ -199,7 +198,23 @@ const overlaps = (left: PlanBox, right: PlanBox) => left.x0 <= right.x1 && right
  * plan » makes marks of them, to verify. `terms`: the terms found, as the evidence writes them.
  */
 export function posteHighlightCited(index: PlanSearchSheetIndex, evidences: readonly string[]): PosteHighlightCited {
-  const found = (term: string) => searchPlanSheet(index, term).filter((hit) => hit.zone === null && wholeWords(hit.text, term));
+  const occurrences = new Map<string, ReturnType<typeof searchPlanSheet>>();
+  const found = (term: string) => {
+    const known = occurrences.get(term);
+    if (known) return known;
+    const wanted = labelTokens(term).map(token => token.text).join("");
+    const labels = new Map<string, boolean>();
+    const hits = searchPlanSheet(index, term).filter(hit => {
+      if (hit.zone !== null) return false;
+      const knownLabel = labels.get(hit.text);
+      if (knownLabel !== undefined) return knownLabel;
+      const matches = wholeWords(hit.text, wanted);
+      labels.set(hit.text, matches);
+      return matches;
+    });
+    occurrences.set(term, hits);
+    return hits;
+  };
   const terms: string[] = [], hits: PosteHighlightCitedHit[] = [];
   const folded = new Set<string>();
   for (const evidence of evidences) {
@@ -207,7 +222,19 @@ export function posteHighlightCited(index: PlanSearchSheetIndex, evidences: read
       const key = labelTokens(term).map((token) => token.text).join(" ");
       if (folded.has(key)) continue;
       folded.add(key);
-      const place = found(term).filter((hit) => !hits.some((kept) => overlaps(kept.box, hit.planBox)));
+      // Results of one query arrive in page order. Only compare with earlier
+      // terms in the same horizontal band. Keep touching boxes inclusive.
+      const matches = found(term);
+      const earlier = hits.toSorted((a, b) => a.box.y0 - b.box.y0);
+      let start = 0;
+      const place = matches.filter((hit) => {
+        const box = hit.planBox;
+        while (start < earlier.length && earlier[start].box.y1 < box.y0) start++;
+        for (let i = start; i < earlier.length && earlier[i].box.y0 <= box.y1; i++) {
+          if (overlaps(earlier[i].box, box)) return false;
+        }
+        return true;
+      });
       if (!place.length) continue;
       terms.push(term);
       hits.push(...place.map((hit) => ({ id: hit.id, box: hit.planBox })));

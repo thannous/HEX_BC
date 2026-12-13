@@ -1,4 +1,6 @@
-import { inflateRawSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { crc32, inflateRawSync } from "node:zlib";
+import { ZipArchive } from "archiver";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The HTTP pagination contract is exercised with the real SDK in read-all.test.ts.
@@ -26,9 +28,8 @@ const TENANT_ID = "66666666-6666-4666-8666-666666666666";
 
 /**
  * Lecteur ZIP minimal (sans dependance) : lit le repertoire central puis
- * decompresse chaque entree depuis son en-tete local. Archiver ecrit en
- * streaming, donc les tailles de l'en-tete local sont nulles (bit 3) : seul le
- * repertoire central fait foi.
+ * décompresse chaque entrée. Pour une entrée sans compression, il vérifie
+ * aussi le CRC et les tailles dans l’en-tête local pour la lecture séquentielle.
  */
 function readZipEntries(buffer: Buffer) {
   const eocdSignature = 0x06054b50;
@@ -45,7 +46,7 @@ function readZipEntries(buffer: Buffer) {
 
   const entryCount = buffer.readUInt16LE(eocdOffset + 10);
   let cursor = buffer.readUInt32LE(eocdOffset + 16);
-  const entries: { name: string; content: Buffer }[] = [];
+  const entries: { name: string; content: Buffer; compressionMethod: number }[] = [];
 
   for (let index = 0; index < entryCount; index += 1) {
     if (buffer.readUInt32LE(cursor) !== 0x02014b50) {
@@ -68,8 +69,15 @@ function readZipEntries(buffer: Buffer) {
     const dataStart = localOffset + 30 + localNameLength + localExtraLength;
     const raw = buffer.subarray(dataStart, dataStart + compressedSize);
 
+    if (compressionMethod === 0) {
+      // Stored data needs its length up front for streaming ZIP readers.
+      expect(buffer.readUInt16LE(localOffset + 6) & 8).toBe(0);
+      expect(buffer.readUInt32LE(localOffset + 14)).toBe(crc32(raw));
+      expect(buffer.readUInt32LE(localOffset + 18)).toBe(raw.length);
+      expect(buffer.readUInt32LE(localOffset + 22)).toBe(raw.length);
+    }
     entries.push({
-      name,
+      name, compressionMethod,
       content: compressionMethod === 0 ? Buffer.from(raw) : inflateRawSync(raw),
     });
 
@@ -110,6 +118,14 @@ type DevisFixture = {
   position: number;
 };
 
+function testDocument(n: number, size = 100): DevisFixture {
+  const name = "piece-" + n + ".pdf";
+  return {
+    id: String(n), name, original_filename: name, storage_path: "tenant/" + name,
+    file_size_bytes: size, mime_type: "application/pdf", position: n,
+  };
+}
+
 function createSupabaseMock(options: {
   items?: Record<string, unknown>[];
   devis?: DevisFixture[];
@@ -121,11 +137,10 @@ function createSupabaseMock(options: {
     downloads = {},
   } = options;
 
-  const download = vi.fn(async (storagePath: string) => {
+  type Download = (path: string, options?: unknown, init?: { signal: AbortSignal }) => Promise<{ data: Blob | null; error: null }>;
+  const download = vi.fn<Download>(async (storagePath) => {
     const entry = downloads[storagePath];
-    if (typeof entry === "function") {
-      entry();
-    }
+    if (typeof entry === "function") return entry();
     return { data: entry ?? null, error: null };
   });
 
@@ -181,8 +196,8 @@ function mockTenantContext(supabase: unknown) {
   } as AuthenticatedTenantContext);
 }
 
-function callRoute() {
-  return GET(new Request("http://localhost"), {
+function callRoute(signal?: AbortSignal) {
+  return GET(new Request("http://localhost", { signal }), {
     params: Promise.resolve({ id: ORDER_ID }),
   });
 }
@@ -191,11 +206,101 @@ async function readZipResponse(response: Response) {
   return readZipEntries(Buffer.from(await response.arrayBuffer()));
 }
 
+// Hold the response unread through one entry and let the producer run its
+// queued continuations. Count downloads before releasing backpressure.
+async function readAfterPause(name: string, downloads: () => number, expected: number) {
+  const stalled = Promise.withResolvers<number>();
+  const append = ZipArchive.prototype.append;
+  const spy = vi.spyOn(ZipArchive.prototype, "append").mockImplementation(function (this: ZipArchive, input, entry) {
+    if (entry?.name === name) this.once("entry", () => setImmediate(() => stalled.resolve(downloads())));
+    return append.call(this, input, entry);
+  });
+  try {
+    const response = await callRoute();
+    const pending = await stalled.promise;
+    const entries = await readZipResponse(response);
+    expect(pending).toBe(expected);
+    return entries;
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 const mockedGetOrder = vi.mocked(getAccessiblePurchaseOrderOrNull);
 
 describe("purchase order zip route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("writes complete local headers for dense PDFs, still deflates compressible ones, and preserves every byte", async () => {
+    const size = 1024 * 1024;
+    let seed = 1391;
+    const dense = Uint8Array.from({ length: size }, () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed >>> 24;
+    });
+    const text = new Uint8Array(size).fill(65);
+    const devis = [testDocument(1, size), testDocument(2, size)];
+    const { supabase, download } = createSupabaseMock({ devis, downloads: {
+      [devis[0].storage_path]: new Blob([dense]), [devis[1].storage_path]: new Blob([text]),
+    } });
+    mockTenantContext(supabase);
+    mockedGetOrder.mockResolvedValue(buildOrder());
+    const [, stored, deflated] = await readAfterPause("documents/" + devis[0].original_filename, () => download.mock.calls.length, 1);
+    expect(stored.compressionMethod).toBe(0);
+    expect(stored.content.equals(dense)).toBe(true);
+    expect(deflated.compressionMethod).toBe(8);
+    expect(deflated.content.equals(text)).toBe(true);
+  });
+
+  it("waits for the client before fetching attachments when the order alone fills the stream", async () => {
+    const items = Array.from({ length: 900 }, (_, position) => ({
+      designation: createHash("sha512").update(String(position)).digest("hex"), position,
+      reference: "VIS-" + position, quantity: 1, unit: "u", price_unit: "u", price_per: 1,
+      unit_price_ht_cents: 500, line_total_ht_cents: 500, line_tax_cents: 100, line_total_ttc_cents: 600,
+    }));
+    const doc = testDocument(1);
+    const { supabase, download } = createSupabaseMock({ items, devis: [doc], downloads: { [doc.storage_path]: new Blob(["devis"]) } });
+    mockTenantContext(supabase);
+    mockedGetOrder.mockResolvedValue(buildOrder({ purchase_order_items: items }));
+    const [, attachment] = await readAfterPause("bon-de-commande.html", () => download.mock.calls.length, 0);
+    expect(attachment.content.toString()).toBe("devis");
+  });
+
+  it.each(["body", "request"])("releases the active download when the %s is cancelled", async source => {
+    const controller = new AbortController();
+    const reads = createSupabaseMock({ devis: [testDocument(1), testDocument(2)] });
+    const begun = Promise.withResolvers<void>();
+    const stop = Promise.withResolvers<void>();
+    const aborted = vi.fn(() => stop.resolve());
+    reads.download.mockImplementationOnce(async (_path, _options, init) => {
+      init?.signal?.addEventListener("abort", aborted, { once: true });
+      begun.resolve();
+      await stop.promise;
+      return { data: null, error: null };
+    });
+    mockTenantContext(reads.supabase);
+    mockedGetOrder.mockResolvedValue(buildOrder());
+    const opening = callRoute(controller.signal);
+    try {
+      // The response must be available even when the first object is not.
+      expect(await Promise.race([opening.then(() => "response"), begun.promise.then(() => "download")])).toBe("response");
+      const response = await opening;
+      await begun.promise;
+      if (source === "request") {
+        const consuming = response.arrayBuffer();
+        controller.abort();
+        await expect(consuming).rejects.toThrow();
+      } else {
+        await response.body!.cancel();
+      }
+      await stop.promise;
+      expect(aborted).toHaveBeenCalledTimes(1);
+      expect(reads.download).toHaveBeenCalledTimes(1);
+    } finally {
+      stop.resolve();
+    }
   });
 
   it("appends downloaded devis under documents/ and de-duplicates names", async () => {

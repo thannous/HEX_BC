@@ -1,5 +1,5 @@
-import { inventory, split, type Source } from "./dce-input";
-import { MANIFEST_PAGE, type DceFile } from "./dce";
+import { inventory, split, zipGroup, type Source } from "./dce-input";
+import { DCE_PARTS_HEADER, MANIFEST_PAGE, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES, type DceFile } from "./dce";
 import type { Decision, Signal } from "./dce-triage";
 
 export type Progress = (label: string, value: number, total: number) => void;
@@ -16,12 +16,15 @@ export function endpoint(project: string) {
   return `/api/affaires/${project}/intake/dce`;
 }
 
-export async function callDce<T>(project: string, cmd: object, part?: Uint8Array<ArrayBuffer>): Promise<T> {
+function postDce(project: string, cmd: object, part?: Uint8Array<ArrayBuffer> | Blob) {
   const body = new FormData();
   body.append("command", JSON.stringify(cmd));
-  if (part) body.append("part", new Blob([part]));
-  const res = await fetch(endpoint(project), { method: "POST", headers: { "X-MergeOne-DCE": "1" }, body });
-  return readResponse<T>(res);
+  if (part) body.append("part", part instanceof Blob ? part : new Blob([part]));
+  return fetch(endpoint(project), { method: "POST", headers: { "X-MergeOne-DCE": "1" }, body });
+}
+
+export async function callDce<T>(project: string, cmd: object, part?: Uint8Array<ArrayBuffer> | Blob): Promise<T> {
+  return readResponse<T>(await postDce(project, cmd, part));
 }
 
 export async function previewDce<T>(
@@ -45,9 +48,26 @@ async function readResponse<T>(res: Response): Promise<T> {
   return payload.data;
 }
 
+// A rolling deployment may serve "begin" and "parts" on different
+// versions. Only the old discriminator error guarantees no writes began.
+async function rejectedBatchCommand(response: Response) {
+  if (response.status !== 400 || response.headers.has(DCE_PARTS_HEADER)) return false;
+  const payload = await response.clone().json().catch(() => null);
+  const issues = payload?.error?.details?.issues;
+  return payload?.ok === false && payload.error?.code === "VALIDATION_ERROR"
+    && Array.isArray(issues) && issues.length === 1
+    && issues[0]?.path === "action" && issues[0].code === "invalid_union";
+}
+
 export async function beginDce(project: string, files: DceFile[]) {
-  type Started = { id: string; sent: string[] };
-  if (files.length <= MANIFEST_PAGE) return callDce<Started>(project, { action: "begin", files });
+  async function begin(command: object) {
+    const response = await postDce(project, command);
+    const data = await readResponse<{ id: string; sent: string[] }>(response);
+    // Older servers only understand one fragment per request.
+    return response.headers.get(DCE_PARTS_HEADER) === String(MAX_PARTS_PER_REQUEST)
+      ? { ...data, grouped: true } : data;
+  }
+  if (files.length <= MANIFEST_PAGE) return begin({ action: "begin", files });
   const pages: string[] = [];
   for (let i = 0; i < files.length; i += MANIFEST_PAGE) {
     const page = await callDce<{ hash: string }>(project, {
@@ -56,7 +76,7 @@ export async function beginDce(project: string, files: DceFile[]) {
     });
     pages.push(page.hash);
   }
-  return callDce<Started>(project, { action: "assemble", pages });
+  return begin({ action: "assemble", pages });
 }
 
 export async function transfer(project: string, sources: Source[], report: Progress) {
@@ -66,25 +86,90 @@ export async function transfer(project: string, sources: Source[], report: Progr
   const result = await beginDce(project, files);
   const sent = new Set(result.sent);
   let done = 0;
+  let limit = "grouped" in result && result.grouped ? MAX_PARTS_PER_REQUEST : 1;
+  const pending = new Map<string, { index: number; part: number; bytes: Blob | Uint8Array<ArrayBuffer>; logical: number }>();
+  let buffered = 0;
+  async function flush() {
+    if (!pending.size) return;
+    const entries = [...pending.values()];
+    if (entries.length > 1) {
+      const parts = entries.map(({ index, part }) => ({ index, part }));
+      const body = new Blob(entries.map(item => item.bytes));
+      const response = await postDce(project, { action: "parts", id: result.id, parts }, body);
+      if (await rejectedBatchCommand(response)) limit = 1;
+      else await readResponse(response);
+    }
+    if (entries.length === 1 || limit === 1) {
+      for (const { index, part, bytes } of entries)
+        await callDce(project, { action: "part", id: result.id, index, part }, bytes);
+    }
+    for (const [hash, entry] of pending) {
+      sent.add(hash);
+      done += entry.logical;
+    }
+    report("Transfert", done, total);
+    pending.clear();
+    buffered = 0;
+  }
   report("Transfert", 0, total);
+  const complete = (index: number) => files[index].parts.every(hash => sent.has(hash));
+  let blocks: Uint8Array<ArrayBuffer>[] = [], groupStart = 0;
   for (const [index, source] of ordered.entries()) {
-    if (files[index].parts.every((hash) => sent.has(hash))) {
+    if (complete(index)) {
       done += source.size;
       report("Transfert", done, total);
       continue;
     }
-    let part = 0;
-    for await (const bytes of split(source)) {
+    const send = async (part: number, size: number, read: () => Uint8Array<ArrayBuffer> | Blob) => {
       const hash = files[index].parts[part];
-      if (!sent.has(hash)) {
-        await callDce(project, { action: "part", id: result.id, index, part }, bytes);
-        sent.add(hash);
+      if (sent.has(hash)) {
+        done += size;
+        report("Transfert", done, total);
+        return;
       }
-      done += bytes.length;
-      part++;
-      report("Transfert", done, total);
+      const queued = pending.get(hash);
+      if (queued) {
+        queued.logical += size;
+        return;
+      }
+      if (pending.size && buffered + size > MAX_BATCH_BYTES) await flush();
+      if (limit === 1 || size >= MAX_BATCH_BYTES) {
+        await callDce(project, { action: "part", id: result.id, index, part }, read());
+        sent.add(hash);
+        done += size;
+        report("Transfert", done, total);
+        return;
+      }
+      pending.set(hash, { index, part, bytes: read(), logical: size });
+      buffered += size;
+      if (pending.size === limit || buffered >= MAX_BATCH_BYTES) await flush();
+    };
+    if (index >= groupStart + blocks.length) {
+      groupStart = index;
+      blocks = source.zip ? await zipGroup(ordered, index, complete) : [];
+    }
+    const block = blocks[index - groupStart];
+    if (block) {
+      await send(0, source.size, () => block);
+      continue;
+    }
+    const { zip } = source;
+    const file = zip?.stored ? zip.archive.slice(zip.offset, zip.offset + zip.packed) : source.file;
+    if (file) {
+      // The inventory has read every byte. Slice only missing parts of the
+      // same file or stored ZIP entry without a second JS buffer.
+      for (let part = 0; part < files[index].parts.length; part++) {
+        const start = PART_BYTES * part;
+        const end = Math.min(file.size, start + PART_BYTES);
+        await send(part, end - start, () => file.slice(start, end));
+      }
+    } else {
+      // Compressed entries still require streaming decompression and CRC.
+      let part = 0;
+      for await (const bytes of split(source)) await send(part++, bytes.length, () => bytes);
     }
   }
+  await flush();
   return result.id;
 }
 
@@ -117,12 +202,14 @@ export async function openDce(
     signal?.throwIfAborted();
     const available = ready.has(String(index));
     let pages = 1;
-    while (available && pages < 10 && index + pages * 5 < count && ready.has(String(index + pages * 5)))
+    // Never re-run an extraction over a page that is ready. Older servers
+    // ignore namePages and return five files. Advance by what actually arrived.
+    while (pages < 10 && index + pages * 5 < count && ready.has(String(index + pages * 5)) === available)
       pages++;
     report?.("Préanalyse des pièces", index, count);
     const batch: { files: DceFile[]; signals: Signal[] } = available
       ? await previewDce(project, { preview: "read", id, index: String(index), pages: String(pages) }, signal)
-      : await callDce(project, { action: "read", id, index, cached: false });
+      : await callDce(project, { action: "read", id, index, cached: false, namePages: pages });
     if (batch.signals.length !== batch.files.length || !batch.files.length)
       throw new Error("Préanalyse incomplète.");
     index += batch.files.length;

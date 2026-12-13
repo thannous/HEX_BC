@@ -3,7 +3,7 @@ import { z } from "zod";
 import { takeoffJobSummaryResponseSchema } from "@/lib/takeoff/apply-response-contracts";
 import { TAKEOFF_JOB_STATUSES, TAKEOFF_LEVELS } from "@/lib/takeoff/enums";
 import { takeoffJobItemResponseSchema } from "@/lib/takeoff/item-response-contracts";
-import { MAX_TAKEOFF_JOB_ITEMS_LIMIT, MAX_TAKEOFF_JOBS_LIST_LIMIT } from "@/lib/takeoff/schemas";
+import { MAX_TAKEOFF_JOB_ITEMS_LIMIT, MAX_TAKEOFF_JOB_ITEMS_OFFSET, MAX_TAKEOFF_JOBS_LIST_LIMIT } from "@/lib/takeoff/schemas";
 import {
   assertTakeoffResponseIdentity, parseTakeoffResponse, sameTakeoffResponseId, uniqueTakeoffResponseIds,
   takeoffResponseConfidenceSchema as confidence, takeoffResponseCountSchema as count,
@@ -32,15 +32,31 @@ function paginationSchema(maximum: number) {
 function validPageLength(size: number, pagination: { limit: number; offset: number; total: number }) {
   return size <= pagination.limit && size <= Math.max(0, pagination.total - pagination.offset);
 }
-export const takeoffJobDetailResponseSchema = z.object({
-  job: takeoffJobSummaryResponseSchema, result: takeoffJobResultResponseSchema.nullable(),
-  items: z.object({ data: z.array(takeoffJobItemResponseSchema), pagination: paginationSchema(MAX_TAKEOFF_JOB_ITEMS_LIMIT) }),
-}).superRefine((response, context) => {
-  if (!validPageLength(response.items.data.length, response.items.pagination)
-    || !uniqueTakeoffResponseIds(response.items.data.map((item) => item.id))) {
-    context.addIssue({ code: "custom", path: ["items"], message: "Items ou pagination de job incohérents." });
+const jobItemsSchema = z.object({
+  data: z.array(takeoffJobItemResponseSchema), pagination: paginationSchema(MAX_TAKEOFF_JOB_ITEMS_LIMIT),
+}).superRefine((items, context) => {
+  if (!validPageLength(items.data.length, items.pagination) || !uniqueTakeoffResponseIds(items.data.map((item) => item.id))) {
+    context.addIssue({ code: "custom", message: "Items ou pagination de job incohérents." });
   }
 });
+export const takeoffJobDetailResponseSchema = z.object({
+  job: takeoffJobSummaryResponseSchema, result: takeoffJobResultResponseSchema.nullable(), items: jobItemsSchema,
+});
+
+export const JOB_REVIEW_MEDIA_TYPE = "application/vnd.mergeone.job-review+json";
+export const jobReviewResultSchema = takeoffJobResultResponseSchema.pick({
+  confidence: true, tables: true, warnings: true, provider_meta: true,
+});
+export const JOB_REVIEW_PAGES = 5;
+const pages = z.array(jobItemsSchema).min(1).max(JOB_REVIEW_PAGES);
+export const takeoffJobReviewPageSchema = z.discriminatedUnion("projection", [
+  z.object({ projection: z.literal("review"), job: takeoffJobSummaryResponseSchema,
+    result: jobReviewResultSchema.nullable(), pages }),
+  z.object({ projection: z.literal("review-items"), job_id: uuid, pages }),
+]);
+export type TakeoffJobReviewPage = z.infer<typeof takeoffJobReviewPageSchema>;
+export type TakeoffJobReview = Pick<TakeoffJobDetailResponse, "job" | "items"> & { result: z.infer<typeof jobReviewResultSchema> | null };
+
 export const takeoffJobStatusCountersSchema = z.object({ total: count, processing: count, completed: count, failed: count, canceled: count })
   .refine((counters) => counters.processing + counters.completed + counters.failed + counters.canceled <= counters.total,
     "Les compteurs dépassent le nombre de jobs.");
@@ -72,6 +88,24 @@ export function parseTakeoffJobDetailResponse(payload: unknown, identity: { jobI
   assertTakeoffResponseIdentity(sameTakeoffResponseId(response.job.id, identity.jobId)
     && response.items.pagination.limit === (identity.itemsLimit ?? 50) && response.items.pagination.offset === (identity.itemsOffset ?? 0));
   return response;
+}
+
+export function parseTakeoffJobReviewPage(payload: unknown, identity: { jobId: string; itemsLimit: number; itemsOffset: number }) {
+  const page = parseTakeoffResponse(takeoffJobReviewPageSchema, payload);
+  const first = page.projection === "review";
+  assertTakeoffResponseIdentity(first === (identity.itemsOffset === 0)
+    && sameTakeoffResponseId(first ? page.job.id : page.job_id, identity.jobId));
+  let offset = identity.itemsOffset;
+  for (const { data, pagination } of page.pages) {
+    assertTakeoffResponseIdentity(pagination.limit === identity.itemsLimit && pagination.offset === offset
+      && pagination.total === page.pages[0].pagination.total && offset <= MAX_TAKEOFF_JOB_ITEMS_OFFSET
+      && (page.pages.length === 1 || data.length > 0));
+    offset += data.length;
+  }
+  if (page.pages.length > 1) {
+    assertTakeoffResponseIdentity(uniqueTakeoffResponseIds(page.pages.flatMap(p => p.data.map(item => item.id))));
+  }
+  return page;
 }
 
 export function parseTakeoffJobListResponse(payload: unknown, query: {

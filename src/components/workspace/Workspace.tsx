@@ -373,9 +373,13 @@ export function Workspace({
   ) : null;
   // The assistant's entry beside the toolbar only in « Plan seul »: elsewhere it is in the shell's status bar.
   const assistantEntry = assistant && planOnly;
-  const bottomSlot = bottom || assistantEntry || (offersPlanOnly && !railPlanOnly) ? (
-    <div key="bottom" className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">
-      {offersPlanOnly && !railPlanOnly ? (
+  const planOnlyCorner = offersPlanOnly && !railPlanOnly;
+  // A :has() followed by the universal child selector invalidates large tables on every text edit.
+  const hasCorners = assistantEntry || planOnlyCorner;
+  const bottomSlot = bottom || hasCorners ? (
+    <div key="bottom" className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom"
+      data-workspace-corners={hasCorners ? "" : undefined}>
+      {planOnlyCorner ? (
         <div className={cn(styles.corner, styles.planOnlyRoom)} data-workspace-corner="">
           <WorkspacePlanOnlyToggle on={planOnly} onToggle={togglePlanOnly} buttonRef={toggleRef} />
         </div>

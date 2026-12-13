@@ -6,14 +6,15 @@ import { schematicTargets, type PageBlockTargets, type Schematic } from "./count
 import type { OcrText } from "./count-mark-label-ocr";
 import { readPageImageWords } from "./count-mark-label-ocr-server";
 import {
-  COUNT_MARK_LABEL_OCR_METHOD, labelKeep, labelLines, labelPageMarks, labelPageMissesTerms, labelPageReadable, locatableObservations, ocrLabelLines,
+  COUNT_MARK_LABEL_OCR_METHOD, labelKeep, labelLines, marksOnReadablePage, labelPageMissesTerms, labelPageReadable, locatableObservations, ocrLabelLines, prepareLabelSearch,
   type LabelAnswer, type LabelLine, type LabelMark,
 } from "./count-mark-labels";
 import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
 import { sha256Hex } from "./sha256";
-import { extractVectorPage, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, type VectorPageExtraction } from "./vectors/extraction";
+import { createVectorDocumentReader, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, type VectorPageExtraction } from "./vectors/extraction";
+import type { PageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
 
 type Frame = Awaited<ReturnType<typeof countMarkPageFrames>>[number];
@@ -29,6 +30,9 @@ export type CountMarkGenerationPayload = { pages: Frame[]; marks: object[] };
 export const LABEL_LOCATE_ROUTE_BUDGET_MS = 40_000;
 export const LABEL_LOCATE_JOB_BUDGET_MS = 60_000;
 const LABEL_PAGE_MINIMUM_MS = 2_000;
+// Bound the parser retained between small pages. A dense page gets its own fresh process on the next read.
+const REUSE_RSS_LIMIT_KB = 128 * 1024;
+const REUSE_PAGE_LIMIT = 2;
 
 /** The publication's bounds of one generation: 20,000 marks, 5,000 on a page, 16 MiB. */
 const GENERATION_LIMITS = { marks: 20_000, pageMarks: 5_000, bytes: 16_777_216 };
@@ -47,6 +51,44 @@ export function labelAnswersOf(answers: readonly TakeoffItemAnswer[], items: rea
 /** The words read in a page's images, by PDF (its sha256) and page: one OCR pass per page for the call that holds it. */
 export type LabelOcrCache = Map<string, Promise<{ texts: OcrText[]; complete: boolean; failure?: string | null; schematics?: Schematic[] }>>;
 
+// A counted plan can need the very text its vector reading just extracted.
+// Reuse only the original document, an unlayered drawing, and the same page
+// geometry. Nothing leaves the job. Keep only the text and exclusion regions.
+export function collectLabelText(source: Uint8Array, wanted: ReadonlySet<number>) {
+  type Sheet = {
+    width: number; height: number; texts: VectorPageExtraction["texts"]; keep: ReturnType<typeof labelKeep>;
+  };
+  const sheets = new Map<number, Sheet>();
+  let runsLeft = 32_000, charsLeft = 1_000_000, preparationMs = 0;
+  const sameFile = (bytes: Uint8Array) => bytes.buffer === source.buffer &&
+    bytes.byteOffset === source.byteOffset && bytes.byteLength === source.byteLength;
+  return {
+    get preparationMs() { return preparationMs; },
+    observe(bytes: Uint8Array, page: number, model: PageModel) {
+      if (!sameFile(bytes) || !wanted.has(page) || sheets.has(page)) return;
+      const e = model.extraction;
+      if (e.page !== page || e.layers.length || isRasterExtraction(e) || e.texts.length > runsLeft) return;
+      const start = performance.now();
+      try {
+        const chars = e.texts.reduce((sum, text) => sum + text.str.length, 0);
+        if (chars > charsLeft) return;
+        sheets.set(page, { width: e.width, height: e.height, texts: e.texts, keep: labelKeep(e, model) });
+        runsLeft -= e.texts.length;
+        charsLeft -= chars;
+      } finally {
+        preparationMs += performance.now() - start;
+      }
+    },
+    take(bytes: Uint8Array, frame: Frame) {
+      const sheet = sameFile(bytes) && sheets.get(frame.page);
+      if (!sheet || sheet.width !== frame.geometry.width || sheet.height !== frame.geometry.height) return;
+      sheets.delete(frame.page);
+      return sheet;
+    },
+    clear: () => sheets.clear(),
+  };
+}
+
 /**
  * The label proposals of these answers on the original PDF (count-mark-labels.ts): each page their observations name
  * extracted once, framed as the marks are (the visible page at scale 1). A page that cannot be framed or extracted, a scan
@@ -62,12 +104,14 @@ export type LabelOcrCache = Map<string, Promise<{ texts: OcrText[]; complete: bo
  */
 export async function locateLabelGeneration(input: { bytes: Uint8Array; answers: readonly LabelAnswer[]; deadline: number;
   clock?: () => number;
-  extract?: (bytes: Uint8Array, page: number, options: { timeoutMs: number }) => ReturnType<typeof extractVectorPage>;
+  vectorText?: ReturnType<typeof collectLabelText>;
+  extract?: (bytes: Uint8Array, page: number, options: { timeoutMs: number }) => Promise<VectorPageExtraction>;
   readImages?: typeof readPageImageWords; ocrCache?: LabelOcrCache }) {
-  const extract = input.extract ?? extractVectorPage;
   const readImages = input.readImages ?? readPageImageWords;
   const ocrCache: LabelOcrCache = input.ocrCache ?? new Map();
   const clock = input.clock ?? (() => performance.now());
+  // Charge the locator for the exclusions prepared during the vector pass.
+  const deadline = input.deadline - (input.vectorText?.preparationMs ?? 0);
   const located = new Map<string, Set<number>>();
   const ocrIncomplete: LabelOcrIncomplete[] = [];
   /** The schematics of each page whose images were read (count-mark-blocks.ts). */
@@ -79,38 +123,70 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   const unread = pages.filter((page) => !frames.some((frame) => frame.page === page));
   // The places an answer's fallback terms may still add, across its pages (labelPageMarks): its counted quantity at first.
   const allowances = () => new Map(input.answers.map((answer) => [answer.itemId, answer.quantity]));
-  const marksOf = (read: PageRead, lines: readonly LabelLine[], left: Map<string, number | null>) => input.answers.map((answer) => {
-    const page = labelPageMarks({ extraction: read.extraction, frame: read.frame.geometry, page: read.frame.page, itemId: answer.itemId,
-      label: answer.label, observations: answer.observations, fallbackAllowance: left.get(answer.itemId) ?? null, keep: read.keep, lines });
-    const allowance = left.get(answer.itemId);
-    if (allowance !== null && allowance !== undefined) left.set(answer.itemId, allowance - page.fallbackAdded);
-    return { answer, marks: page.marks };
-  });
+  const reader = (read: PageRead, left: Map<string, number | null>) => {
+    const find = prepareLabelSearch(read.lines, read.keep);
+    return (answer: LabelAnswer) => {
+      const page = marksOnReadablePage({ frame: read.frame.geometry, page: read.frame.page, itemId: answer.itemId,
+        label: answer.label, observations: answer.observations, fallbackAllowance: left.get(answer.itemId) ?? null }, find);
+      const allowance = left.get(answer.itemId);
+      if (allowance !== null && allowance !== undefined) left.set(answer.itemId, allowance - page.fallbackAdded);
+      return page.marks;
+    };
+  };
   // 1. The text layer of every page.
-  type PageRead = { frame: Frame; extraction: VectorPageExtraction; keep: ReturnType<typeof labelKeep>; lines: LabelLine[] };
+  type PageRead = { frame: Frame; raster: boolean; keep: ReturnType<typeof labelKeep>; lines: LabelLine[] };
   const reads: PageRead[] = [];
-  for (const frame of frames) {
-    const left = input.deadline - clock();
-    if (left < LABEL_PAGE_MINIMUM_MS) {
-      unread.push(frame.page);
-      continue;
+  // Wait for a failed process to exit before we budget another page.
+  // Never keep a dense page's parser around for the rest of the plan.
+  let document: ReturnType<typeof createVectorDocumentReader> | undefined;
+  let pagesRead = 0;
+  const extract = input.extract ?? (async (bytes, page, options) => {
+    document ??= createVectorDocumentReader(bytes);
+    let result: VectorPageExtraction | undefined;
+    try {
+      result = await document.read(page, options);
+      return result;
+    } finally {
+      if (!result || ++pagesRead >= REUSE_PAGE_LIMIT || result.memory.max_rss_kb >= REUSE_RSS_LIMIT_KB) {
+        await document.close();
+        document = undefined;
+        pagesRead = 0;
+      }
     }
-    const extraction = await extract(input.bytes, frame.page, { timeoutMs: Math.min(VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, left) })
-      .catch(() => null);
-    if (!extraction || !labelPageReadable(extraction, frame.geometry)) {
-      unread.push(frame.page);
-      continue;
+  });
+  try {
+    for (const frame of frames) {
+      const left = deadline - clock();
+      if (left < LABEL_PAGE_MINIMUM_MS) {
+        unread.push(frame.page);
+        continue;
+      }
+      const saved = input.vectorText?.take(input.bytes, frame);
+      if (saved) {
+        reads.push({ frame, raster: false, keep: saved.keep, lines: labelLines(saved.texts) });
+        continue;
+      }
+      const extraction = await extract(input.bytes, frame.page, { timeoutMs: Math.min(VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, left) })
+        .catch(() => null);
+      if (!extraction || !labelPageReadable(extraction, frame.geometry)) {
+        unread.push(frame.page);
+        continue;
+      }
+      // Never retain earlier pages' points, paths or model during OCR.
+      reads.push({ frame, raster: isRasterExtraction(extraction), keep: labelKeep(extraction), lines: labelLines(extraction.texts) });
     }
-    reads.push({ frame, extraction, keep: labelKeep(extraction), lines: labelLines(extraction.texts) });
+  } finally {
+    await document?.close();
   }
   // 2. The images of the pages whose text misses a cited term, with the time left.
   let digest: string | null = null;
   for (const read of reads) {
     // A page covered by images is read by its text only: its pictures are the scan under the drawing, or its tiles.
-    if (isRasterExtraction(read.extraction)) continue;
+    if (read.raster) continue;
     if (!labelPageMissesTerms({ lines: read.lines, keep: read.keep, page: read.frame.page, answers: input.answers })) continue;
-    const byText = marksOf(read, read.lines, allowances()).some(({ marks }) => marks.length);
-    const left = input.deadline - clock();
+    const byAnswer = reader(read, allowances());
+    const byText = input.answers.some((answer) => byAnswer(answer).length);
+    const left = deadline - clock();
     if (left < LABEL_PAGE_MINIMUM_MS) {
       if (!byText) unread.push(read.frame.page);
       continue;
@@ -135,7 +211,9 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   const left = allowances();
   for (const read of reads) {
     let onPage = 0;
-    for (const { answer, marks } of marksOf(read, read.lines, left)) {
+    const byAnswer = reader(read, left);
+    for (const answer of input.answers) {
+      const marks = byAnswer(answer);
       const kept = marks.slice(0, Math.max(0, Math.min(GENERATION_LIMITS.pageMarks - onPage, GENERATION_LIMITS.marks - generation.marks.length)));
       if (!kept.length) continue;
       onPage += kept.length;

@@ -9,5 +9,7 @@ export default function DashboardAffairesProjectIdPlansError({
   error: Error & { digest?: string };
   retry: () => void;
 }>) {
-  return <RouteError error={error} retry={retry} title="Les plans de l’affaire n’ont pas pu être chargés" source="route.affaires.plans" />;
+  const retryPage = error?.name === "ChunkLoadError" ? () => window.location.reload() : retry;
+
+  return <RouteError error={error} retry={retryPage} title="Les plans de l’affaire n’ont pas pu être chargés" source="route.affaires.plans" />;
 }

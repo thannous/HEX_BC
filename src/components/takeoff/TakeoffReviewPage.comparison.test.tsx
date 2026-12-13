@@ -30,19 +30,19 @@ vi.mock("@/lib/takeoff/page-contributions-client", () => ({
 }));
 vi.mock("@/lib/takeoff/client", async (importActual) => ({
   ...await importActual<typeof import("@/lib/takeoff/client")>(),
-  fetchTakeoffJob: vi.fn(),
+  fetchTakeoffReview: vi.fn(),
   fetchTakeoffJobCompare: vi.fn(),
   patchTakeoffItems: vi.fn(),
   listTakeoffJobs: vi.fn(async () => ({ jobs: [], pagination: { limit: 100, offset: 0, total: 0 } })),
   fetchAllTakeoffDpgfComparison: vi.fn(() => new Promise(() => undefined)),
-  fetchTakeoffDpgfComparison: vi.fn(() => new Promise(() => undefined)),
+  fetchTakeoffDpgfSummary: vi.fn(() => new Promise(() => undefined)),
   fetchTakeoffRiskRadar: vi.fn(() => new Promise(() => undefined)),
   saveTakeoffReviewDecision: vi.fn(async () => ({})),
 }));
 
 import TakeoffReviewPage from "@/components/takeoff/TakeoffReviewPage";
 import { buildTakeoffDiff } from "@/lib/takeoff/diff";
-import { fetchTakeoffJob, fetchTakeoffJobCompare, patchTakeoffItems } from "@/lib/takeoff/client";
+import { fetchTakeoffReview, fetchTakeoffJobCompare, patchTakeoffItems } from "@/lib/takeoff/client";
 import { takeoffItemRow } from "@/lib/takeoff/metre-m3.test-utils";
 import type { TakeoffJobDetailResponse, TakeoffJobItem } from "@/lib/takeoff/types";
 
@@ -55,7 +55,7 @@ const other = takeoffItemRow({ id: "88888888-8888-4888-8888-888888888888", quant
 
 beforeEach(() => {
   navigation.searchParams = new URLSearchParams(`versionId=${VERSION}&reviewMode=production&view=compare&compareWith=${OTHER}`);
-  vi.mocked(fetchTakeoffJob).mockResolvedValue({
+  vi.mocked(fetchTakeoffReview).mockResolvedValue({
     job: { id: JOB, estimate_version_id: VERSION, source_file_name: null, plan_set_id: null, level: "C", status: "completed", version_number: 1 },
     result: { confidence: 0.84, tables: [] },
     items: { data: [base], pagination: { limit: 200, offset: 0, total: 1 } },

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { badRequest, ok, toErrorResponse } from "@/lib/http/api-response";
+import { DCE_PARTS_HEADER, MAX_PARTS_PER_REQUEST } from "@/lib/affaires/dce";
 import { dceAction, downloadDce, previewDceDrawing, previewDceOffice } from "@/lib/affaires/dce-server";
 
 export const runtime = "nodejs";
@@ -12,21 +13,16 @@ export async function POST(request: Request, { params }: Params) {
     const type = request.headers.get("content-type") ?? "";
     if (!type.startsWith("multipart/form-data") || request.headers.get("x-mergeone-dce") !== "1")
       throw badRequest("Requête de dépôt invalide.");
-    const reader = request.body?.getReader();
-    if (!reader) throw badRequest("Envoi vide.");
-    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    if (!request.body) throw badRequest("Envoi vide.");
     let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > limit) {
-        await reader.cancel();
-        throw badRequest("Envoi supérieur à 4 Mio.");
-      }
-      chunks.push(new Uint8Array(value));
-    }
-    const form = await new Response(new Blob(chunks), { headers: { "content-type": type } }).formData();
+    const bounded = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        size += chunk.byteLength;
+        if (size > limit) throw badRequest("Envoi supérieur à 4 Mio.");
+        controller.enqueue(chunk);
+      },
+    }));
+    const form = await new Response(bounded, { headers: { "content-type": type } }).formData();
     const part = form.get("part");
     let cmd: unknown;
     try {
@@ -34,9 +30,11 @@ export async function POST(request: Request, { params }: Params) {
     } catch {
       throw badRequest("Instruction illisible.");
     }
-    return ok(
+    const response = ok(
       await dceAction(project.parse((await params).projectId), cmd, part instanceof File ? part : undefined),
     );
+    response.headers.set(DCE_PARTS_HEADER, String(MAX_PARTS_PER_REQUEST));
+    return response;
   } catch (error) {
     return toErrorResponse(error);
   }
@@ -48,7 +46,7 @@ export async function GET(request: Request, { params }: Params) {
     const projectId = project.parse((await params).projectId);
     const id = q.get("id");
     const index = q.has("index") ? Number(q.get("index")) : null;
-    if (!q.has("preview")) return await downloadDce(projectId, id, index);
+    if (!q.has("preview")) return await downloadDce(projectId, id, index, request.signal);
 
     // Never pass an arbitrary command or extraction flag from a GET to the deposit handler.
     if (request.headers.get("x-mergeone-dce") !== "1") throw badRequest("Requête de consultation invalide.");
@@ -66,7 +64,7 @@ export async function GET(request: Request, { params }: Params) {
         : action === "open"
           ? { action, id }
           : { action, id, index, cached: true, pages: Number(q.get("pages") ?? 1) };
-    const response = ok(await dceAction(projectId, command));
+    const response = ok(await dceAction(projectId, command, undefined, request.signal));
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (error) {

@@ -1,10 +1,11 @@
 import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { extractVectorPage, type VectorText } from "@/lib/takeoff/vectors/extraction";
 import { SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { RevisionSegmentIndex } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
-import { findCotes, parseCote, readPageScale, type PageCalibration } from "@/lib/takeoff/vectors/scale";
+import { findCotes, parseCote, readPageScale, readRevisionScale, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 
 // Ways the page scale could mislead every length of a plan, written before the
 // fixtures (TI-662 step 2):
@@ -183,6 +184,128 @@ describe("cartouche scale", () => {
 });
 
 describe("findCotes", () => {
+  it("returns independent unique segment lists in first-cell order, including off-page strokes", () => {
+    const grid = new SegmentIndex([
+      { x0: 0, y0: 0, x1: 20, y1: 6 },
+      { x0: -30, y0: -3, x1: 50, y1: 1 },
+      { x0: -900000, y0: 4, x1: 900000, y1: 4 },
+      { x0: 0, y0: 0, x1: 10, y1: 7 },
+    ], 100);
+    const first = grid.near({ x: 0, y: 0 }, 25);
+    expect(first).toEqual([2, 1, 0, 3]);
+    expect(grid.near({ x: 250, y: 0 }, 0)).toEqual([2]);
+    expect(grid.near({ x: 3, y: 4 }, 0)).toEqual([2, 0, 1, 3]);
+    expect(grid.near({ x: 0, y: 0 }, 25)).toEqual(first);
+    expect(first).toEqual([2, 1, 0, 3]);
+  });
+
+  it("indexes only requested strokes while preserving their original ids", () => {
+    const ink = Array.from({ length: 5 }, (_, y) => ({ x0: 0, y0: y, x1: 90, y1: y }));
+    const filtered = new SegmentIndex(ink, 100, 24, id => id === 1 || id === 4);
+    const hits = filtered.near({ x: 8, y: 7 }, 1);
+    expect(hits).toEqual([1, 4]);
+    hits.pop();
+    expect(filtered.near({ x: 8, y: 7 }, 1)).toEqual([1, 4]);
+    expect(filtered.near({ x: 48, y: 7 }, 30)).toEqual([1, 4]);
+    expect(filtered.segments[4]).toBe(ink[4]);
+  });
+
+  it("indexes each visible edge once for revisions, including white strokes, in original path order", () => {
+    const grid = new RevisionSegmentIndex({
+      layers: [{ id: "omitted", name: "Masqué", visible: false }],
+      groups: [
+        { layer: null, color: "#ffffff", width: 1, dash: null },
+        { layer: "omitted", color: "#111111", width: 1, dash: null },
+      ],
+      points: Float32Array.of(0, 0, 60, 0, 60, 40, 4, 3, 5, 6, 8, 8, -8, -8),
+      paths: [
+        { group: 0, start: 0, count: 3, closed: false },
+        { group: 1, start: 3, count: 2, closed: false },
+        { group: 0, start: 5, count: 2, closed: false },
+      ],
+    });
+    expect(grid.length).toBe(3);
+    const strokes = [
+      { x0: 0, y0: 0, x1: 60, y1: 0 },
+      { x0: 60, y0: 0, x1: 60, y1: 40 },
+      { x0: 8, y0: 8, x1: -8, y1: -8 },
+    ];
+    expect(strokes.map((_, i) => grid.at(i))).toEqual(strokes);
+    const centre = { x: 30, y: 30 };
+    expect(grid.near(centre, 40)).toEqual(new SegmentIndex(strokes, 100).near(centre, 40));
+  });
+
+  it("keeps the inner ticks at both ends even if crossed by other dimension marks", () => {
+    const target = sheet();
+    const length = sheetPoints(5, 50);
+    const x = 400, y = 600;
+    target.segments.push({ x0: x - 10, y0: y, x1: x + length + 10, y1: y },
+      tick({ x: x - 10, y }), tick({ x: x + length, y }), tick({ x, y }), tick({ x: x + length + 10, y }));
+    const entry = text(target, "5,00", 0, y - 2);
+    entry.x = x + length / 2 - entry.width / 2;
+    expect(cotesOf(target)[0].measured_m).toBeCloseTo(5, 3);
+  });
+
+  it.each([-256.25, 255.75, 2 ** 24 + 6])("retains a reversed line and oblique ticks on a dense sheet at x=%s", (x) => {
+    const target = sheet();
+    const length = sheetPoints(5, 50);
+    const y = 257;
+    // Force many cell hits at the centre, without creating any other plausible line.
+    for (let i = 0; i < 540; i++) {
+      const px = x + (i % 5) / 5;
+      target.segments.push({ x0: px, y0: y - 6, x1: px + 1, y1: y - 7 });
+    }
+    const left = { x: x - length / 2, y }, right = { x: x + length / 2, y };
+    // A stroke over 255 pt, with a tick crossing each side of a bin boundary.
+    target.segments.push({ x0: right.x, y0: y, x1: left.x, y1: y }, tick(left), tick(right));
+    const label = text(target, "5,00", x, y - 2);
+    label.x -= label.width / 2;
+    const calls: Point[][] = [];
+    const result = findCotes(target.texts, new SegmentIndex(target.segments, target.width), 50, ends => {
+      calls.push(ends);
+      return true;
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0].x).toBeCloseTo(right.x, 6);
+    expect(calls[0][1].x).toBeCloseTo(left.x, 6);
+    expect(result).toMatchObject([{ measured_m: 5, consistent: true }]);
+  });
+
+  it("ignores unassigned stroke ids when filtering a dense group", () => {
+    const target = sheet();
+    horizontalCote(target, "5,00", 5, { x: 400, y: 600 });
+    const expected = cotesOf(target);
+    expect(expected).toHaveLength(1);
+    const x = 400 + sheetPoints(5, 50) / 2;
+    for (let id = 0; id < 65; id++) {
+      target.segments.push({ x0: x, y0: 594, x1: x + 1, y1: 593 });
+    }
+    target.segments.length = 512;
+    expect(cotesOf(target)).toEqual(expected);
+  });
+
+  it("does not search the far end after a missing first tick", () => {
+    const target = sheet();
+    horizontalCote(target, "5,00", 5, { x: 400, y: 600 });
+    target.segments.splice(1, 1);
+    const index = new SegmentIndex(target.segments, target.width);
+    const near = vi.spyOn(index, "near");
+    expect(findCotes(target.texts, index, 50)).toEqual([]);
+    expect(near).toHaveBeenCalledTimes(2); // the text and the first end
+  });
+
+  it("still presents implausible spans to a custom dimension filter", () => {
+    const target = sheet();
+    horizontalCote(target, "50,00", 5, { x: 400, y: 600 });
+    const expected: number[] = [];
+    const result = findCotes(target.texts, new SegmentIndex(target.segments, target.width), 50, (_, value) => {
+      expected.push(value);
+      return true;
+    });
+    expect(expected).toEqual([50]);
+    expect(result).toEqual([]);
+  });
+
   it("reads « 5,00 » in metres, « 4500 » in millimetres and « 450 cm » in centimetres", () => {
     const page = sheet();
     horizontalCote(page, "5,00", 5, { x: 400, y: 600 });
@@ -568,7 +691,9 @@ describe("graduated scale bar (TI-750)", () => {
   }
 
   it("verifies a 1/100 page by its graduated bar, each graduation against its interval, and gives its lengths", { timeout: 60_000 }, async () => {
-    const reading = readVectorPage(await extractVectorPage(await barSheetPdf(), 1), { clock: () => 0 });
+    const page = await extractVectorPage(await barSheetPdf(), 1);
+    const reading = readVectorPage(page, { clock: () => 0 });
+    expect(readRevisionScale(page)).toEqual({ denominator: 100, scaleStatus: "verified" });
     expect(reading.scale).toMatchObject({ status: "verified", reason: null, denominator: 100, cartouche: { denominator: 100 } });
     expect(reading.scale.cotes.map((cote) => [cote.text, cote.value_m, cote.consistent])).toEqual([
       ["0 m – 2 m", 2, true], ["0 m – 4 m", 4, true], ["0 m – 6 m", 6, true],
@@ -657,6 +782,25 @@ describe("graduated scale bar (TI-750)", () => {
     scaleBar(page, graduations, { x: 400, y: 600 }, options);
     return page;
   }
+
+  it.each([1, 8, 9])("retains a reversed bar with %i zeroes and competing ticks on a dense sheet", (zeroes) => {
+    const page = barPage(BAR, { reversed: true });
+    const length = sheetPoints(6, 100);
+    // A competing line sits closer to the 2 m label and wins its tick,
+    // but does not reach the zero. It must not become a bar itself.
+    const two = 400 + length / 3;
+    page.segments.push({ x0: two - 20, y0: 597, x1: two + 20, y1: 597 },
+      { x0: two, y0: 594, x1: two, y1: 600 });
+    const expected = read(page);
+    expect(expected.cotes.map(cote => cote.value_m)).toEqual([4, 6]);
+    for (let i = 0; i < 550; i++) {
+      const px = 400 + i % 4;
+      page.segments.push({ x0: px, y0: 594, x1: px + 1, y1: 595 });
+    }
+    for (let i = 1; i < zeroes; i++) text(page, "0", 400, 900 + 20 * i);
+    for (let i = 0; i < 140; i++) text(page, "1,23", 900, 600 + i);
+    expect(read(page)).toEqual(expected);
+  });
 
   it.each([
     ["a graduation off its tick (4 m drawn at 4.5 m)", barPage([["0 m", 0], ["2 m", 2], ["4 m", 4.5], ["6 m", 6]]), [[2, 2, true], [4, 4.5, false], [6, 6, true]]],

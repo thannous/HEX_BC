@@ -35,7 +35,10 @@ function normalized(text: string) {
 }
 
 export function surfaceBasisMentions(text: string): SurfaceBasis[] {
-  const plain = normalized(text);
+  return readSurfaceBases(normalized(text));
+}
+
+function readSurfaceBases(plain: string): SurfaceBasis[] {
   const mentions: SurfaceBasis[] = [];
   if (/\bshab\b|\bsurface\s+habitable\b/.test(plain)) mentions.push("shab");
   if (/\bsol\s+net\b|\bsurface\s+nette\s+(?:au|de)\s+sol\b/.test(plain)) mentions.push("net_floor");
@@ -56,7 +59,7 @@ export function surfaceLineBasis(designation: string): SurfaceBasis | null {
   const floor = /\bchapes?\b|\brevetements?\s+(?:de\s+)?sol\b|\bcarrelages?\b|\bparquets?\b|^surface\s+[«"]/.exec(plain);
   const heating = /\bplanchers?\s+chauffants?\b/.exec(plain);
   if (heating && (!floor || heating.index < floor.index)) return "equipped";
-  const [explicit, conflictingBasis] = surfaceBasisMentions(designation);
+  const [explicit, conflictingBasis] = readSurfaceBases(plain);
   if (explicit) return conflictingBasis ? null : explicit;
   return floor ? "net_floor" : null;
 }

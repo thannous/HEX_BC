@@ -2,7 +2,7 @@ import { parseTakeoffJobActionResponse } from "@/lib/takeoff/job-response-contra
 
 import { ok } from "@/lib/http/api-response";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import { cancelTakeoffJob } from "@/lib/takeoff/server";
+import { cancelTakeoffJob } from "@/lib/takeoff/job-actions-server";
 
 export async function POST(
   _request: Request,

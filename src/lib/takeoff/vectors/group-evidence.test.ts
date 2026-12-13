@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { OpenAiDecisionAnswer } from "@/lib/ai/decisions";
 import { PIPE_NETWORK_CODES } from "@/lib/takeoff/trade-keys";
@@ -9,12 +9,13 @@ import {
   decisionsAnswerOf, GROUP_DECISIONS_DEVELOPER, GROUP_DECISIONS_PROMPT_VERSION, groupQuestions, groupQuestionText, readGroupAnswers, selectDecisionCandidates,
 } from "@/lib/takeoff/vectors/group-decisions";
 import {
-  buildGroupEvidence, groupAnswerChoices, groupJson, labelHeadCode, PAGE_JSON_MAX_BYTES, pageJson, type CandidateEvidence,
+  buildGroupEvidence, evidenceLayout, readLegendBlocks, groupAnswerChoices, groupJson, labelHeadCode, PAGE_JSON_MAX_BYTES, pageJson, type CandidateEvidence,
 } from "@/lib/takeoff/vectors/group-evidence";
 import { GROUP_EVIDENCE_IMAGES, planEvidenceImages, planGroupImage, planLegendImages } from "@/lib/takeoff/vectors/group-evidence-images";
 import {
   classOfAnswer, horsListeProposal, rejectsModelNetwork, propagateSameColour, readAnswerDistribution, ruleClassOf, type ChainEntry,
 } from "@/lib/takeoff/vectors/group-rules";
+import * as geometry from "@/lib/takeoff/vectors/geometry";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
@@ -141,6 +142,32 @@ const answer = (name: string, probabilities: Record<string, number>): OpenAiDeci
 };
 
 describe("evidence of the v2 group questions (group-evidence.ts)", () => {
+  it("resolves tied columns and draws samples in source order across row cells", () => {
+    // The second column in reading order is listed first in the document.
+    // The blue sample is physically lower than the red one and drawn first.
+    const labels = [text("LEGENDE", 38, 40, 8), text("DROITE 2", 150, 88, 8), text("GAUCHE 1", 38, 64, 8),
+      text("DROITE 1", 150, 64, 8), text("GAUCHE 2", 38, 88, 8)];
+    const ink = [64, 88].flatMap(y => [line(BLUE, 202, y, 222, y), line(RED, 202, y - 8, 222, y - 8),
+      line(GREY, 202, y - 4, 225, y - 4), line(ORANGE, 85, y - 4, 108, y - 4)]);
+    const model = buildPageModel(page(ink, labels));
+    const reading = readVectorPage(model.extraction, { clock: () => 0 });
+    const blocks = readLegendBlocks(model, reading, labels);
+    expect(blocks.map(block => block.rows.map(row => row.samples.map(sample => sample.color)))).toEqual([
+      [[BLUE, RED, ORANGE], [BLUE, RED, ORANGE]],
+    ]);
+  });
+
+  it("connects a legend through a taller row even when the small rows are too far apart", () => {
+    const labels = [text("RETURN - Retour", 250, 160, 4), text("FEED - Alimentation", 250, 100, 4),
+      text("AXIS - Axe", 250, 130, 8)];
+    const model = buildPageModel(page([], labels));
+    const reading = readVectorPage(model.extraction, { clock: () => 0 });
+    const blocks = readLegendBlocks(model, reading, labels);
+    expect(blocks.map(block => block.rows.map(row => row.texts))).toEqual([
+      [["FEED - Alimentation"], ["AXIS - Axe"], ["RETURN - Retour"]],
+    ]);
+  });
+
   it("reads a titled legend of any codes, a schematic's list, and never two untitled rows", () => {
     // Rows of codes the vocabulary does not know (an air row « AIR NEUF » is now an air network's: air ducts, lot 1).
     const air = [legendRow("XYZ NEUF", 0, [ORANGE], 600), legendRow("XYZ EXTRAIT", 1, [MAGENTA], 600)];
@@ -167,6 +194,60 @@ describe("evidence of the v2 group questions (group-evidence.ts)", () => {
     const labels = [text("QRS-A DN 50", 300, 200), text("QRS-A DN 40", 300, 260), text("EF DN 20", 500, 200), text("EF DN 25", 500, 260), text("WWW DN 32", 700, 200)];
     const { evidence } = evidenceOf(page([...NETWORKS.strokes, line(MAGENTA, 300, 600, 900, 600)], [...NETWORKS.texts, ...labels]));
     expect(evidence.plan_codes).toEqual([{ code: "QRS-A", count: 2, class: null }, { code: "EF", count: 2, class: "EF" }]);
+  });
+
+  it("uses the same 80 pt grid boundary for a rotated note and its rounded neighbour", () => {
+    const { model, reading, selection } = evidenceOf(page([...NETWORKS.strokes, line(MAGENTA, 24, 24, 24, 720)], NETWORKS.texts));
+    const candidates = selection.candidates.filter((candidate) => model.groups[candidate.group].colors.includes(MAGENTA));
+    // The rotated centre is -56.00000000000001. Its search ends just below cell x = 24,
+    // even though subtracting the centre from 24 rounds the distance to exactly 80.
+    const lines = [
+      { str: "Incliné", x: -65.04893080666814, y: 11.21171325885147, width: 32, height: 8, angle: 1.235 },
+      { ...text("Limite", -60, 28), width: 8 },
+    ];
+    const layout = { ...evidenceLayout(model, reading, candidates), lines, inLegend: () => false };
+    const result = buildGroupEvidence(model, reading, candidates, new Set(selection.unclassed), layout);
+    expect(result.candidates[0].texts).toEqual([{ text: "Limite", distance: 80 }]);
+  });
+
+  it("does not compute distances to a small list of remote notes for every stroke", () => {
+    const strokes = Array.from({ length: 200 }, (_, i) => line(MAGENTA, 100, i, 130, i));
+    const { model, reading } = evidenceOf(page(strokes));
+    const { id, visibleLength_pt } = model.groups[0];
+    const candidates = [{ group: 0, alias: "g1", id, visibleLength_pt, share: 1 }];
+    const lines = Array.from({ length: 48 }, (_, i) => text("R" + i, 850, i * 10));
+    const layout = { ...evidenceLayout(model, reading, candidates), lines, inLegend: () => false };
+    const distance = vi.spyOn(geometry, "distanceToSegment");
+    try {
+      const result = buildGroupEvidence(model, reading, candidates, new Set([0]), layout);
+      expect(result.candidates[0].texts).toEqual([]);
+      expect(distance.mock.calls.length).toBe(0);
+    } finally {
+      distance.mockRestore();
+    }
+  });
+
+  it("keeps the closest eight distinct labels, breaking ties in page order including the 80 pt boundary", () => {
+    const { model, reading, selection } = evidenceOf(page([...NETWORKS.strokes, line(MAGENTA, 200, 150, 900, 150)], NETWORKS.texts));
+    const candidates = selection.candidates;
+    const layout = evidenceLayout(model, reading, candidates);
+    const lines = [
+      text("A", 320, 217), text("B", 850, 143), text("C", 410, 163), text(" A ", 300, 154),
+      text("D", 300, 173), text("E", 310, 183), text("F", 310, 193), text("G", 310, 203),
+      text("H", 700, 233), text("I", 300, 73), text("J", 270, 233.01), text("Légende", 201, 153),
+    ];
+    // Exercise both the short list and a dense page with distant notes.
+    for (const extra of [0, 500]) {
+      const result = buildGroupEvidence(model, reading, candidates, new Set(selection.unclassed), {
+        ...layout, inLegend: (x) => x === 201,
+        lines: [...lines, ...Array.from({ length: extra }, (_, i) => text("Loin", 100, -200 - i))],
+      });
+      const candidate = result.candidates.find((item) => item.stats.colors.includes(MAGENTA))!;
+      expect(candidate.texts).toEqual([
+        { text: "A", distance: 1 }, { text: "B", distance: 10 }, { text: "C", distance: 10 }, { text: "D", distance: 20 },
+        { text: "E", distance: 30 }, { text: "F", distance: 40 }, { text: "G", distance: 50 }, { text: "H", distance: 80 },
+      ]);
+    }
   });
 
   it("links a label whose leader ends on the group, lists the texts within 80 pt, and gives each group its own", () => {

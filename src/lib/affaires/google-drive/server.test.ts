@@ -8,6 +8,7 @@ vi.mock("@/lib/affaires/access-server", () => ({
 vi.mock("@/lib/supabase/service-role", () => ({
   createServiceRoleClient: () => backendRef.current!.supabase,
 }));
+import { GET as getDriveFile } from "@/app/api/affaires/[projectId]/intake/google-drive/files/[fileId]/route";
 import { POST as postDriveRequest } from "@/app/api/affaires/[projectId]/intake/google-drive/route";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import {
@@ -153,6 +154,22 @@ describe("Drive accounts kept on the server and pieces linked without copies (Go
       bytes: expect.any(Uint8Array),
     });
     expect(auth).toHaveBeenCalledWith("project_demo", "write");
+    expect(downloads()).toBe(1);
+    expect(backend.rows("affaire_intake_documents").size).toBe(0);
+  });
+
+  it("sends verified bytes through the private download route without creating a dossier piece", async () => {
+    const projectId = "dddddddd-0123-4f34-8397-34aca8644059";
+    const response = await getDriveFile(new Request("http://localhost/document?connectionId=" + connectionId), {
+      params: Promise.resolve({ projectId, fileId: "plan_demo" }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(response.headers.get("Content-Disposition")).toMatch(/^attachment;.*plan-fictif.txt/);
+    expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
+    expect(await response.text()).toBe("plans");
+    expect(auth).toHaveBeenCalledWith(projectId, "write");
     expect(downloads()).toBe(1);
     expect(backend.rows("affaire_intake_documents").size).toBe(0);
   });

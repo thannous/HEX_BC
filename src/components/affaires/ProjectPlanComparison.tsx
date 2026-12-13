@@ -8,6 +8,7 @@ import { PlanPdfComparison, PlanPdfSingle, type ComparisonPdf } from "@/componen
 import { LeaveImportGuard } from "@/components/products/costing-workbook/LeaveImportGuard";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useIsHydrated } from "@/hooks/useIsHydrated";
 import { suggestPlanPairs, type ComparisonFile, type ComparisonProof, type ComparisonRow,
   type ComparisonSelection,
 } from "@/lib/affaires/plan-set-comparison";
@@ -23,10 +24,10 @@ function comparisonPdf(file: ComparisonFile): ComparisonPdf {
     async resolveUrl() {
       const response = await fetch(url, { cache: "no-store" });
       if (!response.ok) throw new Error("Plan indisponible.");
-      const result = await response.json() as { data?: { plan_file?: { download_url?: string | null } } };
+      const result = await response.json() as { data?: { plan_file?: { download_url?: string | null; file_size_bytes?: number | null } } };
       const signed = result.data?.plan_file?.download_url;
       if (!signed) throw new Error("Plan indisponible.");
-      return signed;
+      return { url: signed, bytes: result.data?.plan_file?.file_size_bytes ?? null };
     },
   };
 }
@@ -38,6 +39,7 @@ function sheetView(beforeId: string | null, afterId: string | null): View {
 export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
   projectId: string; selection: ComparisonSelection; data: Data; canEdit: boolean;
 }) {
+  const hydrated = useIsHydrated();
   const [draft, setDraft] = useState(data.draft);
   const [saved, setSaved] = useState(data.draft);
   const [revision, setRevision] = useState(data.revision);
@@ -111,19 +113,28 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
     }
   }
 
-  return <div className="grid min-w-0 gap-4">
+  // A native checkbox can toggle before React receives the change. Keep the
+  // server-rendered controls disabled until their handlers are attached.
+  return <fieldset aria-label="Comparaison des plans" disabled={!hydrated} className="grid min-w-0 gap-4">
     <LeaveImportGuard warn={dirty || formDirty} guardLinks={dirty || formDirty} title="Quitter sans enregistrer ?"
       description="Les modifications de cette comparaison seront perdues si vous quittez maintenant." />
     <div className="flex flex-wrap items-end gap-4">
       <label className="grid gap-1 text-sm font-medium">Contenu du jeu révisé
         <NativeSelect value={draft.partial ? "partial" : "complete"} disabled={!editable}
-          onChange={event => setDraft(current => ({ ...current, partial: event.target.value === "partial" }))}>
+          onChange={event => {
+            const partial = event.currentTarget.value === "partial";
+            setDraft(current => ({ ...current, partial }));
+          }}>
           <option value="partial">Envoi partiel</option><option value="complete">Jeu complet</option>
         </NativeSelect>
       </label>
       <label className="flex min-h-9 items-center gap-2 text-sm">
         <input type="checkbox" checked={draft.referenceConfirmed} disabled={!editable || draft.rows.length > 0}
-          onChange={event => { setProof(null); setDraft(current => ({ ...current, referenceConfirmed: event.target.checked })); }} />
+          onChange={event => {
+            const referenceConfirmed = event.currentTarget.checked;
+            setProof(null);
+            setDraft(current => ({ ...current, referenceConfirmed }));
+          }} />
         Ces indices ont servi au devis accepté
       </label>
       {editable && !draft.referenceConfirmed && <p className="text-sm text-muted-foreground">Cochez la case après vérification pour pouvoir relever des écarts.</p>}
@@ -196,5 +207,5 @@ export function ProjectPlanComparison({ projectId, selection, data, canEdit }: {
       <p role="status" className="text-sm text-muted-foreground">{saving ? "Enregistrement…" : formDirty ? "Validez la saisie du poste" : dirty ? "Modifications à enregistrer" : notice.saved ? "Comparaison enregistrée" : ""}</p>
       {notice.error ? <p role="alert" className="text-sm text-danger">{notice.error}</p> : null}
     </div> : null}
-  </div>;
+  </fieldset>;
 }

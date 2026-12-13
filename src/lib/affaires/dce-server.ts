@@ -16,13 +16,13 @@ import {
   inferAffaireIntakeMimeType,
   affaireIntakeExtractedMetadataSchema,
 } from "./intake";
-import { buildClassificationFilePayload } from "./intake-file-payload";
+import { buildClassificationFilePayload, createIntakeTextSnippet } from "./intake-file-payload";
 import {
   INTAKE_DUPLICATE_MESSAGE,
   releaseInterruptedAndFindDuplicateIntakeDocument,
 } from "./intake-content-identity";
 import { createAffaireIntakeUpload } from "./intake-upload-server";
-import { DCE_FILES, dceHash, dceManifest, MANIFEST_PAGE, PART_BYTES, usable, type DceFile } from "./dce";
+import { DCE_FILES, dceHash, dceManifest, MANIFEST_PAGE, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES, usable, type DceFile } from "./dce";
 import { identify, type Signal } from "./dce-triage";
 import { dceRoot } from "./dce-scope-server";
 
@@ -52,6 +52,10 @@ const commands = z.discriminatedUnion("action", [
       .max(Math.ceil(DCE_FILES / MANIFEST_PAGE)),
   }),
   z.object({ action: z.literal("part"), id: dceHash, index, part: index }),
+  z.object({
+    action: z.literal("parts"), id: dceHash,
+    parts: z.array(z.object({ index, part: index }).strict()).min(2).max(MAX_PARTS_PER_REQUEST),
+  }),
   z.object({ action: z.literal("open"), id: dceHash }),
   z.object({
     action: z.literal("read"),
@@ -59,6 +63,7 @@ const commands = z.discriminatedUnion("action", [
     index,
     cached: z.boolean(),
     pages: z.number().int().min(1).max(10).optional(),
+    namePages: z.number().int().min(1).max(10).optional(),
   }),
   z.object({ action: z.literal("approve"), id: dceHash, selection, operation: z.string().uuid() }),
   z.object({ action: z.literal("copy"), id: dceHash, receipt: dceHash, index }),
@@ -73,56 +78,133 @@ function at<T>(values: T[], i: number) {
   return value;
 }
 
+// New fragments are immutable within the existing project-incarnation root.
+// Bind the length as well as the digest, so a wrong-size claim cannot resume.
+const chunks = "chunks";
+// During a rolling upgrade every server must read both layouts before
+// the first content-addressed write. Turning writes off never disables reads.
+const writeChunks = () => process.env.MERGEONE_DCE_WRITE_CHUNKS === "1";
+const chunkName = (hash: string, size: number) => hash + "-" + size;
+const partSize = (file: DceFile, index: number) => Math.min(PART_BYTES, file.size - index * PART_BYTES);
+
 // One immutable inventory per warm worker. Recheck access and namespace on every request.
 // Reusing the last inventory avoids downloading all 4,000 paths for every single part.
-let recent: { key: string; files: DceFile[]; expiry: NodeJS.Timeout } | undefined;
+let recent: {
+  key: string;
+  files: DceFile[];
+  expiry: NodeJS.Timeout;
+  local?: Set<string>;
+  choice?: { inventory: string; receipt: string };
+} | undefined;
 
 // Service-only namespace. Never accept a bucket, object name, company or user from the browser.
 // Its first segment cannot be a tenant UUID. The ordinary document policies cannot mutate originals.
-async function archive(projectId: string) {
+async function archive(projectId: string, preview?: AbortSignal) {
+  preview?.throwIfAborted();
   const { context, project } = await requireAffaireAccess(projectId, "write");
   const { data: identity } = await readAffaireRow(context.supabase, context.tenantId, projectId);
   if (!identity?.created_at || identity.user_id !== project.user_id) throw notFound("Affaire introuvable.");
   const storage = createServiceRoleClient().storage.from(AFFAIRE_INTAKE_BUCKET);
   const root = dceRoot(context.tenantId, project.id, project.user_id, identity.created_at);
-  async function list(folder: string) {
-    const names: string[] = [];
-    for (;;) {
+  async function* pages(folder: string) {
+    for (let offset = 0; ; offset += 500) {
+      preview?.throwIfAborted();
       const { data, error } = await storage.list(root + folder, {
-        offset: names.length,
+        offset,
         limit: 500,
         sortBy: { column: "name", order: "asc" },
-      });
+      }, { signal: preview });
+      preview?.throwIfAborted();
       if (error) throw internalError("Inventaire des dépôts indisponible.");
-      names.push(...data.map((row) => row.name));
-      if (data.length < 500) return names;
+      yield data;
+      if (data.length < 500) return;
     }
   }
-  async function load(path: string) {
-    const { data, error } = await storage.download(root + path);
-    if (error || !data) throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
-    return new Uint8Array(await data.arrayBuffer());
+  async function list(folder: string) {
+    const names: string[] = [];
+    for await (const page of pages(folder)) for (const row of page) names.push(row.name);
+    return names;
+  }
+  async function present(id: string, files: DceFile[], fresh = false) {
+    if (fresh && !writeChunks()) return new Set<string>();
+    // Pre-existing transfers can have some or all parts under their own ID.
+    // The ID commits to the entire inventory, including the fragment lengths.
+    const local = new Set(fresh ? [] : await list(id + "/parts"));
+    const wanted = new Map<string, string>();
+    const sent = new Set<string>();
+    for (const file of files) {
+      file.parts.forEach((hash, i) => {
+        if (local.has(hash)) sent.add(hash);
+        else wanted.set(chunkName(hash, partSize(file, i)), hash);
+      });
+    }
+    // A hint for download order only. Always recheck presence for this call.
+    if (recent?.key === root + manifest(id)) recent.local = new Set(sent);
+    if (!wanted.size) return sent;
+
+    // Dense batches use directory pages. A small edit should not scan
+    // the whole history, nor should a large transfer issue thousands of
+    // individual probes. Resolve at most 64 sparse keys, four at a time.
+    if (wanted.size > 4) {
+      let budget = Math.ceil(wanted.size / 100);
+      for await (const page of pages(chunks)) {
+        for (const row of page) {
+          const hash = wanted.get(row.name);
+          if (hash) sent.add(hash);
+          wanted.delete(row.name);
+        }
+        if (!wanted.size || page.length < 500) return sent;
+        if (wanted.size <= 4 || (--budget <= 0 && wanted.size <= 64)) break;
+      }
+    }
+    const missing = [...wanted.keys()];
+    for (let i = 0; i < missing.length; i += 4) {
+      // Storage.exists has no signal parameter. Stop at this group of four.
+      preview?.throwIfAborted();
+      const keys = missing.slice(i, i + 4);
+      const results = await Promise.all(keys.map(key => storage.exists(root + chunks + "/" + key)))
+        .catch(() => { throw internalError("Inventaire des dépôts indisponible."); });
+      preview?.throwIfAborted();
+      results.forEach(({ data }, j) => { if (data) sent.add(wanted.get(keys[j])!); });
+    }
+    return sent;
+  }
+  async function blobAt(path: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const { data, error } = await storage.download(root + path, {}, { signal });
+    // The SDK may return an aborted fetch as a storage error, not a rejection.
+    signal?.throwIfAborted();
+    return error ? null : data;
+  }
+  async function load(path: string, signal?: AbortSignal) {
+    const blob = await blobAt(path, signal);
+    if (!blob) throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
+    return new Uint8Array(await blob.arrayBuffer());
   }
   async function save(path: string, bytes: Uint8Array) {
-    const { error } = await storage.upload(root + path, Buffer.from(bytes), {
+    const { error } = await storage.upload(root + path, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), {
       contentType: "application/octet-stream",
       upsert: false,
       cacheControl: "0",
     });
-    if (!error) return;
+    if (!error) return true;
     // A concurrent transfer or a lost response may have already written exactly these bytes.
     if (sha(await load(path)) !== sha(bytes)) throw conflict("Le dépôt a changé. Rechargez-le.");
+    return false;
   }
-  async function read<T>(path: string): Promise<T> {
-    return JSON.parse(new TextDecoder().decode(await load(path)));
+  async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+    const bytes = await load(path, signal);
+    signal?.throwIfAborted();
+    return JSON.parse(new TextDecoder().decode(bytes));
   }
-  async function inventory(id: string) {
+  async function inventory(id: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     const key = root + manifest(id);
     if (recent?.key === key) {
       recent.expiry.refresh();
       return recent.files;
     }
-    const files = await read<DceFile[]>(manifest(id));
+    const files = await read<DceFile[]>(manifest(id), signal);
     if (recent) clearTimeout(recent.expiry);
     const expiry = setTimeout(() => {
       recent = undefined;
@@ -130,30 +212,98 @@ async function archive(projectId: string) {
     recent = { key, files, expiry };
     return files;
   }
-  async function chunk(id: string, hash: string, size: number) {
-    const bytes = await load(id + "/parts/" + hash);
-    if (bytes.length !== size || sha(bytes) !== hash)
-      throw conflict("Empreinte incorrecte. Vérifiez le dépôt.");
-    return bytes;
+  async function latestChoice(id: string) {
+    type Choice = z.infer<typeof selection> & { date: string; receipt: string };
+    const folder = id + "/choices";
+    const receipts = await list(folder);
+    const get = async (receipt: string): Promise<Choice> => {
+      const choice = { receipt, ...await read<Omit<Choice, "receipt">>(folder + "/" + receipt, preview) };
+      if (choice.receipt !== receipt) throw conflict("Sélection incohérente. Rouvrez le dépôt.");
+      return choice;
+    };
+    if (receipts.length < 2) return receipts.length ? get(receipts[0]) : undefined;
+    // Receipts are immutable. Recheck the whole list and read the winner on
+    // every open, keeping only its name against the current inventory.
+    const cache = recent?.key === root + manifest(id) ? recent : undefined;
+    const inventory = sha(JSON.stringify(receipts));
+    if (cache?.choice?.inventory === inventory) return get(cache.choice.receipt);
+
+    // Up to 4,000 decisions per choice. Do not retain the entire history.
+    let latest: Choice | undefined;
+    for (let i = 0; i < receipts.length; i += 10) {
+      const choices = await Promise.all(receipts.slice(i, i + 10).map(get));
+      for (const choice of choices) if (!latest || order(choice, latest) > 0) latest = choice;
+    }
+    preview?.throwIfAborted();
+    if (cache && latest) cache.choice = { inventory, receipt: latest.receipt };
+    return latest;
+  }
+
+  // A direct download can start without opening the inventory in this worker.
+  // Remember which location worked for the last part of this request.
+  let preferLocal = !writeChunks();
+  async function verifiedPart(id: string, hash: string, size: number, signal?: AbortSignal) {
+    const shared = chunks + "/" + chunkName(hash, size);
+    const local = id + "/parts/" + hash;
+    const known = recent?.key === root + manifest(id) ? recent.local?.has(hash) : undefined;
+    const paths = (known ?? preferLocal) ? [local, shared] : [shared, local];
+    let damaged = false;
+    for (const path of paths) {
+      const blob = await blobAt(path, signal);
+      if (!blob) continue;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      signal?.throwIfAborted();
+      if (bytes.length === size && sha(bytes) === hash) {
+        preferLocal = path === local;
+        return { bytes, blob };
+      }
+      damaged = true;
+    }
+    if (damaged) throw conflict("Empreinte incorrecte. Vérifiez le dépôt.");
+    throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
+  }
+  async function chunk(id: string, hash: string, size: number, signal?: AbortSignal) {
+    return (await verifiedPart(id, hash, size, signal)).bytes;
+  }
+  // Compose immutable storage blobs without allocating and copying a contiguous second original.
+  // The working copy is still checked against each digest and the identity of the complete file.
+  async function workingCopy(id: string, file: DceFile) {
+    const blobs: Blob[] = [];
+    const digest = createHash("sha256");
+    const verified = new Map<string, Blob>();
+    for (const [i, hash] of file.parts.entries()) {
+      const size = partSize(file, i);
+      const key = chunkName(hash, size);
+      const kept = verified.get(key);
+      if (kept) {
+        digest.update(new Uint8Array(await kept.arrayBuffer()));
+        blobs.push(kept);
+      } else {
+        const { bytes, blob } = await verifiedPart(id, hash, size);
+        digest.update(bytes);
+        blobs.push(blob);
+        verified.set(key, blob);
+      }
+    }
+    return { file: new File(blobs, file.path.split("/").at(-1)!), digest: digest.digest("hex") };
   }
   async function original(id: string, file: DceFile, signal?: AbortSignal) {
     signal?.throwIfAborted();
     const bytes = new Uint8Array(file.size);
     for (const [i, hash] of file.parts.entries()) {
-      signal?.throwIfAborted();
-      bytes.set(
-        await chunk(id, hash, Math.min(PART_BYTES, file.size - i * PART_BYTES)),
-        i * PART_BYTES,
-      );
+      bytes.set(await chunk(id, hash, partSize(file, i), signal), i * PART_BYTES);
     }
     return bytes;
   }
   return {
     list,
+    present,
+    latestChoice,
     load,
     read,
     save,
     original,
+    workingCopy,
     chunk,
     inventory,
     user: context.userId,
@@ -168,20 +318,30 @@ function order(a: Omit<Revision, "documents">, b: Omit<Revision, "documents">) {
 }
 const manifest = (id: string) => "manifests/" + id;
 async function complete(store: Archive, id: string, files: DceFile[]) {
-  const sent = new Set(await store.list(id + "/parts"));
+  const sent = await store.present(id, files);
   if (files.some((file) => file.parts.some((hash) => !sent.has(hash))))
     throw conflict("Dépôt incomplet. Sélectionnez de nouveau le dossier pour reprendre.");
 }
+function needsExcerpt(file: DceFile) {
+  return file.size > 0 && file.size <= 50 * 1024 ** 2 && /\.(pdf|docx|xlsx?|xlsm|txt|eml|csv)$/i.test(file.path);
+}
 async function inspect(store: Archive, id: string, file: DceFile) {
+  if (!needsExcerpt(file)) return identify(file.path);
   const fileName = file.path.split("/").at(-1)!;
-  if (!file.size || file.size > 50 * 1024 ** 2 || !/\.(pdf|docx|xlsx?|xlsm|txt|eml|csv)$/i.test(fileName))
-    return identify(file.path);
+  const mimeType = /\.xlsm$/i.test(fileName)
+    ? "application/vnd.ms-excel"
+    : (inferAffaireIntakeMimeType(fileName) ?? "");
+  if (file.parts.length > 1 && (mimeType === "text/plain" || mimeType === "text/csv" || mimeType === "message/rfc822")) {
+    const snippet = createIntakeTextSnippet();
+    // Verify every fragment, including the tail after the excerpt is full.
+    for (const [i, hash] of file.parts.entries()) {
+      snippet.write(await store.chunk(id, hash, partSize(file, i)));
+    }
+    return identify(file.path, snippet.finish());
+  }
   const bytes = await store.original(id, file);
   try {
     // Macro-enabled workbooks are parsed as data only. No macro or remote model is executed.
-    const mimeType = /\.xlsm$/i.test(fileName)
-      ? "application/vnd.ms-excel"
-      : (inferAffaireIntakeMimeType(fileName) ?? "");
     const payload = await buildClassificationFilePayload({
       fileName,
       mimeType,
@@ -197,18 +357,20 @@ async function inspect(store: Archive, id: string, file: DceFile) {
   }
 }
 
-async function activeCopies(store: Archive, id: string, receipt: string) {
+async function activeCopies(store: Archive, id: string, receipt: string, signal?: AbortSignal) {
   const { context, project } = store.access;
-  const { data, error } = await readAllRows(() =>
-    context.supabase
+  const { data, error } = await readAllRows(() => {
+    const query = context.supabase
       .from("affaire_intake_documents")
       .select("id,extracted_metadata,updated_at,classification_status", { count: "exact" })
       .eq("tenant_id", context.tenantId)
       .eq("project_id", project.id)
       .eq("upload_status", "uploaded")
       .is("deleted_at", null)
-      .is("deletion_token", null),
-  );
+      .is("deletion_token", null);
+    return signal ? query.abortSignal(signal) : query;
+  });
+  signal?.throwIfAborted();
   if (error || !data) throw internalError("Impossible de vérifier les pièces du dossier.");
   const active = new Set(data.map((row) => row.id));
   const done = new Map<string, string>();
@@ -219,9 +381,9 @@ async function activeCopies(store: Archive, id: string, receipt: string) {
   return { data, done };
 }
 
-export async function dceAction(projectId: string, input: unknown, body?: File) {
+export async function dceAction(projectId: string, input: unknown, body?: File, preview?: AbortSignal) {
   const cmd = commands.parse(input);
-  const store = await archive(projectId);
+  const store = await archive(projectId, preview);
   if (cmd.action === "list") return { ids: await store.list("manifests") };
   if (cmd.action === "stage") {
     const bytes = Buffer.from(JSON.stringify(cmd.files));
@@ -239,37 +401,61 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
           );
     const bytes = Buffer.from(JSON.stringify(inventory));
     const id = sha(bytes);
-    await store.save(manifest(id), bytes);
-    return { id, sent: await store.list(id + "/parts") };
+    const fresh = await store.save(manifest(id), bytes);
+    return { id, sent: [...await store.present(id, inventory, fresh)] };
   }
   const { id } = cmd;
-  const files = await store.inventory(id);
-  if (cmd.action === "part") {
-    const file = at(files, cmd.index);
-    const hash = at(file.parts, cmd.part);
-    if (!body || body.size !== Math.min(PART_BYTES, file.size - PART_BYTES * cmd.part))
-      throw badRequest("Taille du fragment invalide.");
+  const files = await store.inventory(id, preview);
+  if (cmd.action === "part" || cmd.action === "parts") {
+    const shared = writeChunks();
+    const savePart = (hash: string, bytes: Uint8Array) =>
+      store.save(shared ? chunks + "/" + chunkName(hash, bytes.length) : id + "/parts/" + hash, bytes);
+
+    if (cmd.action === "part") {
+      const file = at(files, cmd.index);
+      const hash = at(file.parts, cmd.part);
+      if (!body || body.size !== partSize(file, cmd.part))
+        throw badRequest("Taille du fragment invalide.");
+      const bytes = new Uint8Array(await body.arrayBuffer());
+      if (sha(bytes) !== hash) throw badRequest("Le fichier a changé pendant le transfert.");
+      await savePart(hash, bytes);
+      return { hash };
+    }
+
+    const fragments = cmd.parts.map(({ index, part }) => {
+      const file = at(files, index);
+      return { hash: at(file.parts, part), size: partSize(file, part) };
+    });
+    const hashes = fragments.map(({ hash }) => hash);
+    if (new Set(hashes).size !== hashes.length) throw badRequest("Fragment en double.");
+    if (!body || body.size > MAX_BATCH_BYTES || body.size !== fragments.reduce((sum, item) => sum + item.size, 0))
+      throw badRequest("Taille du groupe de fragments invalide.");
     const bytes = new Uint8Array(await body.arrayBuffer());
-    if (sha(bytes) !== hash) throw badRequest("Le fichier a changé pendant le transfert.");
-    await store.save(id + "/parts/" + hash, bytes);
-    return { hash };
+    let offset = 0;
+    // The manifest owns the lengths and digests. Verify the entire request
+    // before the first immutable write, without copying its payload.
+    const writes = fragments.map(({ hash, size }) => {
+      const fragment = bytes.subarray(offset, offset + size);
+      offset += size;
+      if (sha(fragment) !== hash) throw badRequest("Le fichier a changé pendant le transfert.");
+      return { hash, fragment };
+    });
+    // Finish started writes even if one fails. A retry discovers any saved parts.
+    for (let i = 0; i < writes.length; i += 3) {
+      const results = await Promise.allSettled(writes.slice(i, i + 3).map(item => savePart(item.hash, item.fragment)));
+      for (const result of results) if (result.status === "rejected") throw result.reason;
+    }
+    return { hashes };
   }
   if (cmd.action === "open") {
     await complete(store, id, files);
-    const receipts = await store.list(id + "/choices");
-    const choices = await Promise.all(
-      receipts.map(async (receipt) => ({
-        receipt,
-        ...(await store.read<z.infer<typeof selection> & { date: string }>(id + "/choices/" + receipt)),
-      })),
-    );
-    const latest = choices.sort((a, b) => order(b, a))[0];
+    const latest = await store.latestChoice(id);
     return {
       count: files.length,
       choice: latest
         ? {
             ...latest,
-            done: [...(await activeCopies(store, id, latest.receipt)).done.keys()],
+            done: [...(await activeCopies(store, id, latest.receipt, preview)).done.keys()],
             finished: (await store.list(id + "/applied")).includes(latest.receipt),
           }
         : null,
@@ -278,21 +464,29 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   }
   if (cmd.action === "read") {
     at(files, cmd.index);
-    const path = id + "/signals/" + cmd.index;
-    const batch = files.slice(cmd.index, cmd.index + 5);
     if (cmd.cached) {
       // Only group previously stored signals. Extraction is still limited to five originals per request.
       const pages = Math.min(cmd.pages ?? 1, Math.ceil((files.length - cmd.index) / 5));
       const signals = await Promise.all(
         Array.from({ length: pages }, (_, page) =>
-          store.read<Signal[]>(id + "/signals/" + (cmd.index + page * 5)),
+          store.read<Signal[]>(id + "/signals/" + (cmd.index + page * 5), preview),
         ),
       );
       return { files: files.slice(cmd.index, cmd.index + pages * 5), signals: signals.flat() };
     }
+    // At most the first five files may read originals. Additional pages must
+    // be entirely derived from paths. Preserve the existing five-file receipts.
+    const batch = files.slice(cmd.index, cmd.index + 5);
+    for (let page = 1; page < (cmd.namePages ?? 1); page++) {
+      const start = cmd.index + page * 5;
+      const more = files.slice(start, start + 5);
+      if (!more.length || more.some(needsExcerpt)) break;
+      batch.push(...more);
+    }
     const signals: Signal[] = [];
     for (const file of batch) signals.push(await inspect(store, id, file));
-    await store.save(path, Buffer.from(JSON.stringify(signals)));
+    for (let page = 0; page < signals.length; page += 5)
+      await store.save(id + "/signals/" + (cmd.index + page), Buffer.from(JSON.stringify(signals.slice(page, page + 5))));
     return { files: batch, signals };
   }
   if (cmd.action === "approve") {
@@ -378,7 +572,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   }
   const file = at(files, cmd.index);
   if (saved.decisions[cmd.index] !== "keep" || !usable(file)) throw badRequest("Pièce hors sélection.");
-  const content = await store.original(id, file);
+  const content = await store.workingCopy(id, file);
   const record = async (documentId: string) => {
     await store.save(
       id + "/copies/" + cmd.receipt + "/" + cmd.index + "_" + documentId,
@@ -388,13 +582,13 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   };
   const duplicate = await releaseInterruptedAndFindDuplicateIntakeDocument(
     store.access,
-    sha(content),
-    content.length,
+    content.digest,
+    content.file.size,
   );
   if (duplicate?.message === INTAKE_DUPLICATE_MESSAGE) return record(duplicate.documentId);
   if (duplicate) throw conflict(duplicate.message);
   const form = new FormData();
-  form.set("file", new File([content], file.path.split("/").at(-1)!));
+  form.set("file", content.file);
   const result = await createAffaireIntakeUpload(projectId, form, { id, index: cmd.index });
   const doc = result.files[0];
   if (doc.status !== "uploaded" && doc.rejectionReason !== INTAKE_DUPLICATE_MESSAGE)
@@ -412,7 +606,7 @@ export async function previewDceOffice(
   const id = dceHash.parse(key);
   const i = index.parse(position);
   const store = await archive(projectId);
-  const file = at(await store.inventory(id), i);
+  const file = at(await store.inventory(id, signal), i);
   const kind = previewKind(file.path);
   if (kind !== "excel" && kind !== "word") throw badRequest("Ce fichier n’est pas un document Office.");
   if (kind === "word" && file.size > WORD_MAX_INPUT_BYTES)
@@ -421,12 +615,13 @@ export async function previewDceOffice(
   const release = acquireWorkbookParseSlot();
   if (!release) throw conflict("Le lecteur est occupé. Réessayez dans quelques instants.");
   try {
-    const bytes = await store.original(id, file);
+    const bytes = await store.original(id, file, signal);
     signal.throwIfAborted();
     try {
-      if (kind === "word") return { kind, ...(await readWordText(bytes.buffer, "preview")) };
+      if (kind === "word") return { kind, ...(await readWordText(bytes.buffer, "preview", signal)) };
       return await readDceWorkbook(bytes, sheet, signal);
     } catch (error) {
+      signal.throwIfAborted();
       if (error instanceof WordReadError) throw badRequest(error.message);
       throw badRequest("Lecture du classeur impossible. Il peut être protégé, endommagé ou trop volumineux.");
     }
@@ -447,7 +642,7 @@ export async function previewDceDrawing(
   const id = dceHash.parse(key);
   const i = index.parse(position);
   const store = await archive(projectId);
-  const file = at(await store.inventory(id), i);
+  const file = at(await store.inventory(id, signal), i);
   if (previewKind(file.path) !== "dwg")
     throw badRequest("Seul un plan DWG peut être converti.");
   if (file.size > DWG_CONVERSION_LIMITS.maxInputBytes)
@@ -482,20 +677,24 @@ export async function previewDceDrawing(
   }
 }
 
-export async function downloadDce(projectId: string, key: unknown, position: unknown) {
+export async function downloadDce(projectId: string, key: unknown, position: unknown, request?: AbortSignal) {
   const id = dceHash.parse(key),
     i = index.parse(position);
   const store = await archive(projectId);
-  const file = at(await store.inventory(id), i);
+  const file = at(await store.inventory(id, request), i);
   let next = 0;
+  const stopped = new AbortController();
+  const signal = request ? AbortSignal.any([request, stopped.signal]) : stopped.signal;
   const stream = new ReadableStream({
+    cancel() { stopped.abort(); },
     async pull(controller) {
+      signal.throwIfAborted();
       if (next === file.parts.length) {
         controller.close();
         return;
       }
-      const size = Math.min(PART_BYTES, file.size - next * PART_BYTES);
-      controller.enqueue(await store.chunk(id, file.parts[next++], size));
+      const size = partSize(file, next);
+      controller.enqueue(await store.chunk(id, file.parts[next++], size, signal));
     },
   });
   const name = encodeURIComponent(file.path.split("/").at(-1)!);

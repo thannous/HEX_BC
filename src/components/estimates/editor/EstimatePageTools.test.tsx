@@ -31,7 +31,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/app/dashboard/_actions/estimate-takeoff", () => ({ readEstimateLineTakeoffPlan: mocks.plan }));
 vi.mock("@/lib/estimates/version-events-client", () => ({ fetchEstimateVersionEvents: mocks.events }));
 vi.mock("@/lib/estimates/version-lifecycle-client", () => ({ fetchEstimateSendGating: mocks.gating }));
-vi.mock("@/lib/takeoff/client", () => ({ fetchAllTakeoffDpgfComparison: mocks.comparison, listTakeoffJobs: mocks.jobs }));
+vi.mock("@/lib/takeoff/client", () => ({ fetchAllTakeoffDpgfQuantities: mocks.comparison, listTakeoffJobs: mocks.jobs }));
 
 const version = "00000000-0000-4000-8000-000000000001";
 const ligne = "00000000-0000-4000-8000-000000000002";
@@ -372,20 +372,20 @@ it("compare le seul métré de l’affaire ou rend les choix disponibles", async
   mocks.comparison.mockResolvedValueOnce({ rows: [] });
   expect(await run("comparer_devis_metre")).toEqual({ lignes: [], autres: 0 });
   expect(mocks.jobs).toHaveBeenCalledWith({ project_id: autre, limit: 8 }, { signal: expect.any(AbortSignal) });
-  expect(mocks.comparison).toHaveBeenCalledWith(jobs[2].id, { version_id: version, mode: "lecture" }, { signal: expect.any(AbortSignal) });
+  expect(mocks.comparison).toHaveBeenCalledWith(jobs[2].id, version, { signal: expect.any(AbortSignal) });
 });
 it("explique le refus du rapprochement quand le seul métré n’est pas rattaché à la version affichée", async () => {
   meta.projectId = autre;
   mocks.jobs.mockResolvedValueOnce({ jobs: [{ id: ligne, estimate_version_id: autre }], pagination: { total: 1 } });
   const client = await vi.importActual<typeof import("@/lib/takeoff/client")>("@/lib/takeoff/client");
-  mocks.comparison.mockImplementationOnce(client.fetchAllTakeoffDpgfComparison);
+  mocks.comparison.mockImplementationOnce(client.fetchAllTakeoffDpgfQuantities);
   const fetcher = vi.fn().mockResolvedValue(Response.json({ ok: false, error: {
     code: "CONFLICT", details: { version_id: version, job_id: ligne },
   } }, { status: 409 }));
   vi.stubGlobal("fetch", fetcher);
   expect(await run("comparer_devis_metre")).toEqual({ erreur: expect.stringMatching(/pas rattaché à la version affichée/) });
   expect(fetcher).toHaveBeenCalledWith(`/api/takeoff/jobs/${ligne}/dpgf-compare?version_id=${version}&mode=lecture`,
-    expect.objectContaining({ method: "GET" }));
+    expect.objectContaining({ method: "GET", headers: { Accept: "application/vnd.mergeone.dpgf-quantities+json" } }));
 });
 it("lit les composantes de prix de la ligne", async () => {
   expect(await run("lire_ligne_devis", { ligne })).toMatchObject({ coefficient_fo: 1.2, fourniture_unitaire: expect.stringContaining("1,38") });
@@ -394,11 +394,20 @@ it("retrouve la ligne du mapping DPGF", async () => {
   expect(await run("lire_source_quantite", { ligne })).toMatchObject({ origine: "dpgf", import_dpgf: { ligne: autre } });
 });
 it("compare les quantités de la ligne rapprochée", async () => {
-  mocks.comparison.mockResolvedValue({ rows: [{ line_id: ligne, linked_takeoff_items: [{ quantity: 5 }], takeoff_quantity: null,
-    dpgf_quantity: 5, dpgf: { unit: "u" }, composition: { earlier_quantity: 5, earlier_protective: 0, earlier_printed_gap: 0 } }] });
+  mocks.comparison.mockResolvedValue({ rows: [{ line_id: ligne, retained_quantity: 5 }] });
   expect(await run("comparer_devis_metre", { metre: autre })).toMatchObject({ lignes: [{ devis: 3, retenue: 5 }] });
-  expect(mocks.comparison).toHaveBeenCalledWith(autre, { version_id: version, mode: "lecture" }, { signal: expect.anything() });
+  expect(mocks.comparison).toHaveBeenCalledWith(autre, version, { signal: expect.anything() });
 });
+it("compare à la saisie en cours même si elle change pendant le chargement du métré", async () => {
+  const request = Promise.withResolvers<{ rows: { line_id: string; retained_quantity: number | null }[] }>();
+  mocks.comparison.mockReturnValueOnce(request.promise);
+  const result = run("comparer_devis_metre", { metre: autre });
+  expect(mocks.comparison).toHaveBeenCalledTimes(1);
+  meta.editorTableProps.items[0].quantity = 4;
+  request.resolve({ rows: [{ line_id: ligne, retained_quantity: 3 }] });
+  expect(await result).toEqual({ lignes: [{ ligne, libelle: "Sol", devis: 4, retenue: 3 }], autres: 0 });
+});
+
 it("rapporte le changement de section entre les versions demandées", async () => {
   const fetcher = vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre, previousVersionLabel: "V3", changelog: {
     summary: { deltaHtCents: 250, deltaTtcCents: 300 }, sections: [{ label: "Sol", deltaHtCents: 250, changes: [{ designation: "Dalle", changeType: "added", entityType: "line" }] }],

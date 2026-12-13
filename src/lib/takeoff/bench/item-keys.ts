@@ -121,7 +121,7 @@ export type ItemKeyReading =
   | { status: "out_of_score"; unit: string }
   | UnreadableReading;
 
-type Alias<T extends string> = { code: T; pattern: RegExp; length: number };
+type Alias<T extends string> = { code: T; pattern: RegExp; length: number; firstWord: string | null };
 type Match<T extends string> = { code: T; start: number; end: number };
 
 function stripAccents(text: string) {
@@ -134,7 +134,7 @@ function escapeAlias(alias: string) {
     .replace(/\s+/g, "\\s+");
 }
 
-function compileAliases<T extends string>(vocabulary: Record<T, KeyInfo>): Alias<T>[] {
+function compileAliases<T extends string>(vocabulary: Record<T, KeyInfo>) {
   const aliases: Alias<T>[] = [];
   for (const code of Object.keys(vocabulary) as T[]) {
     for (const raw of new Set([code, ...vocabulary[code].aliases])) {
@@ -143,12 +143,25 @@ function compileAliases<T extends string>(vocabulary: Record<T, KeyInfo>): Alias
       aliases.push({
         code,
         length: alias.length,
+        firstWord: /^\p{ASCII}+$/u.test(alias) ? /^[a-z0-9]+/.exec(alias.toLowerCase())?.[0] ?? null : null,
         pattern: new RegExp(`(?<![\\p{L}\\p{N}])${escapeAlias(alias)}(?![\\p{L}\\p{N}])`, caseSensitive ? "gu" : "giu"),
       });
     }
   }
   // Longest first, then by code, so that the reading never depends on the vocabulary order.
-  return aliases.sort((left, right) => right.length - left.length || (left.code < right.code ? -1 : left.code > right.code ? 1 : 0));
+  aliases.sort((left, right) => right.length - left.length || (left.code < right.code ? -1 : left.code > right.code ? 1 : 0));
+  const starts = new Map<string, number[]>();
+  const other: number[] = [];
+  aliases.forEach(({ firstWord }, index) => {
+    if (!firstWord) {
+      other.push(index);
+      return;
+    }
+    const group = starts.get(firstWord);
+    if (group) group.push(index);
+    else starts.set(firstWord, [index]);
+  });
+  return { aliases, starts, other };
 }
 
 // The air ducts are read on plans only (lot 1): no designation names them yet.
@@ -163,9 +176,22 @@ const MATERIAL_REFINEMENTS: Partial<Record<MaterialCode, readonly MaterialCode[]
   pvc: ["pvc-pression"],
 };
 
-function findAliases<T extends string>(text: string, aliases: readonly Alias<T>[]): Match<T>[] {
+function findAliases<T extends string>(text: string, vocabulary: ReturnType<typeof compileAliases<T>>): Match<T>[] {
   const accepted: Match<T>[] = [];
   const plain = stripAccents(text);
+  // A bounded ASCII alias must start with a complete word in the field.
+  // For Unicode case folding keep the full vocabulary. The original patterns
+  // still decide all matches, in longest-first order, including case and overlap.
+  let { aliases } = vocabulary;
+  if (/^\p{ASCII}*$/u.test(plain)) {
+    const indices = vocabulary.other.slice();
+    for (const word of new Set(plain.toLowerCase().match(/[a-z0-9]+/g))) {
+      const group = vocabulary.starts.get(word);
+      if (group) indices.push(...group);
+    }
+    indices.sort((a, b) => a - b);
+    aliases = indices.map(i => vocabulary.aliases[i]);
+  }
   for (const alias of aliases) {
     for (const found of plain.matchAll(alias.pattern)) {
       const start = found.index;
@@ -297,6 +323,7 @@ function isInchMark(text: string, index: number, close: string) {
  * inch mark inside it (« "Vanne 3/4" EF" », « “Vanne 3/4” EF” ») stays, and the text closes at the next quote.
  */
 export function unquote(text: string) {
+  if (!text.includes('"') && !text.includes("“")) return text;
   const chars = text.split("");
   let open: { index: number; close: string } | null = null;
   for (const [index, char] of chars.entries()) {
@@ -381,6 +408,7 @@ function closestRooms(candidates: readonly string[], labels: readonly string[]) 
 }
 
 function readRoom(item: ItemText, rooms: readonly string[]): FieldRead<string> {
+  if (rooms.length === 0) return { found: false, field: Infinity };
   const labels = [...new Set(rooms)];
   return readFirst<string>(item, (field) => {
     // The first rank that matches a label decides.

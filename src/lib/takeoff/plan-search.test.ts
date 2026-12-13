@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { compactSearchText, indexPlanSheet, isReadableSheet, searchPlanSheet, searchPlanSheets } from "@/lib/takeoff/plan-search";
+import * as vocabulary from "@/lib/takeoff/vectors/vocabulary";
+import { preparePlanSearch, releasePlanSearchGrid, compactSearchText, indexPlanSheet, isReadableSheet, searchPlanSheet, searchPlanSheets } from "@/lib/takeoff/plan-search";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 
 // Fictional sheets: a plumbing plan of 1 000 × 700 points, texts upright (angle 0), y the baseline from the top.
@@ -18,6 +19,28 @@ describe("compactSearchText", () => {
 });
 
 describe("searchPlanSheet", () => {
+  it("uses the PDF glyph bounds for horizontal, turned, cropped and reversed runs", () => {
+    const texts = [text("EF", -8, 3), text("EU", 3, 5, 5, 1, Math.PI / 2),
+      text("DN", 17.25, 30, -10), text("50", 19, 41, 12, 0.02)];
+    const { pieces } = sheet("s", texts);
+    expect(pieces).toHaveLength(texts.length);
+    expect(pieces.map(({ box: { x0, y0, x1, y1 } }) => [x0, y0, x1, y1])).toEqual([
+      [-8, -5, 2, 3], [3, 5, 4, 10], [7.25, 22, 17.25, 30], [19, 40.98, 31, 41],
+    ]);
+  });
+
+  it("finds neighbouring runs across grid boundaries after leaving and reopening a sheet", () => {
+    for (const x of [-24 * 16384, 0, 24 * 16384]) {
+      const index = sheet("s", [text("DN", x - 10, 4), text("40", x, 4), text("0", x + 10, 4)]);
+      const hits = searchPlanSheet(index, "DN400");
+      expect(hits).toHaveLength(1);
+      expect(searchPlanSheet(index, "DN40")).toEqual([]);
+      releasePlanSearchGrid(index);
+      expect(searchPlanSheet(index, "DN400")).toEqual(hits);
+      expect(searchPlanSheet(index, "DN40")).toEqual([]);
+    }
+  });
+
   it("does not turn a scanned DN120 into DN20 by jumping a digit or dropping an uncertain suffix", () => {
     const words = [text("DN", 0, 40, 12, 10), text("1", 13, 40, 5, 10), text("20", 19, 40, 10, 10)];
     const scan = { ...sheet("scan", words), uncertain: new Set<number>() };
@@ -37,6 +60,16 @@ describe("searchPlanSheet", () => {
     expect(searchPlanSheet(index, "EVACUATION").map((hit) => hit.text)).toEqual(["Chaufferie : évacuation EU"]);
     expect(searchPlanSheet(index, "ef arr").map((hit) => hit.text)).toEqual(["Colonne EF-Arr"]);
     expect(searchPlanSheet(index, "éf-ÀRR")).toHaveLength(1);
+  });
+
+  it("checks the last possible start and a second occurrence at a run boundary", () => {
+    const index = sheet("s", [
+      text("ABCAB", 0, 40), text("AB", 25, 40),
+      text("ABCABAB", 10, 70), text("AB", 45, 70),
+    ]);
+    const result = searchPlanSheet(index, "ABAB");
+    expect(result.map(hit => [hit.id, hit.text])).toEqual([["s:0+1", "ABCAB AB"], ["s:2", "ABCABAB"]]);
+    expect(result[0].box).toEqual({ x0: 0, y0: 32, x1: 35, y1: 40 });
   });
 
   it("finds a tag the PDF cut into pieces on one line", () => {
@@ -151,6 +184,41 @@ describe("searchPlanSheets", () => {
     ["c", sheet("c", [])],
     ["d", sheet("d", [text("EF", 100, 100), text("Arr", 112, 100, 15)])],
   ]);
+
+  it("searches only newly published sheets and replaces OCR when the exact layer arrives", () => {
+    const search = preparePlanSearch("ef-Arr");
+    const a = indexes.get("a")!;
+    let reads = 0;
+    const tracked = { ...a, get pieces() { reads++; return a.pieces; } };
+    const published = new Map([["a", tracked]]);
+    const scans = new Map([["d", sheet("d", [text("ef-arr", 14, 14)])]]);
+    const first = search(sheets, published, scans);
+    expect(first.map(g => [g.sheet.id, g.scan])).toEqual([["a", undefined], ["d", true]]);
+    const before = reads;
+    expect(before).toBeGreaterThan(0);
+
+    const full = new Map(indexes).set("a", tracked);
+    expect(search(sheets, full, scans)).toEqual(searchPlanSheets(sheets, indexes, "ef-arr"));
+    expect(reads).toBe(before);
+    full.set("a", sheet("a", [text("EU", 0, 0)]));
+    expect(search(sheets, full).map(g => g.sheet.id)).toEqual(["d"]);
+    expect(preparePlanSearch("EU")(sheets, full).map(g => g.sheet.id)).toEqual(["a"]);
+  });
+
+  it("skips a column of repeated network codes without masking a real legend", () => {
+    const readCode = vi.spyOn(vocabulary, "networkOfLegendCode");
+    try {
+      const pairs = Array.from({ length: 240 }, (_, i) => text(i % 2 ? "EF" : "ECS", 60, i * 2, 5, 2));
+      const labels = ["EF", "ECS", "EU"].map((str, i) => text(str, 300 + 4 * i, 100 + i * 12));
+      const index = sheet("s", [...pairs, ...labels]);
+      expect(readCode.mock.calls.length).toBeLessThanOrEqual(pairs.length + labels.length);
+      expect(index.zones.map(z => z.kind)).toEqual(["légende"]);
+      expect(searchPlanSheet(index, "EU")[0].zone).toBe("légende");
+      expect(searchPlanSheet(index, "EF")[0].zone).toBeNull();
+    } finally {
+      readCode.mockRestore();
+    }
+  });
 
   it("groups the hits by sheet, in the sheets' order, only the sheets with a hit", () => {
     const groups = searchPlanSheets(sheets, indexes, "ef-arr");

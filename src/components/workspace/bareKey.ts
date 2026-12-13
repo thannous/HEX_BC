@@ -1,4 +1,4 @@
-import { modalDialogOpen } from "@/lib/assistant/dock-presentation";
+import { modalDialogOpen } from "@/lib/modal-dialog";
 
 // What leads elsewhere in a Workspace: the top row (tabs or the screens' navigation, the screen's strip) and the
 // assistant's entry beside the toolbar and its place over the canvas. Read from the frame's slot attributes.

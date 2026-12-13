@@ -77,6 +77,13 @@ test("INTRIGHT01 a payer demoted during a classification loses the launch and it
     const files = ["Plan A.pdf", "Plan B.pdf"].map(file => path.join(directory, file));
     await Promise.all(files.map(file => writeFile(file, Buffer.concat([pdf, Buffer.from(`\n% ${path.basename(file)}\n`)]))));
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(files);
+    // The local dev server may still be compiling the upload routes after file selection.
+    // Time the visible update from receipt of both documents, as in INTHOST01.
+    await expect.poll(async () => (await client.from("affaire_intake_documents")
+      .select("file_name,upload_status,classification_status").eq("project_id", projectId)
+      .order("file_name")).data, DEV_SERVER_WORK).toEqual(files.map(file => ({
+      file_name: path.basename(file), upload_status: "uploaded", classification_status: "awaiting_launch",
+    })));
     await expect(screen.getByText("2 pièces à classer", { exact: true }).first()).toBeVisible();
     await signInAs({ app, screen, browser }, payer.email);
     await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);

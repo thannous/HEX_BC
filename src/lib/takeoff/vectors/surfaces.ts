@@ -52,12 +52,35 @@ export type RoomSurface = {
 
 const LABEL_PREFIX = /(?:^|\s)(?:s|surf(?:ace)?\.?|aire)\s*[=:]\s*$/i;
 
+// A candidate starts within 3.4 heights in the normal direction, and
+// within one line width plus one height along the baseline. Search the
+// tighter axis first. Keep original indices to break equal-height ties.
+function roomLabelCandidates(lines: readonly VectorText[]) {
+  const ids = lines.map((_, id) => id);
+  const maxWidth = lines.reduce((width, line) => Math.max(width, line.width), 0);
+  const sorted: Partial<Record<"x" | "y", number[]>> = {};
+  return (text: VectorText, c: number, s: number) => {
+    if (ids.length < 128) return ids;
+    const axis = Math.abs(c) < Math.abs(s) ? "x" : "y";
+    const order = sorted[axis] ??= ids.toSorted((a, b) => lines[a][axis] - lines[b][axis]);
+    const radius = 4 * text.height + (maxWidth + text.height) * Math.min(Math.abs(c), Math.abs(s));
+    let first = 0, end = order.length;
+    while (first < end) {
+      const middle = (first + end) >>> 1;
+      if (lines[order[middle]][axis] < text[axis] - radius) first = middle + 1;
+      else end = middle;
+    }
+    while (end < order.length && lines[order[end]][axis] <= text[axis] + radius) end++;
+    return order.slice(first, end);
+  };
+}
+
 /**
  * The label of a surface line: the text before the area in the same line, else the lines of its direction just
  * above it. « Above » and « along » are read in the text's own frame (baseline and its normal), so a page
  * rotated by /Rotate reads as drawn.
  */
-function roomLabel(text: VectorText, before: string, texts: readonly VectorText[]) {
+function roomLabel(text: VectorText, before: string, texts: readonly VectorText[], candidates: ReturnType<typeof roomLabelCandidates>) {
   const own = before.replace(LABEL_PREFIX, "").trim();
   if (own.length >= 2) return own;
   const h = text.height;
@@ -65,13 +88,16 @@ function roomLabel(text: VectorText, before: string, texts: readonly VectorText[
   // Offsets from the area's baseline start: along its baseline, and up (towards the top of its glyphs, y down).
   const along = (other: VectorText) => (other.x - text.x) * c + (other.y - text.y) * s;
   const up = (other: VectorText) => (other.x - text.x) * s - (other.y - text.y) * c;
-  const above = texts.filter((other) => up(other) > 0.5 * h && up(other) < 3.4 * h
-    && along(other) < text.width + h && along(other) + other.width > -h
-    && other !== text && angleGap(other.angle, text.angle) < 0.02 && !AREA_PATTERN.test(other.str))
-    .sort((left, right) => up(right) - up(left));
+  const above = candidates(text, c, s).filter(id => {
+    const other = texts[id];
+    return up(other) > 0.5 * h && up(other) < 3.4 * h
+      && along(other) < text.width + h && along(other) + other.width > -h
+      && other !== text && angleGap(other.angle, text.angle) < 0.02 && !AREA_PATTERN.test(other.str);
+  }).sort((a, b) => up(texts[b]) - up(texts[a]) || a - b);
   const kept: VectorText[] = [];
   let bottom = 0;
-  for (const line of [...above].reverse()) {
+  for (const id of above.reverse()) {
+    const line = texts[id];
     if (up(line) - bottom > 1.7 * h) break;
     kept.unshift(line);
     bottom = up(line);
@@ -130,15 +156,16 @@ function findRoomRings(rooms: readonly RoomAnchor[], extraction: VectorPageExtra
  * classes) the floor filled between its walls.
  */
 export function readRoomSurfaces(extraction: VectorPageExtraction, denominator: number | null,
-  walls?: { model: PageModel; classes: readonly GroupClass[] }): RoomSurface[] {
+  walls?: { model: PageModel; classes: readonly GroupClass[]; mergedLines?: readonly VectorText[] }): RoomSurface[] {
   const surfaces: RoomSurface[] = [];
-  const lines = mergeTextLines(extraction.texts);
+  const lines = walls?.mergedLines ?? mergeTextLines(extraction.texts);
+  let candidates: ReturnType<typeof roomLabelCandidates> | undefined;
   const rooms = lines.flatMap((text) => {
     const match = AREA_PATTERN.exec(text.str);
     if (!match) return [];
     const printed = Number(match[1].replace(",", "."));
     if (!Number.isFinite(printed) || printed <= 0) return [];
-    const room = roomLabel(text, text.str.slice(0, match.index), lines);
+    const room = roomLabel(text, text.str.slice(0, match.index), lines, candidates ??= roomLabelCandidates(lines));
     return room ? [{ text, room, printed, anchor: textCentre(text) }] : [];
   });
   const rings = findRoomRings(rooms, extraction);

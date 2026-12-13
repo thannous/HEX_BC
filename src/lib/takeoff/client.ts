@@ -1,3 +1,4 @@
+import { TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE } from "@/lib/takeoff/limits";
 import { revisionResponseSchema, type RevisionRequest } from "@/lib/takeoff/contribution-revision-contracts";
 import { pageSurfaceBasisResultSchema, type PageSurfaceBasis } from "@/lib/takeoff/page-surface-basis";
 import { redistributionResponseSchema, type RedistributionRequest } from "@/lib/takeoff/item-redistribution-contracts";
@@ -21,14 +22,21 @@ import {
 import { parseTakeoffResponse } from "@/lib/takeoff/response-contracts";
 import { parseTakeoffJobCompareResponse } from "@/lib/takeoff/compare-response-contracts";
 import { parseTakeoffItemBatchPatchResponse } from "@/lib/takeoff/item-response-contracts";
-import { parseTakeoffJobDetailResponse, parseTakeoffJobListResponse, parseTakeoffJobActionResponse } from "@/lib/takeoff/job-response-contracts";
+import {
+  JOB_REVIEW_MEDIA_TYPE, jobReviewResultSchema, parseTakeoffJobActionResponse, parseTakeoffJobDetailResponse,
+  parseTakeoffJobListResponse, parseTakeoffJobReviewPage, type TakeoffJobReview, type TakeoffJobReviewPage,
+} from "@/lib/takeoff/job-response-contracts";
 import { parseSaveTakeoffDpgfManualLinkResponse, parseSaveTakeoffReviewDecisionResponse } from "@/lib/takeoff/review-response-contracts";
 import { parseTakeoffRiskRadarResponse, parseUpdateTakeoffRiskAlertStatusResponse } from "@/lib/takeoff/risk-response-contracts";
 import {
   parseTakeoffPriceSuggestionResponse,
   parseTakeoffPriceSuggestionReviewResponse,
 } from "@/lib/takeoff/price-suggestion-contracts";
-import { parseTakeoffDpgfComparisonResponse } from "@/lib/takeoff/dpgf-comparison-contracts";
+import {
+  DPGF_QUANTITIES_MEDIA_TYPE, parseTakeoffDpgfQuantitiesResponse,
+  DPGF_REVIEW_MEDIA_TYPE, parseTakeoffDpgfReviewResponse,
+  DPGF_SUMMARY_MEDIA_TYPE, parseTakeoffDpgfComparisonResponse, parseTakeoffDpgfSummaryResponse,
+} from "@/lib/takeoff/dpgf-comparison-contracts";
 import { parseTakeoffLineEvidencePanelResponse } from "@/lib/takeoff/line-evidence-contracts";
 import { getEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
 import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER } from "@/lib/estimates/lock-session";
@@ -474,17 +482,55 @@ export async function fetchTakeoffJobWithAllItems(
   options: { signal?: AbortSignal } = {},
   fetchPage: typeof fetchTakeoffJob = fetchTakeoffJob
 ): Promise<TakeoffJobDetailResponse> {
-  const first = await fetchPage(jobId, { signal: options.signal, itemsLimit: TAKEOFF_JOB_ALL_ITEMS_PAGE_SIZE, itemsOffset: 0 });
+  const page = (offset: number) => fetchPage(jobId, { signal: options.signal, itemsLimit: TAKEOFF_JOB_ALL_ITEMS_PAGE_SIZE, itemsOffset: offset });
+  return collectJobItems(await page(0), page);
+}
+
+export async function fetchTakeoffReview(jobId: string, options: { signal?: AbortSignal } = {}): Promise<TakeoffJobReview> {
+  const read = async (offset: number): Promise<TakeoffJobReviewPage> => {
+    const limit = TAKEOFF_JOB_ALL_ITEMS_PAGE_SIZE;
+    const payload = await requestTakeoffJson<unknown>(
+      `/api/takeoff/jobs/${encodeURIComponent(jobId)}?items_limit=${limit}&items_offset=${offset}`,
+      { method: "GET", signal: options.signal, headers: { Accept: JOB_REVIEW_MEDIA_TYPE } },
+      "Impossible de charger la revue du métré.", true
+    );
+    return validateTakeoffResponse(jobId, () => {
+      const expected = { jobId, itemsLimit: limit, itemsOffset: offset };
+      if (isRecord(payload) && "projection" in payload) return parseTakeoffJobReviewPage(payload, expected);
+      // A server from before negotiation sends a full result even for a continuation.
+      const { job, result, items } = parseTakeoffJobDetailResponse(payload, expected);
+      return offset === 0
+        ? { projection: "review", job, result: result && jobReviewResultSchema.parse(result), pages: [items] }
+        : { projection: "review-items", job_id: job.id, pages: [items] };
+    });
+  };
+  const flatten = ({ pages }: TakeoffJobReviewPage) => ({
+    data: pages.flatMap(page => page.data), pagination: pages[0].pagination,
+  });
+  const first = await read(0);
+  if (first.projection !== "review") throw new Error("Première page du métré manquante.");
+  return collectJobItems({ job: first.job, result: first.result, items: flatten(first) },
+    async offset => ({ items: flatten(await read(offset)) }));
+}
+
+async function collectJobItems<T extends Pick<TakeoffJobDetailResponse, "items">>(
+  first: T, page: (offset: number) => Promise<Pick<TakeoffJobDetailResponse, "items">>
+): Promise<T> {
   const items = [...first.items.data];
-  let offset = first.items.pagination.offset + first.items.data.length;
-  while (items.length < first.items.pagination.total) {
-    const next = await fetchPage(jobId, { signal: options.signal, itemsLimit: TAKEOFF_JOB_ALL_ITEMS_PAGE_SIZE, itemsOffset: offset });
-    if (next.items.data.length === 0) break;
-    items.push(...next.items.data);
-    offset += next.items.data.length;
+  const total = first.items.pagination.total;
+  const seen = new Set(items.map(item => item.id.toLowerCase()));
+  // Page zero also carries the warnings. Never combine them with rows from a retry of that page.
+  while (items.length > 0 && items.length < total) {
+    const next = await page(items.length);
+    if (!next.items.data.length || next.items.pagination.total !== total || next.items.pagination.offset !== items.length) break;
+    for (const item of next.items.data) {
+      seen.add(item.id.toLowerCase());
+      items.push(item);
+    }
+    if (seen.size !== items.length) break;
   }
-  if (items.length < first.items.pagination.total) {
-    throw new Error("Lignes du job incomplètes : rechargez la page avant d'appliquer.");
+  if (items.length !== total || seen.size !== total) {
+    throw new Error("Lignes du job incomplètes ou modifiées. Rechargez la page avant d’appliquer.");
   }
   return { ...first, items: { ...first.items, data: items } };
 }
@@ -775,33 +821,54 @@ function validateTakeoffResponse<T>(jobId: string | undefined, parse: () => T): 
   }
 }
 
-export async function fetchTakeoffDpgfComparison(
-  jobId: string,
-  query: {
-    version_id: string;
-    cursor?: string;
-    page_size?: number;
-    view?: "all" | "exceptions_only";
-    mode?: "lecture";
-  },
-  options?: { signal?: AbortSignal }
-): Promise<TakeoffDpgfComparisonResponse> {
-  const searchParams = new URLSearchParams();
-  searchParams.set("version_id", query.version_id);
-  if (query.cursor) searchParams.set("cursor", query.cursor);
-  if (typeof query.page_size === "number") {
-    searchParams.set("page_size", String(query.page_size));
-  }
-  if (query.view) searchParams.set("view", query.view);
-  if (query.mode) searchParams.set("mode", query.mode);
+type DpgfPageQuery = {
+  version_id: string;
+  cursor?: string;
+  page_size?: number;
+  view?: "all" | "exceptions_only";
+  mode?: "lecture";
+};
 
+async function readDpgfPage<T>(
+  jobId: string,
+  query: DpgfPageQuery,
+  options: { signal?: AbortSignal } | undefined,
+  parse: (payload: unknown) => T,
+  accept?: string
+): Promise<T> {
+  const params = new URLSearchParams({ version_id: query.version_id });
+  if (query.cursor) params.set("cursor", query.cursor);
+  if (typeof query.page_size === "number") params.set("page_size", String(query.page_size));
+  if (query.view) params.set("view", query.view);
+  if (query.mode) params.set("mode", query.mode);
   const response = await requestTakeoffJson<unknown>(
-    `/api/takeoff/jobs/${encodeURIComponent(jobId)}/dpgf-compare?${searchParams.toString()}`,
-    { method: "GET", signal: options?.signal },
+    `/api/takeoff/jobs/${encodeURIComponent(jobId)}/dpgf-compare?${params}`,
+    { method: "GET", signal: options?.signal, ...(accept ? { headers: { Accept: accept } } : {}) },
     "Impossible de charger la comparaison DPGF.",
     true
   );
-  return validateTakeoffResponse(jobId, () => parseTakeoffDpgfComparisonResponse(response, {
+  return validateTakeoffResponse(jobId, () => parse(response));
+}
+
+/** The review tabs only need counters until the detailed DPGF is opened.
+ * Keep the same first-row proof synchronization and authorization checks. */
+export async function fetchTakeoffDpgfSummary(
+  jobId: string,
+  query: { version_id: string; view: "all" | "exceptions_only" },
+  options?: { signal?: AbortSignal }
+) {
+  return readDpgfPage(jobId, { ...query, page_size: 1 }, options, payload =>
+    parseTakeoffDpgfSummaryResponse(payload, { jobId, versionId: query.version_id, view: query.view }),
+    DPGF_SUMMARY_MEDIA_TYPE
+  );
+}
+
+export async function fetchTakeoffDpgfComparison(
+  jobId: string,
+  query: DpgfPageQuery,
+  options?: { signal?: AbortSignal }
+): Promise<TakeoffDpgfComparisonResponse> {
+  return readDpgfPage(jobId, query, options, payload => parseTakeoffDpgfComparisonResponse(payload, {
     jobId, versionId: query.version_id, view: query.view, cursor: query.cursor,
   }));
 }
@@ -882,28 +949,43 @@ export async function requestTakeoffPriceSuggestion(
 
 export async function fetchAllTakeoffDpgfComparison(
   jobId: string,
-  query: {
-    version_id: string;
-    cursor?: string;
-    page_size?: number;
-    view?: "all" | "exceptions_only";
-    mode?: "lecture";
-  },
+  query: DpgfPageQuery,
   options?: { signal?: AbortSignal }
 ): Promise<TakeoffDpgfComparisonResponse> {
-  const rows: TakeoffDpgfComparisonResponse["rows"] = [];
+  return collectDpgfPages(jobId, query.cursor, cursor =>
+    !query.mode && query.page_size === TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE
+      ? readDpgfPage(jobId, { ...query, cursor }, options, payload => parseTakeoffDpgfReviewResponse(payload, {
+          jobId, versionId: query.version_id, view: query.view, cursor,
+        }), DPGF_REVIEW_MEDIA_TYPE)
+      : fetchTakeoffDpgfComparison(jobId, { ...query, cursor }, options)
+  );
+}
+
+export async function fetchAllTakeoffDpgfQuantities(
+  jobId: string, versionId: string, options?: { signal?: AbortSignal }
+) {
+  return collectDpgfPages(jobId, undefined, cursor => readDpgfPage(jobId, {
+    version_id: versionId, cursor, mode: "lecture",
+  }, options, payload => parseTakeoffDpgfQuantitiesResponse(payload, { jobId, versionId, cursor }),
+  DPGF_QUANTITIES_MEDIA_TYPE));
+}
+
+async function collectDpgfPages<Page extends {
+  rows: { line_id: string }[];
+  pagination: TakeoffDpgfComparisonResponse["pagination"];
+}>(
+  jobId: string,
+  initialCursor: string | undefined,
+  readPage: (cursor?: string) => Promise<Page>
+): Promise<Page> {
+  const rows: Page["rows"][number][] = [];
   const seenCursors = new Set<string>();
   const seenLineIds = new Set<string>();
   let total: number | undefined;
-  let cursor = query.cursor;
-  let response: TakeoffDpgfComparisonResponse;
+  let cursor = initialCursor;
 
   while (true) {
-    response = await fetchTakeoffDpgfComparison(
-      jobId,
-      { ...query, cursor },
-      options
-    );
+    const response = await readPage(cursor);
     validateTakeoffResponse(jobId, () => {
       if (total !== undefined && response.pagination.total !== total) {
         throw new Error("Pagination DPGF incohérente : le nombre de lignes a changé.");
@@ -917,7 +999,7 @@ export async function fetchAllTakeoffDpgfComparison(
         seenLineIds.add(lineId);
       }
       rows.push(...response.rows);
-      if (rows.length > total || (!query.cursor && response.pagination.next_cursor === null && rows.length !== total)) {
+      if (rows.length > total || (!initialCursor && response.pagination.next_cursor === null && rows.length !== total)) {
         throw new Error("Pagination DPGF incohérente : nombre de lignes incomplet.");
       }
     });
