@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
-import ProfilePage from "@/app/dashboard/profile/page";
+import ProfilePage from "@/app/dashboard/profile/ProfilePageClient";
 
 const profile = { id: "profile-1", role: "buyer", full_name: "Prénom Nom", job_title: "Études" };
 const saveProfile = vi.fn();
@@ -12,7 +12,6 @@ vi.mock("@/lib/auth/user-context", () => ({
   useUserContext: () => ({ userEmail: "profil@example.test", profile, setProfile: saveProfile }),
 }));
 vi.mock("@/lib/supabase/client", () => ({ createSupabaseBrowserClient: writes.open }));
-vi.mock("@/components/estimates/FoCoefficientSettings", () => ({ FoCoefficientSettings: () => null }));
 vi.mock("@/components/ai/AiAccessCard", () => ({ AiAccessCard: () => null }));
 vi.mock("@/components/affaires/GoogleDriveConnectionCard", () => ({ GoogleDriveConnectionCard: () => null }));
 vi.mock("@/components/ai/DecisionsCapabilityCard", () => ({ DecisionsCapabilityCard: () => null }));
@@ -34,6 +33,7 @@ it("reads the profile without starting the browser client and preserves the form
     .mockResolvedValueOnce({ data: { id: profile.id }, error: null });
 
   render(<ProfilePage />);
+  expect(screen.getByText("Chargement du profil…").closest(".min-h-svh")).toBeInTheDocument();
   const name = await screen.findByRole("textbox", { name: /Nom complet/ });
   await user.clear(name);
   await user.type(name, "  Camille Martin  ");
@@ -43,6 +43,12 @@ it("reads the profile without starting the browser client and preserves the form
   await user.click(button);
   expect(await screen.findByText(/Impossible de confirmer l’enregistrement/)).toBeVisible();
   expect(name).toHaveValue("  Camille Martin  ");
+  const preview = screen.getByRole("button", { name: "Aperçu sur les bons de commande" });
+  expect(preview).toHaveAttribute("aria-expanded", "false");
+  await user.click(preview);
+  expect(preview).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("region", { name: "Aperçu sur les bons de commande" })).toHaveTextContent("Camille Martin");
+  await user.click(preview);
   expect(writes.eq).not.toHaveBeenCalled();
   expect(saveProfile).not.toHaveBeenCalled();
 

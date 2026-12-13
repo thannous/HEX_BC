@@ -1,0 +1,356 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import { SaveIcon, UsersIcon } from "lucide-react";
+
+import { useUserContext } from "@/lib/auth/user-context";
+import { AiAccessCard } from "@/components/ai/AiAccessCard";
+import {GoogleDriveConnectionCard} from "@/components/affaires/GoogleDriveConnectionCard";
+import { DecisionsCapabilityCard } from "@/components/ai/DecisionsCapabilityCard";
+import { ConsultationTemplateSettings } from "@/components/material-requests/ConsultationTemplateSettings";
+import { Disclosure } from "@/components/ui/disclosure";
+import { LoadingState } from "@/components/layout/loading-state";
+import { PageHeader } from "@/components/layout/page-header";
+import { PageSection } from "@/components/layout/page-section";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { loadActionClient, SESSION_CHANGED } from "@/lib/supabase/action-client";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { FieldLabel } from "@/components/ui/field";
+import { InfoPopover } from "@/components/ui/info-popover";
+import { Input } from "@/components/ui/input";
+
+type Profile = {
+  id: string;
+  full_name: string;
+  phone: string | null;
+  job_title: string | null;
+  work_email: string | null;
+  role: "buyer" | "site_manager" | "admin";
+};
+
+const ROLE_LABELS: Record<Profile["role"], string> = {
+  buyer: "Acheteur",
+  site_manager: "Chef de chantier",
+  admin: "Administrateur",
+};
+
+const PAGE_TITLE = "Mon profil";
+
+export default function ProfilePageClient({ children }: { children?: ReactNode }) {
+  const {
+    userEmail,
+    profile: contextProfile,
+    setProfile: setContextProfile,
+  } = useUserContext();
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+
+  const [authEmail, setAuthEmail] = useState<string>(userEmail);
+  const [profile, setProfile] = useState<Profile | null>(contextProfile);
+  const [initialized, setInitialized] = useState(false);
+
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [workEmail, setWorkEmail] = useState("");
+  const canManageMemberships = contextProfile?.tenant_role === "admin";
+
+  useEffect(() => {
+    if (initialized) return;
+
+    queueMicrotask(() => {
+      setIsLoading(true);
+      setError(null);
+
+      if (!contextProfile) {
+        setError("Profil introuvable.");
+        setIsLoading(false);
+        return;
+      }
+
+      setProfile(contextProfile);
+      setAuthEmail(userEmail);
+      setFullName(contextProfile.full_name);
+      setPhone(contextProfile.phone ?? "");
+      setJobTitle(contextProfile.job_title ?? "");
+      setWorkEmail(contextProfile.work_email ?? userEmail ?? "");
+      setIsLoading(false);
+      setInitialized(true);
+    });
+  }, [contextProfile, initialized, userEmail]);
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!profile) return;
+
+    setIsSaving(true);
+    setError(null);
+    setSuccess(false);
+
+    try {
+      const supabase = await loadActionClient(profile.id);
+      if (!supabase) {
+        setError(SESSION_CHANGED);
+        return;
+      }
+      const { data, error: updateError } = await supabase
+        .from("profiles")
+        .update({
+          full_name: fullName.trim(),
+          phone: phone.trim() || null,
+          job_title: jobTitle.trim() || null,
+          work_email: workEmail.trim() || null,
+        })
+        .eq("id", profile.id)
+        .select("id")
+        .maybeSingle();
+
+      if (updateError) {
+        setError(updateError.message);
+        return;
+      }
+      if (data?.id !== profile.id) {
+        setError("Le profil n’a pas été modifié. Rechargez la page avant de réessayer.");
+        return;
+      }
+    } catch {
+      setError("Impossible de confirmer l’enregistrement. Rechargez la page pour vérifier votre profil.");
+      return;
+    } finally {
+      setIsSaving(false);
+    }
+
+    setSuccess(true);
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            full_name: fullName.trim(),
+            phone: phone.trim() || null,
+            job_title: jobTitle.trim() || null,
+            work_email: workEmail.trim() || null,
+          }
+        : null,
+    );
+    setContextProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            full_name: fullName.trim(),
+            phone: phone.trim() || null,
+            job_title: jobTitle.trim() || null,
+            work_email: workEmail.trim() || null,
+          }
+        : null,
+    );
+
+    setTimeout(() => setSuccess(false), 3000);
+  }
+
+  if (isLoading) {
+    return (
+      <div className="min-h-svh max-w-6xl animate-fade-in">
+        <PageHeader title={PAGE_TITLE} />
+        <LoadingState label="Chargement du profil…" className="min-h-[300px]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-6xl animate-fade-in">
+      <PageHeader
+        title={PAGE_TITLE}
+        actions={
+          canManageMemberships ? (
+            <Link
+              className={buttonVariants({ variant: "outline", size: "lg" })}
+              href="/dashboard/memberships"
+            >
+              <UsersIcon aria-hidden="true" />
+              Gérer les membres
+            </Link>
+          ) : null
+        }
+      />
+
+      {children}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <PageSection
+          title="Informations professionnelles"
+          actions={
+            <InfoPopover
+              label="À quoi servent mes informations ?"
+              title="Votre profil sur les documents"
+            >
+              <p>
+                Votre nom, votre fonction et vos coordonnées apparaissent sur
+                les bons de commande que vous émettez.
+              </p>
+              <p>
+                L’email de connexion et votre rôle sont gérés par votre
+                organisation.
+              </p>
+            </InfoPopover>
+          }
+        >
+          <form onSubmit={onSubmit}>
+            <dl className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b border-border-subtle pb-6">
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">
+                  Email de connexion
+                </dt>
+                <dd className="mt-1 break-all text-sm font-medium text-foreground">
+                  {authEmail || "—"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">Rôle système</dt>
+                <dd className="mt-1">
+                  {profile ? (
+                    <Badge variant="info" size="sm">
+                      {ROLE_LABELS[profile.role]}
+                    </Badge>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="grid gap-6 sm:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
+                <FieldLabel htmlFor="profile-name">
+                  Nom complet
+                  <span aria-hidden="true" className="text-danger">
+                    *
+                  </span>
+                </FieldLabel>
+                <Input
+                  id="profile-name"
+                  name="name"
+                  autoComplete="name"
+                  placeholder="Prénom Nom"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                />
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-2">
+                <FieldLabel htmlFor="profile-job">Fonction</FieldLabel>
+                <Input
+                  id="profile-job"
+                  name="job-title"
+                  autoComplete="organization-title"
+                  placeholder="Chargé d’affaires"
+                  value={jobTitle}
+                  onChange={(e) => setJobTitle(e.target.value)}
+                />
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-2">
+                <FieldLabel htmlFor="profile-phone">Téléphone</FieldLabel>
+                <Input
+                  id="profile-phone"
+                  name="phone"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="06 00 00 00 00"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <FieldLabel htmlFor="profile-work-email">
+                    Email professionnel
+                  </FieldLabel>
+                  <InfoPopover
+                    label="À propos de l’email professionnel"
+                    title="Email professionnel"
+                  >
+                    <p>
+                      Cette adresse est affichée sur vos bons de commande. Elle
+                      peut différer de l’email utilisé pour vous connecter.
+                    </p>
+                  </InfoPopover>
+                </div>
+                <Input
+                  id="profile-work-email"
+                  name="work-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="prenom.nom@hydro-express.fr"
+                  value={workEmail}
+                  onChange={(e) => setWorkEmail(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <Disclosure
+              label={<span id="profile-preview-title">Aperçu sur les bons de commande</span>}
+              className="mt-6 rounded-control border border-border-subtle bg-surface-subtle px-4"
+              contentClassName="pb-4"
+            >
+              <section
+                aria-labelledby="profile-preview-title"
+                className="min-w-0 text-sm"
+              >
+                <p className="break-words text-base font-semibold text-foreground">
+                  {fullName || "Votre nom"}
+                </p>
+                <p className="break-words text-muted-foreground">
+                  {jobTitle || "Votre fonction"}
+                </p>
+                {phone ? (
+                  <p className="mt-2 text-muted-foreground">{phone}</p>
+                ) : null}
+                {workEmail ? (
+                  <p className="break-all text-muted-foreground">{workEmail}</p>
+                ) : null}
+              </section>
+            </Disclosure>
+
+            {error ? (
+              <Alert variant="danger" className="mt-6">
+                {error}
+              </Alert>
+            ) : null}
+
+            {success ? (
+              <Alert variant="success" className="mt-6">
+                Profil mis à jour.
+              </Alert>
+            ) : null}
+
+            <div className="mt-6 flex justify-end">
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full sm:w-auto"
+                loading={isSaving}
+                leftIcon={<SaveIcon aria-hidden="true" />}
+              >
+                Enregistrer
+              </Button>
+            </div>
+          </form>
+        </PageSection>
+        <div className="grid min-w-0 gap-6">
+          <GoogleDriveConnectionCard key={`${contextProfile?.id}:${contextProfile?.tenant_id}`} />
+          <AiAccessCard />
+          <DecisionsCapabilityCard />
+        </div>
+      </div>
+      <div className="mt-6">
+        <ConsultationTemplateSettings />
+      </div>
+    </div>
+  );
+}

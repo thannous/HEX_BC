@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   readFoCoefficientSettings,
   saveFoCoefficientSettings,
   type FoCoefficientChange,
 } from "@/app/dashboard/_actions/fo-coefficients";
+import { useUserContext } from "@/lib/auth/user-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InfoPopover } from "@/components/ui/info-popover";
@@ -62,25 +63,50 @@ function readCell(
   };
 }
 
-export function FoCoefficientSettings() {
-  const [settings, setSettings] = useState<Settings | null>(null);
+// Going back can restore the same route payload. Read again before showing it.
+const visited = new WeakSet<Settings>();
+
+type Props = {
+  owner: (Settings["owner"] & { isAdmin: boolean }) | null;
+  initial: Settings | null;
+};
+
+export function FoCoefficientSettings({ owner, initial }: Props) {
+  const { profile } = useUserContext();
+  const seed = useMemo(() => initial && !visited.has(initial) ? initial : null, [initial]);
+  const [settings, setSettings] = useState(seed);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   useEffect(() => {
+    // Mark refresh payloads too. They can be restored long after an edit was saved.
+    if (initial) visited.add(initial);
+    if (settings || !owner) return;
+
     let active = true;
-    readFoCoefficientSettings()
-      .then((value) => {
-        if (active) setSettings(value);
-      })
-      .catch(() => {
-        if (active)
-          setMessage("Impossible de charger les coefficients fourniture.");
-      });
+    const recovery = seed ? Promise.resolve(seed) : readFoCoefficientSettings(owner);
+    recovery.then((value) => {
+      if (active) {
+        setSettings(value);
+        setMessage("");
+      }
+    }).catch(() => {
+      if (active) setMessage("Impossible de charger les coefficients fourniture.");
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [settings, owner, initial, seed]);
+
+  // A refresh may lose the table read. The page identity still guards the local draft.
+  if (!owner || owner.userId !== profile?.id || owner.tenantId !== profile.tenant_id ||
+    owner.isAdmin !== (profile.tenant_role === "admin") ||
+    [settings, initial].some((snapshot) => snapshot && (
+      snapshot.owner.userId !== owner.userId || snapshot.owner.tenantId !== owner.tenantId ||
+      snapshot.canManageCompany !== owner.isAdmin
+    ))) {
+    return <p role="alert">Votre compte ou votre entreprise a changé. Rechargez la page.</p>;
+  }
 
   const rows = settings?.rows ?? [];
   const canManageCompany = settings?.canManageCompany ?? false;
@@ -113,7 +139,7 @@ export function FoCoefficientSettings() {
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || unsaved === 0) return;
+    if (!settings || pending || unsaved === 0) return;
     if (invalidCount > 0) {
       setMessage("Corrigez les valeurs signalées avant d’enregistrer.");
       return;
@@ -121,7 +147,7 @@ export function FoCoefficientSettings() {
     setPending(true);
     setMessage("");
     try {
-      setSettings(await saveFoCoefficientSettings(changes));
+      setSettings(await saveFoCoefficientSettings(changes, settings.owner));
       setDrafts({});
       setMessage(
         `${changes.length > 1 ? "Coefficients enregistrés" : "Coefficient enregistré"}. Les choix manuels des lignes sont conservés.`,
@@ -131,7 +157,7 @@ export function FoCoefficientSettings() {
         error instanceof Error ? error.message : "Enregistrement impossible.",
       );
       // Part of the changes may be stored: show them, the drafts keep the rest for a retry.
-      await readFoCoefficientSettings()
+      await readFoCoefficientSettings(settings.owner)
         .then(setSettings)
         .catch(() => undefined);
     } finally {
