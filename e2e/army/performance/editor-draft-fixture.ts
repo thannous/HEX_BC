@@ -28,7 +28,7 @@ export async function editorDraftFixture(ui: Ui, army: ArmyState) {
   const workbookSha256 = createHash("sha256").update(await readFile(workbook)).digest("hex");
   try {
     const retained = JSON.parse(await readFile(fixturePath, "utf8"));
-    if (retained.schemaVersion !== "dogfood-editor-1" || retained.corpus !== corpus.identity ||
+    if (retained.schemaVersion !== "dogfood-editor-2" || retained.corpus !== corpus.identity ||
       retained.workbook?.sha256 !== workbookSha256 || !retained.runPrefix?.startsWith("ARMY-") ||
       retained.supabaseHost !== process.env.E2E_ALLOWED_SUPABASE_HOST || !UUID.test(retained.projectId) || !UUID.test(retained.versionId)) {
       throw new Error("The retained editor receipt does not identify this owned local fixture and selected corpus; prepare a new owned receipt explicitly.");
@@ -52,8 +52,11 @@ export async function editorDraftFixture(ui: Ui, army: ArmyState) {
   await ui.screen.getByRole("button", "Importer la DPGF", { exact: true }).tap();
   const launch = ui.screen.getByRole("button", "Lancer l'import", { exact: true });
   await expect(ui.screen.getByText("Glissez-déposez votre fichier DPGF ici", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await ui.browser.locator('input[type="file"]:not([multiple])').setInputFiles(path.resolve(workbook));
-  await expect(launch).toBeVisible({ timeout: 30_000 });
+  const workbookInput = ui.browser.locator('input[type="file"]:not([multiple])');
+  await expect.poll(async () => {
+    if (!(await launch.isVisible())) await workbookInput.setInputFiles(path.resolve(workbook));
+    return launch.isVisible();
+  }, { timeout: 30_000 }).toBe(true);
   await launch.tap();
   const nextMapping = ui.screen.getByRole("button", "Suivant : Aperçu", { exact: true });
   const editMapping = ui.screen.getByRole("button", "Modifier les colonnes", { exact: true });
@@ -75,25 +78,27 @@ export async function editorDraftFixture(ui: Ui, army: ArmyState) {
   const state = await readEstimate(ui.browser, versionId);
   expect(state.items).toHaveLength(2031);
   expect(state.version.calc_engine_version).toBe(3);
+  await expect(ui.screen.getByRole("grid", "Lignes de devis", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(ui.screen.getByTestId("estimate-line-title-input").first()).toBeEnabled({ timeout: 60_000 });
   const targetLineId = await ui.browser.evaluate(() => document.querySelector('[data-testid="estimate-line-row"]')?.getAttribute("data-estimate-item-id") ?? null);
   if (!targetLineId) throw new Error("The real OPTIMA editor has no visible target line.");
   for (let index = 0; index < 80; index += 1) {
     const keyword = KEYWORDS[index] ?? `configuration hydraulique ${String(index).padStart(3, "0")}`;
     const response = await apiRequest(ui.browser, "POST", `/api/estimates/${versionId}/suggestion-rules`, {
       name: `ARMY performance rule ${String(index).padStart(2, "0")}`, match_value: keyword,
-      // A coefficient patch keeps the suggestion visible on a v3 with an existing unit.
-      k_fo: 1.15, position: index, is_active: true,
+      // Imported v3 rows already have a unit and a rule cannot implicitly replace automatic K FO.
+      k_mo: 1.15, position: index, is_active: true,
     });
     expect(response.status).toBe(201);
   }
   const detail = await apiRequest<{ data: { suggestion_rules: Rule[] } }>(ui.browser, "GET", `/api/estimates/${versionId}`);
   const rules = detail.body.data.suggestion_rules;
-  const receipt = { schemaVersion: "dogfood-editor-1", corpus: corpus.identity, runPrefix: army.runPrefix, projectId, versionId,
+  const receipt = { schemaVersion: "dogfood-editor-2", corpus: corpus.identity, runPrefix: army.runPrefix, projectId, versionId,
     supabaseHost: process.env.E2E_ALLOWED_SUPABASE_HOST, targetLineId, expectedItems: state.items.length,
     expectedTotals: [state.version.total_ht_cents, state.version.total_tax_cents, state.version.total_ttc_cents], ruleCount: rules.length,
     workbook: { path: workbook, sha256: workbookSha256 },
     titles: TITLES.map((title) => ({ title, suggestions: rankSuggestions({ title, rules, limit: 5 })
-      .map(({ rule, score }) => ({ value: rule.id, text: `${rule.name} (score ${score.toFixed(2)})` })) })),
+      .map(({ rule, score }) => ({ value: rule.id, text: `${rule.name} (score ${score.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` })) })),
   };
   await mkdir(path.dirname(fixturePath), { recursive: true });
   await writeFile(fixturePath, JSON.stringify(receipt, null, 2) + "\n", { flag: "wx" });

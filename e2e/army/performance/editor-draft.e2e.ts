@@ -10,7 +10,7 @@ import { editorDraftFixture } from "./editor-draft-fixture";
 
 type ExpectedSuggestion = { value: string; text: string };
 type EditorFixture = {
-  schemaVersion: "dogfood-editor-1";
+  schemaVersion: "dogfood-editor-2";
   runPrefix: string;
   projectId: string;
   versionId: string;
@@ -165,7 +165,7 @@ armyTest(
     const allowedHost = process.env.E2E_ALLOWED_SUPABASE_HOST;
     if (!allowedHost) throw new Error("The owned stack allowlist is missing.");
     const fixture = await editorDraftFixture({ app, browser, screen }, army) as EditorFixture;
-    expect(fixture.schemaVersion).toBe("dogfood-editor-1");
+    expect(fixture.schemaVersion).toBe("dogfood-editor-2");
     expect(fixture.runPrefix).toMatch(/^ARMY-/);
     expect(fixture.supabaseHost).toBe(allowedHost);
     expect(fixture.expectedItems).toBeGreaterThanOrEqual(2031);
