@@ -58,6 +58,19 @@ describe("Pièces de métré avant envoi", () => {
     expect(dossier.cards[0].constat).not.toContain("Lecture des plans");
   });
 
+  it("compare une saisie incluse même sans réponse de plan, jamais une hypothèse non retenue ou un total partiel", () => {
+    const [line] = fixtureItemTable({ items: [item], readings: [] }).page.lines;
+    for (const [included, partial] of [[true, false], [true, true], [false, false]]) {
+      const dossier = dossierReview();
+      reviewTable(dossier, [{ ...line, decision: "none", wholeEntry: { quantity: 13, unit: "u", included },
+        retained: { source: "entered", quantity: 13, unit: "u", partial } }], new Map(), [linked], true);
+      if (included && !partial) {
+        expect(dossier.demands).toEqual([expect.objectContaining({ kind: "Métré", quantity: 13, source: expect.stringContaining("Saisie") })]);
+        expect(dossier.demands[0].access).toEqual({ poste: item.id });
+      } else expect(dossier.demands).toHaveLength(0);
+    }
+  });
+
   it("écarte la référence historique si un import à jour existe ou si la saisie retenue annule l’écart", () => {
     const [line] = fixtureItemTable({ items: [item], readings: [reading] }).page.lines;
     const dossier = dossierReview();

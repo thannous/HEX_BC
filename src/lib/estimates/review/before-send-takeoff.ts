@@ -102,7 +102,9 @@ export function reviewTable(dossier: Dossier, lines: ItemTableResponseLine[], pr
       source: "Référence de la liste de métré, indice à confirmer · " + (row.reference.dpgfReference || "Poste " + row.position),
       quantity: row.reference.quantity, unit: row.expectedUnit, access: { poste: row.itemId } });
     if (row.decision === "set_aside") continue;
-    if (!approved || !current || !row.retained || row.retained.partial || !["accepted", "entered"].includes(row.decision)) {
+    // The table reports "none" without plan answers, even for an included whole-affaire entry.
+    const whole = row.decision === "none" && row.coverage.answered === 0 && entered && row.retained?.source === "entered";
+    if (!approved || !current || !row.retained || row.retained.partial || (!whole && !["accepted", "entered"].includes(row.decision))) {
       pending++;
       if (readings.some(r => r.answer?.unreadablePages.length || r.answer?.uncertainty?.planUnavailable)) unreadable++;
       continue;
