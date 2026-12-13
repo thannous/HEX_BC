@@ -59,6 +59,8 @@ const probe = vi.fn(async (path: string) => ({
   data: objects.has(path), error: objects.has(path) ? null : { code: "NoSuchKey" },
 }));
 const downloads: string[] = [];
+const listFolder = vi.fn<(signal?: AbortSignal) => void>();
+const readRecord = vi.fn<(signal?: AbortSignal) => void>();
 const readPart = vi.fn<(signal?: AbortSignal) => void>();
 const readManifest = vi.fn<(signal?: AbortSignal) => void>();
 let created = "today";
@@ -81,7 +83,8 @@ vi.mock("@/lib/supabase/service-role", () => ({
     storage: {
       from: () => ({
         exists: probe,
-        list: async (prefix: string, { offset, limit }: { offset: number; limit: number }) => {
+        list: async (prefix: string, { offset, limit }: { offset: number; limit: number }, request?: { signal?: AbortSignal }) => {
+          listFolder(request?.signal);
           if (prefix.endsWith("/chunks")) chunkLists++;
           return { data: Array.from(objects.keys())
             .filter((k) => k.startsWith(prefix + "/"))
@@ -91,6 +94,7 @@ vi.mock("@/lib/supabase/service-role", () => ({
         },
         download: async (path: string, _options?: unknown, request?: { signal?: AbortSignal }) => {
           downloads.push(path);
+          if (/\/(choices|signals)\//.test(path)) readRecord(request?.signal);
           if (/\/(chunks|parts)\//.test(path)) readPart(request?.signal);
           if (path.includes("/manifests/")) {
             manifestReads++;
@@ -779,6 +783,58 @@ it("groups only pages made of paths after inspecting the first five originals", 
   expect(downloads.filter(name => name.includes("/chunks/"))).toHaveLength(6);
   await expect(dceAction(projectId, { ...read, namePages: 11 })).rejects.toThrow();
   expect(await dceAction(projectId, { ...read, index: 5 })).toMatchObject({ files: all.slice(5, 10) });
+});
+
+it.each(["list", "read", "open"])("stops a closed %s preview at the current storage read", async preview => {
+  const { projectId, id } = await storedOriginal("jeu.nwd", Buffer.from("abc"));
+  await dceAction(projectId, { action: "read", id, index: 0, cached: false });
+  const control = new AbortController();
+  const request = new Request("http://localhost/?preview=" + preview + "&id=" + id + "&index=0&pages=1", {
+    headers: { "X-MergeOne-DCE": "1" }, signal: control.signal,
+  });
+  const spy = preview === "read" ? readRecord : listFolder;
+  spy.mockClear();
+  spy.mockImplementationOnce(() => control.abort());
+  const response = await GET(request, { params: Promise.resolve({ projectId }) });
+  expect(spy).toHaveBeenCalledExactlyOnceWith(request.signal);
+  expect(response.ok).toBe(false);
+});
+
+it("limits simultaneous choices, keeps the newest receipt on a tie and stops on close", async () => {
+  const { projectId, id } = await storedOriginal("lot.nwd", Buffer.from("abc"));
+  const root = [...objects.keys()].find(key => key.endsWith("/manifests/" + id))!.split("manifests/")[0] + id + "/";
+  const receipt = (i: number) => i.toString(16).padStart(64, "0");
+  for (let i = 0; i < 32; i++) {
+    objects.set(root + "choices/" + receipt(i), Buffer.from(JSON.stringify({
+      date: i === 9 || i === 21 ? "2026-03-24" : "2026-03-22", lots: ["Lot " + i], decisions: ["keep"],
+    })));
+  }
+  readRecord.mockClear();
+  const control = new AbortController();
+  readRecord.mockImplementationOnce(() => { queueMicrotask(() => control.abort()); });
+  const req = new Request("http://localhost/?preview=open&id=" + id, {
+    headers: { "X-MergeOne-DCE": "1" }, signal: control.signal,
+  });
+  const closed = await GET(req, { params: Promise.resolve({ projectId }) });
+  expect(closed.ok).toBe(false);
+  expect(readRecord).toHaveBeenCalledTimes(10);
+  expect(readRecord.mock.calls.every(([signal]) => signal === req.signal)).toBe(true);
+  await expect(dceAction(projectId, { action: "open", id })).resolves.toMatchObject({
+    choice: { receipt: receipt(21), lots: ["Lot 21"], decisions: ["keep"] },
+  });
+  // Still verify the current choice on every open, without re-reading all older ones.
+  readRecord.mockClear();
+  const open = () => dceAction(projectId, { action: "open", id });
+  await expect(open()).resolves.toMatchObject({ choice: { receipt: receipt(21) } });
+  expect(readRecord).toHaveBeenCalledTimes(1);
+  objects.delete(root + "choices/" + receipt(31));
+  objects.set(root + "choices/" + receipt(32), Buffer.from(JSON.stringify({
+    date: "2026-03-26", lots: ["Nouveau"], decisions: ["keep"],
+  })));
+  await expect(open()).resolves.toMatchObject({ choice: { receipt: receipt(32), lots: ["Nouveau"] } });
+  expect(readRecord).toHaveBeenCalledTimes(33);
+  objects.set(root + "choices/" + receipt(32), Buffer.from("{"));
+  await expect(open()).rejects.toThrow();
 });
 
 async function twoSelections() {

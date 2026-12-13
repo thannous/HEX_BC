@@ -1,3 +1,4 @@
+import { ChildProcess } from "node:child_process";
 import { getEventListeners } from "node:events";
 import { readWordText } from "./intake-word-reader";
 import { readFile } from "node:fs/promises";
@@ -22,9 +23,19 @@ for (const extension of ["doc", "docx"]) describe(`Word ${extension}`, () => {
   it("stops a Word preview on close and releases its listener before the next read", async () => {
     const bytes = new Uint8Array(await readFile(`e2e/fixtures/word/intake-word.${extension}`)).buffer;
     const request = new AbortController();
-    const pending = readWordText(bytes, "preview", request.signal);
-    request.abort();
-    await expect(pending).rejects.toBe(request.signal.reason);
+    const kill = vi.spyOn(ChildProcess.prototype, "kill");
+    try {
+      const pending = readWordText(bytes, "preview", request.signal);
+      request.abort();
+      let closed = false;
+      const child = kill.mock.contexts[0] as ChildProcess | undefined;
+      child?.once("close", () => { closed = true; });
+      await expect(pending).rejects.toBe(request.signal.reason);
+      expect(kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+      expect(closed).toBe(true);
+    } finally {
+      kill.mockRestore();
+    }
     expect(getEventListeners(request.signal, "abort")).toHaveLength(0);
 
     const next = new AbortController();

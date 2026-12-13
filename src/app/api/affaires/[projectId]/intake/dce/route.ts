@@ -64,7 +64,7 @@ export async function GET(request: Request, { params }: Params) {
         : action === "open"
           ? { action, id }
           : { action, id, index, cached: true, pages: Number(q.get("pages") ?? 1) };
-    const response = ok(await dceAction(projectId, command));
+    const response = ok(await dceAction(projectId, command, undefined, request.signal));
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (error) {

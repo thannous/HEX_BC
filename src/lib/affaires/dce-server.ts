@@ -89,11 +89,18 @@ const partSize = (file: DceFile, index: number) => Math.min(PART_BYTES, file.siz
 
 // One immutable inventory per warm worker. Recheck access and namespace on every request.
 // Reusing the last inventory avoids downloading all 4,000 paths for every single part.
-let recent: { key: string; files: DceFile[]; expiry: NodeJS.Timeout; local?: Set<string> } | undefined;
+let recent: {
+  key: string;
+  files: DceFile[];
+  expiry: NodeJS.Timeout;
+  local?: Set<string>;
+  choice?: { inventory: string; receipt: string };
+} | undefined;
 
 // Service-only namespace. Never accept a bucket, object name, company or user from the browser.
 // Its first segment cannot be a tenant UUID. The ordinary document policies cannot mutate originals.
-async function archive(projectId: string) {
+async function archive(projectId: string, preview?: AbortSignal) {
+  preview?.throwIfAborted();
   const { context, project } = await requireAffaireAccess(projectId, "write");
   const { data: identity } = await readAffaireRow(context.supabase, context.tenantId, projectId);
   if (!identity?.created_at || identity.user_id !== project.user_id) throw notFound("Affaire introuvable.");
@@ -101,11 +108,13 @@ async function archive(projectId: string) {
   const root = dceRoot(context.tenantId, project.id, project.user_id, identity.created_at);
   async function* pages(folder: string) {
     for (let offset = 0; ; offset += 500) {
+      preview?.throwIfAborted();
       const { data, error } = await storage.list(root + folder, {
         offset,
         limit: 500,
         sortBy: { column: "name", order: "asc" },
-      });
+      }, { signal: preview });
+      preview?.throwIfAborted();
       if (error) throw internalError("Inventaire des dépôts indisponible.");
       yield data;
       if (data.length < 500) return;
@@ -150,9 +159,12 @@ async function archive(projectId: string) {
     }
     const missing = [...wanted.keys()];
     for (let i = 0; i < missing.length; i += 4) {
+      // Storage.exists has no signal parameter. Stop at this group of four.
+      preview?.throwIfAborted();
       const keys = missing.slice(i, i + 4);
       const results = await Promise.all(keys.map(key => storage.exists(root + chunks + "/" + key)))
         .catch(() => { throw internalError("Inventaire des dépôts indisponible."); });
+      preview?.throwIfAborted();
       results.forEach(({ data }, j) => { if (data) sent.add(wanted.get(keys[j])!); });
     }
     return sent;
@@ -200,6 +212,33 @@ async function archive(projectId: string) {
     recent = { key, files, expiry };
     return files;
   }
+  async function latestChoice(id: string) {
+    type Choice = z.infer<typeof selection> & { date: string; receipt: string };
+    const folder = id + "/choices";
+    const receipts = await list(folder);
+    const get = async (receipt: string): Promise<Choice> => {
+      const choice = { receipt, ...await read<Omit<Choice, "receipt">>(folder + "/" + receipt, preview) };
+      if (choice.receipt !== receipt) throw conflict("Sélection incohérente. Rouvrez le dépôt.");
+      return choice;
+    };
+    if (receipts.length < 2) return receipts.length ? get(receipts[0]) : undefined;
+    // Receipts are immutable. Recheck the whole list and read the winner on
+    // every open, keeping only its name against the current inventory.
+    const cache = recent?.key === root + manifest(id) ? recent : undefined;
+    const inventory = sha(JSON.stringify(receipts));
+    if (cache?.choice?.inventory === inventory) return get(cache.choice.receipt);
+
+    // Up to 4,000 decisions per choice. Do not retain the entire history.
+    let latest: Choice | undefined;
+    for (let i = 0; i < receipts.length; i += 10) {
+      const choices = await Promise.all(receipts.slice(i, i + 10).map(get));
+      for (const choice of choices) if (!latest || order(choice, latest) > 0) latest = choice;
+    }
+    preview?.throwIfAborted();
+    if (cache && latest) cache.choice = { inventory, receipt: latest.receipt };
+    return latest;
+  }
+
   // A direct download can start without opening the inventory in this worker.
   // Remember which location worked for the last part of this request.
   let preferLocal = !writeChunks();
@@ -259,6 +298,7 @@ async function archive(projectId: string) {
   return {
     list,
     present,
+    latestChoice,
     load,
     read,
     save,
@@ -317,18 +357,20 @@ async function inspect(store: Archive, id: string, file: DceFile) {
   }
 }
 
-async function activeCopies(store: Archive, id: string, receipt: string) {
+async function activeCopies(store: Archive, id: string, receipt: string, signal?: AbortSignal) {
   const { context, project } = store.access;
-  const { data, error } = await readAllRows(() =>
-    context.supabase
+  const { data, error } = await readAllRows(() => {
+    const query = context.supabase
       .from("affaire_intake_documents")
       .select("id,extracted_metadata,updated_at,classification_status", { count: "exact" })
       .eq("tenant_id", context.tenantId)
       .eq("project_id", project.id)
       .eq("upload_status", "uploaded")
       .is("deleted_at", null)
-      .is("deletion_token", null),
-  );
+      .is("deletion_token", null);
+    return signal ? query.abortSignal(signal) : query;
+  });
+  signal?.throwIfAborted();
   if (error || !data) throw internalError("Impossible de vérifier les pièces du dossier.");
   const active = new Set(data.map((row) => row.id));
   const done = new Map<string, string>();
@@ -339,9 +381,9 @@ async function activeCopies(store: Archive, id: string, receipt: string) {
   return { data, done };
 }
 
-export async function dceAction(projectId: string, input: unknown, body?: File) {
+export async function dceAction(projectId: string, input: unknown, body?: File, preview?: AbortSignal) {
   const cmd = commands.parse(input);
-  const store = await archive(projectId);
+  const store = await archive(projectId, preview);
   if (cmd.action === "list") return { ids: await store.list("manifests") };
   if (cmd.action === "stage") {
     const bytes = Buffer.from(JSON.stringify(cmd.files));
@@ -363,7 +405,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
     return { id, sent: [...await store.present(id, inventory, fresh)] };
   }
   const { id } = cmd;
-  const files = await store.inventory(id);
+  const files = await store.inventory(id, preview);
   if (cmd.action === "part" || cmd.action === "parts") {
     const shared = writeChunks();
     const savePart = (hash: string, bytes: Uint8Array) =>
@@ -407,20 +449,13 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   }
   if (cmd.action === "open") {
     await complete(store, id, files);
-    const receipts = await store.list(id + "/choices");
-    const choices = await Promise.all(
-      receipts.map(async (receipt) => ({
-        receipt,
-        ...(await store.read<z.infer<typeof selection> & { date: string }>(id + "/choices/" + receipt)),
-      })),
-    );
-    const latest = choices.sort((a, b) => order(b, a))[0];
+    const latest = await store.latestChoice(id);
     return {
       count: files.length,
       choice: latest
         ? {
             ...latest,
-            done: [...(await activeCopies(store, id, latest.receipt)).done.keys()],
+            done: [...(await activeCopies(store, id, latest.receipt, preview)).done.keys()],
             finished: (await store.list(id + "/applied")).includes(latest.receipt),
           }
         : null,
@@ -434,7 +469,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
       const pages = Math.min(cmd.pages ?? 1, Math.ceil((files.length - cmd.index) / 5));
       const signals = await Promise.all(
         Array.from({ length: pages }, (_, page) =>
-          store.read<Signal[]>(id + "/signals/" + (cmd.index + page * 5)),
+          store.read<Signal[]>(id + "/signals/" + (cmd.index + page * 5), preview),
         ),
       );
       return { files: files.slice(cmd.index, cmd.index + pages * 5), signals: signals.flat() };
