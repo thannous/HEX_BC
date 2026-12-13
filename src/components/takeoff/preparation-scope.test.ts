@@ -41,6 +41,8 @@ describe("synthèse du périmètre", () => {
     const corrected: TakeoffPreparationSource = { ...plan, drawing_view: { manual: true, kind: "synoptique" } };
     expect(describePlanRole(corrected, preparation.scope)).toMatch(/sans comptage autonome/);
     expect(retainedContour(corrected, area)).toBe(false);
+    expect(describePlanRole({ ...plan, drawing_view: { kind: "mixte" }, pages: [1] },
+      { ...preparation.scope, plan_areas: [area] })).toBe("Zone délimitée · Vues à distinguer avant comptage");
     expect(retainedContour(plan, area)).toBe(true);
     expect(retainedContour(plan, { ...area, page: 2 })).toBe(false);
     expect(retainedContour({ ...plan, pages: [3] }, area)).toBe(false);

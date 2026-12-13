@@ -44,10 +44,12 @@ export function describePlanRole(plan: Source, scope: TakeoffPreparation["scope"
   if (role !== "measure") return roleLabels[role];
   const areas = scope.plan_areas?.filter(area => retainedContour(plan, area)) ?? [];
   const { page } = outlineTarget(plan, areas);
-  if (scope.instruction?.mode === "areas" && page) return `Zone à délimiter · p. ${page}`;
-  if (areas.some(area => area.mode === "include")) return page ? "Mesure · délimitation partielle" : "Zone délimitée";
-  if (planViews(plan).some(view => view.kind === "mixte")) return "Vues à distinguer avant comptage";
-  return roleLabels[role];
+  const mixed = planViews(plan).some(view => view.kind === "mixte");
+  const status = scope.instruction?.mode === "areas" && page ? `Zone à délimiter · p. ${page}`
+    : areas.some(area => area.mode === "include") ? page ? "Mesure · délimitation partielle" : "Zone délimitée"
+    : null;
+  if (mixed) return [status, "Vues à distinguer avant comptage"].filter(Boolean).join(" · ");
+  return status ?? roleLabels[role];
 }
 
 export function describePlanSource(plan: Source, scope: TakeoffPreparation["scope"]) {

@@ -624,11 +624,16 @@ describe("TakeoffPreparationPanel as a page", () => {
     await waitFor(() => expect(actions.confirm).toHaveBeenCalled());
     // Until the launch settles, every step still opens and reads, and none of its fields can change what it confirms;
     // what only reads (a plan's preview) stays usable, as before the steps.
-    const reads = /^(Retour|Continuer|Voir le plan .*|Modifier .*)$/;
+    const reads = /^(Retour|Continuer|Voir le plan .*|Modifier .*|Plan · À mesurer|Plan · Sélection à vérifier)$/;
     for (const title of ["Plans et périmètre", "Postes et mesures", "Vérifier et lancer"]) {
       await user.click(step(title));
       const shown = openStep();
       expect(shown).toHaveAccessibleName(new RegExp(title));
+      if (title === "Plans et périmètre") {
+        const method = within(shown).getByRole("button", { name: "Plan · À mesurer" });
+        await user.click(method);
+        expect(method).toHaveAttribute("aria-expanded", "true");
+      }
       const fields = (["textbox", "radio", "checkbox", "combobox", "spinbutton"] as const).flatMap((role) => within(shown).queryAllByRole(role));
       const actionsOfStep = within(shown).queryAllByRole("button").filter((button) => !reads.test(button.getAttribute("aria-label") ?? button.textContent ?? ""));
       expect([...fields, ...actionsOfStep].length).toBeGreaterThan(0);

@@ -134,13 +134,13 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
             revisionReading || outOfDossier || role || suggestedRevision ? <tr key={`${source.document_id}-detail`} data-detail="">
               <td />
               <td colSpan={5}>
+                {role && views.length ? <Disclosure className="text-xs text-muted-foreground"
+                  label={`${views.length === 1 ? views[0].label : "Vues multiples"} · ${role}`}>
+                  {views.map(({ kind, label }) => <p key={kind} className="pt-1">
+                    {views.length > 1 && <strong>{label} · </strong>}{drawingMethod[kind]}
+                  </p>)}
+                </Disclosure> : role ? <p className="text-xs text-muted-foreground">{role}</p> : null}
                 <fieldset disabled={locked} className="takeoff-prep-detail min-w-0">
-                  {role && views.length ? <Disclosure className="text-xs text-muted-foreground"
-                    label={`${views.length === 1 ? views[0].label : "Vues multiples"} · ${role}`}>
-                    {views.map(({ kind, label }) => <p key={kind} className="pt-1">
-                      {views.length > 1 && <strong>{label} · </strong>}{drawingMethod[kind]}
-                    </p>)}
-                  </Disclosure> : role ? <p className="text-xs text-muted-foreground">{role}</p> : null}
                   {suggestedRevision && <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span>{source.plan_identity?.revision ? "Cartouche" : "Nom du fichier"} · vérifiez l’indice sur le plan.</span>
                     <Button type="button" size="xs" variant="outline" disabled={locked || briefUnavailable}
