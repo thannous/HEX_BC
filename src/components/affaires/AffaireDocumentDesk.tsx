@@ -411,10 +411,16 @@ export function AffaireDocumentDesk({
     } catch {
       setMessage("Analyse interrompue. Actualisez le dossier, puis réessayez.");
     } finally {
-      running.current = false;
-      setBusy(false);
-      setProgress("");
-      void onReload();
+      // Read the saved proposal before offering the old classification again.
+      // The transcription may still be running. Its polling continues independently.
+      setProgress("Actualisation du dossier…");
+      try {
+        await onReload();
+      } finally {
+        running.current = false;
+        setBusy(false);
+        setProgress("");
+      }
     }
   }
   const selectableRows = rows.filter(canClassifyDossierDocument);

@@ -1,20 +1,24 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
+import { retryAffaireDocumentAnalysis } from "@/app/dashboard/affaires/_actions/intake";
 import { AffaireDocumentDesk } from "./AffaireDocumentDesk";
 import { OverviewPiecesCard } from "./AffaireOverviewCards";
 import { addressOpensDocuments } from "./useAffaireDocumentsDrawer";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), useRouter: () => ({}) }));
-vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({}));
+vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ retryAffaireDocumentAnalysis: vi.fn() }));
 vi.mock("./PlanDocumentTools", () => ({ PlanDocumentTools: () => null }));
 vi.mock("./DrawingComparison", () => ({ DrawingComparison: () => null }));
 vi.mock("./GoogleDriveImport", () => ({ GoogleDriveImport: () => null }));
 vi.mock("./IntakeDropzone", () => ({ IntakeDropzone: () => null }));
 vi.mock("./IntakeDocumentCard", () => ({ IntakeDocumentCard: () => null }));
 vi.mock("./IntakeAnalysisLaunch", () => ({ IntakeAnalysisLaunch: () => null }));
-vi.mock("./IntakeAiControls", () => ({ IntakeAnalysisRetryDialog: () => null }));
+vi.mock("./IntakeAiControls", () => ({
+  IntakeAnalysisRetryDialog: ({ onSubmit }: { onSubmit: (choice: unknown) => void }) =>
+    <button onClick={() => onSubmit({ source: "rules_only" })}>Démarrer la relance</button>,
+}));
 vi.mock("./IntakeUploadFeedback", () => ({ useIntakeUploadFeedback: () => ({ files: [] }) }));
 vi.mock("./useAffaireDossier", () => ({ useDossierPoll: () => {} }));
 vi.mock("./IntakeDocumentTranscription", () => ({ IntakeDocumentTranscription: () => null }));
@@ -56,4 +60,26 @@ it("opens the selected file from the actual overview link, shows sheet rows and 
   expect(open).not.toHaveBeenCalled();
   fireEvent.click(preview.getByRole("button", { name: "Importer cette DPGF" }));
   expect(open).toHaveBeenCalledExactlyOnceWith("second");
+});
+
+it("waits for the updated dossier before offering a second analysis or announcing the details", async () => {
+  const files = [{ ...row("plan", "Plan.pdf"), detectedCategory: "plans" as const, analysisLaunched: true }];
+  const reading = Promise.withResolvers<void>();
+  const onReload = vi.fn(() => reading.promise);
+  vi.mocked(retryAffaireDocumentAnalysis).mockResolvedValueOnce({
+    message: "Classement conservé.", failures: [], analyzedDocumentIds: ["plan"], batchId: "batch",
+  });
+  render(<AffaireDocumentDesk canManage projectId={projectId} projectName="Les Tilleuls"
+    workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
+    onReload={onReload} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
+  const retry = screen.getByRole("button", { name: "Relancer l’analyse de Plan.pdf" });
+  fireEvent.click(retry);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Démarrer la relance" })); });
+  expect(onReload).toHaveBeenCalledOnce();
+  expect(retry).toBeDisabled();
+  expect(screen.queryByText("Classement conservé.")).not.toBeInTheDocument();
+  await act(async () => { reading.resolve(); });
+  expect(screen.getByText("Classement conservé.")).toBeInTheDocument();
+  expect(retry).toBeEnabled();
+  expect(onReload).toHaveBeenCalledOnce();
 });
