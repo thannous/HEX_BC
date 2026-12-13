@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useSyncExternalStore, type RefObject } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 
 import {
   initialPlanPointerState, planPointerStep, type PlanPointerEvent, type PlanPointerIntent, type PlanPointerKind, type PlanPointerSample,
@@ -73,11 +73,12 @@ export function usePlanPointers(frame: RefObject<HTMLElement | null>, { tool, on
 
   const emit = useEffectEvent((intent: PlanPointerIntent) => onIntent(intent));
 
-  useEffect(() => {
+  // A page read may turn a tool on asynchronously. Its first visible frame must already accept the first point.
+  useLayoutEffect(() => {
     dispatch({ type: "tool", tool }, null);
   }, [tool]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = frame.current;
     if (!element || disabled) return;
     const style = element.style;

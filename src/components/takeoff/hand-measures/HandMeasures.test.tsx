@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useLayoutEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 // The hand measures of a length poste on its plan: the tools, the layer, the stroke's controls and the panel over a
@@ -332,9 +333,17 @@ const heldPages = (state: ReturnType<typeof double>["state"]) => state.heldProbe
 describe("the probe of a page with no tracé yet", () => {
   it("turns a tool asked while it reads on once it is answered, the scale asked first where the page has none", async () => {
     const { state, client } = double();
+    // The first click can arrive as soon as the scale surface appears, before passive effects run.
+    function FirstPoint() {
+      const tool = useHandMeasures()?.tool;
+      useLayoutEffect(() => {
+        if (tool === "scale") tap(85, 400);
+      }, [tool]);
+      return null;
+    }
     state.holdProbes = true;
     state.probeScale = null;
-    mount(client);
+    mount(client, { children: <FirstPoint /> });
     await waitFor(() => expect(heldPages(state)).toEqual([1]));
     const traceTool = await screen.findByRole("button", { name: "Tracer une longueur" });
     fireEvent.click(traceTool);
@@ -343,6 +352,9 @@ describe("the probe of a page with no tracé yet", () => {
     await waitFor(() => expect(card()).toHaveTextContent(SCALE_FIRST));
     expect(within(card()).getByRole("button", { name: "Tracer sans échelle" })).toBeInTheDocument();
     expect(state.probes).toEqual([1]);
+    tap(905, 400);
+    expect(screen.getByLabelText("Longueur réelle de la cote")).toBeInTheDocument();
+    expect(state.commands).toHaveLength(0);
   });
 
   it("lets a tool asked while it reads go on where it fails", async () => {
