@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,7 +96,7 @@ import { entryPlans } from "@/lib/takeoff/item-entry-choice";
 import { planTraceValue, sumPlanTraceValues } from "@/lib/takeoff/plan-traces/values";
 import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 import {
-  DETAIL_ITEMS, DETAIL_PLANS, DETAIL_PROJECT, DETAIL_READINGS, ITEMS, JOB_EARLIER, JOB_R1, JOB_RDC, PLAN_R1, PLAN_RDC, detailReadings,
+  COPY_R1, COPY_RDC, DETAIL_ITEMS, DETAIL_PLANS, DETAIL_PROJECT, DETAIL_READINGS, ITEMS, JOB_EARLIER, JOB_R1, JOB_RDC, PLAN_R1, PLAN_RDC, detailReadings,
   fixtureMeasureReview, planViews,
 } from "@/lib/takeoff/item-detail.test-fixtures";
 import { fixtureItemTable } from "@/lib/takeoff/item-table.test-fixtures";
@@ -733,13 +734,124 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     const opened = openAnalysis(first);
     await settle();
     const shown = frame();
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(1);
+    expect(getDocument).toHaveBeenCalledTimes(1);
+    expect(getDocument).toHaveBeenCalledWith(expect.objectContaining({ url: `/api/takeoff/jobs/${JOB_RDC}/vector-plans/${COPY_RDC}` }));
     fireEvent.click(within(screen.getByRole("toolbar", { name: "Fenêtres" })).getByRole("button", { name: "Cadre de cette analyse" }));
     expect(screen.getByRole("tabpanel", { name: "Cadre de cette analyse" })).toBeInTheDocument();
-    const refreshed: AnalysisReview = { ...first, listRevision: 2, initial: { ...first.initial, listRevisionId: "revision-after-add" } };
+    // Saving a template and then adding the selected finds produce two new server payloads. The second
+    // carries the new list revision, but neither changes the item being viewed.
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={structuredClone(first)} />);
+    await settle();
+    const refreshed: AnalysisReview = { ...first, listRevision: 2, initial: { ...structuredClone(first.initial), listRevisionId: "revision-after-add" } };
     opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={refreshed} />);
     await settle();
     expect(screen.getByRole("tabpanel", { name: "Cadre de cette analyse" })).toBeInTheDocument();
     expect(frame()).toBe(shown);
+    expect(getDocument).toHaveBeenCalledTimes(1);
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(1);
+
+    // A changed entry must refresh the plan menu even on the same list.
+    const changed = structuredClone(refreshed);
+    const basin = changed.initial.page.lines.find((line) => line.itemId === ITEMS.basin)!;
+    basin.targets.entryRevision += 1;
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={changed} />);
+    await settle();
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(2);
+    expect(getDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries an unsuccessful plan menu read on the next server opening", async () => {
+    const first = await rdcAnalysis();
+    let fail!: () => void;
+    client.fetchItemLine.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      fail = () => reject(new TypeError("offline"));
+    }));
+    const opened = openAnalysis(first);
+    await settle();
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Changer de plan" })).toBeNull();
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={structuredClone(first)} />);
+    await act(async () => fail());
+    await settle();
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Changer de plan" })).toBeVisible();
+  });
+
+  it("can discover a newly measured floor on the same item after a list refresh", async () => {
+    const user = userEvent.setup();
+    scenario.readings = DETAIL_READINGS.filter(({ itemId, planKey }) => itemId !== ITEMS.basin || planKey !== PLAN_R1);
+    const first = await rdcAnalysis();
+    const opened = openAnalysis(first);
+    await settle();
+    expect(screen.queryByRole("button", { name: "Changer de plan" })).toBeNull();
+    scenario.readings = DETAIL_READINGS;
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={structuredClone(first)} />);
+    await settle();
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Vérifier les autres plans du poste" }));
+    expect(await screen.findByRole("menuitem", { name: /^Plan R\+1/ })).toBeVisible();
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks the other plan on opening the menu after a list refresh, never offering its stale reading", async () => {
+    const user = userEvent.setup();
+    const first = await rdcAnalysis();
+    const opened = openAnalysis(first);
+    await settle();
+    const changed = tableOf();
+    const line = changed.page.lines.find((entry) => entry.itemId === ITEMS.basin)!;
+    const other = line.readings.find((reading) => reading.planKey === PLAN_R1)!;
+    other.answer = { ...other.answer!, jobId: JOB_EARLIER };
+    let reply!: () => void;
+    let finishEarlier!: () => void;
+    const previous = tableOf();
+    client.fetchItemLine.mockImplementationOnce(() => new Promise((resolve) => {
+      finishEarlier = () => resolve({ projectId: DETAIL_PROJECT, canReview: true, line: previous.page.lines.find((entry) => entry.itemId === ITEMS.basin)!,
+        plans: previous.plans, names: previous.names });
+    })).mockImplementationOnce(() => new Promise((resolve) => {
+      reply = () => resolve({ projectId: DETAIL_PROJECT, canReview: true, line, plans: changed.plans, names: changed.names });
+    }));
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={structuredClone(first)} />);
+    await settle();
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(1);
+    const trigger = screen.getByRole("button", { name: "Changer de plan" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("menuitem", { name: /^Plan R\+1/ })).toBeNull();
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={structuredClone(first)} />);
+    await act(async () => finishEarlier());
+    await settle();
+    expect(client.fetchItemLine).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("menuitem", { name: /^Plan R\+1/ })).toBeNull();
+    await act(async () => reply());
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: /^Plan RDC/ })).toHaveFocus());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: /^Plan RDC/ })).toHaveFocus());
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: /^Plan R\+1/ })).toHaveFocus();
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValueOnce({ ok: false, status: 404, message: "Lecture introuvable." });
+    await user.keyboard("{Enter}");
+    expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledWith(DETAIL_PROJECT, JOB_EARLIER, PLAN_R1, null, ITEMS.basin);
+  });
+
+  it("returns to the selected plan when checking finds no other plan for the item", async () => {
+    const user = userEvent.setup();
+    const first = await rdcAnalysis();
+    const opened = openAnalysis(first);
+    await settle();
+    scenario.readings = DETAIL_READINGS.filter(({ itemId, planKey }) => itemId !== ITEMS.basin || planKey !== PLAN_R1);
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={structuredClone(first)} />);
+    await settle();
+    screen.getByRole("button", { name: "Changer de plan" }).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Aucun autre plan pour ce poste.")).toBeVisible();
+    await user.keyboard("{Escape}");
+    const tabs = screen.getByRole("tablist", { name: "Plans du poste" });
+    await waitFor(() => expect(within(tabs).getByRole("tab", { selected: true })).toHaveFocus());
   });
 
   // The affaire's list changed since the analysis was opened (a poste added from its ouvrages repérés, here or elsewhere):
@@ -994,12 +1106,15 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
   it("opens another plan of the item's tabs on the same route, the way back returning to the plan left", async () => {
     open(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
+    expect(getDocument).toHaveBeenCalledTimes(1);
     const entries = window.history.length;
     fireEvent.click(within(screen.getByRole("tablist", { name: "Plans du poste" })).getByRole("tab", { name: /^Plan R\+1/ }));
     await settle();
     expect(push).not.toHaveBeenCalled();
     expect(window.history.length).toBe(entries + 1);
     expect([here().get("plan"), here().get("lecture")]).toEqual([PLAN_R1, JOB_R1]);
+    expect(getDocument).toHaveBeenCalledTimes(2);
+    expect(getDocument).toHaveBeenLastCalledWith(expect.objectContaining({ url: `/api/takeoff/jobs/${JOB_R1}/vector-plans/${COPY_R1}` }));
     await act(async () => { window.history.back(); });
     await settle();
     expect([here().get("plan"), here().get("lecture")]).toEqual([PLAN_RDC, JOB_RDC]);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup } from "@ui-sdk/react/toolbar";
 import {
   ChevronDown, ChevronUp, Hand, Highlighter, ListFilter, Maximize2, Minus, MousePointer2, Plus, Shapes,
@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  bareKeyMayDecide, useWorkspaceNarrow, useWorkspacePlanOnly, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceTabs, WorkspaceToolAction,
+  bareKeyMayDecide, useWorkspaceNarrow, useWorkspacePlanOnly, WORKSPACE_PANE_ATTRIBUTE, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceTabs, WorkspaceToolAction,
   WorkspaceToolbar, WorkspaceToolButton, WorkspaceToolFlyout, type WorkspaceToolFlyoutAnchor,
 } from "@/components/workspace";
 import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
@@ -83,6 +83,7 @@ export type ItemDetailPlanTabsReview = {
   planName: string | null;
   /** The item over the whole affaire, read apart (a review's list holds its one plan): every plan it is on. */
   poste?: { line: ItemDetailLine; planNames: Record<string, string> } | null;
+  check?: { source: number; read: () => void; busy: boolean; failed: boolean; possible: boolean };
   /** Opens another plan of the item: its reading's review, or the item's detail on a plan still to measure. */
   onOpenPlan?: (planKey: string, jobId: string | null) => void;
 };
@@ -110,8 +111,8 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
   const tabs: PlanTab[] = review ? [{ value: review.planKey, label: shownName ?? review.planName ?? "Plan de l’analyse", jobId: null }]
     : line ? planTabsOf(line, planNames, shown, shownName) : [];
   const others = review?.poste && review.onOpenPlan ? planTabsOf(review.poste.line, review.poste.planNames, review.planKey, shownName) : [];
-  const change = review?.onOpenPlan && others.some(({ value }) => value !== review.planKey)
-    ? <ChangePlanMenu plans={others} current={review.planKey} onOpen={review.onOpenPlan} /> : null;
+  const change = review?.onOpenPlan
+    ? <ChangePlanMenu plans={others} current={review.planKey} onOpen={review.onOpenPlan} check={review.check} /> : null;
   return (
     <>
       {tabs.length ? (
@@ -129,16 +130,42 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
 }
 
 /** « Changer de plan »: the item's plans, the one shown marked; choosing another opens it, choosing it does nothing. */
-function ChangePlanMenu({ plans, current, onOpen }: {
+function ChangePlanMenu({ plans, current, onOpen, check }: {
   plans: readonly PlanTab[]; current: string; onOpen: (planKey: string, jobId: string | null) => void;
+  check?: ItemDetailPlanTabsReview["check"];
 }) {
+  const [open, setOpen] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const read = useEffectEvent(() => check?.read());
+  // Serialize checks. A second refresh may arrive before the first request finishes.
+  const ready = Boolean(check && !check.busy && !check.failed);
+  useEffect(() => { if (open && ready) read(); }, [open, ready, check?.source]);
+  const other = plans.some(({ value }) => value !== current);
+  const label = other ? "Changer de plan" : "Vérifier les autres plans du poste";
+  // The menu could open before it had any choices for the keyboard to focus.
+  const checking = Boolean(check);
+  const waiting = useRef(false);
+  useLayoutEffect(() => {
+    if (waiting.current && open && !checking && other) content.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    waiting.current = open && checking;
+  }, [open, checking, other]);
+  if (!open && !other && !check?.possible) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger aria-label="Changer de plan" title="Changer de plan"><ChevronDown aria-hidden="true" /></DropdownMenuTrigger>
-      <DropdownMenuContent className="w-auto! min-w-56 max-w-[calc(100vw-2rem)]">
+    <DropdownMenu onOpenChange={(next, details) => {
+      if (next && check?.failed && !check.busy) check.read();
+      // When the last other plan is gone the trigger leaves with the menu.
+      if (!next && details.reason === "escape-key" && !other && !check) {
+        trigger.current?.closest(`[${WORKSPACE_PANE_ATTRIBUTE}]`)?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+      }
+      setOpen(next);
+    }}>
+      <DropdownMenuTrigger ref={trigger} aria-label={label} title={label}><ChevronDown aria-hidden="true" /></DropdownMenuTrigger>
+      <DropdownMenuContent ref={content} className="w-auto! min-w-56 max-w-[calc(100vw-2rem)]">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Plans du poste</DropdownMenuLabel>
-          {plans.map((entry) => (
+          {check || !other ? <div role="status" className="px-2 py-1 text-sm">{!check ? "Aucun autre plan pour ce poste."
+            : check.failed && !check.busy ? "Lecture impossible. Rouvrez le menu pour réessayer." : "Vérification des plans…"}</div> : plans.map((entry) => (
             <DropdownMenuChoiceItem key={entry.value} checked={entry.value === current}
               onSelect={() => { if (entry.value !== current) onOpen(entry.value, entry.jobId); }}>
               <span className="truncate" title={entry.label}>{entry.label}</span>

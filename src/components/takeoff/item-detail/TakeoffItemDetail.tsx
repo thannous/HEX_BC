@@ -70,6 +70,7 @@ import {
   DETAIL_PANELS, itemDetailEndZones, itemDetailWindows, ItemDetailWindowTabsScope, WINDOW_IDS,
 } from "@/components/takeoff/item-detail/ItemDetailEndColumn";
 import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
+import { useReviewPlanMenu } from "./useReviewPlanMenu";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
   ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail, PlanAnnotationLayer,
@@ -1172,11 +1173,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     delete target.marksRevision;
     pushAddress(target, perimeterOnPlan(planKey, jobId));
   };
-  // « Changer de plan » in a review: the item over the whole affaire, read again after each command of the page (the last
-  // read kept meanwhile, and shown only for the item it is about).
-  const poste = useSWR(analysis && otherPlans ? ["poste-plans", viewerKey, projectId, readerIdentity(reader), itemId, version] : null,
-    () => otherPlans!.read(itemId), { revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: true });
-  const postePlanNames = useMemo(() => Object.fromEntries((poste.data?.plans ?? []).map(({ key, name }) => [key, name])), [poste.data]);
+  const planMenu = useReviewPlanMenu({ analysis, otherPlans, projectId, viewerKey, itemId, version,
+    menuSource: readerIdentity(reader) });
   /**
    * Another plan of the item, from the analysis perimeter (« Changer de plan »): the analysis of its reading, or the
    * whole affaire for a plan nothing read yet; the item kept, nothing of this reading's page, answer or mark.
@@ -1566,7 +1564,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     actions={postesPanel ? null : narrowActions} /> : null}
                   {showItem ? <WithItemPlan>{(plan) => <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
                     review={analysis ? { planKey: analysis.planKey, planName: analysis.planName,
-                      poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
+                      ...planMenu,
                       onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} />}</WithItemPlan> : null}
                 </> : null}
                 topEnd={<ItemDetailPlanOnlyTrail items={shownTrail ?? null} reading={readingLabel ?? null} progress={progress} />} topTools={planSearch.field}
