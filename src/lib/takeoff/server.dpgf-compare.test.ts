@@ -1276,7 +1276,16 @@ describe("takeoff DPGF comparison server helpers", () => {
     expect(first.rows[0].proofs.length).toBeGreaterThan(1);
     const savedCount = mock.state.evidences.length;
     expect(mock.state.evidenceSelects).toHaveLength(2);
-    expect(mock.state.evidenceSelects.every(columns => !columns.includes("payload"))).toBe(true);
+    const [sync, display] = mock.state.evidenceSelects.map(columns => columns.split(",").map(key => key.trim()));
+    expect(sync).toEqual(expect.arrayContaining(["fingerprint", "source_record_table", "source_record_id"]));
+    expect(display).toEqual(expect.arrayContaining(["id", "created_at", "estimate_item_id", "label", "source_label"]));
+    for (const column of ["tenant_id", "project_id", "version_id", "takeoff_job_id", "payload", "author_user_id"]) {
+      expect(sync).not.toContain(column);
+      expect(display).not.toContain(column);
+    }
+    for (const column of ["fingerprint", "source_record_table", "source_record_id"]) {
+      expect(display).not.toContain(column);
+    }
     mock.state.evidences.reverse();
     mock.fromMock.mockClear();
     const same = await read();
@@ -1386,7 +1395,10 @@ describe("takeoff DPGF comparison server helpers", () => {
     });
 
     const activeComment = panel.evidences.find((evidence) => evidence.type === "comment");
-    expect(mock.state.evidenceSelects.at(-1)).toContain("supersedes_evidence_id");
+    expect(mock.state.evidenceSelects.at(-1)?.split(",").map(key => key.trim())).toEqual(
+      expect.arrayContaining(["tenant_id", "project_id", "version_id", "takeoff_job_id", "payload", "author_user_id",
+        "fingerprint", "source_record_table", "source_record_id", "supersedes_evidence_id"])
+    );
     expect(activeComment).toMatchObject({
       author_name: "Nadia Review",
       note: "Hypothese mise a jour.",

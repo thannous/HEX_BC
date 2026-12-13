@@ -11,6 +11,8 @@ import {
 } from "@/lib/takeoff/evidence";
 import {
   normalizeEvidenceRow,
+  normalizeProofRow,
+  normalizeSyncRow,
   prepareTakeoffLineEvidenceSync,
 } from "@/lib/takeoff/evidence-preparation";
 import type { TakeoffDpgfComparisonRow } from "@/lib/takeoff/types";
@@ -125,6 +127,22 @@ function createComparisonRow(
     ...overrides,
   };
 }
+
+describe("evidence projections", () => {
+  it("uses the same displayed proof from all projections and fails on a missing selected field", () => {
+    const row = createEvidenceRow();
+    const [shown, sync, history] = [normalizeProofRow(row), normalizeSyncRow(row), normalizeEvidenceRow(row)];
+    expect(mapActiveLineEvidenceRowsToProofs([shown])).toEqual(mapActiveLineEvidenceRowsToProofs([history]));
+    expect(mapActiveLineEvidenceRowsToProofs([sync])).toEqual(mapActiveLineEvidenceRowsToProofs([history]));
+    expect(shown).not.toHaveProperty("payload");
+    expect(shown).not.toHaveProperty("fingerprint");
+    expect(sync).not.toHaveProperty("tenant_id");
+    expect(() => normalizeProofRow({ ...row, label: undefined })).toThrow();
+    expect(() => normalizeSyncRow({ ...row, fingerprint: "" })).toThrow();
+    expect(() => normalizeEvidenceRow({ ...row, project_id: null })).toThrow();
+    expect(() => normalizeProofRow(null)).toThrow();
+  });
+});
 
 describe("mapActiveLineEvidenceRowsToProofs", () => {
   it("keeps active rows and drops invalidated history", () => {
@@ -310,6 +328,52 @@ describe("prepareTakeoffLineEvidenceSync", () => {
     jobId: JOB_ID,
     now: "2026-10-28T10:00:00.000Z",
   };
+
+  it("reuses a price formatter per currency without changing stored prices or fingerprints", () => {
+    const currencies = ["EUR", "USD", " ", "EUR", "USD"];
+    const rows = currencies.map((_, i) => createComparisonRow({ line_id: "line-" + i }));
+    const supplierPriceByEstimateItemId = new Map(rows.map(({ line_id }, i) => [line_id, {
+      id: "sku-" + i, currency: currencies[i], unit: "u", unit_price_cents: 123450 + i,
+      supplier_sku: null, valid_from: "2026-01-01", valid_to: null, notes: "Barème fictif",
+    }]));
+    const prices = currencies.map((code, i) => new Intl.NumberFormat("fr-FR", {
+      style: "currency", currency: code.trim() || "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2,
+    }).format((123450 + i) / 100));
+    const format = vi.spyOn(Intl, "NumberFormat");
+    try {
+      const plan = prepareTakeoffLineEvidenceSync({ ...context, rows, supplierPriceByEstimateItemId, existingRows: [] });
+      expect(format).toHaveBeenCalledTimes(2);
+      const entries = plan.inserts.filter(row => row.evidence_type === "price_source");
+      expect(entries.map(entry => entry.fingerprint)).toEqual(prices.map((price, i) => JSON.stringify({
+        kind: "fact", label: "Prix fournisseur selectionne", price_note: price,
+        supplier_price_id: "sku-" + i, type: "price_source",
+      })));
+      expect(entries.map(entry => entry.note)).toEqual(prices.map(price => price + " / u - Barème fictif"));
+    } finally {
+      format.mockRestore();
+    }
+  });
+
+  it("keeps a formula fingerprint canonical and links replacements to their own line", () => {
+    const source = createComparisonRow().linked_takeoff_items[0];
+    const rows = ["line-a", "line-b"].map(line_id => createComparisonRow({
+      line_id, takeoff_quantity: 8,
+      linked_takeoff_items: [{ ...source, item_id: "takeoff-2" }, source],
+    }));
+    const prepare = (existingRows: ReturnType<typeof normalizeEvidenceRow>[]) =>
+      prepareTakeoffLineEvidenceSync({ ...context, rows, existingRows });
+    const first = prepare([]);
+    const existing = first.inserts.map((entry, i) => normalizeEvidenceRow({ ...entry, id: "proof-" + i }));
+    const formulas = existing.filter(row => row.evidence_type === "formula");
+    expect(formulas.map(row => row.fingerprint)).toEqual(rows.map(({ line_id }) => JSON.stringify({
+      kind: "inference", line_id, linked_takeoff_item_ids: ["takeoff-1", "takeoff-2"],
+      quantity_unit: "u", takeoff_quantity: 8, type: "formula",
+    })));
+    rows.forEach(row => row.takeoff_quantity = 9);
+    const changed = prepare(existing);
+    expect(changed.invalidateIds).toEqual(formulas.map(row => row.id));
+    expect(changed.inserts.map(entry => entry.supersedes_evidence_id)).toEqual(changed.invalidateIds);
+  });
 
   it("uses the explicit snapshot time while keeping the human decision date", () => {
     const decidedAt = "2026-10-27T12:00:00.000Z";

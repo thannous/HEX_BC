@@ -5,7 +5,7 @@ import { type AuthenticatedTakeoffContext, getAuthenticatedTakeoffContext } from
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { takeoffJobIdSchema, type TakeoffLineEvidencePanelQuery } from "@/lib/takeoff/schemas";
 import type { TakeoffDpgfComparisonResponse, TakeoffLineEvidencePanelResponse } from "@/lib/takeoff/types";
-import type { SupplierPriceEvidenceRow } from "@/lib/takeoff/evidence-preparation";
+import type { ProofRow, SupplierPriceEvidenceRow } from "@/lib/takeoff/evidence-preparation";
 import { type TakeoffDpgfEstimateItem } from "@/lib/takeoff/dpgf-comparison-preparation";
 import { loadTakeoffDpgfComparisonContext } from "@/lib/takeoff/dpgf-comparison-context-server";
 import type { TakeoffDpgfComparisonContext } from "@/lib/takeoff/dpgf-comparison-context-server";
@@ -101,17 +101,17 @@ export async function syncAndHydrateTakeoffLineProofs(input: {
     includeHistory: false,
   });
 
-  const proofsByLineId = new Map<string, ReturnType<typeof mapActiveLineEvidenceRowsToProofs>>();
-  for (const evidenceRow of evidenceRows) {
-    const current = proofsByLineId.get(evidenceRow.estimate_item_id) ?? [];
-    current.push(...mapActiveLineEvidenceRowsToProofs([evidenceRow]));
-    proofsByLineId.set(evidenceRow.estimate_item_id, current);
+  const byLine = new Map<string, ProofRow[]>();
+  for (const row of evidenceRows) {
+    const current = byLine.get(row.estimate_item_id);
+    if (current) current.push(row);
+    else byLine.set(row.estimate_item_id, [row]);
   }
 
-  return input.rows.map((row) => ({
-    ...row,
-    proofs: proofsByLineId.get(row.line_id) ?? row.proofs,
-  }));
+  return input.rows.map(row => {
+    const proofs = byLine.get(row.line_id);
+    return { ...row, proofs: proofs ? mapActiveLineEvidenceRowsToProofs(proofs) : row.proofs };
+  });
 }
 
 export async function refreshTakeoffLineEvidenceSnapshot(input: {

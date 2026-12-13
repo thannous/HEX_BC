@@ -5,6 +5,10 @@ import { mapSupabaseError } from "@/lib/http/api-response";
 import { TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import {
   normalizeEvidenceRow,
+  normalizeProofRow,
+  normalizeSyncRow,
+  type EvidenceRow,
+  type ProofRow,
   type SupplierPriceEvidenceRow,
   type TakeoffLineEvidenceSyncPlan,
 } from "@/lib/takeoff/evidence-preparation";
@@ -101,13 +105,14 @@ export async function listSupplierPriceEvidenceRows(input: {
   return new Map(normalizedRows.map((row) => [row.id, row] as const));
 }
 
-// Synchronization compares persisted fingerprints. Only the history panel
-// needs the underlying JSON, file location, authors and invalidation details.
-const ACTIVE_EVIDENCE_COLUMNS =
-  "id, created_at, tenant_id, project_id, version_id, takeoff_job_id, estimate_item_id, fingerprint, " +
-  "evidence_type, evidence_kind, label, source_label, confidence_score, note, source_record_table, source_record_id, invalidated_at";
-const FULL_EVIDENCE_COLUMNS = ACTIVE_EVIDENCE_COLUMNS +
-  ", source_file_name, source_page, payload, author_user_id, invalidated_by, invalidation_reason, supersedes_evidence_id";
+// The equality filters and RLS still check the scope. Only the history
+// panel reads the four scope IDs, original payloads and audit metadata.
+const PROOF_COLUMNS =
+  "id, created_at, estimate_item_id, evidence_type, evidence_kind, label, source_label, confidence_score, note, invalidated_at";
+const SYNC_COLUMNS = PROOF_COLUMNS + ", fingerprint, source_record_table, source_record_id";
+const FULL_EVIDENCE_COLUMNS = SYNC_COLUMNS +
+  ", tenant_id, project_id, version_id, takeoff_job_id, source_file_name, source_page, payload, author_user_id, " +
+  "invalidated_by, invalidation_reason, supersedes_evidence_id";
 
 export async function listActiveTakeoffLineEvidenceRows(input: {
   supabase: EvidenceSupabaseClient;
@@ -124,7 +129,7 @@ export async function listActiveTakeoffLineEvidenceRows(input: {
   const { data, error } = await readAllRowsInChunks(lineIds, (pageIds) => input.supabase
     .from("estimate_line_evidences")
     .select(
-      ACTIVE_EVIDENCE_COLUMNS,
+      SYNC_COLUMNS,
       { count: "exact" }
     )
     .eq("tenant_id", input.tenantId)
@@ -144,7 +149,7 @@ export async function listActiveTakeoffLineEvidenceRows(input: {
     );
   }
 
-  return (Array.isArray(data) ? data : []).map((row) => normalizeEvidenceRow(row));
+  return (Array.isArray(data) ? data : []).map(normalizeSyncRow);
 }
 
 export async function applyTakeoffLineEvidenceSyncPlan(input: {
@@ -190,14 +195,18 @@ export async function applyTakeoffLineEvidenceSyncPlan(input: {
   }
 }
 
-export async function listTakeoffLineEvidenceRows(input: {
+type EvidenceListInput = {
   supabase: EvidenceSupabaseClient;
   tenantId: string;
   versionId: string;
   jobId: string;
   lineIds: string[];
   includeHistory: boolean;
-}) {
+};
+
+export function listTakeoffLineEvidenceRows(input: EvidenceListInput & { includeHistory: true }): Promise<EvidenceRow[]>;
+export function listTakeoffLineEvidenceRows(input: EvidenceListInput): Promise<ProofRow[]>;
+export async function listTakeoffLineEvidenceRows(input: EvidenceListInput) {
   const uniqueLineIds = [...new Set(input.lineIds)];
   if (uniqueLineIds.length === 0) {
     return [];
@@ -207,7 +216,7 @@ export async function listTakeoffLineEvidenceRows(input: {
     let query = input.supabase
       .from("estimate_line_evidences")
       .select(
-        input.includeHistory ? FULL_EVIDENCE_COLUMNS : ACTIVE_EVIDENCE_COLUMNS,
+        input.includeHistory ? FULL_EVIDENCE_COLUMNS : PROOF_COLUMNS,
         { count: "exact" }
       )
       .eq("tenant_id", input.tenantId)
@@ -233,7 +242,8 @@ export async function listTakeoffLineEvidenceRows(input: {
     );
   }
 
-  return (Array.isArray(data) ? data : []).map((row) => normalizeEvidenceRow(row));
+  const rows = Array.isArray(data) ? data : [];
+  return input.includeHistory ? rows.map(normalizeEvidenceRow) : rows.map(normalizeProofRow);
 }
 
 export async function listEvidenceAuthorNames(input: {

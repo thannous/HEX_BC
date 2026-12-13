@@ -59,9 +59,7 @@ type DesiredEvidenceSpec = Omit<
   | "invalidated_at"
   | "invalidated_by"
   | "invalidation_reason"
-> & {
-  replacement_key: string;
-};
+>;
 
 const ACTIVE_EVIDENCE_INVALIDATION_REASON = "snapshot_replaced";
 function asNullableString(value: unknown) {
@@ -85,7 +83,13 @@ function asJsonObject(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : {};
 }
 
-export function normalizeEvidenceRow(row: unknown): EvidenceRow {
+// Separate projections keep the proof list independent of the history
+// panel and avoid constructing placeholder fields for data never selected.
+export type ProofRow = Pick<EvidenceRow, "id" | "created_at" | "estimate_item_id" | "evidence_type" |
+  "evidence_kind" | "label" | "source_label" | "confidence_score" | "note" | "invalidated_at">;
+type SyncRow = ProofRow & Pick<EvidenceRow, "fingerprint" | "source_record_table" | "source_record_id">;
+
+function evidenceRecord(row: unknown) {
   if (!isRecord(row)) {
     throw unprocessableEntity(
       "Données estimate_line_evidences invalides en base.",
@@ -93,116 +97,88 @@ export function normalizeEvidenceRow(row: unknown): EvidenceRow {
       "VALIDATION_ERROR"
     );
   }
+  return row;
+}
 
-  const requiredStrings = [
-    "id",
-    "created_at",
-    "tenant_id",
-    "project_id",
-    "version_id",
-    "takeoff_job_id",
-    "estimate_item_id",
-    "fingerprint",
-    "evidence_type",
-    "evidence_kind",
-    "label",
-    "source_label",
-  ] as const;
-
-  for (const key of requiredStrings) {
-    asRequiredString(row, key);
-  }
-
+export function normalizeProofRow(value: unknown): ProofRow {
+  const row = evidenceRecord(value);
   return {
     id: asRequiredString(row, "id"),
     created_at: asRequiredString(row, "created_at"),
-    tenant_id: asRequiredString(row, "tenant_id"),
-    project_id: asRequiredString(row, "project_id"),
-    version_id: asRequiredString(row, "version_id"),
-    takeoff_job_id: asRequiredString(row, "takeoff_job_id"),
     estimate_item_id: asRequiredString(row, "estimate_item_id"),
-    fingerprint: asRequiredString(row, "fingerprint"),
     evidence_type: asRequiredString(row, "evidence_type") as EvidenceRow["evidence_type"],
     evidence_kind: asRequiredString(row, "evidence_kind") as EvidenceRow["evidence_kind"],
     label: asRequiredString(row, "label"),
     source_label: asRequiredString(row, "source_label"),
-    source_file_name: asNullableString(row.source_file_name),
-    source_page: asFiniteNumber(row.source_page),
     confidence_score: asFiniteNumber(row.confidence_score),
     note: asNullableString(row.note),
+    invalidated_at: asNullableString(row.invalidated_at),
+  };
+}
+
+export function normalizeSyncRow(value: unknown): SyncRow {
+  const row = evidenceRecord(value);
+  return {
+    ...normalizeProofRow(row),
+    fingerprint: asRequiredString(row, "fingerprint"),
     source_record_table: asNullableString(row.source_record_table),
     source_record_id: asNullableString(row.source_record_id),
+  };
+}
+
+export function normalizeEvidenceRow(value: unknown): EvidenceRow {
+  const row = evidenceRecord(value);
+  return {
+    ...normalizeSyncRow(row),
+    tenant_id: asRequiredString(row, "tenant_id"),
+    project_id: asRequiredString(row, "project_id"),
+    version_id: asRequiredString(row, "version_id"),
+    takeoff_job_id: asRequiredString(row, "takeoff_job_id"),
+    source_file_name: asNullableString(row.source_file_name),
+    source_page: asFiniteNumber(row.source_page),
     payload: asJsonObject(row.payload),
     author_user_id: asNullableString(row.author_user_id),
-    invalidated_at: asNullableString(row.invalidated_at),
     invalidated_by: asNullableString(row.invalidated_by),
     invalidation_reason: asNullableString(row.invalidation_reason),
     supersedes_evidence_id: asNullableString(row.supersedes_evidence_id),
   };
 }
 
-function stableSerialize(value: unknown): string {
-  if (value === null || value === undefined) return "null";
-  if (typeof value === "string") return JSON.stringify(value);
-  if (typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
-
-  if (Array.isArray(value)) {
-    return `[${value.map((entry) => stableSerialize(entry)).join(",")}]`;
-  }
-
-  if (!isRecord(value)) {
-    return JSON.stringify(String(value));
-  }
-
-  const entries = Object.keys(value)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${stableSerialize(value[key])}`);
-
-  return `{${entries.join(",")}}`;
+// Keep the exact canonical spelling used by existing snapshots, including
+// null for missing values. Fingerprint fields are scalars or dense ID lists.
+type FingerprintValue = string | number | boolean | null | undefined | readonly string[];
+function buildFingerprint(input: Record<string, FingerprintValue>) {
+  const ordered: Record<string, FingerprintValue> = {};
+  for (const key of Object.keys(input).sort()) ordered[key] = input[key] ?? null;
+  return JSON.stringify(ordered);
 }
 
-function buildFingerprint(input: Record<string, unknown>) {
-  return stableSerialize(input);
+// Used only to link replacements within a single estimate line. This key is
+// never persisted. The stored fingerprint still covers the full evidence.
+function replacementKey(row: Pick<EvidenceRow, "evidence_type" | "source_record_table" | "source_record_id">) {
+  return JSON.stringify([row.evidence_type, row.source_record_table, row.source_record_id]);
 }
 
-function buildReplacementKey(input: Record<string, unknown>) {
-  return stableSerialize(input);
-}
-
-function buildEvidenceReplacementKey(input: {
-  evidence_type: EvidenceRow["evidence_type"];
-  estimate_item_id?: string;
-  source_record_table?: string | null;
-  source_record_id?: string | null;
-}) {
-  const sourceRecordTable = input.source_record_table ?? null;
-  const sourceRecordId = input.source_record_id ?? null;
-
-  return buildReplacementKey({
-    type: input.evidence_type,
-    source_record_table: sourceRecordTable,
-    source_record_id: sourceRecordId,
-    estimate_item_id:
-      sourceRecordTable === null && sourceRecordId === null
-        ? input.estimate_item_id ?? null
-        : null,
-  });
-}
-
-function formatCurrencyCents(value: number, currency: string) {
-  const normalizedCurrency = currency.trim().length > 0 ? currency : "EUR";
-  return new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: normalizedCurrency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value / 100);
+function currencyFormatter() {
+  const formats = new Map<string, Intl.NumberFormat>();
+  return (value: number, currency: string) => {
+    const code = currency.trim().length > 0 ? currency : "EUR";
+    let formatter = formats.get(code);
+    if (!formatter) {
+      formatter = new Intl.NumberFormat("fr-FR", {
+        style: "currency", currency: code, minimumFractionDigits: 2, maximumFractionDigits: 2,
+      });
+      formats.set(code, formatter);
+    }
+    return formatter.format(value / 100);
+  };
 }
 
 function buildDesiredEvidences(input: {
   row: TakeoffDpgfComparisonRow;
   supplierPrice: SupplierPriceEvidenceRow | null;
   now: string;
+  formatPrice: ReturnType<typeof currencyFormatter>;
 }): DesiredEvidenceSpec[] {
   const desired: DesiredEvidenceSpec[] = [];
 
@@ -220,11 +196,6 @@ function buildDesiredEvidences(input: {
       source_page: input.row.dpgf.source_page,
       note: input.row.dpgf.source_page !== null ? `Ligne source ${input.row.dpgf.source_page}` : null,
       position: input.row.dpgf.position,
-    }),
-    replacement_key: buildEvidenceReplacementKey({
-      evidence_type: "dpgf",
-      source_record_table: "estimate_items",
-      source_record_id: input.row.line_id,
     }),
     evidence_type: "dpgf",
     evidence_kind: "fact",
@@ -265,11 +236,6 @@ function buildDesiredEvidences(input: {
         confidence_score: item.confidence,
         note: item.evidence,
       }),
-      replacement_key: buildEvidenceReplacementKey({
-        evidence_type: "takeoff",
-        source_record_table: "takeoff_items",
-        source_record_id: item.item_id,
-      }),
       evidence_type: "takeoff",
       evidence_kind: "fact",
       label: item.designation,
@@ -307,11 +273,6 @@ function buildDesiredEvidences(input: {
           confidence_score: item.confidence,
           note: item.evidence,
         }),
-        replacement_key: buildEvidenceReplacementKey({
-          evidence_type: "plan_zone",
-          source_record_table: "takeoff_items",
-          source_record_id: item.item_id,
-        }),
         evidence_type: "plan_zone",
         evidence_kind: "fact",
         label: item.source_page !== null ? `Zone / page ${item.source_page}` : "Zone plan",
@@ -344,10 +305,6 @@ function buildDesiredEvidences(input: {
         takeoff_quantity: input.row.takeoff_quantity,
         quantity_unit: input.row.quantity_unit,
       }),
-      replacement_key: buildEvidenceReplacementKey({
-        evidence_type: "formula",
-        estimate_item_id: input.row.line_id,
-      }),
       evidence_type: "formula",
       evidence_kind: "inference",
       label: `Somme de ${input.row.linked_takeoff_items.length} items takeoff`,
@@ -369,6 +326,7 @@ function buildDesiredEvidences(input: {
   }
 
   if (input.supplierPrice) {
+    const price = input.formatPrice(input.supplierPrice.unit_price_cents, input.supplierPrice.currency);
     desired.push({
       created_at: input.now,
       fingerprint: buildFingerprint({
@@ -376,15 +334,7 @@ function buildDesiredEvidences(input: {
         kind: "fact",
         supplier_price_id: input.supplierPrice.id,
         label: input.supplierPrice.supplier_sku ?? "Prix fournisseur selectionne",
-        price_note: formatCurrencyCents(
-          input.supplierPrice.unit_price_cents,
-          input.supplierPrice.currency
-        ),
-      }),
-      replacement_key: buildEvidenceReplacementKey({
-        evidence_type: "price_source",
-        source_record_table: "supplier_pricebook",
-        source_record_id: input.supplierPrice.id,
+        price_note: price,
       }),
       evidence_type: "price_source",
       evidence_kind: "fact",
@@ -394,7 +344,7 @@ function buildDesiredEvidences(input: {
       source_page: null,
       confidence_score: null,
       note: [
-        `${formatCurrencyCents(input.supplierPrice.unit_price_cents, input.supplierPrice.currency)} / ${input.supplierPrice.unit}`,
+        `${price} / ${input.supplierPrice.unit}`,
         input.supplierPrice.notes ?? null,
       ]
         .filter((part): part is string => Boolean(part))
@@ -426,11 +376,6 @@ function buildDesiredEvidences(input: {
         decision: input.row.applied_decision.decision,
         reason: input.row.applied_decision.reason,
         source: input.row.applied_decision.source,
-      }),
-      replacement_key: buildEvidenceReplacementKey({
-        evidence_type: "comment",
-        source_record_table: "takeoff_dpgf_review_decisions",
-        source_record_id: input.row.applied_decision.id,
       }),
       evidence_type: "comment",
       evidence_kind:
@@ -538,17 +483,18 @@ export type TakeoffLineEvidenceSyncPlan = {
 
 export function prepareTakeoffLineEvidenceSync(
   input: TakeoffLineEvidenceSyncInput & {
-    existingRows: EvidenceRow[];
+    existingRows: SyncRow[];
     now: string;
   }
 ): TakeoffLineEvidenceSyncPlan {
-  const existingByLineId = new Map<string, EvidenceRow[]>();
+  const existingByLineId = new Map<string, SyncRow[]>();
   for (const row of input.existingRows) {
     const rows = existingByLineId.get(row.estimate_item_id) ?? [];
     rows.push(row);
     existingByLineId.set(row.estimate_item_id, rows);
   }
 
+  const formatPrice = currencyFormatter();
   const invalidateIds: string[] = [];
   const inserts: EvidenceInsert[] = [];
 
@@ -556,6 +502,7 @@ export function prepareTakeoffLineEvidenceSync(
     const desired = buildDesiredEvidences({
       row,
       now: input.now,
+      formatPrice,
       supplierPrice: input.supplierPriceByEstimateItemId?.get(row.line_id) ?? null,
     });
     const existingForLine = existingByLineId.get(row.line_id) ?? [];
@@ -563,7 +510,7 @@ export function prepareTakeoffLineEvidenceSync(
       existingForLine.map((entry) => [entry.fingerprint, entry] as const)
     );
     const desiredFingerprints = new Set(desired.map((entry) => entry.fingerprint));
-    const removedByReplacementKey = new Map<string, EvidenceRow>();
+    const removedByReplacementKey = new Map<string, SyncRow>();
 
     for (const existing of existingForLine) {
       if (desiredFingerprints.has(existing.fingerprint)) {
@@ -571,15 +518,7 @@ export function prepareTakeoffLineEvidenceSync(
       }
 
       invalidateIds.push(existing.id);
-      removedByReplacementKey.set(
-        buildEvidenceReplacementKey({
-          evidence_type: existing.evidence_type,
-          estimate_item_id: existing.estimate_item_id,
-          source_record_table: existing.source_record_table,
-          source_record_id: existing.source_record_id,
-        }),
-        existing
-      );
+      removedByReplacementKey.set(replacementKey(existing), existing);
     }
 
     for (const desiredEntry of desired) {
@@ -587,7 +526,7 @@ export function prepareTakeoffLineEvidenceSync(
         continue;
       }
 
-      const superseded = removedByReplacementKey.get(desiredEntry.replacement_key) ?? null;
+      const superseded = removedByReplacementKey.size ? removedByReplacementKey.get(replacementKey(desiredEntry)) : null;
       inserts.push({
         created_at: desiredEntry.created_at,
         tenant_id: input.tenantId,
@@ -656,7 +595,7 @@ export function buildTakeoffLineEvidencePanel(input: {
 }
 
 export function mapActiveLineEvidenceRowsToProofs(
-  rows: EvidenceRow[]
+  rows: ProofRow[]
 ): TakeoffDpgfComparisonProof[] {
   return rows
     .filter((row) => row.invalidated_at === null)
