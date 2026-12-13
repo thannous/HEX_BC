@@ -1,6 +1,9 @@
 name: Aggregate Calc v3
 description: Verify the selected groups and retain their evidence for the checked-out revision.
 inputs:
+  prepared:
+    description: The caller verified and installed the pinned runtime for this attempt
+    default: "false"
   phases:
     description: JSON array of selected phases
     required: true
@@ -24,6 +27,7 @@ runs:
   using: composite
   steps:
     - name: Setup Node.js
+      if: inputs.prepared != 'true'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .nvmrc

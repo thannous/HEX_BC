@@ -88,7 +88,7 @@ jobs:
   # GitHub publishes the stable PR check directly from the job verifying the group evidence.
   calc-pr-result:
     name: ${{ github.event.pull_request.draft && 'Brouillon · army-calc-v3' || github.event_name == 'pull_request' && 'army-calc-v3' || 'Calc PR only' }}
-    needs: [calc-pr, proof]
+    needs: [calc-pr, proof, army-select]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') }}
     outputs:
       shared_receipt: ${{ steps.aggregate.outputs.shared_receipt }}
@@ -162,8 +162,58 @@ jobs:
         run: |
           [[ "$RESULT" == success && "$SOURCE" =~ ^[1-9][0-9]*$ ]]
           echo "Verified [draft run $SOURCE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE) for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - &download-verifier
+        name: Download this attempt's verifier
+        if: github.run_attempt == 1 && needs.proof.outputs.source == '' && needs.army-select.result == 'success' && needs.army-select.outputs.verifier != ''
+        id: verifier_download
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: army-verifier-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/army-verifier
+      - &check-verifier
+        name: Check the producer, run and verifier digest
+        id: verifier
+        continue-on-error: true
+        if: steps.verifier_download.outcome == 'success'
+        env:
+          RECEIPT: ${{ needs.army-select.outputs.verifier }}
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/army-verifier/verifier.tar.zst"
+          [[ -f "$file" && ! -L "$file" ]] || exit 0
+          digest=$(sha256sum "$file")
+          if [[ "$RECEIPT" != "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/$GITHUB_SHA/$RUNNER_OS/$RUNNER_ARCH/${digest%% *}" ]]; then
+            echo "Verifier receipt mismatch. Checking out the tested revision."
+            exit 0
+          fi
+          tmp=$(mktemp -d "$RUNNER_TEMP/verifier.XXXXXXXX")
+          tar -xf "$file" -C "$tmp"
+          version=$("$tmp/bin/node" -p 'process.versions.node')
+          [[ -n "$version" && "$version" == "$(cat "$tmp/.nvmrc")" ]]
+          [[ -f "$tmp/scripts/tester-army/aggregate-shards.ts" && -f "$tmp/.github/actions/aggregate-calc-v3/action.yml" ]]
+          entries=(scripts e2e package.json .nvmrc .github)
+          for entry in "${entries[@]}"; do
+            [[ -e "$tmp/$entry" && ! -e "$GITHUB_WORKSPACE/$entry" && ! -L "$GITHUB_WORKSPACE/$entry" ]]
+          done
+          # Never leave a partial install in front of fallback checkout.
+          moved=()
+          rollback_verifier() {
+            for entry in "${moved[@]}"; do
+              mv "$GITHUB_WORKSPACE/$entry" "$tmp/$entry"
+            done
+          }
+          trap rollback_verifier EXIT
+          for entry in "${entries[@]}"; do
+            mv "$tmp/$entry" "$GITHUB_WORKSPACE/$entry"
+            moved+=("$entry")
+          done
+          echo "$tmp/bin" >> "$GITHUB_PATH"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          trap - EXIT
       - name: Checkout
-        if: needs.proof.outputs.source == ''
+        if: needs.proof.outputs.source == '' && steps.verifier.outputs.ready != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -177,6 +227,7 @@ jobs:
         id: aggregate
         uses: ./.github/actions/aggregate-calc-v3
         with:
+          prepared: ${{ steps.verifier.outputs.ready || 'false' }}
           phases: ${{ needs.calc-pr.outputs.phases }}
           groups: ${{ needs.calc-pr.outputs.groups }}
           plan-result: ${{ needs.calc-pr.outputs.plan_result }}
@@ -300,6 +351,7 @@ jobs:
       needs_calc_receipt: ${{ steps.share.outputs.needs_calc_receipt }}
       critical_shards: ${{ steps.share.outputs.critical_shards || steps.narrow.outputs.critical_shards || steps.select.outputs.critical_shards }}
       takeoff_shards: ${{ steps.share.outputs.takeoff_shards || steps.narrow.outputs.takeoff_shards || steps.select.outputs.takeoff_shards }}
+      verifier: ${{ steps.verifier_upload.outcome == 'success' && steps.verifier_pack.outputs.receipt || '' }}
       critical_remaining: ${{ steps.starters.outputs.critical_remaining }}
       takeoff_remaining: ${{ steps.starters.outputs.takeoff_remaining }}
     steps:
@@ -427,6 +479,28 @@ jobs:
           printf '%s\n' "${args[@]}" > "$RUNNER_TEMP/army-select-args"
           # Plain type stripping on a package without "type": silence the notice.
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/select-journeys.ts "${args[@]}"
+      # Prepare the pinned runtime and exact sparse verifier for this run.
+      # Never include the working tree or run a verified script before its
+      # native job dependencies have completed. A missing pack is optional.
+      - name: Prepare the evidence verifier
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_attempt == 1 && steps.select.outputs.mode == 'files'
+        id: verifier_pack
+        continue-on-error: true
+        timeout-minutes: 1
+        run: bash scripts/tester-army/pack-verifier.sh "$RUNNER_TEMP"
+      - name: Retain the verifier for the three aggregate jobs
+        id: verifier_upload
+        if: steps.verifier_pack.outcome == 'success' && steps.verifier_pack.outputs.receipt != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: army-verifier-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verifier.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
       # Decision filter (docs/testing/tester-army-ci.md, "Filtre par modèle de
       # décision"): on a pull request whose selection by impact holds journeys,
       # the e2e runner lists them with --changed-since and a decision model
@@ -1316,8 +1390,10 @@ jobs:
         run: |
           [[ "$RESULT" == success && "$SOURCE" =~ ^[1-9][0-9]*$ ]]
           echo "Verified [draft run $SOURCE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE) for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - *download-verifier
+      - *check-verifier
       - name: Checkout
-        if: needs.proof.outputs.source == ''
+        if: needs.proof.outputs.source == '' && steps.verifier.outputs.ready != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -1326,7 +1402,7 @@ jobs:
             scripts/tester-army
             e2e/army
       - name: Setup Node.js
-        if: needs.proof.outputs.source == ''
+        if: needs.proof.outputs.source == '' && steps.verifier.outputs.ready != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -1482,8 +1558,10 @@ jobs:
         run: |
           [[ "$RESULT" == success && "$SOURCE" =~ ^[1-9][0-9]*$ ]]
           echo "Verified [draft run $SOURCE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE) for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - *download-verifier
+      - *check-verifier
       - name: Checkout
-        if: needs.proof.outputs.source == ''
+        if: needs.proof.outputs.source == '' && steps.verifier.outputs.ready != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -1492,7 +1570,7 @@ jobs:
             scripts/tester-army
             e2e/army
       - name: Setup Node.js
-        if: needs.proof.outputs.source == ''
+        if: needs.proof.outputs.source == '' && steps.verifier.outputs.ready != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
