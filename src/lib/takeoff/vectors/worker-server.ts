@@ -414,8 +414,12 @@ async function decidePage(run: DecisionsRun, input: {
   }
 }
 
+/** Borrow a successfully read drawing while its page model is still available. */
+export type ObserveDrawing = (bytes: Uint8Array, page: number, model: ReturnType<typeof prepareVectorPage>["model"]) => void;
+
 export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, options: {
   onPage?: () => Promise<void>;
+  onDrawing?: ObserveDrawing;
   /** Identity of the job, for the log of a failed page. */
   context?: { jobId: string; tenantId: string };
   /** The classification of the groups without keyword class (takeoffVectorLocalGroupsHook); none: keywords only. */
@@ -488,7 +492,7 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
             ? options.correspondences?.get(original.document.plan_file_id)?.get(page) : undefined;
           const readOptions = { sheet, calibration: preparationCalibration(source.preparationSnapshot, documentId, page),
             ...(said?.size ? { correspondences: said, correspondenceSource: "user" as const } : {}) };
-          const prepared = run && !isRasterExtraction(extraction) ? prepareVectorPage(extraction, readOptions) : null;
+          const prepared = (run || options.onDrawing) && !isRasterExtraction(extraction) ? prepareVectorPage(extraction, readOptions) : null;
           let reading = prepared?.reading ?? readVectorPage(extraction, readOptions);
           let decisions: VectorPageDecisions | undefined;
           let render: GroupRenderOmissions | undefined;
@@ -498,6 +502,11 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
               fingerprint: () => (fingerprint ??= sha256Hex(`${run.hook.local ? GROUP_LOCAL_MODEL_PROMPT_VERSION : GROUP_DECISIONS_PROMPT_VERSION}:${sha256Hex(bytes)}`)),
               log: { jobId: options.context?.jobId ?? null, tenantId: options.context?.tenantId ?? null, document: original.document, page },
             }));
+          }
+          if (prepared && options.onDrawing) {
+            // The optional locator will read this sheet again itself on a miss.
+            // Its failure must never drop the paid answer or the vector reading.
+            try { options.onDrawing(bytes, page, prepared.model); } catch { /* use the independent extraction */ }
           }
           // TI-664 (MERGEONE_TAKEOFF_RULES=1): the page's registration anchors, read with the classes of its final reading
           // (a model's proposal under its accepted confidence is no class: never a building line, TI-704).

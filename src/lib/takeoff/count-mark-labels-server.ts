@@ -14,6 +14,7 @@ import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
 import { sha256Hex } from "./sha256";
 import { createVectorDocumentReader, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, type VectorPageExtraction } from "./vectors/extraction";
+import type { PageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
 
 type Frame = Awaited<ReturnType<typeof countMarkPageFrames>>[number];
@@ -50,6 +51,44 @@ export function labelAnswersOf(answers: readonly TakeoffItemAnswer[], items: rea
 /** The words read in a page's images, by PDF (its sha256) and page: one OCR pass per page for the call that holds it. */
 export type LabelOcrCache = Map<string, Promise<{ texts: OcrText[]; complete: boolean; failure?: string | null; schematics?: Schematic[] }>>;
 
+// A counted plan can need the very text its vector reading just extracted.
+// Reuse only the original document, an unlayered drawing, and the same page
+// geometry. Nothing leaves the job. Keep only the text and exclusion regions.
+export function collectLabelText(source: Uint8Array, wanted: ReadonlySet<number>) {
+  type Sheet = {
+    width: number; height: number; texts: VectorPageExtraction["texts"]; keep: ReturnType<typeof labelKeep>;
+  };
+  const sheets = new Map<number, Sheet>();
+  let runsLeft = 32_000, charsLeft = 1_000_000, preparationMs = 0;
+  const sameFile = (bytes: Uint8Array) => bytes.buffer === source.buffer &&
+    bytes.byteOffset === source.byteOffset && bytes.byteLength === source.byteLength;
+  return {
+    get preparationMs() { return preparationMs; },
+    observe(bytes: Uint8Array, page: number, model: PageModel) {
+      if (!sameFile(bytes) || !wanted.has(page) || sheets.has(page)) return;
+      const e = model.extraction;
+      if (e.page !== page || e.layers.length || isRasterExtraction(e) || e.texts.length > runsLeft) return;
+      const start = performance.now();
+      try {
+        const chars = e.texts.reduce((sum, text) => sum + text.str.length, 0);
+        if (chars > charsLeft) return;
+        sheets.set(page, { width: e.width, height: e.height, texts: e.texts, keep: labelKeep(e, model) });
+        runsLeft -= e.texts.length;
+        charsLeft -= chars;
+      } finally {
+        preparationMs += performance.now() - start;
+      }
+    },
+    take(bytes: Uint8Array, frame: Frame) {
+      const sheet = sameFile(bytes) && sheets.get(frame.page);
+      if (!sheet || sheet.width !== frame.geometry.width || sheet.height !== frame.geometry.height) return;
+      sheets.delete(frame.page);
+      return sheet;
+    },
+    clear: () => sheets.clear(),
+  };
+}
+
 /**
  * The label proposals of these answers on the original PDF (count-mark-labels.ts): each page their observations name
  * extracted once, framed as the marks are (the visible page at scale 1). A page that cannot be framed or extracted, a scan
@@ -65,11 +104,14 @@ export type LabelOcrCache = Map<string, Promise<{ texts: OcrText[]; complete: bo
  */
 export async function locateLabelGeneration(input: { bytes: Uint8Array; answers: readonly LabelAnswer[]; deadline: number;
   clock?: () => number;
+  vectorText?: ReturnType<typeof collectLabelText>;
   extract?: (bytes: Uint8Array, page: number, options: { timeoutMs: number }) => Promise<VectorPageExtraction>;
   readImages?: typeof readPageImageWords; ocrCache?: LabelOcrCache }) {
   const readImages = input.readImages ?? readPageImageWords;
   const ocrCache: LabelOcrCache = input.ocrCache ?? new Map();
   const clock = input.clock ?? (() => performance.now());
+  // Charge the locator for the exclusions prepared during the vector pass.
+  const deadline = input.deadline - (input.vectorText?.preparationMs ?? 0);
   const located = new Map<string, Set<number>>();
   const ocrIncomplete: LabelOcrIncomplete[] = [];
   /** The schematics of each page whose images were read (count-mark-blocks.ts). */
@@ -114,9 +156,14 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   });
   try {
     for (const frame of frames) {
-      const left = input.deadline - clock();
+      const left = deadline - clock();
       if (left < LABEL_PAGE_MINIMUM_MS) {
         unread.push(frame.page);
+        continue;
+      }
+      const saved = input.vectorText?.take(input.bytes, frame);
+      if (saved) {
+        reads.push({ frame, raster: false, keep: saved.keep, lines: labelLines(saved.texts) });
         continue;
       }
       const extraction = await extract(input.bytes, frame.page, { timeoutMs: Math.min(VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, left) })
@@ -139,7 +186,7 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
     if (!labelPageMissesTerms({ lines: read.lines, keep: read.keep, page: read.frame.page, answers: input.answers })) continue;
     const byAnswer = reader(read, allowances());
     const byText = input.answers.some((answer) => byAnswer(answer).length);
-    const left = input.deadline - clock();
+    const left = deadline - clock();
     if (left < LABEL_PAGE_MINIMUM_MS) {
       if (!byText) unread.push(read.frame.page);
       continue;

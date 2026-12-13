@@ -50,7 +50,7 @@ import { finalizeTakeoffResult } from "@/lib/takeoff/result-finalization";
 import { loadTakeoffSource } from "@/lib/takeoff/source-loader";
 import { resolveTakeoffExecutionProvider } from "@/lib/takeoff/execution-scope-server";
 import {
-  isTakeoffVectorReadingEnabled, readTakeoffVectorPages, takeoffVectorLocalGroupsHook,
+  isTakeoffVectorReadingEnabled, readTakeoffVectorPages, takeoffVectorLocalGroupsHook, type ObserveDrawing,
 } from "@/lib/takeoff/vectors/worker-server";
 import { keptPensOfJob } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
 import { toNonEmptyString } from "@/lib/value-guards";
@@ -326,9 +326,9 @@ async function processTakeoffLevel(
       // A plan's unit reads its share of the dossier's vector pages; any other job, the pages of a grouped analysis.
       const claimed = job;
       const unit = readTakeoffLaunchUnit(claimed.preparation_snapshot);
-      const readVectors = async (paidClassifier?: boolean) => isTakeoffVectorReadingEnabled()
+      const readVectors = async (paidClassifier?: boolean, onDrawing?: ObserveDrawing) => isTakeoffVectorReadingEnabled()
         ? await readTakeoffVectorPages(sourceFile, {
-          onPage: renewProcessingLease, context: { jobId: claimed.id, tenantId: claimed.tenant_id },
+          onPage: renewProcessingLease, onDrawing, context: { jobId: claimed.id, tenantId: claimed.tenant_id },
           ...(unit ? { maxPages: unit.vectorPages } : {}),
           // The pens members said of these plan files' pages (« cette couleur est l’EF ») read again in this reading.
           ...await keptPensOfJob(context.supabase, claimed, sourceFile),

@@ -260,6 +260,18 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(prepared.reading).toEqual(readVectorPage(drawing, options));
   });
 
+  it("offers a drawing once, keeps scans out and preserves its outcome even if locating fails", async () => {
+    const drawing = page(1, 3);
+    const { source, extract } = job([[drawing, page(2, 1, { raster: true })]]);
+    const onDrawing = vi.fn(() => { throw new Error("locator unavailable"); });
+    const [first, second] = await readTakeoffVectorPages(source, { extract, onDrawing });
+    expect(onDrawing).toHaveBeenCalledOnce();
+    expect(onDrawing).toHaveBeenCalledWith(expect.any(Uint8Array), 1, expect.objectContaining({ extraction: drawing }));
+    expect(first.error).toBeNull();
+    expect(first.record?.groups).toHaveLength(3);
+    expect(second.record?.mode).toBe("raster");
+  });
+
   it("sends no call without the hook: the groups stay « à revoir » and the page record has no Decisions summary", async () => {
     const outcomes = await read([[page(1, 3)]]);
     expect(outcomes).toHaveLength(1);
@@ -349,6 +361,7 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
       now += 17;
       return decide(input);
     }, { beforeCall: async () => { now += 11; } })).finally(() => clock.mockRestore());
+    expect(now).toBe(28);
     const record = VectorPageRecordSchema.parse(outcome.record);
     expect(record.scale).toMatchObject({ status: "format", denominator: 50 });
     const [first, second] = record.groups;

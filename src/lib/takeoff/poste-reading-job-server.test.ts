@@ -72,6 +72,7 @@ import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
 import { takeoffVectorGroupCallsBound, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 import { prepareLevelCReading } from "@/lib/takeoff/level-c-reading";
+import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { extractVectorPage, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 
 const TENANT = "aaaaaaaa-0000-4000-8000-000000000010";
@@ -579,6 +580,16 @@ describe("processItemListLevelC", () => {
       observation_ordinal: 1, source_ref: "texte:LAVABO" })]);
     expect(published.p_result.provider_meta.count_marks).toBeUndefined();
     expect(lavabo.quantity).toEqual({ value: 3, unit: "u" });
+
+    vi.mocked(publishTakeoffItemAnswers).mockClear();
+    vi.mocked(extractVectorPage).mockClear();
+    await run({ sourceFile: original, readVectors: async (_, onDrawing) => {
+      const number = lavabo.observations[0].page!;
+      onDrawing!(new Uint8Array(original.originalPdfSources[0].bytes), number, buildPageModel(page(number)));
+      return vectorOutcomes();
+    } });
+    expect(vi.mocked(publishTakeoffItemAnswers).mock.calls[0][1].p_result.count_mark_generation).toEqual(generation);
+    expect(extractVectorPage).not.toHaveBeenCalled();
 
     vi.mocked(publishTakeoffItemAnswers).mockClear();
     vi.mocked(extractVectorPage).mockRejectedValue(new Error("extraction fictive en échec"));

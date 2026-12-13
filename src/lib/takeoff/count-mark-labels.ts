@@ -6,7 +6,7 @@ import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
 import { boxArea } from "./vectors/geometry";
 import { labelLegendBoxes } from "./vectors/legend";
 import { mergeTextLineRuns, stackedLineGroups, type MergedTextRun } from "./vectors/labels";
-import { buildPageModel } from "./vectors/page-model";
+import { buildPageModel, type PageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
 import { isNetworkToken } from "./vectors/vocabulary";
 
@@ -314,10 +314,10 @@ function collectLabelHits(lines: readonly LabelLine[], wanted: string[][], keep:
  * there); here the rows are only places to leave out, so they are looked for on the strokes by colour, as on a page
  * without layers (a page hiding a layer is not read at all: labelPageReadable).
  */
-export function labelKeep(extraction: VectorPageExtraction) {
+export function labelKeep(extraction: VectorPageExtraction, model?: PageModel) {
   const byColour = extraction.layers.length
     ? { ...extraction, layers: [], groups: extraction.groups.map((group) => ({ ...group, layer: null })) } : extraction;
-  const legend = { boxes: labelLegendBoxes(buildPageModel(byColour)) };
+  const legend = { boxes: labelLegendBoxes(model?.extraction === byColour ? model : buildPageModel(byColour)) };
   return installationRegions(extraction, { legend, networks: null }).onInstallation;
 }
 
