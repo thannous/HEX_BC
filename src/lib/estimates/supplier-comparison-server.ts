@@ -113,7 +113,7 @@ function mostFrequentSupplier(prices: { supplier_id: string }[]) {
   );
 }
 
-async function hydrateSuggestedCatalogueCandidates(input: {
+export async function hydrateSuggestedCatalogueCandidates(input: {
   supabase: Supabase;
   tenantId: string;
   supplierPrices: SupplierPricebookRow[];
@@ -326,7 +326,7 @@ async function hydrateSuggestedCatalogueCandidates(input: {
   return { candidates, activeSuppliers };
 }
 
-const comparisonFields =
+export const comparisonFields =
   "id, supplier_id, product_id, supplier_sku, unit, unit_price_cents, zero_price_kind, transport_mode, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding, currency, updated_at, created_at, notes, is_active";
 
 type ComparisonLine = {

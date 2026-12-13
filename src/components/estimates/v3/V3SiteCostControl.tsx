@@ -68,7 +68,9 @@ const stop = (event: { stopPropagation: () => void }) => event.stopPropagation()
  * hangs under its line and a six-field form left its save button outside the window. Events are stopped at the
  * wrapper because a portal bubbles through the row that renders it, which would read them as grid gestures.
  */
-export function V3SiteCostDialog({ item, open, isReadOnly, onClose, onPatchItem }: {
+type Proposal = { cents: number; supplier: string; date: string; reference: string };
+export function V3SiteCostDialog({ item, open, isReadOnly, onClose, onPatchItem, proposal }: {
+  proposal?: Proposal;
   item: EstimateItem;
   open: boolean;
   isReadOnly: boolean;
@@ -81,19 +83,19 @@ export function V3SiteCostDialog({ item, open, isReadOnly, onClose, onPatchItem 
   return (
     <span hidden onClick={stop} onDoubleClick={stop} onMouseDown={stop} onPointerDown={stop} onContextMenu={stop}
       onKeyDown={(event) => { if (event.key !== "Escape") event.stopPropagation(); }}>
-      <SiteCostForm item={item} onClose={onClose} onPatchItem={onPatchItem} />
+      <SiteCostForm proposal={proposal} item={item} onClose={onClose} onPatchItem={onPatchItem} />
     </span>
   );
 }
 
-function SiteCostForm({ item, onClose, onPatchItem }: { item: EstimateItem; onClose: () => void; onPatchItem: PatchItem }) {
+function SiteCostForm({ item, onClose, onPatchItem, proposal }: { proposal?: Proposal; item: EstimateItem; onClose: () => void; onPatchItem: PatchItem }) {
   const formId = useId();
-  const saved = readSiteCostSource(item.fo_price_origin);
+  const saved = proposal ? null : readSiteCostSource(item.fo_price_origin);
   const savedTransport = readFoPriceOrigin(item.fo_price_origin)?.transport_mode ?? null;
-  const [cost, setCost] = useState(saved ? euros(item.unit_price_ht_cents) : "");
-  const [supplier, setSupplier] = useState(saved?.supplier ?? "");
-  const [reference, setReference] = useState(saved?.offer_reference ?? "");
-  const [date, setDate] = useState(saved?.offer_date ?? today());
+  const [cost, setCost] = useState(proposal ? euros(proposal.cents) : saved ? euros(item.unit_price_ht_cents) : "");
+  const [supplier, setSupplier] = useState(proposal?.supplier ?? saved?.supplier ?? "");
+  const [reference, setReference] = useState(proposal?.reference ?? saved?.offer_reference ?? "");
+  const [date, setDate] = useState(proposal?.date ?? saved?.offer_date ?? today());
   const [document, setDocument] = useState(saved?.document ?? "");
   const [transport, setTransport] = useState<"" | "included" | "excluded">(saved ? (savedTransport ?? "") : "");
   const [error, setError] = useState<string | null>(null);
@@ -116,6 +118,7 @@ function SiteCostForm({ item, onClose, onPatchItem }: { item: EstimateItem; onCl
         <DialogHeader>
           <DialogTitle>Coût chantier</DialogTitle>
           <DialogDescription>
+            {proposal && <>Vérifiez le remplacement du coût de {euros(item.unit_price_ht_cents)} € HT par {cost} € HT par {item.unit_code}. </>}
             {lineLabel}. Ce coût vaut pour ce devis seulement. Le catalogue et son prix de référence ne changent pas.
           </DialogDescription>
         </DialogHeader>
