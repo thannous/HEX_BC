@@ -127,10 +127,9 @@ describe("useRoomOutlineEditor sticky finish_tag and chained room capture", () =
 
     // Chain to next room
     fireEvent.click(screen.getByRole("button", { name: "Valider et pièce suivante" }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-
-    // Immediately back in find mode with LVT-1 prefilled and blank designation/note
-    expect(editorRef.current!.draft?.mode).toBe("find");
+    // onSaved runs before React commits the next draft to the harness.
+    await waitFor(() => expect(editorRef.current!.draft?.mode).toBe("find"));
+    expect(onSaved).toHaveBeenCalledTimes(1);
     expect(editorRef.current!.draft?.finishTag).toBe("LVT-1");
     expect(editorRef.current!.draft?.designation).toBe("");
     expect(editorRef.current!.draft?.note).toBe("");
@@ -148,8 +147,8 @@ describe("useRoomOutlineEditor sticky finish_tag and chained room capture", () =
     // Normal save returns to idle while remembering LVT-1
     fireEvent.change(screen.getByLabelText("Désignation de la pièce"), { target: { value: "Bureau 102" } });
     fireEvent.click(screen.getByRole("button", { name: "Valider la pièce" }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
-    expect(editorRef.current!.draft).toBeNull();
+    await waitFor(() => expect(editorRef.current!.draft).toBeNull());
+    expect(onSaved).toHaveBeenCalledTimes(2);
     expect(editorRef.current!.lastFinishTag).toBe("LVT-1");
 
     // Starting manually again still prefills LVT-1
@@ -332,7 +331,8 @@ describe("useRoomOutlineEditor batch detection (propose_batch)", () => {
     fireEvent.change(screen.getByLabelText("Repère pièce détectée 1"), { target: { value: "LVT-2" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Valider la sélection (2)" }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("2 pièces enregistrées.")).toBeVisible();
+    expect(onSaved).toHaveBeenCalledTimes(2);
 
     const saveCalls = sentCommands.filter((cmd) => cmd.action === "save");
     expect(saveCalls).toHaveLength(2);
@@ -341,7 +341,6 @@ describe("useRoomOutlineEditor batch detection (propose_batch)", () => {
 
     // Remaining unchecked candidate stays available in batch list
     expect(screen.getByText(/1 pièce détectée/)).toBeVisible();
-    expect(screen.getByText("2 pièces enregistrées.")).toBeVisible();
   });
 
   it("rotates the intent UUID when editing a failed batch candidate before retrying", async () => {
@@ -420,7 +419,8 @@ describe("useRoomOutlineEditor batch detection (propose_batch)", () => {
     await waitFor(() => expect(screen.getByText(/1 pièce détectée/)).toBeVisible());
 
     fireEvent.click(screen.getByRole("button", { name: "Valider la sélection (1)" }));
-    await waitFor(() => expect(sentIntents).toHaveLength(1));
+    await waitFor(() => expect(editorRef.current!.error).toBe("Erreur temporaire"));
+    expect(sentIntents).toHaveLength(1);
 
     fireEvent.change(screen.getByLabelText("Désignation pièce détectée 1"), { target: { value: "Bureau 101 bis" } });
     fireEvent.click(screen.getByRole("button", { name: "Valider la sélection (1)" }));
@@ -558,9 +558,8 @@ describe("useRoomOutlineEditor batch detection (propose_batch)", () => {
 
     // Save adjusted Zone A -> remaining Zone B must now show overlap with Zone A and be unchecked
     fireEvent.click(screen.getByRole("button", { name: "Valider la pièce" }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-
-    expect(screen.getByText(/Chevauchement : 6\s*m² avec Zone A/)).toBeVisible();
+    expect(await screen.findByText(/Chevauchement : 6\s*m² avec Zone A/)).toBeVisible();
+    expect(onSaved).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Valider la sélection (0)" })).toBeDisabled();
   });
 
@@ -865,7 +864,8 @@ describe("useRoomOutlineEditor update and remove with optimistic concurrency", (
     fireEvent.change(motifInput, { target: { value: "Doublon vérifié" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmer le retrait" }));
 
-    await waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Pièce retirée du relevé."));
+    expect(onRemoved).toHaveBeenCalledTimes(1);
     expect(sentCommands[0]).toMatchObject({
       action: "remove",
       page_id: PAGE_1,
@@ -873,7 +873,6 @@ describe("useRoomOutlineEditor update and remove with optimistic concurrency", (
       expected_updated_at: UPDATED_AT,
       reason: "Doublon vérifié",
     });
-    expect(screen.getByRole("status")).toHaveTextContent("Pièce retirée du relevé.");
   });
 
   it("mints a new intent UUID when clearing finish_tag (null) after an update where finish_tag was omitted (undefined)", async () => {
@@ -942,7 +941,8 @@ describe("useRoomOutlineEditor update and remove with optimistic concurrency", (
 
     fireEvent.change(screen.getByLabelText("Désignation de la pièce"), { target: { value: "Bureau 101 rénové" } });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
-    await waitFor(() => expect(sentCommands).toHaveLength(1));
+    expect(await screen.findByText("Erreur réseau")).toBeVisible();
+    expect(sentCommands).toHaveLength(1);
     expect(sentCommands[0]).not.toHaveProperty("finish_tag");
 
     fireEvent.change(screen.getByLabelText("Repère de finition (facultatif)"), { target: { value: "" } });
