@@ -76,23 +76,29 @@ function metadata(token, signal) {
 
 // Wait only after the private database and browser preparation have started.
 // No producer, no metadata, or a late build simply leaves the local path open.
-export async function waitForBuild({ run, attempt }, get, pause = () => delay(5000)) {
+export async function waitForBuild({ run, attempt }, get, pause = (ms) => delay(ms)) {
   if (!positive(run) || attempt !== 1) return;
   let queued = false;
+  let fastChecks = 0;
   for (let n = 0; ; n++) {
     const { jobs } = await get(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`);
     const builds = jobs.filter(j => j.name === "army-build" && j.run_id === run && j.run_attempt === attempt);
     if (builds.length !== 1 || builds[0].status === "completed" || n >= 14) return;
     // Allow two final probes only while a successful compilation is being
     // published. Never use step progress as evidence for restoration.
-    if (n >= 12 && !builds[0].steps?.some(step =>
-      step.name === "Build the production application once for this run" && successful(step))) return;
+    const compiled = builds[0].steps?.some(step =>
+      step.name === "Build the production application once for this run" && successful(step));
+    if (n >= 12 && !compiled) return;
     // A producer still waiting for a runner after two observations would
     // need to install, compile and publish in the time left. Probe the cache
     // now instead. Running producers retain the full head start.
     if (queued && builds[0].status === "queued") return;
     queued = builds[0].status === "queued";
-    await pause();
+    // A cached archive and a step marker cannot authorize reuse. Only adjust
+    // the polling cadence. Leave the last probes for slow cache publication.
+    const publishing = !queued && compiled && fastChecks < 3 && n < 10;
+    if (publishing) fastChecks++;
+    await pause(publishing ? 1500 : 5000);
   }
 }
 
@@ -127,7 +133,7 @@ async function main([command, directory, cache], env = process.env) {
     workflowRef: env.GITHUB_WORKFLOW_REF, headRef: env.GITHUB_HEAD_REF };
   if (command === "wait") {
     const deadline = AbortSignal.timeout(75_000);
-    await waitForBuild(current, metadata(env.GITHUB_TOKEN, deadline), () => delay(5000, undefined, { signal: deadline }))
+    await waitForBuild(current, metadata(env.GITHUB_TOKEN, deadline), ms => delay(ms, undefined, { signal: deadline }))
       .catch(() => console.log("Shared build status unavailable. Checking the cache without waiting."));
     return;
   }
