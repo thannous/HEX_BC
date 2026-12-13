@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -453,9 +454,19 @@ export default function TakeoffReviewPage({
 
   // TI-721: the comparison stays shown while it is read again, so the decision being typed in it is kept. Emptying it
   // showed the loading state in its place and started a second read beside this one.
+  // A save can finish after navigation. Only refresh the same job and version,
+  // using the filter now on screen, before cancelling any in-flight read.
+  const activeRefresh = useRef<((job: string, version: string | null) => void) | null>(null);
+  useLayoutEffect(() => {
+    activeRefresh.current = (job, version) => {
+      // Never replace an already editable comparison with a summary on a quick tab switch.
+      if (job === jobId && version === versionId) void loadDpgfComparison("detail");
+    };
+    return () => { activeRefresh.current = null; };
+  }, [jobId, versionId, loadDpgfComparison]);
   const refreshDpgfCompare = useCallback(() => {
-    void loadDpgfComparison("detail");
-  }, [loadDpgfComparison]);
+    activeRefresh.current?.(jobId, versionId);
+  }, [jobId, versionId]);
   // The DPGF tab shows every line of its view. Until they are read (only counters read, or nothing yet, as
   // on a view change before its read starts), it shows the loading state.
   const dpgfCompareDetail = dpgfCompare?.mode === "detail" ? dpgfCompare.data : null;

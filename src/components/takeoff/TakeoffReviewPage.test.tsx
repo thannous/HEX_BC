@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const saveDecision = vi.hoisted(() => vi.fn(async () => ({})));
 const navigation = vi.hoisted(() => ({
   router: { replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() },
   searchParams: new URLSearchParams("reviewMode=production&view=dpgf"),
@@ -30,7 +31,7 @@ vi.mock("@/lib/takeoff/client", async (importActual) => ({
   fetchAllTakeoffDpgfComparison: vi.fn(),
   fetchTakeoffDpgfSummary: vi.fn(() => new Promise(() => undefined)),
   fetchTakeoffRiskRadar: vi.fn(() => new Promise(() => undefined)),
-  saveTakeoffReviewDecision: vi.fn(async () => ({})),
+  saveTakeoffReviewDecision: saveDecision,
   patchTakeoffItems: vi.fn(),
 }));
 
@@ -93,6 +94,7 @@ function heldComparisonReads({ answersOnceAborted = false } = {}) {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.mocked(fetchTakeoffDpgfSummary).mockReset();
   navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
 });
 
@@ -166,6 +168,82 @@ it("does not automatically download every page again when the detail read after 
 // answered last replaced the comparison shown again, and the decision typed meanwhile with it. Each read is held
 // until the test answers it, in the order where the late one is the refresh's.
 describe("TakeoffReviewPage, refreshing the DPGF comparison (TI-721)", () => {
+  async function saveWhileReading() {
+    vi.mocked(fetchTakeoffReview).mockResolvedValue(JOB);
+    const reads = heldComparisonReads();
+    const saved = Promise.withResolvers<void>();
+    saveDecision.mockImplementationOnce(async () => { await saved.promise; return {}; });
+    const review = (version: string, job = JOB_ID) => <TakeoffReviewPage projectId="project" jobId={job} versionId={version} />;
+    const screenView = render(review(VERSION_ID));
+    await waitFor(() => expect(reads.count()).toBe(1));
+    reads.answerAll(comparison("Plafond suspendu"));
+    fireEvent.click(await screen.findByRole("button", { name: /Plafond suspendu/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Corriger manuellement" }));
+    fireEvent.change(screen.getByLabelText("Justification humaine"), { target: { value: "Relevé sur site" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer la décision" }));
+    expect(saveDecision).toHaveBeenCalledOnce();
+    return { ...screenView, reads, review, finish: () => act(async () => { saved.resolve(); }) };
+  }
+
+  it.each(["version", "job"])("keeps the active read when a decision lands for a previous %s", async change => {
+    const { reads, review, rerender, finish } = await saveWhileReading();
+    const other = "55555555-5555-4555-8555-555555555555";
+    const version = change === "version" ? other : VERSION_ID;
+    const job = change === "job" ? other : JOB_ID;
+    rerender(review(version, job));
+    await waitFor(() => expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(2));
+    const signal = vi.mocked(fetchAllTakeoffDpgfComparison).mock.calls[1][2]?.signal;
+    await finish();
+    expect(signal?.aborted).toBe(false);
+    expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(2);
+    reads.answerAll({ ...comparison("Nouvelle destination"), version_id: version, job_id: job });
+    expect(await screen.findByRole("button", { name: /Nouvelle destination/ })).toBeVisible();
+  });
+
+  it("refreshes the current filter when a decision lands for the same version", async () => {
+    const { reads, review, rerender, finish } = await saveWhileReading();
+    navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf&dpgfView=exceptions_only");
+    rerender(review(VERSION_ID));
+    await waitFor(() => expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(2));
+    await finish();
+    expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(3);
+    expect(fetchAllTakeoffDpgfComparison).toHaveBeenLastCalledWith(JOB_ID, expect.objectContaining({ view: "exceptions_only" }),
+      { signal: expect.any(AbortSignal) });
+    expect(reads.count()).toBe(1);
+    const updated = comparison("Écart après décision");
+    reads.answerAll({ ...updated, view: "exceptions_only", rows: updated.rows.map(item => ({ ...item, is_exception: true })) });
+    expect(await screen.findByRole("button", { name: /Écart après décision/ })).toBeVisible();
+  });
+
+  it("keeps the new draft when returning while a save refreshes the comparison off-tab", async () => {
+    const summary = Promise.withResolvers<Awaited<ReturnType<typeof fetchTakeoffDpgfSummary>>>();
+    vi.mocked(fetchTakeoffDpgfSummary).mockReturnValue(summary.promise);
+    const { reads, review, rerender, finish } = await saveWhileReading();
+    navigation.searchParams = new URLSearchParams("reviewMode=production&view=items");
+    rerender(review(VERSION_ID));
+    await finish();
+    navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
+    rerender(review(VERSION_ID));
+    const input = await screen.findByLabelText("Justification humaine");
+    fireEvent.change(input, { target: { value: "Nouvelle justification" } });
+    await act(async () => summary.resolve({
+      projection: "summary", job_id: JOB_ID, version_id: VERSION_ID, view: "all", summary: comparison("Mur").summary,
+    }));
+    expect(input).toBeInTheDocument();
+    reads.answerAll(comparison("Plafond relu"));
+    await screen.findByRole("button", { name: /Plafond relu/ });
+    expect(screen.getByLabelText("Justification humaine")).toHaveValue("Nouvelle justification");
+    expect(fetchTakeoffDpgfSummary).not.toHaveBeenCalled();
+    expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not start a read after leaving the review during a save", async () => {
+    const { unmount, finish } = await saveWhileReading();
+    unmount();
+    await finish();
+    expect(fetchAllTakeoffDpgfComparison).toHaveBeenCalledOnce();
+  });
+
   it("reads the comparison once and keeps the decision being typed, whatever the order of the answers", async () => {
     vi.mocked(fetchTakeoffReview).mockResolvedValue(JOB);
     const reads = heldComparisonReads();
