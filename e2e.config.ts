@@ -165,6 +165,10 @@ export default {
   // the CI, then, for the army-select job of a pull request alone, the decision model that narrows it.
   ...(critical ? { filters: [armyImpactFilter, ...(process.env.E2E_ARMY_DECISION_FILTER === "1" ? [armyDecisionFilter()] : [])] } : {}),
   workers,
+  // Paired cases use only the two workers already assigned to an isolated
+  // Critical file. Never run Takeoff, a shared stack or a full suite this way.
+  fullyParallel: localBusiness && !full && workers === 2 && Boolean(process.env.E2E_ARMY_LOCAL_DB_URL) &&
+    process.env.E2E_ARMY_PARALLEL_CASES === "1",
   retries,
   // This lot normally takes a few minutes; a hung campaign must stay a failure.
   ...(critical ? { maxDuration: full ? 3_600_000 : 1_800_000 } : {}),

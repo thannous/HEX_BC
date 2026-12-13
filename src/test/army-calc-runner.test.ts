@@ -19,7 +19,7 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { coverageWorkers } from "../../scripts/tester-army/coverage-phases";
+import { coverageWorkers, COVERAGE_PHASE_DEFINITIONS, SOURCE_COVERAGE_PHASES } from "../../scripts/tester-army/coverage-phases";
 import { runCalcV3Campaign } from "../../scripts/tester-army/calc-v3-campaign";
 import { CALC_V3_PHASES, calcV3Scope, parseCalcV3Phases } from "../../scripts/tester-army/calc-v3-phases";
 
@@ -82,12 +82,41 @@ describe("calc-v3 --phase list", () => {
     expect(calcV3Scope(["generated-atomic", "access"])).not.toBe(calcV3Scope(["access", "generated-atomic"]));
   });
 
+  it("assigns every CCTP scenario to one phase at unchanged total capacity", () => {
+    const discovery = spawnSync(process.execPath, [path.join(root, "node_modules/e2e/dist/cli/bin.js"),
+      "list", "--config", "e2e.config.ts", "--target", "chromium-desktop", "--reporter", "json"], {
+      cwd: root, encoding: "utf8", timeout: 30_000, windowsHide: true,
+      env: { NODE_ENV: "test", PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, CI: "1",
+        E2E_ARMY_SUITE: "coverage", E2E_COVERAGE_SCENARIO_SET: "source-coverage",
+        E2E_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1", NEXT_TELEMETRY_DISABLED: "1" },
+    });
+    expect(discovery.status, discovery.stderr).toBe(0);
+    const { pairs } = JSON.parse(discovery.stdout) as {
+      pairs: { file: string; kind: string; disposition: string; titlePath: string[] }[];
+    };
+    const titles = pairs.filter(pair => pair.kind === "test").map(pair => {
+      expect(pair.file).toBe("e2e/army/local/source-coverage.e2e.ts");
+      expect(pair.disposition).toBe("run");
+      return pair.titlePath[0];
+    });
+    expect(new Set(titles).size).toBe(titles.length);
+    const assigned = SOURCE_COVERAGE_PHASES.map(phase => {
+      const settings = COVERAGE_PHASE_DEFINITIONS[phase];
+      const selected = titles.filter(title => new RegExp(settings.defaultGrep!, "u").test(title));
+      expect(selected).toHaveLength(settings.expected["e2e/army/local/source-coverage.e2e.ts"]);
+      return selected;
+    });
+    expect(assigned.map(group => group.length)).toEqual([3, 4, 4]);
+    expect(assigned.flat().sort()).toEqual(titles.sort());
+  }, 35_000);
+
   it("records the phases asked in the runner manifest and its scope", () => {
     const cases: Array<[args: string[], expected: Record<string, unknown>]> = [
       [["--phase", "access,generated-atomic"], { scope: "calc-v3-access,generated-atomic", calcV3Phases: ["access", "generated-atomic"] }],
       [["--phase", "access"], { scope: "calc-v3-access", calcV3Phases: ["access"], workers: 1 }],
       [["--phase", "source-coverage-edits,access"], { scope: "calc-v3-source-coverage-edits,access", calcV3Phases: ["source-coverage-edits", "access"], workers: coverageWorkers(4) }],
-      [["--phase", "source-coverage-recovery"], { scope: "calc-v3-source-coverage-recovery", workers: coverageWorkers(3) }],
+      [["--phase", "source-coverage-decisions"], { scope: "calc-v3-source-coverage-decisions", workers: coverageWorkers(3) }],
+      [["--phase", "source-coverage-recovery"], { scope: "calc-v3-source-coverage-recovery", workers: coverageWorkers(4) }],
       [["--phase", "access", "--grep", "^GA01\\s"], { scope: "filtered-calc-v3", grep: "^GA01\\s", calcV3Phases: ["access"] }],
     ];
     for (const [args, expected] of cases) {

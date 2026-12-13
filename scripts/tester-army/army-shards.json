@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "note": "Partition des parcours TesterArmy en jobs parallèles (docs/testing/tester-army-ci.md, « Jobs parallèles »), lue par select-journeys.ts. seconds : durée mesurée de chaque fichier (somme de ses tests), voir measured pour les campagnes et la méthode de mesure les plus récentes ; elle ne sert qu'à équilibrer les shards, jamais à choisir les parcours. Un fichier absent compte defaultSeconds. Un fichier n'est jamais coupé entre deux shards. aloneInShard : fichiers qui activent un réglage global de la base de leur shard le temps d'un parcours ; là où un shard tourne à plusieurs workers, chacun a son shard. workers : celui de chaque shard, contrôlé par l'agrégation. takeoff : les parcours du métré qu'une PR atteint (job army-takeoff de e2e-army-critical.yml), exécutés par la suite full à 1 worker, où ils sont qualifiés. secondsPerShard : charge de parcours mesurée qu'un job porte avant qu'un autre vaille sa pile et son build. partialSecondsPerShard fixe cette charge pour une sélection partielle de PR.",
   "measured": [
+    "13/12/2026 — Durées Takeoff de la première tentative de la PR #1379, exécution 48992915222. Sommes par fichier arrondies à la seconde supérieure. La sélection des réseaux IFC est désormais mesurée séparément des imports CAO.",
     "13/12/2026 — Pile locale jetable, hors démarrage. TI834 (poste-consultation) prend 6,31 s et TI834B (engine-v3-consultation) 3,29 s avant séparation des scénarios.",
     "12/12/2026 — Pile locale jetable, hors démarrage. engine-v3-before-send vaut 11 s (V3E25 4,83 s, V3E26 5,98 s avec lecture du PDF). Le parcours tablette MAIN05 ajoute 3 s à poste-hand-measure (2,57 s).",
     "12/12/2026 — 41 poids recalés sur les campagnes 48939710972, 48931360355 et 48937761234. Pour les fichiers du premier run, médiane des sommes par campagne réussies au premier essai, arrondie à la seconde supérieure. Ajout des poids manquants et correction des écarts atteignant à la fois 8 s et 15 %. Les serveurs locaux de profile-polish et takeoff-lab démarrent sur des runners distincts des huit serveurs ChatGPT.",
@@ -223,6 +224,7 @@
     "e2e/army/local/estimate-reorder-move-large-historical.e2e.ts": 21,
     "e2e/army/local/estimate-row-limit-reads.e2e.ts": 23,
     "e2e/army/local/intake-cad.e2e.ts": 86,
+    "e2e/army/local/intake-ifc-networks.e2e.ts": 20,
     "e2e/army/local/large-row-completeness.e2e.ts": 15,
     "e2e/army/local/legacy-access-parity.e2e.ts": 13,
     "e2e/army/local/legacy-assemblies-parity.e2e.ts": 9,
@@ -245,10 +247,10 @@
     "e2e/army/takeoff/affaire-pilotage-panel.e2e.ts": 20,
     "e2e/army/takeoff/affaire-plan-analyses.e2e.ts": 38,
     "e2e/army/takeoff/affaire-plan-dispatch.e2e.ts": 37,
-    "e2e/army/takeoff/affaire-plan-location.e2e.ts": 29,
+    "e2e/army/takeoff/affaire-plan-location.e2e.ts": 32,
     "e2e/army/takeoff/affaire-recovery-flow.e2e.ts": 7,
-    "e2e/army/takeoff/affaire-send-outcome.e2e.ts": 57,
-    "e2e/army/takeoff/affaire-without-version.e2e.ts": 33,
+    "e2e/army/takeoff/affaire-send-outcome.e2e.ts": 44,
+    "e2e/army/takeoff/affaire-without-version.e2e.ts": 36,
     "e2e/army/takeoff/atelier-revue-affaire.e2e.ts": 49,
     "e2e/army/takeoff/atelier-sdk.e2e.ts": 7,
     "e2e/army/takeoff/cockpit-command-bar.e2e.ts": 13,
@@ -288,7 +290,7 @@
     "e2e/army/takeoff/poste-vertical-links.e2e.ts": 15,
     "e2e/army/takeoff/printed-scales.e2e.ts": 15,
     "e2e/army/takeoff/quantity-rules.e2e.ts": 183,
-    "e2e/army/takeoff/reperage-vertical-links.e2e.ts": 8,
+    "e2e/army/takeoff/reperage-vertical-links.e2e.ts": 9,
     "e2e/army/takeoff/room-outline-edit.e2e.ts": 8,
     "e2e/army/takeoff/surface-deductions.e2e.ts": 76,
     "e2e/army/takeoff/symbol-search.e2e.ts": 117,
@@ -297,7 +299,7 @@
     "e2e/army/takeoff/targeted-policy.e2e.ts": 42,
     "e2e/army/takeoff/team-b-user-stories.e2e.ts": 64,
     "e2e/army/takeoff/variant-plan.e2e.ts": 22,
-    "e2e/army/takeoff/vertical-exports.e2e.ts": 7,
-    "e2e/army/takeoff/worker-lifecycle.e2e.ts": 102
+    "e2e/army/takeoff/vertical-exports.e2e.ts": 6,
+    "e2e/army/takeoff/worker-lifecycle.e2e.ts": 127
   }
 }

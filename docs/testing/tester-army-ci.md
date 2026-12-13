@@ -22,6 +22,9 @@ OpenAPI et Next tournent ensemble, puis performance, PDF et Word.
 Ne pas additionner ces durées. Seule la qualification indépendante permet de
 reprendre les verdicts d’un brouillon.
 
+`parallelCases` indique si deux navigateurs peuvent se partager un fichier
+après vérification des empreintes.
+
 ## Preuves partagées
 
 Conserver **toute la phase**. Pour un lot réussi de `critical` ou `full`,

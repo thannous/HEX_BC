@@ -36,7 +36,7 @@ import {
 import {
   grepAlternativeProblems, listArmySelection, localJourneyCoverageProblems, selectionPreflightProblems,
 } from "./tester-army/journey-preflight.mjs";
-import { discoverScenarios, scenarioPattern } from "./tester-army/scenario-shards";
+import { discoverScenarios, isolatedParallelCases, scenarioPattern } from "./tester-army/scenario-shards";
 import { sharedExecutionInputs } from "./tester-army/shared-journeys";
 import { buildSourceEvidence, prepareArmyTypeScriptConfig, redactOutput, sqlInventory, untrackedJourneyInputs } from "./tester-army/local-recipe-common.mjs";
 import { ARMY_DEFAULT_APP_PORT, armyApplicationEnvironment } from "./tester-army/application-environment";
@@ -198,6 +198,7 @@ const developmentStop = new AbortController();
 const interruptDevelopment = () => developmentStop.abort("SIGINT");
 const terminateDevelopment = () => developmentStop.abort("SIGTERM");
 const developmentNetworkLog = path.join(root, ".e2e/army/coverage", `${path.basename(evidence)}-network.jsonl`);
+const parallelCases = isolatedParallelCases(suite, workers, files, root);
 const manifest: Record<string, unknown> = {
   schemaVersion: "army-native-ci-1",
   suite,
@@ -230,6 +231,7 @@ const manifest: Record<string, unknown> = {
     ? Math.max(...(calcV3Phases ?? CALC_V3_PHASES).map((phase) => CALC_V3_PHASE_DEFINITIONS[phase].parallelWorkers ?? 1))
     : Number(workers || 1) }),
   ...(suite === "critical" || suite === "full" || suite === "calc-v3" ? { retries } : {}),
+  ...(suite === "critical" ? { parallelCases } : {}),
   status: "preparing",
   steps: [],
 };
@@ -618,6 +620,7 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
     E2E_ARMY_LOCAL_DB_URL: local.E2E_ARMY_LOCAL_DB_URL,
     E2E_ARMY_LOCAL_PSQL: local.E2E_ARMY_LOCAL_PSQL,
     ...(workers === "" ? {} : { E2E_ARMY_WORKERS: workers }),
+    E2E_ARMY_PARALLEL_CASES: parallelCases ? "1" : "0",
     // Read by e2e.config.ts; absent on a workstation and for the suites that never retry.
     ...(retries ? { E2E_ARMY_RETRIES: "1" } : {}),
     // A pull request's campaign: run-tester-army.mjs leaves a known intermittent journey to this launcher (journey-outcomes.ts).

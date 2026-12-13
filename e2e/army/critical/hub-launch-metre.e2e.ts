@@ -9,6 +9,7 @@ import { PDFDocument } from "pdf-lib";
 import type { TakeoffPreparation } from "../../../src/lib/takeoff/preparation";
 
 import { localClient } from "../takeoff/native-ui";
+import { prepareEstimate } from "../local/estimate-prerequisite";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
@@ -26,7 +27,8 @@ const options = { session: "army", trace: "off" as const, tags: ["critical", "lo
 async function setup(ui: Ui, caseId: string, fixturePath?: string) {
   requireLocalPlansBackend();
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("Premetre requires the campaign's worker-blocking server guard.");
-  const estimate = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${caseId}`, title: "Préparation du métré" }, ui.army);
+  const create = caseId === "HUB01" ? createEstimateViaWizard : prepareEstimate;
+  const estimate = await create(ui, { projectName: `${ui.army.runPrefix}-${caseId}`, title: "Préparation du métré" }, ui.army);
   await createLineViaApi(ui.browser, estimate.versionId, `${ui.army.runPrefix}-BASE`);
   const planSet = await createPlanSet(ui, ui.army, estimate, `${ui.army.runPrefix} plans`);
   const file = await uploadSamplePlan(ui, ui.army, planSet, fixturePath);

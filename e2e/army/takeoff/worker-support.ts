@@ -12,6 +12,7 @@ import type { VectorPageDecisions } from "@/lib/takeoff/vectors/persistence";
 import { createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, type ArmyState, type OwnedEstimate } from "../critical/fixtures";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from "../critical/plans-support";
 import { signUpDedicatedOwner, type DedicatedOwner } from "../local/dedicated-owner";
+import { prepareEstimate } from "../local/estimate-prerequisite";
 import { localTakeoffFixture, localTakeoffWorkerClient } from "./fixtures";
 import { localClient } from "./native-ui";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd } from "./vector-plan-fixture";
@@ -157,7 +158,8 @@ export function startOwnedWorker(ui: WorkerUi, ids: OwnedEstimate | { projectId:
 
 export async function launchWorkerCsv(ui: WorkerUi, title: string, provider: "local" | "historical" = "local", owner?: WorkerOwner) {
   if (process.env.E2E_ARMY_BLOCK_WORKERS !== "1") throw new Error("App Edge workers must remain blocked.");
-  const ids = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-${title}`, title }, ui.army);
+  const create = title.startsWith("TKW") && title !== "TKW01" ? prepareEstimate : createEstimateViaWizard;
+  const ids = await create(ui, { projectName: `${ui.army.runPrefix}-${title}`, title }, ui.army);
   const before = await readEstimate(ui.browser, ids.versionId);
   expect(before.version.calc_engine_version).toBe(3);
   const fileName = `${ui.army.runPrefix}-worker.csv`;
