@@ -131,7 +131,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   const [answerWaiting, setAnswerWaiting] = useState(false);
   if (open && answerWaiting) setAnswerWaiting(false);
   const shownOpen = useRef(open);
-  useEffect(() => { shownOpen.current = open; }, [open]);
+  useLayoutEffect(() => { shownOpen.current = open; }, [open]);
   const answered = useCallback(() => { if (!shownOpen.current) setAnswerWaiting(true); }, []);
   // Where the focus goes back when the assistant folds: the control that opened it, the rail's by default.
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -450,17 +450,21 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
     setOpen(true);
   }
 
-  function closePanel() {
+  // A later opening or a move to another field takes priority over the previous close.
+  const closePanel = useCallback((from: Element | null) => {
     setOpen(false);
     setFocusFrom(null);
-  }
-
-  function collapse() {
-    closePanel();
-    // The control that opened it, else the rail's; whichever is not on screen (the rail in « Plan seul », the status
-    // bar's entry under 64rem) gives way to the other, so the focus never falls to the page.
-    requestAnimationFrame(() => [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true }));
-  }
+    requestAnimationFrame(() => {
+      if (shownOpen.current) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== from && !panel.current?.contains(active)) return;
+      // Either the rail or the status bar may be off screen.
+      [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true });
+    });
+  }, []);
+  const collapse = () => closePanel(document.activeElement);
+  // A tool frame can fold the assistant while one of its own controls already has focus.
+  const fold = useCallback(() => closePanel(null), [closePanel]);
 
   /** A conversation that is already shown (for example after discarding a draft), or the workbook's own field. */
   function focusComposer() {
@@ -555,19 +559,6 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
     return () => { openListeners.current.delete(listener); };
   }, []);
   const isOpen = useCallback(() => openNow.current, []);
-  // The frame folds the assistant when the member opens one of its panels: the focus stays on that panel.
-  const foldLatest = useRef(() => undefined as void);
-  foldLatest.current = () => {
-    closePanel();
-    // The focus the member gave elsewhere stays there; one left in the hidden panel goes where an ordinary fold sends it.
-    requestAnimationFrame(() => {
-      const focused = document.activeElement;
-      if (focused === null || focused === document.body || panel.current?.contains(focused)) {
-        [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true });
-      }
-    });
-  };
-  const fold = useCallback(() => foldLatest.current(), []);
   const openProposal = useRef<(id: string) => void>(() => undefined);
   openProposal.current = (id: string) => {
     if (canShow && id === versionId && !showWorkbook && !materialCardOpen && !modalDialogOpen()) openPanel();

@@ -60,6 +60,12 @@ it("hides the old plan and keeps the new plan's tools when the old page unmounts
   expect(result.current[0]).toBeNull();
 });
 
+const toggleShortcut = () => fireEvent.keyDown(document, { key: "j", ctrlKey: true });
+
+async function nextFrame() {
+  await act(async () => { await new Promise((done) => requestAnimationFrame(done)); });
+}
+
 // The panel can open before its conversation has loaded and focused the composer.
 async function expectComposerFocus() {
   const field = await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
@@ -108,12 +114,36 @@ it("keeps the quantity being typed on the page when the conversation finishes op
   fireEvent.click(screen.getByTestId("assistant-toggle"));
   act(() => quantity.focus());
   await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
-  await new Promise((done) => requestAnimationFrame(done));
+  await nextFrame();
 
   expect(quantity).toHaveFocus();
   await user.keyboard("420");
   expect(quantity).toHaveValue("420");
   expect(screen.getByTestId("assistant-input")).toHaveValue("");
+});
+
+it.each(["Ctrl+J", "the workspace"])("keeps the cursor in a message reopened before the next frame after %s closed it", async (via) => {
+  render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><FrameFold /></DashboardAssistantWorkspace>);
+  toggleShortcut();
+  await expectComposerFocus();
+  if (via === "Ctrl+J") toggleShortcut();
+  else act(() => frame.fold?.());
+  expect(screen.getByTestId("assistant-toggle")).toHaveAttribute("aria-expanded", "false");
+  toggleShortcut();
+  await nextFrame();
+  expect(screen.getByTestId("assistant-input")).toHaveFocus();
+});
+
+it("leaves the keyboard in a quantity selected while the assistant closes", async () => {
+  render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header />
+    <input aria-label="Quantité" /></DashboardAssistantWorkspace>);
+  const quantity = screen.getByRole("textbox", { name: "Quantité" });
+  toggleShortcut();
+  await expectComposerFocus();
+  toggleShortcut();
+  act(() => quantity.focus());
+  await nextFrame();
+  expect(quantity).toHaveFocus();
 });
 
 it("sends the focus where an ordinary fold sends it when the tool frame folds the assistant from its field", async () => {
@@ -138,6 +168,6 @@ it("leaves the focus the member gave elsewhere when the frame folds the assistan
   fireEvent.keyDown(adjust, { key: "Escape" });
   expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
   act(() => frame.fold?.());
-  await new Promise((done) => requestAnimationFrame(done));
+  await nextFrame();
   expect(adjust).toHaveFocus();
 });
