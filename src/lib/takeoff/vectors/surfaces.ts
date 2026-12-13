@@ -156,16 +156,16 @@ function findRoomRings(rooms: readonly RoomAnchor[], extraction: VectorPageExtra
  * classes) the floor filled between its walls.
  */
 export function readRoomSurfaces(extraction: VectorPageExtraction, denominator: number | null,
-  walls?: { model: PageModel; classes: readonly GroupClass[] }): RoomSurface[] {
+  walls?: { model: PageModel; classes: readonly GroupClass[]; mergedLines?: readonly VectorText[] }): RoomSurface[] {
   const surfaces: RoomSurface[] = [];
-  const lines = mergeTextLines(extraction.texts);
-  const candidates = roomLabelCandidates(lines);
+  const lines = walls?.mergedLines ?? mergeTextLines(extraction.texts);
+  let candidates: ReturnType<typeof roomLabelCandidates> | undefined;
   const rooms = lines.flatMap((text) => {
     const match = AREA_PATTERN.exec(text.str);
     if (!match) return [];
     const printed = Number(match[1].replace(",", "."));
     if (!Number.isFinite(printed) || printed <= 0) return [];
-    const room = roomLabel(text, text.str.slice(0, match.index), lines, candidates);
+    const room = roomLabel(text, text.str.slice(0, match.index), lines, candidates ??= roomLabelCandidates(lines));
     return room ? [{ text, room, printed, anchor: textCentre(text) }] : [];
   });
   const rings = findRoomRings(rooms, extraction);

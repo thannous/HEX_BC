@@ -3,7 +3,7 @@ import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 import { isGrey, isNearWhite, isPaleColor, lightnessSaturation, PALE, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 import { boxContains, distanceToSegment, emptyBox, extendBox, pointsToMetres, SegmentIndex, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
-import { mergeTextLines, readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
+import { mergeTextLines, readLabelBlocks, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade } from "@/lib/takeoff/vectors/legend";
 import { LEADER_REACH_PT, leaderTips } from "@/lib/takeoff/vectors/measure";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
@@ -523,7 +523,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
   page.classified_colours = Object.fromEntries([...colourNetworks.entries()].map(([color, networks]) => [color, hintOf(networks)]));
   if (reading.mode === "raster" || candidates.length === 0) return { ...page, legend_blocks: [], plan_codes: [], candidates: [] };
   const { lines, blocks, inLegend, focus } = layout ?? evidenceLayout(model, reading, candidates);
-  const labelBlocks = readLabelBlocks(extraction.texts);
+  const labelBlocks = layout ? readLabelBlocks(extraction.texts) : readMergedLabelBlocks(lines);
   const planCodes = readPlanCodes(labelBlocks, inLegend);
   const width = Math.max(extraction.width, 1);
   // Labels whose leader (a dark stroke of a group the keywords did not make a network, followed over joined strokes) ends on an unclassed group.

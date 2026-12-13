@@ -3,7 +3,7 @@ import {
 } from "@/lib/takeoff/vectors/classify";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { type SegmentGrid, boxContains } from "@/lib/takeoff/vectors/geometry";
-import { readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
+import { mergeTextLines, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { LEGEND_RULE_VERSION, readLegend, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/takeoff/vectors/measure";
 import { buildPageModel, pageScaleIndex, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
@@ -149,9 +149,10 @@ function pageContext(model: PageModel, options: ReadOptions, index: () => Segmen
     width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null });
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
-  const labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts, { air: true })
+  const mergedLines = mode === "raster" ? undefined : mergeTextLines(extraction.texts);
+  const labels = !mergedLines ? [] : readMergedLabelBlocks(mergedLines, { air: true })
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre)));
-  return { model, mode, pageScale, legend, labels } as const;
+  return { model, mode, pageScale, legend, labels, mergedLines } as const;
 }
 
 function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOptions) {
@@ -204,7 +205,7 @@ function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions
   const { extraction } = model;
   const { classes, local, scale, measurementDenominator, networks, groups } = measureDrawing(page, options, index);
   // Raster pages give no wall to fill between.
-  const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes });
+  const surfaces = local?.surfaces ?? readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes, mergedLines: page.mergedLines });
   const reading: VectorPageReading = {
     version: VECTOR_READING_VERSION, page: extraction.page, mode, size_pt: [round(extraction.width), round(extraction.height)],
     userUnit: extraction.userUnit, rotate: extraction.rotate,

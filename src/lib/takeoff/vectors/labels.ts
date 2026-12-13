@@ -111,8 +111,26 @@ function byDirection(items: readonly VectorText[]) {
 const sameStyle = (left: VectorText, right: VectorText) =>
   angleGap(left.angle, right.angle) <= 0.02 && Math.abs(left.height - right.height) <= 0.3 * Math.max(left.height, right.height);
 
+// On horizontal baselines the sorted offsets are exactly x (or y for
+// stacks). Skip large runs of marks in the same column or row. Keep the
+// subtraction in the same order as the final geometric test.
+function skipShortGaps(offsets: readonly number[], from: number, minimum: number) {
+  const origin = offsets[from];
+  let low = from + 1, high = offsets.length;
+  // A short run costs less to scan than to bisect.
+  const probe = low + 8;
+  if (probe >= high || offsets[probe] - origin >= minimum) return low;
+  low = probe + 1;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (offsets[mid] - origin < minimum) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
 export function mergeTextLines(texts: readonly VectorText[]): VectorText[] {
-  return mergeTextLineRuns(texts).map(({ line }) => line);
+  return mergeRuns(texts);
 }
 
 /** A source text of a merged line, and the characters [start, end) it gave the line's string (a space between runs is no run's). */
@@ -120,28 +138,36 @@ export type MergedTextRun = { text: VectorText; start: number; end: number };
 
 /** mergeTextLines, each line with the source runs it was made of, in order: a place in the line maps back to its own run. */
 export function mergeTextLineRuns(texts: readonly VectorText[]): Array<{ line: VectorText; runs: MergedTextRun[] }> {
+  const runs: MergedTextRun[][] = [];
+  return mergeRuns(texts, runs).map((line, i) => ({ line, runs: runs[i] }));
+}
+
+// Most readers need no map from the line back to its original glyphs.
+function mergeRuns(texts: readonly VectorText[], sources?: MergedTextRun[][]) {
   const items = texts.filter((text) => text.height > 0 && text.str.trim().length > 0);
   const used = new Uint8Array(items.length);
-  const lines: Array<{ line: VectorText; runs: MergedTextRun[] }> = [];
+  const lines: VectorText[] = [];
   const buckets = byDirection(items);
   // Each bucket's pool, in the order of its own reading direction (an upward label starts at its bottom).
   const pools = [...buckets.entries()].sort(([left], [right]) => left - right).map(([key, own]) => {
     const c = Math.cos(key * 0.04), s = Math.sin(key * 0.04);
     const along = (index: number) => items[index].x * c + items[index].y * s;
-    return { mine: new Set(own), pool: poolOf(buckets, key).sort((left, right) => along(left) - along(right)), along };
+    const pool = poolOf(buckets, key).sort((left, right) => along(left) - along(right));
+    return { mine: new Set(own), pool, offsets: pool.map(along), horizontal: key === 0 };
   });
   // The pieces after `position` in a pool that the line starting there may take, in order, while `take` accepts them.
   // The cut-off follows the pool's own order (along the bucket's direction, within 0.02 rad of the line's): a piece
   // the line may still take lies at most its reach plus that tilt across a quarter height further. Measured along
   // the line's own angle instead, a text far off its baseline could end the search early.
   const follow = (entry: (typeof pools)[number], position: number, take: (line: VectorText, piece: number, forward: number) => VectorText | null) => {
-    const { pool, along } = entry;
-    let line: VectorText = { ...items[pool[position]] };
+    const { pool, offsets } = entry;
+    let line: VectorText = items[pool[position]];
     const lc = Math.cos(line.angle), ls = Math.sin(line.angle);
-    const origin = along(pool[position]);
-    for (let next = position + 1; next < pool.length; next += 1) {
+    const origin = offsets[position];
+    const first = entry.horizontal && line.angle === 0 ? skipShortGaps(offsets, position, line.width - 0.5 * line.height) : position + 1;
+    for (let next = first; next < pool.length; next += 1) {
       const candidate = pool[next];
-      if (along(candidate) - origin > line.width + 1.5 * line.height + 0.25 * line.height * Math.sin(0.02)) break;
+      if (offsets[next] - origin > line.width + 1.5 * line.height + 0.25 * line.height * Math.sin(0.02)) break;
       if (used[candidate]) continue;
       const piece = items[candidate];
       const dx = piece.x - line.x, dy = piece.y - line.y;
@@ -168,14 +194,15 @@ export function mergeTextLineRuns(texts: readonly VectorText[]): Array<{ line: V
       for (const [position, start] of entry.pool.entries()) {
         if (used[start] || !entry.mine.has(start) || (!late && continues[start])) continue;
         used[start] = 1;
-        const runs: MergedTextRun[] = [{ text: items[start], start: 0, end: items[start].str.length }];
+        const runs = sources ? [{ text: items[start], start: 0, end: items[start].str.length }] : undefined;
         const line = follow(entry, position, (line, piece, forward) => {
           used[piece] = 1;
           const offset = line.str.length + (forward > line.width + 0.15 * line.height ? 1 : 0);
-          runs.push({ text: items[piece], start: offset, end: offset + items[piece].str.length });
+          runs?.push({ text: items[piece], start: offset, end: offset + items[piece].str.length });
           return { ...line, str: `${line.str}${offset > line.str.length ? " " : ""}${items[piece].str}`, width: forward + items[piece].width };
         });
-        lines.push({ line, runs });
+        if (runs) sources?.push(runs);
+        lines.push(line === items[start] ? { ...line } : line);
       }
     }
   }
@@ -190,7 +217,13 @@ export function mergeTextLineRuns(texts: readonly VectorText[]): Array<{ line: V
  */
 export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: (line: VectorText) => boolean): number[][] {
   const parent = lines.map((_, index) => index);
-  const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
+  const find = (index: number) => {
+    while (parent[index] !== index) {
+      parent[index] = parent[parent[index]];
+      index = parent[index];
+    }
+    return index;
+  };
   // Lines of one direction, ordered across it (the next line of a label is 0.9 to 1.7 heights « below » its baseline).
   const buckets = byDirection(lines);
   for (const [key, own] of buckets) {
@@ -199,17 +232,19 @@ export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: 
     const c = Math.cos(key * 0.04), s = Math.sin(key * 0.04);
     const downOf = (index: number) => -lines[index].x * s + lines[index].y * c;
     pool.sort((left, right) => downOf(left) - downOf(right));
+    const offsets = pool.map(downOf);
     // A line's own normal lies within 0.02 rad of the bucket's: across it, a next line offset along by up to the
     // widest line of the pool sits that far times sin(0.02) further than its own spacing.
-    const tilt = Math.max(0, ...pool.map((index) => lines[index].width)) * Math.sin(0.02);
+    const tilt = pool.reduce((max, index) => Math.max(max, lines[index].width), 0) * Math.sin(0.02);
     for (let a = 0; a < pool.length; a += 1) {
       if (!mine.has(pool[a])) continue;
       const first = lines[pool[a]];
-      const h = first.height;
-      for (let b = a + 1; b < pool.length; b += 1) {
+      const h = first.height, base = offsets[a];
+      const fc = Math.cos(first.angle), fs = Math.sin(first.angle);
+      const start = key === 0 && first.angle === 0 ? skipShortGaps(offsets, a, 0.9 * h) : a + 1;
+      for (let b = start; b < pool.length; b += 1) {
         const second = lines[pool[b]];
-        if (downOf(pool[b]) - downOf(pool[a]) > 1.8 * h + tilt) break;
-        const fc = Math.cos(first.angle), fs = Math.sin(first.angle);
+        if (offsets[b] - base > 1.8 * h + tilt) break;
         const dx = second.x - first.x, dy = second.y - first.y;
         const along = dx * fc + dy * fs;
         const down = -dx * fs + dy * fc; // perpendicular, positive below the baseline in page space
@@ -221,9 +256,16 @@ export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: 
     }
   }
   const groups = new Map<number, number[]>();
-  lines.forEach((_, index) => groups.set(find(index), [...(groups.get(find(index)) ?? []), index]));
+  lines.forEach((_, index) => {
+    const root = find(index);
+    const group = groups.get(root);
+    if (group) group.push(index);
+    else groups.set(root, [index]);
+  });
   return [...groups.values()];
 }
+
+type LabelReading = { alsoKeeps?: (text: string) => boolean; alsoStarts?: (line: string) => boolean; air?: boolean };
 
 /**
  * Another reader of the labels (« Postes compatibles » reads a network after the size, an ID/OD pair, « Cuivre 20/22 EF »)
@@ -232,13 +274,27 @@ export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: 
  * labels (vocabulary.ts parsePipeLabel); the other readers do not.
  */
 export function readLabelBlocks(texts: readonly VectorText[],
-  reading: { alsoKeeps?: (text: string) => boolean; alsoStarts?: (line: string) => boolean; air?: boolean } = {}): LabelBlock[] {
+  reading: LabelReading = {}): LabelBlock[] {
+  return readMergedLabelBlocks(mergeTextLines(texts), reading);
+}
+
+/** For readers which already need the merged lines of the same page. */
+export function readMergedLabelBlocks(lines: readonly VectorText[],
+  reading: LabelReading = {}): LabelBlock[] {
   const { alsoKeeps, alsoStarts, air } = reading;
-  const lines = mergeTextLines(texts);
   // A line that names its own network starts another label (two pipes labelled side by side).
   const starts = new Map<string, boolean>();
+  // Parsing options are fixed within one call. Give each block its own label.
+  const parsed = new Map<string, PipeLabel>();
+  const parse = (text: string) => {
+    const known = parsed.get(text);
+    if (known) return known;
+    const value = parsePipeLabel(text, { air });
+    if (text.length <= 128 && parsed.size < 2048) parsed.set(text, value);
+    return value;
+  };
   const groups = stackedLineGroups(lines, (line) => {
-    const nextLabel = parsePipeLabel(line.str, { air });
+    const nextLabel = parse(line.str);
     if (nextLabel.network !== null || nextLabel.unlistedFluid) return true;
     if (!alsoStarts) return false;
     if (!starts.has(line.str)) starts.set(line.str, alsoStarts(line.str));
@@ -251,7 +307,7 @@ export function readLabelBlocks(texts: readonly VectorText[],
       return (-(left.x) * s + left.y * c) - (-(right.x) * s + right.y * c) || left.x - right.x;
     });
     const text = sorted.map((line) => line.str.trim()).join(" ").replace(/\s+/g, " ");
-    const label = parsePipeLabel(text, { air });
+    const label = parse(text);
     if (label.network === null && !label.unlistedFluid && label.dn === null && !alsoKeeps?.(text)) continue;
     const boxes = sorted.map(glyphBox);
     const box = emptyBox();
@@ -259,19 +315,44 @@ export function readLabelBlocks(texts: readonly VectorText[],
       extendBox(box, entry.x0, entry.y0);
       extendBox(box, entry.x1, entry.y1);
     }
-    blocks.push({ text, label, angle: sorted[0].angle, height: sorted[0].height,
+    blocks.push({ text, label: { ...label }, angle: sorted[0].angle, height: sorted[0].height,
       centre: { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, box, lines: boxes, glyphs: sorted, superposed: false });
   }
-  for (let a = 0; a < blocks.length; a += 1) {
-    for (let b = a + 1; b < blocks.length; b += 1) {
-      if (blocks[a].text === blocks[b].text) continue;
-      const shared = blocks[a].lines.reduce((sum, left) => sum + blocks[b].lines.reduce((inner, right) => inner + overlap(left, right), 0), 0);
-      const smaller = Math.min(blocks[a].lines.reduce((sum, line) => sum + boxArea(line), 0), blocks[b].lines.reduce((sum, line) => sum + boxArea(line), 0));
+  markSuperposed(blocks);
+  return blocks;
+}
+
+/** Only intersecting blocks can share printed area. Sweep in the direction
+ * that separates the most labels, including on a single row or column. */
+function markSuperposed(blocks: LabelBlock[]) {
+  if (blocks.length < 2 || blocks.every((block) => block.text === blocks[0].text)) return;
+  const extent = emptyBox();
+  let widths = 0, heights = 0;
+  const order = blocks.map(({ box }, i) => {
+    extendBox(extent, box.x0, box.y0);
+    extendBox(extent, box.x1, box.y1);
+    widths += box.x1 - box.x0;
+    heights += box.y1 - box.y0;
+    return i;
+  });
+  const horizontal = (extent.x1 - extent.x0) * heights > (extent.y1 - extent.y0) * widths;
+  const start = horizontal ? "x0" : "y0", end = horizontal ? "x1" : "y1";
+  order.sort((a, b) => blocks[a].box[start] - blocks[b].box[start]);
+  const areas = blocks.map((block) => block.lines.reduce((sum, line) => sum + boxArea(line), 0));
+  for (const [i, first] of order.entries()) {
+    const left = blocks[first];
+    for (let j = i + 1; j < order.length; j++) {
+      const second = order[j], right = blocks[second];
+      if (right.box[start] >= left.box[end]) break;
+      if ((left.superposed && right.superposed) || left.text === right.text || !overlap(left.box, right.box)) continue;
+      // Preserve source order even for sums exactly at the 30% threshold.
+      const a = Math.min(first, second), b = Math.max(first, second);
+      const smaller = Math.min(areas[a], areas[b]);
+      const shared = blocks[a].lines.reduce((sum, lhs) => sum + blocks[b].lines.reduce((inner, rhs) => inner + overlap(lhs, rhs), 0), 0);
       if (smaller > 0 && shared >= 0.3 * smaller) {
-        blocks[a].superposed = true;
-        blocks[b].superposed = true;
+        left.superposed = true;
+        right.superposed = true;
       }
     }
   }
-  return blocks;
 }
