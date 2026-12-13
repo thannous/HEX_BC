@@ -113,7 +113,7 @@ export async function listEstimateRiskItems(input: {
     .select(`${ESTIMATE_RISK_ITEMS_SELECT}, position, created_at` as never)
     .order("position" as never, { ascending: true })
     .order("created_at" as never, { ascending: true })
-    .order("id" as never, { ascending: true }));
+    .order("id" as never, { ascending: true }), { pageSize: 1000 });
 
   if (error) {
     throw toTakeoffError(

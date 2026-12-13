@@ -254,6 +254,7 @@ function createSupabaseMock() {
     estimateItems: StoredEstimateItem[];
     estimateItemSelects: string[];
     evidenceSelects: string[];
+    dpgfSelects: string[][];
     riskAlerts: Record<string, unknown>[];
     links: StoredLink[];
     reviewDecisions: StoredDecision[];
@@ -331,6 +332,7 @@ function createSupabaseMock() {
     ],
     estimateItemSelects: [],
     evidenceSelects: [],
+    dpgfSelects: [],
     riskAlerts: [],
     links: [],
     reviewDecisions: [],
@@ -927,9 +929,13 @@ function createSupabaseMock() {
       }
       : fn === "read_takeoff_apply_items"
       ? {
-        select: () => buildThenableSelectBuilder(() => state.takeoffItems.filter(
-          item => item.tenant_id === args.p_tenant_id && item.job_id === args.p_job_id
-        )),
+        select: (columns: string) => {
+          const fields = columns.split(",").map(key => key.trim());
+          state.dpgfSelects.push(fields);
+          return buildThenableSelectBuilder(() => state.takeoffItems.filter(
+            item => item.tenant_id === args.p_tenant_id && item.job_id === args.p_job_id
+          ).map(item => Object.fromEntries(fields.map(key => [key, item[key as keyof StoredTakeoffItem]]))));
+        },
       }
       : fn === "read_estimate_version_items"
       // The version's items: served by the estimate_items reads above, under the function's tenant and version.
@@ -1204,6 +1210,10 @@ describe("takeoff DPGF comparison server helpers", () => {
 
     expect(listAccessibleTakeoffJobsForVersion).toHaveBeenCalledTimes(1);
     expect(mock.rpcMock.mock.calls.filter(([name]) => name === "read_takeoff_apply_items")).toHaveLength(1);
+    expect(mock.state.dpgfSelects).toEqual([[
+      "id", "designation", "quantity", "unit", "confidence", "evidence", "source_file_name", "source_page",
+      "metadata", "is_excluded", "rule_results", "created_at", "updated_at",
+    ]]);
     expect(mock.rpcMock).toHaveBeenCalledWith(
       "read_takeoff_apply_items", { p_tenant_id: TENANT_ID, p_job_id: JOB_ID }, { count: "exact" }
     );

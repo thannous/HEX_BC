@@ -296,7 +296,7 @@ const takeoffJobResultSchema: z.ZodType<TakeoffJobResult> = z.object({
   updated_at: z.string(),
 });
 
-const takeoffJobItemSchema: z.ZodType<TakeoffJobItem> = z.object({
+const takeoffJobItemSchema = z.object({
   id: z.string().uuid(),
   designation: z.string(),
   quantity: z.number(),
@@ -322,7 +322,17 @@ const takeoffJobItemSchema: z.ZodType<TakeoffJobItem> = z.object({
   quantity_entry_category: z.string().nullable().optional(),
   quantity_entry_note: z.string().nullable().optional(),
   quantity_reductions: quantityReductionsSchema.optional(),
-}) as z.ZodType<TakeoffJobItem>;
+});
+
+// DPGF matching uses eligibility, provenance and rules, but never the history
+// of manual entries. Keep the same field validators as a complete revision.
+const dpgfSourceSchema = takeoffJobItemSchema.pick({
+  id: true, designation: true, quantity: true, unit: true, confidence: true, evidence: true,
+  source_file_name: true, source_page: true, metadata: true, is_excluded: true, rule_results: true,
+  created_at: true, // required for PostgREST to order the result of the RPC
+  updated_at: true, // the quantity policy must reject a source changed after review
+});
+const DPGF_SOURCE_SELECT = dpgfSourceSchema.keyof().options.join(", ");
 
 export type TakeoffJobDetailRow = {
   id: string;
@@ -562,13 +572,15 @@ export function readTakeoffApplyItems(input: {
   }, { count: "exact" });
 }
 
-/** Both revision and DPGF comparisons need the complete job in chronological
- * order. The authenticated reader checks this job's scope once per statement
+type ComparisonItemsInput = Parameters<typeof readTakeoffApplyItems>[0];
+
+/** Both revision and DPGF comparisons need all items in chronological order.
+ * The authenticated reader checks this job's scope once per statement
  * and each item's result membership (like the takeoff_items select policy). */
-export async function readComparisonItems(input: Parameters<typeof readTakeoffApplyItems>[0]) {
+async function loadComparisonItems(input: ComparisonItemsInput, columns: string) {
   // readAllRows appends id as the tie-breaker and checks exact counts and unique IDs.
   const { data, error } = await readAllRows(
-    () => readTakeoffApplyItems(input).select(TAKEOFF_ITEMS_SELECT).order("created_at", { ascending: true }),
+    () => readTakeoffApplyItems(input).select(columns).order("created_at", { ascending: true }),
     { pageSize: 1000 }
   );
   if (error) {
@@ -578,7 +590,17 @@ export async function readComparisonItems(input: Parameters<typeof readTakeoffAp
       jobId: input.jobId,
     });
   }
-  return (data ?? []).map(normalizeTakeoffItemRow);
+  return data ?? [];
+}
+
+export async function readComparisonItems(input: ComparisonItemsInput) {
+  return (await loadComparisonItems(input, TAKEOFF_ITEMS_SELECT)).map(normalizeTakeoffItemRow);
+}
+
+export async function readDpgfSourceItems(input: ComparisonItemsInput) {
+  return (await loadComparisonItems(input, DPGF_SOURCE_SELECT)).map(row =>
+    parseWithSchema(dpgfSourceSchema, row, "Données takeoff_items invalides en base.")
+  );
 }
 
 export async function listTakeoffItemsByJobId(input: {
