@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useSWRConfig, type Cache } from "swr";
 
 type EmailAddress = {
@@ -130,6 +130,7 @@ type Reading = {
   expiresAt: number | null;
   abort: AbortController;
   result: Promise<EmailPreview>;
+  value?: EmailPreview;
 };
 
 // Share in-flight reads within the current SWR provider, without storing the
@@ -151,7 +152,8 @@ function acquireMessage(cache: Cache, url: string, ttl: number) {
     reading = entry;
     reads.set(url, entry);
     const forget = () => { if (reads.get(url) === entry) reads.delete(url); };
-    entry.result.then(() => {
+    entry.result.then((value) => {
+      entry.value = value;
       entry.expiresAt = Date.now() + ttl;
       if (!abort.signal.aborted) window.setTimeout(forget, ttl);
     }, forget);
@@ -160,6 +162,7 @@ function acquireMessage(cache: Cache, url: string, ttl: number) {
   current.readers++;
   return {
     result: current.result,
+    value: current.value,
     release() {
       if (--current.readers || current.expiresAt !== null) return;
       if (reads.get(url) === current) reads.delete(url);
@@ -171,7 +174,7 @@ function acquireMessage(cache: Cache, url: string, ttl: number) {
 export function useDevisEmail(url: string | null): EmailPreview | null | undefined {
   const { cache, dedupingInterval, revalidateOnReconnect } = useSWRConfig();
   const [message, setMessage] = useState<{ cache: Cache; url: string; data: EmailPreview | null }>();
-  useEffect(() => {
+  useLayoutEffect(() => {
     setMessage(undefined);
     if (!url) return;
     let current: ReturnType<typeof acquireMessage> | undefined;
@@ -182,7 +185,8 @@ export function useDevisEmail(url: string | null): EmailPreview | null | undefin
       const accept = (data: EmailPreview | null) => {
         if (request === current) setMessage({ cache, url, data });
       };
-      request.result.then(accept, () => accept(null));
+      if (request.value) accept(request.value);
+      else request.result.then(accept, () => accept(null));
     };
     const reconnect = () => {
       if (revalidateOnReconnect && document.visibilityState !== "hidden") load();
@@ -200,7 +204,7 @@ export function useDevisEmail(url: string | null): EmailPreview | null | undefin
 
 export function useAttachmentUrl(attachment: EmailAttachment | null) {
   const [preview, setPreview] = useState<{ attachment: EmailAttachment; blob: Blob; url: string }>();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!attachment?.content) {
       setPreview(undefined);
       return;

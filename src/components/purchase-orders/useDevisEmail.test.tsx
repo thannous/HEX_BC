@@ -62,7 +62,10 @@ it("reuses a successful preview briefly, drops it at expiry and isolates provide
     view.unmount();
   };
   await open();
-  await open();
+  // Reopening a settled read must not present a loading frame before the message.
+  const reopened = renderHook(() => useMessage("fixture/reopen"), { wrapper });
+  expect(reopened.result.current?.subject).toBe("Offre");
+  reopened.unmount();
   expect(request).toHaveBeenCalledTimes(1);
   await open(provider());
   expect(request).toHaveBeenCalledTimes(2);
