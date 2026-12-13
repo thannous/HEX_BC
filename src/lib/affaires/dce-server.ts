@@ -156,18 +156,17 @@ async function archive(projectId: string) {
     }
     return sent;
   }
-  async function bytesAt(path: string, signal?: AbortSignal) {
+  async function blobAt(path: string, signal?: AbortSignal) {
     signal?.throwIfAborted();
     const { data, error } = await storage.download(root + path, {}, { signal });
     // The SDK may return an aborted fetch as a storage error, not a rejection.
     signal?.throwIfAborted();
-    if (error || !data) return null;
-    return new Uint8Array(await data.arrayBuffer());
+    return error ? null : data;
   }
   async function load(path: string) {
-    const bytes = await bytesAt(path);
-    if (!bytes) throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
-    return bytes;
+    const blob = await blobAt(path);
+    if (!blob) throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
+    return new Uint8Array(await blob.arrayBuffer());
   }
   async function save(path: string, bytes: Uint8Array) {
     const { error } = await storage.upload(root + path, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), {
@@ -200,24 +199,50 @@ async function archive(projectId: string) {
   // A direct download can start without opening the inventory in this worker.
   // Remember which location worked for the last part of this request.
   let preferLocal = !writeChunks();
-  async function chunk(id: string, hash: string, size: number, signal?: AbortSignal) {
+  async function verifiedPart(id: string, hash: string, size: number, signal?: AbortSignal) {
     const shared = chunks + "/" + chunkName(hash, size);
     const local = id + "/parts/" + hash;
     const known = recent?.key === root + manifest(id) ? recent.local?.has(hash) : undefined;
     const paths = (known ?? preferLocal) ? [local, shared] : [shared, local];
     let damaged = false;
     for (const path of paths) {
-      const bytes = await bytesAt(path, signal);
-      if (!bytes) continue;
+      const blob = await blobAt(path, signal);
+      if (!blob) continue;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
       signal?.throwIfAborted();
       if (bytes.length === size && sha(bytes) === hash) {
         preferLocal = path === local;
-        return bytes;
+        return { bytes, blob };
       }
       damaged = true;
     }
     if (damaged) throw conflict("Empreinte incorrecte. Vérifiez le dépôt.");
     throw notFound("Original ou dépôt inaccessible. Reprenez le transfert.");
+  }
+  async function chunk(id: string, hash: string, size: number, signal?: AbortSignal) {
+    return (await verifiedPart(id, hash, size, signal)).bytes;
+  }
+  // Compose immutable storage blobs without allocating and copying a contiguous second original.
+  // The working copy is still checked against each digest and the identity of the complete file.
+  async function workingCopy(id: string, file: DceFile) {
+    const blobs: Blob[] = [];
+    const digest = createHash("sha256");
+    const verified = new Map<string, Blob>();
+    for (const [i, hash] of file.parts.entries()) {
+      const size = partSize(file, i);
+      const key = chunkName(hash, size);
+      const kept = verified.get(key);
+      if (kept) {
+        digest.update(new Uint8Array(await kept.arrayBuffer()));
+        blobs.push(kept);
+      } else {
+        const { bytes, blob } = await verifiedPart(id, hash, size);
+        digest.update(bytes);
+        blobs.push(blob);
+        verified.set(key, blob);
+      }
+    }
+    return { file: new File(blobs, file.path.split("/").at(-1)!), digest: digest.digest("hex") };
   }
   async function original(id: string, file: DceFile, signal?: AbortSignal) {
     signal?.throwIfAborted();
@@ -234,6 +259,7 @@ async function archive(projectId: string) {
     read,
     save,
     original,
+    workingCopy,
     chunk,
     inventory,
     user: context.userId,
@@ -497,7 +523,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   }
   const file = at(files, cmd.index);
   if (saved.decisions[cmd.index] !== "keep" || !usable(file)) throw badRequest("Pièce hors sélection.");
-  const content = await store.original(id, file);
+  const content = await store.workingCopy(id, file);
   const record = async (documentId: string) => {
     await store.save(
       id + "/copies/" + cmd.receipt + "/" + cmd.index + "_" + documentId,
@@ -507,13 +533,13 @@ export async function dceAction(projectId: string, input: unknown, body?: File) 
   };
   const duplicate = await releaseInterruptedAndFindDuplicateIntakeDocument(
     store.access,
-    sha(content),
-    content.length,
+    content.digest,
+    content.file.size,
   );
   if (duplicate?.message === INTAKE_DUPLICATE_MESSAGE) return record(duplicate.documentId);
   if (duplicate) throw conflict(duplicate.message);
   const form = new FormData();
-  form.set("file", new File([content], file.path.split("/").at(-1)!));
+  form.set("file", content.file);
   const result = await createAffaireIntakeUpload(projectId, form, { id, index: cmd.index });
   const doc = result.files[0];
   if (doc.status !== "uploaded" && doc.rejectionReason !== INTAKE_DUPLICATE_MESSAGE)

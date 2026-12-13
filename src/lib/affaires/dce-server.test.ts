@@ -12,6 +12,7 @@ import { dceRoot } from "./dce-scope-server";
 import { GET, POST } from "@/app/api/affaires/[projectId]/intake/dce/route";
 import { createEmptyAffaireIntakeExtractedMetadata, type AffaireIntakeExtractedMetadata } from "./intake";
 import { createAffaireIntakeUpload } from "./intake-upload-server";
+import { releaseInterruptedAndFindDuplicateIntakeDocument } from "./intake-content-identity";
 import { requireAffaireAccess } from "./access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -71,7 +72,7 @@ vi.mock("./access-server", () => ({
 }));
 vi.mock("./intake-upload-server", () => ({ createAffaireIntakeUpload: vi.fn() }));
 vi.mock("./intake-content-identity", () => ({
-  releaseInterruptedAndFindDuplicateIntakeDocument: async () => null,
+  releaseInterruptedAndFindDuplicateIntakeDocument: vi.fn(async () => null),
   INTAKE_DUPLICATE_MESSAGE: "duplicate",
 }));
 vi.mock("@/lib/supabase/service-role", () => ({
@@ -119,6 +120,44 @@ beforeEach(() => {
   created = "today";
   vi.clearAllMocks();
   uploadObject.mockReset();
+});
+
+it.each(["0", "1"])("assembles verified immutable parts once per key and preserves the digest in mode %s", async (mode) => {
+  vi.stubEnv("MERGEONE_DCE_WRITE_CHUNKS", mode);
+  const a = Buffer.alloc(PART_BYTES, 65), b = Buffer.alloc(PART_BYTES, 66), c = Buffer.from("fin");
+  const parts = [a, b, a, c];
+  const hashes = parts.map(bytes => createHash("sha256").update(bytes).digest("hex"));
+  const sha = createHash("sha256");
+  for (const part of parts) sha.update(part);
+  const expected = sha.digest("hex");
+  const size = parts.reduce((sum, bytes) => sum + bytes.length, 0);
+  const { id } = await dceAction("p", { action: "begin", files: [{ path: "dossier/plan.txt", size, parts: hashes }] }) as { id: string };
+  const path = (i: number) => dceRoot(tenant, "p", owner, created) +
+    (mode === "1" ? "chunks/" + hashes[i] + "-" + parts[i].length : id + "/parts/" + hashes[i]);
+  parts.forEach((bytes, i) => objects.set(path(i), bytes));
+  const { receipt } = await dceAction("p", {
+    action: "approve", id, selection: { lots: ["Plomberie"], decisions: ["keep"] }, operation: randomUUID(),
+  }) as { receipt: string };
+  const copy = () => dceAction("p", { action: "copy", id, receipt, index: 0 });
+  objects.set(path(3), Buffer.from("zzz"));
+  await expect(copy()).rejects.toThrow(/Empreinte/);
+  expect(releaseInterruptedAndFindDuplicateIntakeDocument).not.toHaveBeenCalled();
+  expect(createAffaireIntakeUpload).not.toHaveBeenCalled();
+
+  objects.set(path(3), c);
+  downloads.length = 0;
+  vi.mocked(createAffaireIntakeUpload).mockResolvedValueOnce({
+    uploadId: "u", files: [{ documentId: "d", status: "uploaded", rejectionReason: null, fileName: "plan.txt", sizeBytes: size, mimeType: "text/plain" }],
+  });
+  await expect(copy()).resolves.toEqual({ documentId: "d" });
+  expect(downloads.filter(p => p === path(0))).toHaveLength(1);
+  expect(releaseInterruptedAndFindDuplicateIntakeDocument).toHaveBeenCalledWith(expect.anything(), expected, size);
+  const [, form, source] = vi.mocked(createAffaireIntakeUpload).mock.calls[0];
+  expect(source).toEqual({ id, index: 0 });
+  const result = form.get("file") as File;
+  expect(result.name).toBe("plan.txt");
+  expect(result.size).toBe(size);
+  expect(createHash("sha256").update(new Uint8Array(await result.arrayBuffer())).digest("hex")).toBe(expected);
 });
 
 it("only transfers changed fragments of a revision and keeps both originals immutable", async () => {
