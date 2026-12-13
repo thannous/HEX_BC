@@ -36,6 +36,48 @@ function Example({ submit, source = dossier }: { submit: () => void; source?: Do
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Dossier de consultation", () => {
+  it("explains exact duplicates and offers a reading order without changing triage or the original indices", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const files = ["Plan de détail.pdf", "Plan général.pdf", "Copie renommée.pdf", "Synoptique.pdf"].map(
+      (path, i) => ({ path: "Lot 21 Plomberie/" + path, size: 60 * 1024 ** 2, parts: [String(i === 2 ? 1 : i).repeat(64)] }),
+    );
+    const source: Dossier = {
+      ...dossier,
+      files,
+      signals: files.map((f) => identify(f.path)),
+      choice: {
+        lots: [lot], decisions: ["reference", "reference", "review", "reference"],
+        operation: "a", receipt: "r", done: [], finished: true,
+      },
+    };
+    render(<DceSelection project="demo" dossier={source} view="dossier" submit={submit} disabled={false} navigate={vi.fn()} />);
+    expect(button(/Doublons exacts.*Empreintes SHA-256 identiques/)).toBeVisible();
+    await user.click(button("Toutes (4)"));
+    await user.type(screen.getByRole("searchbox"), "général");
+    expect(button(/Aperçu de\s*Plan général.*À lire en premier/)).toBeVisible();
+    await user.clear(screen.getByRole("searchbox"));
+    const plans = button("Plans à étudier (3)");
+    plans.focus();
+    await user.keyboard("{Enter}");
+    expect(plans).toHaveAttribute("aria-pressed", "true");
+    expect(button(/1\. Plans d’ensemble/)).toHaveAttribute("aria-expanded", "true");
+    expect(button(/3\. Détails et coupes/)).toHaveAttribute("aria-expanded", "false");
+    await user.click(button("Commencer la lecture"));
+    const dialog = within(await screen.findByRole("dialog"));
+    const original = () => dialog.getByRole("link", { name: "Télécharger l’original" });
+    expect(original()).toHaveAttribute("href", expect.stringContaining("&index=1"));
+    await user.click(dialog.getByRole("button", { name: "Pièce suivante" }));
+    expect(original()).toHaveAttribute("href", expect.stringContaining("&index=3"));
+    await user.click(dialog.getByRole("button", { name: "Pièce suivante" }));
+    expect(original()).toHaveAttribute("href", expect.stringContaining("&index=0"));
+    await user.click(dialog.getByRole("button", { name: "Fermer l’aperçu" }));
+    await user.click(button("Toutes (4)"));
+    expect(button("À vérifier (1)")).toBeVisible();
+    expect(button("En référence (3)")).toBeVisible();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it("keeps all originals searchable without reformatting file names while editing lots", async () => {
     const user = userEvent.setup();
     const format = vi.spyOn(presentation, "presentRow");
