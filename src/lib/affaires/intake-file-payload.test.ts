@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as XLSX from "xlsx";
 
-import { buildSpreadsheetSnippet, validateSpreadsheetBudget } from "@/lib/affaires/intake-file-payload";
+import { buildClassificationFilePayload, buildSpreadsheetSnippet, createIntakeTextSnippet, validateSpreadsheetBudget } from "@/lib/affaires/intake-file-payload";
 
 function toArrayBuffer(buffer: Buffer) {
   return buffer.buffer.slice(
@@ -11,6 +11,43 @@ function toArrayBuffer(buffer: Buffer) {
 }
 
 describe("affaire intake resource budgets", () => {
+  it("matches the full UTF-8 decode, trim and UTF-16 cut even across fragment boundaries", async () => {
+    const limit = 12_000;
+    const leadingSpaces = "\ufeff\u00a0  Lot 5   \r\n";
+    const cases = [
+      Buffer.from(" \t\r\n\ufeff\u2003".repeat(12_000)),
+      Buffer.from(leadingSpaces),
+      Buffer.from("  " + "x".repeat(limit - 1) + "🏢" + "é".repeat(15_000)),
+      Buffer.from("Lot 14" + " ".repeat(120_000) + "Fin"),
+      Buffer.from("Lot 14" + " ".repeat(120_000)),
+      Buffer.from(" ".repeat(32767) + "🏢 Éclairage lourd\n".repeat(3000)),
+      Buffer.concat([Buffer.alloc(64 * 1024, 32), Buffer.from([0x61, 0x80, 0xf0, 0x9f])]),
+      Buffer.concat([Buffer.alloc(32767, 32), Buffer.from([0xe2, 0x82, 0x20, 0x61, 0xff])]),
+    ];
+    for (const data of cases) {
+      const expected = data.toString("utf8").trim().slice(0, limit);
+      const encoded = Buffer.from(expected).toString("base64");
+      const snippet = createIntakeTextSnippet();
+      for (let i = 0; i < data.length; i += 97) snippet.write(data.subarray(i, i + 97));
+      expect(snippet.finish()).toBe(Buffer.from(expected).toString("utf8"));
+      for (const [fileName, mimeType] of [["relevé.csv", "text/csv"], ["lot.txt", "text/plain"], ["mail.eml", "message/rfc822"]]) {
+        const payload = await buildClassificationFilePayload({ fileName, mimeType, bytes: toArrayBuffer(data) });
+        expect(payload).toEqual(expected ? { data: encoded, mimeType: mimeType === "text/csv" ? mimeType : "text/plain" } : null);
+      }
+    }
+  });
+
+  it("stops decoding a long text once the complete excerpt is known", () => {
+    const part = new Uint8Array(1024 * 1024).fill(97);
+    const slices = vi.spyOn(part, "subarray");
+    const snippet = createIntakeTextSnippet();
+    snippet.write(part);
+    snippet.write(part);
+    expect(snippet.finish()).toBe("a".repeat(12_000));
+    expect(slices).toHaveBeenCalledTimes(1);
+    expect(slices.mock.results[0].value.byteLength).toBeLessThanOrEqual(64 * 1024);
+  });
+
   it("preflights XLSX expansion metadata before SheetJS parsing", async () => {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(

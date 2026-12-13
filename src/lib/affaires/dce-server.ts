@@ -16,7 +16,7 @@ import {
   inferAffaireIntakeMimeType,
   affaireIntakeExtractedMetadataSchema,
 } from "./intake";
-import { buildClassificationFilePayload } from "./intake-file-payload";
+import { buildClassificationFilePayload, createIntakeTextSnippet } from "./intake-file-payload";
 import {
   INTAKE_DUPLICATE_MESSAGE,
   releaseInterruptedAndFindDuplicateIntakeDocument,
@@ -256,12 +256,20 @@ async function inspect(store: Archive, id: string, file: DceFile) {
   const fileName = file.path.split("/").at(-1)!;
   if (!file.size || file.size > 50 * 1024 ** 2 || !/\.(pdf|docx|xlsx?|xlsm|txt|eml|csv)$/i.test(fileName))
     return identify(file.path);
+  const mimeType = /\.xlsm$/i.test(fileName)
+    ? "application/vnd.ms-excel"
+    : (inferAffaireIntakeMimeType(fileName) ?? "");
+  if (file.parts.length > 1 && (mimeType === "text/plain" || mimeType === "text/csv" || mimeType === "message/rfc822")) {
+    const snippet = createIntakeTextSnippet();
+    // Verify every fragment, including the tail after the excerpt is full.
+    for (const [i, hash] of file.parts.entries()) {
+      snippet.write(await store.chunk(id, hash, partSize(file, i)));
+    }
+    return identify(file.path, snippet.finish());
+  }
   const bytes = await store.original(id, file);
   try {
     // Macro-enabled workbooks are parsed as data only. No macro or remote model is executed.
-    const mimeType = /\.xlsm$/i.test(fileName)
-      ? "application/vnd.ms-excel"
-      : (inferAffaireIntakeMimeType(fileName) ?? "");
     const payload = await buildClassificationFilePayload({
       fileName,
       mimeType,

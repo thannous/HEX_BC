@@ -384,6 +384,26 @@ it("prefers an intact copy and skips the shared history for a complete legacy tr
   await expect(read()).rejects.toThrow(/Empreinte/);
 });
 
+it("checks all fragments of a text original even after finding the lot on the first one", async () => {
+  const beginning = Buffer.alloc(PART_BYTES, 97);
+  beginning.write("Lot 41 plomberie\n");
+  const content = [beginning, Buffer.from("Fin de la consultation")];
+  const hashes = content.map(bytes => createHash("sha256").update(bytes).digest("hex"));
+  const text = { path: "dossier/clauses.TXT", size: content[0].length + content[1].length, parts: hashes };
+  const { id } = await dceAction("p", { action: "begin", files: [text] }) as { id: string };
+  for (const [part, data] of content.entries()) {
+    await dceAction("p", { action: "part", id, index: 0, part }, new File([new Uint8Array(data)], "part"));
+  }
+  const query = { action: "read", id, index: 0, cached: false };
+  expect(await dceAction("p", query)).toMatchObject({
+    signals: [{ number: "41", found: ["Plomberie"], passage: "Lot 41 plomberie", reading: "excerpt" }],
+  });
+  const tail = [...objects.keys()].find(key => key.includes("/chunks/" + hashes[1] + "-"))!;
+  expect(downloads).toContain(tail);
+  objects.set(tail, Buffer.alloc(content[1].length));
+  await expect(dceAction("p", query)).rejects.toThrow(/Empreinte/);
+});
+
 it("checks only requested keys for a sparse transfer and bounds the scan for a larger one", async () => {
   const root = dceRoot(tenant, "p", owner, created);
   const folder = root + "chunks/";
