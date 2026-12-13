@@ -97,7 +97,7 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
           {sameFile && <p role="alert" className="text-sm text-warning md:col-span-3">Choisissez deux PDF distincts.</p>}
         </>}
         <Button type="submit" className="justify-self-start md:col-span-3">Afficher la comparaison</Button>
-        {indexChoices.length > 0 && sets.length > 1 && <div className="flex flex-wrap items-end gap-3 border-t pt-3 md:col-span-3">
+        {indexChoices.length > 0 && sets.length > 1 && <div className="flex flex-wrap items-end gap-2 border-t pt-2 md:col-span-3">
           <label className="grid gap-1 text-sm font-medium">Jeu contenant les deux indices
             <NativeSelect name="jeu" defaultValue={indices?.setId ?? indexChoices[0]?.id}>
               {indexChoices.map(set => <option key={set.id} value={set.id}>{set.name}</option>)}
