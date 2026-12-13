@@ -44,7 +44,7 @@ import {
 import { ConfirmButton } from "./cells";
 import { checkOriginalSelection } from "./format";
 import { MaterialRequestPastePreview } from "./MaterialRequestPastePreview";
-import { MaterialRequestPdfViewer } from "./MaterialRequestPdfViewer";
+import { createOriginalPdfSource, MaterialRequestPdfViewer } from "./MaterialRequestPdfViewer";
 import { MaterialRequestWorkbookImport } from "./MaterialRequestWorkbookImport";
 import { photoUploadStepLabel, type PhotoUploadStep } from "./photo-upload";
 import type { MaterialRequestEditorApi } from "./useMaterialRequestEditor";
@@ -696,6 +696,10 @@ function OriginalFile({
   const isWorkbook = isMaterialRequestWorkbook(file);
   const isImage = !isPdf && !isWorkbook;
   const photo = usePhotoUrl(projectId, requestId, isWorkbook ? null : file.id);
+  const pdfSource = useMemo(
+    () => isPdf && photo.url ? createOriginalPdfSource(photo.url) : null,
+    [isPdf, photo.url],
+  );
   const downloadUrl = materialRequestFileUrl(projectId, requestId, file.id);
   const alt = `${isPdf ? "PDF" : "Photo"} ${position} de la demande : ${file.file_name}`;
 
@@ -712,8 +716,8 @@ function OriginalFile({
           <p className="min-w-0 break-words text-sm font-medium">{file.file_name}</p>
         </div>
       ) : photo.url ? (
-        isPdf ? (
-          <MaterialRequestPdfViewer url={photo.url} name={file.file_name} downloadUrl={downloadUrl} />
+        pdfSource ? (
+          <MaterialRequestPdfViewer acquire={pdfSource} name={file.file_name} downloadUrl={downloadUrl} />
         ) : (
           <PhotoFrame url={photo.url} alt={alt} rotation={file.rotation} />
         )
@@ -785,8 +789,8 @@ function OriginalFile({
             </DialogDescription>
           </DialogHeader>
           {photo.url ? (
-            isPdf ? (
-              <MaterialRequestPdfViewer url={photo.url} name={file.file_name} downloadUrl={downloadUrl} className="h-[78dvh] w-full" />
+            pdfSource ? (
+              <MaterialRequestPdfViewer acquire={pdfSource} name={file.file_name} downloadUrl={downloadUrl} className="h-[78dvh] w-full" />
             ) : (
               <div className="w-[min(65dvh,100%)]">
                 <PlanViewport label={alt}>

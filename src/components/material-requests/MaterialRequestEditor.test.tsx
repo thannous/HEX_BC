@@ -88,6 +88,8 @@ vi.mock("@/lib/material-requests/source-text", async (importOriginal) => ({
   splitSourceText: splitSourceTextMock,
 }));
 vi.mock("@/lib/auth/user-context", () => ({ useOptionalUserContext: () => ({ profile: { id: "buyer" } }) }));
+const openPdf = vi.hoisted(() => vi.fn());
+vi.mock("pdfjs-dist", () => ({ GlobalWorkerOptions: {}, getDocument: openPdf }));
 vi.mock("@/lib/supabase/client", () => ({
   createSupabaseBrowserClient: () => ({
     auth: { getSession: async () => ({ data: { session: { user: { id: "buyer" } } }, error: null }) },
@@ -723,6 +725,136 @@ describe("MaterialRequestEditor", () => {
     const again = await openOriginal(user);
     await within(again).findByRole("img", { name: /photo-essai\.jpg/ });
     expect(reads()).toHaveLength(1);
+  });
+
+  function pdfDocument(numPages: number) {
+    const pages = Array.from({ length: numPages }, () => ({
+      getViewport: ({ scale }: { scale: number }) => ({ width: 400 * scale, height: 300 * scale }),
+      render: vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() })),
+      cleanup: vi.fn(),
+    }));
+    return { numPages, pages, getPage: vi.fn(async (n: number) => pages[n - 1]) };
+  }
+
+  it("uses one document for the embedded and enlarged canvases, with independent page state", async () => {
+    const destroy = vi.fn().mockResolvedValue(undefined);
+    const pdf = pdfDocument(3);
+    openPdf.mockReset().mockReturnValue({ promise: Promise.resolve(pdf), destroy });
+    const user = await openEditor({
+      [`GET ${BASE}`]: { data: detail({ files: [file({ file_name: "Plan.pdf", mime_type: "application/pdf" })] }) },
+      [`GET ${BASE}/files/${FILE_ID}`]: { data: null },
+    });
+    expect(openPdf).not.toHaveBeenCalled();
+    const original = await openOriginal(user);
+    const next = await within(original).findByRole("button", { name: "Page PDF suivante" });
+    await waitFor(() => expect(next).toBeEnabled());
+    await user.click(next);
+    expect(within(original).getByText("2 / 3")).toBeVisible();
+
+    for (let i = 0; i < 2; i++) {
+      await user.click(within(original).getByRole("button", { name: "Agrandir" }));
+      const dialog = await screen.findByRole("dialog", { name: "Plan.pdf" });
+      const large = within(dialog);
+      expect(await large.findByText("1 / 3")).toBeVisible();
+      expect(openPdf).toHaveBeenCalledOnce();
+      // Share page 2 with the embedded reader, then leave it behind in the dialog.
+      const forward = large.getByRole("button", { name: "Page PDF suivante" });
+      await user.click(forward);
+      await waitFor(() => expect(large.getByLabelText("Plan.pdf — page 2")).toBeVisible());
+      await user.click(large.getByRole("button", { name: "Agrandir le PDF" }));
+      expect(pdf.pages[1].cleanup).not.toHaveBeenCalled();
+      await user.click(forward);
+      await waitFor(() => expect(large.getByLabelText("Plan.pdf — page 3")).toBeVisible());
+      expect(pdf.pages[1].cleanup).not.toHaveBeenCalled();
+      await user.click(large.getByRole("button", { name: "Fermer" }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      expect(within(original).getByText("2 / 3")).toBeVisible();
+      expect(destroy).not.toHaveBeenCalled();
+      expect(pdf.pages[2].cleanup).toHaveBeenCalledTimes(i + 1);
+      expect(pdf.pages[1].cleanup).not.toHaveBeenCalled();
+    }
+    cleanup();
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(pdf.pages[1].cleanup).toHaveBeenCalledOnce();
+  });
+
+  it("retries an original that failed to load and releases each reader once", async () => {
+    const first = vi.fn().mockResolvedValue(undefined);
+    const second = vi.fn().mockResolvedValue(undefined);
+    openPdf.mockReset()
+      .mockImplementationOnce(() => ({ promise: Promise.reject(new Error("load failed")), destroy: first }))
+      .mockReturnValueOnce({ promise: Promise.resolve(pdfDocument(4)), destroy: second });
+    const user = await openEditor({
+      [`GET ${BASE}`]: { data: detail({ files: [file({ file_name: "Plan.pdf", mime_type: "application/pdf" })] }) },
+      [`GET ${BASE}/files/${FILE_ID}`]: { data: null },
+    });
+    const original = await openOriginal(user);
+    expect(await within(original).findByText(/Impossible d’afficher ce PDF/)).toBeVisible();
+    expect(first).toHaveBeenCalledOnce();
+    await user.click(within(original).getByRole("button", { name: "Agrandir" }));
+    const large = within(await screen.findByRole("dialog", { name: "Plan.pdf" }));
+    expect(await large.findByText("1 / 4")).toBeVisible();
+    expect(second).not.toHaveBeenCalled();
+    cleanup();
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+  });
+
+  it.each(["page", "render"])("opens a fresh document after a %s failure in an embedded view", async (failure) => {
+    const broken = pdfDocument(2);
+    const first = vi.fn().mockResolvedValue(undefined);
+    const second = vi.fn().mockResolvedValue(undefined);
+    if (failure === "page") broken.getPage.mockRejectedValue(new Error("broken page"));
+    else broken.pages[0].render.mockImplementation(() => ({
+      promise: Promise.reject(new Error("render failed")), cancel: vi.fn(),
+    }));
+    openPdf.mockReset()
+      .mockReturnValueOnce({ promise: Promise.resolve(broken), destroy: first })
+      .mockReturnValueOnce({ promise: Promise.resolve(pdfDocument(2)), destroy: second });
+    const user = await openEditor({
+      [`GET ${BASE}`]: { data: detail({ files: [file({ file_name: "Plan.pdf", mime_type: "application/pdf" })] }) },
+      [`GET ${BASE}/files/${FILE_ID}`]: { data: null },
+    });
+    const original = await openOriginal(user);
+    expect(await within(original).findByText(/Cette page du PDF/)).toBeVisible();
+    await user.click(within(original).getByRole("button", { name: "Agrandir" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Plan.pdf" }));
+    expect(await dialog.findByText("1 / 2")).toBeVisible();
+    await waitFor(() => expect(dialog.getByLabelText("Plan.pdf — page 1")).toBeVisible());
+    expect(openPdf).toHaveBeenCalledTimes(2);
+    cleanup();
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the active page and retries on enlarge after a stale page failure", async () => {
+    const pdf = pdfDocument(2);
+    let fail!: (error: Error) => void;
+    const pending = new Promise<never>((_, reject) => { fail = reject; });
+    pdf.getPage.mockImplementation((page) => page === 1 ? pending : Promise.resolve(pdf.pages[1]));
+    const first = vi.fn().mockResolvedValue(undefined);
+    const second = vi.fn().mockResolvedValue(undefined);
+    openPdf.mockReset()
+      .mockReturnValueOnce({ promise: Promise.resolve(pdf), destroy: first })
+      .mockReturnValueOnce({ promise: Promise.resolve(pdfDocument(2)), destroy: second });
+    const user = await openEditor({
+      [`GET ${BASE}`]: { data: detail({ files: [file({ file_name: "Plan.pdf", mime_type: "application/pdf" })] }) },
+      [`GET ${BASE}/files/${FILE_ID}`]: { data: null },
+    });
+    const original = await openOriginal(user);
+    await waitFor(() => expect(pdf.getPage).toHaveBeenCalledWith(1));
+    await user.click(within(original).getByRole("button", { name: "Page PDF suivante" }));
+    await waitFor(() => expect(within(original).getByLabelText("Plan.pdf — page 2")).toBeVisible());
+    fail(new Error("late rejection"));
+    await user.click(within(original).getByRole("button", { name: "Agrandir" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Plan.pdf" }));
+    await waitFor(() => expect(dialog.getByLabelText("Plan.pdf — page 1")).toBeVisible());
+    expect(openPdf).toHaveBeenCalledTimes(2);
+    expect(pdf.pages[1].cleanup).not.toHaveBeenCalled();
+    expect(first).not.toHaveBeenCalled();
+    cleanup();
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
   });
 
   it("saves the next quarter turn when a photo is rotated (10)", async () => {

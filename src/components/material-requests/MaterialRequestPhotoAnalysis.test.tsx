@@ -37,6 +37,7 @@ const BASE = `/api/affaires/${PROJECT_ID}/material-requests/${REQUEST_ID}`;
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/components/material-requests/MaterialRequestPdfViewer", () => ({
+  createOriginalPdfSource: vi.fn(() => vi.fn()),
   MaterialRequestPdfViewer: ({ name, downloadUrl }: { name: string; downloadUrl: string }) => (
     <div data-testid="pdf-viewer" data-download={downloadUrl}>
       Aperçu PDF : {name}
