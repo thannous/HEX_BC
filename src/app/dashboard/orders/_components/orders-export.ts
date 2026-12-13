@@ -187,7 +187,7 @@ export function buildItemsExportRows(
   });
 }
 
-async function fetchOrderExportSnapshot(selection: ExportSelection): Promise<OrderExportSnapshot> {
+async function fetchOrderExportSnapshot(selection: ExportSelection, request?: Pick<RequestInit, "headers">): Promise<OrderExportSnapshot> {
   const selectedIds = Array.isArray(selection) ? [...new Set(selection.map(order => order.id))] : null;
   if (selectedIds && selectedIds.length === 0) throw new Error("Sélectionnez au moins une commande à exporter.");
   const query = selectedIds ? new URLSearchParams({ view: "items" }) : new URLSearchParams(selection as URLSearchParams);
@@ -197,7 +197,7 @@ async function fetchOrderExportSnapshot(selection: ExportSelection): Promise<Ord
     query.delete("page");
     query.delete("size");
   }
-  const data = await fetchApi<OrderExportSnapshot>(`/api/orders?${query.toString()}`);
+  const data = await fetchApi<OrderExportSnapshot>(`/api/orders?${query.toString()}`, request);
   if (!data || !Array.isArray(data.orders) || !data.itemsByOrderId ||
       typeof data.itemsByOrderId !== "object" || Array.isArray(data.itemsByOrderId)) {
     throw new Error("La préparation de l’export est incomplète. Rechargez la liste puis réessayez.");
@@ -223,9 +223,9 @@ function exportFilename() {
 }
 
 /** Workbook with one sheet of orders and one sheet of their lines. */
-export async function exportOrdersToExcel(selection: ExportSelection) {
+export async function exportOrdersToExcel(selection: ExportSelection, request?: Pick<RequestInit, "headers">) {
   // Server filters determine the complete selection, independently of the page.
-  const snapshot = await fetchOrderExportSnapshot(selection);
+  const snapshot = await fetchOrderExportSnapshot(selection, request);
   const itemsRows = buildItemsExportRows(snapshot.orders, snapshot.itemsByOrderId);
   const { exportToExcelWithSheets } = await import("@/lib/export");
   await exportToExcelWithSheets(
@@ -238,8 +238,8 @@ export async function exportOrdersToExcel(selection: ExportSelection) {
 }
 
 /** One CSV line per ordered item (orders without items keep one empty line). */
-export async function exportOrdersToCsv(selection: ExportSelection) {
-  const snapshot = await fetchOrderExportSnapshot(selection);
+export async function exportOrdersToCsv(selection: ExportSelection, request?: Pick<RequestInit, "headers">) {
+  const snapshot = await fetchOrderExportSnapshot(selection, request);
   const itemsRows = buildItemsExportRows(snapshot.orders, snapshot.itemsByOrderId);
   const { exportToCSV } = await import("@/lib/export");
   await exportToCSV(itemsRows, ITEM_EXPORT_COLUMNS, { filename: exportFilename() });

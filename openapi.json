@@ -30923,6 +30923,15 @@
             "schema": {
               "$ref": "#/components/schemas/ListOrdersOrderIdParameter"
             }
+          },
+          {
+            "name": "x-order-directory-scope",
+            "in": "header",
+            "description": "Empreinte facultative de l’utilisateur et de l’entreprise du répertoire affiché. Pour page, lookups et export, une valeur différente de la session active produit 409. Les droits restent ceux de la session.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ListOrdersXOrderDirectoryScopeParameter"
+            }
           }
         ],
         "responses": {
@@ -130073,6 +130082,10 @@
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
         }
+      },
+      "ListOrdersXOrderDirectoryScopeParameter": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
       },
       "OrdersDirectoryResponse": {
         "type": "object",

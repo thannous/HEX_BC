@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { orderDirectoryScope } from "@/lib/purchase-orders/directory-scope";
 import { listOrdersPage } from "@/lib/purchase-orders/list";
 import OrdersPage from "./page";
 
@@ -27,6 +28,14 @@ describe("orders page bootstrap", () => {
     }), context);
     expect(first.props.initialPage).toBe(response);
     expect(first.key).toBe(second.key);
+    expect(first.props.directoryScope).toBe(orderDirectoryScope(context));
+    expect(first.props.directoryScope).toBe(second.props.directoryScope);
+    for (const change of [{ userId: "another" }, { tenantId: "another" }]) {
+      vi.mocked(getAuthenticatedTenantContext).mockResolvedValueOnce({ ...context, ...change });
+      const next = await OrdersPage();
+      expect(next.key).not.toBe(first.key);
+      expect(next.props.directoryScope).not.toBe(first.props.directoryScope);
+    }
     expect(first.props.readId).not.toBe(second.props.readId);
   });
 
@@ -35,6 +44,7 @@ describe("orders page bootstrap", () => {
     const first = await OrdersPage();
     const next = await OrdersPage();
     expect(first.props.initialPage).toBeNull();
+    expect(first.props.directoryScope).toBeUndefined();
     expect(first.key).not.toBe(next.key);
     expect(listOrdersPage).not.toHaveBeenCalled();
   });

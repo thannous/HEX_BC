@@ -1221,6 +1221,11 @@ const directoryAndOrdersContracts: RouteContract[] = [
     success: [{ status: "200", description: "Commandes ou lignes avec quantités, unités, provenance et montants persistés.", rawJson: true,
       schema: { schemaName: "OrdersDirectoryResponse", schema: ordersDirectoryOutputSchema, io: "output" },
     }],
+    headerParameters: [{
+      name: "x-order-directory-scope",
+      schema: z.string().regex(/^[0-9a-f]{64}$/),
+      description: "Empreinte facultative de l’utilisateur et de l’entreprise du répertoire affiché. Pour page, lookups et export, une valeur différente de la session active produit 409. Les droits restent ceux de la session.",
+    }],
     queryParameters: [
       { name: "view", schema: z.enum(["list", "page", "items", "lookups", "export"]), description: "Vue inventaire complet, page, lignes, lookups ou export filtre complet." },
       { name: "q", schema: z.string().max(200), description: "Recherche litterale de reference, insensible a la casse et aux accents." },
