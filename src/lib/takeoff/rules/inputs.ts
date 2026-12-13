@@ -1,4 +1,4 @@
-import { readItemKey, unquote } from "@/lib/takeoff/bench/item-keys";
+import { readItemKey, scoredUnit, unquote } from "@/lib/takeoff/bench/item-keys";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import { findNetworkDiameterEntries, resolveNetworkSize } from "@/lib/takeoff/rules/network-diameters";
 import type { NonObservableCause, TakeoffRuleInputs } from "@/lib/takeoff/rules/types";
@@ -96,6 +96,11 @@ export function ruleInputsFromDesignation(line: DesignationLine): TakeoffRuleInp
     version: TAKEOFF_RULE_INPUTS_VERSION, source: "designation", kind: null, network: null, material: null, dn: null,
     non_observable: cause, model_quantity: line.quantity,
   };
+  // A counted item always has kind "count", even if its valve, material
+  // or diameter cannot be read. The rule inputs keep none of those fields.
+  if (scoredUnit(line.unit) === "u") {
+    return { ...base, kind: "count", non_observable: cause === "vertical" ? null : cause };
+  }
   const reading = readItemKey(line, { rooms: [] });
   if (reading.status === "out_of_score") return cause === "vertical" ? { ...base, non_observable: null } : base;
   const key = reading.key;

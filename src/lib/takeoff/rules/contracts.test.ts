@@ -7,6 +7,25 @@ import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 // The worker wrote rule inputs the reader rejects (a printed size of 41 characters or more), inserted their line stale,
 // and the line was never computed (TI-664 L5b review): what the worker writes is what the reader reads.
 describe("rule inputs written by the worker", () => {
+  it.each(["u", "P.C.E.", "Pièce", "pcs"])("keeps counts free of ambiguous sizes and networks (%s)", unit => {
+    const read = (designation: string) => ruleInputsFromDesignation({
+      designation, unit, quantity: 3, category: "Vannes", evidence: "EF ECS inox Ø 20, DN 60",
+    });
+    const input = read("Vanne EF/ECS cuivre DN 20 / DN 45");
+    expect(input).toMatchObject({
+      kind: "count", model_quantity: 3, network: null, material: null, dn: null, non_observable: null,
+    });
+    expect(readRuleInputs({ rule_inputs: input })).toEqual(input);
+    expect(read("Descente EF en cuivre DN 22").non_observable).toBeNull();
+    expect(read("Support pour canalisation").non_observable).toBe("support");
+  });
+
+  it("does not promote count-like units outside the scored vocabulary", () => {
+    for (const unit of ["ens", "lot", "pc", "nb", "unité", "pièces"]) {
+      expect(ruleInputsFromDesignation({ designation: "Vanne EF", unit, quantity: 1 }).kind).toBeNull();
+    }
+  });
+
   it("keeps an overlong printed size out of the inputs, so that the DN rule fails the line instead of never running", () => {
     const designation = `Tube cuivre EF DN ${"1".repeat(45)}`;
     const raw = ruleInputsFromDesignation({ designation, unit: "ml", quantity: 10 });
