@@ -895,7 +895,13 @@ export function createGridEngine(): GridEngine {
     selectCell: (cell, selectOptions) => {
       if (disabled) return;
       const cellId = toGridCellId(cell);
-      activate(cellId, { focus: selectOptions?.focus !== false, select: activeId === cellId && hasCellSelection });
+      const focus = selectOptions?.focus !== false;
+      activate(cellId, { focus, select: activeId === cellId && hasCellSelection });
+      // A linked line outside the virtual window still needs scrolling when the assistant keeps the keyboard.
+      if (!focus && !cells.has(cellId) && hasGridCell(model, cell)) {
+        pendingFocusId = null;
+        options.onActiveCellNotMounted?.(cell);
+      }
     },
     focusActiveCell: () => {
       if (disabled || !activeId) return;

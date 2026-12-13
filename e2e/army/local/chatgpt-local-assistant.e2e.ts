@@ -477,7 +477,8 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await expect(toggle).toBeVisible(DEV_SERVER_WORK);
     await expect(assistant).toBeHidden();
     await ui.browser.keyboard.press("Control+j");
-    // The cursor lands in the visible composer, whichever conversation the chatbox opens on.
+    // The linked line can arrive after Ctrl+J. It must leave the keyboard in the composer.
+    await expect(screen.getByLabel(`Quantité pour ${line.title}`, { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(browser.locator("#mergeone-assistant textarea:focus")).toHaveCount(1, DEV_SERVER_WORK);
     await ui.browser.keyboard.press("Control+j");
     await expect(assistant).toBeHidden();
