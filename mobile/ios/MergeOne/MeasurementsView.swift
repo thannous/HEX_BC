@@ -3,7 +3,6 @@ import SwiftUI
 struct MeasurementsView: View {
     @Binding var draft: Lengths
     @Environment(\.dismiss) private var dismiss
-    @State private var input = ""
     @State private var invalid = false
     @State private var copied = false
     @State private var reset = false
@@ -27,7 +26,12 @@ struct MeasurementsView: View {
                 Section {
                     summaryLayout {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Longueur totale").font(.subheadline)
+                            if let last = draft.segments.last {
+                                Text("Total · dernier tronçon \(Lengths.metres(last.millimetres)) m")
+                                    .font(.subheadline)
+                            } else {
+                                Text("Longueur totale").font(.subheadline)
+                            }
                             Text("\(Lengths.metres(draft.total)) m")
                                 .font(.system(size: 38, weight: .semibold, design: .serif))
                                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
@@ -46,12 +50,15 @@ struct MeasurementsView: View {
                 .listRowBackground(Color.ink)
                 Section {
                     HStack {
-                        TextField("Longueur en mètres", text: $input)
+                        TextField("Longueur en mètres", text: $draft.pending)
                             .keyboardType(isPad ? .numbersAndPunctuation : .decimalPad)
                             .focused($editing)
                             .accessibilityIdentifier("longueur")
-                            .onChange(of: input) { invalid = false }
-                            .onSubmit(add)
+                            .onChange(of: draft.pending) {
+                                invalid = false
+                                copied = false
+                            }
+                            .onSubmit { if !draft.pending.isEmpty { add() } }
                             .frame(minHeight: 44)
                         Button("Ajouter", action: add)
                             .buttonStyle(.borderedProminent)
@@ -60,9 +67,12 @@ struct MeasurementsView: View {
                     if invalid {
                         Text("Saisissez une longueur positive, comme 2,45. Trois décimales au maximum.")
                             .foregroundStyle(.red)
+                    } else if !draft.pending.isEmpty {
+                        Text("À ajouter · Cette valeur est exclue du total.")
+                            .foregroundStyle(.secondary)
                     }
                 } footer: {
-                    Text("Relevé temporaire sur cet appareil. Copiez le total avant de quitter l’application. Aucun devis n’est modifié.")
+                    Text("Ce relevé reste indépendant des affaires et des devis. Copiez le total avant de quitter l’application.")
                 }
                 if !draft.segments.isEmpty {
                     Section("Tronçons") {
@@ -88,16 +98,22 @@ struct MeasurementsView: View {
             .scrollContentBackground(.hidden)
             .background(Color.paper)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Relevé de longueurs")
+            .navigationTitle("Relevé libre")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Fermer") { dismiss() }
                 }
-                if !isPad {
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button("Terminer") { editing = false }
+                // The floating keyboard toolbar overlaps Ajouter on compact phones.
+                if editing && !isPad {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            editing = false
+                        } label: {
+                            Image(systemName: "keyboard.chevron.compact.down")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("Masquer le clavier")
                     }
                 }
             }
@@ -105,7 +121,7 @@ struct MeasurementsView: View {
                 Button("Effacer", role: .destructive) {
                     draft = Lengths()
                     copied = false
-                    input = ""
+                    invalid = false
                 }
                 Button("Annuler", role: .cancel) {}
             }
@@ -113,11 +129,11 @@ struct MeasurementsView: View {
     }
 
     private func add() {
-        if draft.add(input) {
+        if draft.addPending() {
             copied = false
-            input = ""
         } else {
             invalid = true
+            editing = false
         }
     }
 

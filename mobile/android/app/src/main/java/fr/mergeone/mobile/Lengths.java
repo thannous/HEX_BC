@@ -4,11 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/** Integer millimetres. A draft belongs to this screen, never to an estimate. */
+/** Integer millimetres. A draft is independent of every estimate. */
 final class Lengths {
     private static final Pattern METRES = Pattern.compile("[0-9]{1,6}(?:[.,][0-9]{1,3})?");
     private final List<Long> values = new ArrayList<>();
     private long total;
+    // Unconfirmed text can survive a view change without changing the total.
+    String pending = "";
 
     static long parse(String input) {
         String text = input.trim();
@@ -22,6 +24,12 @@ final class Lengths {
     static String metres(long mm) {
         String fraction = Long.toString(1000 + mm % 1000).substring(1);
         return (mm / 1000) + "," + (fraction.endsWith("0") ? fraction.substring(0, 2) : fraction);
+    }
+
+    boolean addPending() {
+        if (!add(pending)) return false;
+        pending = "";
+        return true;
     }
 
     boolean add(String input) {
@@ -38,6 +46,7 @@ final class Lengths {
 
     void clear() {
         values.clear();
+        pending = "";
         total = 0;
     }
 

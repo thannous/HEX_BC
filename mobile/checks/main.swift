@@ -29,6 +29,15 @@ precondition(Lengths.metres(draft.total) == "9,00")
 draft = Lengths()
 precondition(Lengths.metres(draft.total) == "0,00" && draft.segments.isEmpty)
 
+draft.pending = "1,2345"
+precondition(!draft.addPending() && draft.pending == "1,2345" && draft.total == 0)
+draft.pending = "1,750"
+precondition(draft.total == 0 && draft.addPending())
+precondition(!draft.addPending() && draft.pending.isEmpty && draft.total == 1750 && draft.segments.count == 1)
+draft.pending = "3"
+draft = Lengths()
+precondition(draft.pending.isEmpty && draft.total == 0)
+
 let navigation = try cases("navigation")
 for row in navigation {
     let origin = row[0] == "local" ? "http://localhost:3001" : "https://hex-bc.vercel.app"

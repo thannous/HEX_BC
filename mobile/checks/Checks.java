@@ -31,6 +31,16 @@ public final class Checks {
         draft.clear();
         check(draft.total().equals("0,00") && draft.size() == 0, "Effacement");
 
+        draft.pending = "1,2345";
+        check(!draft.addPending() && draft.pending.equals("1,2345") && draft.size() == 0, "Texte refusé conservé");
+        draft.pending = "1,750";
+        check(draft.total().equals("0,00") && draft.addPending(), "Ajout explicite");
+        check(!draft.addPending() && draft.pending.isEmpty() && draft.total().equals("1,75")
+            && draft.size() == 1, "Double validation sans doublon");
+        draft.pending = "3";
+        draft.clear();
+        check(draft.pending.isEmpty() && draft.size() == 0, "Effacement de la saisie");
+
         List<String> navigation = Files.readAllLines(Path.of("navigation.tsv"));
         for (String line : navigation) {
             String[] row = line.split("\t");

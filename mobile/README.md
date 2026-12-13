@@ -4,7 +4,7 @@ SwiftUI et [WebKit](https://developer.apple.com/documentation/webkit/wkwebview) 
 
 ## Sur le chantier
 
-**Relevé** fonctionne même si le serveur est indisponible. Ajoutez les longueurs en mètres. `4`, `2,35` et `2.65` donnent `9,00 m`. Le calcul se fait en millimètres entiers. Vérifiez les tronçons et l’unité avant de coller le nombre copié. Le relevé n’écrit rien dans le devis. Il reste en mémoire jusqu’à l’arrêt du processus.
+**Relevé** fonctionne même si le serveur est indisponible. Ajoutez les longueurs en mètres. `4`, `2,35` et `2.65` donnent `9,00 m`. Le calcul se fait en millimètres entiers. Vérifiez les tronçons et l’unité avant de coller le nombre copié. Le relevé libre et le champ en attente restent en mémoire jusqu’à l’arrêt du processus. Seul un ajout compte. Aucun devis n’est modifié.
 
 ## Installation locale
 

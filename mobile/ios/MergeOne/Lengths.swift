@@ -7,6 +7,8 @@ struct Lengths {
         let millimetres: Int
     }
 
+    // An unconfirmed entry survives presentation changes but cannot affect the total.
+    var pending = ""
     private(set) var segments: [Segment] = []
     private(set) var total = 0
 
@@ -23,6 +25,12 @@ struct Lengths {
     static func metres(_ mm: Int) -> String {
         let fraction = String(mm % 1000 + 1000).dropFirst()
         return "\(mm / 1000)," + (fraction.last == "0" ? fraction.dropLast() : fraction)
+    }
+
+    mutating func addPending() -> Bool {
+        guard add(pending) else { return false }
+        pending = ""
+        return true
     }
 
     @discardableResult

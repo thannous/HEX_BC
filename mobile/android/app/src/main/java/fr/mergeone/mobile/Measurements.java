@@ -7,7 +7,10 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.os.Build;
 import android.os.PersistableBundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -23,6 +26,8 @@ final class Measurements {
     private final View workspace;
     private final EditText length;
     private final TextView total;
+    private final TextView heading;
+    private final View pending;
     private final Button copy;
     private final View error;
     private final LinearLayout segments;
@@ -38,6 +43,8 @@ final class Measurements {
         workspace = activity.findViewById(R.id.workspace);
         length = panel.findViewById(R.id.length);
         total = panel.findViewById(R.id.total);
+        heading = panel.findViewById(R.id.heading_total);
+        pending = panel.findViewById(R.id.pending);
         copy = panel.findViewById(R.id.copy);
         error = panel.findViewById(R.id.error);
         segments = panel.findViewById(R.id.segments);
@@ -47,9 +54,27 @@ final class Measurements {
         // silently turn pasted "2,45" into "245". Validate the entire input on add.
         length.setInputType(InputType.TYPE_CLASS_TEXT);
         length.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        length.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                draft.pending = s.toString();
+                error.setVisibility(View.GONE);
+                pending.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+                copy.setText(R.string.copy);
+            }
+        });
+        length.setText(draft.pending);
+        length.setSelection(length.length());
         length.setOnEditorActionListener((field, action, event) -> {
-            if (action != EditorInfo.IME_ACTION_DONE) return false;
-            add();
+            boolean enter = event != null && (event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                || event.getKeyCode() == KeyEvent.KEYCODE_NUMPAD_ENTER);
+            if (action != EditorInfo.IME_ACTION_DONE && !enter) return false;
+            // Hardware Enter sends down and up, while the IME can send a separate action.
+            if (event != null && (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() > 0)) {
+                return true;
+            }
+            if (!draft.pending.isEmpty()) add();
             return true;
         });
         panel.findViewById(R.id.add).setOnClickListener(v -> add());
@@ -90,8 +115,10 @@ final class Measurements {
     }
 
     private void add() {
-        if (!draft.add(length.getText().toString())) {
+        if (!draft.addPending()) {
+            pending.setVisibility(View.GONE);
             error.setVisibility(View.VISIBLE);
+            hideKeyboard();
             return;
         }
         error.setVisibility(View.GONE);
@@ -112,6 +139,8 @@ final class Measurements {
     }
 
     private void refresh() {
+        heading.setText(draft.size() == 0 ? activity.getString(R.string.total)
+            : activity.getString(R.string.total_last, draft.at(draft.size() - 1)));
         total.setText(activity.getString(R.string.metres, draft.total()));
         copy.setText(R.string.copy);
         copy.setEnabled(draft.size() > 0);
