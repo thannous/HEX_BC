@@ -196,7 +196,7 @@
 /* ---------- the corners beside the toolbar: « Plan seul » before it, the assistant's entry after it ----------
    Three columns: the toolbar centred while the room allows, each corner in the room on its side, which keeps the
    corner's least width only while the corner shows. A toolbar too wide for the rest scrolls in its own column. */
-.bottom:has(> .corner) {
+.bottom[data-workspace-corners] {
   --workspace-corner-min-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
   --workspace-plan-only-room: 0px;
   --workspace-entry-room: 0px;
@@ -213,7 +213,7 @@
   --workspace-plan-only-room: var(--workspace-corner-min-size);
 }
 
-.bottom:has(> .corner) > :not(.corner) {
+.bottom[data-workspace-corners] > :not(.corner) {
   grid-column: 2;
   min-inline-size: 0;
 }
@@ -352,7 +352,7 @@
   }
 
   /* An action whose words are hidden (compactLabel) keeps its icon: never an empty pill. */
-  .toolAction:has(.toolActionLabel) svg {
+  .toolAction[data-compact-label] svg {
     display: block;
   }
 }
@@ -1066,7 +1066,7 @@ a.tab {
     white-space: nowrap;
   }
 
-  .toolAction:has(.toolActionLabel) .toolKey {
+  .toolAction[data-compact-label] .toolKey {
     display: none;
   }
 }
@@ -1074,13 +1074,13 @@ a.tab {
 /* Where the toolbar lacks the room for its words (useToolbarWords sets data-words-hidden), a compact action gives its
    words and its key way with the worded tools': the icon stays, the words stay its name (clipped, not removed), and
    both keep their width out of the flow so the room they need stays known. */
-.toolbar[data-words-hidden] .toolAction:has(.toolActionLabel) {
+.toolbar[data-words-hidden] .toolAction[data-compact-label] {
   position: relative;
   overflow: hidden;
 }
 
 .toolbar[data-words-hidden] .toolActionLabel,
-.toolbar[data-words-hidden] .toolAction:has(.toolActionLabel) .toolKey {
+.toolbar[data-words-hidden] .toolAction[data-compact-label] .toolKey {
   position: absolute;
   inset-inline-start: 0;
   clip-path: inset(50%);
@@ -1459,7 +1459,7 @@ a.tab {
   }
 
   /* The corners stay as tall as the toolbar of touch-sized tools. */
-  .bottom:has(> .corner) {
+  .bottom[data-workspace-corners] {
     --workspace-corner-min-size: calc(2.75rem + 2 * var(--space-1) + 2 * var(--border-width-thin));
   }
 }

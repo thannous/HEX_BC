@@ -99,6 +99,7 @@ describe("Workspace without rails", () => {
     expect(screen.queryByRole("button", { name: "Fermer Poste" })).toBeNull();
     expect(screen.getByRole("button", { name: "Plan seul" }).closest("[data-workspace-corner]")).not.toBeNull();
     expect(screen.getByRole("toolbar", { name: "Outils du plan" })).not.toHaveAttribute("aria-orientation", "vertical");
+    expect(document.querySelector('[data-workspace-slot="bottom"]')).toHaveAttribute("data-workspace-corners");
   });
 });
 

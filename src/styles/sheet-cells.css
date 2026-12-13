@@ -20,7 +20,7 @@
  * lines of a material request, `md:sheet-cell` on the prices of a quote) and keeps its boxed fields in a card below.
  * As a utility it wins over a field's own classes by its selectors, which name the field's element.
  */
-@utility sheet-cell {
+@utility sheet-field {
   & :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select, textarea) {
     min-height: var(--sheet-row-h);
     border-color: transparent;
@@ -48,14 +48,30 @@
 
   /* As in a spreadsheet, the arrow of a list shows on the cell under the pointer or being typed in. */
   @media (hover: hover) {
-    & [data-slot="combobox"] :is(button, svg),
     & [data-slot="native-select-wrapper"] > svg {
       opacity: 0;
       transition: opacity 0.1s ease;
     }
 
-    & [data-slot="combobox"]:is(:hover, :focus-within) :is(button, svg),
     & [data-slot="native-select-wrapper"]:is(:hover, :focus-within) > svg {
+      opacity: 1;
+    }
+  }
+}
+
+/* A combobox wraps the field and the action, so it only occurs in an explicit sheet-cell. Keep the two
+   arrow rules separate. Combining them nests the table's :has() in :is() and can make text edits in another form
+   restyle buttons and icons throughout the page. */
+@utility sheet-cell {
+  @apply sheet-field;
+
+  @media (hover: hover) {
+    & [data-slot="combobox"] :is(button, svg) {
+      opacity: 0;
+      transition: opacity 0.1s ease;
+    }
+
+    & [data-slot="combobox"]:is(:hover, :focus-within) :is(button, svg) {
       opacity: 1;
     }
   }
@@ -63,7 +79,7 @@
 
 /* In a table, a cell that holds a field alone, or the list that wraps one, is such a cell at every width. */
 :is(.data-table, .sheet-table) td:has(> :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select, textarea, [data-slot="native-select-wrapper"]):only-child) {
-  @apply sheet-cell;
+  @apply sheet-field;
   padding: 0;
 
   & > :is(input, select, textarea),
