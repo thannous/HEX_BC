@@ -12,7 +12,7 @@ type QuantityLine = EquippedSurfaceSource & {
   metadata?: Record<string, unknown>;
 };
 
-type ParsedLabel = ReturnType<typeof ruleInputsFromDesignation>;
+type ParsedLabel = { inputs: ReturnType<typeof ruleInputsFromDesignation>; basis: ReturnType<typeof surfaceLineBasis> };
 
 /** Scoped to one comparison. Only the textual reading is shared. Each line
  * keeps its own quantity, vector metadata and equipped-surface rules. */
@@ -23,7 +23,7 @@ export function createQuantityIdentityReader() {
     let unit = units.get(line.unit);
     if (!unit) {
       unit = readUnit(line.unit);
-      units.set(line.unit, unit);
+      if (units.size < 64) units.set(line.unit, unit);
     }
     return readIdentity(line, unit, readings);
   };
@@ -47,17 +47,19 @@ function readIdentity(line: QuantityLine, unit: ReturnType<typeof readUnit>, rea
   const key = readings ? JSON.stringify([designation, line.unit, line.category, line.evidence]) : "";
   let parsed = readings?.get(key);
   if (!parsed) {
-    parsed = ruleInputsFromDesignation({ ...line, designation });
-    readings?.set(key, parsed);
+    parsed = { inputs: ruleInputsFromDesignation({ ...line, designation }), basis: surfaceLineBasis(designation) };
+    // Bound the text kept even with distinct evidence on every line.
+    if (readings && readings.size < 512 && key.length <= 2048) readings.set(key, parsed);
   }
   // Without an explicit measurement rule, equipped status can only
   // come from the wording, which surfaceLineBasis already reads.
   const basis = (line.equipped_surface || line.rule_results?.length) && requiresEquippedSurface({ ...line, designation })
-    ? "equipped" : surfaceLineBasis(designation);
+    ? "equipped" : parsed.basis;
+  const { inputs } = parsed;
   const stored = unit.square ? readRuleInputs(line.metadata) : null;
-  return { ...parsed, model_quantity: line.quantity, designation,
+  return { ...inputs, model_quantity: line.quantity, designation,
     unit: unit.code,
-    sizes: new Set(parsed.dn === null ? [] : findNetworkDiameterEntries(parsed.dn, parsed.network, parsed.material)
+    sizes: new Set(inputs.dn === null ? [] : findNetworkDiameterEntries(inputs.dn, inputs.network, inputs.material)
       .map(entry => `${entry.family}:${entry.od_mm}`)),
     basis: stored?.source === "vector" && stored.kind === "surface" && basis !== "equipped" ? "net_floor" : basis };
 }

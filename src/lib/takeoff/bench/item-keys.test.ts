@@ -94,6 +94,17 @@ describe("takeoff bench item key reader", () => {
     expect(key(read("EUG fonte DN 100")).network).toBe("EUG");
   });
 
+  it("preserves Unicode case folding, word boundaries and the longest overlapping alias", () => {
+    for (const text of ["EAUX USÉES", "eaux uſées", "eaux\tuſe\u0301es"]) {
+      expect(key(read(text + " PVC DN 100")).network).toBe("EU");
+    }
+    for (const text of ["EU /\tEV", "EU/ EV", "EU - EV"]) {
+      expect(key(read(text + " PVC DN 100")).network).toBe("EUV");
+    }
+    expect(read("πEF cuivre DN 22")).toMatchObject({ status: "unreadable", reason: "network_missing" });
+    expect(read("EF2 cuivre DN 22")).toMatchObject({ status: "unreadable", reason: "network_missing" });
+  });
+
   it("never reads a code inside a longer word or a lowercase abbreviation", () => {
     expect(read("Calorifuge ep 19 mm, cuivre DN 22")).toMatchObject({ status: "unreadable", reason: "network_missing" });
     expect(key(read("EV tube pe DN 110"))).toMatchObject({ network: "EV", material: null });

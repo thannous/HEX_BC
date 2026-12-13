@@ -119,10 +119,11 @@ export function ruleInputsFromDesignation(line: DesignationLine): TakeoffRuleInp
   // one (« DN 20 / Ø 22 » of a copper tube), kept by the text that names one tube alone (oneTube, TI-683). The series
   // is the one the DN rule retains on the network read (D18c):
   // « EU inox DN 100 / Ø 110 » is one drainage size, « EU inox DN 100 / Ø 108 » keeps the Ø 108 NF EN 1124 lacks.
+  const printed = reason === "dn_ambiguous" ? [] : printedSizes(line.designation);
   const kept = reason === "dn_ambiguous" ? null
-    : unknownSize(line.designation, network, material) ?? (severalSizes(line.designation, network, material) ? null
-      : key.dn?.printed ?? printedSizes(line.designation)[0] ?? null);
-  return { ...base, kind: wrapped ? "insulation" : "network", network, material, dn: oneTube(kept, line.designation, network, material) };
+    : unknownSize(printed, network, material) ?? (printed.length > 1 && severalSizes(printed, network, material) ? null
+      : key.dn?.printed ?? printed[0] ?? null);
+  return { ...base, kind: wrapped ? "insulation" : "network", network, material, dn: oneTube(kept, printed, network, material) };
 }
 
 /**
@@ -149,8 +150,8 @@ function printedSize(raw: string) {
  * The first size a designation prints that the material's series on its network lacks (null: every printed size is
  * known). Without a network read, the material's own series (findNetworkDiameterEntries).
  */
-function unknownSize(designation: string, network: NetworkCode | null, material: MaterialCode | null) {
-  return printedSizes(designation).find((size) => findNetworkDiameterEntries(size, network, material).length === 0) ?? null;
+function unknownSize(printed: readonly string[], network: NetworkCode | null, material: MaterialCode | null) {
+  return printed.find((size) => findNetworkDiameterEntries(size, network, material).length === 0) ?? null;
 }
 
 /**
@@ -158,14 +159,14 @@ function unknownSize(designation: string, network: NetworkCode | null, material:
  * is the Ø 108 press-fit tube, where « DN 100 » alone is that one or the Ø 114,3 welded one. The size kept stays as it
  * is when it already names one tube (« DN 20 / Ø 22 » of a copper tube), or when no printed size does.
  */
-function oneTube(kept: string | null, designation: string, network: NetworkCode | null, material: MaterialCode | null) {
+function oneTube(kept: string | null, printed: readonly string[], network: NetworkCode | null, material: MaterialCode | null) {
   if (kept === null || resolveNetworkSize(kept, network, material).status !== "ambiguous") return kept;
-  return printedSizes(designation).find((size) => resolveNetworkSize(size, network, material).status === "resolved") ?? kept;
+  return printed.find((size) => resolveNetworkSize(size, network, material).status === "resolved") ?? kept;
 }
 
 /** Whether a designation prints two known sizes: two printed sizes with no entry (family and outer diameter) in common. */
-function severalSizes(designation: string, network: NetworkCode | null, material: MaterialCode | null) {
-  const sizes = printedSizes(designation)
+function severalSizes(printed: readonly string[], network: NetworkCode | null, material: MaterialCode | null) {
+  const sizes = printed
     .map((size) => new Set(findNetworkDiameterEntries(size, network, material).map((entry) => `${entry.family}:${entry.od_mm}`)));
   return sizes.some((left, index) => sizes.slice(index + 1).some((right) => ![...left].some((entry) => right.has(entry))));
 }

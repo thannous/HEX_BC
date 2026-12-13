@@ -161,16 +161,6 @@ function decodeCursor(cursor: string | null | undefined) {
   }
 }
 
-function buildDpgfSearchText(line: TakeoffDpgfComparisonDpgfLine) {
-  return normalizeCompareText(
-    [line.title, line.description].filter(Boolean).join(" ")
-  );
-}
-
-function buildTakeoffSearchText(line: TakeoffDpgfComparisonTakeoffLine) {
-  return normalizeCompareText(line.designation);
-}
-
 export function buildTakeoffDpgfReviewReference(input: {
   sourceFileName: string | null;
   sourcePage: number | null;
@@ -875,14 +865,24 @@ function normalizeView(view: TakeoffDpgfComparisonView | undefined) {
 export function computeTakeoffDpgfRows(input: BuildTakeoffDpgfComparisonInput) {
   const threshold = normalizeThreshold(input.threshold);
   const quantityIdentity = createQuantityIdentityReader();
+  // Repeated accessories occur throughout a bill of quantities. Keep a
+  // small dictionary for this comparison only, including across both sides.
+  const normalized = new Map<string, string>();
+  function searchText(raw: string) {
+    const cached = normalized.get(raw);
+    if (cached !== undefined) return cached;
+    const value = normalizeCompareText(raw);
+    if (normalized.size < 256) normalized.set(raw, value);
+    return value;
+  }
   const normalizedDpgfLines: NormalizedDpgfLine[] = input.dpgfLines.map((line) => ({
     ...line,
-    searchText: buildDpgfSearchText(line),
+    searchText: searchText(line.description ? [line.title, line.description].filter(Boolean).join(" ") : line.title),
     quantityIdentity: quantityIdentity({ designation: line.title, description: line.description, unit: line.unit ?? "", quantity: line.quantity ?? 0 }),
   }));
   const normalizedTakeoffLines: NormalizedTakeoffLine[] = input.takeoffLines.map((line) => ({
     ...line,
-    searchText: buildTakeoffSearchText(line),
+    searchText: searchText(line.designation),
     quantityIdentity: quantityIdentity(line),
   }));
 
@@ -933,7 +933,7 @@ export function computeTakeoffDpgfRows(input: BuildTakeoffDpgfComparisonInput) {
   const matchedByTitle = new Map<string, NormalizedDpgfLine[]>();
   for (const dpgf of normalizedDpgfLines) {
     if (!autoMatchByDpgfId.has(dpgf.estimate_item_id)) continue;
-    const title = dpgf.description ? normalizeCompareText(dpgf.title) : dpgf.searchText;
+    const title = dpgf.description ? searchText(dpgf.title) : dpgf.searchText;
     const group = matchedByTitle.get(title);
     if (group) group.push(dpgf);
     else matchedByTitle.set(title, [dpgf]);

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import * as labels from "./label-distance";
+import * as fuzzy from "@/lib/text/fuzzy-compare";
+import { createQuantityIdentityReader, quantityIdentity } from "./quantity-compatibility";
+import { ruleInputsFromVector } from "./rules/inputs";
 
 import {
   buildTakeoffDpgfComparison,
@@ -14,6 +17,43 @@ const DPGF_ITEM_ID_2 = "44444444-4444-4444-8444-444444444444";
 const TAKEOFF_ITEM_ID = "55555555-5555-4555-8555-555555555555";
 
 describe("buildTakeoffDpgfComparison", () => {
+  it("only shares the text reading across lines with different surface evidence", () => {
+    const read = createQuantityIdentityReader();
+    const surface = { designation: "Surface habitable", quantity: 18, unit: "m²" };
+    const vector = ruleInputsFromVector({ kind: "surface", network: null, material: null, dn: null, quantity: 15 });
+    const details = { expected_basis: "equipped" as const };
+    const lines = [
+      surface,
+      { ...surface, quantity: 15, metadata: { rule_inputs: vector } },
+      { ...surface, quantity: 12, rule_results: [{ rule: "area_printed", details }] },
+      { ...surface, quantity: 11, equipped_surface: true as const },
+      { ...surface, quantity: 13 },
+    ];
+    const readings = lines.map(read);
+    expect(readings).toEqual(lines.map(quantityIdentity));
+    expect(readings.map(row => row.basis)).toEqual(["shab", "net_floor", "equipped", "equipped", "shab"]);
+    expect(readings.map(row => row.model_quantity)).toEqual([18, 15, 12, 11, 13]);
+  });
+
+  it("normalizes the same raw title once across the estimate and the measuring job", () => {
+    const normalize = vi.spyOn(fuzzy, "normalizeCompareText");
+    try {
+      const row = { quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+      const title = "Robinet d’arrêt";
+      const result = buildTakeoffDpgfComparison({
+        versionId: VERSION_ID, jobId: JOB_ID, pageSize: 200, threshold: 0.8,
+        dpgfLines: [DPGF_ITEM_ID, DPGF_ITEM_ID_2].map((id, i) => ({
+          ...row, estimate_item_id: id, title, description: i ? "avec purge" : null, position: i,
+        })),
+        takeoffLines: [{ ...row, item_id: TAKEOFF_ITEM_ID, designation: title, confidence: 1, evidence: null, metadata: {} }],
+      });
+      expect(result.rows.map(line => line.linked_takeoff_items.length)).toEqual([1, 0]);
+      expect(normalize.mock.calls.filter(([raw]) => raw === title)).toHaveLength(1);
+      expect(normalize).toHaveBeenCalledWith(title + " avec purge");
+    } finally {
+      normalize.mockRestore();
+    }
+  });
 
   it("settles capped ties before weaker fallback matches on a large, repeated estimate", () => {
     const row = { description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
