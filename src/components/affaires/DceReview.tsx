@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { Download, Eye, Undo2 } from "lucide-react";
+import { BookOpen, Download, Eye, Undo2 } from "lucide-react";
 import { previewKind } from "@/lib/affaires/dce-preview";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -10,11 +10,13 @@ import { usable } from "@/lib/affaires/dce";
 import { endpoint, type Selection } from "@/lib/affaires/dce-client";
 import { labels, type Decision } from "@/lib/affaires/dce-triage";
 import { counts, decisions, formats, searchText, type PresentedRow } from "./dce-presentation";
+import { planHints, planReadingOrder } from "./dce-plan-reading";
 
 const DcePreview = dynamic(() => import("./DcePreview"), { ssr: false });
 const readings = { empty: "Lecture impossible", path: "Chemin seul", excerpt: "Extrait lu" };
 const hints: Record<string, string> = {
-  "Doublons exacts": "Un exemplaire existe déjà",
+  ...planHints,
+  "Doublons exacts": "Même contenu · Empreintes SHA-256 identiques",
   "Pièces communes": "Vérifier le lien avec les lots sélectionnés",
   "Lecture impossible": "Consulter l’original pour décider",
   "Indices à comparer": "Vérifier la révision à utiliser",
@@ -36,6 +38,7 @@ type Props = {
 
 function Piece({
   row,
+  priority,
   preview,
   url,
   value,
@@ -44,6 +47,7 @@ function Piece({
   decide,
 }: {
   row: PresentedRow;
+  priority?: string;
   preview: () => void;
   url: string;
   value: Decision;
@@ -86,7 +90,7 @@ function Piece({
         >
           <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
           <span className="sr-only">Aperçu de </span>
-          <PieceTitle row={row} open={false} />
+          <PieceTitle row={row} open={false} priority={priority} />
         </Button>
       ) : (
         <Disclosure
@@ -118,7 +122,7 @@ function Piece({
   );
 }
 
-function PieceTitle({ row, open }: { row: PresentedRow; open: boolean }) {
+function PieceTitle({ row, open, priority }: { row: PresentedRow; open: boolean; priority?: string }) {
   return (
     <span className="block min-w-0 py-1 @3xl:flex @3xl:items-baseline @3xl:gap-2">
       <span className="block wrap-anywhere font-semibold text-foreground @3xl:max-w-[52%] @3xl:shrink-0">
@@ -134,6 +138,11 @@ function PieceTitle({ row, open }: { row: PresentedRow; open: boolean }) {
         <span className={open ? "" : "truncate"}>{row.stem}</span>
         <span className="shrink-0 whitespace-nowrap pr-1">{row.suffix}</span>
       </span>
+      {priority && (
+        <span className="shrink-0 text-xs font-medium text-primary" title={priority}>
+          À lire en premier
+        </span>
+      )}
     </span>
   );
 }
@@ -166,6 +175,8 @@ function Details({ row, url }: { row: PresentedRow; url: string }) {
 }
 
 type GroupProps = {
+  priorities?: Map<number, string>;
+  step?: number;
   preview: (row: PresentedRow) => void;
   name: string;
   rows: PresentedRow[];
@@ -176,7 +187,19 @@ type GroupProps = {
   select: (indices: Set<number>) => void;
   change: (indices: Set<number>, state: Decision) => void;
 };
-function Group({ name, rows, initial, url, values, checked, select, change, preview }: GroupProps) {
+function Group({
+  name,
+  step,
+  priorities,
+  rows,
+  initial,
+  url,
+  values,
+  checked,
+  select,
+  change,
+  preview,
+}: GroupProps) {
   const [open, setOpen] = useState(initial);
   const [page, setPage] = useState(0);
   const current = Math.min(page, Math.ceil(rows.length / 20) - 1);
@@ -186,11 +209,24 @@ function Group({ name, rows, initial, url, values, checked, select, change, prev
       className="rounded-card border border-border [&>button]:px-4 [&>button>span]:flex-1"
       label={
         <span className="flex min-h-12 flex-wrap items-center gap-2">
-          <strong className="text-foreground">{name}</strong>
+          <strong className="text-foreground">
+            {step ? step + ". " : ""}
+            {name}
+          </strong>
           <span className="rounded-tag bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
             {rows.length}
           </span>
-          <span className="ml-auto hidden @3xl:inline">{hints[name]}</span>
+          {hints[name] && (
+            <span
+              className={
+                step || name === "Doublons exacts"
+                  ? "basis-full text-xs font-normal text-muted-foreground @3xl:ml-auto @3xl:basis-auto"
+                  : "ml-auto hidden @3xl:inline"
+              }
+            >
+              {hints[name]}
+            </span>
+          )}
         </span>
       }
       contentClassName="py-0"
@@ -213,6 +249,7 @@ function Group({ name, rows, initial, url, values, checked, select, change, prev
             <Piece
               key={row.index}
               row={row}
+              priority={priorities?.get(row.index)}
               preview={() => preview(row)}
               url={url}
               value={values[row.index]}
@@ -270,13 +307,24 @@ export function DceReview({
   // The sheet is portalled outside the hidden review when history returns to the overview.
   if (!active && reader) setReader(null);
   const url = endpoint(project) + "?id=" + id + "&index=";
-  const [filter, setFilter] = useState<Decision | "all">(stats.review ? "review" : "all");
+  const [filter, setFilter] = useState<Decision | "all" | "plans">(stats.review ? "review" : "all");
   const [search, setSearch] = useState("");
   const [checked, select] = useState(new Set<number>());
   const { decisions: values, lots } = selection;
   const query = searchText(search.trim());
-  const relevant = rows.filter(
-    (row) => (filter === "all" || values[row.index] === filter) && row.search.includes(query),
+  const plans = useMemo(() => planReadingOrder(rows, lots, values), [rows, lots, values]);
+  const priorities = useMemo(
+    () =>
+      new Map(
+        plans
+          .filter((row) => row.group === "Plans d’ensemble" || row.group === "Schémas de principe")
+          .map((row) => [row.index, row.group]),
+      ),
+    [plans],
+  );
+  const study = filter === "plans";
+  const relevant = (study ? plans : rows).filter(
+    (row) => (study || filter === "all" || values[row.index] === filter) && row.search.includes(query),
   );
   const groups = new Map<string, PresentedRow[]>();
   for (const row of relevant) {
@@ -285,6 +333,13 @@ export function DceReview({
     else groups.set(row.group, [row]);
   }
   const first = groups.has("Lecture impossible") ? "Lecture impossible" : relevant[0]?.group;
+  function preview(row: PresentedRow) {
+    // Keep this order even when a decision removes a piece from the current view.
+    const items = Array.from(groups.values())
+      .flat()
+      .filter((item) => previewKind(item.name));
+    setReader({ items, position: items.indexOf(row) });
+  }
   const actionable = relevant.filter((row) => checked.has(row.index) && usable(row.file)).length;
   function change(indices: Set<number>, state: Decision) {
     const next = values.map((v, i) =>
@@ -319,7 +374,7 @@ export function DceReview({
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Filtrer par décision" className="flex flex-wrap gap-1">
+        <div role="group" aria-label="Filtrer les pièces" className="flex flex-wrap gap-1">
           {([...decisions, "all"] as const).map((f) => (
             <Button
               type="button"
@@ -336,6 +391,21 @@ export function DceReview({
               {f === "all" ? "Toutes" : formats[f]} ({f === "all" ? rows.length : stats[f]})
             </Button>
           ))}
+          {(plans.length > 0 || study) && (
+            <Button
+              type="button"
+              size="sm"
+              variant={study ? "primary" : "outline"}
+              aria-pressed={study}
+              onClick={() => {
+                setFilter("plans");
+                select(new Set());
+              }}
+            >
+              <BookOpen aria-hidden />
+              Plans à étudier ({plans.length})
+            </Button>
+          )}
         </div>
         <div className="w-full @3xl:w-64">
           <Input
@@ -351,6 +421,16 @@ export function DceReview({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {study && !checked.size && relevant.length > 0 && (
+          <>
+            <Button type="button" size="sm" variant="outline" onClick={() => preview(relevant[0])}>
+              <Eye aria-hidden /> Commencer la lecture
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Ordre suggéré d’après les lots, les noms et les dossiers. Le tri reste inchangé.
+            </span>
+          </>
+        )}
         {checked.size ? (
           <>
             <span>
@@ -375,6 +455,7 @@ export function DceReview({
             </Button>
           </>
         ) : (
+          !study &&
           relevant.length > 0 && (
             <Button
               type="button"
@@ -400,20 +481,16 @@ export function DceReview({
           </Button>
         )}
       </div>
-      {Array.from(groups, ([name, items]) => (
+      {Array.from(groups, ([name, items], index) => (
         <Group
           key={JSON.stringify([filter, query, name])}
+          step={study ? index + 1 : undefined}
+          priorities={study ? undefined : priorities}
           name={name}
           rows={items}
           initial={!!query || first === name}
           url={url}
-          preview={(row) => {
-            // Hold the reading order even when a decision removes a piece from the current filter.
-            const items = Array.from(groups.values())
-              .flat()
-              .filter((item) => previewKind(item.name));
-            setReader({ items, position: items.indexOf(row) });
-          }}
+          preview={preview}
           values={values}
           checked={checked}
           select={select}
