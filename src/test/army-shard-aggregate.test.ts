@@ -51,7 +51,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { compactPhaseArchives, phaseArchiveFiles } from "../../scripts/tester-army/ci-archive-copies";
 
 import { aggregateEvidence, aggregateLedger, type AggregateInput } from "../../scripts/tester-army/aggregate-shards";
 import { scenarioDurations } from "../../scripts/tester-army/scenario-shards";
@@ -383,6 +384,86 @@ describe("TesterArmy shard aggregation", () => {
     expect(refused.status).toBe("failed");
     expect(refused.problems.join("\n")).toContain(`shard 1/2 critical/report.json: ${A} > A01 the hub opens is expected to fail without a ticket (reason "expected to fail")`);
     expect(refused.quarantined).toEqual(["no ticket : shard 1/2 : a.e2e.ts : A01 the hub opens (expected to fail)"]);
+  });
+
+  it.each(["wrong count", "invalid receipt", "changed report", "another archive", "missing copy", "screenshot as report"])(
+    "checks the original SDK receipt when a shard keeps a single copy (%s)", (reason) => {
+      writeCriticalShards();
+      const unit = path.join(evidence, "army-critical-shard-1-evidence");
+      const manifestFile = path.join(unit, "manifest.json");
+      const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+      const run = "runs/2026-01-02T03-04-05-006Z";
+      const archive = ".e2e/army/critical/" + run;
+      const folder = path.join(unit, "critical", run);
+      fs.mkdirSync(folder, { recursive: true });
+      const report = fs.readFileSync(path.join(unit, "critical/report.json"));
+      const phaseFile = path.join(unit, "critical/manifest.json");
+      const phase = JSON.parse(fs.readFileSync(phaseFile, "utf8"));
+      const snapshot = { report: { path: archive + "/report.json", sha256: sha256(report) }, artifacts: [] as unknown[] };
+      const receipt = { path: "critical/" + run + "/manifest.json", sha256: "" };
+      manifest.files.push(receipt);
+      manifest.archiveCopies = 1;
+      const save = (broken: boolean) => {
+        const bytes = JSON.stringify(snapshot);
+        receipt.sha256 = sha256(bytes);
+        fs.writeFileSync(path.join(folder, "manifest.json"), bytes);
+        phase.archive = { path: archive, manifestSha256: broken ? sha256("wrong") : receipt.sha256 };
+        const current = JSON.stringify(phase);
+        fs.writeFileSync(phaseFile, current);
+        manifest.files.find((f: { path: string }) => f.path === "critical/manifest.json").sha256 = sha256(current);
+        fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+      };
+      save(false);
+      expect(problems(critical(criticalSelection())).status).toBe("passed");
+      if (reason === "wrong count") delete manifest.archiveCopies;
+      if (reason === "changed report") snapshot.report.sha256 = sha256("different");
+      if (reason === "another archive") snapshot.report.path = archive.replace("2026", "2099") + "/report.json";
+      if (reason === "screenshot as report") {
+        fs.mkdirSync(path.join(unit, "critical/results"));
+        fs.writeFileSync(path.join(unit, "critical/results/sample.png"), "capture");
+        snapshot.report = { path: archive + "/results/sample.png", sha256: sha256("capture") };
+        manifest.files.push({ path: "critical/results/sample.png", sha256: sha256("capture") });
+      }
+      if (reason === "missing copy") snapshot.artifacts.push({ path: archive + "/results/missing.png", sha256: sha256("gone") });
+      save(reason === "invalid receipt");
+      expect(problems(critical(criticalSelection()))).toMatchObject({ status: "failed",
+        problems: expect.stringContaining(reason === "wrong count" ? "wrong archive copy count" : "invalid SDK archive") });
+    }
+  );
+
+  it("keeps a locked copy, changed files and the log in the inventory when compacting a passing bundle", () => {
+    const run = "runs/2026-01-02T03-04-05-006Z";
+    const archive = ".e2e/army/critical/" + run;
+    const files: Array<{ path: string; sha256: string }> = [];
+    function write(name: string, text: string) {
+      const file = path.join(evidence, "full", name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      files.push({ path: "full/" + name, sha256: sha256(text) });
+    }
+    function pair(name: string, current: string, original = current) {
+      write(name, current);
+      write(run + "/" + name, original);
+      return { path: archive + "/" + name, sha256: sha256(original) };
+    }
+    const sdk = JSON.stringify({ report: pair("report.json", "report"), artifacts: [
+      pair("results/screen.png", "capture"), pair("artifacts/trace.txt", "current", "earlier"),
+    ] });
+    write(run + "/manifest.json", sdk);
+    write("manifest.json", JSON.stringify({ archive: { path: archive, manifestSha256: sha256(sdk) } }));
+    write(run + "/logs/app.log", "log");
+    const unlink = fs.unlinkSync;
+    const locked = vi.spyOn(fs, "unlinkSync").mockImplementation(file => {
+      if (String(file).endsWith("screen.png")) throw new Error("locked");
+      unlink(file);
+    });
+    try {
+      const retained = compactPhaseArchives(evidence, files);
+      expect(locked).toHaveBeenCalledTimes(2);
+      expect(retained).toEqual(files.filter(file => file.path !== "full/" + run + "/report.json"));
+      for (const file of retained) expect(sha256(fs.readFileSync(path.join(evidence, file.path)))).toBe(file.sha256);
+      expect(phaseArchiveFiles(evidence, new Map(retained.map(f => [f.path, f.sha256]))).shared).toBe(1);
+    } finally { locked.mockRestore(); }
   });
 
   it("fails on evidence that is not the shard's own, on other revisions and on a swapped shard", () => {

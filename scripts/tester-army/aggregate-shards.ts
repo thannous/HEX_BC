@@ -38,6 +38,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { phaseArchiveFiles } from "./ci-archive-copies.ts";
 import { calcV3Scope } from "./calc-v3-phases.ts";
 import { durationWarnings, measuredSeconds } from "./file-durations.ts";
 import { journeyOutcomes, quarantineProblems, summaryProvesPass, toleratesKnownIntermittent } from "./journey-outcomes.ts";
@@ -473,16 +474,22 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
 
   // Integrity: the downloaded bytes are the unit's own inventory, nothing more.
   const inventory = Array.isArray(manifest.files) ? manifest.files.map(record) : [];
-  const listed = new Set<string>();
+  const listed = new Map<string, string>();
   for (const entry of inventory) {
     const relative = String(entry.path ?? "");
     if (!relative || path.isAbsolute(relative) || relative.split(/[\\/]/u).includes("..")) {
       broken(`${where} inventory names an unsafe path ${relative}.`);
       continue;
     }
-    listed.add(relative);
+    listed.set(relative, String(entry.sha256));
     const file = path.join(directory, relative);
     if (!fs.existsSync(file) || sha256(fs.readFileSync(file)) !== entry.sha256) broken(`${where} ${relative} does not match its inventory.`);
+  }
+  if (input.suite !== "calc-v3" && manifest.status === "passed") {
+    try {
+      const { shared } = phaseArchiveFiles(directory, listed);
+      if (shared !== (manifest.archiveCopies ?? 0)) broken(`${where} has the wrong archive copy count.`);
+    } catch (error) { broken(`${where} has an invalid SDK archive: ${String(error)}`); }
   }
   if (inventory.length === 0) broken(`${where} has no evidence inventory.`);
   for (const file of listFiles(directory)) {
