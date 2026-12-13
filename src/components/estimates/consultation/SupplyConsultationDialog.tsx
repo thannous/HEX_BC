@@ -12,6 +12,7 @@ import {
 } from "@/lib/estimates/consultation/drafts";
 import { consultationNeeds, sourceIdentity, type Item } from "@/lib/estimates/consultation/needs";
 import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
+import { localDay } from "@/lib/estimates/kit-price-sources";
 import { SupplyNeeds } from "./SupplyNeeds";
 import { SupplierDrafts, type ProposedCost } from "./SupplierDrafts";
 import { openWorkspace } from "./workspace";
@@ -62,6 +63,8 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
   const [keep, setKeep] = useState(saved?.kept ?? false);
   const [storageFailed, setStorageFailed] = useState(!saved);
   const [data, setData] = useState(initial);
+  // data.today is the catalogue's UTC reference. Deadlines and offers follow the estimator's calendar.
+  const today = localDay();
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [proposal, setProposal] = useState<ProposedCost>();
@@ -99,6 +102,10 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
         setNotice("Les sources ont changé. Vérifiez les écarts puis confirmez à nouveau.");
         return false;
       }
+      if (today !== localDay()) {
+        setNotice("Le jour a changé. Vérifiez les dates de réponse et d’offre.");
+        return false;
+      }
       return true;
     } catch { setNotice(failure); return false; }
     finally { setPending(false); }
@@ -127,7 +134,7 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
   async function prepare() {
     const validated = lines.filter(l => l != null);
     if (!validated.length || validated.length !== lines.length || !validRecipients || !isValidDateOnly(deadline) ||
-      deadline < data.today || !await ready()) return;
+      deadline < today || !await ready()) return;
     const next = createBatch(validated, recipients, deadline, data.currency, needs, latest);
     change({ batches: [...work.batches, next] });
     setIndex(work.batches.length);
@@ -162,8 +169,8 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
           <label className="grow text-xs">Fournisseurs séparés par un point-virgule
             <Input placeholder="Fournisseur A ; Fournisseur B" value={names} onChange={e => setNames(e.target.value)} /></label>
           <label className="text-xs">Réponse souhaitée
-            <Input type="date" min={data.today} value={deadline} onChange={e => setDeadline(e.target.value)} /></label>
-          <Button type="button" disabled={!validRecipients || !lines.length || lines.includes(null) || !isValidDateOnly(deadline) || deadline < data.today}
+            <Input type="date" min={today} value={deadline} onChange={e => setDeadline(e.target.value)} /></label>
+          <Button type="button" disabled={!validRecipients || !lines.length || lines.includes(null) || !isValidDateOnly(deadline) || deadline < today}
             onClick={() => void prepare()}>{latest ? "Confirmer la nouvelle version" : "Valider les quantités et préparer"} ({lines.length})</Button>
           {names && !validRecipients && <p className="w-full text-xs text-danger">Indiquez des noms distincts de 120 caractères maximum.</p>}
           {lines.includes(null) && <p className="w-full text-xs text-danger">Complétez ou décochez les besoins incomplets, y compris dans les autres lots.</p>}
@@ -174,7 +181,7 @@ function Workshop({ initial, items, numbers, onClose, onFocus, versionId, onPatc
           {work.batches.map((b, n) => <option key={n} value={n}>Version {n + 1} · {new Date(b.created).toLocaleString("fr-FR")}</option>)}
         </NativeSelect>
         {!editable && <p>Version en lecture seule</p>}
-        <SupplierDrafts key={index} editable={editable} ready={ready} today={data.today} batch={batch} currency={batch.currency}
+        <SupplierDrafts key={index} editable={editable} ready={ready} today={today} batch={batch} currency={batch.currency}
           update={next => change({ batches: work.batches.map((b, n) => n === index ? next : b) })}
           canApply={id => data.currency === "EUR" && targets.has(id)} onOffer={setProposal} />
       </>}

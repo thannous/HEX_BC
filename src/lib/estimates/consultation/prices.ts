@@ -1,6 +1,7 @@
 import { isPriceStale } from "@/lib/catalogue/stale-prices";
 import { supplierOfferValidityEnd, supplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
 import { foCostBaseLabel, readFoPriceOrigin, type FoPriceLine } from "../fo-price-origin";
+import { localDay } from "../kit-price-sources";
 import { referenceQuantityWarning } from "../reference-quantity";
 import type { SupplierOfferConditions } from "../supplier-offer-conditions";
 import { supplierOfferIneligibility } from "../supplier-offer-eligibility";
@@ -24,6 +25,7 @@ export type Cost = {
   supplier: string | null;
   cents: number | null;
   date: string | null;
+  staleDays: number;
   from: string | null;
   until: string | null;
   reference: Reference | null;
@@ -41,10 +43,6 @@ export function purchaseCost(line: FoPriceLine & { unit_code: string | null }, b
   const cents = line.unit_price_ht_cents ?? null;
   const date = tariff?.date ?? reference?.date ?? site?.offer_date ?? null;
   const reasons: string[] = [];
-  if (!date) reasons.push("Date inconnue");
-  else if (date > book.today) reasons.push("Date future");
-  else if (isPriceStale({ updatedAt: date }, book.staleDays, new Date(book.today)))
-    reasons.push("Prix ancien");
   if (tariff) {
     if (!tariff.supplier) reasons.push("Fournisseur inconnu");
     if (!tariff.unit) reasons.push("Unité du tarif inconnue");
@@ -63,7 +61,7 @@ export function purchaseCost(line: FoPriceLine & { unit_code: string | null }, b
   if (!line.unit_code?.trim()) reasons.push("Unité à préciser");
   if (!tariff && !reference) reasons.push("Validité inconnue");
   return { origin: foCostBaseLabel(line), supplier: tariff?.supplier ?? site?.supplier ?? null,
-    cents, date, from: tariff?.valid_from ?? null,
+    cents, date, staleDays: book.staleDays, from: tariff?.valid_from ?? null,
     until: tariff?.valid_from && tariff.valid_to ? supplierOfferValidityEnd(tariff.valid_from, tariff.valid_to) : null,
     reasons, reference, tariff };
 }
@@ -72,7 +70,12 @@ export function priceReview(cost: Cost | null, quantity: number | null, unit: st
   context: Pick<PriceBook, "currency" | "today">): { state: PriceState; reasons: string[] } {
   if (!cost) return { state: "missing", reasons: ["Aucun coût d’achat"] };
   const reasons = [...cost.reasons];
-  const { tariff, reference, cents } = cost;
+  const { tariff, reference, cents, date } = cost;
+  // Only a site offer has a user-entered date. Assess it in the browser, on the same day as the form.
+  const today = tariff || reference ? context.today : localDay();
+  if (!date) reasons.push("Date inconnue");
+  else if (date > today) reasons.push("Date future");
+  else if (isPriceStale({ updatedAt: date }, cost.staleDays, new Date(today))) reasons.push("Prix ancien");
   const missing = cents == null || cents <= 0 && !(cents === 0 && tariff?.unit_price_cents === 0 &&
     (tariff.zero_price_kind === "free" || tariff.zero_price_kind === "included"));
   if (missing) reasons.unshift("Aucun coût d’achat");

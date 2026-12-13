@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { foCostDetail } from "@/lib/estimates/fo-cost-detail";
+import { localDay } from "@/lib/estimates/kit-price-sources";
 import {
   readFoPriceOrigin,
   readSiteCostSource,
@@ -18,11 +19,6 @@ import { parseAmountCents } from "@/lib/numeric-input/parsers";
 import type { EstimateItem, ItemPatch } from "@/components/estimates/components/estimate-editor-row/shared";
 
 type PatchItem = (itemId: string, patch: ItemPatch, options?: { persist?: boolean }) => void;
-/** Today on the user's calendar, not in UTC: an offer typed after midnight in Paris is dated that day. */
-const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-};
 const euros = (cents: number | null | undefined) => (Number(cents ?? 0) / 100).toFixed(2).replace(".", ",");
 
 /** « Coût chantier : fournisseur · offre · date · pièce » of a line that holds one, else null. */
@@ -95,7 +91,7 @@ function SiteCostForm({ item, onClose, onPatchItem, proposal }: { proposal?: Pro
   const [cost, setCost] = useState(proposal ? euros(proposal.cents) : saved ? euros(item.unit_price_ht_cents) : "");
   const [supplier, setSupplier] = useState(proposal?.supplier ?? saved?.supplier ?? "");
   const [reference, setReference] = useState(proposal?.reference ?? saved?.offer_reference ?? "");
-  const [date, setDate] = useState(proposal?.date ?? saved?.offer_date ?? today());
+  const [date, setDate] = useState(proposal?.date ?? saved?.offer_date ?? localDay());
   const [document, setDocument] = useState(saved?.document ?? "");
   const [transport, setTransport] = useState<"" | "included" | "excluded">(saved ? (savedTransport ?? "") : "");
   const [error, setError] = useState<string | null>(null);

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { collectSupplies, type Item } from "@/lib/estimates/consultation/needs";
 import { readSupplyConsultation } from "@/lib/estimates/consultation/read";
+import { siteFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import SupplyConsultationDialog from "./SupplyConsultationDialog";
 import { openWorkspace } from "./workspace";
 
@@ -16,11 +17,16 @@ const snapshot = (line: Item) => {
     groups: collectSupplies([line], [], { ...options, tariffs: new Map(), references: new Map(), staleDays: 90 }) };
 };
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 14, 0, 30));
   window.sessionStorage.clear();
   window.localStorage.clear();
   vi.mocked(readSupplyConsultation).mockReset().mockResolvedValue(snapshot(item));
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 it("garde les décisions dans l’onglet, puis sur demande dans le profil, sans écraser celles d’une autre fenêtre", () => {
   const scope = "tenant/member/version";
@@ -41,6 +47,49 @@ it("garde les décisions dans l’onglet, puis sur demande dans le profil, sans 
   expect(first.save(work, false)).toBe(true);
   expect(localStorage.length).toBe(0);
   expect(openWorkspace(scope)?.initial).toEqual(work);
+});
+
+it("valide la réponse et l’offre selon le jour du chiffreur même si le catalogue est encore au 13", async () => {
+  const user = userEvent.setup();
+  render(<SupplyConsultationDialog versionId="version" items={[item]} numbers={{}} onPatchItem={vi.fn()} onClose={vi.fn()} />);
+  await user.type(await screen.findByLabelText(/Fournisseurs séparés/), "Fictif");
+  const deadline = screen.getByLabelText("Réponse souhaitée");
+  const validate = screen.getByRole("button", { name: /Valider les quantités/ });
+  expect(deadline).toHaveAttribute("min", "2026-12-14");
+  await user.type(deadline, "2026-12-13");
+  expect(validate).toBeDisabled();
+  await user.clear(deadline);
+  await user.type(deadline, "2026-12-14");
+  await user.click(validate);
+  const date = await screen.findByLabelText("Date de l’offre de Fictif");
+  expect(date).toHaveAttribute("max", "2026-12-14");
+  await user.type(screen.getByLabelText("Prix HT de Coude DN 20 chez Fictif"), "4,25");
+  const check = screen.getByRole("button", { name: /Vérifier la reprise/ });
+  await user.type(date, "2026-12-15");
+  expect(check).toBeDisabled();
+  await user.clear(date);
+  await user.type(date, "2026-12-14");
+  expect(check).toBeEnabled();
+  const copy = screen.getByRole("button", { name: "Copier le brouillon" });
+  const write = vi.spyOn(navigator.clipboard, "writeText");
+  vi.setSystemTime(new Date(2026, 11, 15, 0, 1));
+  await user.click(copy);
+  expect(await screen.findByText(/Le jour a changé/)).toBeVisible();
+  expect(write).not.toHaveBeenCalled();
+  expect(copy).toBeDisabled();
+  write.mockRestore();
+});
+
+it("relit le coût chantier du jour sans l’annoncer comme futur après minuit", async () => {
+  const saved = { ...item, fo_price_origin: siteFoPriceOrigin({
+    supplier: "Fictif", offerDate: "2026-12-14", transportIncluded: null,
+  }) };
+  vi.mocked(readSupplyConsultation).mockResolvedValue(snapshot(saved));
+  const user = userEvent.setup();
+  render(<SupplyConsultationDialog versionId="version" items={[saved]} numbers={{}} onPatchItem={vi.fn()} onClose={vi.fn()} />);
+  await user.click(await screen.findByText("Sources et conditions d’achat"));
+  expect(screen.getByText(/14\/12\/2026/)).toBeVisible();
+  expect(screen.queryAllByText(/Date future/)).toHaveLength(0);
 });
 
 async function prepare() {
