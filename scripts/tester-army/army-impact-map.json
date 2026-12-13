@@ -179,6 +179,7 @@
       "e2e/army/critical/team-a-hub.e2e.ts",
       "e2e/army/local/bulk-actions-v1-totals.e2e.ts",
       "e2e/army/local/engine-v3-before-send.e2e.ts",
+      "e2e/army/local/engine-v3-consultation.e2e.ts",
       "e2e/army/local/engine-v3-default.e2e.ts",
       "e2e/army/local/engine-v3-editor-actions.e2e.ts",
       "e2e/army/local/engine-v3-editor-row-shortcuts.e2e.ts",
@@ -1280,6 +1281,24 @@
       ],
       "journeys": [
         "e2e/army/takeoff/poste-entry-scope.e2e.ts"
+      ]
+    },
+    {
+      "id": "takeoff-consultation",
+      "note": "TI834 vérifie les besoins, les indices et les consultations à partir de deux plans. La préparation des relevés utilise la pile de métré à un seul worker.",
+      "paths": [
+        "src/components/estimates/consultation/**",
+        "src/lib/estimates/consultation/**",
+        "src/components/estimates/EstimateEditorTable.tsx",
+        "src/components/estimates/components/EstimateEditorCommandBar.tsx",
+        "src/components/estimates/v3/V3SiteCostControl.tsx",
+        "src/lib/takeoff/item-table*.ts",
+        "src/lib/estimates/review/plans-server.ts",
+        "src/lib/material-requests/consultation-message.ts",
+        "e2e/army/takeoff/poste-send-support.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/poste-consultation.e2e.ts"
       ]
     },
     {

@@ -142,6 +142,7 @@ import { getEstimateEditorItemClientKey, isPendingCreateEstimateItem as isPendin
 import type { Database } from "@/types/database";
 import { resolveApiErrorMessage } from "@/components/estimates/components/estimate-editor-row/shared";
 
+const SupplyConsultationDialog = dynamic(() => import("@/components/estimates/consultation/SupplyConsultationDialog"));
 const EstimatePriceGapsDialog = dynamic(() => import("@/components/estimates/components/EstimatePriceGapsDialog"));
 
 const MobileEstimateList = dynamic(
@@ -593,6 +594,7 @@ export function EstimateEditorTable({
   const setColumnPresetAuto = columnVisibility.setPresetAuto;
   const { mode: uiMode, isSimplified } = useUiMode();
   const isMobileViewport = useIsMobileViewport();
+  const [consultationOpen, setConsultationOpen] = useState(false);
   const [priceGapsOpen, setPriceGapsOpen] = useState(false);
   const [showFullTableOnMobile, setShowFullTableOnMobile] = useState(false);
   const viewportVisibleColumns = useViewportColumns(columnVisibility.visibleColumns, isMobileViewport && !showFullTableOnMobile);
@@ -2336,6 +2338,7 @@ export function EstimateEditorTable({
                 onOpenImportFromEstimateDialog={onOpenImportFromEstimateDialog}
                 onOpenPriceReuseDialog={onOpenPriceReuseDialog}
                 onOpenPriceProposalDialog={onOpenPriceProposalDialog}
+                onOpenSupplyConsultation={isV3Grid && !isViewerMode && !projectIsArchived ? () => setConsultationOpen(true) : undefined}
                 onOpenEstimateStructureDraftDialog={
                   onOpenEstimateStructureDraftDialog
                 }
@@ -2583,6 +2586,10 @@ export function EstimateEditorTable({
           <option key={supplyType.id} value={supplyType.name} />
         ))}
       </datalist>
+
+      {consultationOpen && !isReadOnly && isV3Grid && !isViewerMode && !projectIsArchived &&
+        <SupplyConsultationDialog key={versionId} items={items} versionId={versionId} numbers={itemNumberById}
+          onPatchItem={patchItemWithSuggestionTracking} onFocus={onFocusLine} onClose={() => setConsultationOpen(false)} />}
 
       {priceGapsOpen && <EstimatePriceGapsDialog items={items} versionId={versionId} currency={currency}
         v3={isV3Grid} readOnly={projectIsArchived || isReadOnly || isViewerMode} numbers={itemNumberById}
