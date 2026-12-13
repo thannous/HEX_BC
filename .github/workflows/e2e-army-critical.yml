@@ -366,7 +366,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
       # The ledgers of this pull request's latest earlier run, through the API
       # with this job's token (actions: read). Any failure, a fork's pull
       # request included, leaves nothing to carry: never a failed job.
@@ -432,9 +432,19 @@ jobs:
       # the e2e runner lists them with --changed-since and a decision model
       # rates, from the diff, how likely each one is affected; the journey files
       # it leaves out entirely start no job. It only removes journeys. The label
-      # army-full, a push to main, a missing key, and any failure of these three
-      # steps keep the selection by impact: each step may fail without failing
-      # the job. The key is given to the listing step alone.
+      # army-full, a push to main, a missing key or an unavailable decision
+      # keep the selection by impact. Only the listing receives the key.
+      - name: Restore exact dependencies for the decision filter
+        id: decision_cache
+        if: >-
+          github.event_name == 'pull_request' && env.ARMY_DECISION_KEY_SET == 'true'
+          && !contains(github.event.pull_request.labels.*.name, 'army-full')
+          && steps.select.outputs.decision == 'ask'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies for the decision filter
         id: decision_install
         if: >-
@@ -442,7 +452,12 @@ jobs:
           && !contains(github.event.pull_request.labels.*.name, 'army-full')
           && steps.select.outputs.decision == 'ask'
         continue-on-error: true
-        run: npm ci
+        env:
+          CACHE_HIT: ${{ steps.decision_cache.outputs.cache-hit }}
+        run: |
+          if [[ "$CACHE_HIT" != true ]] || ! node scripts/tester-army/installed-dependencies.mjs; then
+            npm ci
+          fi
       - name: Ask the decision model which selected journeys the change can affect
         id: decision
         if: steps.decision_install.outcome == 'success'
@@ -499,12 +514,11 @@ jobs:
   # A bounded wait during stack startup keeps the local fallback available.
   army-build:
     name: army-build
-    # Request a runner as soon as draft verification allows it, before the
-    # critical and takeoff matrices are released. A cache miss is never a pass.
-    needs: proof
+    # Start checkout alongside qualification. Only this producer can skip its
+    # work here. All consumers and verdicts still depend on the proof job.
     if: >-
       ${{ !cancelled() && (github.event_name != 'pull_request' ||
-          github.event.pull_request.head.repo.full_name == github.repository && needs.proof.outputs.source == '') }}
+          github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
     timeout-minutes: 25
@@ -583,9 +597,20 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - name: Avoid rebuilding an already qualified draft
+        id: qualified
+        # A public read here avoids granting Actions access to the build job.
+        # Missing or ambiguous metadata simply leaves the producer enabled.
+        if: github.event_name == 'pull_request' && github.event.action == 'ready_for_review' && github.event.repository.private == false
+        env:
+          CALLER: e2e-army-critical.yml
+        run: |
+          if git diff --quiet --no-ext-diff HEAD^1 HEAD -- .github scripts/ci-pr-qualification.mjs scripts/ci-main-proof.mjs; then
+            node scripts/ci-pr-qualification.mjs
+          fi
       - name: Check for a production consumer on this merge
         id: need
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.qualified.outputs.source == ''
         env: *scope-inputs
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts build
       - name: Restore node_modules cache
@@ -611,6 +636,22 @@ jobs:
         with:
           path: ~/.supabase/cache/stack
           key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+      - name: Start the private build stack during cache restoration
+        id: warm_stack
+        if: github.event_name == 'pull_request' && steps.need.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/army-producer.XXXXXXXX")
+          echo "directory=$work" >> "$GITHUB_OUTPUT"
+          # Own a distinct process group so cancellation can also stop Node.
+          set -m
+          (
+            status=0
+            ARMY_BUILD_BARRIER="$work/ready" node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt" || status=$?
+            echo "$status" > "$work/status.tmp"
+            mv "$work/status.tmp" "$work/status"
+          ) </dev/null > "$work/build.log" 2>&1 &
+          echo "pid=$!" >> "$GITHUB_OUTPUT"
       # Next's Turbopack cache of the Army build (outside
       # the build fingerprint of build-local.mjs): the latest one main saved.
       - name: Restore the Army Next build cache
@@ -626,7 +667,36 @@ jobs:
         id: build
         # Well under the job's limit: a hung build fails here and the warning below still runs.
         timeout-minutes: 15
-        run: node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt"
+        env:
+          WORK: ${{ steps.warm_stack.outputs.directory }}
+          WORKER: ${{ steps.warm_stack.outputs.pid }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$WORK" ]]; then
+            exec node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt"
+          fi
+          [[ "$WORKER" =~ ^[1-9][0-9]+$ ]]
+          touch "$WORK/ready"
+          until [[ -f "$WORK/status" ]]; do
+            if ! kill -0 "$WORKER" 2>/dev/null; then
+              [[ -f "$WORK/status" ]] && break
+              cat "$WORK/build.log"
+              echo "::error::The build producer exited without reporting a result"
+              exit 1
+            fi
+            sleep 0.1
+          done
+          cat "$WORK/build.log"
+          [[ "$(cat "$WORK/status")" == 0 ]]
+      - name: Stop the private producer after cancellation or failure
+        if: ${{ !success() && steps.warm_stack.outputs.pid != '' }}
+        env:
+          WORKER: ${{ steps.warm_stack.outputs.pid }}
+          WORK: ${{ steps.warm_stack.outputs.directory }}
+        run: |
+          if [[ "$WORKER" =~ ^[1-9][0-9]+$ && ! -f "$WORK/status" ]]; then
+            kill -TERM -- "-$WORKER" 2>/dev/null || true
+          fi
       - name: Package the PR build for its merge tree
         if: steps.build.outcome == 'success' && github.event_name == 'pull_request'
         id: bundle

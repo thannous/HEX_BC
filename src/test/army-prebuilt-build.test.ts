@@ -8,7 +8,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { armyBuildEnvironment, buildOutputEvidence } from "../../scripts/tester-army/build-local.mjs";
+import { armyBuildEnvironment, buildOutputEvidence, runBuildRecipe } from "../../scripts/tester-army/build-local.mjs";
 import {
   calcV3NeedsProductionBuild, decidePrebuiltReuse, installPrebuiltOutput, PREBUILT_SCHEMA, prebuiltRefusalWarning,
   packagePrebuiltBuild, readPrebuiltCandidate, removeInstalledOutput, verifyInstalledOutput, type PrebuiltCandidate,
@@ -345,6 +345,26 @@ describe("prebuilt build workflow wiring", () => {
     }
     return body.join("\n");
   };
+  it.each([undefined, 0, 1, 2, 3, 4])("joins both build waves and preserves the result of step %s", async (failure) => {
+    const started: number[] = [];
+    const finished = new Set<number>();
+    const result = await runBuildRecipe(async (args: string[]) => {
+      const i = buildCommands.indexOf(args);
+      started.push(i);
+      if (i > 1) expect(finished.has(0) && finished.has(1)).toBe(true);
+      await Promise.resolve();
+      expect(started).toContain(i < 2 ? 1 : 4);
+      finished.add(i);
+      return { step: { args, exitCode: i === failure ? 27 : 0 }, log: String(i) };
+    }, true);
+    const order = failure === 0 || failure === 1 ? [0, 1] : [0, 1, 2, 3, 4];
+    expect(started).toEqual(order);
+    expect([...finished]).toEqual(order);
+    expect(result.steps.map((entry: { args: string[] }) => entry.args)).toEqual(order.map(i => buildCommands[i]));
+    expect(result.log).toBe(order.join(""));
+    expect(result.exitCode).toBe(failure === undefined ? 0 : 27);
+  });
+
   const workflows = [
     { file: ".github/workflows/e2e-army-critical.yml", build: "army-build", plan: "army-select", units: ["army-critical-shard", "army-takeoff-shard"], selects: false },
     { file: ".github/workflows/e2e-army-calc-v3.yml", build: "army-calc-v3-build", plan: "army-calc-v3-plan", units: ["army-calc-v3-group"], selects: true },
@@ -354,12 +374,22 @@ describe("prebuilt build workflow wiring", () => {
   it.each(workflows)("builds once in $build, beside the plan, and publishes it for one day", ({ file, build, selects }) => {
     const job = jobBlocks(read(file))[build];
     expect(job).toBeDefined();
-    if (build === "army-build") expect(job).toContain("    needs: proof\n");
-    else expect(job).not.toMatch(/^ {4}needs:/mu);
+    expect(job).not.toMatch(/^ {4}needs:/mu);
     expect(job).toContain("\n      built: ${{ steps.published.outputs.built }}\n");
     expect(steps(job)[0]).toMatch(/^\s+id: target_guard$/mu);
     const run = step(job, "Build the production application once for this run");
-    expect(run).toContain('run: node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt"');
+    const command = 'node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt"';
+    if (build === "army-build") {
+      const start = step(job, "Start the private build stack during cache restoration");
+      expect(start).toContain("github.event_name == 'pull_request' && steps.need.outputs.build == 'true'");
+      expect(start).toContain(`ARMY_BUILD_BARRIER="$work/ready" ${command} || status=$?`);
+      expect(job.indexOf(start)).toBeGreaterThan(job.indexOf("Restore Supabase native stack cache"));
+      expect(job.indexOf(start)).toBeLessThan(job.indexOf("Restore the Army Next build cache"));
+      expect(job.indexOf(run)).toBeGreaterThan(job.indexOf("Restore the Army Next build cache"));
+      expect(run).toContain(`exec ${command}`);
+      expect(run).toContain('touch "$WORK/ready"');
+      expect(run).toContain('[[ "$(cat "$WORK/status")" == 0 ]]');
+    } else expect(run).toContain(`run: ${command}`);
     expect(run.includes("steps.need.outputs.build == 'true'")).toBe(selects || build === "army-build");
     const upload = step(job, "Publish the production build to this run's jobs");
     expect(upload).toContain("if: steps.build.outcome == 'success'");
@@ -445,11 +475,41 @@ describe("prebuilt build workflow wiring", () => {
     return fs.readFileSync(output, "utf8").trim();
   }
 
+  it.skipIf(process.platform === "win32")("refuses a failed, missing or malformed producer status", () => {
+    const job = jobBlocks(read(".github/workflows/e2e-army-critical.yml"))["army-build"];
+    const script = runScript(step(job, "Build the production application once for this run"));
+    expect(step(job, "Stop the private producer")).toContain('kill -TERM -- "-$WORKER"');
+    for (const status of [undefined, "", "error", "1", "0"]) {
+      const work = fs.mkdtempSync(path.join(os.tmpdir(), "army-status-"));
+      directories.push(work);
+      fs.writeFileSync(path.join(work, "build.log"), "private stack finished");
+      if (status !== undefined) fs.writeFileSync(path.join(work, "status"), status);
+      const run = spawnSync("bash", ["-ec", script], {
+        encoding: "utf8", timeout: 5000,
+        env: { NODE_ENV: "test", PATH: process.env.PATH, WORK: work, WORKER: "99999999" },
+      });
+      expect(run.status, run.stderr).toBe(status === "0" ? 0 : 1);
+      expect(run.stdout).toContain("private stack finished");
+      if (status === undefined) expect(run.stdout).toContain("exited without reporting a result");
+    }
+  });
+
   it("shares one PR producer across the three suites and overlaps the private stacks with it", () => {
     const job = jobBlocks(read(".github/workflows/e2e-army-critical.yml"))["army-build"];
     const calc = jobBlocks(read(".github/workflows/e2e-army-calc-v3.yml"))["army-calc-v3-build"];
     expect(calc).toMatch(/^ {4}if: github\.event_name != 'pull_request'$/mu);
-    expect(job).toContain("needs.proof.outputs.source == ''");
+    expect(job).not.toMatch(/^ {4}needs:/mu);
+    const draft = step(job, "Avoid rebuilding an already qualified draft");
+    expect(draft).toContain("github.event.action == 'ready_for_review'");
+    expect(draft).toContain("CALLER: e2e-army-critical.yml");
+    expect(draft).toContain("github.event.repository.private == false");
+    expect(draft).not.toContain("GITHUB_TOKEN");
+    expect(draft).toContain("run: |");
+    const trusted = "git diff --quiet --no-ext-diff HEAD^1 HEAD -- .github scripts/ci-pr-qualification.mjs scripts/ci-main-proof.mjs";
+    expect(draft).toContain(`if ${trusted}; then`);
+    expect(draft).toContain("node scripts/ci-pr-qualification.mjs");
+    expect(draft.indexOf(trusted)).toBeLessThan(draft.indexOf("node scripts/ci-pr-qualification.mjs"));
+    expect(step(job, "Check for a production consumer on this merge")).toContain("steps.qualified.outputs.source == ''");
     expect(job).not.toContain("needs.army-pr-scope");
     // Drafts that cannot qualify can still warm the verified build.
     expect(job).not.toContain("needs.proof.outputs.prepare");

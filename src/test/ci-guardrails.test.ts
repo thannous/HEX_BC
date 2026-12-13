@@ -116,14 +116,17 @@ function shellInterpolations(script: string): string[] {
 function expectInstallStepsToHaveNoSecrets(workflow: string) {
   const installSteps = workflowSteps(workflow).filter(
     (step) =>
-      /^\s+run:\s*npm ci\b/mu.test(step) ||
+      /^\s+(?:run:\s*)?npm ci\b/mu.test(step) ||
       /^\s+run:\s*npx playwright install\b/mu.test(step)
   );
 
   expect(installSteps.length).toBeGreaterThan(0);
   for (const step of installSteps) {
     expect(step).not.toContain("secrets.");
-    expect(step).not.toMatch(/^\s+env:/mu);
+    const withoutCacheFlag = /^\s+id: decision_install$/mu.test(step)
+      ? step.replace("        env:\n          CACHE_HIT: ${{ steps.decision_cache.outputs.cache-hit }}\n        run: |", "")
+      : step;
+    expect(withoutCacheFlag).not.toMatch(/^\s+env:/mu);
   }
 }
 
@@ -607,7 +610,7 @@ describe("CI and local quality guardrails", () => {
       expect(workflow, file).not.toMatch(/install chromium[^\n]*--with-deps/u);
       expect(workflow, file).toContain("steps.journeys.outputs.evidence");
       expect(workflow, file).toContain("if-no-files-found: error");
-      // No step that runs a stack or a journey may fail unseen. The three steps of the decision filter may:
+      // No step that runs a stack or a journey may fail unseen. The decision filter steps may:
       // their failure keeps the selection by impact, which runs more journeys, never fewer. So may the download
       // of the run's prebuilt application (one per sharded job): without it the job builds its own, as before. So may
       // the upload of a carry-over ledger: without it the next push of the pull request carries nothing over.
@@ -623,7 +626,7 @@ describe("CI and local quality guardrails", () => {
       }[file]]);
       expect(tolerated.map((step) => /^\s+id: (\w+)$/mu.exec(step)?.[1]), file)
         .toEqual(file === ".github/workflows/e2e-army-critical.yml"
-          ? ["decision_install", "decision", "narrow", "db_prepare", "prebuilt", "pr_build", "db_prepare", "prebuilt", "pr_build", "ledger_upload", "ledger_upload"]
+          ? ["decision_cache", "decision_install", "decision", "narrow", "db_prepare", "prebuilt", "pr_build", "db_prepare", "prebuilt", "pr_build", "ledger_upload", "ledger_upload"]
           : file.includes("calc-v3") ? ["db_prepare", "prebuilt", "pr_build"] : ["prebuilt"]);
       for (const step of tolerated.filter((value) => /^\s+id: ledger_upload$/mu.test(value))) {
         expect(step, file).toContain("uses: actions/upload-artifact@");

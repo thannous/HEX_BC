@@ -1139,12 +1139,25 @@ describe("TesterArmy critical workflow wiring", () => {
     const select = steps(jobs["army-select"]);
     const selecting = select.findIndex((step) => /^\s+id: select$/mu.test(step));
     expect(select[selecting]).toMatch(/^\s+node .*scripts\/tester-army\/select-journeys\.ts /mu);
-    const installs = select.map((step, index) => (/^\s+run: npm ci\b/mu.test(step) ? index : -1)).filter((index) => index !== -1);
+    const installs = select.map((step, index) => (/\bnpm ci\b/u.test(step) ? index : -1)).filter((index) => index !== -1);
     // The only install is the decision filter's, after the selection, on a pull request that holds journeys
     // and the key, and it may fail without failing the job (docs/testing/tester-army-ci.md).
     expect(installs).toHaveLength(1);
     expect(installs[0]).toBeGreaterThan(selecting);
     const install = select[installs[0]];
+    const cache = select[installs[0] - 1];
+    expect(cache).toContain("id: decision_cache");
+    expect(cache).toContain("uses: actions/cache/restore@");
+    expect(cache).toContain("path: node_modules");
+    expect(cache).toContain("hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**')");
+    expect(cache).not.toContain("restore-keys");
+    expect(cache).not.toContain("secrets.");
+    expect(cache).toContain("steps.select.outputs.decision == 'ask'");
+    expect(cache).toContain("env.ARMY_DECISION_KEY_SET == 'true'");
+    expect(cache).toContain("!contains(github.event.pull_request.labels.*.name, 'army-full')");
+    expect(install).toContain("steps.decision_cache.outputs.cache-hit");
+    expect(install).toContain("! node scripts/tester-army/installed-dependencies.mjs");
+    expect(install).not.toContain("secrets.");
     expect(install).toMatch(/^\s+id: decision_install$/mu);
     expect(install).toMatch(/^\s+continue-on-error: true$/mu);
     expect(install).toContain("github.event_name == 'pull_request' && env.ARMY_DECISION_KEY_SET == 'true'");

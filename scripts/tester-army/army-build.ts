@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { assertLoopbackSupabaseUrl, withBareLocalStack } from "../../src/test/local-supabase-ci";
 import { createLocalCiEnvironment } from "../../src/test/supabase-cli";
@@ -34,13 +35,26 @@ async function main() {
   }
   // A secret of this job only: it must never reach the published output (checked when packaging).
   const recoverySecret = randomUUID();
+  const stackStart = Date.now();
   const record = await withBareLocalStack(async (status) => {
+    console.log(`TesterArmy build: bare stack ready in ${Date.now() - stackStart} ms`);
+    // On a PR the workflow can restore Turbopack while the bare stack
+    // starts. No build may touch the cache until that action finishes.
+    const barrier = process.env.ARMY_BUILD_BARRIER;
+    if (barrier) {
+      const deadline = Date.now() + 120_000;
+      while (!fs.existsSync(barrier)) {
+        if (Date.now() >= deadline) throw new Error("Timed out waiting for the Next cache");
+        await delay(100);
+      }
+    }
     const backend = new URL(status.url);
     assertLoopbackSupabaseUrl(backend.href);
     const secrets = { NODE_ENV: "production" as const, SECRET_ANON: status.anonKey, SECRET_SERVICE: status.serviceRoleKey, SECRET_RECOVERY: recoverySecret };
     const redact = (text: string) => redactOutput(text, secrets);
     const environment = armyApplicationEnvironment({ root, backend, anonKey: status.anonKey, serviceRoleKey: status.serviceRoleKey,
       appPort: ARMY_DEFAULT_APP_PORT, recoverySecret });
+    if (process.env.GITHUB_EVENT_NAME === "pull_request") environment.ARMY_PARALLEL_BUILD = "1";
     console.log(`TesterArmy build: building for ${backend.origin}`);
     const startedAt = Date.now();
     const output = await new Promise<{ code: number; text: string }>((resolve, reject) => {
@@ -59,7 +73,11 @@ async function main() {
       const detail = log && fs.existsSync(log) ? fs.readFileSync(log, "utf8") : output.text;
       throw new Error(`The production build failed (exit ${output.code}); last lines:\n${redact(outputTail(detail))}`);
     }
-    console.log(`TesterArmy build: built in ${Math.round((Date.now() - startedAt) / 1000)} s (${summary.manifest})`);
+    const elapsed = Date.now() - startedAt;
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, summary.manifest), "utf8"));
+    const timings = manifest.steps.map((step: { durationMs: number }) => step.durationMs);
+    console.log(`TesterArmy build: built in ${elapsed} ms (${summary.manifest})`);
+    console.log(`TesterArmy build: OpenAPI, Next, performance, PDF, Word (ms): ${timings.join(", ")}`);
     return packagePrebuiltBuild({
       root, out, buildManifestPath: path.join(root, summary.manifest), anonKey: status.anonKey,
       artifact: { name: process.env.ARMY_BUILD_ARTIFACT ?? PREBUILT_ARTIFACT, runId: process.env.GITHUB_RUN_ID ?? "local", runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? "1" },

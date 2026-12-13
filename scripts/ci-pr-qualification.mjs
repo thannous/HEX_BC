@@ -88,7 +88,7 @@ async function main(env) {
   const signal = AbortSignal.timeout(6000);
   const source = await previousDraft(inputs, Number(env.GITHUB_RUN_ID), async route => {
     const response = await fetch(`https://api.github.com/repos/${inputs.repo}/${route}`, {
-      headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}` }, signal, redirect: "error",
+      headers: env.GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}, signal, redirect: "error",
     });
     if (!response.ok) throw new Error(`GitHub Actions metadata HTTP ${response.status}`);
     return response.json();
