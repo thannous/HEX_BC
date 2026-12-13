@@ -2,11 +2,11 @@ import {
   applyCorrespondences, applyDecisions, classifyByKeywords, detectionShare, groupsToReview, type DecisionsAnswer, type GroupClass,
 } from "@/lib/takeoff/vectors/classify";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
-import { SegmentIndex, boxContains } from "@/lib/takeoff/vectors/geometry";
+import { type SegmentGrid, boxContains } from "@/lib/takeoff/vectors/geometry";
 import { readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { LEGEND_RULE_VERSION, readLegend, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/takeoff/vectors/measure";
-import { buildPageModel, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
+import { buildPageModel, pageScaleIndex, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import { readPageScale, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { ZoneSheet } from "../sheet-zones";
@@ -103,8 +103,8 @@ export function readVectorPage(extraction: VectorPageExtraction, options: ReadOp
 
 // Only a printed scale, a calibration or a local frame needs the spatial index.
 function scaleIndex(model: PageModel) {
-  let index: SegmentIndex | undefined;
-  return () => index ??= new SegmentIndex(model.segments, Math.max(model.extraction.width, 1));
+  let index: SegmentGrid | undefined;
+  return () => index ??= pageScaleIndex(model);
 }
 
 /**
@@ -115,7 +115,9 @@ function scaleIndex(model: PageModel) {
 export function prepareVectorPage(extraction: VectorPageExtraction, options: ReadOptions = {}) {
   const clock = options.clock ?? (() => performance.now());
   const startedAt = clock();
-  const model = buildPageModel(extraction);
+  // Large plans can have hundreds of thousands of strokes but only a
+  // few eligible networks. Keep hand-picked measurements sparse.
+  const model = buildPageModel(extraction, { deferSegments: extraction.paths.length >= 10_000 });
   const index = scaleIndex(model);
   const page = classifyPage(pageContext(model, options, index), options);
   // Count both local passes before rounding, leaving the classifier's wait out.
@@ -140,7 +142,7 @@ export function compareNetworkReadings(model: PageModel, calibration: PageCalibr
   return { before: read(before), after: read(after) };
 }
 
-function pageContext(model: PageModel, options: ReadOptions, index: () => SegmentIndex) {
+function pageContext(model: PageModel, options: ReadOptions, index: () => SegmentGrid) {
   const { extraction } = model;
   const mode: VectorPageReading["mode"] = isRasterExtraction(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
   const pageScale = readPageScale({ texts: extraction.texts, get index() { return index(); },
@@ -163,7 +165,7 @@ function classifyPage(context: ReturnType<typeof pageContext>, options: ReadOpti
   return { ...context, labels, tintHeldLabels, classes };
 }
 
-function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentIndex) {
+function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentGrid) {
   const { model, mode, pageScale, legend, labels, tintHeldLabels } = page;
   const { extraction } = model;
   let { classes } = page;
@@ -196,7 +198,7 @@ function measureDrawing(page: ReturnType<typeof classifyPage>, options: ReadOpti
   return { classes, local, scale, measurementDenominator, networks, groups };
 }
 
-function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentIndex,
+function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentGrid,
   clock: () => number, startedAt: number, previousMs = 0) {
   const { model, mode, legend } = page;
   const { extraction } = model;

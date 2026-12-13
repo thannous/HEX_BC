@@ -1,7 +1,7 @@
 import { zoneCheck, type ZoneSheet } from "../sheet-zones";
 import { groupsToReview, isMeasuredNetwork, type GroupClass } from "./classify";
 import type { VectorPageExtraction, VectorText } from "./extraction";
-import { boxArea, boxContains, boxesOverlap, pointScaleZone as zoneAt, polylineLength, segmentScaleZone as segmentZone, textCentre, type Box, type SegmentIndex } from "./geometry";
+import { boxArea, boxContains, boxesOverlap, pointScaleZone as zoneAt, polylineLength, segmentScaleZone as segmentZone, textCentre, type Box, type SegmentGrid } from "./geometry";
 import type { LabelBlock } from "./labels";
 import type { PageLegend } from "./legend";
 import { drawingFrames, measureNetworks, type NetworkMeasure } from "./measure";
@@ -11,7 +11,7 @@ import { readRoomSurfaces, type RoomSurface } from "./surfaces";
 
 export const DETAIL_TITLE = /^\s*(?:d[ée]tail|agrandissement|enlarged\s+(?:view|plan))\b/iu;
 
-function readZones(model: PageModel, classes: readonly GroupClass[], index: SegmentIndex): ScaleZone[] | null {
+function readZones(model: PageModel, classes: readonly GroupClass[], index: SegmentGrid): ScaleZone[] | null {
   const { texts } = model.extraction;
   const titles = texts.filter(text => DETAIL_TITLE.test(text.str));
   if (!titles.length || titles.length >= SCALE_ZONE_LIMIT) return null;
@@ -44,7 +44,7 @@ function readZones(model: PageModel, classes: readonly GroupClass[], index: Segm
 }
 
 /** Reviewed rectangles are exclusive. The uncovered paper is never a measured main view. */
-export function reviewedScaleZones(sheet: ZoneSheet, extraction: VectorPageExtraction, index: SegmentIndex): ScaleZone[] {
+export function reviewedScaleZones(sheet: ZoneSheet, extraction: VectorPageExtraction, index: SegmentGrid): ScaleZone[] {
   const outside: ScaleZone = { title: OUTSIDE_REVIEWED_FRAMES, bounds_pt: null, denominator: 1, status: "no_dimension", cotes: [] };
   if (sheet.page !== extraction.page || Math.abs(sheet.width - extraction.width) > .02 ||
     Math.abs(sheet.height - extraction.height) > .02) return [outside];
@@ -66,7 +66,7 @@ export function reviewedScaleZones(sheet: ZoneSheet, extraction: VectorPageExtra
 /** Partition printed paths before the length engine joins strokes or propagates a diameter. A polyline is indivisible. */
 export function measureAtLocalScales(input: {
   sheet?: ZoneSheet;
-  model: PageModel; classes: GroupClass[]; index: SegmentIndex; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
+  model: PageModel; classes: GroupClass[]; index: SegmentGrid; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
   /** Labels held at a detached tint (label-votes.ts), offered to the runs as fallback evidence of their size. */
   tintHeldLabels?: readonly LabelBlock[];
 }): { scale: PageScale; networks: NetworkMeasure; surfaces?: RoomSurface[]; toReview?: number } | null {

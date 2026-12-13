@@ -9,7 +9,7 @@ import {
   decisionsAnswerOf, GROUP_DECISIONS_DEVELOPER, GROUP_DECISIONS_PROMPT_VERSION, groupQuestions, groupQuestionText, readGroupAnswers, selectDecisionCandidates,
 } from "@/lib/takeoff/vectors/group-decisions";
 import {
-  buildGroupEvidence, readLegendBlocks, groupAnswerChoices, groupJson, labelHeadCode, PAGE_JSON_MAX_BYTES, pageJson, type CandidateEvidence,
+  buildGroupEvidence, evidenceLayout, readLegendBlocks, groupAnswerChoices, groupJson, labelHeadCode, PAGE_JSON_MAX_BYTES, pageJson, type CandidateEvidence,
 } from "@/lib/takeoff/vectors/group-evidence";
 import { GROUP_EVIDENCE_IMAGES, planEvidenceImages, planGroupImage, planLegendImages } from "@/lib/takeoff/vectors/group-evidence-images";
 import {
@@ -193,6 +193,29 @@ describe("evidence of the v2 group questions (group-evidence.ts)", () => {
     const labels = [text("QRS-A DN 50", 300, 200), text("QRS-A DN 40", 300, 260), text("EF DN 20", 500, 200), text("EF DN 25", 500, 260), text("WWW DN 32", 700, 200)];
     const { evidence } = evidenceOf(page([...NETWORKS.strokes, line(MAGENTA, 300, 600, 900, 600)], [...NETWORKS.texts, ...labels]));
     expect(evidence.plan_codes).toEqual([{ code: "QRS-A", count: 2, class: null }, { code: "EF", count: 2, class: "EF" }]);
+  });
+
+  it("keeps the closest eight distinct labels, breaking ties in page order including the 80 pt boundary", () => {
+    const { model, reading, selection } = evidenceOf(page([...NETWORKS.strokes, line(MAGENTA, 200, 150, 900, 150)], NETWORKS.texts));
+    const candidates = selection.candidates;
+    const layout = evidenceLayout(model, reading, candidates);
+    const lines = [
+      text("A", 320, 217), text("B", 850, 143), text("C", 410, 163), text(" A ", 300, 154),
+      text("D", 300, 173), text("E", 310, 183), text("F", 310, 193), text("G", 310, 203),
+      text("H", 700, 233), text("I", 300, 73), text("J", 270, 233.01), text("Légende", 201, 153),
+    ];
+    // Exercise both the short list and a dense page with distant notes.
+    for (const extra of [0, 500]) {
+      const result = buildGroupEvidence(model, reading, candidates, new Set(selection.unclassed), {
+        ...layout, inLegend: (x) => x === 201,
+        lines: [...lines, ...Array.from({ length: extra }, (_, i) => text("Loin", 100, -200 - i))],
+      });
+      const candidate = result.candidates.find((item) => item.stats.colors.includes(MAGENTA))!;
+      expect(candidate.texts).toEqual([
+        { text: "A", distance: 1 }, { text: "B", distance: 10 }, { text: "C", distance: 10 }, { text: "D", distance: 20 },
+        { text: "E", distance: 30 }, { text: "F", distance: 40 }, { text: "G", distance: 50 }, { text: "H", distance: 80 },
+      ]);
+    }
   });
 
   it("links a label whose leader ends on the group, lists the texts within 80 pt, and gives each group its own", () => {

@@ -74,6 +74,52 @@ describe("previewUserCorrespondence", () => {
     }
   });
 
+  it("retains path order, hidden layers and stable stroke references when drawing on demand", () => {
+    const drawing = page([...SHEET, { color: BLUE, points: [30, 50, 80, 90, 110, 75] }]);
+    drawing.groups[2].layer = "off";
+    drawing.layers = [{ id: "off", name: "Masqué", visible: false }];
+    const regular = pageModel.buildPageModel(drawing);
+    const delayed = pageModel.buildPageModel(drawing, { deferSegments: true });
+    const at = pageModel.readStrokes(delayed);
+    expect(regular.segments.map((_, i) => at(i))).toEqual(regular.segments);
+    expect(delayed.pathSegment).toEqual(regular.pathSegment);
+    const point = { x: 80, y: 90 };
+    expect(pageModel.pageScaleIndex(delayed).near(point, 100)).toEqual(pageModel.pageScaleIndex(regular).near(point, 100));
+    const drawn = delayed.segments;
+    expect(drawn).toEqual(regular.segments);
+    expect(delayed.segments).toBe(drawn);
+    expect(pageModel.readStrokes(delayed)(0)).toBe(drawn[0]);
+  });
+
+  it("reads a chosen network on a large plan without building the complete array of stroke objects", () => {
+    const marks = Array.from({ length: 10_000 }, (_, i) => {
+      const x = 950 + (i % 100), y = 50 + Math.floor(i / 100);
+      return { color: BLACK, points: [x, y, x + 0.2, y] };
+    });
+    const build = pageModel.buildPageModel;
+    let fullReads = 0;
+    const models = vi.spyOn(pageModel, "buildPageModel").mockImplementation((...args) => {
+      const model = build(...args);
+      const descriptor = Object.getOwnPropertyDescriptor(model, "segments")!;
+      const getter = descriptor.get;
+      if (!getter) fullReads++;
+      else Object.defineProperty(model, "segments", { ...descriptor, get() {
+        fullReads++;
+        return getter.call(model);
+      } });
+      return model;
+    });
+    try {
+      const prepared = prepareVectorPage(page([...SHEET, ...marks]), { clock: () => 0 });
+      const result = prepared.withDecisions(new Map([[BLUE_ID, { class: "EF" as const, confidence: 0.9 }]]));
+      const pipes = result.networks?.runs.filter((run) => run.network === "EF") ?? [];
+      expect(correspondenceMetres(pipes.reduce((n, run) => n + run.length_pt, 0), 50)).toBeCloseTo(7.5, 1);
+      expect(fullReads).toBe(0);
+    } finally {
+      models.mockRestore();
+    }
+  });
+
   it("counts the two local passes without the wait for an answer or earlier replays", () => {
     const times = [10, 23.4, 1000, 1007.4, 2000, 2004];
     const prepared = prepareVectorPage(page(SHEET), { clock: () => times.shift()! });

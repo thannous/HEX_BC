@@ -6,7 +6,7 @@ import { boxContains, distanceToSegment, pointsToMetres, SegmentIndex, type Box,
 import { mergeTextLines, readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade } from "@/lib/takeoff/vectors/legend";
 import { LEADER_REACH_PT, leaderTips } from "@/lib/takeoff/vectors/measure";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { layerSegments, mentionsNetwork, networkOfSegments, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -421,6 +421,68 @@ export function evidenceLayout(model: PageModel, reading: Pick<VectorPageReading
   }
   return { lines, blocks, inLegend, focus };
 }
+/** Eight distinct labels suffice for a group's neighbourhood. Visit its
+ * strokes, keeping only the nearest occurrence of each text and breaking
+ * exact ties by the original order of the lines. */
+function nearLabels(lines: readonly VectorText[], inLegend: (x: number, y: number) => boolean, at: (id: number) => Segment) {
+  const anchors = lines.flatMap((line, order) => {
+    if (inLegend(line.x, line.y)) return [];
+    const c = Math.cos(line.angle), s = Math.sin(line.angle);
+    const x = line.x + (c * line.width) / 2 + (s * line.height) / 2;
+    const y = line.y + (s * line.width) / 2 - (c * line.height) / 2;
+    return [{ x, y, order, text: line.str.trim().slice(0, GROUP_EVIDENCE.textChars) }];
+  });
+  if (!anchors.length) return () => [];
+  const cell = 24;
+  const buckets = new Map<number, typeof anchors>();
+  const key = (x: number, y: number) => y * 2097152 + x;
+  for (const point of anchors) {
+    const k = key(Math.floor(point.x / cell), Math.floor(point.y / cell));
+    const bucket = buckets.get(k);
+    if (bucket) bucket.push(point);
+    else buckets.set(k, [point]);
+  }
+  type Match = { text: string; distance: number; order: number };
+  const limit = GROUP_EVIDENCE.nearTexts;
+  const compare = (a: Match, b: Match) => a.distance - b.distance || a.order - b.order;
+  return (ids: readonly number[]) => {
+    const best: Match[] = [];
+    let reach: number = GROUP_EVIDENCE.nearTextReachPt;
+    const offer = (segment: Segment, point: typeof anchors[number]) => {
+      const distance = distanceToSegment(point, segment);
+      if (!(distance <= reach)) return;
+      const hit = { text: point.text, distance, order: point.order };
+      if (best.length === limit && compare(hit, best[limit - 1]) >= 0) return;
+      const old = best.findIndex(entry => entry.text === hit.text);
+      if (old >= 0) {
+        if (compare(hit, best[old]) >= 0) return;
+        best[old] = hit;
+      } else best.push(hit);
+      best.sort(compare);
+      if (best.length > limit) best.pop();
+      if (best.length === limit) reach = best[limit - 1].distance;
+    };
+    for (const id of ids) {
+      const segment = at(id);
+      const { x0, x1, y0, y1 } = segment;
+      // Pad the box for roundoff, then use the exact distance, including the boundary.
+      const left = Math.floor((Math.min(x0, x1) - reach - 1) / cell), right = Math.floor((Math.max(x0, x1) + reach + 1) / cell);
+      const top = Math.floor((Math.min(y0, y1) - reach - 1) / cell), bottom = Math.floor((Math.max(y0, y1) + reach + 1) / cell);
+      // Bound empty-cell visits even for long, off-sheet diagonals.
+      if ((right - left + 1) * (bottom - top + 1) > anchors.length ||
+          !Number.isSafeInteger(right) || !Number.isSafeInteger(bottom)) {
+        for (const point of anchors) offer(segment, point);
+        continue;
+      }
+      for (let x = left; x <= right; x++) for (let y = top; y <= bottom; y++) {
+        const bucket = buckets.get(key(x, y));
+        if (bucket) for (const point of bucket) offer(segment, point);
+      }
+    }
+    return best.map(({ text, distance }) => ({ text, distance: round(distance, 1) }));
+  };
+}
+
 export type EvidenceLayout = ReturnType<typeof evidenceLayout>;
 
 /**
@@ -493,17 +555,17 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
   const labelsOf = (tallies: ReadonlyMap<number, ReadonlyMap<string, number>>, group: number, limit: number) => [...(tallies.get(group) ?? new Map<string, number>()).entries()]
     .sort((left, right) => right[1] - left[1]).slice(0, limit).map(([text, count]) => ({ text, count }));
   // An air duct's strokes give no band either: their network is never hinted to a stroke drawn along them.
+  const at = readStrokes(model);
   const networkIds: number[] = [];
-  model.segments.forEach((_, id) => {
+  model.segmentGroup.forEach((_, id) => {
     const network = networkOf[model.segmentGroup[id]];
     if (network !== null && !isAirNetwork(network) && !model.segmentNearWhite[id]) networkIds.push(id);
   });
   // Cells of twice the band's reach: a query meets few network segments (the default 24 pt cells hold hundreds on a dense plan).
-  const networkIndex = new SegmentIndex(networkIds.map((id) => model.segments[id]), width, 2 * GROUP_EVIDENCE.band.reachPt);
+  const networkIndex = new SegmentIndex(networkIds.map(at), width, 2 * GROUP_EVIDENCE.band.reachPt);
   const parallel = Math.sin((GROUP_EVIDENCE.band.parallelDeg * Math.PI) / 180);
-  const wanted = new Set(candidates.map((candidate) => candidate.group));
   const ownSegments = new Map<number, number[]>(candidates.map((candidate) => [candidate.group, []]));
-  model.segments.forEach((_, id) => {
+  model.segmentGroup.forEach((_, id) => {
     if (!model.segmentNearWhite[id]) ownSegments.get(model.segmentGroup[id])?.push(id);
   });
   const bandOf = (groupIndex: number): BandHint => {
@@ -511,7 +573,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
     if (!networkIds.length) return { share: 0, network: null, agreement: null };
     const banded = new Map<NetworkCode, number>();
     for (const id of ownSegments.get(groupIndex) ?? []) {
-      const segment = model.segments[id];
+      const segment = at(id);
       const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
       const length = Math.hypot(dx, dy);
       if (length <= 0) continue;
@@ -519,7 +581,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
       const mid = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
       let best: { network: NetworkCode; distance: number } | null = null;
       for (const local of networkIndex.near(mid, GROUP_EVIDENCE.band.reachPt)) {
-        const other = model.segments[networkIds[local]];
+        const other = networkIndex.at(local);
         const ox = other.x1 - other.x0, oy = other.y1 - other.y0;
         const otherLength = Math.hypot(ox, oy);
         if (otherLength <= 0 || Math.abs(dx * oy - dy * ox) / (length * otherLength) > parallel) continue;
@@ -540,22 +602,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
     return { share: total > 0 ? round(bandedTotal / total, 3) : 0, network: lead ? commonNetwork(compatible.map(([network]) => network)) ?? lead[0] : null,
       agreement: bandedTotal > 0 ? round(agreeing / bandedTotal, 3) : null };
   };
-  const near = new Map<number, Array<{ text: string; distance: number }>>(candidates.map((candidate) => [candidate.group, []]));
-  const allIndex = new SegmentIndex(model.segments, width, undefined, (id) => wanted.has(model.segmentGroup[id]) && !model.segmentNearWhite[id]);
-  const reach = GROUP_EVIDENCE.nearTextReachPt;
-  for (const line of lines) {
-    if (inLegend(line.x, line.y)) continue;
-    const c = Math.cos(line.angle), s = Math.sin(line.angle);
-    const centre = { x: line.x + (c * line.width) / 2 + (s * line.height) / 2, y: line.y + (s * line.width) / 2 - (c * line.height) / 2 };
-    const best = new Map<number, number>();
-    for (const id of allIndex.near(centre, reach)) {
-      const group = model.segmentGroup[id];
-      const distance = distanceToSegment(centre, model.segments[id]);
-      if (distance <= reach && distance < (best.get(group) ?? Infinity)) best.set(group, distance);
-    }
-    const text = line.str.trim().slice(0, GROUP_EVIDENCE.textChars);
-    for (const [group, distance] of best) near.get(group)?.push({ text, distance });
-  }
+  const near = nearLabels(lines, inLegend, at);
   const legendRowed = new Set<number>();
   const records = candidates.map((candidate): CandidateEvidence => {
     const group = model.groups[candidate.group];
@@ -575,11 +622,6 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
     const networkRow = (row: LegendRow) => !row.texts.some((entry) => parsePipeLabel(entry).unlistedFluid !== undefined) && row.texts.some(mentionsNetwork);
     const otherRow = ownRows.some(networkRow) ? undefined : ownRows[0];
     if (ownRows.length > 0) legendRowed.add(candidate.group);
-    const unique: Array<{ text: string; distance: number }> = [];
-    for (const entry of (near.get(candidate.group) ?? []).sort((left, right) => left.distance - right.distance)) {
-      if (unique.length === GROUP_EVIDENCE.nearTexts) break;
-      if (!unique.some((other) => other.text === entry.text)) unique.push({ text: entry.text, distance: round(entry.distance, 1) });
-    }
     const bbox = reading.groups[candidate.group]?.bbox ?? null;
     const denominator = reading.scale.denominator;
     return {
@@ -592,7 +634,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
         in_legend_share: lengthAll > 0 ? round(lengthInLegend / lengthAll, 3) : 0,
         colour_words: visible.slice(0, 3).map(colourWords),
       },
-      texts: unique,
+      texts: near(ownSegments.get(candidate.group) ?? []),
       leader_labels: labelsOf(attached, candidate.group, GROUP_EVIDENCE.leaderLabels),
       pointed_labels: labelsOf(pointing, candidate.group, Infinity),
       rules: { same_colour: hintOf(same), tint_family: hintOf(tint), band: bandOf(candidate.group) },
@@ -608,13 +650,13 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
   const named = records.filter((record) => record.otherLegendRow);
   if (named.length > 0) {
     const namedIds = named.flatMap((record) => ownSegments.get(record.group) ?? []);
-    const namedIndex = new SegmentIndex(namedIds.map((id) => model.segments[id]), width, 2 * GROUP_EVIDENCE.band.reachPt);
+    const namedIndex = new SegmentIndex(namedIds.map(at), width, 2 * GROUP_EVIDENCE.band.reachPt);
     for (const record of records) {
       if (legendRowed.has(record.group)) continue;
       let total = 0;
       const covered = new Map<number, number>();
       for (const id of ownSegments.get(record.group) ?? []) {
-        const segment = model.segments[id];
+        const segment = at(id);
         const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
         const length = Math.hypot(dx, dy);
         if (length <= 0) continue;
@@ -627,7 +669,7 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
         const along = (x: number, y: number) => (x - segment.x0) * ux + (y - segment.y0) * uy;
         const spans = new Map<number, Array<[number, number]>>();
         for (const local of namedIndex.near(mid, length / 2 + GROUP_EVIDENCE.band.minDistancePt)) {
-          const on = model.segments[namedIds[local]];
+          const on = namedIndex.at(local);
           if (off(on.x0, on.y0) >= GROUP_EVIDENCE.band.minDistancePt || off(on.x1, on.y1) >= GROUP_EVIDENCE.band.minDistancePt) continue;
           const a0 = along(on.x0, on.y0), a1 = along(on.x1, on.y1);
           const from = Math.max(0, Math.min(a0, a1)), to = Math.min(length, Math.max(a0, a1));

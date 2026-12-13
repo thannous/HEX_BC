@@ -2,7 +2,7 @@ import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classi
 import { isDarkColor as isDark } from "@/lib/takeoff/vectors/colors";
 import { boxContains, returnsToStart, segmentLength, type Box } from "@/lib/takeoff/vectors/geometry";
 import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 
 function sameFrame(a: Box, b: Box) {
   return Math.abs(a.x0 - b.x0) < 1 && Math.abs(a.y0 - b.y0) < 1 && Math.abs(a.x1 - b.x1) < 1 && Math.abs(a.y1 - b.y1) < 1;
@@ -53,11 +53,12 @@ export function findDiagramFrames(model: PageModel, classes: readonly GroupClass
   if (frames.length === 0) return [];
   const { groups } = model;
   const network = frames.map(() => 0), background = frames.map(() => 0);
-  model.segments.forEach((segment, id) => {
-    const groupIndex = model.segmentGroup[id];
+  const at = readStrokes(model);
+  model.segmentGroup.forEach((groupIndex, id) => {
     const group = groups[groupIndex];
     const isNetwork = isMeasuredNetwork(classes[groupIndex]) || classes[groupIndex].candidates.length > 0;
     if (!isNetwork && !group.grey) return;
+    const segment = at(id);
     const mid = { x: (segment.x0 + segment.x1) / 2, y: (segment.y0 + segment.y1) / 2 };
     const length = segmentLength(segment);
     frames.forEach((frame, index) => {

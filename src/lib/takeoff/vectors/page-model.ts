@@ -1,6 +1,6 @@
 import { isGrey, isNearWhite } from "@/lib/takeoff/vectors/colors";
 import type { VectorGroupKey, VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
-import { SegmentGrid, emptyBox, extendBox, polylineLength, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { SegmentGrid, SegmentIndex, emptyBox, extendBox, polylineLength, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 
 // Groups of one extracted page (TI-662 step 1): a group is a layer (OCG) when
 // the page has layers and the stroke lies in one, otherwise a colour, width and
@@ -73,25 +73,27 @@ function edgeAt(points: Float32Array, index: number): Segment {
   return { x0: points[2 * index - 2], y0: points[2 * index - 1], x1: points[2 * index], y1: points[2 * index + 1] };
 }
 
-/** A revision only needs visible strokes to check dimensions. Keep their end-point
- * indices in the original order instead of retaining a second copy of the geometry. */
+// Ordered by visible path, then by vertex, exactly as buildPageModel.
+function visibleEnds(extraction: StrokeGeometry) {
+  const { keyHidden, count } = visibleLayout(extraction);
+  const ends = new Uint32Array(count);
+  let next = 0;
+  for (const path of extraction.paths) {
+    if (keyHidden[path.group]) continue;
+    for (let index = path.start + 1; index < path.start + path.count; index++) ends[next++] = index;
+  }
+  return ends;
+}
+
+/** One end-point id per visible stroke instead of a second copy of the geometry. */
 export class RevisionSegmentIndex extends SegmentGrid {
   private readonly points: Float32Array;
   private readonly ends: Uint32Array;
 
-  constructor(extraction: StrokeGeometry) {
+  constructor(extraction: StrokeGeometry, ends: Uint32Array = visibleEnds(extraction)) {
     const { points } = extraction;
-    const { keyHidden, count } = visibleLayout(extraction);
-    const ends = new Uint32Array(count);
-    super(count, emit => {
-      let next = 0;
-      for (const path of extraction.paths) {
-        if (keyHidden[path.group]) continue;
-        for (let index = path.start + 1; index < path.start + path.count; index++) {
-          ends[next] = index;
-          emit(edgeAt(points, index), next++);
-        }
-      }
+    super(ends.length, emit => {
+      for (let id = 0; id < ends.length; id++) emit(edgeAt(points, ends[id]), id);
     });
     this.points = points;
     this.ends = ends;
@@ -102,7 +104,27 @@ export class RevisionSegmentIndex extends SegmentGrid {
   }
 }
 
-export function buildPageModel(extraction: VectorPageExtraction): PageModel {
+// Only pages still waiting for a full set of stroke objects have an entry.
+const deferredEnds = new WeakMap<PageModel, Uint32Array>();
+
+/** Read coordinates by id. Readers that compare object identity use model.segments. */
+export function readStrokes(model: PageModel) {
+  const ends = deferredEnds.get(model);
+  if (!ends) {
+    const { segments } = model;
+    return (id: number) => segments[id];
+  }
+  const { points } = model.extraction;
+  return (id: number) => edgeAt(points, ends[id]);
+}
+
+export function pageScaleIndex(model: PageModel) {
+  const ends = deferredEnds.get(model);
+  return ends ? new RevisionSegmentIndex(model.extraction, ends)
+    : new SegmentIndex(model.segments, Math.max(model.extraction.width, 1));
+}
+
+export function buildPageModel(extraction: VectorPageExtraction, options?: { deferSegments?: boolean }): PageModel {
   const layerNames = new Map(extraction.layers.map((layer) => [layer.id, layer.name]));
   const { hiddenLayers, keyHidden, count } = visibleLayout(extraction);
   const byId = new Map<string, number>();
@@ -125,7 +147,7 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
   });
   const { points } = extraction;
   const keyNearWhite = extraction.groups.map((key) => isNearWhite(key.color));
-  const segments = new Array<Segment>(count);
+  const strokes = options?.deferSegments ? new Uint32Array(count) : new Array<Segment>(count);
   let next = 0;
   const segmentGroup = new Int32Array(count);
   const segmentStyle = new Int32Array(count);
@@ -143,7 +165,8 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     if (keyHidden[path.group]) return;
     pathSegment[pathId] = next;
     for (let index = path.start + 1; index < path.start + path.count; index += 1) {
-      segments[next] = edgeAt(points, index);
+      if (strokes instanceof Uint32Array) strokes[next] = index;
+      else strokes[next] = edgeAt(points, index);
       segmentGroup[next] = groupOf[path.group];
       segmentStyle[next] = path.group;
       segmentNearWhite[next] = keyNearWhite[path.group] ? 1 : 0;
@@ -157,6 +180,22 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     group.grey = group.colors.every((color) => isGrey(color) || isNearWhite(color));
     if (!group.hidden) visibleLength += group.visibleLength_pt;
   }
-  return { extraction, groups, groupOf, segments, pathSegment, segmentGroup, segmentStyle, segmentNearWhite,
+  const layout = { extraction, groups, groupOf, pathSegment, segmentGroup, segmentStyle, segmentNearWhite,
     visibleLength_pt: visibleLength };
+  if (!(strokes instanceof Uint32Array)) return { ...layout, segments: strokes };
+
+  // Materialize the array once on demand. Leaders can compare segments by
+  // identity, so two requests must return the very same objects.
+  let drawn: Segment[] | undefined;
+  const model: PageModel = { ...layout, get segments(): Segment[] {
+    if (drawn) return drawn;
+    const all = new Array<Segment>(count);
+    const ends = deferredEnds.get(model)!;
+    for (let id = 0; id < count; id++) all[id] = edgeAt(points, ends[id]);
+    drawn = all;
+    deferredEnds.delete(model);
+    return all;
+  } };
+  deferredEnds.set(model, strokes);
+  return model;
 }
