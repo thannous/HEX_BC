@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
-import { ProjectPlanComparison } from "@/components/affaires/ProjectPlanComparison";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -11,6 +10,8 @@ import { planComparisonSelectionSchema } from "@/lib/affaires/plan-set-compariso
 import { listPlanComparisonChoices, loadPlanComparison } from "@/lib/affaires/plan-set-comparison-server";
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import { ApiError } from "@/lib/http/api-error";
+
+import { ProjectPlanComparison } from "./Comparison";
 
 export default async function AffairePlanComparisonPage({ params, searchParams }: {
   params: Promise<{ projectId: string }>;

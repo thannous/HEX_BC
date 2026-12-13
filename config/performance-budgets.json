@@ -36,6 +36,12 @@
       "manifest": "server/app/dashboard/affaires/[projectId]/page_client-reference-manifest.js",
       "maxRawBytes": 820000,
       "maxGzipBytes": 290000
+    },
+    {
+      "name": "plan-comparison",
+      "manifest": "server/app/dashboard/affaires/[projectId]/plans/comparer/page_client-reference-manifest.js",
+      "maxRawBytes": 480000,
+      "maxGzipBytes": 172000
     }
   ]
 }
