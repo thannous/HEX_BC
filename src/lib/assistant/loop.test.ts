@@ -5,6 +5,7 @@ import {
   AssistantToolError, AssistantToolResult, runAssistantLoop, type AssistantEvent, type AssistantModelRequest, type AssistantTool,
 } from "@/lib/assistant/loop";
 import { AssistantDocumentLedger, DOCUMENT_READ_LIMITS } from "@/lib/assistant/document-citations";
+import { prepareBusinessHandoff } from "./business-handoff";
 import type { AssistantModelTurn } from "@/lib/assistant/model-turn";
 
 const usage = { inputTokens: 10, outputTokens: 4, reasoningTokens: 1, totalTokens: 15 };
@@ -328,4 +329,32 @@ describe("assistant loop", () => {
       .rejects.toMatchObject({ code: "AI_PROVIDER_FAILED" });
     expect(tool.run).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("one named business action", () => {
+  const request = "Sur le devis de l’affaire « ARMY-3 », simule l’offre la moins chère pour les vannes DN 50.";
+  const call = { name: "preparer_action_metier", callId: "c1", arguments: JSON.stringify({
+    action: "simuler_prix", libelle: "vannes DN50", affaire: "ARMY-3",
+  }) };
+
+  it("never streams or saves model-authored prices, even alongside a valid call", async () => {
+    const handoff = prepareBusinessHandoff(request)!;
+    const { result, events, requests } = await run({ tools: handoff.tools, turns: [{ ...toolTurn(call), text: "Déjà appliqué, 350 € HT." }] });
+    expect(requests).toHaveLength(1);
+    expect(result.modelCalls).toBe(1);
+    expect(result.text).toContain("Demande transmise");
+    expect(JSON.stringify({ result, events })).not.toContain("350");
+    expect(handoff.command()).toEqual(JSON.parse(call.arguments));
+  });
+
+  it.each([textTurn("Appliqué, 350 €."), toolTurn(call, call), toolTurn({ ...call, name: "modifier" }),
+    toolTurn({ ...call, arguments: '{"action":"simuler_prix","affaire":"AUTRE"}' }),
+    toolTurn({ ...call, arguments: '{"action":"simuler_prix","prix":350}' })])(
+    "asks for clarification without dispatching partial, duplicated or invalid commands", async turn => {
+      const handoff = prepareBusinessHandoff(request)!;
+      const { result, requests } = await run({ tools: handoff.tools, turns: [turn] });
+      expect(requests).toHaveLength(1);
+      expect(result.text).toContain("Précisez");
+      expect(handoff.command()).toBeUndefined();
+    });
 });

@@ -14,9 +14,10 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { AssistantDockContext } from "@/components/assistant/dock-context";
 
 import { TakeoffToolsProvider as TakeoffPageTools } from "./TakeoffToolsProvider";
+import { createTakeoffReviewController } from "./takeoff-review-controller";
 import { createAtelierPlanVisits, createAtelierReviewNavigation } from "./atelier-review-navigation";
 import {
-  type TakeoffToolActions, type TakeoffToolGesture, type TakeoffToolQueue, type TakeoffToolViews, useTakeoffToolView,
+  createTakeoffToolViewStore, type TakeoffToolActions, type TakeoffToolGesture, type TakeoffToolQueue, type TakeoffToolViews, useTakeoffToolView,
 } from "./takeoff-tool-view";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -402,6 +403,38 @@ describe("Outils WebMCP du métré", () => {
       ...expected, refDpgf: "3.1.2", retenu: null, ecart: null, ecartPct: null, decisionIndisponible: message,
       plan: { nom: "sanitaires.pdf", page: 2, affiche: true },
     });
+  });
+
+  it("garde la mesure numérique, la preuve et les contrôles manuels distincts sur la fiche", async () => {
+    const { executeTool, rerender } = await mountTools();
+    const call = executeTool(detailTool, { poste: lavabo.itemId });
+    await waitFor(() => expect(router.push).toHaveBeenCalled());
+    const identity = { itemId: lavabo.itemId, planRequest: "plan-rdc", page: 2, documentKey: "pdf-b" };
+    const plan = { query: query(), name: "sanitaires.pdf", painted: true, unavailable: null, identity };
+    const actions = detailFacts().actions;
+    rerender(page(<Screen plan={plan} detail={{
+      ...detailFacts(), actions, query: query(), line: lavabo, planName: plan.name, planIdentity: identity, decision: { shown: true },
+      canDecide: true, offered: ["accept_measured"],
+      retention: { answerId: "private", revision: "r", quantity: 3, unit: "u", checks: ["preuve"], justification: false },
+    }} />));
+    expect(await call).toEqual({ ...expected, refDpgf: "3.1.2", plan: { nom: "sanitaires.pdf", page: 2, affiche: true },
+      gestes: ["Retenir cette mesure"],
+      retention: { quantite: 3, unite: "u", revision: "r", controles_manuels: ["preuve"], justification_requise: false } });
+    expect(actions.prepare).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("libère l’ouverture annulée et préserve la revue suivante · %s", async replace => {
+    const store = createTakeoffToolViewStore();
+    const controller = createTakeoffReviewController(FIXTURE_ITEM_PROJECT, router, store);
+    const stop = new AbortController();
+    const running = controller.start(null, { id: lavabo.itemId, gap: true, signal: stop.signal });
+    expect(store.read().review?.opening).toBe(true);
+    const next = { id: "suivante", opening: true, message: null, notice: null };
+    if (replace) store.publish("review", next);
+    stop.abort();
+    await running;
+    expect(store.read().review).toEqual(replace ? next : undefined);
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("renvoie la décision affichée si la vérification aboutit avant le délai", async () => {

@@ -5,6 +5,7 @@ import type { EstimateItem } from "@/lib/estimates/editor-read-client";
 
 import { PRICING_ROUND_ENGINE_REFUSALS } from "@/lib/assistant/pricing-round-contract";
 
+import { pricingReceipt } from "./pricing-receipt";
 import { createPricingRoundController, PRICING_ROUND_REFUSALS, PRICING_ROUND_SUPERSEDED, type PricingRoundEditor } from "./pricing-round-controller";
 
 const VERSION = "6b3f0c74-2e33-4d59-9f20-2c8e4c3a0001";
@@ -68,6 +69,63 @@ function setup() {
 
 describe("the pricing round", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("refuses a wrong section and distinguishes identical titles in two lots, including ancestors", () => {
+    const { state, controller, itemOf, editor } = setup();
+    itemOf(MISSING).title = itemOf(NOT_PRICED).title = "Robinet";
+    state.items.push({ ...state.items[0], id: "lot2", title: "Électricité" },
+      { ...state.items[0], parent_id: "lot2", id: "group", title: "Étage" });
+    itemOf(NOT_PRICED).parent_id = "group";
+    expect(controller.findLine("Robinet", TOKEN, "simulate")).toMatch(/Plusieurs/);
+    expect(controller.findLine("Robinet", TOKEN, "simulate", undefined, "electricite")).toMatchObject({ id: NOT_PRICED });
+    expect(controller.findLine("Robinet", TOKEN, "menu", MISSING, "Étage")).toMatch(/Aucune/);
+    expect(controller.findLine("Robinet", TOKEN, "menu", undefined, "Chauffage")).toMatch(/ce lot/);
+    expect(editor.showLine).not.toHaveBeenCalled();
+    expect(controller.blocksNavigation()).toBe(false);
+    state.pending = true;
+    expect(controller.blocksNavigation()).toBe(true);
+  });
+
+  it("targets a unique line, reads once, reports engine totals, and refuses a changed winner", async () => {
+    const { editor, controller, view, written, itemOf } = setup();
+    itemOf(MISSING).title = "Vanne sphère DN 50";
+    expect(controller.findLine("vannes sphere DN50", TOKEN, "simulate")).toEqual({
+      id: MISSING, title: "Vanne sphère DN 50", revision: TOKEN,
+    });
+    expect(controller.findLine("DN 5", TOKEN, "simulate")).toMatch(/Aucune ligne/);
+    expect(controller.findLine(null, TOKEN, "simulate")).toMatch(/Plusieurs lignes/);
+    expect(controller.findLine("Vanne", "2026-12-04T09:00:00.000001Z", "simulate")).toBe(PRICING_ROUND_REFUSALS.changed);
+    expect(await controller.prepare(MISSING, { type: "cheapest" })).toBeNull();
+    expect(editor.readOffers).toHaveBeenCalledOnce();
+    expect(written()).toBe(0);
+    const shown = view().proposal!;
+    expect(controller.findLine("Vanne", TOKEN, "simulate")).toMatch(/Terminez/);
+    const receipt = pricingReceipt(shown, true);
+    expect(receipt).toMatchObject({ enregistre: false, etat: "confirmation_attendue", ligne: MISSING, revision: TOKEN,
+      apres: { revient_ligne_ht: expect.stringMatching(/^1.008,00/), vente_ligne_ht: expect.stringMatching(/^1.622,40/),
+        total_devis_ht: expect.stringMatching(/^6.013,80/) } });
+    expect(pricingReceipt(shown, false)).toMatchObject({ carte_visible: false, etat: "simulation_non_visible" });
+    editor.readOffers.mockResolvedValueOnce({ item_id: MISSING, versionUpdatedAt: TOKEN, quantity: 12, unit: "u",
+      best_supplier_price_id: NOT_PRICED, selected_supplier_price_id: null,
+      alternatives: [offer(8_400), offer(8_399, { supplier_price_id: NOT_PRICED })] });
+    expect(await controller.apply(shown.id)).toBe(PRICING_ROUND_REFUSALS.offerChanged);
+    expect(written()).toBe(0);
+  });
+
+  it("drops a simulation on abort or revocation before a card can be shown", async () => {
+    for (const abort of [true, false]) {
+      const { editor, controller, view, written, state } = setup();
+      const request = new AbortController();
+      editor.simulate.mockImplementationOnce(async () => {
+        if (abort) request.abort();
+        else state.writable = false;
+        return preview(MISSING, 601_380);
+      });
+      expect(await controller.prepare(MISSING, { type: "cheapest" }, request.signal)).not.toBeNull();
+      expect(view().proposal).toBeNull();
+      expect(written()).toBe(0);
+    }
+  });
 
   it("offers the supplier preselection first, then the « Prix manquant » and « Non chiffrée » lines in the grid's order", () => {
     const { controller, view, editor } = setup();

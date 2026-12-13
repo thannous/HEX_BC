@@ -108177,6 +108177,12 @@
                             {
                               "type": "object",
                               "properties": {
+                                "currency": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "unit": {
                                   "type": [
                                     "string",
@@ -108236,6 +108242,21 @@
                                     }
                                   ]
                                 },
+                                "transport_mode": {
+                                  "description": "Transport inclus, exclu ou non renseigné.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "included",
+                                        "excluded"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "estimate_unit_code": {
                                   "description": "2.9 : unité du devis servie par l'offre (code du référentiel).",
                                   "type": [
@@ -108285,7 +108306,8 @@
                                     "best_price",
                                     "most_recent",
                                     "preferred_supplier",
-                                    "selected_current"
+                                    "selected_current",
+                                    "other"
                                   ]
                                 },
                                 "supplier_price_id": {
@@ -108335,6 +108357,7 @@
                                 }
                               },
                               "required": [
+                                "currency",
                                 "kind",
                                 "supplier_price_id",
                                 "supplier_id",
@@ -108359,6 +108382,12 @@
                           "items": {
                             "type": "object",
                             "properties": {
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "unit": {
                                 "type": [
                                   "string",
@@ -108418,6 +108447,21 @@
                                   }
                                 ]
                               },
+                              "transport_mode": {
+                                "description": "Transport inclus, exclu ou non renseigné.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "included",
+                                      "excluded"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "estimate_unit_code": {
                                 "description": "2.9 : unité du devis servie par l'offre (code du référentiel).",
                                 "type": [
@@ -108467,7 +108511,8 @@
                                   "best_price",
                                   "most_recent",
                                   "preferred_supplier",
-                                  "selected_current"
+                                  "selected_current",
+                                  "other"
                                 ]
                               },
                               "supplier_price_id": {
@@ -108517,6 +108562,7 @@
                               }
                             },
                             "required": [
+                              "currency",
                               "kind",
                               "supplier_price_id",
                               "supplier_id",
@@ -120767,6 +120813,21 @@
                         "null"
                       ]
                     },
+                    "transport_mode": {
+                      "description": "Transport inclus, exclu ou non renseigné.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "included",
+                            "excluded"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "estimate_unit_code": {
                       "description": "2.9 : unité du devis servie par l'offre (code du référentiel).",
                       "type": [
@@ -120904,6 +120965,21 @@
                             "type": [
                               "string",
                               "null"
+                            ]
+                          },
+                          "transport_mode": {
+                            "description": "Transport inclus, exclu ou non renseigné.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "included",
+                                  "excluded"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "estimate_unit_code": {
@@ -122338,6 +122414,12 @@
                         {
                           "type": "object",
                           "properties": {
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "unit": {
                               "type": [
                                 "string",
@@ -122397,6 +122479,21 @@
                                 }
                               ]
                             },
+                            "transport_mode": {
+                              "description": "Transport inclus, exclu ou non renseigné.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "included",
+                                    "excluded"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "estimate_unit_code": {
                               "description": "2.9 : unité du devis servie par l'offre (code du référentiel).",
                               "type": [
@@ -122446,7 +122543,8 @@
                                 "best_price",
                                 "most_recent",
                                 "preferred_supplier",
-                                "selected_current"
+                                "selected_current",
+                                "other"
                               ]
                             },
                             "supplier_price_id": {
@@ -122496,6 +122594,7 @@
                             }
                           },
                           "required": [
+                            "currency",
                             "kind",
                             "supplier_price_id",
                             "supplier_id",
@@ -122520,6 +122619,12 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "currency": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "unit": {
                             "type": [
                               "string",
@@ -122579,6 +122684,21 @@
                               }
                             ]
                           },
+                          "transport_mode": {
+                            "description": "Transport inclus, exclu ou non renseigné.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "included",
+                                  "excluded"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "estimate_unit_code": {
                             "description": "2.9 : unité du devis servie par l'offre (code du référentiel).",
                             "type": [
@@ -122628,7 +122748,8 @@
                               "best_price",
                               "most_recent",
                               "preferred_supplier",
-                              "selected_current"
+                              "selected_current",
+                              "other"
                             ]
                           },
                           "supplier_price_id": {
@@ -122678,6 +122799,7 @@
                           }
                         },
                         "required": [
+                          "currency",
                           "kind",
                           "supplier_price_id",
                           "supplier_id",
@@ -122737,6 +122859,11 @@
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
                       },
+                      "currency_mismatch_items": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
                       "stale_items": {
                         "type": "integer",
                         "minimum": -9007199254740991,
@@ -122759,6 +122886,7 @@
                       "exception_items",
                       "already_selected_items",
                       "divergence_items",
+                      "currency_mismatch_items",
                       "stale_items",
                       "ambiguous_items",
                       "no_price_items"
@@ -122790,6 +122918,12 @@
                             {
                               "type": "object",
                               "properties": {
+                                "currency": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "unit": {
                                   "type": [
                                     "string",
@@ -122849,6 +122983,21 @@
                                     }
                                   ]
                                 },
+                                "transport_mode": {
+                                  "description": "Transport inclus, exclu ou non renseigné.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "included",
+                                        "excluded"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "estimate_unit_code": {
                                   "description": "2.9 : unité du devis servie par l'offre (code du référentiel).",
                                   "type": [
@@ -122898,7 +123047,8 @@
                                     "best_price",
                                     "most_recent",
                                     "preferred_supplier",
-                                    "selected_current"
+                                    "selected_current",
+                                    "other"
                                   ]
                                 },
                                 "supplier_price_id": {
@@ -122948,6 +123098,7 @@
                                 }
                               },
                               "required": [
+                                "currency",
                                 "kind",
                                 "supplier_price_id",
                                 "supplier_id",
@@ -122970,6 +123121,12 @@
                         "proposed_alternative": {
                           "type": "object",
                           "properties": {
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "unit": {
                               "type": [
                                 "string",
@@ -123029,6 +123186,21 @@
                                 }
                               ]
                             },
+                            "transport_mode": {
+                              "description": "Transport inclus, exclu ou non renseigné.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "included",
+                                    "excluded"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "estimate_unit_code": {
                               "description": "2.9 : unité du devis servie par l'offre (code du référentiel).",
                               "type": [
@@ -123078,7 +123250,8 @@
                                 "best_price",
                                 "most_recent",
                                 "preferred_supplier",
-                                "selected_current"
+                                "selected_current",
+                                "other"
                               ]
                             },
                             "supplier_price_id": {
@@ -123128,6 +123301,7 @@
                             }
                           },
                           "required": [
+                            "currency",
                             "kind",
                             "supplier_price_id",
                             "supplier_id",
@@ -123215,7 +123389,8 @@
                             "divergence",
                             "stale",
                             "ambiguous",
-                            "no_price"
+                            "no_price",
+                            "currency_mismatch"
                           ]
                         },
                         "coverage_status": {
@@ -123244,6 +123419,12 @@
                             {
                               "type": "object",
                               "properties": {
+                                "currency": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "unit": {
                                   "type": [
                                     "string",
@@ -123303,6 +123484,21 @@
                                     }
                                   ]
                                 },
+                                "transport_mode": {
+                                  "description": "Transport inclus, exclu ou non renseigné.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "included",
+                                        "excluded"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "estimate_unit_code": {
                                   "description": "2.9 : unité du devis servie par l'offre (code du référentiel).",
                                   "type": [
@@ -123352,7 +123548,8 @@
                                     "best_price",
                                     "most_recent",
                                     "preferred_supplier",
-                                    "selected_current"
+                                    "selected_current",
+                                    "other"
                                   ]
                                 },
                                 "supplier_price_id": {
@@ -123402,6 +123599,7 @@
                                 }
                               },
                               "required": [
+                                "currency",
                                 "kind",
                                 "supplier_price_id",
                                 "supplier_id",
@@ -123426,6 +123624,12 @@
                           "items": {
                             "type": "object",
                             "properties": {
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "unit": {
                                 "type": [
                                   "string",
@@ -123485,6 +123689,21 @@
                                   }
                                 ]
                               },
+                              "transport_mode": {
+                                "description": "Transport inclus, exclu ou non renseigné.",
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "included",
+                                      "excluded"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "estimate_unit_code": {
                                 "description": "2.9 : unité du devis servie par l'offre (code du référentiel).",
                                 "type": [
@@ -123534,7 +123753,8 @@
                                   "best_price",
                                   "most_recent",
                                   "preferred_supplier",
-                                  "selected_current"
+                                  "selected_current",
+                                  "other"
                                 ]
                               },
                               "supplier_price_id": {
@@ -123584,6 +123804,7 @@
                               }
                             },
                             "required": [
+                              "currency",
                               "kind",
                               "supplier_price_id",
                               "supplier_id",

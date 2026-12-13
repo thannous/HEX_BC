@@ -51,7 +51,6 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
     const url = current();
     return onPage(url) && queryOf(url) === query;
   };
-  const wait = <T>(read: () => T | undefined) => store.wait(read, AbortSignal.timeout(VIEW_TIMEOUT));
 
   /** The detail shown now on this page, or why there is none. */
   function shownDetail(): ShownDetail | string {
@@ -73,23 +72,31 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
   }
 
   /** Filters the gaps to verify (a lot, or the whole affaire) and opens the first item's detail. Resolves with a refusal, or null. */
-  async function start(section: string | null = null): Promise<string | null> {
+  async function start(section: string | null = null,
+    target?: { id: string; gap: boolean; signal: AbortSignal }): Promise<string | null> {
     const id = crypto.randomUUID();
-    const own = () => store.read().review?.id === id;
+    if (target?.signal.aborted) return TAKEOFF_REVIEW_ITEM_CHANGED;
+    const wait = <T>(read: () => T | undefined) => {
+      const timeout = AbortSignal.timeout(VIEW_TIMEOUT);
+      return store.wait(read, target ? AbortSignal.any([target.signal, timeout]) : timeout);
+    };
+    const own = () => store.read().review?.id === id && !target?.signal.aborted;
     const settle = (message: string | null) => {
       if (own()) store.publish("review", { id, opening: false, message, notice: null });
       return message;
     };
-    store.publish("review", { id, opening: true, message: null, notice: null });
+    const release = store.publish("review", { id, opening: true, message: null, notice: null });
     const from = current();
     if (!onPage(from)) return settle(OUTSIDE);
     try {
-      const sections = await sectionsFor(section, from);
+      const sections = target ? (section ? [section] : undefined) : await sectionsFor(section, from);
       if (typeof sections === "string") return settle(sections);
       if (!own()) return null;
+      if (current().href !== from.href || modalDialogOpen()) return settle(TAKEOFF_REVIEW_ITEM_CHANGED);
       const tableQuery = queryOf(new URL(itemTableReturnHref(projectId, from.searchParams, null), from.origin));
       const query = withItemTableParams(tableQuery, itemTableAddressParams({
-        scope: { kind: "affaire" }, filter: { gap: "review", sections }, offset: 0, focusItemId: null,
+        scope: { kind: "affaire" }, filter: { gap: target && !target.gap ? undefined : "review", sections },
+        offset: 0, focusItemId: target?.id ?? null,
       }, ITEM_TABLE_PARAM_PREFIX)).toString();
       router.replace(`${pathname}?${query}`, { scroll: false });
       const table = await wait(() => {
@@ -100,8 +107,9 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
       if (!table) return settle("Le tableau des écarts ne s’est pas affiché à temps.");
       // The page refuses the gaps of more than 1 000 items: its own message asks for a section.
       if ("error" in table) return settle(isTakeoffApiError(table.error) ? table.error.message : TAKEOFF_TOOL_TABLE_FAILURE);
-      const first = table.page.lines.find((row) => "line" in row);
-      if (!first || !("line" in first)) return settle(TAKEOFF_REVIEW_NO_GAP);
+      if (modalDialogOpen() || !shows(query)) return settle(TAKEOFF_REVIEW_ITEM_CHANGED);
+      const first = table.page.lines.find(row => "line" in row && (!target || row.line.itemId === target.id));
+      if (!first || !("line" in first)) return settle(target ? TAKEOFF_REVIEW_ITEM_CHANGED : TAKEOFF_REVIEW_NO_GAP);
       const href = itemTableLineDetailHref(projectId, first.line, query);
       const detailQuery = queryOf(new URL(href, from.origin));
       router.push(href, { scroll: false });
@@ -112,6 +120,9 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
       return settle(opened ? null : "La fiche du premier poste ne s’est pas affichée à temps.");
     } catch (error) {
       return settle(isTakeoffApiError(error) ? error.message : TAKEOFF_TOOL_TABLE_FAILURE);
+    } finally {
+      // publish() returns a disposer scoped to this exact view, never a later review.
+      if (target?.signal.aborted) release();
     }
   }
 
@@ -135,7 +146,7 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
     // A confirmation open (the detail's, or any other window of the page) or a decision being saved: nothing replaces it.
     if (detail.confirming || modalDialogOpen()) return TAKEOFF_REVIEW_CONFIRMING;
     if (!detail.canDecide) return "Un opérateur du métré de l’affaire peut décider de ce poste.";
-    const label = TAKEOFF_REVIEW_GESTURE_LABELS[action.gesture];
+    const label = gestureLabel(detail, action.gesture);
     if (!detail.offered.includes(action.gesture) || !detail.actions.prepare(action.gesture, action.prefill)) {
       return `« ${label} » ne s’applique pas à ce poste.`;
     }
@@ -165,11 +176,25 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
 }
 export type TakeoffReviewController = ReturnType<typeof createTakeoffReviewController>;
 
+function gestureLabel(detail: ShownDetail, gesture: PrepareRequest["gesture"]) {
+  return gesture === "accept_measured" && detail.retention ? "Retenir cette mesure" : TAKEOFF_REVIEW_GESTURE_LABELS[gesture];
+}
+
+/** No evidence text or member details in the tool. A retained quantity still requires the member's own acknowledgements. */
+export function offeredDecisions(detail: ShownDetail) {
+  if (!detail.canDecide || !detail.decision.shown || detail.confirming) return {};
+  const { retention } = detail;
+  return { gestes: detail.offered.map(gesture => gestureLabel(detail, gesture)),
+    ...(retention && { retention: { quantite: retention.quantity, unite: retention.unit,
+      revision: retention.revision, controles_manuels: retention.checks, justification_requise: retention.justification } }) };
+}
+
 /** The item a tool's answer names: its label and quantities as the detail shows them, and its place in the list. */
 function itemFacts(detail: ShownDetail) {
   const { line, queue } = detail;
   return {
     libelle: Array.from(line.label).slice(0, 60).join(""),
+    ...offeredDecisions(detail),
     ...(queue ? { position: queue.index + 1, total: queue.total } : {}),
   };
 }
@@ -221,7 +246,10 @@ export function takeoffReviewWebMcpTools(controller: TakeoffReviewController): W
           : { ...action, prefill: { ...(dpgf ? { dpgf } : { quantity }), fromAgent: true } };
         const refusal = controller.prepare(request);
         if (refusal) return { erreur: refusal };
-        const opened = `La confirmation « ${TAKEOFF_REVIEW_GESTURE_LABELS[action.gesture]} » est ouverte à l’écran`;
+        const opened = `La confirmation « ${gestureLabel(shown, action.gesture)} » est ouverte à l’écran`;
+        if (shown.retention && action.gesture === "accept_measured") {
+          return { ...offeredDecisions(shown), enregistre: false, message: opened + ". Vérifiez le plan et les contrôles demandés avant de confirmer." };
+        }
         return { message: dpgf ? `${opened} avec la source DPGF, car cette quantité est celle de la DPGF : le métreur vérifie et confirme lui-même.`
           : `${opened} : le métreur vérifie et confirme lui-même.` };
       },

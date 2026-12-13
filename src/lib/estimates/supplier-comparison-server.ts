@@ -1,5 +1,6 @@
 import "server-only";
 
+import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 
 import { type SupabaseClient } from "@supabase/supabase-js";
@@ -30,7 +31,7 @@ import {
 
 import type { Database } from "@/types/database";
 
-import { badRequest, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
 
 import { getAuthenticatedContext, getVersionAccessOrThrow } from "./server-context";
 
@@ -43,6 +44,7 @@ import {
   computeEstimateSupplierComparisonRiskFlags,
   computeEstimateSupplierComparisonCoverageStatus,
   type SuggestedCataloguePrice,
+  type ComparisonProduct,
   type SupplierPricebookRow,
   buildSuggestedCatalogueAlternatives,
   type HydratedSuggestedCatalogueCandidate,
@@ -93,8 +95,12 @@ async function resolvePreferredSupplierIdForCandidates(input: {
     return preferredSupplierValue;
   }
 
+  return mostFrequentSupplier(input.supplierPrices);
+}
+
+function mostFrequentSupplier(prices: { supplier_id: string }[]) {
   const supplierFrequency = new Map<string, number>();
-  input.supplierPrices.forEach((row) => {
+  prices.forEach((row) => {
     supplierFrequency.set(
       row.supplier_id,
       (supplierFrequency.get(row.supplier_id) ?? 0) + 1
@@ -114,9 +120,10 @@ async function hydrateSuggestedCatalogueCandidates(input: {
   stalePriceDays: number;
   query: string;
   filterByRelevance: boolean;
-}): Promise<HydratedSuggestedCatalogueCandidate[]> {
+}): Promise<{ candidates: HydratedSuggestedCatalogueCandidate[]; activeSuppliers: Set<string> }> {
+  const activeSuppliers = new Set<string>();
   if (input.supplierPrices.length === 0) {
-    return [] as HydratedSuggestedCatalogueCandidate[];
+    return { candidates: [], activeSuppliers };
   }
 
   const productById = new Map<string, CatalogueProductSuggestionRecord>();
@@ -124,7 +131,7 @@ async function hydrateSuggestedCatalogueCandidates(input: {
 
   const productIds = Array.from(new Set(input.supplierPrices.map((row) => row.product_id)));
   if (productIds.length > 0) {
-    const { data: productsData, error: productsError } = await input.supabase
+    const { data: productsData, error: productsError } = await selectInChunks(productIds, (ids) => input.supabase
       .from("products")
       .select(
         "id, designation, reference, supply_types(name), product_type, material, grade, dimensions, standard, unit, unit_price_cents, updated_at, reference_transport_mode, catalogue_status"
@@ -132,7 +139,7 @@ async function hydrateSuggestedCatalogueCandidates(input: {
       .eq("tenant_id", input.tenantId)
       // The family is read in the company of the article, as the catalogue page joins it.
       .eq("supply_types.tenant_id", input.tenantId)
-      .in("id", productIds);
+      .in("id", ids));
 
     if (productsError) {
       throw mapSupabaseError(
@@ -148,11 +155,11 @@ async function hydrateSuggestedCatalogueCandidates(input: {
 
   const supplierIds = Array.from(new Set(input.supplierPrices.map((row) => row.supplier_id)));
   if (supplierIds.length > 0) {
-    const { data: suppliersData, error: suppliersError } = await input.supabase
+    const { data: suppliersData, error: suppliersError } = await selectInChunks(supplierIds, (ids) => input.supabase
       .from("suppliers")
-      .select("id, name")
+      .select("id, name, is_active")
       .eq("tenant_id", input.tenantId)
-      .in("id", supplierIds);
+      .in("id", ids));
 
     if (suppliersError) {
       throw mapSupabaseError(
@@ -161,8 +168,9 @@ async function hydrateSuggestedCatalogueCandidates(input: {
       );
     }
 
-    ((suppliersData ?? []) as Array<{ id: string; name: string }>).forEach((supplier) => {
+    suppliersData.forEach((supplier) => {
       supplierById.set(supplier.id, supplier);
+      if (supplier.is_active) activeSuppliers.add(supplier.id);
     });
   }
 
@@ -238,7 +246,7 @@ async function hydrateSuggestedCatalogueCandidates(input: {
 
   const now = new Date();
 
-  return input.supplierPrices
+  const candidates = input.supplierPrices
     .map((row) => {
       const product = productById.get(row.product_id);
       const supplier = supplierById.get(row.supplier_id);
@@ -307,7 +315,7 @@ async function hydrateSuggestedCatalogueCandidates(input: {
       } satisfies HydratedSuggestedCatalogueCandidate;
     })
     .filter((candidate) =>
-      input.filterByRelevance ? candidate.relevance_score > 0 : true
+      !input.filterByRelevance || (activeSuppliers.has(candidate.supplier_id) && candidate.relevance_score > 0)
     )
     .sort((left, right) => {
       if (right.relevance_score !== left.relevance_score) {
@@ -315,112 +323,103 @@ async function hydrateSuggestedCatalogueCandidates(input: {
       }
       return toTimestamp(right.updated_at) - toTimestamp(left.updated_at);
     });
+  return { candidates, activeSuppliers };
 }
 
-async function findSelectedSupplierComparisonCandidate(input: {
-  supabase: Supabase;
-  tenantId: string;
-  selectedSupplierPriceId: string;
-  stalePriceDays: number;
-}) {
-  const { data: selectedPriceData, error: selectedPriceError } = await input.supabase
+const comparisonFields =
+  "id, supplier_id, product_id, supplier_sku, unit, unit_price_cents, zero_price_kind, transport_mode, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding, currency, updated_at, created_at, notes, is_active";
+
+type ComparisonLine = {
+  title: string;
+  product_id?: string | null;
+  selected_supplier_price_id: string | null;
+};
+
+/**
+ * Search identifies an article, never the set of competing offers. A SKU search
+ * may find a single supplier, or the suggestion window may omit older prices.
+ * Read every active offer of each resolved article before ranking per line.
+ */
+async function readComparisonProducts(
+  supabase: Supabase, tenantId: string, versionId: string, items: ComparisonLine[], stalePriceDays: number,
+) {
+  const selectedIds = [...new Set(items.flatMap(item => item.selected_supplier_price_id ? [item.selected_supplier_price_id] : []))];
+  const selected = await selectInChunks(selectedIds, ids => supabase.from("supplier_pricebook")
+    .select(`${comparisonFields}, supplier_catalog_items!supplier_pricebook_supplier_catalog_item_id_fkey(supplier_sku, product_url, is_active)`)
+    .eq("tenant_id", tenantId).in("id", ids));
+  if (selected.error) throw mapSupabaseError(selected.error, "Impossible de charger la sélection fournisseur actuelle.");
+  const byId = new Map((selected.data as unknown as SupplierPricebookRow[]).map(row => [row.id, normalizeSupplierPricebookRow(row)]));
+  if (selectedIds.length !== byId.size) throw conflict("Une offre retenue est introuvable. Vérifiez la sélection.");
+
+  const searches = new Map<string, Promise<string | null>>();
+  const productIds = await Promise.all(items.map(item => {
+    if (item.selected_supplier_price_id) return byId.get(item.selected_supplier_price_id)!.product_id;
+    if (item.product_id) return item.product_id;
+    const query = normalizeSupplierComparisonQuery(item.title);
+    if (escapeIlikeToken(query).length < 2) return null;
+    if (!searches.has(query)) {
+      searches.set(query, suggestEstimateCataloguePrices(versionId, query)
+        .then(result => result.suggestions.find(isSupplierBackedCatalogueSuggestion)?.product_id ?? null));
+    }
+    return searches.get(query)!;
+  }));
+  const peers = await readAllRowsInChunks(productIds.filter(id => id !== null), ids => supabase
     .from("supplier_pricebook")
-    .select(
-      "id, supplier_id, product_id, supplier_sku, unit, unit_price_cents, zero_price_kind, transport_mode, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding, currency, updated_at, created_at, notes, is_active, supplier_catalog_items!supplier_pricebook_supplier_catalog_item_id_fkey(supplier_sku, product_url, is_active)"
-    )
-    .eq("tenant_id", input.tenantId)
-    .eq("id", input.selectedSupplierPriceId)
-    .maybeSingle();
-
-  if (selectedPriceError) {
-    throw mapSupabaseError(
-      selectedPriceError,
-      "Impossible de charger la sélection fournisseur actuelle."
-    );
-  }
-
-  const selectedPrice = selectedPriceData
-    ? normalizeSupplierPricebookRow(selectedPriceData as unknown as SupplierPricebookRow)
-    : null;
-  if (!selectedPrice) {
-    return null;
-  }
-
-  const { data: productPriceData, error: productPriceError } = await input.supabase
-    .from("supplier_pricebook")
-    .select(
-      "id, supplier_id, product_id, supplier_sku, unit, unit_price_cents, zero_price_kind, transport_mode, estimate_unit_code, estimate_units_per_purchase_unit, purchase_rounding, currency, updated_at, created_at, notes, is_active, supplier_catalog_items!supplier_pricebook_supplier_catalog_item_id_fkey!inner(supplier_sku, product_url, is_active)"
-    )
-    .eq("tenant_id", input.tenantId)
-    .eq("product_id", selectedPrice.product_id)
-    .eq("is_active", true)
-    // TI-691: the offers of a supplier withdrawn from the article are not alternatives.
+    .select(`${comparisonFields}, supplier_catalog_items!supplier_pricebook_supplier_catalog_item_id_fkey!inner(supplier_sku, product_url, is_active), products!supplier_pricebook_product_id_fkey!inner(catalogue_status, is_active)`, { count: "exact" })
+    .eq("tenant_id", tenantId).in("product_id", ids).eq("is_active", true)
     .eq("supplier_catalog_items.is_active", true)
-    .order("updated_at", { ascending: false })
-    .limit(400);
-
-  if (productPriceError) {
-    throw mapSupabaseError(
-      productPriceError,
-      "Impossible de charger les alternatives de la sélection fournisseur."
-    );
+    .eq("products.catalogue_status", "validated").eq("products.is_active", true));
+  if (peers.error) throw mapSupabaseError(peers.error, "Impossible de charger les offres de l’article.");
+  const active = new Set<string>();
+  for (const raw of peers.data as unknown as SupplierPricebookRow[]) {
+    const row = normalizeSupplierPricebookRow(raw);
+    const previous = byId.get(row.id);
+    if (previous && (previous.updated_at !== row.updated_at || previous.product_id !== row.product_id)) {
+      throw conflict("Une offre a changé. Relancez la comparaison.");
+    }
+    // A selected, unmarked zero is still a live offer. Keep its actual status for the refusal on that line.
+    if (!previous && !isSupplierOfferPriceEligible(row)) continue;
+    active.add(row.id);
+    byId.set(row.id, row);
   }
 
-  const selectedAndPeerRows = Array.from(
-    new Map(
-      [
-        selectedPrice,
-        // A7: a peer offer at 0 € that is not marked never becomes an alternative; the
-        // selected offer stays, so a line already linked to one is shown, not rewritten.
-        ...((productPriceData ?? []) as unknown as SupplierPricebookRow[]).map(
-          normalizeSupplierPricebookRow
-        ).filter(isSupplierOfferPriceEligible),
-      ].map(
-        (row) => [row.id, row] as const
-      )
-    ).values()
-  );
-  const selectedAndPeerRowsById = new Map(
-    selectedAndPeerRows.map((row) => [row.id, row] as const)
-  );
-  const preferredSupplierId = await resolvePreferredSupplierIdForCandidates({
-    supabase: input.supabase,
-    tenantId: input.tenantId,
-    supplierPrices: selectedAndPeerRows.filter((row) => row.is_active),
+  const { candidates, activeSuppliers } = await hydrateSuggestedCatalogueCandidates({
+    supabase, tenantId, supplierPrices: [...byId.values()], stalePriceDays, query: "", filterByRelevance: false,
   });
-  const candidates = await hydrateSuggestedCatalogueCandidates({
-    supabase: input.supabase,
-    tenantId: input.tenantId,
-    supplierPrices: selectedAndPeerRows,
-    stalePriceDays: input.stalePriceDays,
-    query: "",
-    filterByRelevance: false,
-  });
-  const selectedCandidate =
-    candidates.find(
-      (candidate) => candidate.supplier_price_id === input.selectedSupplierPriceId
-    ) ?? null;
-
-  if (!selectedCandidate) {
-    return null;
+  const grouped = new Map<string, HydratedSuggestedCatalogueCandidate[]>();
+  const retainedOnly = new Map<string, HydratedSuggestedCatalogueCandidate>();
+  const isActive = (candidate: HydratedSuggestedCatalogueCandidate) =>
+    active.has(candidate.supplier_price_id) && activeSuppliers.has(candidate.supplier_id);
+  for (const candidate of candidates) {
+    if (!isActive(candidate) || !isSupplierOfferPriceEligible(candidate)) {
+      retainedOnly.set(candidate.supplier_price_id, candidate);
+      continue;
+    }
+    const group = grouped.get(candidate.product_id) ?? [];
+    group.push(candidate);
+    grouped.set(candidate.product_id, group);
   }
-
-  // A7: an ineligible selected offer stays the candidate (shown as the current choice) but never
-  // ranks as best price, most recent or preferred supplier against eligible peers.
-  const productCandidates = candidates.filter((candidate) => {
-    const row = selectedAndPeerRowsById.get(candidate.supplier_price_id);
-    return candidate.product_id === selectedCandidate.product_id && row?.is_active === true &&
-      isSupplierOfferPriceEligible(candidate);
+  const preferred = grouped.size
+    ? await getFeatureFlagValueForTenant(tenantId, "PREFERRED_SUPPLIER_ID", { supabase }) : null;
+  const preferredByProduct = new Map([...grouped].map(([id, group]) => [id, preferred && /^[0-9a-fA-F-]{36}$/.test(preferred)
+    ? preferred : mostFrequentSupplier(group)]));
+  const products = items.map((item, index): ComparisonProduct => {
+    const id = productIds[index];
+    const group = id ? grouped.get(id) ?? [] : [];
+    const retained = item.selected_supplier_price_id && retainedOnly.get(item.selected_supplier_price_id);
+    return {
+      candidates: retained ? [...group, retained] : group,
+      preferredSupplierId: id ? preferredByProduct.get(id) ?? null : null,
+    };
   });
 
-  return {
-    ...selectedCandidate,
-    supplier_offer_count: productCandidates.length,
-    alternatives: buildSuggestedCatalogueAlternatives({
-      productCandidates,
-      preferredSupplierId,
-    }),
-  } satisfies SuggestedCataloguePrice;
+  const revisions = new Map(candidates.map(candidate => [candidate.supplier_price_id, candidate.updated_at]));
+  const conditions = await readSupplierOfferConditions(supabase, tenantId, [...revisions.keys()], revisions);
+  // A withdrawn supplier or an archived article may explain the current selection only.
+  for (const [id, candidate] of retainedOnly) {
+    if (!isActive(candidate)) conditions.set(id, { ...conditions.get(id), is_active: false });
+  }
+  return { products, conditions };
 }
 
 function escapeIlikeToken(value: string) {
@@ -600,17 +599,9 @@ export async function suggestEstimateCataloguePrices(
           supplierPrices,
         })
       : null;
-  const candidates =
-    supplierPrices.length > 0
-      ? await hydrateSuggestedCatalogueCandidates({
-          supabase,
-          tenantId,
-          supplierPrices,
-          stalePriceDays,
-          query: normalizedQuery,
-          filterByRelevance: true,
-        })
-      : [];
+  const { candidates } = await hydrateSuggestedCatalogueCandidates({
+    supabase, tenantId, supplierPrices, stalePriceDays, query: normalizedQuery, filterByRelevance: true,
+  });
 
   const candidatesByProductId = new Map<string, typeof candidates>();
   candidates.forEach((candidate) => {
@@ -683,7 +674,7 @@ export async function getEstimateSupplierComparisons(
 
   let itemsQuery = supabase
     .from("estimate_items")
-    .select("id, item_type, title, quantity, description, unit_code, unit_price_ht_cents, selected_supplier_price_id, fo_price_origin")
+    .select("id, item_type, title, quantity, description, unit_code, unit_price_ht_cents, product_id, selected_supplier_price_id, fo_price_origin")
     .eq("tenant_id", tenantId)
     .eq("version_id", versionId);
 
@@ -707,6 +698,7 @@ export async function getEstimateSupplierComparisons(
     unit_price_ht_cents: number | null;
     description: string | null;
     unit_code?: string | null;
+    product_id: string | null;
     selected_supplier_price_id: string | null;
     fo_price_origin?: unknown;
   }>;
@@ -747,143 +739,33 @@ export async function getEstimateSupplierComparisons(
     };
   }
 
-  const queryByNormalizedKey = new Map<string, string>();
-  const normalizedKeyByItemId = new Map<string, string>();
-
-  resolvedItemIds.forEach((itemId) => {
-    const item = itemById.get(itemId);
-    if (!item) return;
-
-    const normalizedQuery = normalizeSupplierComparisonQuery(item.title);
-    normalizedKeyByItemId.set(itemId, normalizedQuery);
-
-    if (normalizedQuery.length < 2) return;
-    if (escapeIlikeToken(normalizedQuery).length < 2) return;
-    if (!queryByNormalizedKey.has(normalizedQuery)) {
-      queryByNormalizedKey.set(normalizedQuery, normalizedQuery);
-    }
-  });
-
-  const suggestionsEntries = await Promise.all(
-    Array.from(queryByNormalizedKey.entries()).map(async ([normalizedQuery, query]) => {
-      const suggestion = await suggestEstimateCataloguePrices(versionId, query);
-      return [normalizedQuery, suggestion] as const;
-    })
-  );
-  const suggestionsByNormalizedQuery = new Map(suggestionsEntries);
-
-  const comparisons = await Promise.all(resolvedItemIds.map(async (itemId): Promise<EstimateSupplierComparison> => {
-    const item = itemById.get(itemId);
-    if (!item) {
-      return {
-        item_id: itemId,
-        selected_supplier_price_id: null,
-        best_supplier_price_id: null,
-        coverage_status: "no_price",
-        risk_flags: [],
-        selected_alternative: null,
-        alternatives: [],
-      } satisfies EstimateSupplierComparison;
-    }
-
-    const normalizedKey = normalizedKeyByItemId.get(itemId) ?? "";
-    const suggestions = (
-      suggestionsByNormalizedQuery.get(normalizedKey)?.suggestions ?? []
-    ).filter(isSupplierBackedCatalogueSuggestion);
-
+  const lines = resolvedItemIds.map(id => itemById.get(id)!);
+  const { products, conditions } = await readComparisonProducts(supabase, tenantId, versionId, lines, stalePriceDays);
+  const comparisons = lines.map((item, index): EstimateSupplierComparison => {
+    const product = products[index];
     const selectedSupplierPriceId = item.selected_supplier_price_id ?? null;
-    const selectedSuggestion = selectedSupplierPriceId
-      ? suggestions.find((suggestion) => {
-          if (suggestion.supplier_price_id === selectedSupplierPriceId) return true;
-          return suggestion.alternatives.some(
-            (alternative) => alternative.supplier_price_id === selectedSupplierPriceId
-          );
-        }) ?? null
-      : null;
-    const candidate =
-      selectedSuggestion ??
-      (selectedSupplierPriceId
-        ? await findSelectedSupplierComparisonCandidate({
-            supabase,
-            tenantId,
-            selectedSupplierPriceId,
-            stalePriceDays,
-          })
-        : null) ??
-      suggestions[0] ??
-      null;
-
-    if (!candidate) {
-      return {
-        item_id: item.id,
-        selected_supplier_price_id: selectedSupplierPriceId,
-        best_supplier_price_id: null,
-        coverage_status: "no_price",
-        risk_flags: [],
-        selected_alternative: null,
-        alternatives: [],
-      } satisfies EstimateSupplierComparison;
-    }
-
-    const bestAlternative =
-      candidate.alternatives.find((alternative) => alternative.kind === "best_price") ?? null;
+    const unit = estimateLineUnit(item, engine)?.trim() || null;
     const alternatives = buildEstimateSupplierComparisonAlternatives({
-      candidate: {
-        supplier_price_id: candidate.supplier_price_id,
-        supplier_id: candidate.supplier_id,
-        supplier_name: candidate.supplier_name,
-        adjusted_unit_price_cents: candidate.adjusted_unit_price_cents,
-        adjusted_purchase_unit_price_cents: candidate.adjusted_purchase_unit_price_cents ?? null,
-        currency: candidate.currency ?? null,
-        supplier_reference: candidate.supplier_reference,
-        catalogue_url: candidate.catalogue_url,
-        transport_mode: candidate.transport_mode ?? null,
-        updated_at: candidate.updated_at,
-        is_stale: candidate.is_stale,
-        product_designation: candidate.product_designation,
-        alternatives: candidate.alternatives,
-      },
-      selectedSupplierPriceId,
+      product, selectedSupplierPriceId, conditions, line: { unit, currency: estimateCurrency, quantity: item.quantity },
     });
-    const selectedAlternative = findSelectedSupplierComparisonAlternative(
-      alternatives,
-      selectedSupplierPriceId
-    );
+    const bestSupplierPriceId = alternatives.find(offer => offer.kind === "best_price")?.supplier_price_id ?? null;
+    const selectedAlternative = findSelectedSupplierComparisonAlternative(alternatives, selectedSupplierPriceId);
     const riskFlags = computeEstimateSupplierComparisonRiskFlags({
-      alternatives,
-      selectedSupplierPriceId,
-      bestSupplierPriceId: bestAlternative?.supplier_price_id ?? null,
-      selectedAlternative,
+      alternatives, selectedSupplierPriceId, bestSupplierPriceId, selectedAlternative,
     });
-
     return {
       item_id: item.id,
+      quantity: item.quantity,
+      unit,
+      unit_price_ht_cents: item.unit_price_ht_cents,
       selected_supplier_price_id: selectedSupplierPriceId,
-      best_supplier_price_id: bestAlternative?.supplier_price_id ?? null,
-      // Computed below, once each offer's price and marking are merged.
-      coverage_status: "no_price",
+      best_supplier_price_id: bestSupplierPriceId,
+      coverage_status: computeEstimateSupplierComparisonCoverageStatus({ alternatives, selectedAlternative, riskFlags,
+        line: { currency: estimateCurrency, unit, quantity: item.quantity } }),
       risk_flags: riskFlags,
       selected_alternative: selectedAlternative,
       alternatives,
-    } satisfies EstimateSupplierComparison;
-  }));
-
-  const conditions = await readSupplierOfferConditions(supabase, tenantId,
-    comparisons.flatMap((comparison) => comparison.alternatives.map((alternative) => alternative.supplier_price_id)));
-  comparisons.forEach((comparison) => {
-    const item = itemById.get(comparison.item_id);
-    // The unit of the line: unit_code on an engine 3 line (M4), description otherwise.
-    if (item) Object.assign(comparison, {
-      quantity: item.quantity, unit: estimateLineUnit(item, engine)?.trim() || null, unit_price_ht_cents: item.unit_price_ht_cents,
-    });
-    comparison.alternatives.forEach((alternative) => {
-      Object.assign(alternative, conditions.get(alternative.supplier_price_id) ?? { is_active: false });
-    });
-    comparison.coverage_status = computeEstimateSupplierComparisonCoverageStatus({
-      alternatives: comparison.alternatives,
-      selectedAlternative: comparison.selected_alternative,
-      riskFlags: comparison.risk_flags,
-    });
+    };
   });
 
   const itemTitleById = new Map(lineItems.map((item) => [item.id, item.title]));
@@ -905,6 +787,7 @@ export async function getEstimateSupplierComparisons(
     .select("updated_at").eq("tenant_id", tenantId).eq("id", versionId).maybeSingle();
   if (revisionError) throw mapSupabaseError(revisionError, "Impossible de vérifier la version du chiffrage.");
   if (!revision) throw notFound("Version de chiffrage introuvable.");
+  if (revision.updated_at !== accessedVersion.updated_at) throw conflict("Le devis a changé. Relancez la comparaison.");
   for (const comparison of comparisons) comparison.versionUpdatedAt = revision.updated_at;
   return result;
 }

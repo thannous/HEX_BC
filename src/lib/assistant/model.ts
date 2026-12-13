@@ -8,6 +8,7 @@ import type { ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import type { ChatGptConnection, ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import type { AssistantTool, CallAssistantModel } from "@/lib/assistant/loop";
+import { createMessageUsage } from "./message-usage";
 import { readAssistantModelTurn, readAssistantTurnEvents } from "@/lib/assistant/model-turn";
 import { ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { notFound } from "@/lib/http/api-response";
@@ -54,7 +55,7 @@ export async function readAssistantPlanToken(owner: ChatGptOwner & { connection:
 /** One model and one API key budget for all the sequential turns of a message. */
 export function createAssistantModel(options: {
   owner: ChatGptOwner; access: AssistantAccess; instructions: string; tools: AssistantTool[];
-}): { callModel: CallAssistantModel; dispatched(): boolean } {
+}): { callModel: CallAssistantModel; dispatched(): boolean; usage?: ReturnType<typeof createMessageUsage>["summary"] } {
   const access = { ...options.access };
   const { model, reasoningEffort } = access.preferences;
   const tools = options.tools.map((tool) => ({
@@ -63,11 +64,16 @@ export function createAssistantModel(options: {
     // Arguments are validated here, by each tool's schema: the model may omit optional ones.
     strict: false as const,
   }));
+  const metrics = createMessageUsage(access, {
+    rulesBytes: Buffer.byteLength(options.instructions), toolsBytes: Buffer.byteLength(JSON.stringify(tools)), offeredTools: tools.length,
+  });
   let dispatched = false;
+  const onDispatch = () => { dispatched = true; metrics.dispatch(); };
   let remainingNanoUsd = ASSISTANT_KEY_CEILING as number;
   return {
     dispatched: () => dispatched,
-    callModel: async (request, onDelta, signal) => {
+    usage: metrics.summary,
+    callModel: metrics.measure(async (request, onDelta, signal) => {
       signal.throwIfAborted();
       // Keep the rules at the start of the input so the provider can cache them.
       const input = [
@@ -81,15 +87,16 @@ export function createAssistantModel(options: {
           expectedVersion: access.connectionVersion, expectedConnectionId: access.connectionId,
           model, reasoningEffort, input, tools, toolChoice,
           allotmentNanoUsd: remainingNanoUsd, outputCap: 4096, minOutputTokens: 256,
-          timeoutMs: MODEL_CALL_TIMEOUT_MS, signal, onDispatch: () => { dispatched = true; },
+          timeoutMs: MODEL_CALL_TIMEOUT_MS, signal, onDispatch,
         }, (events, maskFallbackText) => readAssistantTurnEvents(events, onDelta, maskFallbackText));
         remainingNanoUsd -= turn.spentBoundNanoUsd;
+        metrics.report(remainingNanoUsd);
         return turn.result;
       }
       // Renew the credential only for the account and grant resolved for this message.
       const accessToken = await readAssistantPlanToken({ ...options.owner, connection: access.connection });
       signal.throwIfAborted();
-      dispatched = true;
+      onDispatch();
       const response = await fetch(RESPONSES_URL, {
         method: "POST",
         headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
@@ -106,6 +113,6 @@ export function createAssistantModel(options: {
         redirect: "error",
       });
       return readAssistantModelTurn(response, onDelta);
-    },
+    }),
   };
 }

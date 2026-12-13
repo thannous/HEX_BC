@@ -14,6 +14,7 @@ import * as openAiApi from "@/lib/ai/access/openai-api";
 import { createOpenAiApiKeyAccess, strictOpenAiSchema, type OpenAiApiKeyDeps } from "@/lib/ai/access/openai-api";
 import { SecretStoreError, type SecretItem, type SecretStore } from "@/lib/ai/access/secret-store";
 import { ownerKey } from "@/lib/ai/chatgpt-local-store";
+import { prepareBusinessHandoff } from "@/lib/assistant/business-handoff";
 import { runAssistantLoop, type AssistantEvent, type AssistantTool } from "@/lib/assistant/loop";
 import { createAssistantModel } from "@/lib/assistant/model";
 import { normalizeReportedError } from "@/lib/observability/error-reporter";
@@ -187,6 +188,47 @@ describe("streamed assistant requests with a personal key", () => {
     }
   });
 
+  it("uses the saved profile key for one priced business request without streaming an unverified total", async () => {
+    const key = fictionalKey();
+    const astra = "gpt-6.3-astra";
+    const content = "Sur le devis de l’affaire « Atelier Azur », simule la meilleure offre pour la vanne DN 50.";
+    const command = { action: "simuler_prix", libelle: "vanne DN 50", affaire: "Atelier Azur" };
+    const handoff = prepareBusinessHandoff(content)!;
+    const provider = fakeOpenAi((_key, endpoint) => {
+      if (endpoint === "/v1/models") return listed([astra]);
+      if (endpoint === "/v1/responses/input_tokens") return counted(450);
+      return eventsResponse([
+        delta("Total supposé 132,75 €"),
+        { type: "response.output_item.done", item: { type: "function_call", call_id: "call_1",
+          name: "preparer_action_metier", arguments: JSON.stringify(command) } },
+        { ...terminal, response: { ...terminal.response, model: astra,
+          usage: { input_tokens: 450, output_tokens: 50, total_tokens: 500 } } },
+      ]);
+    });
+    const { service, keychain } = access(provider.fetch);
+    const saved = await service.save(OWNER, { key });
+    if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Missing test key");
+    const { version, connectionId } = saved.state.connection;
+    vi.spyOn(openAiApi, "openAiApiKeyAccess").mockReturnValue(access(provider.fetch, keychain).service);
+    const adapter = createAssistantModel({ owner: OWNER, instructions: handoff.instructions, tools: handoff.tools, access: {
+      source: "personal_api_key", connectionVersion: version, connectionId, preferences: { model: astra, reasoningEffort: "high" },
+    } });
+    const emitted: AssistantEvent[] = [];
+    const outcome = await runAssistantLoop({ input: [{ role: "user", content }], tools: handoff.tools,
+      callModel: adapter.callModel, emit: event => emitted.push(event), signal: new AbortController().signal });
+    expect(outcome).toMatchObject({ modelCalls: 1, text: handoff.tools[0].handoff!.pending });
+    expect(handoff.command()).toEqual(command);
+    expect(provider.sent.map(call => new URL(call.url).pathname)).toEqual(["/v1/models", "/v1/responses/input_tokens", "/v1/responses"]);
+    for (const call of provider.sent.slice(1)) {
+      expect(call.authorization).toBe(`Bearer ${key}`);
+      expect(call.body).toMatchObject({ model: astra, reasoning: { effort: "high" }, tools: [{ name: "preparer_action_metier" }] });
+    }
+    const stats = adapter.usage!();
+    expect(stats).toMatchObject({ model: astra, reasoningEffort: "high", estimatedNanoUsd: 5_600_000, generations: 1 });
+    expect(JSON.stringify(emitted)).not.toContain("132,75");
+    expect(JSON.stringify(stats)).not.toMatch(/Atelier Azur|vanne DN|132,75|call_1|sk-proj-/);
+  });
+
   it("rejects a mismatched Keychain item even during a model refresh, before calling OpenAI", async () => {
     const provider = fakeOpenAi(usual("{}"));
     const { service, keychain } = access(provider.fetch);
@@ -235,6 +277,12 @@ describe("streamed assistant requests with a personal key", () => {
     expect(calls[1]?.body?.max_output_tokens).toBe(4096);
     expect(calls[3]?.body?.max_output_tokens).toBe(1500);
     expect(adapter.dispatched()).toBe(true);
+    const stats = adapter.usage!();
+    expect(stats).toMatchObject({ generations: 2, offeredTools: 1, source: "personal_api_key", estimateKind: "api",
+      calls: [{ dispatched: true, returnedTools: 1 }, { dispatched: true, returnedTools: 1 }, { dispatched: false }] });
+    expect(stats.estimatedNanoUsd).toBeGreaterThan(0);
+    expect(stats.remainingBoundNanoUsd).toBe(stats.calls[1]?.remainingBoundNanoUsd);
+    expect(JSON.stringify(stats)).not.toMatch(/Total provisoire|total\W+10|call_1|sk-proj-|Total \?/);
     expect(emitted.flatMap((event) => event.type === "text" ? [event.delta] : []).join("")).toBe("Total provisoire [clé masquée].");
     expect(await storedFiles()).toEqual(before);
   });

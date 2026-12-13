@@ -103,6 +103,8 @@ function pageTools(context: AssistantSessionContext, request: Parameters<typeof 
   const reads = projectId ? buildAssistantTools({ context: member as never, projectId }) : [];
   return { requests, ...buildAssistantPageTools({
     member: member as never, projectId, pipeSheet: scope.pipeSheet, pipeReading: scope.pipeReading, selection: scope.selection, materialProjectId: scope.materialProjectId, materialBlocked: scope.materialBlocked,
+    takeoff: scope.pipeSheet && scope.takeoffProjectId
+      ? { projectId: scope.takeoffProjectId, canDecide: false, itemId: null } : undefined,
     materialDraft: scope.materialDraft,
     readLine: toolForMember(member as never, reads.find(({ name }) => name === "lire_ligne_devis")), question: options.question ?? "Une question",
     today: "2026-12-01", output: "text", publish: options.publish ?? vi.fn(),
