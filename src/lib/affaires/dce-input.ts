@@ -1,5 +1,5 @@
 import { crc32, exportEntryName } from "../cad/zip";
-import { DCE_BYTES, DCE_FILES, dcePath, PART_BYTES, type DceFile } from "./dce";
+import { DCE_BYTES, DCE_FILES, dcePath, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES, type DceFile } from "./dce";
 
 export type Source = { path: string; size: number; stream: () => ReadableStream<Uint8Array>; crc?: number; file?: File };
 
@@ -131,6 +131,11 @@ export async function* split(source: Source) {
   }
 }
 
+async function partHash(part: Uint8Array<ArrayBuffer>) {
+  const digest = await crypto.subtle.digest("SHA-256", part);
+  return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("");
+}
+
 export async function inventory(sources: Source[], report: (bytes: number) => void): Promise<DceFile[]> {
   if (!sources.length || sources.length > DCE_FILES) throw new Error("Choisissez entre 1 et 4 000 fichiers.");
   if (sources.reduce((sum, s) => sum + s.size, 0) > DCE_BYTES)
@@ -142,11 +147,38 @@ export async function inventory(sources: Source[], report: (bytes: number) => vo
     throw new Error("Chemin non pris en charge ou en double. Vérifiez les noms des fichiers.");
   const files: DceFile[] = [];
   let bytes = 0;
-  for (const s of sources) {
+  for (let i = 0; i < sources.length;) {
+    // Read adjacent small, raw files together. Keep each digest and progress
+    // step separate and ordered. ZIP entries still need their stream and CRC.
+    const group: File[] = [];
+    let size = 0;
+    for (let j = i; j < sources.length && group.length < MAX_PARTS_PER_REQUEST; j++) {
+      const s = sources[j];
+      if (!s.file || s.crc !== undefined || s.size !== s.file.size || !s.size ||
+        size + s.size > MAX_BATCH_BYTES) break;
+      group.push(s.file);
+      size += s.size;
+    }
+    if (group.length > 1) {
+      const outcomes = await Promise.allSettled(group.map(async (file) => {
+        const data = await file.arrayBuffer();
+        if (data.byteLength !== file.size) throw new Error("Contenu incomplet ou modifié. Vérifiez le dossier.");
+        return partHash(new Uint8Array(data));
+      }));
+      for (const outcome of outcomes) {
+        if (outcome.status === "rejected") throw outcome.reason;
+        const hash = outcome.value;
+        const { path, size } = sources[i++];
+        files.push({ path, size, parts: [hash] });
+        bytes += size;
+        report(bytes);
+      }
+      continue;
+    }
+    const s = sources[i++];
     const parts: string[] = [];
     for await (const part of split(s)) {
-      const digest = await crypto.subtle.digest("SHA-256", part);
-      parts.push(Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join(""));
+      parts.push(await partHash(part));
       bytes += part.length;
       report(bytes);
     }

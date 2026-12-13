@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { zipSync } from "fflate";
-import { DCE_BYTES, PART_BYTES, dceManifest, usable } from "./dce";
+import { DCE_BYTES, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES, dceManifest, usable } from "./dce";
 import { inventory, zipSources, fromFile } from "./dce-input";
 import { buildTriage, identify, propose } from "./dce-triage";
 import { applyDce, transfer } from "./dce-client";
@@ -38,6 +38,67 @@ describe("Dossier complet", () => {
     expect(dceManifest.safeParse([sample, { ...sample, path: "other", size: 6 }]).success).toBe(false);
     for (const path of ["../note", "a/../note", "/note", "C:\\a", "a//b", "a/./note", sample.path])
       expect(dceManifest.safeParse([sample, { ...sample, path }]).success).toBe(false);
+  });
+
+  it("indexes uncompressed files in order, within the byte and read budgets", async () => {
+    const sizes = [...Array.from({ length: 32 }, (_, i) => i + 1), 0, MAX_BATCH_BYTES / 2,
+      MAX_BATCH_BYTES / 2, MAX_BATCH_BYTES / 2 + 1, PART_BYTES + 1, 21, 22];
+    const sources = sizes.map((n, i) => fromFile(new File([new Uint8Array(n).fill(i)], i + ".ifc")));
+    const progress: number[] = [];
+    const streams = sources.map(({ path, size, stream }) => ({ path, size, stream }));
+    const expected = await inventory(streams, (n) => progress.push(n));
+
+    const second = Promise.withResolvers<void>();
+    let reading = 0, bytes = 0, peak = 0, peakBytes = 0;
+    for (const { file } of sources) {
+      if (!file || file.size > MAX_BATCH_BYTES) continue;
+      const read = file.arrayBuffer.bind(file);
+      vi.spyOn(file, "arrayBuffer").mockImplementation(async () => {
+        bytes += file.size;
+        peakBytes = Math.max(bytes, peakBytes);
+        peak = Math.max(++reading, peak);
+        try {
+          const data = await read();
+          if (file.size === 1) await second.promise;
+          if (file.size === 2) second.resolve();
+          return data;
+        } finally {
+          bytes -= file.size;
+          reading--;
+        }
+      });
+    }
+    const seen: number[] = [];
+    expect(await inventory(sources, (n) => seen.push(n))).toEqual(expected);
+    expect(seen).toEqual(progress);
+    expect(peak).toBe(MAX_PARTS_PER_REQUEST);
+    expect(peakBytes).toBe(MAX_BATCH_BYTES);
+    expect(reading).toBe(0);
+  });
+
+  it("waits for all outstanding reads on failure, without starting the next batch", async () => {
+    const sources = Array.from({ length: MAX_PARTS_PER_REQUEST + 1 }, (_, i) =>
+      fromFile(new File([bytes], i + ".txt")));
+    const read = Promise.withResolvers<void>();
+    let finished = false;
+    vi.spyOn(sources[0].file!, "arrayBuffer").mockRejectedValueOnce(new Error("Échec de lecture"));
+    vi.spyOn(sources[1].file!, "arrayBuffer").mockImplementationOnce(async () => {
+      await read.promise;
+      finished = true;
+      return bytes.slice().buffer;
+    });
+    const next = vi.spyOn(sources.at(-1)!.file!, "arrayBuffer");
+    const report = vi.fn();
+    const result = inventory(sources, report).catch((error) => ({ error, finished }));
+    await crypto.subtle.digest("SHA-256", bytes);
+    read.resolve();
+    expect(await result).toEqual({ error: new Error("Échec de lecture"), finished: true });
+    expect(next).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
+
+    vi.spyOn(sources[0].file!, "arrayBuffer").mockResolvedValueOnce(new ArrayBuffer(1));
+    await expect(inventory(sources, report)).rejects.toThrow("Contenu incomplet ou modifié.");
+    expect(report).not.toHaveBeenCalled();
   });
 
   it("streams a ZIP across fragment boundaries, checks CRC and rejects unsafe names", async () => {
