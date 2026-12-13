@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Dossier } from "@/lib/affaires/dce-client";
 import { identify } from "@/lib/affaires/dce-triage";
+import { studyWorkbook } from "@/lib/affaires/workbook-analysis";
 import { fileTitle, matchingPdf } from "./dce-presentation";
 import * as presentation from "./dce-presentation";
 import { DceSelection } from "./DceSelection";
@@ -36,6 +37,63 @@ function Example({ submit, source = dossier }: { submit: () => void; source?: Do
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Dossier de consultation", () => {
+  it.each([1, 2])("preserves an unnumbered trade and manual decisions after finding %i numbered lots", async (count) => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const path = "Plomberie/DPGF.xlsx";
+    const files = [{ path, size: 12, parts: ["1".repeat(64)] }];
+    const signal = identify(path, "Plomberie");
+    const source = { ...dossier, files, signals: [signal], legacy: true };
+    const study = studyWorkbook(Array.from({ length: count }, (_, i) => ({
+      name: "Lot " + (21 + i) + " Plomberie", state: "read", truncated: false, uncached: false, rows: [],
+    })));
+    const view = (value: Dossier) => <DceSelection project="demo" view="dossier" dossier={value} submit={submit}
+      disabled={false} navigate={vi.fn()} />;
+    const { rerender } = render(view(source));
+    await user.click(button("Valider les lots"));
+    await user.selectOptions(screen.getByRole("combobox"), "skip");
+    rerender(view({ ...source, legacy: false, signals: [{ ...signal, study }] }));
+    await user.click(button("Revoir les lots"));
+    const previous = screen.getByRole("checkbox", { name: /^Plomberie/ });
+    expect(previous).toBeChecked();
+    expect(screen.queryByText(/Changer de lots remplace/)).toBeNull();
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(1);
+    if (count === 1) expect(previous).toHaveAccessibleName(/Lot 21/);
+    else expect(screen.getAllByRole("checkbox", { checked: false })).toHaveLength(2);
+    await user.click(previous);
+    expect(button("Valider les lots")).toBeDisabled();
+    await user.click(previous);
+    await user.click(button("Valider les lots"));
+    expect(button("Écartées (1)")).toBeVisible();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("restores manual decisions and receipt order after reopening a split trade alongside another trade", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const files = ["Liste.xlsx", "Ventilation/CCTP.txt"].map((path, i) => ({ path, size: 12, parts: [String(i)] }));
+    const study = studyWorkbook(["Lot 21 Plomberie", "Lot 22 Plomberie"].map(name => ({
+      name, state: "read", truncated: false, uncached: false, rows: [],
+    })));
+    const source: Dossier = {
+      ...dossier, files, signals: [{ ...identify(files[0].path), study }, identify(files[1].path)],
+      choice: {
+        lots: ["Plomberie", "Ventilation"], decisions: ["skip", "keep"],
+        operation: "demo", done: [], receipt: "r", finished: false,
+      },
+    };
+    render(<DceSelection project="demo" view="dossier" dossier={source} submit={submit}
+      disabled={false} navigate={vi.fn()} />);
+    await user.click(button("Revoir les lots"));
+    expect(screen.getByRole("checkbox", { name: /Ventilation/ })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: /Autres lots/ })).toHaveValue("Plomberie");
+    expect(screen.queryByText(/Changer de lots remplace/)).toBeNull();
+    await user.click(button("Valider les lots"));
+    expect(button("Écartées (1)")).toBeVisible();
+    await user.click(button("Ajouter la sélection (1)"));
+    expect(submit).toHaveBeenCalledWith({ lots: ["Plomberie", "Ventilation"], decisions: ["skip", "keep"] });
+  });
+
   it("reconciles all 242 synthetic originals and keeps manual choices when enriching the reading", async () => {
     const user = userEvent.setup();
     const submit = vi.fn();

@@ -98,7 +98,24 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
     const number = name.match(numberPattern)?.[1].toUpperCase();
     if (number) preferred.set(number, preferred.has(number) ? null : name);
   }
-  for (const [number, item] of numbered) item.name = preferred.get(number) ?? item.name;
+  // A trade can keep its identity only when it maps to one direct, single-trade lot.
+  // Never apply an unnumbered choice to multiple numbers or a shared register.
+  const byTrade = new Map<string, string | null>();
+  const previous = new Set(priorNames);
+  for (const [number, item] of numbered) {
+    item.name = preferred.get(number) ?? item.name;
+    for (const trade of item.trades) {
+      if (previous.has(trade)) byTrade.set(trade, byTrade.has(trade) ? null : number);
+    }
+  }
+  const discovered = new Map<string, string>();
+  for (const [trade, number] of byTrade) {
+    if (!number || !direct.has(number) || preferred.has(number)) continue;
+    const item = numbered.get(number)!;
+    if (item.trades.length !== 1) continue;
+    item.name = trade;
+    discovered.set(trade, number);
+  }
   // Numbered lots can be refined by a later file. Only index their final
   // descriptions, in first-appearance order, before linking unnamed pieces.
   const lotsByTrade = new Map<string, string[]>();
@@ -163,7 +180,7 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
       name,
       count,
       source: explicit ?? written ?? cited ?? first,
-      reason: explicit ? "Lot numéroté" : written ? "Pièce écrite" : cited ? "Lot cité dans un classeur" : "Discipline repérée",
+      reason: discovered.has(name) ? "Lot " + discovered.get(name) : explicit ? "Lot numéroté" : written ? "Pièce écrite" : cited ? "Lot cité dans un classeur" : "Discipline repérée",
       suggested: Boolean(explicit || (!direct.size && written)),
     };
   });
