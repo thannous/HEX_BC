@@ -70,6 +70,7 @@ import {
   DETAIL_PANELS, itemDetailEndZones, itemDetailWindows, ItemDetailWindowTabsScope, WINDOW_IDS,
 } from "@/components/takeoff/item-detail/ItemDetailEndColumn";
 import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
+import { useReviewPlanMenu } from "./useReviewPlanMenu";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
   ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail, PlanAnnotationLayer,
@@ -1172,31 +1173,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     delete target.marksRevision;
     pushAddress(target, perimeterOnPlan(planKey, jobId));
   };
-  // « Changer de plan » reads the item across the affaire. A new list reader after an add is not a new
-  // item. Compare the server's item and plans by value, independently of the surrounding list revision.
-  // Keep the command version and fall back to the reader when the opening page cannot attest this item.
-  const [visit] = useState(() => readerIdentity(reader));
-  const reviewedLine = analysis?.initial.page.lines.find((entry) => entry.itemId === itemId);
-  const menuSource = readerIdentity(reader);
-  const menu = useSWR(analysis && otherPlans ? ["poste-plans", viewerKey, projectId, visit, analysis.jobId, analysis.planKey,
-    analysis.versionId, itemId, version, reviewedLine ? [reviewedLine, analysis.initial.plans, analysis.initial.canReview] : menuSource] : null,
-    async () => ({ source: menuSource, item: await otherPlans!.read(itemId).catch(() => null) }),
-    { revalidateOnFocus: false, shouldRetryOnError: false });
-  const poste = menu.data?.item;
-  const postePlanNames = useMemo(() => Object.fromEntries((poste?.plans ?? []).map(({ key, name }) => [key, name])), [poste]);
-  // Keep the source even on failure. If a newer opening arrived in flight, retry once after
-  // that failure settles. A failure from the newest opening must not start a retry loop.
-  const staleMenu = Boolean(menu.data && menu.data.source !== menuSource);
-  const recover = staleMenu && !poste?.line && !menu.isValidating;
-  const recoverMenu = useEffectEvent(() => { void menu.mutate(); });
-  useEffect(() => { if (recover) recoverMenu(); }, [recover, menuSource]);
-  // The refreshed analysis attests only its own plan. If the member asks for the others, check
-  // their current readings before offering a quantity or a link into a possibly replaced job.
-  const checkOtherPlans = analysis && menu.data && (staleMenu || !poste?.line) ? {
-    source: menuSource, busy: menu.isValidating || recover, failed: !staleMenu && !poste?.line,
-    possible: analysis.initial.plans.some(({ key }) => key !== analysis.planKey),
-    read: () => { void menu.mutate(); },
-  } : undefined;
+  const planMenu = useReviewPlanMenu({ analysis, otherPlans, projectId, viewerKey, itemId, version,
+    menuSource: readerIdentity(reader) });
   /**
    * Another plan of the item, from the analysis perimeter (« Changer de plan »): the analysis of its reading, or the
    * whole affaire for a plan nothing read yet; the item kept, nothing of this reading's page, answer or mark.
@@ -1586,8 +1564,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     actions={postesPanel ? null : narrowActions} /> : null}
                   {showItem ? <WithItemPlan>{(plan) => <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
                     review={analysis ? { planKey: analysis.planKey, planName: analysis.planName,
-                      poste: poste?.line && poste.line.itemId === itemId ? { line: poste.line, planNames: postePlanNames } : null,
-                      check: checkOtherPlans,
+                      ...planMenu,
                       onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} />}</WithItemPlan> : null}
                 </> : null}
                 topEnd={<ItemDetailPlanOnlyTrail items={shownTrail ?? null} reading={readingLabel ?? null} progress={progress} />} topTools={planSearch.field}
