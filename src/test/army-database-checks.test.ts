@@ -98,6 +98,30 @@ describe("the check the Army jobs of a pull request delegate to", () => {
   const workflow = read(".github/workflows/e2e-rls-matrix.yml");
   const job = workflow.slice(workflow.indexOf("\n  rls-matrix:\n"));
 
+  it("uses the same disjoint sets of native binaries in the PR and main caches", () => {
+    const action = read(".github/actions/restore-army-stack/action.yml");
+    const dirs = (step: string) => [...step.matchAll(/~\/\.supabase\/cache\/stack\/slim-services\/([\w-]+)$/gmu)].map(m => m[1]);
+    const key = (step: string) => /^\s*key: (supabase-.*)$/mu.exec(step)?.[1];
+    for (const [part, id, services] of [
+      ["app", "supabase_stack_cache", ["postgres", "postgrest", "auth", "storage", "realtime", "mailpit", "edge-runtime"]],
+      ["console", "supabase_console_cache", ["studio", "pgmeta", "analytics"]],
+    ] as const) {
+      const restore = steps(job).find(s => s.includes("id: " + id))!;
+      const pr = steps(action).find(s => s.includes("key: supabase-stack-" + part + "-"))!;
+      const save = steps(job).find(s => s.includes("steps." + id + ".outputs.cache-primary-key"))!;
+      expect(dirs(restore)).toEqual(services);
+      expect(dirs(pr)).toEqual(services);
+      expect(key(restore)).toContain("hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts')");
+      expect(key(pr)).toEqual(key(restore));
+      expect(restore).toContain(`path: &${part}-services |`);
+      expect(save).toContain(`path: *${part}-services`);
+      expect(save).toContain("github.event_name == 'push' && github.ref == 'refs/heads/main'");
+      expect(pr.includes("if: github.event_name != 'pull_request'")).toBe(part === "console");
+    }
+    expect(action).not.toContain("cache/save");
+    expect(action).toContain("if: steps.services.outputs.cache-hit != 'true'");
+  });
+
   // A naive path scope that skipped the database checks for "documentation only" let Army jobs delegate to a check
   // that ran nothing. Allow a matching completed PR draft or the cryptographic main-proof check, never a path filter.
   it("runs the complete database checks on every qualifying event unless a verified main proof matches byte-for-byte", () => {
@@ -118,7 +142,7 @@ describe("the check the Army jobs of a pull request delegate to", () => {
       if (condition === "github.event.pull_request.draft && (steps.rls_proof.outputs.reused == 'true' || steps.migration_guard.conclusion == 'success' && steps.db_ci_local.conclusion == 'success')") continue;
       if (condition === "needs.proof.outputs.source != ''" || condition === "needs.proof.outputs.source == ''") continue;
       expect(condition.replace(/^needs\.proof\.outputs\.source == '' && /u, "")).toMatch(
-        /^(?:steps\.rls_proof\.outputs\.reused != 'true'(?: && steps\.node_modules_cache\.outputs\.cache-hit != 'true')?|github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.supabase_stack_cache\.outputs\.cache-hit != 'true'|\$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.migration_guard\.conclusion == 'success' && steps\.db_ci_local\.conclusion == 'success' && steps\.rls_proof\.outputs\.digest != '' \}\})$/u
+        /^(?:steps\.rls_proof\.outputs\.reused != 'true'(?: && steps\.node_modules_cache\.outputs\.cache-hit != 'true')?|github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.supabase_(?:stack|console)_cache\.outputs\.cache-hit != 'true'|\$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && steps\.migration_guard\.conclusion == 'success' && steps\.db_ci_local\.conclusion == 'success' && steps\.rls_proof\.outputs\.digest != '' \}\})$/u
       );
     }
     // The whole pgTAP folder, the CI statement ceilings and the RLS matrix: no --files, no --skip-rls.

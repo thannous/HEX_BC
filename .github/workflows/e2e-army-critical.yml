@@ -762,10 +762,7 @@ jobs:
         run: npm ci
       - name: Restore Supabase native stack cache
         if: github.event_name != 'pull_request' || steps.need.outputs.build == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.supabase/cache/stack
-          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+        uses: ./.github/actions/restore-army-stack
       - name: Start the private build stack during cache restoration
         id: warm_stack
         if: github.event_name == 'pull_request' && steps.need.outputs.build == 'true'
@@ -973,10 +970,7 @@ jobs:
           mkdir -p "$directory"
           nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
       - name: Restore Supabase native stack cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.supabase/cache/stack
-          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+        uses: ./.github/actions/restore-army-stack
       - name: Preinitialize this runner's private database
         id: db_prepare
         if: github.event_name == 'pull_request'
@@ -1263,10 +1257,7 @@ jobs:
           mkdir -p "$directory"
           nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
       - name: Restore Supabase native stack cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.supabase/cache/stack
-          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+        uses: ./.github/actions/restore-army-stack
       - name: Preinitialize this runner's private database
         id: db_prepare
         if: github.event_name == 'pull_request'

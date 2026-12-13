@@ -82,7 +82,7 @@ export async function prepareRunnerDatabase() {
     if (resolveDelegatedDatabaseChecks(process.env) !== "rls-matrix") throw new Error("Runner database needs the PR database check");
     await runLocalSupabaseCi({
       reservedPorts: new Set([ARMY_DEFAULT_APP_PORT]), preferredApiPort: ARMY_PR_BUILD_API_PORT,
-      delegatedDatabaseChecks: "rls-matrix",
+      delegatedDatabaseChecks: "rls-matrix", applicationOnly: true,
       useVerifiedStartupMigrations: (source) => { migrationSource = source; },
       onStackStarted: (started) => { status = started; },
       onCleanupCompleted: (complete) => { destroyed = complete; },

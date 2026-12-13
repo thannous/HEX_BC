@@ -7,6 +7,7 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  applicationStackConfig,
   describeSafeFailure,
   parseLocalSupabaseStatus,
   runLocalSupabaseCi,
@@ -119,6 +120,29 @@ function createDependencies(options: {
 }
 
 describe("local Supabase CI", () => {
+  it("only switches off Studio and its log viewer in the temporary application config", () => {
+    const source = fs.readFileSync(path.join(process.cwd(), "supabase/config.toml"), "utf8");
+    const expected = source.replace("[studio]\nenabled = true", "[studio]\nenabled = false")
+      .replace("[analytics]\nenabled = true", "[analytics]\nenabled = false");
+    expect(expected).toContain("[studio]\nenabled = false");
+    expect(expected).toContain("[analytics]\nenabled = false");
+    expect(applicationStackConfig(source)).toBe(expected);
+    expect(applicationStackConfig(source.replaceAll("\n", "\r\n"))).toBe(expected.replaceAll("\n", "\r\n"));
+  });
+
+  it("keeps the normal stack on the RLS path and uses the compact profile for the PR build and private runner", async () => {
+    const bare = createDependencies();
+    await withBareLocalStack(async () => {}, { ...bare.dependencies, applicationOnly: true });
+    expect(bare.dependencies.prepareProject).toHaveBeenCalledWith(expect.anything(), expect.anything(), { bare: true, applicationOnly: true });
+    for (const delegated of [true, false]) {
+      const { dependencies } = createDependencies();
+      await runLocalSupabaseCi({ ...dependencies, runApplication: vi.fn(), applicationOnly: true,
+        ...(delegated ? { delegatedDatabaseChecks: "rls-matrix" as const, useVerifiedStartupMigrations: vi.fn() } : {}) });
+      const args = dependencies.prepareProject.mock.calls[0] as unknown[];
+      expect(args[2]).toEqual(delegated ? { applicationOnly: true } : undefined);
+    }
+  });
+
   it("refuses generated-type drift before database/application qualification and destroys its owned stack", async () => {
     const { dependencies, calls, release } = createDependencies();
     dependencies.verifyDatabaseTypes.mockImplementation(() => { throw new Error("Generated database types differ"); });

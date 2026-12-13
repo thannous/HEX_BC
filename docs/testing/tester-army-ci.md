@@ -17,8 +17,9 @@ Comparer `army-build` à `PR build refused`.
 Sans archive vérifiée, le groupe recompile.
 
 Node exige SHA-256 et `.nvmrc`, sinon `setup-node` prend le relais.
-La pile vide démarre pendant la restauration de Turbopack. OpenAPI et
-Next tournent ensemble, puis performance, PDF et Word.
+Sur PR, la pile sans Studio ni Analytics démarre avec la restauration
+de Turbopack. OpenAPI et Next tournent ensemble, puis performance,
+PDF et Word.
 
 Sur PR, Calc attend la qualification et le plan de `Army PR scope`.
 `parallelCases` indique deux navigateurs. Après les groupes, preuves et

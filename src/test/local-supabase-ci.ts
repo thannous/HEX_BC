@@ -152,6 +152,8 @@ interface LocalSupabaseCiDependencies {
   environment: SupabaseEnvironment;
   reservedPorts: ReadonlySet<number>;
   log: (message: string) => void;
+  /** Omit the administration UI and log viewer in a PR's private application stack only. */
+  applicationOnly?: boolean;
   /** A PR runner may use the migrations applied by native start on its own newly created database. */
   useVerifiedStartupMigrations?: (source: NativeMigrationSource) => void;
   /** Lets a preinitializing runner offer a normal reset only after its resources were actually released. */
@@ -329,6 +331,13 @@ interface IsolatedProjectOptions {
   preferredApiPort?: number;
   /** No migrations, tests nor fixtures: a stack whose URL and keys alone are read (scripts/tester-army/army-build.ts). */
   bare?: boolean;
+  applicationOnly?: boolean;
+}
+
+// Applied to the ephemeral config only. Keep the application services (including
+// Realtime, Storage, local mail and Edge), migrations and all checks unchanged.
+export function applicationStackConfig(config: string) {
+  return config.replace(/^(\[(?:studio|analytics)\]\r?\nenabled = )true(\r?)$/gmu, "$1false$2");
 }
 
 /** A copy of the project configuration with ports reserved for a native stack. */
@@ -380,7 +389,7 @@ async function prepareIsolatedProject(additionalReservedPorts: ReadonlySet<numbe
     else prepareProjectInputs(sourceDirectory, targetDirectory, rootDirectory, environment);
 
     const { config, ports } = await prepareNativeStackConfig(sourceDirectory, projectId, additionalReservedPorts, options.preferredApiPort);
-    fs.writeFileSync(path.join(targetDirectory, "config.toml"), config, "utf8");
+    fs.writeFileSync(path.join(targetDirectory, "config.toml"), options.applicationOnly ? applicationStackConfig(config) : config, "utf8");
     return { projectId, rootDirectory, ports: Object.values(ports), canUseStartupMigrations: !options.bare && isSupabaseSeedEnabled(config) === false };
   } catch (error) {
     removeIsolatedProject({ projectId, rootDirectory });
@@ -943,7 +952,7 @@ export function createPhaseError(phase: string, error: unknown) {
 export async function withBareLocalStack<T>(
   work: (status: Readonly<LocalSupabaseStatus>) => Promise<T>,
   overrides: Partial<Pick<LocalSupabaseCiDependencies, "acquireStackSlot" | "ensureRuntime" | "environment" | "log" |
-    "prepareProject" | "removeProject" | "reservedPorts" | "supabase" | "preferredApiPort">> = {}
+    "prepareProject" | "removeProject" | "reservedPorts" | "supabase" | "preferredApiPort" | "applicationOnly">> = {}
 ): Promise<T> {
   const dependencies = { ...defaultDependencies(), ...overrides };
   assertNoRemoteSupabaseEnvironment(dependencies.environment);
@@ -974,7 +983,10 @@ export async function withBareLocalStack<T>(
   };
   const removeSignalHandlers = cleanUpOnTerminationSignals(() => { destroy(); });
   try {
-    project = await dependencies.prepareProject(dependencies.reservedPorts, dependencies.environment, { bare: true, ...(dependencies.preferredApiPort ? { preferredApiPort: dependencies.preferredApiPort } : {}) });
+    project = await dependencies.prepareProject(dependencies.reservedPorts, dependencies.environment, {
+      bare: true, ...(dependencies.applicationOnly ? { applicationOnly: true } : {}),
+      ...(dependencies.preferredApiPort ? { preferredApiPort: dependencies.preferredApiPort } : {}),
+    });
     slot.recordStack(project.rootDirectory);
     started = true;
     dependencies.supabase(withWorkdir(["start", "--runtime", "native"]), true);
@@ -1111,9 +1123,14 @@ export async function runLocalSupabaseCi(
     checkpoint("reserve native stack slot");
     slot = await dependencies.acquireStackSlot();
     checkpoint("prepare isolated project");
-    project = dependencies.preferredApiPort === undefined
-      ? await dependencies.prepareProject(dependencies.reservedPorts, dependencies.environment)
-      : await dependencies.prepareProject(dependencies.reservedPorts, dependencies.environment, { preferredApiPort: dependencies.preferredApiPort });
+    const options: IsolatedProjectOptions = {};
+    if (dependencies.preferredApiPort !== undefined) options.preferredApiPort = dependencies.preferredApiPort;
+    if (dependencies.applicationOnly && dependencies.delegatedDatabaseChecks === "rls-matrix" && dependencies.useVerifiedStartupMigrations) {
+      options.applicationOnly = true;
+    }
+    project = Object.keys(options).length
+      ? await dependencies.prepareProject(dependencies.reservedPorts, dependencies.environment, options)
+      : await dependencies.prepareProject(dependencies.reservedPorts, dependencies.environment);
     slot.recordStack(project.rootDirectory);
     dependencies.onProjectPrepared?.({ ...project });
     if (interrupted) throw new Error(`Interrupted by ${interrupted} before the stack started`);
