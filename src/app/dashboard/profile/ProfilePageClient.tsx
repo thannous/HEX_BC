@@ -154,7 +154,7 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
 
   if (isLoading) {
     return (
-      <div className="min-h-svh max-w-6xl animate-fade-in">
+      <div className="min-h-svh max-w-6xl">
         <PageHeader title={PAGE_TITLE} />
         <LoadingState label="Chargement du profil…" className="min-h-[300px]" />
       </div>
@@ -162,7 +162,7 @@ export default function ProfilePageClient({ children }: { children?: ReactNode }
   }
 
   return (
-    <div className="max-w-6xl animate-fade-in">
+    <div className="max-w-6xl">
       <PageHeader
         title={PAGE_TITLE}
         actions={
