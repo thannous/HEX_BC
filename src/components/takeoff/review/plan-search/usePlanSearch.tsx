@@ -4,7 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, us
 
 import { useWorkspacePanels } from "@/components/workspace";
 import type { PlanBox } from "@/lib/takeoff/plan-bring";
-import { searchPlanSheets, type PlanSearchHit, type PlanSearchSheet } from "@/lib/takeoff/plan-search";
+import { preparePlanSearch, type PlanSearchHit, type PlanSearchSheet } from "@/lib/takeoff/plan-search";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 import type { WorkshopPanel } from "../AtelierVectorParts";
@@ -85,7 +85,8 @@ export function usePlanSearch({ enabled, jobId, planSetId, attested, reading, sh
   }, [attested, jobId, open, planSetId, reading?.source_download_url, sheets, store]);
 
   const named = useMemo(() => sheets.map((sheet) => planSearchSheet(sheet, sheets)), [sheets]);
-  const groups = useMemo(() => searchPlanSheets(named, index.indexes, deferredQuery), [deferredQuery, index.indexes, named]);
+  const search = useMemo(() => preparePlanSearch(deferredQuery), [deferredQuery]);
+  const groups = useMemo(() => search(named, index.indexes), [search, index.indexes, named]);
   const hits = useMemo(() => groups.flatMap((group) => group.hits), [groups]);
   const current = hits.find((hit) => hit.id === currentId) ?? null;
 

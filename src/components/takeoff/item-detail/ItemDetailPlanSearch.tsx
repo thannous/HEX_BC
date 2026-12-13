@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { WORKSPACE_PANE_ATTRIBUTE } from "@/components/workspace";
 import { COUNT_FORMAT } from "@/lib/format/fr";
 import {
-  compactSearchText, PLAN_SEARCH_MIN_LENGTH, searchPlanSheets, type PlanSearchHit, type PlanSearchSheet, type PlanSearchSheetIndex,
+  compactSearchText, PLAN_SEARCH_MIN_LENGTH, preparePlanSearch, type PlanSearchHit, type PlanSearchSheet, type PlanSearchSheetIndex,
 } from "@/lib/takeoff/plan-search";
 import { cn } from "@/lib/utils";
 
@@ -115,7 +115,8 @@ export function useItemDetailPlanSearch({ plan, enabled, target }: {
   const pageText = index.indexes.get(sheetId);
   const trade = useTradeLabels(target, sourceKey, plan.page, open, pageText);
   const byPoste = !query && trade.label && sheets.length > 0;
-  const groups = useMemo(() => searchPlanSheets(sheets, index.indexes, deferredQuery, trade.scans), [deferredQuery, index.indexes, sheets, trade.scans]);
+  const search = useMemo(() => preparePlanSearch(deferredQuery), [deferredQuery]);
+  const groups = useMemo(() => search(sheets, index.indexes, trade.scans), [search, index.indexes, sheets, trade.scans]);
   const freeHits = useMemo(() => groups.flatMap((group) => group.hits), [groups]);
   const [originId, setOriginId] = useState<string | null>(null);
   const from = !byPoste && query === deferredQuery ? freeHits.find(hit => hit.id === (originId ?? currentId)) : undefined;

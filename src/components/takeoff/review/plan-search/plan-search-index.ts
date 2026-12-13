@@ -1,5 +1,5 @@
 import type { PdfPageState } from "../usePdfPage";
-import { indexPlanSheet, type PlanSearchSheetIndex } from "@/lib/takeoff/plan-search";
+import { indexPlanSheet, releasePlanSearchGrid, type PlanSearchSheetIndex } from "@/lib/takeoff/plan-search";
 
 /**
  * The text index of a takeoff's sheets, read in the browser when the search is first opened and kept for the page's
@@ -48,8 +48,15 @@ type Store = {
 
 const destroy = (reader: Reader) => void reader.task.then((task) => task.destroy()).catch(() => undefined);
 
+function releaseGrids(store: Store) {
+  if (!store.reading && !store.holders && !store.listeners.size) {
+    store.snapshot.indexes.forEach(releasePlanSearchGrid);
+  }
+}
+
 /** The PDFs of a store no screen holds, let go once no reading uses them (one in use goes when its reading is done). */
 function letGo(store: Store) {
+  releaseGrids(store);
   if (store.holders > 0) return;
   store.readers.forEach((reader, pdfKey) => {
     if (reader.users > 0) return;
@@ -97,7 +104,9 @@ export function planSearchStore(key: string, total: number) {
   if (!store) {
     store = { snapshot: { indexes: new Map(), failed: new Set(), total, running: false, ms: null }, listeners: new Set(), asked: new Set(),
       reading: 0, readers: new Map(), holders: 0, cancelOnLeave: new Set() };
-    stores.set(key, store);
+    // Only browser tabs revisit a reading. Server renders have no PDF reader
+    // and must not retain an empty store for every plan seen by the process.
+    if (typeof window !== "undefined") stores.set(key, store);
   }
   const current = store;
   const update = (change: (snapshot: PlanSearchIndexSnapshot) => PlanSearchIndexSnapshot) => {
@@ -107,7 +116,10 @@ export function planSearchStore(key: string, total: number) {
   return {
     subscribe: (listener: () => void) => {
       current.listeners.add(listener);
-      return () => current.listeners.delete(listener);
+      return () => {
+        current.listeners.delete(listener);
+        releaseGrids(current);
+      };
     },
     snapshot: () => current.snapshot,
     /** Keeps the PDFs this store opens until the release it returns (an effect's cleanup), for the pages read later. */

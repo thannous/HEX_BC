@@ -120,6 +120,19 @@ describe("« Surbrillance du poste »: the text a reading cites, when nothing is
     ] });
   });
 
+  it("excludes earlier terms on touching edges and preserves separate places and term order", () => {
+    const index = indexPlanSheet("fictif#1", [
+      text("WC", 120, 400), text("WC", 120, 200),
+      text("LM", 120, 208), text("LM", 120, 409), text("LM", 200, 409),
+      text("Vasque", 200, 417), text("Vasque", 600, 150),
+    ], SIZE);
+    const cited = posteHighlightCited(index, ["« WC » et « LM »", "« Vasque »", "« wc »"]);
+    expect(cited.terms).toEqual(["WC", "LM", "Vasque"]);
+    expect(cited.hits.map(({ box }) => [box.x0, box.y1])).toEqual([
+      [0.12, 200 / 700], [0.12, 400 / 700], [0.12, 409 / 700], [0.2, 409 / 700], [0.6, 150 / 700],
+    ]);
+  });
+
   it("finds nothing when the page does not hold what is cited", () => {
     const index = indexPlanSheet("fictif#1", [text("REGARD", 100, 100)], SIZE);
     expect(posteHighlightCited(index, ["« SEPARATEUR EU GRAISSE »"])).toEqual({ terms: [], hits: [] });

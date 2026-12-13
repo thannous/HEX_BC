@@ -50,11 +50,13 @@ export function inlineLabelStrokes(block: LabelBlock, index: SegmentIndex) {
 export function glyphBox(text: VectorText): Box {
   const c = Math.cos(text.angle), s = Math.sin(text.angle);
   // Baseline from (x, y) along (c, s); the glyphs rise along (s, -c) in page space (y down).
-  const corners = [[0, 0], [text.width, 0], [0, text.height], [text.width, text.height]].map(([along, up]) => ({
-    x: text.x + c * along + s * up, y: text.y + s * along - c * up,
-  }));
   const box = emptyBox();
-  for (const corner of corners) extendBox(box, corner.x, corner.y);
+  const endX = text.x + c * text.width, endY = text.y + s * text.width;
+  const upX = s * text.height, upY = c * text.height;
+  extendBox(box, text.x, text.y);
+  extendBox(box, endX, endY);
+  extendBox(box, text.x + upX, text.y - upY);
+  extendBox(box, endX + upX, endY - upY);
   return box;
 }
 

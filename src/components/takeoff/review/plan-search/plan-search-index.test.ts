@@ -26,6 +26,7 @@ vi.mock("@/lib/takeoff/plan-pdf-client", () => ({
   },
 }));
 
+import * as planSearch from "@/lib/takeoff/plan-search";
 import { planSearchStore, type PlanSearchSource } from "./plan-search-index";
 
 const source = (pdfKey: string, page: number): PlanSearchSource =>
@@ -41,6 +42,29 @@ afterEach(() => {
 });
 
 describe("planSearchStore", () => {
+  it.each(["holder", "listener"])("releases the grid when the last %s leaves, keeping the text", async (last) => {
+    const store = planSearchStore("grid-" + last, 1);
+    const release = vi.spyOn(planSearch, "releasePlanSearchGrid");
+    try {
+      const leave = store.hold(), unsubscribe = store.subscribe(() => undefined);
+      store.start([source("a", 1)]);
+      await vi.waitFor(() => expect(store.snapshot().running).toBe(false));
+      const index = store.snapshot().indexes.get("a-1");
+      expect(index).toBeDefined();
+      const [first, second] = last === "holder" ? [unsubscribe, leave] : [leave, unsubscribe];
+      first();
+      expect(release).not.toHaveBeenCalled();
+      second();
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(release.mock.calls[0][0]).toBe(index);
+      store.start([source("a", 1)]);
+      expect(store.snapshot().indexes.get("a-1")).toBe(index);
+      expect(opened).toHaveLength(1);
+    } finally {
+      release.mockRestore();
+    }
+  });
+
   it("reads a viewer's PDF without downloading or cleaning it, returning it even after a page fails", async () => {
     const release = vi.fn();
     const cleanup = vi.fn();
