@@ -134,6 +134,33 @@ it("keeps all sheet lots without replacing the checked lot label and requires a 
   ]);
 });
 
+it("refines a lot number from a later explicit cell and links the plan without changing its saved scope", () => {
+  const study = studyWorkbook(["Lot 21", "Synthèse"].map((name, i) => ({
+    name, state: "read", truncated: false, uncached: false,
+    rows: i === 0 ? [] : [{ number: 32, cells: { C: "Lot 21 Plomberie" } }, { number: 33, cells: { C: "Lot 21" } }],
+  })));
+  expect(study.lots).toEqual([{ number: "21", sheet: 1, source: "Synthèse · C32", found: ["Plomberie"] }]);
+  const files = ["Liste.xlsx", "Plomberie/Plan.pdf"].map((path, i) => ({ path, size: 12, parts: [String(i)] }));
+  const signals = [{ ...identify(files[0].path), study }, identify(files[1].path)];
+  const { rows, lots } = buildTriage(files, signals, ["Lot 21"]);
+  expect(lots).toMatchObject([{ name: "Lot 21", count: 2, source: "Liste.xlsx · Synthèse · C32" }]);
+  expect(propose(rows[1], ["Lot 21"])[0]).toBe("keep");
+  expect(buildTriage(files, signals).lots.map(l => l.name)).toEqual(["Lot 21 · Plomberie"]);
+});
+
+it("keeps the first 20 lots in order, even when their evidence is completed after the cap", () => {
+  const entries = Array.from({ length: 21 }, (_, i) => "Lot " + (i + 1));
+  entries.push("Lot 1 et Lot 2 Ventilation", "Lot 1 Plomberie", "Lot 1 Ventilation");
+  const study = studyWorkbook([{
+    name: "Registre", state: "read", truncated: false, uncached: false,
+    rows: entries.map((A, i) => ({ number: i + 1, cells: { A } })),
+  }]);
+  expect(study.excessLots).toBe(true);
+  expect(study.lots.map(lot => lot.number)).toEqual(Array.from({ length: 20 }, (_, i) => String(i + 1)));
+  expect(study.lots[0]).toMatchObject({ found: ["Plomberie"], source: "Registre · A23" });
+  expect(study.lots[1]).toMatchObject({ found: [], source: "Registre · A2" });
+});
+
 it("rejects artificial zero from an uncached formula and retains a saved literal zero", async () => {
   const book = XLSX.utils.book_new();
   const sheet = XLSX.utils.aoa_to_sheet([

@@ -125,7 +125,7 @@ export function studyWorkbook(sheets: SampleSheet[]): WorkbookStudy {
     lots: [],
     excessLots: false,
   };
-  const seen = new Set<string>();
+  const evidence = new Map<string, WorkbookStudy["lots"][number]>();
   const numbers = new RegExp(numberPattern.source, "ig");
   sheets.forEach((s, index) => {
     if (s.state === "hidden") {
@@ -138,18 +138,22 @@ export function studyWorkbook(sheets: SampleSheet[]): WorkbookStudy {
     if (s.uncached) study.uncached++;
     if (!s.rows.length) study.empty++;
     function inspectLot(text: string, address?: string) {
-      if (study.excessLots || !/lot/i.test(text)) return;
+      if (!/lot/i.test(text)) return;
       const mentions = Array.from(text.replaceAll("_", " ").matchAll(numbers));
       for (const match of mentions) {
         const number = match[1].toUpperCase();
-        if (seen.has(number)) continue;
-        if (seen.size >= 20) {
+        const previous = evidence.get(number);
+        if (previous?.found.length) continue;
+        if (!previous && evidence.size >= 20) {
           study.excessLots = true;
-          break;
+          continue;
         }
-        seen.add(number);
+        // A tab can give only the number. Cite the first single-lot mention
+        // that actually identifies the trade, keeping the original lot order.
+        const found = mentions.length === 1 ? identify(text).found : [];
+        if (previous && !found.length) continue;
         const source = s.name.slice(0, 80) + (address ? " · " + address : "");
-        study.lots.push({ number, sheet: index, source, found: mentions.length === 1 ? identify(text).found : [] });
+        evidence.set(number, { number, sheet: index, source, found });
       }
     }
     inspectLot(s.name);
@@ -160,6 +164,7 @@ export function studyWorkbook(sheets: SampleSheet[]): WorkbookStudy {
       else study.omitted++;
     });
   });
+  study.lots = [...evidence.values()];
   return study;
 }
 
