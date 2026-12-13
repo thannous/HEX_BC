@@ -95,6 +95,24 @@ describe("the client of an affaire's fiche", () => {
     actions.update.mockImplementation((input: Parameters<typeof savedAs>[0]) => ok(savedAs(input, fiches)));
   });
 
+  it("keeps a newly added recipient selected with their contact details before saving", async () => {
+    const user = userEvent.setup();
+    const added = { ...MARC, customerId: OTHER_ID };
+    actions.saveContact.mockResolvedValueOnce({ ok: true, value: {
+      customer: { ...DURAND, contacts: [added] }, contactId: added.id,
+    } });
+    renderFiche();
+    const client = await openForm(user);
+    await user.type(client, "duran");
+    await user.click(await screen.findByRole("option", { name: DURAND.name }));
+    await user.click(screen.getByRole("button", { name: "Ajouter un destinataire" }));
+    const form = within(screen.getByRole("form", { name: "Nouvel interlocuteur" }));
+    await user.type(form.getByRole("textbox", { name: "Nom" }), "Fictif");
+    await user.click(form.getByRole("button", { name: "Enregistrer l’interlocuteur" }));
+    expect(screen.getByRole("combobox", { name: "Destinataire de l’offre" })).toHaveValue(added.id);
+    expect(screen.getByText("marc.fictif@example.test")).toBeVisible();
+  });
+
   it("picks a fiche found by its name, then the interlocutor of the offers, both saved with the affaire", async () => {
     const user = userEvent.setup();
     renderFiche();
@@ -102,7 +120,7 @@ describe("the client of an affaire's fiche", () => {
 
     await user.type(client, "atel");
     await user.click(await screen.findByRole("option", { name: "Ateliers Fictifs" }));
-    const contact = screen.getByRole("combobox", { name: "Interlocuteur du devis" });
+    const contact = screen.getByRole("combobox", { name: "Destinataire de l’offre" });
     expect(within(contact).getAllByRole("option").map((option) => option.textContent))
       .toEqual(["Aucun", "Léa Fictive — Conductrice de travaux", "Marc Fictif"]);
     expect(contact).toHaveValue("");
@@ -116,7 +134,7 @@ describe("the client of an affaire's fiche", () => {
     })));
     expect(await screen.findByRole("button", { name: "Modifier la fiche" })).toBeVisible();
     expect(fact("Client")).toBe("Ateliers Fictifs");
-    expect(fact("Interlocuteur du devis")).toBe("Léa Fictive — Conductrice de travaux\n01 00 00 00 01 · lea.fictive@example.test");
+    expect(fact("Destinataire de l’offre")).toBe("Léa Fictive — Conductrice de travaux\n01 00 00 00 01 · lea.fictive@example.test");
   });
 
   it("creates the fiche of a name no fiche bears and chooses it, without an interlocutor", async () => {
@@ -134,8 +152,8 @@ describe("the client of an affaire's fiche", () => {
 
     expect(actions.create).toHaveBeenCalledWith({ name: "Nouveau Client Fictif" });
     await waitFor(() => expect(client).toHaveValue("Nouveau Client Fictif"));
-    expect(screen.getByRole("combobox", { name: "Interlocuteur du devis" })).toHaveValue("");
-    expect(screen.getByText("Ajoutez ses interlocuteurs depuis « Fiche client ».")).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Destinataire de l’offre" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Ajouter un destinataire" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
 
     await waitFor(() => expect(actions.update).toHaveBeenCalledWith(expect.objectContaining({
@@ -158,7 +176,7 @@ describe("the client of an affaire's fiche", () => {
 
     expect(actions.create).not.toHaveBeenCalled();
     await waitFor(() => expect(client).toHaveValue("SCI Les Pins"));
-    expect(screen.getByRole("combobox", { name: "Interlocuteur du devis" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Destinataire de l’offre" })).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
 
     await waitFor(() => expect(actions.update).toHaveBeenCalledWith(expect.objectContaining({
@@ -188,14 +206,14 @@ describe("the client of an affaire's fiche", () => {
 
     await user.clear(client);
     await user.tab();
-    expect(screen.queryByRole("combobox", { name: "Interlocuteur du devis" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Destinataire de l’offre" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
 
     await waitFor(() => expect(actions.update).toHaveBeenCalledWith(expect.objectContaining({ clientName: null, customerId: null })));
     expect(actions.update.mock.calls[0]?.[0]).not.toHaveProperty("customerContactId");
     expect(await screen.findByRole("button", { name: "Modifier la fiche" })).toBeVisible();
     expect(fact("Client")).toBe("Non renseigné");
-    expect(fact("Interlocuteur du devis")).toBeNull();
+    expect(fact("Destinataire de l’offre")).toBeNull();
   });
 
   it("says in French why the save was refused, and keeps the form open", async () => {
@@ -216,7 +234,7 @@ describe("the client of an affaire's fiche", () => {
     const client = await openForm(user);
 
     expect(client).toHaveValue("Durand Fictif");
-    expect(screen.getByText("« Durand Fictif » n’a pas encore de fiche client : ouvrez la liste pour choisir sa fiche ou la créer.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Créer ou lier la fiche client" })).toBeVisible();
     await waitFor(() => expect(actions.search).toHaveBeenCalledWith({ query: "Durand Fictif" }));
     await user.click(screen.getByRole("button", { name: "Afficher les suggestions" }));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent))
@@ -229,7 +247,7 @@ describe("the client of an affaire's fiche", () => {
     expect(actions.create).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Modifier la fiche" })).toBeVisible();
     expect(fact("Client")).toBe("Durand Fictif");
-    expect(fact("Interlocuteur du devis")).toBeNull();
+    expect(fact("Destinataire de l’offre")).toBeNull();
   });
 
   it("adds an interlocutor through « Fiche client », which becomes the choice, then removes it", async () => {
@@ -274,7 +292,7 @@ describe("the client of an affaire's fiche", () => {
     expect(await within(dialog).findByText("Inès Fictive — Acheteuse")).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Terminer" }));
 
-    const contact = screen.getByRole("combobox", { name: "Interlocuteur du devis" });
+    const contact = screen.getByRole("combobox", { name: "Destinataire de l’offre" });
     await waitFor(() => expect(contact).toHaveValue(added.id));
     expect(screen.getByText("01 00 00 00 03 · ines.fictive@example.test")).toBeVisible();
 
@@ -286,7 +304,7 @@ describe("the client of an affaire's fiche", () => {
     expect(await within(again).findByText("Aucun interlocuteur sur cette fiche.")).toBeVisible();
     await user.click(within(again).getByRole("button", { name: "Terminer" }));
 
-    expect(screen.getByRole("combobox", { name: "Interlocuteur du devis" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Destinataire de l’offre" })).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     // The fiche did not change in this edit, and the interlocutor is back to none: neither is sent, the link stays.
     await waitFor(() => expect(actions.update).toHaveBeenCalled());
@@ -325,11 +343,11 @@ describe("the fiche read, and at the creation of an affaire", () => {
     const { unmount } = view({ clientName: "Ateliers Fictifs", customerId: FICHE_ID, customerContactId: MARC.id,
       customerContact: { id: MARC.id, firstName: "Marc", lastName: "Fictif", jobTitle: null, phone: null, email: MARC.email } });
     expect(fact("Client")).toBe("Ateliers Fictifs");
-    expect(fact("Interlocuteur du devis")).toBe("Marc Fictif\nmarc.fictif@example.test");
+    expect(fact("Destinataire de l’offre")).toBe("Marc Fictif\nmarc.fictif@example.test");
     unmount();
 
     view({ clientName: "Ateliers Fictifs", customerId: FICHE_ID });
-    expect(fact("Interlocuteur du devis")).toBe("Aucun");
+    expect(fact("Destinataire de l’offre")).toBe("Aucun");
   });
 
   it("says the interlocutor of the offers under the affaire's heading", () => {
@@ -369,7 +387,7 @@ describe("what leaves the « Client » field unchanged", () => {
     actions.update.mockImplementation((input: Parameters<typeof savedAs>[0]) => ok(savedAs(input, fiches)));
   });
 
-  const contactField = () => screen.getByRole("combobox", { name: "Interlocuteur du devis" });
+  const contactField = () => screen.getByRole("combobox", { name: "Destinataire de l’offre" });
 
   it("keeps the fiche and its interlocutor when a text typed is dismissed with Escape", async () => {
     const user = userEvent.setup();
@@ -405,7 +423,7 @@ describe("what leaves the « Client » field unchanged", () => {
     const client = await openForm(user);
 
     await user.clear(client);
-    expect(screen.queryByRole("combobox", { name: "Interlocuteur du devis" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Destinataire de l’offre" })).toBeNull();
     await user.type(client, "Mar");
     await user.keyboard("{Escape}");
 
@@ -425,7 +443,7 @@ describe("what leaves the « Client » field unchanged", () => {
     await user.type(client, "{Control>}a{/Control}Martin Fictif");
     await user.click(screen.getByLabelText("Référence"));
     expect(client).toHaveValue("Martin Fictif");
-    expect(screen.queryByRole("combobox", { name: "Interlocuteur du devis" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Destinataire de l’offre" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(actions.update).toHaveBeenCalledWith(expect.objectContaining({ clientName: "Martin Fictif" })));
     expect(actions.update.mock.calls[0]?.[0]).not.toHaveProperty("customerId");
@@ -503,7 +521,7 @@ describe("a fiche emptied then dismissed, with a search that filters as the serv
     actions.update.mockImplementation((input: Parameters<typeof savedAs>[0]) => ok(savedAs(input, fiches)));
   });
 
-  const contactField = () => screen.getByRole("combobox", { name: "Interlocuteur du devis" });
+  const contactField = () => screen.getByRole("combobox", { name: "Destinataire de l’offre" });
 
   /** Waits for the search of `query` to be asked and answered: the list then holds only what it found. */
   async function searched(query: string) {
@@ -648,7 +666,7 @@ describe("a fiche emptied then dismissed, with a search that filters as the serv
     await user.click(screen.getByLabelText("Référence"));
 
     expect(client).toHaveValue("Mar");
-    expect(screen.queryByRole("combobox", { name: "Interlocuteur du devis" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Destinataire de l’offre" })).toBeNull();
     const sent = await save(user);
     expect(sent).toMatchObject({ clientName: "Mar", customerId: null });
   });
@@ -703,7 +721,7 @@ describe("« Fiche client », its interlocutors and the focus", () => {
     await within(dialog).findByText("Hugo Fictif — Gérant");
     await user.click(within(dialog).getByRole("button", { name: "Terminer" }));
 
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Interlocuteur du devis" })).toHaveValue(INES.id));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Destinataire de l’offre" })).toHaveValue(INES.id));
   });
 
   it("says the fields to correct and puts the focus in the first one", async () => {

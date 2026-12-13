@@ -28,6 +28,9 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
   // Updating the stored bounds clears the checked scale. Preview a drag locally until
   // release so a second finger can take the pointer for a pinch without losing the check.
   const [preview, setPreview] = useState<{ index: number; bounds: Box } | null>(null);
+  const zone = zones[active];
+  const reference = zone?.reference;
+  const check = zone && zoneCheck(zone);
   function discard(e: PointerEvent) {
     if (drag.current?.id !== e.pointerId) return;
     drag.current = null;
@@ -101,5 +104,13 @@ export function PlanZoneFrames({ zones, width, height, active, editable, select,
       {!pointing && zones[active]?.reference && <line x1={zones[active].reference.from.x} y1={zones[active].reference.from.y}
         x2={zones[active].reference.to.x} y2={zones[active].reference.to.y} stroke="var(--primary)" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
     </svg>}
+    {!pointing && !preview && reference && reference.metres > 0 && check && zone.ratio > 0 &&
+      <span className="plan-zone-measure" data-checked={check.consistent}
+        style={{ left: clamp((reference.from.x + reference.to.x) / 2 / width * 100, 30, 70) + "%",
+          top: clamp((reference.from.y + reference.to.y) / 2 / height * 100, 12, 97) + "%" }}>
+        {reference.metres.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} m
+        {" · Écart "}{Math.round(Math.abs(check.measured - reference.metres) * 1000).toLocaleString("fr-FR")} mm
+        {" · "}{check.consistent ? (zone.include ? "Zone incluse" : "Échelle contrôlée") : "Échelle à vérifier"}
+      </span>}
   </div>;
 }

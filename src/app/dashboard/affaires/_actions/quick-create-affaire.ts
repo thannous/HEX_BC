@@ -1,6 +1,8 @@
 "use server";
 
+import { tenderFields, tenderColumns, type TenderInsert } from "@/lib/affaires/tender-details";
 import { revalidatePath } from "next/cache";
+import { assertCustomerLink } from "@/lib/customers/repository";
 import { z } from "zod";
 
 import {
@@ -15,6 +17,9 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 const affaireProjectMetadataSchema = z.object({
+  ...tenderFields,
+  customerId: z.string().uuid().nullish(),
+  customerContactId: z.string().uuid().nullish(),
   projectName: z.string().trim().min(1, "Nom projet requis.").max(200),
   clientName: z.string().trim().max(200).nullable().optional(),
   reference: z.string().trim().max(200).nullable().optional(),
@@ -38,6 +43,8 @@ export type ManualEstimateEntryPointResult = {
 };
 
 function revalidateQuickCreatePaths(projectId: string, versionId: string | null) {
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/direction");
   revalidatePath("/dashboard/affaires");
   revalidatePath(`/dashboard/affaires/${projectId}`);
   revalidatePath("/dashboard/imports");
@@ -77,11 +84,13 @@ async function createProjectWithBlankEstimate({
   reference,
   linkedImportId,
   expectedEngine,
+  tender,
 }: {
   projectName: string;
   clientName: string | null;
   reference: string | null;
   linkedImportId?: string | null;
+  tender: TenderInsert;
   expectedEngine: 2 | 3;
 }) {
   const created = await createEstimate({
@@ -90,6 +99,7 @@ async function createProjectWithBlankEstimate({
       client_name: clientName,
       reference,
     },
+    ...(Object.keys(tender).length ? { tender } : {}),
     creation_mode: "blank",
     version: { expected_calc_engine_version: expectedEngine },
     ...(linkedImportId ? { linked_import_id: linkedImportId } : {}),
@@ -129,6 +139,7 @@ async function createAndOptionallyLinkEmptyAffaire(input: {
   membership: Awaited<ReturnType<typeof getQuickCreateContext>>["membership"];
   userId: string;
   isTenantAdmin: boolean;
+  tender: TenderInsert;
   projectName: string;
   clientName: string | null;
   reference: string | null;
@@ -149,6 +160,7 @@ async function createAndOptionallyLinkEmptyAffaire(input: {
   }
 
   const { projectId, versionId } = await createProjectWithBlankEstimate({
+    tender: input.tender,
     projectName: input.projectName,
     clientName: input.clientName,
     reference: input.reference,
@@ -181,7 +193,16 @@ export async function initializeAffaireDraft(
 
   const context = await getQuickCreateContext();
 
+  const { customerId, customerContactId } = parsed.data;
+  if (customerContactId && !customerId) throw new Error("Choisissez la fiche client du destinataire.");
+  if (customerId) {
+    await assertCustomerLink({ supabase: context.supabase, tenantId: context.membership.tenant_id }, customerId, customerContactId ?? null);
+  }
   return createAndOptionallyLinkEmptyAffaire({
+    tender: {
+      ...tenderColumns(parsed.data),
+      ...(customerId ? { customer_id: customerId, customer_contact_id: customerContactId ?? null } : {}),
+    },
     supabase: context.supabase,
     membership: context.membership,
     userId: context.userId,

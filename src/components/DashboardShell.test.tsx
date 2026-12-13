@@ -144,6 +144,7 @@ function renderShell(pathname: string, widthRem: number, children: React.ReactNo
 }
 
 beforeEach(() => {
+  localStorage.setItem("mergeone:menu-labels", "hidden");
   state.pathname = "/dashboard";
   state.followed = [];
 });
@@ -186,7 +187,7 @@ describe("the shell without a header", () => {
     const bar = screen.getByRole("banner", { name: "MergeOne" });
     // The bar keeps the brand, the search and the Menu; the rest is in the Menu.
     expect(within(bar).getByRole("link", { name: "MergeOne — Accueil" })).toBeVisible();
-    expect(within(bar).getByRole("button", { name: "Recherche rapide" })).toBeVisible();
+    expect(within(bar).getByRole("button", { name: "Rechercher" })).toBeVisible();
     expect(within(bar).queryByRole("navigation", { name: "Navigation globale" })).not.toBeInTheDocument();
     expect(within(bar).queryByRole("button", { name: /^Compte de / })).not.toBeInTheDocument();
 
@@ -223,13 +224,26 @@ describe("the shell without a header", () => {
     expect(within(within(rail).getByRole("navigation", { name: "Navigation globale" })).getAllByRole("link")[0]).toHaveAccessibleName("Accueil");
     expect(within(rail).queryByRole("link", { name: "MergeOne — Accueil" })).not.toBeInTheDocument();
     expect(within(rail).queryByRole("link", { name: "Nouvelle affaire" })).not.toBeInTheDocument();
-    expect(within(rail).getByRole("button", { name: "Compte de Camille Fictive, CF" })).toBeVisible();
+    const search = within(rail).getByRole("button", { name: "Rechercher" });
+    expect(search).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
+    expect(within(search).getByText("Rechercher")).toBeVisible();
+    expect(within(rail).getByRole("button", { name: "Compte de CF Camille Fictive" })).toBeVisible();
     expect(within(rail).getByRole("button", { name: "Se déconnecter" })).toBeVisible();
     expect(within(rail).queryByRole("button", { name: "Ouvrir le menu principal" })).not.toBeInTheDocument();
     // The status bar begins with the product's name, as text.
     const status = screen.getByRole("contentinfo");
     expect(within(status).getByText("MergeOne")).toBeVisible();
     expect(within(status).getByText("MergeOne").closest("a")).toBeNull();
+  });
+
+  it("shows labels on a first visit and remembers an explicit collapse", () => {
+    localStorage.removeItem("mergeone:menu-labels");
+    renderShell("/dashboard", SIDEBAR_FROM + 4);
+    const menu = screen.getByRole("button", { name: "Menu MergeOne" });
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(menu);
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+    expect(localStorage.getItem("mergeone:menu-labels")).toBe("hidden");
   });
 
   it("opens the full menu by a press on the « M », its wordmark and labels beside the icons, and closes it on Escape", async () => {
@@ -288,7 +302,7 @@ describe("the shell without a header", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
     const opener = screen.getByRole("button", { name: "Menu MergeOne" });
-    const account = screen.getByRole("button", { name: "Compte de Camille Fictive, CF" });
+    const account = screen.getByRole("button", { name: "Compte de CF Camille Fictive" });
     const page = screen.getByRole("button", { name: "Action de la page" });
 
     // The page rendered under a resting mouse: the browser says it is over the rail, but it did not move there.
@@ -322,7 +336,7 @@ describe("the shell without a header", () => {
     const rail = screen.getByRole("banner", { name: "MergeOne" });
     const opener = within(rail).getByRole("button", { name: "Menu MergeOne" });
     // A mouse rests on the rail without having moved there: it holds nothing open.
-    fireEvent.pointerOver(within(rail).getByRole("button", { name: "Recherche rapide" }), { pointerType: "mouse" });
+    fireEvent.pointerOver(within(rail).getByRole("button", { name: "Rechercher" }), { pointerType: "mouse" });
     while (!rail.contains(document.activeElement)) await user.tab();
     expect(opener).toHaveAttribute("aria-expanded", "true");
     act(() => screen.getByRole("button", { name: "Action de la page" }).focus());
@@ -346,7 +360,7 @@ describe("the shell without a header", () => {
     fireEvent.click(opener);
     expect(opener).toHaveAttribute("aria-expanded", "true");
     act(() => screen.getByRole("button", { name: "Action de la page" }).focus());
-    expect(opener).toHaveAttribute("aria-expanded", "false");
+    expect(opener).toHaveAttribute("aria-expanded", "true");
   });
 
   it("opens the full menu on focus only when Tab brings the focus in, never for a focus given back to the rail", async () => {
@@ -354,7 +368,7 @@ describe("the shell without a header", () => {
     renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
     const rail = screen.getByRole("banner", { name: "MergeOne" });
     const opener = within(rail).getByRole("button", { name: "Menu MergeOne" });
-    const account = within(rail).getByRole("button", { name: "Compte de Camille Fictive, CF" });
+    const account = within(rail).getByRole("button", { name: "Compte de CF Camille Fictive" });
 
     // A pencil opens the account; Escape closes it and gives the focus back to its control in the rail.
     await user.pointer({ keys: "[TouchA]", target: account });
@@ -366,7 +380,7 @@ describe("the shell without a header", () => {
 
     // A script moving the focus into the rail (a dialog giving it back) opens nothing either.
     act(() => screen.getByRole("button", { name: "Action de la page" }).focus());
-    act(() => within(rail).getByRole("button", { name: "Recherche rapide" }).focus());
+    act(() => within(rail).getByRole("button", { name: "Rechercher" }).focus());
     expect(opener).toHaveAttribute("aria-expanded", "false");
 
     // Tab walking in does.
@@ -380,7 +394,7 @@ describe("the shell without a header", () => {
     renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
     const rail = screen.getByRole("banner", { name: "MergeOne" });
     const opener = within(rail).getByRole("button", { name: "Menu MergeOne" });
-    const account = within(rail).getByRole("button", { name: "Compte de Camille Fictive, CF" });
+    const account = within(rail).getByRole("button", { name: "Compte de CF Camille Fictive" });
     await user.hover(account);
     await waitFor(() => expect(opener).toHaveAttribute("aria-expanded", "true"));
     await user.click(account);

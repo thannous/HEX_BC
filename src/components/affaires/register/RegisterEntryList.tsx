@@ -14,7 +14,8 @@ import {
 } from "@/lib/affaires/register";
 import { cn } from "@/lib/utils";
 
-import type { PendingTransition } from "./registerTypes";
+import type { AffaireRegisterCardProps, PendingTransition } from "./registerTypes";
+import { ConsultationRulesCheck } from "../ConsultationRulesCheck";
 import {
   formatDateTime,
   getEntryContextSummary,
@@ -26,6 +27,8 @@ import {
 } from "./registerViewModel";
 
 type RegisterEntryListProps = {
+  projectId?: string;
+  briefContext?: AffaireRegisterCardProps["briefContext"];
   items: AffaireRegisterEntry[];
   hasActiveFilters: boolean;
   isReadOnly: boolean;
@@ -71,6 +74,8 @@ function opensFromRow(event: MouseEvent<HTMLTableRowElement>) {
  * a pen as with a mouse; the keyboard and assistive technologies keep its one named control.
  */
 function RegisterEntryRows({
+  projectId,
+  briefContext,
   entry,
   isReadOnly,
   isMutationPending,
@@ -91,6 +96,8 @@ function RegisterEntryRows({
   const impact = getRegisterEntryImpact(entry);
   const statusPanel = getEntryStatusPanel(entry);
   const kind = AFFAIRE_REGISTER_KIND_LABELS[entry.kind];
+  const previous = entry.kind === "assumption" && entry.originKind === "ai" && !entry.versionId &&
+    briefContext?.assumptions && !briefContext.assumptions.includes(entry.text);
   const verb = isReadOnly ? "Consulter" : "Traiter";
 
   return (
@@ -109,6 +116,7 @@ function RegisterEntryRows({
           {/* Two lines at most while closed: the columns said elsewhere fold first, and the whole sentence is in the
               title and in the opened point. */}
           <span className="affaire-register-sentence" title={expanded ? undefined : entry.text}>{entry.text}</span>
+          {previous && <span className="block text-xs font-medium text-warning">Absente du brief actuel · à rapprocher</span>}
           <div data-unfold-below="48" className="text-xs text-muted-foreground">
             <span data-unfold-below="36"><ImpactLabel impact={impact} /> · </span>
             {kind}
@@ -138,6 +146,15 @@ function RegisterEntryRows({
           <div className="grid gap-6 @min-[40rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-4">
               <p className="text-sm text-foreground-secondary">{getEntryContextSummary(entry)}</p>
+              {expanded && projectId && entry.kind === "missing_piece" &&
+                <ConsultationRulesCheck projectId={projectId} documents={briefContext?.documents} />}
+              {previous && <div className="space-y-2 text-sm">
+                <strong>Comparer avec les hypothèses du brief actuel</strong>
+                {briefContext?.assumptions?.length ? <ul className="list-disc pl-4">
+                  {briefContext.assumptions.map(text => <li key={text}>{text}</li>)}
+                </ul> : <p>Aucune hypothèse dans le brief actuel.</p>}
+                <p>Si cette formulation a été remplacée, précisez laquelle fait foi dans la décision. Gardez les obligations distinctes ouvertes.</p>
+              </div>}
               <DefinitionList items={[
                 { term: "Sévérité", value: AFFAIRE_REGISTER_SEVERITY_LABELS[entry.severity], mono: false },
                 { term: "Statut", value: getEntryStatusLabel(entry), mono: false },

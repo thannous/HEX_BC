@@ -330,7 +330,7 @@ if (!existsSync(liveProbePath)) test("AUTO13 a reviewed instruction proposes doc
     await brief.getByRole("button", "Enregistrer la consigne", { exact: true }).click();
     await expect(brief.getByRole("button", "Modifier la consigne", { exact: true })).toBeEnabled();
     await reviewBriefSections(screen);
-    await brief.getByRole("button", "Confirmer le brief", { exact: true }).click();
+    await brief.getByRole("button", "Préparer le métré", { exact: true }).click();
     const page = takeoffPreparationPage({ screen });
     await openPreparationStep(page, "Mes documents");
     const roof = page.getByRole("checkbox", /Utiliser .*plan-toiture\.pdf/);
@@ -660,7 +660,13 @@ for (const scenario of copyScenarios) {
         expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);
         expect(await readOwnedAffaireJobs(projectId)).toHaveLength(1);
         expect(await planReads() - before).toBe(1);
+        const beforeReplacement = (await readOwnedBrief(projectId))!.updated_at;
         expect((await bucket.update(filePath, changed, { contentType: "application/pdf" })).error).toBeNull();
+        // A new plan revision invalidates the brief. Reconcile it before selecting the changed copy.
+        await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+        await browser.reload();
+        await prepareIntakeBrief(screen);
+        await expect.poll(async () => (await readOwnedBrief(projectId))?.updated_at, DEV_SERVER_WORK).not.toBe(beforeReplacement);
         await (await openBriefConfirmation(ui, projectId, owner.userId, true, "closed", false)).click();
         await openPreparationStep(dialog, "Mes documents");
         await expect(twin).toBeEnabled();

@@ -275,6 +275,47 @@ describe("UnifiedImportFlow", () => {
     vi.unstubAllGlobals();
   });
 
+  it("holds navigation while a mapping would be lost, then releases it on explicit cancellation", async () => {
+    const exit = vi.fn();
+    render(<UnifiedImportFlow projectId="22" registerExit={exit} />);
+    await screen.findByRole("button", { name: /Suivant : Aperçu/i });
+    const navigate = vi.fn();
+    confirmMock.mockResolvedValueOnce(false);
+    await exit.mock.lastCall?.[0](navigate);
+    expect(navigate).not.toHaveBeenCalled();
+    confirmMock.mockResolvedValueOnce(true);
+    await exit.mock.lastCall?.[0](navigate);
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it("opens the new version without asking for an existing plan again", async () => {
+    const user = userEvent.setup();
+    const redirectTo = "/dashboard/estimates/44444444-4444-4444-8444-444444444444/edit";
+    confirmUnifiedImportFlowMock.mockResolvedValue({
+      mode: "version_created", versionNumber: 2, versionId: "44", projectId: "22", redirectTo,
+      stats: { insertedRows: 5, invalidRows: 0, insertedSections: 0 },
+      lineSummary: { positiveQuantities: 5, withoutQuantity: 0, missingPrices: 5 },
+    });
+    const exit = vi.fn();
+    const complete = vi.fn();
+    render(<UnifiedImportFlow projectId="22" takeoffEnabled existingPlanCount={1} registerExit={exit} onComplete={complete} />);
+    await screen.findByRole("button", { name: /Suivant : Aperçu/i });
+    await advanceToConfirmation(user);
+    expect(screen.queryByText("Reprise du métré")).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: /Créer le chiffrage/i }));
+    expect(await screen.findByText(/5 quantités importées · 5 prix à compléter/)).toBeVisible();
+    expect(screen.getByText(/1 plan au dossier/)).toBeVisible();
+    expect(screen.queryByText(/quantité nulle/)).toBeNull();
+    const navigate = vi.fn();
+    await exit.mock.lastCall?.[0](navigate);
+    expect(navigate).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Retour à l’affaire" }));
+    expect(complete).toHaveBeenCalledWith(expect.objectContaining({ versionNumber: 2 }));
+    await user.click(screen.getByRole("button", { name: "Ouvrir V2" }));
+    expect(mockPush).toHaveBeenCalledWith(redirectTo);
+    expect(screen.queryByText("Plans step")).toBeNull();
+  });
+
   it("pins confirmation to the previewed carry-over source version", async () => {
     const user = userEvent.setup();
 
@@ -424,7 +465,7 @@ describe("UnifiedImportFlow", () => {
     await advanceToConfirmation(user);
 
     const createButton = await screen.findByRole("button", {
-      name: /Analyse du carry-over/i,
+      name: /Vérification des métrés/i,
     });
     expect(createButton).toBeDisabled();
 
@@ -509,7 +550,7 @@ describe("UnifiedImportFlow", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Upload")).toBeInTheDocument();
+      expect(screen.getByText("Fichier")).toBeInTheDocument();
     });
 
     const fileInput = container.querySelector("input[type='file']");

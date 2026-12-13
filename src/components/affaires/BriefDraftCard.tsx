@@ -34,11 +34,15 @@ import type { useBriefSectionReview } from "./useBriefSectionReview";
 import { ScopeInstructionEditor } from "./ScopeInstructionEditor";
 import { sameInstruction, type ScopeInstruction } from "@/lib/affaires/scope-instruction";
 import { BriefSectionEditor } from "./BriefSectionEditor";
+import type { DossierDocument } from "@/lib/affaires/document-triage";
 
 type BriefDraftCardProps = {
+  projectLot?: string | null;
+  documents?: readonly DossierDocument[];
   review: ReturnType<typeof useBriefSectionReview>;
   projectId: string;
   briefDraft: AffaireIntakeBriefDraft | null;
+  briefOutdated?: boolean;
   isReadOnly?: boolean;
   hideConfirmAction?: boolean;
   hasPlans?: boolean;
@@ -61,7 +65,8 @@ function buildSourceLookup(sources: AffaireIntakeBriefSource[]) {
   return map;
 }
 
-function BriefStatusBadge({ status }: { status: "a_confirmer" | "confirme" }) {
+function BriefStatusBadge({ status }: { status: "a_confirmer" | "confirme" | "outdated" }) {
+  if (status === "outdated") return <Badge variant="warning">À actualiser</Badge>;
   if (status === "confirme") {
     return <Badge variant="success">Confirmé</Badge>;
   }
@@ -69,9 +74,12 @@ function BriefStatusBadge({ status }: { status: "a_confirmer" | "confirme" }) {
 }
 
 export function BriefDraftCard({
+  projectLot,
+  documents,
   review,
   projectId,
   briefDraft,
+  briefOutdated = false,
   isReadOnly,
   hideConfirmAction = false,
   hasPlans = false,
@@ -81,7 +89,7 @@ export function BriefDraftCard({
 }: Readonly<BriefDraftCardProps>) {
   const router = useRouter();
   const toast = useToast();
-  type EditableSection = BriefReviewSection | "summary" | "instruction";
+  type EditableSection = BriefReviewSection | "summary" | "instruction" | "lots";
   const [editor, setEditor] = useState<{
     section: EditableSection; projectId: string; initial: string[]; revision?: string;
   } | null>(null);
@@ -93,11 +101,11 @@ export function BriefDraftCard({
   const reviewCountId = useId();
   const { reviewedSections, toggleReview } = review;
   const allReviewed = reviewedSections.length === BRIEF_REVIEW_SECTIONS.length;
-  const confirmBrief = useCallback(() => {
-    if (!allReviewed || isReadOnly || isEditing || isPending || briefDraft?.status !== "a_confirmer") return;
+  const confirmBrief = useCallback((choice: "alone" | "prepare") => {
+    if (briefOutdated || !allReviewed || isReadOnly || isEditing || isPending || briefDraft?.status !== "a_confirmer") return;
     setError(null);
-    if (onPrepareTakeoff) {
-      onPrepareTakeoff();
+    if (choice === "prepare") {
+      onPrepareTakeoff?.();
       return;
     }
     const revision = briefDraft.updatedAt;
@@ -120,7 +128,7 @@ export function BriefDraftCard({
         setError("Impossible de confirmer le brief. Actualisez le dossier et réessayez.");
       }
     });
-  }, [allReviewed, isReadOnly, isEditing, isPending, briefDraft, onPrepareTakeoff, projectId, reviewedSections, router, toast]);
+  }, [allReviewed, isReadOnly, isEditing, isPending, briefDraft, briefOutdated, onPrepareTakeoff, projectId, reviewedSections, router, toast]);
   const sectionRef = useRef<HTMLElement>(null);
   const sourceLookup = briefDraft ? buildSourceLookup(briefDraft.sources) : new Map<string, AffaireIntakeBriefSource[]>();
 
@@ -138,18 +146,19 @@ export function BriefDraftCard({
         return;
       }
 
-      confirmBrief();
+      confirmBrief(onPrepareTakeoff ? "prepare" : "alone");
     };
 
     document.addEventListener(COCKPIT_OPEN_SURFACE_EVENT, handleOpenSurface);
     return () =>
       document.removeEventListener(COCKPIT_OPEN_SURFACE_EVENT, handleOpenSurface);
-  }, [briefDraft, isReadOnly, isEditing, confirmBrief, projectId]);
+  }, [briefDraft, isReadOnly, isEditing, confirmBrief, projectId, onPrepareTakeoff]);
 
   function startEdit(section: EditableSection) {
     if (!briefDraft || isReadOnly || isPending || activeEditor) return;
     setError(null);
-    const initial = section === "instruction" ? [] : section === "summary" ? [briefDraft.summary] : briefDraft[BRIEF_REVIEW_FIELDS[section]];
+    const initial = section === "instruction" ? [] : section === "summary" ? [briefDraft.summary]
+      : section === "lots" ? briefDraft.lots : briefDraft[BRIEF_REVIEW_FIELDS[section]];
     setEditor({ section, initial, projectId, revision: briefDraft.updatedAt });
   }
 
@@ -158,19 +167,25 @@ export function BriefDraftCard({
     requestAnimationFrame(() => sectionRef.current?.querySelector<HTMLButtonElement>(`[data-edit-section="${section}"]`)?.focus());
   }
 
-  function saveSection(items: string[], instruction?: ScopeInstruction) {
+  function saveSection(items: string[], instruction?: ScopeInstruction, teamNote?: string) {
     if (!activeEditor || isPending) return;
     const { section, initial, revision: expectedUpdatedAt } = activeEditor;
     const values = section === "summary" ? [items[0].trim()]
+      : section === "lots" ? normalizeAffaireIntakeTextList(items, { maxItems: 20, maxLength: 160 })
       : normalizeAffaireIntakeTextList(items, { maxItems: 12, maxLength: 280 });
-    if (section === "instruction" ? sameInstruction(instruction, briefDraft?.scopeInstruction)
+    if (section === "instruction" ? !teamNote && sameInstruction(instruction, briefDraft?.scopeInstruction)
       : JSON.stringify(values) === JSON.stringify(initial)) {
       closeEditor(section);
       return;
     }
     startTransition(async () => {
       try {
-        const changes = section === "instruction" ? { scopeInstruction: instruction ?? null }
+        const changes = teamNote && briefDraft ? {
+          vigilancePoints: [...briefDraft.vigilancePoints, teamNote],
+          ...(instruction && { scopeInstruction: instruction }),
+        }
+          : section === "instruction" ? { scopeInstruction: instruction ?? null }
+          : section === "lots" ? { lots: values }
           : section === "summary" ? { summary: values[0] } : { [BRIEF_REVIEW_FIELDS[section]]: values };
         await updateAffaireBrief({ projectId, expectedUpdatedAt, ...changes });
         closeEditor(section);
@@ -212,14 +227,14 @@ export function BriefDraftCard({
         year: "numeric",
       })
     : null;
-  const isConfirmedBrief = briefDraft?.status === "confirme";
-  const requiresConfirmation = briefDraft?.status === "a_confirmer";
+  const isConfirmedBrief = !briefOutdated && briefDraft?.status === "confirme";
+  const requiresConfirmation = !briefOutdated && briefDraft?.status === "a_confirmer";
   return (
     <section ref={sectionRef} className="brief-review" aria-label="Brief affaire">
       <header className="brief-review-header">
         <div className="brief-review-heading">
           <h2>Revoir le brief</h2>
-          {briefDraft && <BriefStatusBadge status={briefDraft.status} />}
+          {briefDraft && <BriefStatusBadge status={briefOutdated ? "outdated" : briefDraft.status} />}
           {generationDate && (
             <p className="brief-generation-date">Généré le {generationDate}</p>
           )}
@@ -246,27 +261,42 @@ export function BriefDraftCard({
       )}
 
       {briefDraft && (
-        <BriefReviewPanel projectId={projectId} briefDraft={briefDraft} sourceLookup={sourceLookup}
+        <BriefReviewPanel projectId={projectId} briefOutdated={briefOutdated} briefDraft={briefDraft} sourceLookup={sourceLookup}
+          documents={documents}
           reviewedSections={reviewedSections} onToggleReview={!isReadOnly && requiresConfirmation ? toggleReview : undefined}
-          reviewPending={isPending || isEditing} hasPlans={hasPlans} canPrepare={Boolean(onPrepareTakeoff && !isReadOnly)}
+          reviewPending={isPending || isEditing} hasPlans={hasPlans} canPrepare={Boolean(onPrepareTakeoff && !isReadOnly && !briefOutdated)}
           onEdit={!isReadOnly ? startEdit : undefined} editingSection={activeEditor?.section}
           editor={activeEditor?.section === "instruction"
             ? <ScopeInstructionEditor draft={briefDraft} pending={isPending} error={error}
-              onSave={instruction => saveSection([], instruction)}
+              onSave={(instruction, note) => saveSection([], instruction, note)}
+              onSaveNote={note => saveSection([], undefined, note)}
               onCancel={() => { setError(null); closeEditor("instruction"); }} />
             : activeEditor && <BriefSectionEditor key={activeEditor.section} section={activeEditor.section}
+            projectLot={projectLot}
             initial={activeEditor.initial} pending={isPending} onSave={saveSection}
             onCancel={() => { setError(null); closeEditor(activeEditor.section); }} error={error} />}
           onResolvePlanGap={!isReadOnly && !isPending && !isEditing && briefDraft.updatedAt ? handleResolvePlanGap : undefined} />
       )}
 
       {briefDraft ? <footer className="brief-review-footer">
-        <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>Le brief confirmé sert de référence au chiffrage. Les réserves restent à traiter.</span></p>
+        <p className="brief-confirmation-note"><InfoIcon size={19} aria-hidden="true" /><span>
+          {briefOutdated ? "Le dossier ou son responsable a changé. Vérifiez le classement des pièces avant de choisir « Actualiser le brief »."
+            : "Le brief confirmé sert de référence au chiffrage."}
+        </span></p>
         <div className="brief-review-actions">
           {onBackToDossier ? <button type="button" className="brief-text-action" onClick={onBackToDossier}>Retour au dossier</button> : null}
           {requiresConfirmation && !isReadOnly && !hideConfirmAction ? <div className="brief-confirm-action">
             <span id={reviewCountId} role="status" className="brief-review-count"><span>Rubriques validées</span> <strong>{reviewedSections.length} sur {BRIEF_REVIEW_SECTIONS.length}</strong></span>
-            <Button size="lg" onClick={confirmBrief} disabled={!allReviewed || isEditing} aria-describedby={reviewCountId} loading={isPending}>Confirmer le brief<ArrowRightIcon size={17} aria-hidden="true" /></Button>
+            {onPrepareTakeoff && (
+              <Button size="lg" variant="outline" onClick={() => confirmBrief("prepare")}
+                disabled={!allReviewed || isEditing || isPending} aria-describedby={reviewCountId}>
+                Préparer le métré<ArrowRightIcon size={17} aria-hidden="true" />
+              </Button>
+            )}
+            <Button size="lg" onClick={() => confirmBrief("alone")} disabled={!allReviewed || isEditing}
+              aria-describedby={reviewCountId} loading={isPending}>
+              {onPrepareTakeoff ? "Confirmer sans métré" : "Confirmer le brief"}
+            </Button>
           </div> : null}
         </div>
       </footer> : null}

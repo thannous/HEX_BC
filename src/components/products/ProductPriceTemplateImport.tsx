@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { useRouter } from "next/navigation";
+import { useOptionalUserContext, type UserProfile } from "@/lib/auth/user-context";
+import { canAddToCatalogue } from "@/lib/catalogue/access";
+import { offerWorkbookFile } from "./costing-workbook/file-handoff";
 import { DownloadIcon } from "lucide-react";
 
 import { Alert } from "@/components/ui/alert";
@@ -68,12 +72,31 @@ const currencyFormatter = new Intl.NumberFormat("fr-FR", {
   currency: "EUR",
 });
 
+function OpenSupplierWorkbook({ file, profile, onClose }: { file: File; profile: UserProfile; onClose: () => void }) {
+  const router = useRouter();
+  return (
+    <div className="space-y-2 rounded-control border border-border p-2">
+      <h3 className="font-semibold">Classeur libre · {file.name}</h3>
+      <p className="text-sm">Ce fichier ne suit pas le modèle MergeOne. Vérifiez ses colonnes dans l’aperçu des articles.
+        Les brouillons et les références fournisseur restent à valider avant de chiffrer.</p>
+      <Button type="button" onClick={() => {
+        const ticket = offerWorkbookFile(file, profile);
+        if (!ticket) return;
+        onClose();
+        router.push(`/dashboard/products/import-workbook?file=${ticket}`);
+      }}>Ouvrir l’aperçu du classeur</Button>
+    </div>
+  );
+}
+
 export function ProductPriceTemplateImport({
   open,
   title = "Importer des produits et tarifs",
   onClose,
   onImported,
 }: Readonly<ProductPriceTemplateImportProps>) {
+  const profile = useOptionalUserContext()?.profile;
+  const [workbook, setWorkbook] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [result, setResult] = useState<ProductPriceTemplateParseResult | null>(null);
@@ -116,6 +139,7 @@ export function ProductPriceTemplateImport({
     setExcludedProducts(new Set());
     setExcludedPrices(new Set());
     setIgnoreInvalidRows(false);
+    setWorkbook(null);
     setMergeOneFile(null);
     setMergeOneIssues([]);
     setMergeOnePreview(null);
@@ -134,6 +158,7 @@ export function ProductPriceTemplateImport({
     setExcludedProducts(new Set());
     setExcludedPrices(new Set());
     setIgnoreInvalidRows(false);
+    setWorkbook(null);
     setMergeOneFile(null);
     setMergeOneIssues([]);
     setMergeOnePreview(null);
@@ -162,7 +187,13 @@ export function ProductPriceTemplateImport({
       const { readMergeOneWorkbook } = await import("@/lib/catalogue/mergeone-workbook-read");
       const recognised = await readMergeOneWorkbook(buffer);
       if (recognised.format === "unknown") {
-        setMergeOneIssues(recognised.issues);
+        // Never reinterpret a template with unsupported version or malformed headers as a supplier price list.
+        if (profile?.tenant_id && profile.tenant_role && canAddToCatalogue(profile.tenant_role) &&
+          recognised.issues.length === 1 && recognised.issues[0]?.code === "NOT_A_MERGEONE_WORKBOOK") {
+          setWorkbook(file);
+        } else {
+          setMergeOneIssues(recognised.issues);
+        }
         return;
       }
       if (recognised.format === "mergeone") {
@@ -396,6 +427,7 @@ export function ProductPriceTemplateImport({
             {success ? <Alert variant="success">Import terminé : {success}{mergeOneFile ? "" : "."}</Alert> : null}
           </div>
 
+          {workbook && profile && <OpenSupplierWorkbook file={workbook} profile={profile} onClose={onClose} />}
           {mergeOneIssues.length > 0 ? <MergeOneFileIssues issues={mergeOneIssues} /> : null}
           {mergeOneFile && mergeOneIssues.length === 0 ? <MergeOneImportPreview file={mergeOneFile} preview={mergeOnePreview} /> : null}
 

@@ -56,7 +56,7 @@ export async function editorDraftFixture(ui: Ui, army: ArmyState) {
   await expect(launch).toBeVisible({ timeout: 30_000 });
   await launch.tap();
   const nextMapping = ui.screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-  const editMapping = ui.screen.getByRole("button", "Modifier le mapping", { exact: true });
+  const editMapping = ui.screen.getByRole("button", "Modifier les colonnes", { exact: true });
   await expect.poll(async () => await nextMapping.isVisible() || await editMapping.isVisible(), { timeout: 60_000 }).toBe(true);
   if (await editMapping.isVisible()) await editMapping.tap();
   await nextMapping.tap();
@@ -65,7 +65,7 @@ export async function editorDraftFixture(ui: Ui, army: ArmyState) {
   await ui.screen.getByRole("button", "Créer le chiffrage", { exact: true }).tap();
   await expect(ui.screen.getByRole("heading", "Devis créé", { exact: true })).toBeVisible({ timeout: 120_000 });
   await ui.screen.getByRole("button", "Continuer", { exact: true }).tap();
-  const skipPlans = ui.screen.getByRole("button", "Continuer sans ajouter de plans", { exact: true });
+  const skipPlans = ui.screen.getByRole("button", "Ouvrir le chiffrage", { exact: true });
   const editorUrl = /\/dashboard\/estimates\/[0-9a-f-]{36}\/edit(?:[?#].*)?$/i;
   await expect.poll(async () => editorUrl.test(await ui.browser.url()) || await skipPlans.isVisible(), { timeout: 30_000 }).toBe(true);
   if (await skipPlans.isVisible()) await skipPlans.tap();

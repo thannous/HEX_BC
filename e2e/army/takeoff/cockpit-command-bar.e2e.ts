@@ -1,5 +1,6 @@
 import { nativeTest as test, describe, expect, extractProjectId, buildEstimateName, createEstimateViaWizard, loginWithUi, localClient, seedHistoricalEstimate, type NativeUi as Page } from "./native-ui";
 
+import { createLineViaApi } from "../critical/fixtures";
 import { randomUUID } from "node:crypto";
 
 
@@ -29,6 +30,7 @@ async function seedReviewIntakeDocument(input: {
   projectId: string;
   tenantId: string;
   fileName?: string;
+  validated?: boolean;
 }) {
   const { client: sb, userId } = await localClient();
   const uploadId = randomUUID();
@@ -60,10 +62,10 @@ async function seedReviewIntakeDocument(input: {
     mime_type: "application/pdf",
     size_bytes: 1_024,
     upload_status: "uploaded",
-    classification_status: "ambiguous",
-    document_kind: "a_classer",
-    confidence: 0.42,
-    issues: ["Faible confiance"],
+    classification_status: input.validated ? "classified" : "ambiguous",
+    document_kind: input.validated ? "cctp" : "a_classer",
+    confidence: input.validated ? 1 : 0.42,
+    issues: input.validated ? [] : ["Faible confiance"],
     extracted_metadata: {
       projectName: null,
       clientName: null,
@@ -71,7 +73,7 @@ async function seedReviewIntakeDocument(input: {
       detectedLots: [],
       detectedVariants: [],
     },
-    classification_source: "ai",
+    classification_source: input.validated ? "manual" : "ai",
     classified_at: nowIso,
   });
 
@@ -80,88 +82,6 @@ async function seedReviewIntakeDocument(input: {
   }
 
   return { uploadId, documentId, fileName };
-}
-
-async function seedEstimateLine(input: {
-  tenantId: string;
-  versionId: string;
-  title?: string;
-}) {
-  const sb = await getAuthenticatedSupabaseClient();
-  const sectionId = randomUUID();
-  const lineId = randomUUID();
-
-  const { error } = await sb.from("estimate_items").insert(
-    [
-      {
-        id: sectionId,
-        tenant_id: input.tenantId,
-        version_id: input.versionId,
-        item_type: "section",
-        position: 0,
-        title: "Section cockpit",
-        description: null,
-        quantity: null,
-        unit_price_ht_cents: null,
-        tax_rate_bp: null,
-        k_fo: null,
-        h_mo: null,
-        h_mo_majoration: 1,
-        k_mo: null,
-        h_mo_atelier: null,
-        k_mo_atelier: 1,
-        labor_role_atelier_id: null,
-        h_mo_chantier: null,
-        k_mo_chantier: 1,
-        labor_role_chantier_id: null,
-        pu_ht_cents: null,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: null,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: null,
-        line_tax_cents: null,
-        line_total_ttc_cents: null,
-      },
-      {
-        id: lineId,
-        tenant_id: input.tenantId,
-        version_id: input.versionId,
-        parent_id: sectionId,
-        item_type: "line",
-        position: 1,
-        title: input.title ?? "Ligne cockpit",
-        description: "u",
-        quantity: 1,
-        unit_price_ht_cents: 1_500,
-        tax_rate_bp: 2000,
-        k_fo: 1,
-        h_mo: 0,
-        h_mo_majoration: 1,
-        k_mo: 1,
-        h_mo_atelier: null,
-        k_mo_atelier: 1,
-        labor_role_atelier_id: null,
-        h_mo_chantier: null,
-        k_mo_chantier: 1,
-        labor_role_chantier_id: null,
-        pu_ht_cents: 1_500,
-        labor_role_id: null,
-        category_id: null,
-        supply_type_id: null,
-        selected_supplier_price_id: null,
-        line_total_ht_cents: 1_500,
-        line_tax_cents: 300,
-        line_total_ttc_cents: 1_800,
-      },
-    ] as never
-  );
-
-  if (error) {
-    throw new Error(`Seed estimate line failed: ${error.message}`);
-  }
-
-  return { lineId };
 }
 
 async function seedPendingBrief(input: {
@@ -271,11 +191,9 @@ describe("EST-374 — Command bar contextuelle du cockpit affaire", { session: "
       title: "EST-374 Preview",
     });
     const projectId = await extractProjectId(page, versionId);
-    const { tenantId } = await extractProjectContext(projectId);
-    await seedEstimateLine({
-      tenantId,
-      versionId,
-      title: "Ligne validation",
+    // Cross the local default approval threshold (€5,000) with a recalculated estimate.
+    await createLineViaApi(page.browser, versionId, "Ligne validation", {
+      unit_price_ht_cents: 600_000, description: "u",
     });
 
     await page.goto(`/dashboard/affaires/${projectId}?view=estimate`);
@@ -337,6 +255,7 @@ describe("EST-374 — Command bar contextuelle du cockpit affaire", { session: "
       projectId,
       tenantId,
       fileName: "brief-source.pdf",
+      validated: true,
     });
 
     await seedPendingBrief({
@@ -355,13 +274,15 @@ describe("EST-374 — Command bar contextuelle du cockpit affaire", { session: "
     const preview = page.getByRole("dialog").last();
     await expect(preview).toContainText("Confirmer le brief affaire");
     await expect(preview).toContainText(
-      "Valider le cadrage du dossier pour debloquer la suite du chiffrage assiste.",
+      "Vérifier le périmètre, les hypothèses et les réserves avant de confirmer le brief.",
     );
     await preview.getByRole("button", { name: /Confirmer/i }).click();
 
-    const confirmBrief = page.getByRole("button", { name: "Confirmer le brief", exact: true });
+    const confirmBrief = page.getByRole("region", { name: "Brief affaire", exact: true })
+      .getByRole("button", { name: "Préparer le métré", exact: true });
     await expect(confirmBrief).toBeDisabled();
     for (const label of ["Périmètre", "Hypothèses", "Points de vigilance", "Réserves"]) {
+      await page.getByRole("tab", { name: new RegExp(`^${label}`) }).click();
       await page.getByRole("button", { name: `Valider la rubrique – ${label}`, exact: true }).click();
     }
     await confirmBrief.click();

@@ -45,7 +45,7 @@ async function dashboardFixture(browser: Browser, baseUrl: string, army: ArmySta
     army.ownedEstimates.push(...projects.map(project => ({ projectId: project.id, versionId: project.versionId })));
   }
   await recordEvidence(army, "dashboard-prerequisites", { count, tenantId: owner.tenantId,
-    distribution: { draft: Math.max(0, count - 5), sent: Math.min(3, count), accepted: Math.min(2, count) },
+    distribution: { draft: Math.max(0, count - 5), sent: Math.min(3, Math.max(0, count - 2)), accepted: Math.min(2, count) },
     purpose: "Owned metadata fixtures only; browser reads use the ordinary authenticated account." });
   return { admin, owner, projects };
 }
@@ -89,7 +89,8 @@ armyTest("DASH01 dashboard initial load stays bounded with 999 affaires", option
     const start = Date.now();
     await app.open("/dashboard");
     await expect(screen.getByRole("heading", "Accueil", { exact: true })).toBeVisible();
-    await expect(browser.locator(`main a[href="/dashboard/affaires/${projects[0].id}"]`)).toBeVisible();
+    await expect(screen.getByRole("link", projects[0].name, { exact: true })).toHaveAttribute("href", `/dashboard/affaires/${projects[0].id}`);
+    await expect(screen.getByRole("link", projects[0].name, { exact: true })).toBeVisible();
     const readyMs = Date.now() - start;
     const rows = await browser.evaluate(() => [...document.querySelectorAll('main a[href^="/dashboard/affaires/"]')]
       .map(link => link.getAttribute("href")).filter(href => /\/affaires\/[0-9a-f-]{36}$/.test(href ?? "")));
@@ -167,8 +168,9 @@ armyTest("DASH02 dashboard tabs paginate the whole authorized portfolio and pres
   await app.back();
   await expect(browser).toHaveURL(secondPageUrl);
   await expect(tableRows).toHaveCount(11);
-  // The dashboard intentionally omits the resume card; back navigation still preserves the page.
-  await expect(screen.getByRole("link", "Reprendre", { exact: true })).toHaveCount(0);
+  // A row's resume link must reopen that same affaire after back navigation.
+  await expect(screen.getByRole("link", `Reprendre ${projects[20].name}`, { exact: true }))
+    .toHaveAttribute("href", `/dashboard/affaires/${projects[20].id}`);
   await expect(screen.getByRole("link", "ARMY Dashboard foreign", { exact: true })).toHaveCount(0);
   await expect(screen.getByRole("link", "ARMY Dashboard archived", { exact: true })).toHaveCount(0);
   await filters.getByRole("link", "Acceptées 2", { exact: true }).tap();
@@ -182,10 +184,40 @@ armyTest("DASH02 dashboard tabs paginate the whole authorized portfolio and pres
     foreignAndArchivedExcluded: true, directPageAndBack: true, keyboardActivation: true });
 });
 
-armyTest("DASH03 empty dashboard keeps filters, keyboard access and a recoverable error", options, async ({ app, browser, screen, army }) => {
+armyTest("DASH03 empty dashboard offers a first affaire, keyboard access and a recoverable error", options, async ({ app, browser, screen, army }) => {
   await dashboardFixture(browser, app.baseUrl!, army, 0);
   await app.open("/dashboard");
-  await expect(screen.getByRole("heading", "Aucune affaire pour le moment", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Préparer votre première affaire", { exact: true })).toBeVisible();
+  const main = screen.getByRole("main");
+  await expect(main.getByRole("navigation", "Filtrer les affaires", { exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", "Déposer les pièces", { exact: true })).toBeEnabled();
+  const create = main.getByRole("link", "Créer sans fichier", { exact: true });
+  await expect(create).toHaveAttribute("href", "/dashboard/affaires/new");
+  await create.press("Enter");
+  await expect(browser).toHaveURL("/dashboard/affaires/new");
+  await expect(main.getByRole("heading", "Nouvelle affaire", { exact: true })).toBeVisible();
+  await app.open("/dashboard?view=all&after=invalid");
+  await expect(screen.getByRole("heading", "Cette page n’a pas pu être chargée", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", "Réessayer", { exact: true })).toBeVisible();
+  await screen.getByRole("link", "Retour à l’accueil", { exact: true }).tap();
+  await expect(screen.getByRole("heading", "Accueil", { exact: true })).toBeVisible();
+  await app.open("/dashboard?view=unknown&after=invalid");
+  await expect(screen.getByRole("heading", "Préparer votre première affaire", { exact: true })).toBeVisible();
+  await browser.setViewport({ width: 983, height: 558 });
+  await app.screenshot("dashboard-integrated-browser");
+  await browser.setViewport({ width: 390, height: 844 });
+  await app.screenshot("dashboard-mobile-empty");
+  const dimensions = await browser.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
+  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width + 1);
+  await recordEvidence(army, "dashboard-empty", { dimensions, errorRecovery: true, malformedViewFallsBackToRecent: true });
+});
+
+armyTest("DASH04 a populated portfolio keeps filters and creation when a tab is empty", options, async ({ app, browser, screen, army }) => {
+  // Two accepted affaires, no sent ones. A filtered empty tab must never show first-use onboarding.
+  await dashboardFixture(browser, app.baseUrl!, army, 2);
+  await app.open("/dashboard");
+  await expect(screen.getByRole("navigation", "Filtrer les affaires", { exact: true })
+    .getByRole("link", "Toutes 2", { exact: true })).toBeVisible();
   let release = () => {};
   const gate = new Promise<void>(resolve => { release = resolve; });
   await browser.route("**/dashboard?**", async route => {
@@ -201,18 +233,9 @@ armyTest("DASH03 empty dashboard keeps filters, keyboard access and a recoverabl
   }
   await expect(browser).toHaveURL("/dashboard?view=sent");
   await expect(screen.getByRole("heading", "Aucune affaire dans ce statut", { exact: true })).toBeVisible();
-  await app.open("/dashboard?view=all&after=invalid");
-  await expect(screen.getByRole("heading", "Cette page n’a pas pu être chargée", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", "Réessayer", { exact: true })).toBeVisible();
-  await screen.getByRole("link", "Retour à l’accueil", { exact: true }).tap();
-  await expect(screen.getByRole("heading", "Accueil", { exact: true })).toBeVisible();
-  await app.open("/dashboard?view=unknown&after=invalid");
-  await expect(screen.getByRole("heading", "Aucune affaire pour le moment", { exact: true })).toBeVisible();
-  await browser.setViewport({ width: 983, height: 558 });
-  await app.screenshot("dashboard-integrated-browser");
-  await browser.setViewport({ width: 390, height: 844 });
-  await app.screenshot("dashboard-mobile-empty");
-  const dimensions = await browser.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
-  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width + 1);
-  await recordEvidence(army, "dashboard-empty", { dimensions, errorRecovery: true, malformedViewFallsBackToRecent: true });
+  await expect(screen.getByRole("heading", "Préparer votre première affaire", { exact: true })).toHaveCount(0);
+  const create = screen.getByRole("main").getByRole("link", "Nouvelle affaire", { exact: true });
+  await expect(create).toHaveAttribute("href", "/dashboard/affaires/new");
+  await create.press("Enter");
+  await expect(browser).toHaveURL("/dashboard/affaires/new");
 });

@@ -1,3 +1,4 @@
+import { type TenderInsert } from "@/lib/affaires/tender-details";
 import { readFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import { createFoPriceResolver } from "@/lib/estimates/fo-price-origin-server";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -17,6 +18,8 @@ import {
   type TenantCalcPolicy,
 } from "@/lib/estimates/calc-policy-server";
 import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
+import { defaultEstimateDate } from "@/lib/estimates/creation-date";
+import { PARIS_DATE_TIME_FORMAT } from "@/lib/format/fr";
 import { EstimateEngineUnavailableError } from "@/lib/estimates/engine/capabilities";
 import { badRequest, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import {
@@ -59,6 +62,7 @@ type ExistingProjectTarget = {
 
 type NewProjectTarget = {
   kind: "new";
+  tender?: TenderInsert;
   id?: string;
   name: string;
   reference?: string | null;
@@ -268,28 +272,9 @@ const DEFAULT_VERSION_SETTINGS: LatestVersionDefaults = {
   contractor_role: "principal",
 };
 
-function todayDateOnly() {
-  return new Date().toISOString().slice(0, 10);
-}
 function toJsonObject(value: Json | undefined): Record<string, Json | undefined> {
   if (!value || Array.isArray(value) || typeof value !== "object") return {};
   return value as Record<string, Json | undefined>;
-}
-
-function createImportSectionTitle(value: string | null | undefined) {
-  const explicitTitle = toNonEmptyString(value);
-  if (explicitTitle) return explicitTitle;
-
-  const timestamp = new Intl.DateTimeFormat("fr-FR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "Europe/Paris",
-  }).format(new Date());
-  return `Import DPGF ${timestamp}`;
 }
 
 function createBaseItem(input: {
@@ -467,7 +452,7 @@ function toV3TemplateLine(
   };
 }
 
-function createImportItems(source: Extract<CanonicalCreationSource, { kind: "import" }>) {
+function createImportItems(source: Extract<CanonicalCreationSource, { kind: "import" }>, createdAt: Date) {
   const rootSectionId = randomUUID();
   const items: CanonicalEstimateCreationItem[] = [
     {
@@ -476,7 +461,7 @@ function createImportItems(source: Extract<CanonicalCreationSource, { kind: "imp
         parentId: null,
         itemType: "section",
         position: 1,
-        title: createImportSectionTitle(source.sectionTitle),
+        title: toNonEmptyString(source.sectionTitle) ?? `Import DPGF ${PARIS_DATE_TIME_FORMAT.format(createdAt)}`,
       }),
       source_provider: "dpgf",
       source_file_name: source.filename,
@@ -686,6 +671,7 @@ const V3_CREATION_SETTINGS = ["sale_coefficient_fo", "sale_coefficient_mo"] as c
  * et le rôle de la dernière version.
  */
 function resolveV3VersionPayload(input: {
+  createdAt: Date;
   overrides?: CanonicalVersionOverrides;
   latestVersion: LatestVersionDefaults | null;
   policy: TenantCalcPolicy;
@@ -697,7 +683,7 @@ function resolveV3VersionPayload(input: {
   }
   const base = {
     ...DEFAULT_VERSION_SETTINGS,
-    date_devis: todayDateOnly(),
+    date_devis: defaultEstimateDate(input.createdAt),
     ...inherited,
     ...(input.overrides ?? {}),
   };
@@ -785,7 +771,7 @@ type CanonicalSourceResult = {
   rootSectionId: string | null;
 };
 
-function resolveCanonicalSource(source: CanonicalCreationSource): CanonicalSourceResult {
+function resolveCanonicalSource(source: CanonicalCreationSource, createdAt: Date): CanonicalSourceResult {
   return source.kind === "blank"
     ? {
         items: [],
@@ -804,7 +790,7 @@ function resolveCanonicalSource(source: CanonicalCreationSource): CanonicalSourc
         ).length,
         rootSectionId: null,
       }
-    : createImportItems(source);
+    : createImportItems(source, createdAt);
 }
 
 /**
@@ -853,9 +839,12 @@ export async function prepareCanonicalEstimateCreation(input: PersistCanonicalEs
     (input.source.kind === "import" && input.source.engine === 3);
   if (!entersV3) throw new EstimateEngineUnavailableError();
   const engine = resolveNewEstimateEngine(input.expectedCalcEngineVersion);
-  const sourceResult = resolveCanonicalSource(input.source);
+  // Keep the import heading and default date on the same day even at midnight.
+  const createdAt = new Date();
+  const sourceResult = resolveCanonicalSource(input.source, createdAt);
   const { overrides, droppedSettings } = resolveCreationVersionOverrides(input, policy);
   const versionSettings = resolveV3VersionPayload({
+    createdAt,
     overrides,
     latestVersion: existingContext?.latestVersion ?? null,
     policy,
@@ -943,6 +932,7 @@ export async function persistCanonicalEstimate(
   const projectPayload =
     input.project.kind === "new"
       ? {
+          ...input.project.tender,
           id: projectId,
           name: input.project.name.trim(),
           reference: toNonEmptyString(input.project.reference),
@@ -1061,7 +1051,7 @@ export async function instantiateCanonicalEstimateFromTemplate(
     expectedCalcEngineVersion: input.expectedCalcEngineVersion,
     version: {
       title: toNonEmptyString(input.versionTitle),
-      date_devis: input.dateDevis ?? todayDateOnly(),
+      date_devis: input.dateDevis ?? defaultEstimateDate(),
       validite_jours: input.validiteJours ?? template.validite_jours,
     },
     source: {

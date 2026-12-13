@@ -5,30 +5,85 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
+import { scopeInstructionPassage, scopeWarningTerms } from "@/lib/takeoff/plan-reading-passages";
 
-export function ScopeInstructionEditor({ draft, pending, error, onSave, onCancel }: {
+export function ScopeInstructionEditor({ draft, pending, error, onSave, onSaveNote, onCancel }: {
   draft: AffaireIntakeBriefDraft;
   pending: boolean;
   error: string | null;
-  onSave: (instruction?: ScopeInstruction) => void;
+  onSave: (instruction?: ScopeInstruction, teamNote?: string) => void;
+  onSaveNote: (note: string) => void;
   onCancel: () => void;
 }) {
   const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(draft.scopeInstruction?.text ?? "");
+  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  const [separation, setSeparation] = useState<{ original: string; note: string } | null>(null);
   const [mode, setMode] = useState<ScopeInstruction["mode"]>(draft.scopeInstruction?.mode ?? "areas");
+  const blocked = Boolean(text.trim() && !scopeInstructionPassage(text.trim()));
+  const flagged = blocked ? scopeWarningTerms(text) : [];
+  const selected = selection && text.slice(selection.start, selection.end).trim();
+  const remaining = selection && (text.slice(0, selection.start) + text.slice(selection.end)).trim();
+  const hasRoom = draft.vigilancePoints.length < 12;
+  const note = separation?.note.trim();
+  const canSave = !pending && !blocked && Boolean(text.trim()) &&
+    (!separation || Boolean(hasRoom && note && note.length <= 280));
   const candidates = draft.scope.filter((_, index) =>
     !draft.sources.some(source => source.blockKey === "scope" && source.entryIndex === index));
   useEffect(() => { field.current?.focus(); }, []);
 
   return <form className="grid gap-4 rounded-control border border-border p-4"
-    onSubmit={event => { event.preventDefault(); if (text.trim()) onSave({ text: text.trim(), mode }); }}>
+    onSubmit={event => { event.preventDefault(); if (canSave) onSave({ text: text.trim(), mode }, note); }}>
     <fieldset className="grid min-w-0 gap-2" disabled={pending}>
       <legend className="sr-only">Périmètre prioritaire</legend>
       <label className="font-semibold" htmlFor={id}>Ma consigne de chiffrage</label>
       <p className="text-muted-foreground" id={id + "-help"}>Elle prime sur les constats du dossier. Décrivez le périmètre sans prix ni quantité.</p>
-      <Textarea id={id} ref={field} aria-describedby={id + "-help"} maxLength={900} required value={text}
-        placeholder="Ex. Local technique uniquement" onChange={event => setText(event.target.value)} />
+      <Textarea id={id} ref={field} aria-invalid={blocked} aria-describedby={id + (blocked ? "-warning" : "-help")} maxLength={900} required value={text}
+        placeholder="Ex. Local technique uniquement"
+        onSelect={event => {
+          const { selectionStart: start, selectionEnd: end } = event.currentTarget;
+          setSelection(start < end ? { start, end } : null);
+        }}
+        onChange={event => { setSelection(null); setText(event.target.value); }} />
+      {blocked && <div id={id + "-warning"} role="status" className="space-y-2 text-sm">
+        <p>Cette consigne bloquerait le métré. {separation
+          ? "Gardez uniquement le périmètre dans ce champ."
+          : hasRoom ? "Dans la consigne, sélectionnez le passage à déplacer en note d’équipe."
+          : "Les 12 points de vigilance sont déjà utilisés. Modifiez un point existant pour y ajouter la note."}</p>
+        {flagged.length > 0 && <p className="wrap-anywhere">Vérifiez {flagged.map((token, index) =>
+          <span key={token}>{index > 0 && ", "}« <mark>{token}</mark> »</span>)}.</p>}
+        {!separation && hasRoom && (selected && remaining ? (
+          <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 whitespace-normal" onClick={() => {
+            setSeparation({ original: text, note: selected });
+            setText(remaining);
+            setSelection(null);
+            field.current?.focus();
+          }}>Déplacer la sélection en note d’équipe</Button>
+        ) : text.trim().length <= 280 && (
+          <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 whitespace-normal" onClick={() => onSaveNote(text.trim())}>
+            Ajouter aux points de vigilance sans modifier la consigne
+          </Button>
+        ))}
+      </div>}
+      {separation && <>
+        <label className="font-semibold" htmlFor={id + "-note"}>Note d’équipe</label>
+        <Textarea id={id + "-note"} value={separation.note} required maxLength={280}
+          aria-describedby={id + "-note-help"} aria-invalid={!note || note.length > 280 || !hasRoom}
+          onChange={event => setSeparation({ ...separation, note: event.target.value })} />
+        <p id={id + "-note-help"} className="text-sm text-muted-foreground">
+          {!hasRoom ? "Les 12 points de vigilance sont déjà utilisés."
+            : !note ? "Renseignez la note ou annulez la séparation."
+            : note.length > 280 ? "Raccourcissez la note à 280 caractères maximum."
+            : "Vérifiez les deux textes. La note sera ajoutée aux points de vigilance et ne sera pas transmise au métré."}
+        </p>
+        <Button type="button" variant="link" size="sm" className="justify-self-start" onClick={() => {
+          setText(separation.original);
+          setSeparation(null);
+          setSelection(null);
+          field.current?.focus();
+        }}>Annuler la séparation</Button>
+      </>}
       {!text.trim() && candidates.map(item => (
         <Button type="button" className="h-auto justify-self-start whitespace-normal text-left wrap-anywhere" size="sm" variant="outline"
           key={item} onClick={() => { setText(item); field.current?.focus(); }}>Reprendre comme consigne · {item}</Button>
@@ -43,10 +98,12 @@ export function ScopeInstructionEditor({ draft, pending, error, onSave, onCancel
     </fieldset>
     <div role="status">{error && <p className="text-sm text-danger">{error}</p>}</div>
     <div className="flex flex-wrap justify-end gap-2">
-      {draft.scopeInstruction && <Button type="button" size="sm" variant="ghost" disabled={pending}
+      {draft.scopeInstruction && !separation && <Button type="button" size="sm" variant="ghost" disabled={pending}
         onClick={() => onSave()}>Retirer la consigne</Button>}
       <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onCancel}>Annuler</Button>
-      <Button type="submit" size="sm" disabled={pending || !text.trim()} loading={pending}>Enregistrer la consigne</Button>
+      <Button type="submit" size="sm" className="h-auto min-h-8 whitespace-normal" disabled={!canSave} loading={pending}>
+        {separation ? "Enregistrer la consigne et la note" : "Enregistrer la consigne"}
+      </Button>
     </div>
   </form>;
 }

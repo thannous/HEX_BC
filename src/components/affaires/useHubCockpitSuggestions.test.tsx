@@ -26,6 +26,16 @@ function Probe(props: { server: CockpitSuggestion[]; fromRead: boolean; live: Hu
 }
 
 describe("useHubCockpitSuggestions", () => {
+  it("offers confirmation only while the brief matches the current dossier", () => {
+    const actions = (briefOutdated: boolean) => computeCockpitSuggestions({
+      ...input("cctp.pdf"),
+      intakeWorkspace: { ...workspace("cctp.pdf"), documents: [], briefOutdated,
+        briefDraft: { status: "a_confirmer" } as NonNullable<AffaireIntakeWorkspace["briefDraft"]> },
+    }).map(action => action.actionId);
+    expect(actions(false)).toContain("confirm-brief");
+    expect(actions(true)).not.toContain("confirm-brief");
+  });
+
   it("keeps a hide the person chose when a later read computes the suggestions again", () => {
     const server = computeCockpitSuggestions({ ...input("plan.pdf"), preferences: [] });
     const actionId = server[0].actionId;

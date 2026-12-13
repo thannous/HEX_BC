@@ -1,3 +1,4 @@
+import { type TenderInsert } from "@/lib/affaires/tender-details";
 import "server-only";
 
 import type { ImportSaleCoefficients } from "@/lib/affaires/import-engine-server";
@@ -23,7 +24,7 @@ import {
 import { toNonEmptyString } from "@/lib/value-guards";
 
 export async function createEstimate(
-  input: CreateEstimateInput & { linked_import_id?: string | null }
+  input: CreateEstimateInput & { linked_import_id?: string | null; tender?: TenderInsert }
 ) {
   const context = await getAuthenticatedContext();
   const { supabase, userId, tenantId } = context;
@@ -83,6 +84,7 @@ export async function createEstimate(
       ? { kind: "existing", id: targetProjectId }
       : {
           kind: "new",
+          ...(input.tender ? { tender: input.tender } : {}),
           name: input.project!.name,
           reference: toNonEmptyString(input.project!.reference),
           clientName: toNonEmptyString(input.project!.client_name),

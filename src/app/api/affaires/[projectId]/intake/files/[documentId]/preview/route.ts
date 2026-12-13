@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { readAffaireDocumentSource } from "@/lib/affaires/intake-document-preview";
-import { toErrorResponse } from "@/lib/http/api-response";
+import { readAffaireDocumentPreview, readAffaireDocumentSource } from "@/lib/affaires/intake-document-preview";
+import { badRequest, conflict, ok, toErrorResponse } from "@/lib/http/api-response";
+import { readDceWorkbook } from "@/lib/affaires/dce-workbook";
+import { previewKind } from "@/lib/affaires/dce-preview";
+import { acquireWorkbookParseSlot } from "@/lib/spreadsheet-workbook-parse-pool";
 import { ownedByteStream, withPrivateNoStore } from "@/lib/http/response";
 
 export const runtime = "nodejs";
@@ -16,7 +19,26 @@ export async function GET(
 ) {
   try {
     const { projectId, documentId } = paramsSchema.parse(await params);
-    const download = new URL(request.url).searchParams.get("download") === "1";
+    const query = new URL(request.url).searchParams;
+    const download = query.get("download") === "1";
+    if (!download && query.get("preview") === "office") {
+      if (request.headers.get("x-mergeone-dce") !== "1") throw badRequest("Requête de consultation invalide.");
+      const sheet = z.coerce.number().int().min(0).max(255).parse(query.get("sheet") ?? 0);
+      const release = acquireWorkbookParseSlot();
+      if (!release) throw conflict("Le lecteur est occupé. Réessayez dans quelques instants.");
+      try {
+        // Same project/tenant and Drive checks as the original. Only inert cell text leaves the worker.
+        const file = await readAffaireDocumentPreview(projectId, documentId, true, request.signal);
+        if (previewKind(file.fileName) !== "excel") throw badRequest("Ce fichier n’est pas un classeur.");
+        if (file.bytes.byteLength > 16 * 1024 ** 2) throw badRequest("L’aperçu Excel est limité à 16 Mio.");
+        const preview = await readDceWorkbook(file.bytes, sheet, request.signal).catch(() => {
+          throw badRequest("Lecture du classeur impossible. Il peut être protégé, endommagé ou trop volumineux.");
+        });
+        return withPrivateNoStore(ok(preview));
+      } finally {
+        release();
+      }
+    }
     const document = await readAffaireDocumentSource(
       projectId,
       documentId,

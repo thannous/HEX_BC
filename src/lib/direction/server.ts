@@ -3,8 +3,7 @@ import { readAllRows, readAllRowsInChunks, type CompleteRowsQuery } from "@/lib/
 import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
 
-import { fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
-import { forbidden } from "@/lib/http/api-response";
+import { forbidden, badRequest, conflict } from "@/lib/http/api-response";
 import { resolveCalcEngineVersionForDisplay, resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { resolveEffectiveMarginBp, resolveV3NetMarginBp } from "@/lib/estimates/effective-margin";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
@@ -56,22 +55,7 @@ type VersionRow = {
   updated_at: string;
   date_devis: string;
   validite_jours: number;
-  estimate_projects:
-    | {
-        id: string;
-        user_id: string;
-        name: string;
-        client_name: string | null;
-        is_archived: boolean;
-      }
-    | Array<{
-        id: string;
-        user_id: string;
-        name: string;
-        client_name: string | null;
-        is_archived: boolean;
-      }>
-    | null;
+  estimate_projects: EmbeddedProject | EmbeddedProject[] | null;
 };
 
 type ReviewCycleRow = {
@@ -115,34 +99,26 @@ export type DirectionOwnerOption = {
 export type DirectionPortfolioCard = {
   projectId: string;
   versionId: string;
+  versionStatus: string;
   projectName: string;
   clientName: string | null;
   ownerUserId: string;
   ownerName: string | null;
   amountHtCents: number;
   marginBp: number | null;
-  riskScore: number;
+  riskScore: number | null;
   coveragePercent: number | null;
   openHypothesesCount: number;
   approvalStatus: EstimateVersionApprovalStatus;
-  sendTargetAt: string | null;
+  /** Confirmed by the team. An internal target must never be shown as the customer's deadline. */
+  submissionDeadlineAt: string | null;
+  internalTargetAt: string | null;
   exceptionCount: number;
   latestJobId: string | null;
   cycleId: string | null;
   reviewerState: ReviewerState | null;
   lotLabels: string[];
   alerts: DirectionSyntheticAlert[];
-};
-
-export type DirectionWeeklyQueueState =
-  | "sendable"
-  | "ready_not_validated"
-  | "blocked"
-  | "high_risk";
-
-export type DirectionWeeklyQueueItem = DirectionPortfolioCard & {
-  priorityScore: number;
-  queueState: DirectionWeeklyQueueState;
 };
 
 export type DirectionDashboardSummary = {
@@ -164,9 +140,8 @@ export type DirectionDashboardPagination = {
 export type DirectionDashboardPageData = {
   summary: DirectionDashboardSummary;
   cards: DirectionPortfolioCard[];
-  weeklyQueue: DirectionWeeklyQueueItem[];
   alerts: DirectionSyntheticAlert[];
-  ownerOptions: DirectionOwnerOption[];
+  ownerOptions: (Omit<DirectionOwnerOption, "role"> & { role: TenantRole | null })[];
   lotOptions: string[];
   pagination: DirectionDashboardPagination;
 };
@@ -185,6 +160,8 @@ type EmbeddedProject = {
   user_id: string;
   name: string;
   client_name: string | null;
+  submission_deadline_at: string | null;
+  lot_name: string | null;
   is_archived: boolean;
 };
 
@@ -238,16 +215,6 @@ function cloneDirectionPortfolioCard(
   };
 }
 
-function cloneDirectionWeeklyQueueItem(
-  item: DirectionWeeklyQueueItem
-): DirectionWeeklyQueueItem {
-  return {
-    ...item,
-    lotLabels: [...item.lotLabels],
-    alerts: item.alerts.map(cloneDirectionSyntheticAlert),
-  };
-}
-
 function resolveEmbeddedProject(value: VersionRow["estimate_projects"]): EmbeddedProject | null {
   if (Array.isArray(value)) {
     return value[0] ?? null;
@@ -268,14 +235,7 @@ function assertDirectionAccess(role: TenantRole) {
   );
 }
 
-function deriveSendTargetAt(
-  deadlineAt: string | null,
-  updatedAt: string
-): string | null {
-  if (deadlineAt) {
-    return deadlineAt;
-  }
-
+function internalTargetAt(updatedAt: string): string | null {
   const updated = new Date(updatedAt);
   if (!Number.isFinite(updated.getTime())) {
     return null;
@@ -285,26 +245,12 @@ function deriveSendTargetAt(
   return updated.toISOString();
 }
 
-function deriveDeadlineFromWorkspace(
-  workspace: Awaited<ReturnType<typeof fetchAffaireIntakeWorkspace>> | null
-) {
-  if (!workspace) {
-    return null;
-  }
+function scoreWeeklyPriority(item: DirectionPortfolioCard, now: number) {
+  let score = item.riskScore ?? 0;
 
-  const deadlines = workspace.documents
-    .map((document) => document.extractedMetadata.deadlineAt)
-    .filter((value): value is string => Boolean(value))
-    .sort((left, right) => left.localeCompare(right));
-
-  return deadlines[0] ?? null;
-}
-
-function scoreWeeklyPriority(item: DirectionPortfolioCard) {
-  let score = item.riskScore;
-
-  if (item.sendTargetAt) {
-    const diffMs = new Date(item.sendTargetAt).getTime() - Date.now();
+  // Late drafts still need attention in the full portfolio. Delivered offers no longer need a deadline boost.
+  if (item.submissionDeadlineAt && (item.versionStatus === "draft" || item.versionStatus === "sending")) {
+    const diffMs = new Date(item.submissionDeadlineAt).getTime() - now;
     const diffDays = diffMs / (24 * 60 * 60 * 1000);
 
     if (diffDays <= 7) {
@@ -335,35 +281,10 @@ function scoreWeeklyPriority(item: DirectionPortfolioCard) {
   return score;
 }
 
-function deriveWeeklyQueueState(
-  item: DirectionPortfolioCard
-): DirectionWeeklyQueueState {
-  if (
-    item.riskScore >= 70 ||
-    item.alerts.some((alert) => alert.level === "critical")
-  ) {
-    return "high_risk";
-  }
-
-  if (
-    item.approvalStatus === "changes_requested" ||
-    item.coveragePercent === null ||
-    item.coveragePercent < 65 ||
-    item.openHypothesesCount > 0
-  ) {
-    return "blocked";
-  }
-
-  if (item.approvalStatus === "required" || item.approvalStatus === "in_review") {
-    return "ready_not_validated";
-  }
-
-  return "sendable";
-}
-
 function isWithinHorizon(
   sendTargetAt: string | null,
-  horizon: DirectionDashboardQuery["horizon"]
+  horizon: DirectionDashboardQuery["horizon"],
+  now: number
 ) {
   if (horizon === "all") {
     return true;
@@ -373,9 +294,10 @@ function isWithinHorizon(
     return false;
   }
 
-  const diffMs = new Date(sendTargetAt).getTime() - Date.now();
+  const diffMs = new Date(sendTargetAt).getTime() - now;
   const diffDays = diffMs / (24 * 60 * 60 * 1000);
 
+  if (diffMs < 0) return false;
   if (horizon === "this_week") {
     return diffDays <= 7;
   }
@@ -407,8 +329,9 @@ function filterAlertsForLatestJob(
   });
 }
 
-const listDirectionOwnerOptions = cache(async function listDirectionOwnerOptions() {
-  const { supabase, tenantId } = await getAuthenticatedContext();
+export const listDirectionOwnerOptions = cache(async function listDirectionOwnerOptions() {
+  const { supabase, tenantId, tenantRole } = await getAuthenticatedContext();
+  assertDirectionAccess(tenantRole);
 
   const { data: memberships, error: membershipsError } = await supabase
     .from("tenant_memberships")
@@ -466,7 +389,7 @@ const listLatestDirectionVersions = cache(async function listLatestDirectionVers
   const { data, error } = await readAllRows(() => context.supabase
     .from("estimate_versions")
     .select(
-      "id, tenant_id, project_id, version_number, status, approval_status, total_ht_cents, margin_bp, margin_multiplier, margin_mode, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context, discount_bp, discount_amount_cents, gross_ht_cents, discount_applied_cents, updated_at, date_devis, validite_jours, estimate_projects!inner(id, user_id, name, client_name, is_archived)",
+      "id, tenant_id, project_id, version_number, status, approval_status, total_ht_cents, margin_bp, margin_multiplier, margin_mode, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context, discount_bp, discount_amount_cents, gross_ht_cents, discount_applied_cents, updated_at, date_devis, validite_jours, estimate_projects!inner(id, user_id, name, client_name, is_archived, submission_deadline_at, lot_name)",
       { count: "exact" }
     )
     .eq("tenant_id", context.tenantId)
@@ -502,7 +425,7 @@ const getDirectionVersionById = cache(async function getDirectionVersionById(
   const { data, error } = await context.supabase
     .from("estimate_versions")
     .select(
-      "id, tenant_id, project_id, version_number, status, approval_status, total_ht_cents, margin_bp, margin_multiplier, margin_mode, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context, discount_bp, discount_amount_cents, gross_ht_cents, discount_applied_cents, updated_at, date_devis, validite_jours, estimate_projects!inner(id, user_id, name, client_name, is_archived)"
+      "id, tenant_id, project_id, version_number, status, approval_status, total_ht_cents, margin_bp, margin_multiplier, margin_mode, calc_engine_version, content_revision, calc_snapshot_content_revision, calc_snapshot_context, discount_bp, discount_amount_cents, gross_ht_cents, discount_applied_cents, updated_at, date_devis, validite_jours, estimate_projects!inner(id, user_id, name, client_name, is_archived, submission_deadline_at, lot_name)"
     )
     .eq("tenant_id", context.tenantId)
     .eq("id", versionId)
@@ -966,12 +889,11 @@ export const fetchDirectionProjectSignals = cache(
 
     if (!version) return { latestJobId: null, marginBp: null, alerts: [] };
 
-    const [context, latestJobsByVersionId, alertsByVersionId, workspace] =
+    const [context, latestJobsByVersionId, alertsByVersionId] =
       await Promise.all([
         getAuthenticatedContext(),
         listLatestJobsByVersionId([version.id], listReadings),
         listRiskAlertsByVersionId([version.id]),
-        fetchAffaireIntakeWorkspace(projectId).catch(() => null),
       ]);
 
     const project = resolveEmbeddedProject(version.estimate_projects);
@@ -995,8 +917,7 @@ export const fetchDirectionProjectSignals = cache(
 
     const latestJobId = latestJobsByVersionId.get(version.id)?.id ?? null;
     const versionAlerts = alertsByVersionId.get(version.id) ?? [];
-    const deadlineAt = deriveDeadlineFromWorkspace(workspace);
-    const sendTargetAt = deriveSendTargetAt(deadlineAt, version.updated_at);
+    const sendTargetAt = project.submission_deadline_at ?? null;
     const actionableAlerts = filterAlertsForLatestJob(versionAlerts, latestJobId);
     const plansMetrics = plansMetricsByProjectId.get(projectId);
 
@@ -1092,6 +1013,23 @@ export async function fetchDirectionDashboardPageData(
     ownerOptions.map((option) => [option.userId, option.label])
   );
 
+  const visibleOwners: DirectionDashboardPageData["ownerOptions"] = [...ownerOptions];
+  if (context.tenantRole === "director") {
+    const ids = [...new Set(versions.flatMap(version => {
+      const owner = resolveEmbeddedProject(version.estimate_projects)?.user_id;
+      return owner && !profileById.has(owner) ? [owner] : [];
+    }))];
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const { data } = await context.supabase.from("profiles").select("id, full_name").in("id", ids.slice(offset, offset + 100));
+      for (const profile of data ?? []) {
+        const label = profile.full_name ?? "Responsable inconnu";
+        profileById.set(profile.id, label);
+        visibleOwners.push({ userId: profile.id, label, role: null });
+      }
+    }
+  }
+
+  const now = Date.now();
   const filteredCards = versions
     .map((version): DirectionPortfolioCard | null => {
       const project = resolveEmbeddedProject(version.estimate_projects);
@@ -1103,14 +1041,14 @@ export async function fetchDirectionDashboardPageData(
       const reviewerState =
         cycle !== null ? reviewerStateByCycleId.get(cycle.id) ?? null : null;
       const latestJobId = latestJobsByVersionId.get(version.id)?.id ?? null;
-      const sendTargetAt = deriveSendTargetAt(null, version.updated_at);
+      const sendTargetAt = project.submission_deadline_at ?? null;
       const rawAlerts = alertsByVersionId.get(version.id) ?? [];
       const actionableAlerts = filterAlertsForLatestJob(rawAlerts, latestJobId);
       const plansMetrics = plansMetricsByProjectId.get(version.project_id);
-      const riskScore = actionableAlerts.reduce(
+      const riskScore = actionableAlerts.length ? actionableAlerts.reduce(
         (maxScore, alert) => Math.max(maxScore, alert.risk_score),
         0
-      );
+      ) : null;
       const marginBp = marginByVersionId.get(version.id) ?? null;
       const alerts = buildDirectionSyntheticAlerts({
         projectId: version.project_id,
@@ -1124,19 +1062,20 @@ export async function fetchDirectionDashboardPageData(
         exceptionCount:
           plansMetrics?.exceptionCount ?? actionableAlerts.length,
         openHypothesesCount: plansMetrics?.openHypothesesCount ?? 0,
-        riskScore,
+        riskScore: riskScore ?? 0,
         sendTargetAt,
         latestJobId,
         latestJobReadsList: latestJobsByVersionId.get(version.id)?.reads_list ?? false,
         alerts: actionableAlerts,
       });
       const lotLabels = dedupeLabels(
-        alerts.flatMap((alert) => alert.lotLabels)
+        [project.lot_name ?? "", ...alerts.flatMap((alert) => alert.lotLabels)]
       );
 
       return {
         projectId: version.project_id,
         versionId: version.id,
+        versionStatus: version.status,
         projectName: project.name,
         clientName: project.client_name,
         ownerUserId: project.user_id,
@@ -1147,7 +1086,8 @@ export async function fetchDirectionDashboardPageData(
         coveragePercent: plansMetrics?.coveragePercent ?? null,
         openHypothesesCount: plansMetrics?.openHypothesesCount ?? 0,
         approvalStatus: version.approval_status,
-        sendTargetAt,
+        submissionDeadlineAt: sendTargetAt,
+        internalTargetAt: internalTargetAt(version.updated_at),
         exceptionCount:
           plansMetrics?.exceptionCount ?? actionableAlerts.length,
         latestJobId,
@@ -1162,13 +1102,13 @@ export async function fetchDirectionDashboardPageData(
       query.ownerUserId ? card.ownerUserId === query.ownerUserId : true
     )
     .filter((card) => matchesLot(card, query.lot))
-    .filter((card) => isWithinHorizon(card.sendTargetAt, query.horizon))
+    .filter((card) => isWithinHorizon(card.submissionDeadlineAt, query.horizon, now))
     .filter((card) =>
       query.onlyExceptions ? card.exceptionCount > 0 || card.alerts.length > 0 : true
     )
     .sort((left, right) => {
       const scoreDelta =
-        scoreWeeklyPriority(right) - scoreWeeklyPriority(left);
+        scoreWeeklyPriority(right, now) - scoreWeeklyPriority(left, now);
       if (scoreDelta !== 0) {
         return scoreDelta;
       }
@@ -1189,15 +1129,7 @@ export async function fetchDirectionDashboardPageData(
     pageStart + DIRECTION_PORTFOLIO_PAGE_SIZE
   );
 
-  const weeklyQueue = filteredCards
-    .map((card) => ({
-      ...cloneDirectionPortfolioCard(card),
-      priorityScore: scoreWeeklyPriority(card),
-      queueState: deriveWeeklyQueueState(card),
-    }))
-    .filter((item) => isWithinHorizon(item.sendTargetAt, "this_week"))
-    .sort((left, right) => right.priorityScore - left.priorityScore)
-    .map(cloneDirectionWeeklyQueueItem);
+  const weeklyCount = filteredCards.filter((card) => isWithinHorizon(card.submissionDeadlineAt, "this_week", now)).length;
 
   const alerts = filteredCards
     .flatMap((card) => card.alerts.map(cloneDirectionSyntheticAlert))
@@ -1217,10 +1149,10 @@ export async function fetchDirectionDashboardPageData(
     totalAffaires: totalCards,
     criticalCount: filteredCards.filter(
       (card) =>
-        card.riskScore >= 70 ||
+        (card.riskScore ?? 0) >= 70 ||
         card.alerts.some((alert) => alert.level === "critical")
     ).length,
-    weeklyCount: weeklyQueue.length,
+    weeklyCount,
     validationPendingCount: filteredCards.filter(
       (card) =>
         card.approvalStatus === "required" ||
@@ -1241,7 +1173,7 @@ export async function fetchDirectionDashboardPageData(
   };
   await writeDirectionDebugLog(
     "server",
-    `page-data:complete totalCards=${totalCards} returnedCards=${cards.length} page=${currentPage}/${totalPages} weeklyQueue=${weeklyQueue.length} alerts=${alerts.length} ownerOptions=${ownerOptions.length} lotOptions=${lotOptions.length}`
+    `page-data:complete totalCards=${totalCards} returnedCards=${cards.length} page=${currentPage}/${totalPages} weeklyCount=${weeklyCount} alerts=${alerts.length} ownerOptions=${ownerOptions.length} lotOptions=${lotOptions.length}`
   );
 
   return {
@@ -1252,10 +1184,9 @@ export async function fetchDirectionDashboardPageData(
       validationPendingCount: 0,
     }),
     cards: toJsonValue(cards, []),
-    weeklyQueue: toJsonValue(weeklyQueue, []),
     alerts: toJsonValue(alerts, []),
     ownerOptions: toJsonValue(
-      ownerOptions.map((option) => ({ ...option })),
+      visibleOwners.map((option) => ({ ...option })),
       []
     ),
     lotOptions: toJsonValue(lotOptions, []),
@@ -1272,20 +1203,42 @@ export async function fetchDirectionDashboardPageData(
 
 export async function assignDirectionProjectOwner(
   projectId: string,
-  ownerUserId: string
+  ownerUserId: string,
+  expectedOwnerUserId: string,
 ): Promise<void> {
   const context = await getAuthenticatedContext();
-  assertDirectionAccess(context.tenantRole);
+  // The direction can read the portfolio. Only an administrator may transfer ownership under the project policies.
+  if (context.tenantRole !== "admin") throw forbidden("Seul un administrateur peut affecter le chiffrage.");
 
-  const { error } = await context.supabase
+  if (!expectedOwnerUserId || ownerUserId === expectedOwnerUserId) {
+    throw badRequest("Choisissez un nouveau responsable.");
+  }
+  const target = (await listDirectionOwnerOptions()).find((member) => member.userId === ownerUserId);
+  if (!target || (target.role !== "admin" && target.role !== "engineer")) {
+    throw forbidden("Choisissez un chiffreur de l’organisation active.");
+  }
+  // Compare and swap. A hidden row or a simultaneous transfer must never produce a success toast.
+  const { data, error } = await context.supabase
     .from("estimate_projects")
     .update({ user_id: ownerUserId })
     .eq("tenant_id", context.tenantId)
-    .eq("id", projectId);
+    .eq("id", projectId)
+    .eq("is_archived", false)
+    .eq("user_id", expectedOwnerUserId)
+    .select("user_id")
+    .maybeSingle();
 
   if (error) {
-    throw mapSupabaseError(error, "Impossible de reassigner cette affaire.");
+    if (error.message.includes("AFFAIRE_RECIPIENT_UNAVAILABLE")) {
+      throw conflict("Ce membre ne peut plus chiffrer cette affaire. Actualisez l’équipe.", undefined, "OWNER_CHANGED");
+    }
+    if (error.message.includes("ESTIMATE_PROJECT_OWNER_LABOR_ROLE_MISMATCH")) {
+      throw conflict("Une version du devis utilise les taux de main-d’œuvre du responsable actuel. Vérifiez les rôles de main-d’œuvre avant de changer de responsable.",
+        undefined, "OWNER_LABOR_ROLE_MISMATCH");
+    }
+    throw mapSupabaseError(error, "Impossible de réaffecter cette affaire.");
   }
+  if (data?.user_id !== ownerUserId) throw conflict("L’affaire ou son responsable a changé. Actualisez la fiche.", undefined, "OWNER_CHANGED");
 }
 
 export async function updateDirectionAlertStatus(input: {

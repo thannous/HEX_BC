@@ -2,8 +2,8 @@
    is read first and whole, never cut: what tells two postes apart (« Ø 20 », « Ø 26 ») is often at its end. It takes the
    room the other columns leave; they keep to a bounded width, their text cut to one line (whole in its title). The
    secondary columns fold with the kit's mechanism before the designation would be squeezed: the scroll frame is the
-   table's frame (.register-table-frame), « Origine » folds under 60rem, « Section » under 48rem. The widths keep about
-   20rem for the designation (a 45-character one) beside the other columns. */
+   table's frame (.register-table-frame), « Origine » folds under 60rem, « Section » under 48rem with a quantitative
+   reference or 36rem without one. Both remain readable under the designation on narrow screens. */
 
 /* The card's body is padded; the table reaches the card's edges and lines its columns up with them itself. */
 .takeoff-item-list-scroll { margin-inline: calc(var(--space-6) * -1); }

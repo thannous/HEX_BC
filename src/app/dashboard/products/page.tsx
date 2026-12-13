@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { CatalogueStart } from "@/components/catalogue/CatalogueStart";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
@@ -203,7 +204,14 @@ export default function ProductsPage() {
   const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(
     null,
   );
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isFormOpen, setIsFormOpen] = useState(() => Boolean(tenantRole && canAddToCatalogue(tenantRole) &&
+    searchParams.get("new") === "article" && !searchParams.has("product_id")));
+  useEffect(() => {
+    if (searchParams.get("new") !== "article" || searchParams.has("product_id")) return;
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("new");
+    router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
+  }, [pathname, router, searchParams]);
   const [referenceProduct, setReferenceProduct] = useState<ProductRecord | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isTemplateImportOpen, setIsTemplateImportOpen] = useState(false);
@@ -718,6 +726,11 @@ export default function ProductsPage() {
         </div>
       ) : null}
 
+      {data && !loadError && globalTotal === 0 && totalItems === 0 && tenantRole && canAddToCatalogue(tenantRole) &&
+        !querySearch && !searchInput && !importBatchFilter && Object.values(filterState).every((values) => Array.isArray(values) && values.length === 0)
+        ? <CatalogueStart onTemplate={openTemplateImport} onCreate={openCreateForm}
+            workbookHref="/dashboard/products/import-workbook" />
+        : <>
       <ServerTableFilterBar
         compact
         searchValue={searchInput}
@@ -921,6 +934,7 @@ export default function ProductsPage() {
           />
         ) : null}
       </section>
+      </>}
 
       <Dialog
         open={Boolean(referenceProduct)}

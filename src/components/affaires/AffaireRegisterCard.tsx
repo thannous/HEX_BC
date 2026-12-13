@@ -104,6 +104,8 @@ export function AffaireRegisterCard({
           <RegisterCardNote aria-live="polite">Chargement du registre…</RegisterCardNote>
         ) : (
           <RegisterEntryList
+            projectId={props.projectId}
+            briefContext={props.briefContext}
             key={page?.filters.focusEntryId ?? "register"}
             items={controller.items}
             hasActiveFilters={controller.hasActiveFilters}

@@ -5,9 +5,16 @@ import { LEGACY_ARTICLE_COLUMNS } from "@/lib/catalogue/mergeone-workbook-format
 
 const mocks = vi.hoisted(() => ({
   parseWorkbook: vi.fn(),
+  profile: vi.fn(),
+  push: vi.fn(),
   readMergeOne: vi.fn(),
   onImported: vi.fn(),
 }));
+
+vi.mock("@/lib/auth/user-context", () => ({ useOptionalUserContext: mocks.profile }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+
+import { takeWorkbookFile } from "./costing-workbook/file-handoff";
 
 vi.mock("@/lib/catalogue/product-price-template", () => ({
   parseProductPriceTemplateWorkbook: mocks.parseWorkbook,
@@ -455,6 +462,29 @@ describe("ProductPriceTemplateImport", () => {
       expect(await screen.findByText(/n’est pas un classeur MergeOne/)).toBeInTheDocument();
       expect(fetch).not.toHaveBeenCalled();
       expect(mocks.parseWorkbook).not.toHaveBeenCalled();
+    });
+
+    it("transmet le fichier une fois au même membre et à la même entreprise, après son choix", async () => {
+      const user = userEvent.setup();
+      const profile = { id: "user", tenant_id: "office", tenant_role: "admin" as const };
+      mocks.profile.mockReturnValue({ profile });
+      mocks.readMergeOne.mockResolvedValue({ format: "unknown", issues: [{
+        sheet: null, row: null, code: "NOT_A_MERGEONE_WORKBOOK", message: "Modèle absent.",
+      }] });
+      const file = xlsxFile();
+      render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+      await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), file);
+      const start = await screen.findByRole("button", { name: "Ouvrir l’aperçu du classeur" });
+      expect(fetch).not.toHaveBeenCalled();
+      expect(mocks.push).not.toHaveBeenCalled();
+      await user.click(start);
+      const ticket = new URL(mocks.push.mock.calls[0][0], "http://localhost").searchParams.get("file")!;
+      expect(takeWorkbookFile(ticket, profile)).toBe(file);
+      expect(takeWorkbookFile(ticket, profile)).toBeNull();
+      await user.click(start);
+      const other = new URL(mocks.push.mock.calls[1][0], "http://localhost").searchParams.get("file")!;
+      expect(takeWorkbookFile(other, { ...profile, tenant_id: "another" })).toBeNull();
+      mocks.profile.mockReset();
     });
 
     it("propose le modèle vide MergeOne", () => {

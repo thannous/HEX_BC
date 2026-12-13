@@ -136,7 +136,7 @@ export function BriefTakeoffPreparation({
       disabled={pageNavigating || confirming}
       launchDisabled={!canConfirm || !eligiblePlans || Boolean(choicesError)}
       // Said above the preparation's steps, from every step: what holds the launch is no field of theirs.
-      launchNotice={briefLaunchNotice({ canConfirm, choicesError: Boolean(choicesError),
+      launchNotice={!canConfirm || choicesError ? null : briefLaunchNotice({ canConfirm, choicesError: false,
         hold: analysisAvailable ? null : launchHold ?? "unread", unavailable: choices?.unavailable ?? null, plans: choices?.plans })}
       onBusyChange={setPreparing}
       onRegisterSave={registerSave}

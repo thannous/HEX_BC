@@ -131,6 +131,7 @@ export type AffaireTakeoffZoneInput = {
   dossier: AffaireDossierState | null;
   /** Plans in the affaire's plan sets. */
   planFileCount: number;
+  receivedPlanCount?: number;
   /** The page lets the member act (not a director's review). Combined with the server's own rule; every gesture is checked again. */
   canOperate: boolean;
 };
@@ -380,6 +381,9 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
     const reason = DOSSIER_WAIT[input.dossier]!;
     state = { tone: "info", status: "En attente du dossier", message: describeTakeoffLaunchReason(reason), facts: [] };
     links.push(...reasonLinks(reason, input.canOperate));
+  } else if (input.planFileCount === 0 && input.receivedPlanCount) {
+    state = { tone: "info", status: "Plans au dossier", message: "Vérifiez le classement et les zones du plan avant le métré.", facts: [] };
+    links.push({ key: "documents", kind: "documents", label: "Voir le dossier" });
   } else if (input.planFileCount === 0) {
     state = { tone: "neutral", status: "Aucun plan", message: "Aucun plan à analyser pour le moment.", facts: [] };
     if (input.canOperate) links.push({ key: "plans", kind: "href", label: "Ajouter des plans", href: `/dashboard/affaires/${projectId}/plans` });

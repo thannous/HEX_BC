@@ -14,6 +14,20 @@ vi.mock("@/lib/supabase/service-role",()=>({createServiceRoleClient:()=>{
 }}));
 
 describe("affaire intake server brief regressions", () => {
+  it("uses the lot from the project without attributing it to an unrelated attachment", async () => {
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "École", reference: null, client_name: null,
+        lot_name: "06 · Sols souples", is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [],
+      documents: [{ id: DOC_BETA, file_name: "annexe.pdf", document_kind: "cctp", confidence: 1, issues: [],
+        extracted_metadata: createEmptyAffaireIntakeExtractedMetadata() }],
+      ai: { source: "rules_only", run: vi.fn() },
+    });
+    expect(draft.lots).toEqual(["06 · Sols souples"]);
+    expect(draft.summary).toContain("1 pièce retenue. 1 lot identifié.");
+    expect(draft.sources.filter(source => source.blockKey === "lots")).toEqual([]);
+  });
+
   it("does not generate a brief from a partially applied choice", async () => {
     const run=vi.fn();
     await expect(generateAffaireBriefDraft({
@@ -41,6 +55,19 @@ describe("affaire intake server brief regressions", () => {
     });
     expect(draft.lots).toEqual(lots);
     expect(draft.sources.filter(s => s.blockKey === "lots").map(s => s.entryIndex)).toEqual([1]);
+  });
+
+  it("keeps a confirmed RC distinct from ordinary annexes in the brief", async () => {
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Essai", reference: null, client_name: null, is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [],
+      documents: [DOC_ALPHA, DOC_BETA].map((id, i) => ({
+        id, file_name: `RC-${i}.pdf`, document_kind: "annexes", confidence: 1, issues: [],
+        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), consultationRules: i === 0 },
+      })),
+      ai: { source: "rules_only", run: async () => { throw new Error("Appel IA inattendu"); } },
+    });
+    expect(draft.receivedPieces).toEqual(["RC · Règlement de consultation · RC-0.pdf", "Annexes · RC-1.pdf"]);
   });
 
   it("keeps every received piece and its identity across lots and after reloading the brief", async () => {
@@ -270,8 +297,8 @@ describe("affaire intake server brief regressions", () => {
       ]);
       expect(brief.projectObject).toBe("Groupe scolaire fictif · périmètre à confirmer");
       expect(brief.summary).toBe(
-        "Brief provisoire du dossier Groupe scolaire fictif. Client détecté : Commune fictive. "
-          + "2 pièce(s) ont été retenues dans le dossier. Le lotissement reste à préciser."
+        "Dossier Groupe scolaire fictif. Client détecté : Commune fictive. "
+          + "2 pièces retenues. Le lotissement reste à préciser."
       );
       expect(brief.assumptions).toEqual([
         "Les lots concernés doivent être vérifiés avant le lancement du chiffrage détaillé.",
@@ -292,8 +319,8 @@ describe("affaire intake server brief regressions", () => {
       });
 
       expect(brief.summary).toBe(
-        "Brief provisoire du dossier Groupe scolaire fictif. Client à confirmer. "
-          + "1 pièce(s) ont été retenues dans le dossier. 2 lot(s) ont été identifiés."
+        "Dossier Groupe scolaire fictif. Client à confirmer. "
+          + "1 pièce retenue. 2 lots identifiés."
       );
       expect(brief.assumptions).toEqual(["Le client ou maître d'ouvrage reste à confirmer humainement."]);
       expect(allTexts(brief).filter((text) => UNACCENTED.test(text))).toEqual([]);

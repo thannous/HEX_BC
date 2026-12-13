@@ -1203,7 +1203,10 @@ export function SupplierReferenceReview({
           </section>
         ) : null}
         {allViews.length === 0 ? (
-          <h3 className="typo-h3">Aucune référence à examiner</h3>
+          <div className="space-y-2">
+            <h3 className="typo-h3">Aucune référence à examiner</h3>
+            <p className="text-sm text-muted-foreground">Vérifiez les colonnes « Fournisseur » et « Référence fournisseur » du classeur. La référence de l’article seule ne suffit pas.</p>
+          </div>
         ) : null}
       </WorkbookReviewLayout>
     </section>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useImperativeHandle, type Ref, useEffect, useRef, useState } from "react";
 import { FolderOpen, FolderUp, FileArchive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,10 +18,11 @@ export type DceNavigation = {
   view: "overview" | "dossier";
   navigate: (view: "overview" | "dossier") => void;
 };
-type Props = DceNavigation & { projectId: string; onReload: () => Promise<unknown> };
+export type DceInput = { open: () => void; drop: (data: DataTransfer) => void };
+type Props = DceNavigation & { inputRef?: Ref<DceInput>; integrated?: boolean; projectId: string; onReload: () => Promise<unknown> };
 type Progress = { label: string; value: number; total: number };
 
-export function DceWorkspace({ projectId, onReload, view, navigate }: Props) {
+export function DceWorkspace({ projectId, onReload, view, navigate, inputRef, integrated }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
   const [current, setCurrent] = useState<Dossier | null>(null);
@@ -126,6 +127,22 @@ export function DceWorkspace({ projectId, onReload, view, navigate }: Props) {
     });
   }
 
+  function acceptDrop(data: DataTransfer) {
+    if (running.current) return;
+    const sources = dropped(data);
+    const files = Array.from(data.files);
+    if (sources) receive(sources);
+    else if (files.length === 1 && /\.zip$/i.test(files[0].name)) receive(zipSources(files[0]));
+    else if (files.length) receive(Promise.resolve(files.map((file) => fromFile(file))));
+  }
+  useImperativeHandle(inputRef, () => ({
+    open() {
+      if (!expanded) togglePanel();
+      requestAnimationFrame(() => document.getElementById("dce-workspace")?.scrollIntoView?.({ block: "nearest" }));
+    },
+    drop: acceptDrop,
+  }));
+  if (integrated && !current && !expanded && !error && !progress && !notice) return null;
   return (
     <section
       id="dce-workspace"
@@ -135,12 +152,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate }: Props) {
       onDrop={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (running.current) return;
-        const sources = dropped(e.dataTransfer);
-        const files = Array.from(e.dataTransfer.files);
-        if (sources) receive(sources);
-        else if (files.length === 1 && /\.zip$/i.test(files[0].name)) receive(zipSources(files[0]));
-        else if (files.length) receive(Promise.resolve(files.map((f) => fromFile(f))));
+        acceptDrop(e.dataTransfer);
       }}
     >
       {current && (
@@ -158,7 +170,7 @@ export function DceWorkspace({ projectId, onReload, view, navigate }: Props) {
         <div className="flex flex-wrap items-center gap-4">
           <Button type="button" variant="outline" aria-expanded={expanded} onClick={togglePanel}>
             <FolderOpen aria-hidden="true" />
-            {current ? "Gérer les dépôts" : "Dossier complet · 2 Gio"}
+            {current ? "Gérer les dépôts" : expanded ? "Fermer le dépôt" : "Dossier ou ZIP · 2 Gio"}
           </Button>
           <span className="text-xs text-muted-foreground">
             Glissez ici un dossier ou un ZIP pour identifier les lots.

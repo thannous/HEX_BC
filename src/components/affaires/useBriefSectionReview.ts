@@ -30,10 +30,12 @@ export function useBriefSectionReview(profileId: string | null | undefined, proj
     if (!draft) return null;
     const result = {} as Record<BriefReviewSection, string>;
     for (const section of BRIEF_REVIEW_SECTIONS) {
-      const sources = draft.sources.filter(source => source.blockKey === section)
-        .map(source => JSON.stringify([source.entryIndex, source.sourceDocumentId, source.sourceFileName])).sort();
+      const sources = draft.sources.filter(source => source.blockKey === section || (section === "scope" && source.blockKey === "lots"))
+        .map(source => JSON.stringify([...(source.blockKey === "lots" ? ["lots"] : []),
+          source.entryIndex, source.sourceDocumentId, source.sourceFileName])).sort();
       result[section] = sha256Hex(JSON.stringify([draft[BRIEF_REVIEW_FIELDS[section]], sources,
         section === "missing_elements" ? [...(draft.resolvedPlanGapIndexes ?? [])].sort() : [],
+        ...(section === "scope" ? [draft.lots] : []),
         ...(section === "scope" && draft.scopeInstruction ? [draft.scopeInstruction] : [])]));
     }
     return result;

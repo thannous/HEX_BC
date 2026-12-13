@@ -1,5 +1,7 @@
 "use client";
 
+import type { DashboardPreparation } from "@/lib/affaires/dashboard-preparation";
+import { formatSubmissionDeadline } from "@/lib/affaires/submission-deadline";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
@@ -23,7 +25,8 @@ const STATUS_BADGES: Record<NonNullable<AffaireListItem["currentStatus"]>, {
 const DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" });
 const NAV_LINK = "inline-flex min-h-10 items-center justify-center gap-2 rounded-control px-4 text-sm font-medium text-primary hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-export function DashboardAffaires({ data, query, action }: Readonly<{
+export function DashboardAffaires({ data, query, action, preparation = {} }: Readonly<{
+  preparation?: Record<string, DashboardPreparation>;
   data: AffaireDashboardWorkspaceResult;
   query: DashboardQuery;
   action?: React.ReactNode;
@@ -45,7 +48,7 @@ export function DashboardAffaires({ data, query, action }: Readonly<{
           <span role="status" aria-live="polite" aria-atomic="true"
             className={showCount || isPending ? "inline-flex items-center gap-2 text-xs text-muted-foreground" : "sr-only"}>
             {isPending ? <><LoaderCircleIcon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" /> Chargement…</> :
-              <>{count} <span className="sr-only">{count > 1 ? "affaires" : "affaire"} </span>{count > 1 ? "affichées" : "affichée"}</>}
+              <>{count} <span className="sr-only">{count === 1 ? "affaire" : "affaires"} </span>{count === 1 ? "affichée" : "affichées"}</>}
           </span>
         </div>
         {action}
@@ -67,14 +70,16 @@ export function DashboardAffaires({ data, query, action }: Readonly<{
         <table className="sheet-table w-full table-fixed text-left text-sm" aria-label={recent ? "Affaires récentes" : "Affaires"}>
           <thead className="border-b border-border-subtle bg-surface-subtle text-xs font-medium text-muted-foreground">
             <tr>
-              <th scope="col" className="px-cell-x py-cell-y sm:w-[38%] sm:px-cell-edge">Affaire</th>
-              <th scope="col" className="hidden w-[25%] px-cell-x py-cell-y md:table-cell">Client</th>
-              <th scope="col" className="w-28 px-2 py-cell-y sm:w-32 sm:px-cell-x md:w-[20%]">Statut</th>
-              <th scope="col" className="hidden w-[17%] py-cell-y px-cell-x md:table-cell sm:pr-cell-edge">Modifié</th>
+              <th scope="col" className="px-cell-x py-cell-y sm:w-[34%] sm:px-cell-edge">Affaire</th>
+              <th scope="col" className="hidden w-[19%] px-cell-x py-cell-y md:table-cell">Client</th>
+              <th scope="col" className="w-28 px-cell-x py-cell-y sm:w-[15%]">Statut</th>
+              <th scope="col" className="hidden w-[20%] px-cell-x py-cell-y md:table-cell">Remise · Paris</th>
+              <th scope="col" className="hidden py-cell-y px-cell-x lg:table-cell"><span className="sr-only">Action</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border-subtle">
             {data.affaires.map(item => {
+              const info = preparation[item.projectId];
               const status = STATUS_BADGES[item.currentStatus ?? "draft"];
               const date = DATE_FORMATTER.format(new Date(item.currentUpdatedAt));
               return (
@@ -84,15 +89,19 @@ export function DashboardAffaires({ data, query, action }: Readonly<{
                       <span className="block truncate" title={item.projectName}>{item.projectName}</span>
                     </Link>
                     <span className="mt-1 block truncate text-xs text-muted-foreground">
-                      <span className="hidden md:inline">{item.projectReference || "Sans référence"}</span>
-                      <span className="md:hidden">{item.projectClient || "Client non renseigné"} · {date}</span>
+                      <span>{[info?.lot, info?.owner, item.projectReference].filter(Boolean).join(" · ") || "Sans référence"}</span>
+                      <span className="block md:hidden">{item.projectClient || "Client non renseigné"} · {info?.deadline ? formatSubmissionDeadline(info.deadline) : date}</span>
                     </span>
                   </td>
                   <td className="hidden truncate px-cell-x py-cell-y text-foreground-secondary md:table-cell" title={item.projectClient || undefined}>{item.projectClient || "Non renseigné"}</td>
-                  <td className="px-2 py-cell-y sm:px-cell-x">
-                    <Badge variant={status.variant} size="sm" className="h-auto min-h-5 max-w-full text-center whitespace-normal">{status.label}</Badge>
+                  <td className="px-cell-x py-cell-y"><Badge variant={status.variant} size="sm" className="h-auto min-h-5 max-w-full text-center whitespace-normal">{status.label}</Badge></td>
+                  <td className="hidden py-cell-y px-cell-x text-xs text-muted-foreground md:table-cell">
+                    {info ? formatSubmissionDeadline(info.deadline) : "Indisponible"}
+                    <time className="block" dateTime={item.currentUpdatedAt}>Modifié le {date}</time>
                   </td>
-                  <td className="hidden py-cell-y px-cell-x text-xs text-muted-foreground md:table-cell sm:pr-cell-edge"><time dateTime={item.currentUpdatedAt}>{date}</time></td>
+                  <td className="hidden px-cell-x py-cell-y lg:table-cell">
+                    <Link href={`/dashboard/affaires/${item.projectId}`} prefetch={false} aria-label={`Reprendre ${item.projectName}`} className="font-medium text-primary hover:underline">Reprendre</Link>
+                  </td>
                 </tr>
               );
             })}

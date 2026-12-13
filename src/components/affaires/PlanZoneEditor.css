@@ -30,6 +30,23 @@
 .plan-zone-tools input[type=number] { width: 76px; padding: var(--space-1); border-radius: var(--radius-tag); border: 1px solid var(--border); color: var(--foreground); }
 .plan-zone-tools button:disabled { opacity: .5; cursor: default; }
 .plan-zone-layer { position: absolute; inset: 0; pointer-events: none; }
+.plan-zone-measure {
+  position: absolute;
+  z-index: 11;
+  translate: -50% calc(-100% - var(--space-2));
+  width: max-content;
+  max-width: 60%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-tag);
+  background: var(--surface);
+  color: var(--warning);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  line-height: var(--line-height-normal);
+  pointer-events: none;
+}
+.plan-zone-measure[data-checked=true] { color: var(--success); }
 .plan-zone-box {
   --frame-color: var(--primary);
   position: absolute;

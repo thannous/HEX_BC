@@ -3,6 +3,7 @@ import "server-only";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import type { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
@@ -17,7 +18,7 @@ import {
 // runs in a separate process that is killed at the deadline (15 s per page,
 // native decoding included): a page past it fails explicitly, never measured
 // from a partial reading. The process gets no environment but PATH and
-// NODE_ENV, reads the PDF on stdin and writes one JSON line.
+// NODE_ENV, reads the PDF from a pipe and writes one JSON line.
 // pdfjs 6.4 semantics the walk relies on:
 // - a path is OPS.constructPath [paintOp, [Float32Array | null], minMax]; the
 //   buffer holds DrawOPS (not exported): 0 moveTo, 1 lineTo, 2 curveTo,
@@ -97,11 +98,14 @@ const FILL_MEMORY = 20_000;
 /** A fill and a closed stroke whose bounding boxes agree to this distance (pt) on every side are one ring. */
 const FILL_MATCH_PT = 0.05;
 
+// The worker source exceeds Windows' command line limit. On Windows, node -
+// reads only our script on stdin. fd 3 remains IPC and fd 4 carries the PDF.
+const SCRIPT_ON_STDIN = process.platform === "win32";
 const VECTOR_EXTRACTION_SCRIPT = String.raw`
-const input = JSON.parse(process.argv[1]);
+const input = JSON.parse(process.argv[${SCRIPT_ON_STDIN ? 2 : 1}]);
 const write = (message) => process.stdout.write("${MARKER}" + JSON.stringify(message) + "\n");
 async function openDocument() {
-  const bytes = require("node:fs").readFileSync(0);
+  const bytes = require("node:fs").readFileSync(${SCRIPT_ON_STDIN ? 4 : 0});
   const pdfjs = await import(input.pdfUrl);
   const task = pdfjs.getDocument({ data: new Uint8Array(bytes), standardFontDataUrl: input.packageRoot + "/standard_fonts/",
     cMapUrl: input.packageRoot + "/cmaps/", cMapPacked: true, wasmUrl: input.packageRoot + "/wasm/", iccUrl: input.packageRoot + "/iccs/",
@@ -925,21 +929,27 @@ type ExtractionOptions = { timeoutMs?: number; clock?: () => number; includeFill
 
 function startExtractionWorker(bytes: Uint8Array) {
   const child = spawn(process.execPath, [
-    `--max-old-space-size=${VECTOR_EXTRACTION_HEAP_MB}`, "-e", VECTOR_EXTRACTION_SCRIPT,
+    `--max-old-space-size=${VECTOR_EXTRACTION_HEAP_MB}`, ...(SCRIPT_ON_STDIN ? ["-"] : ["-e", VECTOR_EXTRACTION_SCRIPT]),
     JSON.stringify({ ...pdfjsLocation(), version: VECTOR_EXTRACTION_VERSION,
       maxPoints: VECTOR_EXTRACTION_LIMITS.maxPoints, maxTexts: VECTOR_EXTRACTION_LIMITS.maxTexts,
       maxFontBytes: VECTOR_EXTRACTION_LIMITS.maxFontBytes, maxFontsBytes: VECTOR_EXTRACTION_LIMITS.maxFontsBytes }),
   ], {
-    stdio: ["pipe", "pipe", "ignore", "ipc"],
+    stdio: SCRIPT_ON_STDIN ? ["pipe", "pipe", "ignore", "ipc", "pipe"] : ["pipe", "pipe", "ignore", "ipc"],
     cwd: process.cwd(),
     // The reader needs no key, token or server secret.
     env: { PATH: process.env.PATH ?? "", NODE_ENV: process.env.NODE_ENV ?? "development" },
   });
   const exited = new Promise<void>((resolve) => child.once("close", () => resolve()));
-  // Both streams are piped explicitly above; the additional IPC channel is for page numbers only.
   const stdin = child.stdin!;
   stdin.on("error", () => undefined);
-  stdin.end(Buffer.from(bytes));
+  if (SCRIPT_ON_STDIN) {
+    const pdf = child.stdio[4] as Writable;
+    pdf.on("error", () => undefined);
+    stdin.end(VECTOR_EXTRACTION_SCRIPT);
+    pdf.end(Buffer.from(bytes));
+  } else {
+    stdin.end(Buffer.from(bytes));
+  }
   return { child, stdout: child.stdout!, exited };
 }
 

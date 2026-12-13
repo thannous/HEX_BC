@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { startTransition, useCallback, useMemo, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ConfirmUnifiedImportFlowResult } from "@/lib/affaires/import-flow-results";
 import type { ColumnMapping } from "@/components/mappings/ColumnMapper";
@@ -44,9 +44,12 @@ const LazyPlansStep = dynamic(
 export type UnifiedImportFlowProps = {
   projectId: string;
   intakeDpgfCandidates?: IntakeDpgfCandidate[];
+  autoStartDossierFile?: boolean;
+  existingPlanCount?: number;
   takeoffEnabled?: boolean;
   /** Whether the takeoff's automatic start is active, as the affaire's page read it (null when unknown): its plans step. */
   takeoffLaunchActive?: boolean | null;
+  registerExit?: (exit: ((navigate: () => void) => Promise<void>) | null) => void;
   onCancel?: () => void;
   onComplete?: (result: ConfirmUnifiedImportFlowResult) => void;
 };
@@ -54,8 +57,11 @@ export type UnifiedImportFlowProps = {
 export function UnifiedImportFlow({
   projectId,
   intakeDpgfCandidates,
+  autoStartDossierFile = false,
+  existingPlanCount = 0,
   takeoffEnabled = false,
   takeoffLaunchActive = null,
+  registerExit,
   onCancel,
   onComplete,
 }: UnifiedImportFlowProps) {
@@ -63,6 +69,7 @@ export function UnifiedImportFlow({
   const router = useRouter();
   const confirm = useConfirm();
 
+  const [confirming, setConfirming] = useState(false);
   const [step, setStep] = useState<Step>("upload");
   const [confirmResult, setConfirmResult] =
     useState<ConfirmUnifiedImportFlowResult | null>(null);
@@ -73,13 +80,15 @@ export function UnifiedImportFlow({
     useState<MappingTemplateExactMatch | null>(null);
   const [previewData, setPreviewData] = useState<PreviewStepResult | null>(null);
 
+  const [fileName, setFileName] = useState("");
   const hasStartedImport = importId !== null;
   const stepperSteps = useMemo(
     () => (takeoffEnabled ? STEPPER_STEPS_WITH_PLANS : STEPPER_STEPS_BASE),
     [takeoffEnabled],
   );
 
-  const handleImportReady = useCallback((id: string) => {
+  const handleImportReady = useCallback((id: string, name: string) => {
+    setFileName(name);
     setImportId(id);
     setCurrentMapping({});
     setWasAutoAdvanced(false);
@@ -171,6 +180,22 @@ export function UnifiedImportFlow({
     router.refresh();
   }, [confirmResult, onComplete, router]);
 
+  const leaveImport = useCallback(async (navigate: () => void) => {
+    if (confirming) return;
+    if (hasStartedImport && !confirmResult && !await confirm({
+      title: "Annuler l’import ?",
+      description: "Les correspondances en cours seront perdues. La pièce du dossier sera conservée.",
+      confirmLabel: "Annuler l’import",
+      cancelLabel: "Continuer l’import",
+      tone: "danger",
+    })) return;
+    navigate();
+  }, [confirm, confirming, hasStartedImport, confirmResult]);
+  useEffect(() => {
+    registerExit?.(leaveImport);
+    return () => registerExit?.(null);
+  }, [registerExit, leaveImport]);
+
   const handleBack = useCallback(() => {
     if (step === "plans") {
       return;
@@ -178,26 +203,12 @@ export function UnifiedImportFlow({
 
     const currentIndex = (stepperSteps as readonly Step[]).indexOf(step);
     if (currentIndex <= 0) {
-      if (hasStartedImport) {
-        void confirm({
-          title: "Annuler l’import ?",
-          description:
-            "Votre progression sera perdue. Le fichier importé et le mapping en cours ne seront pas conservés.",
-          confirmLabel: "Annuler l’import",
-          cancelLabel: "Continuer l’import",
-          tone: "danger",
-        }).then((confirmed) => {
-          if (confirmed) onCancel?.();
-        });
-        return;
-      }
-
-      onCancel?.();
+      void leaveImport(() => onCancel?.());
       return;
     }
 
     startTransition(() => setStep(stepperSteps[currentIndex - 1]));
-  }, [confirm, hasStartedImport, onCancel, step, stepperSteps]);
+  }, [leaveImport, onCancel, step, stepperSteps]);
 
   const backButton = (
     <button
@@ -206,19 +217,20 @@ export function UnifiedImportFlow({
       className={cn(buttonVariants({ variant: "outline", size: "md" }), "shrink-0 gap-2")}
     >
       <ChevronLeftIcon aria-hidden="true" size={14} />
-      {step === "upload" ? "Annuler" : "Retour"}
+      {step === "upload" ? "Annuler" : step === "mapping" ? "Changer de fichier" : "Retour"}
     </button>
   );
 
   return (
     <div className="animate-fade-in space-y-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <ProgressHeader currentStep={step} steps={stepperSteps} />
-        {step !== "plans" && confirmResult === null && backButton}
+        {(step === "upload" || step === "mapping" || step === "preview") && backButton}
+        {step !== "upload" && fileName && <span className="w-full truncate text-xs text-muted-foreground" title={fileName}>DPGF · {fileName}</span>}
       </div>
 
       {step === "upload" && (
-        <UploadStep projectId={projectId} onImportReady={handleImportReady} intakeDpgfCandidates={intakeDpgfCandidates} />
+        <UploadStep autoStartDossierFile={autoStartDossierFile && !hasStartedImport} projectId={projectId} onImportReady={handleImportReady} intakeDpgfCandidates={intakeDpgfCandidates} />
       )}
 
       {step === "mapping" && importId && (
@@ -227,7 +239,6 @@ export function UnifiedImportFlow({
           isSimplified={isSimplified}
           initialMapping={currentMapping}
           forceShowMapping={Object.keys(currentMapping).length > 0}
-          onBack={handleBack}
           onNext={handleMappingNext}
         />
       )}
@@ -240,7 +251,6 @@ export function UnifiedImportFlow({
           wasAutoAdvanced={wasAutoAdvanced}
           templateExactMatch={autoAppliedTemplateMatch}
           onEditMapping={handleEditMapping}
-          onBack={handleBack}
           onNext={handlePreviewNext}
         />
       )}
@@ -256,8 +266,17 @@ export function UnifiedImportFlow({
           laborRoleId={previewData?.laborRoleId}
           saleCoefficients={previewData?.saleCoefficients}
           onBack={handleBack}
+          existingPlanCount={takeoffEnabled ? existingPlanCount : 0}
+          onOpenEstimate={() => {
+            if (confirmResult?.redirectTo) {
+              router.push(confirmResult.redirectTo);
+              router.refresh();
+            }
+          }}
           onSuccess={handleConfirmSuccess}
           onResultReady={setConfirmResult}
+          onConfirmingChange={setConfirming}
+          onReturnToProject={onComplete}
         />
       )}
 

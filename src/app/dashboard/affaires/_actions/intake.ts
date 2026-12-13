@@ -45,6 +45,7 @@ import { CLASSIFICATION_BATCH_SIZE } from "@/lib/affaires/document-triage";
 import { drawingKindSchema } from "@/lib/takeoff/drawing-view";
 
 const reclassifyAffaireDocumentInputSchema = z.object({
+  consultationRules: z.boolean().optional(),
   drawingKind: drawingKindSchema.optional(),
   projectId: z.string().uuid("projectId invalide."),
   documentId: z.string().uuid("documentId invalide."),
@@ -53,7 +54,8 @@ const reclassifyAffaireDocumentInputSchema = z.object({
 const classificationBatchSchema = z.strictObject({
   projectId: reclassifyAffaireDocumentInputSchema.shape.projectId,
   documents: z.array(reclassifyAffaireDocumentInputSchema.omit({ projectId: true }).strict()
-    .refine((item) => item.category !== "a_classer" && (!item.drawingKind || item.category === "plans")))
+    .refine((item) => item.category !== "a_classer" && (!item.drawingKind || item.category === "plans")
+      && (item.consultationRules === undefined || item.category === "annexes")))
     .min(1).max(CLASSIFICATION_BATCH_SIZE)
     .refine((items) => new Set(items.map(item => item.documentId.toLowerCase())).size === items.length),
 });
@@ -94,6 +96,7 @@ const updateAffaireBriefInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
   expectedUpdatedAt: z.string().datetime({ offset: true }).optional(),
   summary: z.string().trim().min(1, "Le résumé est requis.").max(900).optional(),
+  lots: z.array(z.string().trim().min(1).max(160)).max(20).optional(),
   scopeInstruction: scopeInstructionSchema.nullish(),
   scope: z.array(z.string()).max(12).optional(),
   vigilancePoints: z.array(z.string()).max(12).optional(),

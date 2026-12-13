@@ -24,7 +24,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   const {data:{project:{id:projectId}}}=await created.json() as {data:{project:{id:string}}};
   await page.app.open("/dashboard/affaires/"+projectId+"?view=dossier");
   await waitForHydration(page.browser);
-  await page.getByRole("button",{name:"Dossier complet · 2 Gio"}).click();
+  await page.getByRole("button",{name:"Dossier ou ZIP · 2 Gio"}).click();
   const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),"Lot 18_Ventilation/plan.txt":Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original"),
     "Lot 12_Plumbing/PLB-DET-019_Planning-general_Rev02.txt":Buffer.from("Planification des travaux")});
   await page.getByLabel("Archive du dossier").setInputFiles({name:"dossier.zip",mimeType:"application/zip",buffer:Buffer.from(zip)});

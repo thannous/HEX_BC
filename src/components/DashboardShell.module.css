@@ -613,7 +613,7 @@
   .root {
     /* The room on each side of a control inside the rail's hairlines: the glyphs keep that line, the menu open or
        not. */
-    --rail-pad: calc((var(--shell-rail-width) - 2 * var(--border-width-thin) - var(--shell-control-size, 2.75rem)) / 2);
+    --rail-pad: calc((4rem - 2 * var(--border-width-thin) - var(--shell-control-size, 2.75rem)) / 2);
   }
 
   /* The rail and the sidebar stand from the top gutter to the bottom band. */
@@ -671,13 +671,7 @@
     background: var(--primary);
   }
 
-  /* The full menu: the rail opens over the page, the wordmark beside the « M » and the labels beside the icons,
-     without moving the page or the sidebar. A floating part, so it takes the floating shadow. */
-  .railRoot[data-expanded] .rail {
-    z-index: var(--z-shell-float);
-    inline-size: var(--shell-rail-full-width);
-    box-shadow: var(--shadow-md);
-  }
+  /* Expanded labels reserve their own column. Only a space's popover floats. */
 
   .railRoot[data-expanded] .railLabel {
     position: static;

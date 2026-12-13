@@ -21,7 +21,8 @@ import { getFileExtension } from "@/components/imports/importWizardFileScan";
 
 type UploadStepProps = {
   projectId: string;
-  onImportReady: (importId: string) => void;
+  autoStartDossierFile?: boolean;
+  onImportReady: (importId: string, fileName: string) => void;
   intakeDpgfCandidates?: IntakeDpgfCandidate[];
 };
 
@@ -33,7 +34,7 @@ async function dossierErrorMessage(response: Response, fallback: string) {
   return typeof payload?.error?.message === "string" && payload.error.message ? payload.error.message : fallback;
 }
 
-export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO_INTAKE_CANDIDATES }: UploadStepProps) {
+export function UploadStep({ projectId, onImportReady, autoStartDossierFile = false, intakeDpgfCandidates = NO_INTAKE_CANDIDATES }: UploadStepProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dossierRequestRef = useRef<AbortController | null>(null);
   const [dossierDocumentId, setDossierDocumentId] = useState(
@@ -77,7 +78,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
 
     const match = imports.find((item) => item.id === lastImportId);
     if (match && TERMINAL_IMPORT_STATUSES.has(match.status)) {
-      onImportReady(lastImportId);
+      onImportReady(lastImportId, match.fileName);
     }
   }, [imports, lastImportId, onImportReady]);
 
@@ -90,7 +91,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
     const ext = getFileExtension(file.name);
     if (!ext || !VALID_EXTENSIONS.has(ext)) {
       setFileError(
-        `Le format .${ext ?? "inconnu"} n'est pas supporte. Utilisez CSV, XLSX, XLS ou PDF.`,
+        `Le format .${ext ?? "inconnu"} n’est pas pris en charge. Utilisez CSV, XLSX, XLS ou PDF.`,
       );
       setSelectedFile(null);
       return;
@@ -218,7 +219,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
         return;
       }
       if (approvedPdfTables.length === 0 && !zones?.length) {
-        setFileError("Retenez au moins un tableau avant de rejoindre le mapping standard.");
+        setFileError("Retenez au moins un tableau avant d’associer les colonnes.");
         return;
       }
 
@@ -251,6 +252,17 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
     selectedFile,
     sourceDocumentId,
   ]);
+
+  // Direct action from the dossier only. A PDF must always go through explicit table review.
+  // Never resubmit after an error, a change of file or back navigation.
+  const startedDocument = useRef(false);
+  useEffect(() => {
+    if (!autoStartDossierFile || startedDocument.current || !selectedFile || !sourceDocumentId ||
+      sourceDocumentId !== dossierDocumentId || isSubmitting || fileError || lastImportId ||
+      getFileExtension(selectedFile.name) === "pdf") return;
+    startedDocument.current = true;
+    void handleSubmit();
+  }, [autoStartDossierFile, dossierDocumentId, fileError, handleSubmit, isSubmitting, lastImportId, selectedFile, sourceDocumentId]);
 
   const waitingForParse = Boolean(lastImportId) && !isSubmitting && isPolling;
 
@@ -296,7 +308,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
                 {intakeDpgfCandidates.map((candidate) => <option key={candidate.documentId} value={candidate.documentId}>{candidate.label}</option>)}
               </NativeSelect>
             </div>
-          ) : intakeDpgfCandidates.length === 1 && dossierDocumentId ? (
+          ) : intakeDpgfCandidates.length === 1 && dossierDocumentId && (!autoStartDossierFile || getFileExtension(intakeDpgfCandidates[0].fileName) === "pdf") ? (
             <p className="mb-4 text-sm text-foreground-secondary">DPGF du dossier : {intakeDpgfCandidates[0].label}</p>
           ) : null}
           {isLoadingDossierFile && <p role="status" className="mb-4 text-sm">Chargement de la DPGF du dossier…</p>}
@@ -307,6 +319,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
               setIsDragOver(true);
             }}
             onDragLeave={() => setIsDragOver(false)}
+            hidden={Boolean(sourceDocumentId && selectedFile && !fileError)}
             className={`relative rounded-card border-2 border-dashed p-8 text-center transition-colors ${
               isDragOver
                 ? "border-primary bg-primary/5"
@@ -345,7 +358,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
             <div className="mt-4 flex items-center justify-between gap-4 rounded-control border border-border px-4 py-4">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">
-                  {selectedFile.name}
+                  {!sourceDocumentId || autoStartDossierFile ? selectedFile.name : "Pièce sélectionnée"}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {(selectedFileSize / 1024).toFixed(1)} Ko
@@ -367,7 +380,7 @@ export function UploadStep({ projectId, onImportReady, intakeDpgfCandidates = NO
                   }}
                   disabled={isSubmitting}
                 >
-                  Retirer
+                  Changer de fichier
                 </button>
                 <button
                   type="button"

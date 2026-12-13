@@ -40,15 +40,23 @@ function document(id: string, overrides: Partial<DossierDocument> = {}): Dossier
   };
 }
 
-function show(documents: DossierDocument[], isReadOnly = false, briefDraft: AffaireIntakeBriefDraft | null = null, onReviewBrief = vi.fn(), briefPreparation?: ReactNode) {
+function show(documents: DossierDocument[], isReadOnly = false, briefDraft: AffaireIntakeBriefDraft | null = null, onReviewBrief = vi.fn(), briefPreparation?: ReactNode, onOpenDocument = vi.fn()) {
   const workspace: AffaireIntakeWorkspace = {
     projectId: "project", uploadId: null, canManageDocuments: true,
     documents, missingPieces: [], briefDraft,
   };
   return render(<AffaireDossierOverview workspace={workspace} clientName={null} registerSummary={null}
     registerEntries={[]} isReadOnly={isReadOnly} briefPreparation={briefPreparation} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()}
-    onOpenDocument={vi.fn()} onReviewBrief={onReviewBrief} onOpenRegister={vi.fn()} />);
+    onOpenDocument={onOpenDocument} onReviewBrief={onReviewBrief} onOpenRegister={vi.fn()} />);
 }
+
+it("opens a workbook from the file name without classifying it or opening the import", async () => {
+  const open = vi.fn();
+  const file = document("classeur", { fileName: "04-DPGF-Tilleuls.xlsx", detectedCategory: "dpgf" });
+  show([file], true, null, vi.fn(), undefined, open);
+  await userEvent.click(screen.getByRole("button", { name: file.fileName }));
+  expect(open).toHaveBeenCalledExactlyOnceWith("classeur");
+});
 
 it("keeps the actual preparation action as the only brief action when there is no draft", async () => {
   const prepareBrief = vi.fn();
@@ -79,6 +87,22 @@ describe("dossier selection validation", () => {
     vi.clearAllMocks();
     reclassify.mockReset().mockImplementation(async ({ documents }: { documents: DossierDocument[] }) =>
       documents.map(({ documentId }) => ({ documentId, error: null })));
+  });
+
+  it("treats the RC as an administrative annex and keeps all four suggestions pending until a manual save", async () => {
+    const user = userEvent.setup();
+    const files = ["01-RC-Tilleuls.pdf", "02-CCTP-Lot08.pdf", "03-Plan-PLB-01-RDC-A.pdf", "04-DPGF-Tilleuls.xlsx"];
+    show(files.map((fileName, index) => document(String(index), { fileName, classificationStatus: "awaiting_launch", detectedCategory: "a_classer" })));
+    for (const [index, name] of files.entries()) {
+      expect(screen.getByRole("combobox", { name: "Catégorie de " + name })).toHaveValue(["reglement", "cctp", "plans", "dpgf"][index]);
+    }
+    expect(reclassify).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("checkbox", { name: "Sélectionner les pièces affichées" }));
+    await user.click(screen.getByRole("button", { name: "Valider la sélection" }));
+    expect(reclassify).toHaveBeenCalledWith({ projectId: "project", documents: [
+      { documentId: "0", category: "annexes", consultationRules: true }, { documentId: "1", category: "cctp" },
+      { documentId: "2", category: "plans" }, { documentId: "3", category: "dpgf" },
+    ] });
   });
 
   it("lets a reviewer keep, clear or correct a PDF proposal in the first table", async () => {

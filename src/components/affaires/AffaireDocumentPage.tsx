@@ -68,6 +68,10 @@ export function AffaireDocumentPage({
       <><IntakeUploadFeedback feedback={uploadFeedback} /><UnifiedImportFlow
         projectId={projectId}
         intakeDpgfCandidates={candidates}
+        autoStartDossierFile
+        existingPlanCount={workspace.documents.filter((doc) =>
+          doc.detectedCategory === "plans" && doc.classificationStatus === "classified" &&
+          doc.uploadStatus === "uploaded" && !doc.isBeingDeleted).length}
         takeoffEnabled={takeoffEnabled}
         takeoffLaunchActive={takeoffLaunchActive}
         onCancel={() => setCandidates(null)}

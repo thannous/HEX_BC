@@ -1,5 +1,5 @@
+import { dossierDocumentState } from "@/lib/affaires/document-triage";
 import {
-  isAffaireIntakeDocumentNeedingReview,
   resolveAffairePreliminaryStructureCapability,
 } from "@/lib/affaires/intake";
 import {
@@ -67,7 +67,7 @@ export type ComputeCockpitSuggestionsInput = {
   hasIntakeWorkspaceError?: boolean;
   intakeWorkspace: Pick<
     AffaireIntakeWorkspace,
-    "uploadId" | "documents" | "missingPieces" | "readiness" | "briefDraft"
+    "uploadId" | "documents" | "missingPieces" | "readiness" | "briefDraft" | "briefOutdated"
   > | null;
   versionZeroSummary: Pick<VersionZeroDraftSummary, "canGenerate" | "activeDraft"> | null;
   currentVersion: { id: string; status: string } | null;
@@ -95,17 +95,7 @@ function byPriority(left: CockpitSuggestion, right: CockpitSuggestion) {
 function countDocumentsNeedingReview(
   intakeWorkspace: ComputeCockpitSuggestionsInput["intakeWorkspace"],
 ) {
-  if (intakeWorkspace?.readiness) {
-    return intakeWorkspace.readiness.reviewDocumentsCount;
-  }
-
-  if (!intakeWorkspace) {
-    return 0;
-  }
-
-  return intakeWorkspace.documents.filter(
-    (document) => isAffaireIntakeDocumentNeedingReview(document),
-  ).length;
+  return intakeWorkspace?.documents.filter(document => dossierDocumentState(document) === "review").length ?? 0;
 }
 
 function describeMissingPieces(
@@ -225,7 +215,7 @@ export function computeCockpitSuggestions(
   const reviewDocumentsCount = countDocumentsNeedingReview(intakeWorkspace);
   const missingPieces = describeMissingPieces(intakeWorkspace);
   const hasDocuments = (intakeWorkspace?.documents.length ?? 0) > 0;
-  const briefDraft = intakeWorkspace?.briefDraft ?? null;
+  const briefDraft = intakeWorkspace?.briefOutdated ? null : intakeWorkspace?.briefDraft ?? null;
   const preliminaryStructure = resolveAffairePreliminaryStructureCapability({
     briefDraft,
     documents: intakeWorkspace?.documents ?? [],
@@ -292,7 +282,7 @@ export function computeCockpitSuggestions(
         label: "Confirmer le brief affaire",
         intent: "confirm_brief",
         preview:
-          "Valider le cadrage du dossier pour debloquer la suite du chiffrage assiste.",
+          "Vérifier le périmètre, les hypothèses et les réserves avant de confirmer le brief.",
         target: { kind: "open_surface", surfaceId: "brief-confirm" },
         requiresConfirmation: true,
         confirmTone: "info",
@@ -335,7 +325,7 @@ export function computeCockpitSuggestions(
   if (
     currentVersion?.status === "draft" &&
     isEstimateAiDraftEnabled() && versionZeroSummary &&
-    (versionZeroSummary.activeDraft || versionZeroSummary.canGenerate) &&
+    (versionZeroSummary.activeDraft || (!intakeWorkspace?.briefOutdated && versionZeroSummary.canGenerate)) &&
     !isReadOnlyReview
   ) {
     const hasActiveDraft = Boolean(versionZeroSummary.activeDraft);
@@ -364,7 +354,7 @@ export function computeCockpitSuggestions(
     currentVersion?.status === "draft" &&
     lineCount === 0 &&
     !versionZeroSummary?.activeDraft &&
-    !versionZeroSummary?.canGenerate &&
+    (!versionZeroSummary?.canGenerate || intakeWorkspace?.briefOutdated) &&
     preliminaryStructure.canOpen &&
     !isReadOnlyReview
   ) {
@@ -548,6 +538,8 @@ export function computeCockpitSuggestions(
 
   if (
     approvalSummary?.permissions.canPrepareRequest &&
+    (approvalSummary.correctionChecklist != null || approvalSummary.reasons?.some(reason =>
+      reason.approvalStatus === "missing" || reason.approvalStatus === "rejected")) &&
     (input.lineCount ?? 0) > 0
   ) {
     suggestions.push(

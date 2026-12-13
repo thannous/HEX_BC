@@ -7,6 +7,7 @@ import type { InvalidImportFlowLineReason } from "@/lib/affaires/import-flow";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Disclosure } from "@/components/ui/disclosure";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatDecimalInput, parseCoefficient } from "@/lib/numeric-input/parsers";
 
@@ -90,10 +91,10 @@ const INVALID_REASON_LABELS: Record<InvalidImportFlowLineReason, string> = {
   conflicting_labor_hours: "heures de ligne et heures par unité renseignées ensemble",
   invalid_majoration: "majoration invalide (format refusé ou coefficient hors [0 ; 10])",
   undeclared_majoration_unit:
-    "majoration sans unité déclarée : choisissez « Majoration MO (%) », « (coefficient) » ou « additive OPTIMA » dans le mapping",
+    "majoration sans unité déclarée : choisissez « Majoration MO (%) », « (coefficient) » ou « additive OPTIMA » dans les colonnes",
   preview_required: "heures par unité, paramètres de classeur ou PU de vente imposés à vérifier dans l’aperçu",
   line_hours_require_hours_per_unit:
-    "heures de ligne : un chiffrage moteur 3 porte des heures par unité, choisissez « Heures MO par unité » dans le mapping",
+    "heures de ligne : un chiffrage moteur 3 porte des heures par unité, choisissez « Heures MO par unité » dans les colonnes",
   invalid_imposed_pu:
     "PU de vente imposé illisible (montant positif à deux décimales au plus, ou Réserve, Inclus, PM, HL, SO, NC)",
   invalid_row_payload: "ligne illisible",
@@ -292,7 +293,7 @@ export function ImportLinesPreview({
             {perUnitDurations.map((column) => `« ${column} »`).join(", ")}{" "}
             {perUnitDurations.length > 1 ? "nomment" : "nomme"} une durée par unité, mais la correspondance{" "}
             {perUnitDurations.length > 1 ? "les lit" : "la lit"} comme heures totales de la ligne. Si c’est une
-            durée par unité, choisissez « Heures MO par unité (h/u × Q) » dans le mapping.
+            durée par unité, choisissez « Heures MO par unité (h/u × Q) » dans les colonnes.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -377,14 +378,16 @@ export function ImportLinesPreview({
                 : "Coefficients de vente choisis"} : FO ${formatDecimal(saleCoefficients.fo)} · MO ${formatDecimal(saleCoefficients.mo)}`}
           </p>
           <p className="mt-1 text-muted-foreground">
-            Le chiffrage créé (moteur 3) applique ces coefficients de vente ; les prix et le contrôle ci-dessous en
-            tiennent compte. Ils restent modifiables dans les réglages du devis.
+            FO · fournitures. MO · main-d’œuvre. Ces coefficients restent modifiables dans le devis.
+            {!hasHours && " Aucune heure de pose détectée. Vérifiez la prestation et le taux horaire dans la grille."}
           </p>
+          <Disclosure label="Ajuster les coefficients de vente" defaultOpen={saleCoefficients.source !== "policy" || hasHours}>
           <SaleCoefficientsFields
             key={`${saleCoefficients.fo}:${saleCoefficients.mo}`}
             coefficients={saleCoefficients}
             onChange={onSaleCoefficientsChange}
           />
+          </Disclosure>
         </div>
       ) : null}
 

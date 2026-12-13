@@ -179,6 +179,10 @@ describe("CostingWorkbookImport, an ordinary list of articles", () => {
 
     // Another sheet: a new preview of that sheet, and the families chosen for the first are not sent for it.
     await user.selectOptions(screen.getByLabelText("Onglet lu"), "CVC");
+    const familyWarning = await screen.findByRole("alertdialog", { name: "Changer d’onglet ?" });
+    expect(familyWarning).toHaveTextContent("Les familles choisies");
+    expect(sent).toHaveLength(2);
+    await user.click(within(familyWarning).getByRole("button", { name: "Changer d’onglet" }));
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]).toEqual({ rows: [["Tarif CVC"], [], ["ID", "Caractéristique", "Type FO", "Unité", "PR. FO"], ["CV-01", "Bouche d’extraction", "CVC", "u", "24,00 €"]], confirm: false, layout: "list" });
     expect(await screen.findByText("tarifs-par-metier.xlsx · 4 lignes lues dans l’onglet « CVC »")).toBeVisible();

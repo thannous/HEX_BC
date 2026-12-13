@@ -709,6 +709,12 @@ function guessTargetFieldWithScore(sourceColumn: string): TargetGuess | null {
 
   if (!phrase) return null;
 
+  // N° is normalised to "N" by the spreadsheet reader. Keep the client's numbering separate
+  // from supplier and article references, even when both columns are present.
+  if (/^(?:n|no|numero)(?: (?:de )?(?:poste|ligne|dpgf)(?: dpgf)?)?$/.test(phrase)) {
+    return { target: "dpgf_number", score: 0.6 };
+  }
+
   const isTotal = has("total", "totale", "totaux", "montant");
   const isSupply = has("fo", "fourniture", "fournitures");
   const isLabor = has("mo");
@@ -1619,7 +1625,15 @@ export async function suggestMapping(input: { import_id: string }): Promise<Mapp
         continue;
       }
 
-      const heuristicSuggestion =
+      // A numbered bill of quantities often has a plain "Référence" column.
+      // Require several distinct hierarchical numbers alongside quantities
+      // and a description. Never reinterpret an explicit supplier reference.
+      const samples = sampleValues[sourceColumn] ?? [];
+      const numbered = /^(?:ref|reference)$/i.test(stripAccents(sourceColumn.trim())) &&
+        samples.length >= 2 && samples.every(sample => /^\d{1,4}(?:\.\d{1,4}){1,5}$/.test(sample)) &&
+        sourceColumns.some(key => guessTargetFieldWithScore(key)?.target === "designation") &&
+        sourceColumns.some(key => guessTargetFieldWithScore(key)?.target === "quantity");
+      const heuristicSuggestion = numbered ? { target: "dpgf_number" as const, score: 0.62 } :
         guessTargetFieldWithScore(sourceColumn) ??
         guessContextualDesignation({
           sourceColumn,

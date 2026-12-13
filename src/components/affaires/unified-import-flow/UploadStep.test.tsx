@@ -48,6 +48,19 @@ describe("UploadStep intake DPGF", () => {
     expect((importFile.mock.calls[0][0] as File).name).toBe(first.fileName);
   });
 
+  it("starts exactly once for a spreadsheet explicitly chosen in the dossier, and keeps its source", async () => {
+    const response = downloadResponse(first);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response.metadata).mockResolvedValueOnce(response.download));
+    importFile.mockResolvedValue(false);
+    const props = { projectId, intakeDpgfCandidates: [first], autoStartDossierFile: true, onImportReady: vi.fn() };
+    const { rerender } = render(<UploadStep {...props} />);
+    await waitFor(() => expect(importFile).toHaveBeenCalledTimes(1));
+    expect(importFile).toHaveBeenCalledWith(expect.any(File), { sourceDocumentId: first.documentId });
+    rerender(<UploadStep {...props} />);
+    expect(importFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Changer de fichier")).toBeVisible();
+  });
+
   it("keeps a manually chosen file when a previous dossier download finishes late", async () => {
     const response = downloadResponse(first);
     let finishDownload!: (value: typeof response.download) => void;

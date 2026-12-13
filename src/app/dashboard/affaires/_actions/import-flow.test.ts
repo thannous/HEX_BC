@@ -336,7 +336,7 @@ describe("confirmUnifiedImportFlow", () => {
         reviewedMappingId: LATEST_MAPPING_ID,
       })
     ).rejects.toThrow(
-      "La version source du carry-over takeoff a change. Rechargez la confirmation avant de créer le chiffrage."
+      "La version source du métré a changé. Rechargez la confirmation avant de créer le chiffrage."
     );
 
     expect(supabase.rpc).not.toHaveBeenCalled();
