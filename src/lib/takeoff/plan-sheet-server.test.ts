@@ -23,12 +23,26 @@ vi.mock("./relaunch-plan-copies-server", () => ({
 it("charge le manifeste privé avec le service, pour les seules demandes visibles du membre dans son affaire", async () => {
   const request = "11111111-2222-4333-8444-555555555555";
   const file = "aaaaaaaa-2222-4333-8444-555555555555";
+  const old = "aaaaaaaa-2222-4333-8444-444444444444";
+  let missing = false;
   const scope = { tenant_id: M3_TENANT_ID, project_id: M3_PROJECT_ID };
   const member = createSupabaseFake({ tables: {
     takeoff_preparations: () => ({ data: null, error: null }),
     takeoff_jobs: (query) => {
       expect(query.columns).not.toContain("takeoff_launch_requests");
-      return servedRows([{ ...scope, id: M3_JOB_ID, plan_set_id: M3_PLAN_SET_ID, launch_unit_key: "grouped",
+      if (query.columns?.includes("sources:")) {
+        expect(query.filters).toEqual([
+          { kind: "eq", column: "tenant_id", value: M3_TENANT_ID },
+          { kind: "eq", column: "project_id", value: M3_PROJECT_ID },
+          { kind: "in", column: "id", value: [old] },
+        ]);
+        return servedRows(missing ? [] : [{ ...scope, id: old, sources: [
+          { kind: "plan", active: true, document_id: file, plan_set_id: M3_PLAN_SET_ID, pages: [4] },
+        ] }], query);
+      }
+      return servedRows([{ ...scope, id: old, plan_set_id: M3_PLAN_SET_ID, launch_unit_key: "grouped",
+        launch_request_id: null, status: "failed", error_code: "AI_PROVIDER", created_at: "2026-03-31" },
+        { ...scope, id: M3_JOB_ID, plan_set_id: M3_PLAN_SET_ID, launch_unit_key: "grouped",
         launch_request_id: request, status: "failed", error_code: "AI_PROVIDER", created_at: "2026-04-02" }], query);
     },
     plan_files: (query) => servedRows([{ id: file, tenant_id: M3_TENANT_ID, "plan_sets.project_id": M3_PROJECT_ID,
@@ -44,13 +58,18 @@ it("charge le manifeste privé avec le service, pour les seules demandes visible
   vi.mocked(createServiceRoleClient).mockReturnValue(service.client as never);
 
   const sheet = await readPlanSheet(M3_PROJECT_ID, M3_PLAN_SET_ID, false);
-  expect(sheet?.rows[0].attempts).toMatchObject([{ id: M3_JOB_ID, requestId: request, listRevisionId: "revision", pages: [2] }]);
+  expect(sheet?.rows[0].attempts).toMatchObject([
+    { id: M3_JOB_ID, requestId: request, listRevisionId: "revision", pages: [2] },
+    { id: old, requestId: null, listRevisionId: null, pages: [4] },
+  ]);
   expect(member.tablesTouched).not.toContain("takeoff_launch_requests");
   expect(service.queries).toMatchObject([{ table: "takeoff_launch_requests", filters: [
     { kind: "eq", column: "tenant_id", value: M3_TENANT_ID },
     { kind: "eq", column: "project_id", value: M3_PROJECT_ID },
     { kind: "in", column: "id", value: [request] },
   ] }]);
+  missing = true;
+  await expect(readPlanSheet(M3_PROJECT_ID, M3_PLAN_SET_ID, false)).rejects.toThrow("Impossible de charger les plans");
 });
 
 it("reconnaît le plan non démarré du brief sans confirmer le PDF ajouté depuis", async () => {
@@ -132,4 +151,73 @@ it("compte les propositions et les postes restant sur ce plan, y compris au-del�
     { itemId: "poste-0", quantity: 3 }, { itemId: "complément", quantity: 4 },
   ]);
   expect(sheet?.rows[0].pending).toBe(1001);
+});
+
+it("uses the member's facets to exclude empty plans, preserving proposals and older readings", async () => {
+  const request = "11111111-2222-4333-8444-555555555555";
+  const scope = { tenant_id: M3_TENANT_ID, project_id: M3_PROJECT_ID };
+  const ids = Array.from({ length: 20 }, (_, i) => "aaaaaaaa-2222-4333-8444-" + String(i).padStart(12, "0"));
+  const jobs = ids.map((id, i) => ({
+    ...scope, id: "bbbbbbbb-2222-4333-8444-" + String(i).padStart(12, "0"), plan_set_id: M3_PLAN_SET_ID,
+    launch_unit_key: "plan:" + id, launch_request_id: request, status: "completed", created_at: "2026-04-02",
+  }));
+  const tables: Record<string, object[]> = {
+    takeoff_preparations: [], takeoff_list_revisions: [], takeoff_item_review_events: [], takeoff_jobs: jobs,
+    plan_files: ids.map(id => ({ id, plan_set_id: M3_PLAN_SET_ID, file_name: id + ".pdf", created_at: "2026-04-01" })),
+    takeoff_item_answers: [{ id: "proposal", item_id: "extra", job_id: jobs[0].id,
+      plan_logical_id: ids[0], quantity: 3, unit: "u", searched_pages: [1], comparison_only: true, reading_revision: 2 }],
+  };
+  const read: string[] = [];
+  let active = 0, peak = 0;
+  let truncated = false;
+  let fail = false;
+  const member = createClient("http://localhost:54321", "fictional-test-key", {
+    global: { fetch: async (url, init) => {
+      const http = new Request(url, init);
+      const { pathname, searchParams } = new URL(http.url);
+      if (pathname.endsWith("/rpc/count_takeoff_item_table")) {
+        expect(await http.json()).toEqual({ p_tenant_id: M3_TENANT_ID, p_project_id: M3_PROJECT_ID });
+        expect(searchParams.get("select")).toBe("value");
+        expect(searchParams.get("facet")).toBe("eq.plan");
+        expect(searchParams.get("value")).toContain(ids[1]);
+        expect(searchParams.get("value")).not.toContain(ids[19]);
+        expect(http.headers.get("prefer")).toContain("count=exact");
+        // Not in the latest manifest, but the member still has a reading for plan 1.
+        return Response.json([{ value: ids[1] }], { headers: { "content-range": truncated ? "0-0/2" : "0-0/1" } });
+      }
+      if (pathname.endsWith("/rpc/read_takeoff_item_table")) {
+        read.push((await http.json()).p_plan_logical_id);
+        if (fail && read.length === 2) {
+          return Response.json({ code: "42501", message: "Accès refusé" }, { status: 403 });
+        }
+        peak = Math.max(peak, ++active);
+        await new Promise(resolve => setImmediate(resolve));
+        active--;
+        return Response.json([{ item_id: "retained", matching_items: 1, sent: false }]);
+      }
+      const rows = tables[pathname.split("/").at(-1)!];
+      expect(rows, pathname).toBeDefined();
+      return Response.json(rows, { headers: { "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0" } });
+    } },
+  });
+  const service = createSupabaseFake({ tables: {
+    takeoff_launch_requests: query => servedRows([{ ...scope, id: request, item_list_revision_id: "revision",
+      plans: ids.slice(9).map(id => ({ plan_file_id: id, logical_id: id, pages: [1] })) }], query),
+  } });
+  vi.mocked(createServiceRoleClient).mockReturnValue(service.client as never);
+  vi.mocked(requireAffaireAccess).mockResolvedValue({ context: { tenantId: M3_TENANT_ID, supabase: member } } as never);
+  const sheet = await readPlanSheet(M3_PROJECT_ID, M3_PLAN_SET_ID, false);
+  expect(read.sort()).toEqual([ids[1], ...ids.slice(9)]);
+  expect(peak).toBeLessThanOrEqual(8);
+  expect(sheet?.rows.find(r => r.key === ids[0])).toMatchObject({ pending: 1, proposals: [{ id: "proposal" }] });
+  expect(sheet?.rows.find(r => r.key === ids[1])?.pending).toBe(1);
+  expect(sheet?.rows.find(r => r.key === ids[2])?.pending).toBe(0);
+  truncated = true;
+  await expect(readPlanSheet(M3_PROJECT_ID, M3_PLAN_SET_ID, false)).rejects.toThrow("tronquée");
+  truncated = false;
+  fail = true;
+  read.length = 0;
+  await expect(readPlanSheet(M3_PROJECT_ID, M3_PLAN_SET_ID, false)).rejects.toThrow();
+  expect(active).toBe(0);
+  expect(read.length).toBeLessThan(12);
 });
