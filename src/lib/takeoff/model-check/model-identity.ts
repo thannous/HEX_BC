@@ -103,7 +103,8 @@ export function elementKindOf(category: string): ElementKind {
   return "other";
 }
 
-const formatDiameter = (value: number) => `Ø ${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}`;
+const diameterFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+const formatDiameter = (value: number) => `Ø ${diameterFormat.format(value)}`;
 
 export function modelKeyOf(row: { label: string; category: string | null; network: string | null; diameter: number | null }): ModelKey {
   const split = row.network !== null || row.category !== null
@@ -127,30 +128,43 @@ export function modelKeyOf(row: { label: string; category: string | null; networ
 const LENGTH_METRES: Record<string, number> = { m: 1, ml: 1, mm: 0.001, cm: 0.01 };
 
 /** A compound code of the model (« ECS-NORD ») as a text writes it: its separator as is, nothing that prolongs it. */
-function writtenCode(key: string) {
-  const code = key.replace(/[/+-]/g, (separator) => `\\${separator}`);
-  // Neither a letter or digit, nor a separator followed by a word, spaced out or not (« ECS-NORD-EST », « ECS-NORD - EST »,
-  // « EST / ECS-NORD »), on either side.
-  return new RegExp(`(?<![A-Z0-9])(?<![A-Z0-9]\\s*[/+-]\\s*)${code}(?![A-Z0-9])(?!\\s*[/+-]\\s*[A-Z0-9])`, "g");
-}
+// The non-word boundaries exclude a prolongation on either side, even
+// with spaces around the separator (« ECS-NORD - EST », « EST / ECS-NORD »).
+const WRITTEN_CODE = /(?=[A-Z0-9])(?<![A-Z0-9])(?<![A-Z0-9]\s*[/+-]\s*)[A-Z0-9]+[/+-][A-Z0-9]+(?![A-Z0-9])(?!\s*[/+-]\s*[A-Z0-9])/g;
 
 /** Typographic dashes and minus signs stand for « - », within a code or prolonging it. */
 const DASHES = /[\u2010-\u2015\u2212]/g;
 
-/** The model's compound codes a text writes in full, and the text left outside them, in capitals without accents. */
-function compoundCodes(text: string, modelNetworks: readonly ModelNetwork[]) {
-  const normalized = normalizeToken(text.replace(DASHES, "-"));
-  const found = new Map<string, ModelNetwork>();
+type IndexedNetwork = { network: ModelNetwork; order: number };
+
+/** Compile the model vocabulary once, including the fragments that rule out
+ * a match. Keep the order of the file when several codes are named. */
+export function indexModelNetworks(networks: readonly ModelNetwork[]) {
   const compounds = new Set<string>();
-  let outside = normalized;
-  for (const network of modelNetworks) {
-    if ((NETWORKS as Record<string, unknown>)[network.key] || !/[/+-]/.test(network.key)) continue;
-    compounds.add(network.key.replace(/[/+-]/g, " "));
-    for (const { index, 0: written } of normalized.matchAll(writtenCode(network.key))) {
-      found.set(network.key, network);
-      outside = outside.slice(0, index) + " ".repeat(written.length) + outside.slice(index + written.length);
-    }
+  const codes = new Map<string, IndexedNetwork>();
+  const simple = new Map<string, IndexedNetwork>();
+  for (const [order, network] of networks.entries()) {
+    if ((NETWORKS as Record<string, unknown>)[network.key]) continue;
+    const compound = /[/+-]/.test(network.key);
+    const group = compound ? codes : simple;
+    group.set(network.key, { network, order: group.get(network.key)?.order ?? order });
+    if (compound) compounds.add(network.key.replace(/[/+-]/g, " "));
   }
+  return { codes, compounds, simple };
+}
+
+type NetworkIndex = ReturnType<typeof indexModelNetworks>;
+
+/** The model's compound codes a text writes in full, and the text left outside them, in capitals without accents. */
+function compoundCodes(text: string, { codes, compounds }: NetworkIndex) {
+  const normalized = normalizeToken(text.replace(DASHES, "-"));
+  const found = new Set<IndexedNetwork>();
+  const outside = !codes.size ? normalized : normalized.replace(WRITTEN_CODE, (match) => {
+    const entry = codes.get(match);
+    if (!entry) return match;
+    found.add(entry);
+    return " ".repeat(match.length);
+  });
   // Only test what remains after exact matches. The same two words with another separator or in a longer code
   // are a reason to abstain, including when a known prefix would otherwise name its family (SPK+R1 + calo).
   const words = compounds.size ? modelWords(outside.replace(/\+/g, " ")) : [];
@@ -159,7 +173,8 @@ function compoundCodes(text: string, modelNetworks: readonly ModelNetwork[]) {
     const pair = `${words[i - 1]} ${word}`;
     return compounds.has(pair) || compounds.has(pair.replace(/\d+$/, ""));
   });
-  return { found: [...found.values()], outside, fragment };
+  const ordered = [...found].sort((a, b) => a.order - b.order).map(({ network }) => network);
+  return { found: ordered, outside, fragment };
 }
 
 /**
@@ -167,14 +182,14 @@ function compoundCodes(text: string, modelNetworks: readonly ModelNetwork[]) {
  * compound code of the model written in full (« ECS-NORD ») is one mention: its known codes (« ECS ») are read only
  * outside it, where any network named, by code or in full, is one more (« EV-NORD et eaux usées »). `read`: that text.
  */
-function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
+function networksNamedBy(text: string, modelNetworks: NetworkIndex, parsed = parsePipeLabel(text).network) {
   const compound = compoundCodes(text, modelNetworks);
   const read = compound.found.length ? compound.outside : text;
   // Outside a compound code, a code stuck to a « + » is a code of its own (« ECS-NORD +EF »).
   const words = modelWords(compound.found.length ? read.replace(/\+/g, " ") : read);
   const networks = new Map<string, ModelNetwork>();
   // The size's series is the network's, a compound code's included (« ECS-NORD acier DN100 » is steel ECS).
-  let known = parsePipeLabel(text).network ?? networkOfSegments(modelWords(text));
+  let known = parsed ?? networkOfSegments(modelWords(text));
   if (known && !compound.found.length) networks.set(known, vocabularyNetwork(known));
   // Every network the text names, even when its first words give one (« Tube EF et ECS Ø20 »): two stay an ambiguity. A
   // code with its direction is one mention (« CHW-S », « HW aller »): its family alone is not a second network.
@@ -193,10 +208,8 @@ function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
     if (known === family) known = directed;
   }
   for (const network of compound.found) networks.set(network.key, network);
-  for (const network of modelNetworks) {
-    if (!/[/+-]/.test(network.key) && !(NETWORKS as Record<string, unknown>)[network.key] && words.includes(network.key))
-      networks.set(network.key, network);
-  }
+  const custom = words.map((word) => modelNetworks.simple.get(word)).filter((entry) => entry !== undefined);
+  for (const { network } of custom.sort((a, b) => a.order - b.order)) networks.set(network.key, network);
   if (compound.found.length) {
     for (const code of networksNamedInFull(read)) if (!networks.has(code) && !refined.has(code)) networks.set(code, vocabularyNetwork(code));
   }
@@ -207,13 +220,14 @@ function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
  * Network, size and kind of measure of a poste, from its designation and unit. A designation that names no network takes
  * the one its closest section names (« Eaux usées », « Réseau EU »), the poste's own words first.
  */
-export function posteIdentityOf(label: string, unit: string, modelNetworks: readonly ModelNetwork[],
+export function posteIdentityOf(label: string, unit: string, source: readonly ModelNetwork[] | NetworkIndex,
   sections: readonly string[] = []): PosteIdentity {
+  const modelNetworks = "codes" in source ? source : indexModelNetworks(source);
   // « ép. 19 », « Ep 13 mm »: a thickness, never the network EP.
   const text = label.replace(/(?<![\p{L}\p{N}])[ée]p(?:aisseur)?\.?\s*(?=\d)/giu, " ");
   const words = modelWords(text);
   const pipe = parsePipeLabel(text);
-  const named = networksNamedBy(text, modelNetworks);
+  const named = networksNamedBy(text, modelNetworks, pipe.network);
   let { known, networks } = named;
   // Two networks named in full (« Tube cuivre eau froide et ECS ») are an ambiguity, as two codes are; outside a compound
   // code of the model only (« EF/ECS »).
@@ -311,4 +325,30 @@ export function matchPoste(poste: PosteIdentity, keys: readonly ModelKey[]): Mat
   if (series.length > 1) return { status: "ambiguous", keys: series.map(({ key }) => key), reason: "keys" };
   // A fitting or an appliance of a network, without size: nothing of the model's pipes to say it is absent from.
   return { status: poste.printed === null ? "unread" : "absent" };
+}
+
+/** Narrow the search once per comparison. The keys are already unique by
+ * identity. Keep excluded networks here: they still affect the verdict. */
+export function modelMatcher(keys: ReadonlyMap<string, ModelKey>) {
+  const byNetwork = new Map<string, Map<number | null, ModelKey[]>>();
+  const position = new Map<ModelKey, number>();
+  for (const key of keys.values()) {
+    if (!key.network) continue;
+    position.set(key, position.size);
+    const diameters = byNetwork.get(key.network.key) ?? new Map<number | null, ModelKey[]>();
+    byNetwork.set(key.network.key, diameters);
+    const group = diameters.get(key.diameter);
+    if (group) group.push(key);
+    else diameters.set(key.diameter, [key]);
+  }
+  return (identity: PosteIdentity) => {
+    // Match in model order even when several equivalent sizes fit.
+    const network = identity.networks[0];
+    const sizes = network && byNetwork.get(network.key);
+    const direct = sizes?.get(identity.printed) ?? [];
+    const candidates = identity.equivalents.length === 0 ? direct : [
+      ...direct, ...identity.equivalents.flatMap((size) => sizes?.get(size) ?? []),
+    ].sort((a, b) => position.get(a)! - position.get(b)!);
+    return matchPoste(identity, candidates);
+  };
 }

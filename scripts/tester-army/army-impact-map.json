@@ -1303,8 +1303,10 @@
     },
     {
       "id": "takeoff-retain-measure",
-      "note": "POSTE-RETENIR01 à 04 couvrent la justification des contributions, la décision individuelle sur un plan et le rapprochement avec la ligne du devis à l’envoi.",
+      "note": "POSTE-RETENIR01 à 06 couvrent la justification, la décision individuelle, la preuve, l’envoi au devis et la comparaison de la mesure retenue à une maquette.",
       "paths": [
+        "src/components/takeoff/model-check/**",
+        "src/lib/takeoff/model-check/**",
         "src/components/takeoff/item-detail/**",
         "src/components/takeoff/item-table/**",
         "src/components/takeoff/item-send/**",

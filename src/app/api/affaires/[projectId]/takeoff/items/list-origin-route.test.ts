@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/takeoff/item-table-server", () => ({ readAffaireItemTable: vi.fn(), readAffaireItemLine: vi.fn() }));
+vi.mock("@/lib/takeoff/item-table-server", () => ({ readRetainedItemPage: vi.fn(), readAffaireItemTable: vi.fn(), readAffaireItemLine: vi.fn() }));
 
 import { GET as getItems } from "@/app/api/affaires/[projectId]/takeoff/items/route";
 import { GET as getItem } from "@/app/api/affaires/[projectId]/takeoff/items/[itemId]/route";
-import { readAffaireItemLine, readAffaireItemTable } from "@/lib/takeoff/item-table-server";
+import { readAffaireItemLine, readAffaireItemTable, readRetainedItemPage } from "@/lib/takeoff/item-table-server";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
 const ITEM = "22222222-2222-4222-8222-222222222222";
@@ -59,4 +59,26 @@ describe("the takeoff item routes pass the list's origin on when asked", () => {
     await read("detail=1&listOrigin=1&gapUnit=1");
     expect(vi.mocked(readAffaireItemLine)).toHaveBeenLastCalledWith(PROJECT, ITEM, true, true, true, false, false);
   });
+});
+
+describe("retained quantities of the whole affaire", () => {
+  const read = (suffix: string) => getItems(new Request(`http://localhost/api/affaires/${PROJECT}/takeoff/items?retainedByLevel=1${suffix}`),
+    { params: Promise.resolve({ projectId: PROJECT }) });
+
+  it("uses the projection only when requested, paging from the offset", async () => {
+    const data = { projectId: PROJECT, offset: 1000, list: { revisionId: ITEM, revision: 1, itemCount: 1001 },
+      limit: 1000, rows: [{ itemId: ITEM, observed: false }] };
+    vi.mocked(readRetainedItemPage).mockResolvedValue(data);
+    expect(await (await read("&offset=1000")).json()).toEqual({ ok: true, data });
+    expect(readRetainedItemPage).toHaveBeenCalledWith(PROJECT, 1000);
+    expect(readAffaireItemTable).not.toHaveBeenCalled();
+  });
+
+  it.each(["&plan=RDC", "&family=EF", "&detail=1", "&limit=25", "&offset=-1", "&offset=1&offset=2", "&retainedByLevel=0"])(
+    "does not silently widen or reinterpret the view with %s", async (suffix) => {
+      expect((await read(suffix)).status).toBe(400);
+      expect(readRetainedItemPage).not.toHaveBeenCalled();
+      expect(readAffaireItemTable).not.toHaveBeenCalled();
+    },
+  );
 });

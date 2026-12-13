@@ -9,10 +9,10 @@ vi.mock("./feature-flags", () => ({ getTakeoffLowConfidenceThresholdForTenant: v
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { freezeAffaireItemSelection, readAffaireItemHistory, readAffaireItemLine, readAffaireItemTable } from "./item-table-server";
+import { freezeAffaireItemSelection, readAffaireItemHistory, readAffaireItemLine, readAffaireItemTable, readRetainedItemPage } from "./item-table-server";
 import { readFirstMeasurePlans } from "./item-remeasure-server";
 import { ITEM_REVIEW_LIMITS } from "./item-table";
-import { itemRemeasureCommandSchema, itemRemeasurePreviewRequestSchema, itemReviewCommandSchema } from "./item-table-contracts";
+import { itemRemeasureCommandSchema, itemRemeasurePreviewRequestSchema, itemReviewCommandSchema, retainedItemPageSchema } from "./item-table-contracts";
 import { describeItemUncertainty } from "./item-uncertainty";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
@@ -57,6 +57,8 @@ function tableRow(index: number, extra: Record<string, unknown> = {}) {
 const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
 const reads: string[] = [];
 let tableRows: Array<Record<string, unknown>> = [];
+const enrichedIds: string[] = [];
+let planFacets = 0;
 let sectionRows: ReturnType<typeof tableRow>[] | null = null;
 let takeoffRows: Array<Record<string, unknown>> = [];
 let wholeEntries: Array<Record<string, unknown>> = [];
@@ -104,7 +106,11 @@ function memberClient() {
     let range: [number, number] | null = null;
     let columns: string[] | null = null;
     let limit: number | null = null;
-    for (const method of ["in", "is"]) builder[method] = () => builder;
+    builder.is = () => builder;
+    builder.in = (column: string, ids: string[]) => {
+      if (table === "takeoff_item_vertical_parts" && column === "item_id") enrichedIds.push(...ids);
+      return builder;
+    };
     builder.limit = (count: number) => {
       limit = count;
       return builder;
@@ -190,7 +196,10 @@ function memberClient() {
       if (sectionRows) {
         const families = new Map<string, number>();
         for (const row of tableRows) families.set(String(row.family), (families.get(String(row.family)) ?? 0) + 1);
-        return paged([...families].map(([value, items]) => ({ facet: "family", value, items })));
+        return paged([
+          ...[...families].map(([value, items]) => ({ facet: "family", value, items })),
+          ...Array.from({ length: planFacets }, (_, i) => ({ facet: "plan", value: rowId(i), label: "Plan " + i, items: 1 })),
+        ]);
       }
       return paged([{ facet: "state", value: "measured", label: null, items: 1 },
         { facet: "plan", value: PLAN, label: "Plan RDC", items: 2 }, { facet: "family", value: "Plomberie", label: null, items: 2 },
@@ -214,6 +223,8 @@ beforeEach(() => {
   visiblePlanFiles = null;
   marksStates = [];
   listSources = { kind: "template" };
+  enrichedIds.length = 0;
+  planFacets = 0;
   sectionRows = null;
   tableRows = [tableRow(0), tableRow(1)];
   takeoffRows = [{ id: rowId(0), quantity: 3, unit: "u", is_verified: false, is_excluded: false, rules_stale: false, rule_results: [], confidence: 0.4, evidence: "Symboles",
@@ -243,6 +254,115 @@ function seedGapRows() {
   tableRows = sectionRows;
   takeoffRows = sectionRows.map((_, index) => ({ ...takeoffRows[0], id: rowId(index) }));
 }
+
+describe("readRetainedItemPage", () => {
+  it("uses the reader's current quantities and locations without returning observations or reviewer names", async () => {
+    const row = tableRow(0);
+    tableRows[0] = { ...row, readings: row.readings.map((reading) => ({ ...reading, decision_revision: 1,
+      decision: { kind: "accepted", actor_id: MEMBER, decided_at: "2026-11-22T09:00:00Z", revision: 1 } })) };
+    takeoffRows[0].quantity = 9;
+    takeoffRows[0].is_verified = true;
+    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: vi.fn(async () => ({ data: false, error: null })) } as never);
+    const page = await readRetainedItemPage(PROJECT, 0);
+    expect(requireAffaireAccess).toHaveBeenCalledWith(PROJECT, "read");
+    expect(reads).not.toContain("profiles");
+    expect(page.rows).toEqual([
+      { itemId: itemId(0), label: "Poste 0", unit: "u", partial: false, sections: ["Plomberie"], quantities: [
+        { location: { key: "A|RDC", building: "A", level: "RDC", label: "A · RDC" }, quantity: 9 },
+      ] },
+      { itemId: itemId(1), observed: false },
+    ]);
+    expect(calls.filter(({ name }) => name === "read_takeoff_item_table").map(({ args }) => args)).toEqual([
+      { p_tenant_id: TENANT, p_project_id: PROJECT, p_limit: 1000, p_offset: 0 },
+    ]);
+  });
+
+  it("checks affaire access before every page", async () => {
+    vi.mocked(requireAffaireAccess).mockRejectedValueOnce(new Error("not a reader"));
+    await expect(readRetainedItemPage(OTHER_PROJECT, 1000)).rejects.toThrow("not a reader");
+    expect(requireAffaireAccess).toHaveBeenCalledWith(OTHER_PROJECT, "read");
+    expect(calls).toHaveLength(0);
+    expect(reads).toHaveLength(0);
+  });
+
+  it("does not mistake the limit on one read for a limit on the list", async () => {
+    sectionRows = Array.from({ length: 1001 }, (_, i) => tableRow(i, { readings: [] }));
+    tableRows = sectionRows;
+    const tail = await readRetainedItemPage(PROJECT, 1000);
+    expect(tail).toMatchObject({ list: { itemCount: 1001 }, offset: 1000, rows: [{ itemId: itemId(1000) }] });
+  });
+
+  it("shares the list and facets for two batches, without exceeding either bound", async () => {
+    sectionRows = Array.from({ length: 2001 }, (_, i) => tableRow(i, { readings: [] }));
+    tableRows = sectionRows;
+    const start = retainedItemPageSchema.parse(await readRetainedItemPage(PROJECT, 0));
+    expect(start.limit).toBe(2000);
+    expect(start.rows).toHaveLength(2000);
+    expect(calls.filter(({ name }) => name === "count_takeoff_item_table")).toHaveLength(1);
+    expect(calls.filter(({ name }) => name === "read_takeoff_item_table").map(({ args }) =>
+      [args.p_limit, args.p_offset])).toEqual([[1000, 0], [1000, 1000]]);
+    const tail = await readRetainedItemPage(PROJECT, start.rows.length);
+    expect([...start.rows, ...tail.rows].map(({ itemId }) => itemId)).toEqual(sectionRows.map((row) => row.item_id));
+    expect(retainedItemPageSchema.safeParse({ ...start, rows: [...start.rows, ...tail.rows] }).success).toBe(false);
+  });
+
+  it("rejects a poste which moved across batches inside one response", async () => {
+    sectionRows = Array.from({ length: 1001 }, (_, i) => tableRow(i, { readings: [] }));
+    tableRows = [...sectionRows];
+    tableRows[1000] = tableRows[999];
+    await expect(readRetainedItemPage(PROJECT, 0)).rejects.toMatchObject({ status: 409 });
+    // The failed request must not keep starting chunks after its caller can retry.
+    expect(enrichedIds).toHaveLength(1000);
+  });
+
+  it.each([[2, 500, 1000], [10, 100, 200], [11, 100, 100]])(
+    "keeps raw batches bounded when the affaire has %i plans", async (planCount, size, limit) => {
+      sectionRows = Array.from({ length: 1001 }, (_, i) => tableRow(i, { readings: [] }));
+      tableRows = sectionRows;
+      planFacets = planCount;
+      const page = await readRetainedItemPage(PROJECT, 0);
+      expect(page.rows).toHaveLength(limit);
+      const reads = calls.filter(({ name }) => name === "read_takeoff_item_table");
+      expect(reads).toHaveLength(limit / size);
+      expect(reads.every(({ args }) => args.p_limit === size)).toBe(true);
+    },
+  );
+
+  it("resumes after the last whole poste that fits the UTF-8 response budget", async () => {
+    sectionRows = Array.from({ length: 2000 }, (_, i) => tableRow(i, {
+      label: "étage".repeat(730) + " " + i, readings: [], entry: {
+        item_id: itemId(i), quantity: 3, unit: "u", category: "site_survey", included: true, actor_id: MEMBER, revision: 1,
+        entered_at: "2026-11-22T09:00:00Z",
+      },
+    }));
+    tableRows = sectionRows;
+    const start = await readRetainedItemPage(PROJECT, 0);
+    expect(start.limit).toBeGreaterThan(0);
+    expect(start.limit).toBeLessThan(1000);
+    expect(start.rows).toHaveLength(start.limit);
+    expect(enrichedIds).toHaveLength(1000);
+    expect(enrichedIds).not.toContain(itemId(1000));
+    expect(calls.filter(({ name }) => name === "read_takeoff_item_table")).toHaveLength(1);
+    const pages = [start];
+    let offset = start.rows.length;
+    while (offset < sectionRows.length) {
+      const page = await readRetainedItemPage(PROJECT, offset);
+      expect(page.rows.length).toBeGreaterThan(0);
+      pages.push(page);
+      offset += page.rows.length;
+    }
+    for (const data of pages) expect(Buffer.byteLength(JSON.stringify({ ok: true, data }))).toBeLessThanOrEqual(3 * 1024 * 1024);
+    expect(pages.flatMap(({ rows }) => rows.map(({ itemId }) => itemId))).toEqual(sectionRows.map((row) => row.item_id));
+  });
+
+  it.each(["short", "duplicate", "moved", "displaced"])("rejects a %s page", async (defect) => {
+    if (defect === "short") tableRows.pop();
+    if (defect === "duplicate") tableRows[1] = tableRows[0];
+    if (defect === "moved") tableRows[1].matching_items = 3;
+    if (defect === "displaced") tableRows[1].page_offset = 100;
+    await expect(readRetainedItemPage(PROJECT, 0)).rejects.toMatchObject({ status: 409 });
+  });
+});
 
 describe("readAffaireItemTable", () => {
   it("reads the page roles from the sealed job of the exact visible plan", async () => {

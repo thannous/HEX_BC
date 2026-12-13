@@ -18,6 +18,7 @@ export async function readTakeoffVisibleSources(input: {
   tenantId: string;
   projectId: string;
   ids: Iterable<string | null | undefined>;
+  concurrency?: number;
 }): Promise<TakeoffVisibleSources> {
   const ids = [...new Set([...input.ids].filter((id): id is string => typeof id === "string" && UUID.test(id))
     .map((id) => id.toLowerCase()))];
@@ -26,9 +27,9 @@ export async function readTakeoffVisibleSources(input: {
   if (owner.error) throw mapSupabaseError(owner.error, "Impossible de vérifier l’accès aux plans de l’affaire.");
   if (owner.data === true) return "all";
   const [files, documents] = await Promise.all([
-    selectInChunks(ids, chunk => input.supabase.from("plan_files").select("id").eq("tenant_id", input.tenantId).in("id", chunk)),
+    selectInChunks(ids, chunk => input.supabase.from("plan_files").select("id").eq("tenant_id", input.tenantId).in("id", chunk), { concurrency: input.concurrency }),
     selectInChunks(ids, chunk => input.supabase.from("affaire_intake_documents").select("id")
-      .eq("tenant_id", input.tenantId).eq("project_id", input.projectId).in("id", chunk)),
+      .eq("tenant_id", input.tenantId).eq("project_id", input.projectId).in("id", chunk), { concurrency: input.concurrency }),
   ]);
   if (files.error) throw mapSupabaseError(files.error, "Impossible de vérifier l’accès aux plans de l’affaire.");
   if (documents.error) throw mapSupabaseError(documents.error, "Impossible de vérifier l’accès aux pièces de l’affaire.");

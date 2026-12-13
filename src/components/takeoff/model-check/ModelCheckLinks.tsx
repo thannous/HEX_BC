@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -34,14 +34,15 @@ const valueOf = (links: Links, key: string) => !Object.hasOwn(links, key) ? AUTO
  * level of the model for a location of the takeoff, a network and diameter of the model for a poste. An ambiguous poste
  * stays « non rapproché » until the estimator names its line.
  */
-export function ModelCheckLinks({ keys, levels, locations, postes, levelLinks, posteLinks, onLevelLink, onPosteLink }: Props) {
+export const ModelCheckLinks = memo(function ModelCheckLinks({ keys, levels, locations, postes, levelLinks, posteLinks, onLevelLink, onPosteLink }: Props) {
   const [showUnread, setShowUnread] = useState(false);
   // One poste's list of model lines at a time: every key in every poste's list would be postes × keys options at once.
   const [editing, setEditing] = useState<string | null>(null);
   const levelLabel = new Map(levels.map((level) => [level.key, level.label]));
   const keyLabel = new Map(keys.map((key) => [key.key, key.label]));
-  const unread = postes.filter((poste) => poste.verdict.status === "unread" && !poste.corrected);
-  const shown = showUnread ? postes : postes.filter((poste) => !unread.includes(poste));
+  const unread = (poste: PosteMatchView) => poste.verdict.status === "unread" && !poste.corrected;
+  const unreadCount = postes.filter(unread).length;
+  const shown = showUnread ? postes : postes.filter((poste) => !unread(poste));
   const autoText = (poste: PosteMatchView) => `Automatique : ${poste.auto ? keyLabel.get(poste.auto) ?? "réseau exclu" : "non rapproché"}`;
   const choiceText = (poste: PosteMatchView) => {
     const value = valueOf(posteLinks, poste.itemId);
@@ -75,9 +76,9 @@ export function ModelCheckLinks({ keys, levels, locations, postes, levelLinks, p
       <section aria-labelledby="model-check-postes-title" className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 id="model-check-postes-title" className="text-sm font-semibold">Postes</h4>
-          {unread.length > 0 && (
+          {unreadCount > 0 && (
             <Button variant="link" size="sm" onClick={() => setShowUnread((value) => !value)}>
-              {showUnread ? "Masquer" : "Afficher"} les postes hors comparaison ({unread.length})
+              {showUnread ? "Masquer" : "Afficher"} les postes hors comparaison ({unreadCount})
             </Button>
           )}
         </div>
@@ -125,4 +126,4 @@ export function ModelCheckLinks({ keys, levels, locations, postes, levelLinks, p
       </section>
     </div>
   );
-}
+});

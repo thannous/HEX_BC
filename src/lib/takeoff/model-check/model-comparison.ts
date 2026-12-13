@@ -2,7 +2,7 @@ import { cadCsvCell } from "@/lib/cad/quantities";
 import { normalizeTakeoffLevel, takeoffLevelRank } from "@/lib/takeoff/page-triage";
 
 import type { ModelRow } from "./model-csv";
-import { matchPoste, modelKeyOf, posteIdentityOf, type MatchVerdict, type ModelKey, type ModelNetwork, type PosteMeasure } from "./model-identity";
+import { indexModelNetworks, modelMatcher, modelKeyOf, posteIdentityOf, type MatchVerdict, type ModelKey, type ModelNetwork, type PosteMeasure } from "./model-identity";
 
 /**
  * The comparison of the takeoff with a BIM model, after measuring (« Comparer à la maquette »): per level and per network
@@ -110,6 +110,7 @@ const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toU
  * (freeTakeoffLevelLabel): never merged, neither in the model's levels nor in the automatic link.
  */
 const labelIdentity = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim().replace(/\s+/g, " ");
+const byName = new Intl.Collator("fr", { numeric: true }).compare;
 const levelCode = (text: string) => normalizeTakeoffLevel(text) ?? labelIdentity(text);
 
 export function modelLevelOf(row: Pick<ModelRow, "level" | "tranche">): ModelLevel {
@@ -147,11 +148,80 @@ type Accumulator = {
   takeoff: Map<string, { label: string; measure: PosteMeasure; value: number; partial: boolean }>;
 };
 
+/** Many rows name the same fitting or pipe across levels. Key only the original
+ * fields used by modelKeyOf, before any normalization or aliases. */
+function keysByRow(scoped: readonly ModelRow[]) {
+  const lookup = new Map<string, ModelKey>();
+  const keyOfRow = new Map<ModelRow, ModelKey>();
+  for (const row of scoped) {
+    const size = row.diameter === null ? null : Object.is(row.diameter, -0) ? "-0" : String(row.diameter);
+    const raw = JSON.stringify([row.label, row.category, row.network, size]);
+    let key = lookup.get(raw);
+    if (!key) {
+      key = modelKeyOf(row);
+      if (lookup.size < 4096) lookup.set(raw, key);
+    }
+    keyOfRow.set(row, key);
+  }
+  return keyOfRow;
+}
+
+function indexLevels(scoped: readonly ModelRow[]) {
+  const levelsBySource = new Map<string | null, Map<string, ModelLevel>>();
+  const levelOf = (row: ModelRow) => {
+    let levels = levelsBySource.get(row.tranche);
+    if (!levels) {
+      levels = new Map();
+      levelsBySource.set(row.tranche, levels);
+    }
+    let level = levels.get(row.level);
+    if (!level) {
+      level = modelLevelOf(row);
+      levels.set(row.level, level);
+    }
+    return level;
+  };
+  const ranks = new Map<string, number>();
+  const rank = (code: string) => {
+    const result = ranks.get(code) ?? levelOrder(code);
+    ranks.set(code, result);
+    return result;
+  };
+  const uniqueLevels = new Map<string, ModelLevel>();
+  const rowLevels = scoped.map((row) => {
+    const level = levelOf(row);
+    uniqueLevels.set(level.key, level);
+    return level.key;
+  });
+  const levels = [...uniqueLevels.values()].sort((left, right) => rank(left.code) - rank(right.code)
+    || byName(left.label, right.label));
+  return { levels, levelByKey: uniqueLevels, rowLevels, rank };
+}
+
+function exactGapPercent(gap: number | null, model: number | null) {
+  return gap !== null && model !== null && model > 0 ? gap / model * 100 : null;
+}
+
+function gapStatus(percent: number | null, threshold: number): "gap" | "ok" {
+  return percent === null || Math.abs(percent) > threshold ? "gap" : "ok";
+}
+
+/** Only a complete, comparable row responds to the threshold. Compare the
+ * exact gap again, never the displayed percentage rounded to one decimal. */
+export function reviseModelThreshold(check: ModelCheck, threshold: number): ModelCheck {
+  const rows = check.rows.map((row) => {
+    if (row.status !== "ok" && row.status !== "gap") return row;
+    const status = gapStatus(exactGapPercent(row.gap, row.model), threshold);
+    return status === row.status ? row : { ...row, status };
+  });
+  return { ...check, rows };
+}
+
 /** The comparison as the settings ask for it. */
 export function buildModelCheck(model: readonly ModelRow[], quantities: readonly RetainedQuantity[],
   settings: ModelCheckSettings): ModelCheck {
   const scoped = model.filter((row) => settings.includeOutOfScope || row.inScope !== false);
-  const keyOfRow = new Map(scoped.map((row) => [row, modelKeyOf(row)]));
+  const keyOfRow = keysByRow(scoped);
   const allKeys = new Map<string, ModelKey>();
   for (const key of keyOfRow.values()) allKeys.set(key.key, key);
   const networks = new Map<string, NetworkView>();
@@ -163,11 +233,14 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
   };
   for (const key of keyOfRow.values()) if (key.network) noteNetwork(key.network, "modelRows");
   const keys = [...allKeys.values()].filter((key) => !key.network || !settings.excludedNetworks.has(key.network.key))
-    .sort((left, right) => left.label.localeCompare(right.label, "fr", { numeric: true }));
+    .sort((left, right) => byName(left.label, right.label));
   const kept = new Set(keys.map(({ key }) => key));
-  const modelNetworks = [...new Map([...allKeys.values()].flatMap(({ network }) => network ? [[network.key, network]] : [])).values()];
+  const byCode = new Map<string, ModelNetwork>();
+  for (const { network } of allKeys.values()) if (network) byCode.set(network.key, network);
+  const modelNetworks = indexModelNetworks([...byCode.values()]);
+  const match = modelMatcher(allKeys);
 
-  // Postes: one identity each, matched once on every key of the model; a correction names a key still compared.
+  // Match each poste once, including excluded networks. A correction can name only a key still compared.
   const postes = new Map<string, PosteMatchView & { measure: PosteMeasure; metres: number | null }>();
   for (const quantity of quantities) {
     const known = postes.get(quantity.itemId);
@@ -177,7 +250,7 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     }
     const identity = posteIdentityOf(quantity.label, quantity.unit, modelNetworks, quantity.sections);
     for (const network of identity.networks) noteNetwork(network, "postes");
-    const verdict = matchPoste(identity, [...allKeys.values()]);
+    const verdict = match(identity);
     const auto = verdict.status === "matched" ? verdict.key : null;
     const corrected = Object.hasOwn(settings.posteLinks, quantity.itemId);
     const wanted = corrected ? settings.posteLinks[quantity.itemId] : auto;
@@ -189,14 +262,9 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
       verdict, auto, chosen, corrected, excluded, measure: identity.measure, metres: identity.metres });
   }
 
-  const levels = [...new Map(scoped.map((row) => {
-    const level = modelLevelOf(row);
-    return [level.key, level];
-  })).values()].sort((left, right) => levelOrder(left.code) - levelOrder(right.code)
-    || left.label.localeCompare(right.label, "fr", { numeric: true }));
-  const levelByKey = new Map(levels.map((level) => [level.key, level]));
+  const { levels, levelByKey, rowLevels, rank } = indexLevels(scoped);
   const locations = [...new Map(quantities.flatMap(({ location }) => location ? [[location.key, location]] : [])).values()]
-    .sort((left, right) => left.label.localeCompare(right.label, "fr", { numeric: true }))
+    .sort((left, right) => byName(left.label, right.label))
     .map((location): LocationLinkView => {
       const auto = autoLevelLink(location, levels);
       const corrected = Object.hasOwn(settings.levelLinks, location.key);
@@ -217,11 +285,11 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     return found;
   };
   const ALL = { key: "all", label: "Tous niveaux", order: 0 };
-  for (const row of scoped) {
+  for (const [at, row] of scoped.entries()) {
     const key = keyOfRow.get(row)!;
     if (!kept.has(key.key)) continue;
-    const level = levelByKey.get(modelLevelOf(row).key)!;
-    const target = settings.byLevel ? group(`model:${level.key}`, level.label, levelOrder(level.code), key.key)
+    const level = levelByKey.get(rowLevels[at])!;
+    const target = settings.byLevel ? group(`model:${level.key}`, level.label, rank(level.code), key.key)
       : group(ALL.key, ALL.label, ALL.order, key.key);
     if (row.count !== null) target.modelCount.push(row.count);
     else target.modelCountMissing += 1;
@@ -235,7 +303,7 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     const linked = quantity.location ? linkOf.get(quantity.location.key) : null;
     const level = linked ? levelByKey.get(linked)! : null;
     const target = !settings.byLevel ? group(ALL.key, ALL.label, ALL.order, compare)
-      : level ? group(`model:${level.key}`, level.label, levelOrder(level.code), compare)
+      : level ? group(`model:${level.key}`, level.label, rank(level.code), compare)
         : quantity.location ? group(`takeoff:${quantity.location.key}`, quantity.location.label,
           levelOrder(levelCode(quantity.location.level ?? "")), compare)
           : group("unlocated", "Non localisé", 20_000, compare);
@@ -247,11 +315,10 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
 
   // A key's measure: its postes' when they agree, else its kind's (a tube is a length, any other element a count).
   const keyMeasure = new Map<string, "length" | "count" | "mixed">();
-  for (const key of keys) {
-    const measures = new Set([...postes.values()].filter(({ chosen }) => chosen === key.key).map(({ measure }) => measure));
-    const only = measures.size === 1 ? [...measures][0] : null;
-    keyMeasure.set(key.key, measures.size > 1 || only === "other" ? "mixed" : only
-      ?? (key.kind === "other" ? "count" : "length"));
+  for (const { chosen, measure } of postes.values()) {
+    if (!chosen) continue;
+    const known = keyMeasure.get(chosen);
+    keyMeasure.set(chosen, measure === "other" || (known && known !== measure) ? "mixed" : measure);
   }
 
   const rows: ModelCheckRow[] = [];
@@ -271,7 +338,7 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
         postes: names, partial, modelMissing: 0 });
       continue;
     }
-    const measure = keyMeasure.get(key.key)!;
+    const measure = keyMeasure.get(key.key) ?? (key.kind === "other" ? "count" : "length");
     if (measure === "mixed") {
       rows.push({ id, levelKey: entry.levelKey, levelLabel: entry.levelLabel, label: key.label, measure: null, unit: "",
         takeoff: null, model: null, gap: null, gapPercent: null, status: "unit_mismatch", postes: names, partial, modelMissing: 0 });
@@ -285,39 +352,54 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     if (!(modelTotal !== null && modelTotal > 0) && !hasTakeoff && !modelMissing) continue;
     const gap = hasModel && hasTakeoff ? sum([takeoffTotal, -modelTotal]) : null;
     // The threshold reads the exact share; the rounded one is only shown: 10,04 % is beyond 10 %, though shown « 10 ».
-    const exactPercent = gap !== null && modelTotal! > 0 ? gap / modelTotal! * 100 : null;
+    const exactPercent = exactGapPercent(gap, modelTotal);
     const gapPercent = exactPercent !== null ? round(exactPercent, 1) : null;
     // A model whose rows lack the value compared has a partial total: its gap is shown, never as within the threshold, and
     // the takeoff is never said absent from it.
     const status: ModelCheckStatus = !hasTakeoff ? "absent_takeoff" : modelMissing ? "model_partial" : !hasModel ? "absent_model"
-      : exactPercent === null || Math.abs(exactPercent) > settings.threshold ? "gap" : "ok";
+      : gapStatus(exactPercent, settings.threshold);
     rows.push({ id, levelKey: entry.levelKey, levelLabel: entry.levelLabel, label: key.label, measure,
       unit: measure === "length" ? "m" : "u", takeoff: takeoffTotal, model: modelTotal, gap, gapPercent, status, postes: names,
       partial, modelMissing });
   }
   const orderOf = new Map([...groups.values()].map((entry) => [entry.levelKey, entry.order]));
   rows.sort((left, right) => (orderOf.get(left.levelKey)! - orderOf.get(right.levelKey)!)
-    || left.levelLabel.localeCompare(right.levelLabel, "fr", { numeric: true })
+    || byName(left.levelLabel, right.levelLabel)
     || Number(left.id.includes("\u0000poste:")) - Number(right.id.includes("\u0000poste:"))
-    || left.label.localeCompare(right.label, "fr", { numeric: true }));
+    || byName(left.label, right.label));
 
   const posteViews = [...postes.values()].map((poste): PosteMatchView => ({ itemId: poste.itemId, label: poste.label,
     unit: poste.unit, total: poste.total, verdict: poste.verdict, auto: poste.auto, chosen: poste.chosen, corrected: poste.corrected,
     excluded: poste.excluded }))
-    .sort((left, right) => left.label.localeCompare(right.label, "fr", { numeric: true }));
+    .sort((left, right) => byName(left.label, right.label));
   return { keys, levels, locations, networks: [...networks.values()].sort((left, right) => left.label.localeCompare(right.label, "fr")),
     postes: posteViews, rows, outOfScopeRows: model.length - scoped.length };
 }
 
 /** The networks excluded when a model is loaded: those the estimator does not price by default, if the model has them. */
 export function defaultExcludedNetworks(model: readonly ModelRow[]) {
-  return new Set(model.flatMap((row) => modelKeyOf(row).network?.key ?? []).filter((key) => DEFAULT_EXCLUDED_NETWORKS.includes(key)));
+  const excluded = new Set<string>();
+  const codes = new Set<string>(), labels = new Set<string>();
+  for (const row of model) {
+    // When the CSV provides a category or a network, it is the explicit
+    // network column alone that names it. Otherwise the label is parsed.
+    const explicit = row.network !== null || row.category !== null;
+    const source = explicit ? row.network ?? "" : row.label;
+    const seen = explicit ? codes : labels;
+    if (seen.has(source)) continue;
+    seen.add(source);
+    const key = modelKeyOf(row).network?.key;
+    if (key && DEFAULT_EXCLUDED_NETWORKS.includes(key)) excluded.add(key);
+  }
+  return excluded;
 }
 
+const sheetValues = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2, useGrouping: false });
+const sheetPercent = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, useGrouping: false });
 const BYTE_ORDER_MARK = String.fromCharCode(0xfeff);
 
-const decimal = (value: number | null, digits = 2) => value === null ? ""
-  : value.toLocaleString("fr-FR", { maximumFractionDigits: digits, useGrouping: false });
+const decimal = (value: number | null, digits: 1 | 2 = 2) => value === null ? ""
+  : (digits === 1 ? sheetPercent : sheetValues).format(value);
 
 const HEADINGS = ["Niveau", "Réseau et diamètre", "Unité", "Métré MergeOne", "Maquette", "Écart", "Écart (%)", "Statut",
   "Postes MergeOne", "Note du niveau"];

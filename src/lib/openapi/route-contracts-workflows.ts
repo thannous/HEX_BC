@@ -25,6 +25,7 @@ import {
   ITEM_HISTORY_LIMIT,
   itemHistoryResponseSchema,
   itemTableResponseSchema,
+  retainedItemPageSchema,
   itemTableGapSchema,
   itemTableSectionTitleSchema,
 } from "@/lib/takeoff/item-table-contracts";
@@ -1174,6 +1175,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
     queryParameters: [
+      { name: "retainedByLevel", schema: z.literal("1"), description: "Pour comparer une maquette, lire les quantités retenues par lieu du métré sur toute l’affaire. Seul offset est compatible. Le nombre de postes est limité à 2 000 par page et ajusté selon le nombre de plans et le poids en octets. Avancer de rows.length jusqu’à list.itemCount. Recommencer à zéro si la révision change ou si un poste revient." },
       { name: "detail", schema: z.literal("1"), description: "Pour un poste sans lecture, inclure les plans de la préparation confirmée." },
       { name: "includeDpgfReference", schema: z.literal("1"), description: "Joindre hasDpgfReference à la réponse : vrai quand un poste au moins de la dernière révision de la liste porte une quantité DPGF, faux quand aucun n’en porte ou que l’affaire n’a pas de liste." },
       { name: "proofPlanNames", schema: z.literal("1"), description: "Joindre les noms des plans des réponses affichées pour les choix de l’Atelier." },
@@ -1193,9 +1195,10 @@ const takeoffOperationsContracts: RouteContract[] = [
       { name: "limit", schema: z.number().int().refine((value) => (ITEM_TABLE_PAGE_SIZES as readonly number[]).includes(value)), description: "25, 50 (défaut) ou 100 postes par page." },
       { name: "focus", schema: uuidSchema, description: "Poste à montrer : la page qui le contient est rendue." },
     ],
-    extraErrors: [{ status: "422", description: "Plus de 1 000 postes à comparer sous le filtre gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts." }],
-    success: [{ status: "200", description: "Une page du tableau des postes, ses filtres et ses plans.", schema: {
-      schemaName: "ApiTakeoffItemTableResponse", schema: z.object({ ok: z.literal(true), data: itemTableResponseSchema }), io: "output",
+    extraErrors: [{ status: "409", description: "Liste modifiée pendant la lecture des quantités par niveau. Recommencer la lecture." },
+      { status: "422", description: "Plus de 1 000 postes à comparer sous le filtre gap=review (TAKEOFF_ITEM_SELECTION_TOO_LARGE). Choisissez une section pour chercher les écarts. En lecture par niveau, un poste seul dépasse la taille maximale de réponse." }],
+    success: [{ status: "200", description: "Une page du tableau des postes ou, avec retainedByLevel=1, les quantités retenues par lieu sur la page.", schema: {
+      schemaName: "ApiTakeoffItemTableResponse", schema: z.object({ ok: z.literal(true), data: itemTableResponseSchema.or(retainedItemPageSchema) }), io: "output",
     } }],
   },
   {

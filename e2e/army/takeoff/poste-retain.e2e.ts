@@ -1,7 +1,11 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { resolveDownload } from "../critical/fixtures";
 import { openPlanSend } from "./plan-sheet-actions";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { countOwnedReceipts, fictionalSendPlanPdf, posteFigure, readOwnedLines, readOwnedParts, seedItemSendAffaire, seedRetainDestination }
+import { acceptOnPlan, countOwnedReceipts, fictionalSendPlanPdf, posteFigure, readOwnedLines, readOwnedParts, seedItemSendAffaire, seedRetainDestination }
   from "./poste-send-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
 
@@ -163,4 +167,42 @@ test("POSTE-RETENIR05 montre la preuve corrigée sur la révision à confirmer",
   await expect(dialog).toContainText("Repère bleu corrigé");
   await expect(dialog).toContainText("Confiance · faible");
   await expect(dialog).toContainText("Quantité de la contribution · 3 u");
+});
+
+// 11.004 m against 10 m is 10.04%, although the table and CSV show 10%. A second measured poste was never retained.
+test("POSTE-RETENIR06 compare la mesure retenue à la maquette au seuil exact et exporte la note du niveau", options, async ({ ui }) => {
+  const { app, army, browser, screen } = ui;
+  const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "PRETBIM" });
+  const label = "Tube EF Ø20";
+  const seeded = await seedItemSendAffaire(owner, {
+    name: army.runPrefix + "-MAQUETTE", labels: [label, "Tube EF Ø20 attente"], unit: "m",
+    plans: [{ name: "distribution.pdf", pdf: await fictionalSendPlanPdf("Distribution de test"),
+      measures: { [label]: { quantity: 11.004, page: 2 }, "Tube EF Ø20 attente": { quantity: 5, page: 7 } } }],
+  });
+  await acceptOnPlan(owner, seeded.projectId, seeded.plans[0], [seeded.items[label]]);
+  const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
+  await mkdir(directory, { recursive: true });
+  const file = path.join(directory, "distribution.csv");
+  await writeFile(file, "\uFEFFniveau;tranche;categorie;reseau;diametre_mm;nombre;longueur_etage_m\r\nRDC;T1;Tube;EF;20;1;10\r\n");
+
+  await app.open("/dashboard/affaires/" + seeded.projectId + "/takeoff");
+  await screen.getByRole("button", "Comparer à la maquette", { exact: true }).first().click();
+  const dialog = screen.getByRole("dialog", "Comparer à la maquette", { exact: true });
+  await expect(dialog).toBeVisible();
+  await browser.locator('input[type="file"][accept=".csv,text/csv"]').setInputFiles(file);
+  await expect(dialog.getByText(/1 poste mesuré sans quantité retenue/)).toBeVisible();
+  await screen.getByLabel("Regroupement", { exact: true }).selectOption({ value: "all" });
+  const threshold = screen.getByLabel("Seuil d’écart (%)", { exact: true });
+  const gap = dialog.getByRole("cell", "Écart au-delà du seuil", { exact: true });
+  await expect(gap).toBeVisible();
+  await threshold.fill("20");
+  await expect(dialog.getByRole("cell", "Dans le seuil", { exact: true })).toBeVisible();
+  await screen.getByLabel("Note du niveau Tous niveaux", { exact: true }).fill("trame 12");
+  await threshold.fill("10");
+  await expect(gap).toBeVisible();
+  const saved = await browser.waitForDownload(() => screen.getByRole("button", "Exporter en CSV", { exact: true }).click());
+  const csv = await readFile(await resolveDownload(saved), "utf8");
+  expect(csv.split("\r\n").slice(1)).toEqual([
+    "Tous niveaux;Tube EF · Ø 20;m;11;10;1;10;Écart au-delà du seuil;Tube EF Ø20;trame 12", "",
+  ]);
 });
