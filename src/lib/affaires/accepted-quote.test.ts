@@ -60,7 +60,40 @@ describe("reprise de devis", () => {
     }));
     const result = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf", { type: "application/pdf" }));
     expect(result.rows).toHaveLength(2);
-    expect(result.rows[0]).toEqual({ ...input, source: "P. 1 · tableau 1 · ligne 1" });
+    expect(result.rows[0]).toEqual({ ...input, source: "P. 1 · ligne 2" });
     expect(quoteTotal(result.rows.map(row => parseQuoteLine(row)!))).toBe(7502);
+  });
+
+  it("retrouve les postes après une coupure et sur une page sans en-tête, avec des colonnes vides", async () => {
+    const pdf = await PDFDocument.create();
+    const write = (page: ReturnType<typeof pdf.addPage>, row: number, cells: string[]) => cells.forEach((value, i) => {
+      if (value) page.drawText(value, { x: [20, 310, 421, 457, 482, 538][i], y: 765 - row * 22, size: 9 });
+    });
+    const page = pdf.addPage([595, 842]);
+    write(page, 0, ["Désignation", "Commentaire", "Qté", "U", "P.U.", "Prix total"]);
+    write(page, 3, ["Local nord"]);
+    write(page, 4, ["Tube nord", "", "2", "ml", "45,00 €", "90,00 €"]);
+    write(page, 6, ["Local sud"]);
+    write(page, 7, ["Tube sud", "En attente", "3", "ml", "45,00 €", "135,00 €"]);
+    const next = pdf.addPage([595, 842]);
+    write(next, 0, ["Tube est", "", "4", "ml", "45,00 €", "180,00 €"]);
+    write(next, 1, ["Remise en état du réseau", "", "2", "u", "50,00 €", "100,00 €"]);
+    write(next, 2, ["Mise en route", "OFFERT", "1", "ens", "", "0,00 €"]);
+    write(next, 3, ["Tube ouest", "", "", "ml", "45,00 €", "0,00 €"]);
+    write(next, 4, ["Collier", "", "3", "u", "10,00 €", "9,00 €"]);
+    write(next, 6, ["Total HT", "", "", "", "", "514,00 €"]);
+    const conditions = pdf.addPage([595, 842]);
+    write(conditions, 0, ["Conditions de règlement"]);
+    write(conditions, 2, ["Acompte à la commande", "", "", "", "", "100,00 €"]);
+    const result = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf", { type: "application/pdf" }));
+    expect(result.rows.map(row => [row.title, row.quantity, row.unit, row.price])).toEqual([
+      ["Tube nord", "2", "ml", "45,00"], ["Tube sud", "3", "ml", "45,00"],
+      ["Tube est", "4", "ml", "45,00"], ["Remise en état du réseau", "2", "u", "50,00"],
+      ["Mise en route", "1", "ens", "0"], ["Tube ouest", "", "ml", "45,00"],
+      ["Collier", "3", "u", ""],
+    ]);
+    expect(result.rows[2].source).toMatch(/^P\. 2 /);
+    expect(parseQuoteLine(result.rows[5])).toBeNull();
+    expect(parseQuoteLine(result.rows[6])).toBeNull();
   });
 });

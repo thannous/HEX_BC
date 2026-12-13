@@ -10,6 +10,7 @@ import { planComparisonSelectionSchema } from "@/lib/affaires/plan-set-compariso
 import { listPlanComparisonChoices, loadPlanComparison } from "@/lib/affaires/plan-set-comparison-server";
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import { ApiError } from "@/lib/http/api-error";
+import { labelledPlanFile } from "@/lib/takeoff/plan-index-label";
 
 import { ProjectPlanComparison } from "./Comparison";
 
@@ -21,25 +22,37 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
   if (!isAffaireId(projectId)) notFound();
   const parsed = planComparisonSelectionSchema.safeParse({
     estimateId: search.devis, referenceId: search.reference, revisedId: search.revision,
+    referenceFileId: search.feuilleReference, revisedFileId: search.feuilleRevision,
   });
-  const comparisonRead = parsed.success ? loadPlanComparison(projectId, parsed.data).catch(error => {
+  const choosingSet = search.mode === "indices";
+  const indexSet = choosingSet && typeof search.jeu === "string" ? search.jeu
+    : typeof search.reference === "string" && search.reference === search.revision ? search.reference : undefined;
+  const comparisonRead = parsed.success && !choosingSet ? loadPlanComparison(projectId, parsed.data).catch(error => {
     if (error instanceof ApiError && error.status < 500) return { error: error.message };
     throw error;
   }) : null;
   // Read beside the choices, whose refusal (not found) is answered first: the comparison's failure is then not awaited.
   comparisonRead?.catch(() => undefined);
-  const choices = await listPlanComparisonChoices(projectId).catch(error => {
+  const choices = await listPlanComparisonChoices(projectId, indexSet).catch(error => {
     if (error instanceof ApiError && (error.status === 403 || error.status === 404)) notFound();
     throw error;
   });
   const plansHref = `/dashboard/affaires/${projectId}/plans`;
-  const { estimates, sets } = choices;
+  const { estimates, sets, indices } = choices;
   const selectedEstimate = estimates.find(estimate => estimate.id === search.devis) ?? estimates[0];
   const selectedReference = sets.find(set => set.id === search.reference)
     ?? sets.find(set => set.estimateId === selectedEstimate?.id && selectedEstimate);
   const comparison = await comparisonRead;
   const context = comparison && !("error" in comparison) ? comparison.labels : null;
-  const ready = estimates.length > 0 && sets.length >= 2;
+  const comparingIndices = Boolean(indices && indices.files.length >= 2);
+  const ready = estimates.length > 0 && (sets.length >= 2 || comparingIndices);
+  const indexChoices = sets.filter(set => set.fileCount >= 2);
+  const sameFile = typeof search.feuilleReference === "string" && search.feuilleReference === search.feuilleRevision;
+  const estimateField = <label className="grid gap-1 text-sm font-medium">Devis accepté
+    <NativeSelect name="devis" required defaultValue={selectedEstimate?.id}>
+      {estimates.map(estimate => <option key={estimate.id} value={estimate.id}>{estimate.label}</option>)}
+    </NativeSelect>
+  </label>;
   return (
     <div className="journey-page">
       <AffairePageHead projectId={projectId} projectName={choices.project.name} title="Comparer les jeux de plans"
@@ -50,12 +63,9 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
           {" · "}{context.estimate} · Modifier la sélection
         </span>}>
         <form action={`${plansHref}/comparer`} className="grid gap-4 rounded-card border p-4 md:grid-cols-3">
-        <label className="grid gap-1 text-sm font-medium">Devis accepté
-          <NativeSelect name="devis" required defaultValue={selectedEstimate?.id}>
-            {estimates.map(estimate => <option key={estimate.id} value={estimate.id}>{estimate.label}</option>)}
-          </NativeSelect>
-        </label>
-        <label className="grid gap-1 text-sm font-medium">Jeu de référence
+          {estimateField}
+          {!comparingIndices && sets.length >= 2 && <>
+          <label className="grid gap-1 text-sm font-medium">Jeu de référence
           <NativeSelect name="reference" required defaultValue={selectedReference?.id ?? ""}>
             <option value="">Choisir un jeu</option>
             {sets.map(set => <option key={set.id} value={set.id}>{set.name} · {set.fileCount} PDF</option>)}
@@ -67,8 +77,37 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
             {sets.map(set => <option key={set.id} value={set.id}>{set.name} · {set.fileCount} PDF</option>)}
           </NativeSelect>
         </label>
-        <Button type="submit" className="justify-self-start">Afficher la comparaison</Button>
-      </form></Disclosure> : <p>{!estimates.length ? "Un devis accepté est nécessaire pour chiffrer les écarts." : "Ajoutez des PDF à deux jeux de plans pour les comparer."}</p>}
+          {indexSet && <p role="alert" className="text-sm text-warning md:col-span-3">Choisissez deux jeux différents ou un jeu contenant au moins deux PDF.</p>}
+        </>}
+        {comparingIndices && indices && <>
+          <input type="hidden" name="reference" value={indices.setId} />
+          <input type="hidden" name="revision" value={indices.setId} />
+          <label className="grid min-w-0 gap-1 text-sm font-medium">PDF de référence
+            <NativeSelect name="feuilleReference" required defaultValue={typeof search.feuilleReference === "string" ? search.feuilleReference : ""}>
+              <option value="">Choisir le PDF qui a servi au devis</option>
+              {indices.files.map(file => <option key={file.id} value={file.id}>{labelledPlanFile(file.name)}</option>)}
+            </NativeSelect>
+          </label>
+          <label className="grid min-w-0 gap-1 text-sm font-medium">PDF révisé
+            <NativeSelect name="feuilleRevision" required defaultValue={typeof search.feuilleRevision === "string" ? search.feuilleRevision : ""}>
+              <option value="">Choisir le PDF d’exécution</option>
+              {indices.files.map(file => <option key={file.id} value={file.id}>{labelledPlanFile(file.name)}</option>)}
+            </NativeSelect>
+          </label>
+          {sameFile && <p role="alert" className="text-sm text-warning md:col-span-3">Choisissez deux PDF distincts.</p>}
+        </>}
+        <Button type="submit" className="justify-self-start md:col-span-3">Afficher la comparaison</Button>
+        {indexChoices.length > 0 && sets.length > 1 && <div className="flex flex-wrap items-end gap-3 border-t pt-3 md:col-span-3">
+          <label className="grid gap-1 text-sm font-medium">Jeu contenant les deux indices
+            <NativeSelect name="jeu" defaultValue={indices?.setId ?? indexChoices[0]?.id}>
+              {indexChoices.map(set => <option key={set.id} value={set.id}>{set.name}</option>)}
+            </NativeSelect>
+          </label>
+          <Button type="submit" name="mode" value="indices" formNoValidate variant="outline">Choisir deux indices</Button>
+          {comparingIndices && <Link className="self-center text-sm underline"
+            href={`${plansHref}/comparer?devis=${selectedEstimate?.id}`}>Comparer deux jeux</Link>}
+        </div>}
+      </form></Disclosure> : <p>{!estimates.length ? "Un devis accepté est nécessaire pour chiffrer les écarts." : "Ajoutez au moins deux PDF dans un même jeu ou dans deux jeux de plans."}</p>}
       {!estimates.length && choices.canEdit && <p>Pour une vente réalisée ailleurs, classez la pièce en « Devis accepté » dans le{" "}
         <Link className="underline" href={affaireSectionHref(projectId, "dossier")}>dossier</Link> puis reprenez ses postes.</p>}
       {selectedEstimate?.documentId && <Link className="text-sm text-primary underline"

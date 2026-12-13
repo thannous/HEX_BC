@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { formatFileSize } from "@/lib/file-validation";
 import { affaireIntakeFileUrl, isAffaireIntakeCadDocument } from "@/lib/affaires/intake";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Download,
@@ -36,7 +36,7 @@ import {
 } from "@/lib/affaires/google-drive/contracts";
 import { IntakeDocumentTranscription } from "./IntakeDocumentTranscription";
 import type { PlanScaleControls } from "./PlanZoneEditor";
-import { IntakePdfPreview } from "./IntakePdfPreview";
+import { IntakePdfPreview, type IntakePdfReader, type IntakePdfView } from "./IntakePdfPreview";
 
 // The drawing reader comes with the first CAD original opened, so that the
 // pages that show the dossier do not carry it.
@@ -134,6 +134,8 @@ export function IntakeDocumentPreview({
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const [pdfView, setPdfView] = useState<{ url: string; view: IntakePdfView }>();
+  const pdfReader = useRef<IntakePdfReader>(null);
   const [cadEnlargeable, setCadEnlargeable] = useState(false);
   const detached = document.driveSource?.connectionAvailable === false;
   const format = dossierPreviewFormat(document);
@@ -147,6 +149,11 @@ export function IntakeDocumentPreview({
   const canExpand = cad ? cadEnlargeable : workbook || Boolean(resource);
   const isPdf = resource?.format === "pdf";
   const endpoint = affaireIntakeFileUrl(projectId, document.documentId, "preview");
+  function expand(next: boolean) {
+    if (expanded === next) return;
+    if (isPdf && pdfReader.current) setPdfView({ url: resource.url, view: pdfReader.current.snapshot() });
+    setExpanded(next);
+  }
   useEffect(() => {
     if (
       detached || workbook ||
@@ -240,8 +247,9 @@ export function IntakeDocumentPreview({
         </div>
       );
     if (resource.format === "pdf")
-      return <IntakePdfPreview url={resource.url} name={document.fileName} target={target} onQuoteCover={onQuoteCover}
-        scales={planScales && (large || !expanded) ? { ...planScales, projectId, name: document.fileName, documentId: document.documentId,
+      return large === expanded && <IntakePdfPreview ref={pdfReader} url={resource.url} name={document.fileName} target={target} onQuoteCover={onQuoteCover}
+        initialView={pdfView?.url === resource.url ? pdfView.view : undefined}
+        scales={planScales ? { ...planScales, projectId, name: document.fileName, documentId: document.documentId,
           view: document.extractedMetadata.drawingView, updatedAt: document.classificationUpdatedAt } : undefined} />;
     if (resource.format === "image") {
       // A private object URL is deliberately rendered without the public image optimizer.
@@ -280,7 +288,7 @@ export function IntakeDocumentPreview({
           className="document-desk-icon"
           disabled={!canExpand}
           aria-label="Agrandir le document"
-          onClick={() => setExpanded(true)}
+          onClick={() => expand(true)}
         >
           <Maximize2 size={17} />
         </button>
@@ -334,7 +342,7 @@ export function IntakeDocumentPreview({
           {canExpand && (
             <button
               className="document-desk-button"
-              onClick={() => setExpanded(true)}
+              onClick={() => expand(true)}
             >
               <Maximize2 size={14} />
               Agrandir
@@ -360,7 +368,7 @@ export function IntakeDocumentPreview({
           )}
         </div>
       </div>
-      <Dialog open={expanded && !cad} onOpenChange={setExpanded}>
+      <Dialog open={expanded && !cad} onOpenChange={expand}>
         <DialogContent size={isPdf ? "plan" : "xl"} className={isPdf ? "overflow-hidden" : "document-preview-dialog"}>
           <DialogHeader className="min-w-0 shrink-0">
             <DialogTitle className={isPdf ? "truncate" : "break-all"} title={document.fileName}>{document.fileName}</DialogTitle>

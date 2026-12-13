@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { usePlanNavigation, planViewportClass } from "@/components/plan-traces/PlanNavigation";
 import {
@@ -21,18 +21,51 @@ import { pdfCanvasPixels, pdfCanvasScale, type PdfPageSize } from "@/lib/takeoff
 import { hasCommercialQuoteCover } from "@/lib/affaires/intake-commercial-quote";
 
 import dynamic from "next/dynamic";
-import type { PlanScaleSource } from "./PlanZoneEditor";
+import type { PlanScaleSource, ZonePresentation } from "./PlanZoneEditor";
 
 const PlanZoneEditor = dynamic(() => import("./PlanZoneEditor"), { ssr: false });
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
+type Point = { x: number; y: number };
+export type IntakePdfView = { page: number; zoom: number; centre: Point | null; zones?: ZonePresentation };
+export type IntakePdfReader = { snapshot(): IntakePdfView };
+
+function centreOf(frame: HTMLElement, sheet: HTMLElement) {
+  const window = frame.getBoundingClientRect();
+  const rect = sheet.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  return {
+    x: clamp((window.left + frame.clientWidth / 2 - rect.left) / rect.width),
+    y: clamp((window.top + frame.clientHeight / 2 - rect.top) / rect.height),
+  };
+}
+
+function visibleZoneCentre(frame: HTMLElement): Point | undefined {
+  const zone = frame.querySelector(".plan-zone-box[data-active=true]");
+  if (!zone) return undefined;
+  const clip = frame.getBoundingClientRect();
+  const rect = zone.getBoundingClientRect();
+  const left = Math.max(clip.left, rect.left), right = Math.min(clip.right, rect.right);
+  const top = Math.max(clip.top, rect.top), bottom = Math.min(clip.bottom, rect.bottom);
+  return right > left && bottom > top ? { x: (left + right) / 2, y: (top + bottom) / 2 } : undefined;
+}
+
+type ReaderProps = {
+  scales?: PlanScaleSource; url: string; name: string; target?: { page: number }; onQuoteCover?: () => void;
+  initialView?: IntakePdfView; ref?: Ref<IntakePdfReader>;
+};
 
 /** Canvas rendering also works in browsers that do not provide a native PDF plugin. */
-export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { scales?: PlanScaleSource; url: string; name: string; target?: { page: number }; onQuoteCover?: () => void }) {
+export function IntakePdfPreview(props: ReaderProps) {
+  return <PdfReader key={props.url} {...props} />;
+}
+
+function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref }: ReaderProps) {
   const instructionsId = useId();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
-  const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState(1);
+  const [page, setPage] = useState(initialView?.page ?? target?.page ?? 1);
+  const [zoom, setZoom] = useState(initialView?.zoom ?? 1);
   const [width, setWidth] = useState(0);
   const [loadedPage, setLoadedPage] = useState<{
     pdf: PDFDocumentProxy; number: number; source: PDFPageProxy; size: PdfPageSize;
@@ -42,6 +75,10 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const displayedPage = useRef<PDFPageProxy | null>(null);
+  const previousTarget = useRef(target);
+  const restore = useRef(initialView);
+  const selectedZone = useRef(initialView?.zones);
+  const updateZone = useCallback((state: ZonePresentation) => { selectedZone.current = state; }, []);
   const currentPage = loadedPage && loadedPage.pdf === pdf && loadedPage.number === page ? loadedPage : null;
   const scale = currentPage && width > 0 ? Math.max(0.05, (width - 32) / currentPage.size.width) * zoom : 0;
   const ready = currentPage !== null && paintedPage === currentPage.source && !error;
@@ -70,6 +107,37 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
   const navigation = usePlanNavigation({
     frame: container, sheet: canvas, zoom, setZoom, min: MIN_ZOOM, max: MAX_ZOOM, disabled: !ready,
   });
+  useImperativeHandle(ref, () => ({
+    snapshot: () => ({
+      page, zoom, zones: selectedZone.current,
+      centre: ready && container.current && canvas.current
+        ? centreOf(container.current, canvas.current) : restore.current?.centre ?? null,
+    }),
+  }), [page, zoom, ready]);
+  useLayoutEffect(() => {
+    const saved = restore.current;
+    const frame = container.current;
+    const sheet = canvas.current;
+    if (!saved || !ready || !frame || !sheet) return;
+    restore.current = undefined;
+    if (!saved.centre || saved.page !== page) return;
+    const rect = sheet.getBoundingClientRect();
+    const box = frame.getBoundingClientRect();
+    frame.scrollLeft += rect.left + rect.width * saved.centre.x - box.left - frame.clientWidth / 2;
+    frame.scrollTop += rect.top + rect.height * saved.centre.y - box.top - frame.clientHeight / 2;
+  }, [ready, page, width]);
+
+  function showPage(number: number) {
+    if (number === page) return;
+    selectedZone.current = undefined;
+    restore.current = undefined;
+    if (container.current) container.current.scrollTop = container.current.scrollLeft = 0;
+    setPage(number);
+  }
+  function zoomStep(step: number) {
+    const point = container.current ? visibleZoneCentre(container.current) : undefined;
+    navigation.change((zoom + step) / zoom, point);
+  }
 
   useEffect(() => {
     const element = container.current;
@@ -84,8 +152,6 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
     let active = true;
     let task: PDFDocumentLoadingTask | undefined;
     setPdf(null);
-    setPage(1);
-    setZoom(1);
     setLoadedPage(null);
     setPaintedPage(null);
     setError("");
@@ -108,7 +174,10 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
           iccUrl: `${assetRoot}iccs/`,
         });
         const document = await task.promise;
-        if (active) setPdf(document);
+        if (active) {
+          setPage(number => Math.min(document.numPages, Math.max(number, 1)));
+          setPdf(document);
+        }
       })
       .catch(() => {
         if (active) {
@@ -123,7 +192,12 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
     };
   }, [url]);
   useEffect(() => {
-    if (pdf && target && target.page >= 1 && target.page <= pdf.numPages) {
+    if (!pdf || target === previousTarget.current) return;
+    previousTarget.current = target;
+    if (target && target.page >= 1 && target.page <= pdf.numPages) {
+      restore.current = undefined;
+      selectedZone.current = undefined;
+      if (container.current) container.current.scrollTop = container.current.scrollLeft = 0;
       setPage(target.page);
       setZoom(1);
     }
@@ -197,7 +271,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
             className="document-desk-icon"
             disabled={!pdf || page <= 1}
             aria-label="Page PDF précédente"
-            onClick={() => setPage((prior) => prior - 1)}
+            onClick={() => showPage(page - 1)}
           >
             <ChevronLeft size={16} />
           </button>
@@ -208,7 +282,7 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
             className="document-desk-icon"
             disabled={!pdf || page >= pdf.numPages}
             aria-label="Page PDF suivante"
-            onClick={() => setPage((prior) => prior + 1)}
+            onClick={() => showPage(page + 1)}
           >
             <ChevronRight size={16} />
           </button>
@@ -221,9 +295,9 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
             onClick={() => navigation.setHand(!navigation.hand)}><Hand /></Button>
           <button
             className="document-desk-icon"
-            disabled={!pdf || zoom <= MIN_ZOOM}
+            disabled={!ready || zoom <= MIN_ZOOM}
             aria-label="Réduire le PDF"
-            onClick={() => setZoom(value => Math.max(MIN_ZOOM, value - 0.25))}
+            onClick={() => zoomStep(-0.25)}
           >
             <Minus size={14} />
           </button>
@@ -236,16 +310,17 @@ export function IntakePdfPreview({ url, name, target, onQuoteCover, scales }: { 
           </button>
           <button
             className="document-desk-icon"
-            disabled={!pdf || zoom >= MAX_ZOOM}
+            disabled={!ready || zoom >= MAX_ZOOM}
             aria-label="Agrandir le PDF"
-            onClick={() => setZoom(value => Math.min(MAX_ZOOM, value + 0.25))}
+            onClick={() => zoomStep(0.25)}
           >
             <Plus size={14} />
           </button>
         </div>
       </div>
       {scales && ready && paintedPage && pdf && <PlanZoneEditor key={page + "/" + scales.updatedAt}
-        source={scales} canvas={canvas} pdf={pdf} page={paintedPage} />}
+        source={scales} canvas={canvas} pdf={pdf} page={paintedPage}
+        initialPresentation={initialView?.page === page ? initialView.zones : undefined} onPresentation={updateZone} />}
       <span className="sr-only" id={instructionsId}>Glissez pour déplacer le PDF. Sur un repère, maintenez Espace ou le bouton central. Pincez ou utilisez Ctrl ou Commande avec la molette pour zoomer.</span>
       <div {...navigation.viewport} className={planViewportClass + " document-pdf-pages"} ref={container} tabIndex={ready ? 0 : -1} role="region" aria-label="Aperçu PDF"
         aria-describedby={instructionsId}>

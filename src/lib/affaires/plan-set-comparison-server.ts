@@ -14,10 +14,35 @@ import { badRequest, conflict, forbidden, internalError, mapSupabaseError, notFo
 import { normalizeEstimateCurrency } from "@/lib/money";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { getPdfPageCount } from "@/lib/takeoff/chunking";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
-import { fetchPlanSetsForProject, listPlanFiles } from "@/lib/takeoff/plans";
+import { fetchPlanSetsForProject, listPlanFiles, PLAN_FILE_MAX_SIZE_BYTES } from "@/lib/takeoff/plans";
+import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 
 const acceptedColumns = "id, tenant_id, project_id, title, version_number, currency, calc_engine_version, content_revision, updated_at, status";
+
+async function comparisonFiles(setId: string) {
+  const { plan_files } = await listPlanFiles({ setId });
+  return plan_files.filter(file => file.file_type === "application/pdf").map(file => ({
+    id: file.id, setId: file.plan_set_id, name: getPlanFileDisplayName(file),
+    hash: file.file_hash, pages: file.page_count, updatedAt: file.updated_at,
+    path: file.file_path, size: file.file_size_bytes,
+  })).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+type StoredPlan = Awaited<ReturnType<typeof comparisonFiles>>[number];
+const planSource = ({ id, setId, name, hash, pages, updatedAt }: StoredPlan) => ({ id, setId, name, hash, pages, updatedAt });
+
+async function readIndexedSource(access: AffaireAccess, file: StoredPlan) {
+  if (!file.size || file.size > PLAN_FILE_MAX_SIZE_BYTES) throw badRequest("Ce plan dépasse la taille admise.");
+  const { data, error } = await access.context.supabase.storage.from(PLAN_FILES_BUCKET).download(file.path);
+  if (error || !data || data.size !== file.size) throw conflict("La copie complète d’un plan n’est plus disponible.");
+  const bytes = await data.arrayBuffer();
+  const pages = await getPdfPageCount(bytes).catch(() => 0);
+  if (!pages) throw badRequest("Impossible de vérifier les pages de ce PDF.");
+  // Intake copies may get their cached metadata recomputed after a métré. Only the PDF bytes identify this comparison.
+  return { ...planSource(file), pages, hash: createHash("sha256").update(new Uint8Array(bytes)).digest("hex") };
+}
 
 async function comparisonAccess(projectId: string) {
   const access = await requireAffaireAccess(projectId, "read");
@@ -25,7 +50,7 @@ async function comparisonAccess(projectId: string) {
   return access;
 }
 
-export async function listPlanComparisonChoices(projectId: string) {
+export async function listPlanComparisonChoices(projectId: string, requestedSet?: string) {
   const { context: { supabase, tenantId }, project } = await comparisonAccess(projectId);
   const [sets, versions, quotes, canEdit] = await Promise.all([
     fetchPlanSetsForProject(project.id),
@@ -38,6 +63,9 @@ export async function listPlanComparisonChoices(projectId: string) {
   ]);
   if (quotes.error) throw mapSupabaseError(quotes.error, "Impossible de charger les devis repris.");
   if (versions.error) throw mapSupabaseError(versions.error, "Impossible de charger les devis acceptés.");
+  const available = sets.filter(set => set.file_count > 0);
+  const indexedSet = available.find(set => set.id === requestedSet)
+    ?? (!requestedSet && available.length === 1 ? available[0] : undefined);
   return {
     project,
     canEdit,
@@ -45,9 +73,12 @@ export async function listPlanComparisonChoices(projectId: string) {
       ...versions.data.map(version => ({ id: version.id, label: versionLabel(version), documentId: null })),
       ...quotes.data.map(quote => ({ id: quote.id, label: importedLabel(quote), documentId: quote.document_id })),
     ],
-    sets: sets.filter(set => set.file_count > 0).map(set => ({
+    sets: available.map(set => ({
       id: set.id, name: set.name, fileCount: set.file_count, estimateId: set.estimate_version_id,
     })),
+    indices: indexedSet && indexedSet.file_count >= 2 ? {
+      setId: indexedSet.id, files: (await comparisonFiles(indexedSet.id)).map(({ id, name }) => ({ id, name })),
+    } : null,
   };
 }
 
@@ -62,37 +93,40 @@ function importedLabel(quote: { file_name: string; sha256: string }) {
 async function readSources(access: AffaireAccess, selection: ComparisonSelection) {
   const { context: { supabase, tenantId }, project } = access;
   const { referenceId, revisedId, estimateId } = selection;
-  if (referenceId === revisedId) throw badRequest("Choisissez deux jeux de plans différents.");
+  const sameSet = referenceId === revisedId;
+  const setIds = [...new Set([referenceId, revisedId])];
   const [sets, estimate] = await Promise.all([
     supabase.from("plan_sets").select("id, name").eq("tenant_id", tenantId)
-      .eq("project_id", project.id).in("id", [referenceId, revisedId]),
+      .eq("project_id", project.id).in("id", setIds),
     supabase.from("estimate_versions").select(acceptedColumns).eq("tenant_id", tenantId)
       .eq("project_id", project.id).eq("id", estimateId).eq("status", "accepted").maybeSingle(),
   ]);
   if (sets.error) throw mapSupabaseError(sets.error, "Impossible de charger les jeux de plans.");
   if (estimate.error) throw mapSupabaseError(estimate.error, "Impossible de charger le devis accepté.");
   const quote = estimate.data ? null : await readFrozenQuote(access, "id", estimateId);
-  if ((!estimate.data && !quote) || sets.data.length !== 2) throw badRequest("Choisissez les jeux de plans et un devis accepté de cette affaire.");
+  if ((!estimate.data && !quote) || sets.data.length !== setIds.length) throw badRequest("Choisissez les plans et un devis accepté de cette affaire.");
   const version = estimate.data;
   const currency = normalizeEstimateCurrency(version?.currency ?? quote?.currency);
   if (!currency) throw badRequest("La devise du devis accepté est indisponible.");
-  const [beforeResult, afterResult, items] = await Promise.all([
-    listPlanFiles({ setId: referenceId }), listPlanFiles({ setId: revisedId }),
+  const beforeRead = comparisonFiles(referenceId);
+  const [allBefore, allAfter, items] = await Promise.all([
+    beforeRead, sameSet ? beforeRead : comparisonFiles(revisedId),
     version ? readAllEstimateItems({ supabase, tenantId, versionId: estimateId }) : [],
   ]);
-  const files = (list: typeof beforeResult.plan_files) => list.map(file => ({
-    id: file.id, setId: file.plan_set_id, name: getPlanFileDisplayName(file),
-    hash: file.file_hash, pages: file.page_count, updatedAt: file.updated_at,
-  })).sort((a, b) => a.id.localeCompare(b.id));
-  const before = files(beforeResult.plan_files);
-  const after = files(afterResult.plan_files);
-  if (!before.length || !after.length) throw badRequest("Les deux jeux doivent contenir des plans PDF.");
+  const beforeFiles = sameSet ? allBefore.filter(file => file.id === selection.referenceFileId) : allBefore;
+  const afterFiles = sameSet ? allAfter.filter(file => file.id === selection.revisedFileId) : allAfter;
+  if (!beforeFiles.length || !afterFiles.length) throw badRequest("Choisissez deux PDF disponibles dans les jeux sélectionnés.");
+  const before = sameSet ? [await readIndexedSource(access, beforeFiles[0])] : beforeFiles.map(planSource);
+  const after = sameSet ? [await readIndexedSource(access, afterFiles[0])] : afterFiles.map(planSource);
+  if (sameSet && (before[0].id === after[0].id || before[0].hash && before[0].hash === after[0].hash)) {
+    throw badRequest("Les deux fichiers correspondent au même document. Choisissez un autre indice.");
+  }
   if (version) await assertEstimateVersionUnchanged({ supabase, version });
 
   const lineItems = version
     ? comparisonEstimateLines(items, usesSaleCoefficients(requireEstimateEngineVersion(version)))
-    : quote!.lines.map(({ id, title, unit, quantity, priceCents }, index) => ({
-      id, title: `${index + 1} · ${title}`, unit, quantity, priceCents,
+    : quote!.lines.map(({ id, title, unit, quantity, priceCents, source }, index) => ({
+      id, title: `${index + 1} · ${title}`, unit, quantity, priceCents, referenceSource: source,
     }));
   const estimateRevision = version ? version.content_revision : `reprise:${quote!.sha256}`;
   const sources = { selection, estimateRevision, before, after };
@@ -102,8 +136,8 @@ async function readSources(access: AffaireAccess, selection: ComparisonSelection
   ])).digest("hex");
   const labels = {
     estimate: version ? versionLabel(version) : importedLabel(quote!),
-    reference: sets.data.find(set => set.id === referenceId)?.name ?? "",
-    revised: sets.data.find(set => set.id === revisedId)?.name ?? "",
+    reference: sameSet ? before[0].name : sets.data.find(set => set.id === referenceId)?.name ?? "",
+    revised: sameSet ? after[0].name : sets.data.find(set => set.id === revisedId)?.name ?? "",
   };
   return { before, after, sources, sourceKey, currency, lineItems, labels };
 }

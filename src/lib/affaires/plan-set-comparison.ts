@@ -37,7 +37,11 @@ export const planComparisonSelectionSchema = z.strictObject({
   estimateId: uuid,
   referenceId: uuid,
   revisedId: uuid,
-});
+  referenceFileId: uuid.optional(),
+  revisedFileId: uuid.optional(),
+}).refine(selection => selection.referenceId === selection.revisedId
+  ? Boolean(selection.referenceFileId && selection.revisedFileId && selection.referenceFileId !== selection.revisedFileId)
+  : !selection.referenceFileId && !selection.revisedFileId);
 export const planComparisonSaveSchema = z.strictObject({
   selection: planComparisonSelectionSchema,
   sourceKey: z.string().regex(/^[a-f0-9]{64}$/),
@@ -58,6 +62,7 @@ export type ComparisonEstimateLine = {
   quantity: number;
   priceCents: number | null;
   referenceGrossCents?: number;
+  referenceSource?: string;
 };
 
 type CandidateGroup = { revisedIds: string[]; references: number };

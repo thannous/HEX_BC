@@ -20,12 +20,15 @@ export type PlanScaleControls = {
 export type PlanScaleSource = PlanScaleControls & {
   projectId: string; documentId: string; name: string; updatedAt?: string | null; view?: DrawingView;
 };
+export type ZonePresentation = { active: number; hidden: boolean };
 
 const plural = (count: number) => count + (count > 1 ? " zones" : " zone");
 const rounded = (n: number) => Number(n.toFixed(3));
 
-export default function PlanZoneEditor({ source, canvas, pdf, page }: {
+export default function PlanZoneEditor({ source, canvas, pdf, page, initialPresentation, onPresentation }: {
   source: PlanScaleSource; canvas: RefObject<HTMLCanvasElement | null>; pdf: PDFDocumentProxy; page: PDFPageProxy;
+  initialPresentation?: ZonePresentation;
+  onPresentation?: (state: ZonePresentation) => void;
 }) {
   const { projectId, documentId, view, drafts, updatedAt, onSummary } = source;
   const saved = view?.scaleSheets;
@@ -36,8 +39,9 @@ export default function PlanZoneEditor({ source, canvas, pdf, page }: {
   const [key, setKey] = useState("");
   const stored = saved?.sheets.find(row => row.page === number);
   const [zones, setZones] = useState<SheetZone[] | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const [active, setActive] = useState(-1);
+  const [hidden, setHidden] = useState(initialPresentation?.hidden ?? false);
+  const [active, setActive] = useState(initialPresentation?.active ?? -1);
+  useEffect(() => onPresentation?.({ active, hidden }), [active, hidden, onPresentation]);
   const [pointing, setPointing] = useState<Point[] | null>(null);
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
