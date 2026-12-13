@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { levenshteinDistance } from "@/lib/text/fuzzy-compare";
-import { prepareLabelDistance } from "./label-distance";
+import { labelCounts, mayMatchLabels, prepareLabelDistance } from "./label-distance";
 
 describe("prepared label distances", () => {
+  it("counts repeated missing characters, net insertions and low-bit collisions conservatively", () => {
+    expect(mayMatchLabels(labelCounts("aa"), labelCounts("xxxx"), 3)).toBe(false);
+    expect(mayMatchLabels(labelCounts("aa"), labelCounts("xxxx"), 4)).toBe(true);
+    expect(mayMatchLabels(labelCounts("p0"), labelCounts("00"), 0)).toBe(true);
+    expect(mayMatchLabels(labelCounts("aa"), labelCounts("xx"), 2)).toBe(true);
+  });
+
   it("agrees with unbounded Levenshtein around both sign bits and the carry between words", () => {
     let seed = 703;
     function word(length: number) {
@@ -20,6 +27,7 @@ describe("prepared label distances", () => {
           pattern.slice(0, 31) + "b" + pattern.slice(32), pattern.slice(0, 32) + "Ø" + pattern.slice(32),
         ]) {
           const exact = levenshteinDistance(pattern, text);
+          expect(mayMatchLabels(labelCounts(pattern), labelCounts(text), exact)).toBe(true);
           for (const limit of [0, Math.max(0, exact - 2), exact, exact + 1]) {
             expect(distance(text, limit)).toBe(Math.min(exact, limit + 1));
           }

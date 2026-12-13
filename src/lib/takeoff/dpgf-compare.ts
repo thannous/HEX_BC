@@ -24,7 +24,7 @@ import type {
   TakeoffDpgfReviewStatus,
 } from "@/lib/takeoff/types";
 import { levenshteinDistance, normalizeCompareText } from "@/lib/text/fuzzy-compare";
-import { prepareLabelDistance } from "./label-distance";
+import { commonLabelPrefix, labelCounts, mayMatchLabels, prepareLabelDistance } from "./label-distance";
 
 export const TAKEOFF_DPGF_COMPARE_DEFAULT_PAGE_SIZE = 50;
 import { TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE, TAKEOFF_DPGF_QUANTITY_BATCH_SIZE } from "@/lib/takeoff/limits";
@@ -194,22 +194,30 @@ function compatibleLabels(dpgf: NormalizedDpgfLine, takeoff: NormalizedTakeoffLi
     haveSameQuantityIdentity(dpgf.quantityIdentity, takeoff.quantityIdentity);
 }
 
+// Even with both bonuses, a gap beyond the bound cannot pass. Allow half
+// a rounding step and a small margin for floating-point arithmetic.
+function editLimit(length: number, threshold: number) {
+  return Math.floor((1 + 0.05 + 0.03 + 0.000051 - threshold) * length);
+}
+
 function computeMatchScore(input: {
   dpgf: NormalizedDpgfLine;
   takeoff: NormalizedTakeoffLine;
-}, threshold = 0, distance?: ReturnType<typeof prepareLabelDistance>) {
-  if (!compatibleLabels(input.dpgf, input.takeoff)) return null;
+}, threshold = 0, distance?: ReturnType<typeof prepareLabelDistance>, suffix?: string) {
   const left = input.dpgf.searchText;
   const right = input.takeoff.searchText;
   const length = Math.max(left.length, right.length);
-  // A pair can gain at most 0.05 for units, 0.03 for containment and half a
-  // rounding step. Round the bound outwards and still test the real score.
-  const limit = Math.ceil((1 + 0.05 + 0.03 + 0.00005 - threshold) * length);
+  const limit = editLimit(length, threshold);
   if (Math.abs(left.length - right.length) > limit) return null;
-  const edits = distance ? distance(right, limit) : levenshteinDistance(left, right);
+  if (!compatibleLabels(input.dpgf, input.takeoff)) return null;
+  if (left === right) return MAX_MATCH_SCORE;
+  // Removing a shared prefix preserves the distance, not the score's
+  // denominator or the containment bonus. Those use the complete labels.
+  const edits = distance ? distance(suffix ?? right, limit) : levenshteinDistance(left, right);
   if (edits > limit) return null;
   // haveSameQuantityIdentity requires equal, non-empty units.
   let score = 1 - edits / length + 0.05;
+  if (score >= MAX_MATCH_SCORE) return MAX_MATCH_SCORE;
 
   if (
     input.dpgf.searchText.includes(input.takeoff.searchText) ||
@@ -484,7 +492,12 @@ function suggestDecision(input: {
   return null;
 }
 
-type CandidateGroup = { lines: NormalizedTakeoffLine[]; next: number };
+type CandidateGroup = {
+  lines: NormalizedTakeoffLine[];
+  next: number;
+  suffix: string;
+  counts: ReturnType<typeof labelCounts>;
+};
 
 // All fields used by the score and quantity compatibility must agree.
 // Quantities, confidence, proofs and IDs stay on the original items.
@@ -494,14 +507,14 @@ function comparisonKey(line: NormalizedTakeoffLine | NormalizedDpgfLine) {
     q.material, q.dn, q.basis, [...q.sizes]]);
 }
 
-function candidateGroups(lines: NormalizedTakeoffLine[]) {
+function candidateGroups(lines: NormalizedTakeoffLine[], first: number) {
   const groups = new Map<string, CandidateGroup>();
   for (const line of lines) {
     if (!line.quantityIdentity.unit || !line.searchText) continue;
     const key = comparisonKey(line);
     const group = groups.get(key);
     if (group) group.lines.push(line);
-    else groups.set(key, { lines: [line], next: 0 });
+    else groups.set(key, { lines: [line], next: 0, suffix: line.searchText.slice(first), counts: labelCounts(line.searchText) });
   }
   const byUnit = new Map<string, CandidateGroup[]>();
   for (const group of groups.values()) {
@@ -533,14 +546,14 @@ function resolveGlobalAutoMatches(input: {
 }): Map<string, MatchedTakeoffCandidate> {
   const matches = new Map<string, MatchedTakeoffCandidate>();
   if (!input.dpgfLines.length || !input.takeoffLines.length) return matches;
-  const groups = candidateGroups(input.takeoffLines);
   const byScore = new Map<number, { id: string; groups: CandidateGroup[] }[]>();
   const used = new Set<string>();
-  const scores = new Map<string, Map<number, CandidateGroup[]>>();
   // A unique search text cannot share a candidate list. Only repeated
   // labels need the full key (including quantity identity) and all scores.
   const repeated = new Map<string, boolean>();
   for (const { searchText } of input.dpgfLines) repeated.set(searchText, repeated.has(searchText));
+  const first = commonLabelPrefix(repeated, input.takeoffLines.map(line => line.searchText));
+  const groups = candidateGroups(input.takeoffLines, first);
   input.dpgfLines.sort((a, b) => a.estimate_item_id.localeCompare(b.estimate_item_id));
 
   function available(group: CandidateGroup) {
@@ -561,43 +574,56 @@ function resolveGlobalAutoMatches(input: {
     return true;
   }
 
-  for (const dpgf of input.dpgfLines) {
-    const candidates = groups.get(dpgf.quantityIdentity.unit ?? "");
-    if (!candidates || !dpgf.searchText) continue;
-    const id = dpgf.estimate_item_id;
-    const key = repeated.get(dpgf.searchText) ? comparisonKey(dpgf) : null;
-    let options = key ? scores.get(key) : undefined;
-    if (!options) {
-      options = new Map();
-      if (key) scores.set(key, options);
-      const distance = prepareLabelDistance(dpgf.searchText);
-      let winner: NormalizedTakeoffLine | undefined;
-      for (const group of candidates) {
-        if (group.next >= group.lines.length) continue;
-        // Score is capped, including for nearly identical labels. Once no
-        // remaining group can beat the current tie-breaker, this single line
-        // needs no more pairs. Repeated lines still need the rest of the list.
-        if (winner && compareTakeoffPriority(group.lines[0], winner) > 0) break;
-        const score = computeMatchScore({ dpgf, takeoff: group.lines[0] }, input.threshold, distance);
-        if (score === null || score < input.threshold) continue;
-        if (!key && score === MAX_MATCH_SCORE) {
-          const line = available(group);
-          if (line && (!winner || compareTakeoffPriority(line, winner) < 0)) winner = line;
+  // Many takeoffs reuse the wording of the estimate. In that case settle
+  // *all* ties at the score cap first, including imperfect matches, then
+  // score only what remains. The overlap decides the cost, never eligibility.
+  const staged = input.threshold < MAX_MATCH_SCORE && input.takeoffLines.length >= 192 && input.dpgfLines.length >= 192
+    && input.takeoffLines.reduce((n, line) => repeated.has(line.searchText) ? n + 1 : n, 0) >= input.takeoffLines.length / 4;
+  for (const threshold of staged ? [MAX_MATCH_SCORE, input.threshold] : [input.threshold]) {
+    const scores = new Map<string, Map<number, CandidateGroup[]>>();
+    for (const dpgf of input.dpgfLines) {
+      if (matches.has(dpgf.estimate_item_id)) continue;
+      const candidates = groups.get(dpgf.quantityIdentity.unit ?? "");
+      if (!candidates || !dpgf.searchText) continue;
+      const id = dpgf.estimate_item_id;
+      const key = repeated.get(dpgf.searchText) ? comparisonKey(dpgf) : null;
+      let options = key ? scores.get(key) : undefined;
+      if (!options) {
+        options = new Map();
+        if (key) scores.set(key, options);
+        const counts = labelCounts(dpgf.searchText);
+        const distance = prepareLabelDistance(dpgf.searchText.slice(first));
+        let winner: NormalizedTakeoffLine | undefined;
+        for (const group of candidates) {
+          if (group.next >= group.lines.length) continue;
+          // Score is capped, including for nearly identical labels. Once no
+          // remaining group can beat the current tie-breaker, this single line
+          // needs no more pairs. Repeated lines still need the rest of the list.
+          if (winner && compareTakeoffPriority(group.lines[0], winner) > 0) break;
+          const limit = editLimit(Math.max(counts.length, group.counts.length), threshold);
+          if (!mayMatchLabels(counts, group.counts, limit)) continue;
+          const score = computeMatchScore({ dpgf, takeoff: group.lines[0] }, threshold, distance, group.suffix);
+          if (score === null || score < threshold) continue;
+          if (!key && score === MAX_MATCH_SCORE) {
+            const line = available(group);
+            if (line && (!winner || compareTakeoffPriority(line, winner) < 0)) winner = line;
+          }
+          const tied = options.get(score);
+          if (tied) tied.push(group);
+          else options.set(score, [group]);
         }
-        const tied = options.get(score);
-        if (tied) tied.push(group);
-        else options.set(score, [group]);
+      }
+      // The highest score is always processed first, in DPGF ID order. Match
+      // it here so later lines skip consumed items and no lower edges survive.
+      if (consume(id, MAX_MATCH_SCORE, options.get(MAX_MATCH_SCORE))) continue;
+      for (const [score, tied] of options) {
+        if (score === MAX_MATCH_SCORE) continue;
+        const bucket = byScore.get(score);
+        if (bucket) bucket.push({ id, groups: tied });
+        else byScore.set(score, [{ id, groups: tied }]);
       }
     }
-    // The highest score is always processed first, in DPGF ID order. Match
-    // it here so later lines skip consumed items and no lower edges survive.
-    if (consume(id, MAX_MATCH_SCORE, options.get(MAX_MATCH_SCORE))) continue;
-    for (const [score, tied] of options) {
-      if (score === MAX_MATCH_SCORE) continue;
-      const bucket = byScore.get(score);
-      if (bucket) bucket.push({ id, groups: tied });
-      else byScore.set(score, [{ id, groups: tied }]);
-    }
+    if (used.size === input.takeoffLines.length) break;
   }
   for (const [score, rows] of [...byScore].sort(([a], [b]) => b - a)) {
     for (const { id, groups } of rows) consume(id, score, groups);
@@ -907,7 +933,7 @@ export function computeTakeoffDpgfRows(input: BuildTakeoffDpgfComparisonInput) {
   const matchedByTitle = new Map<string, NormalizedDpgfLine[]>();
   for (const dpgf of normalizedDpgfLines) {
     if (!autoMatchByDpgfId.has(dpgf.estimate_item_id)) continue;
-    const title = normalizeCompareText(dpgf.title);
+    const title = dpgf.description ? normalizeCompareText(dpgf.title) : dpgf.searchText;
     const group = matchedByTitle.get(title);
     if (group) group.push(dpgf);
     else matchedByTitle.set(title, [dpgf]);

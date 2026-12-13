@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as labels from "./label-distance";
 
 import {
   buildTakeoffDpgfComparison,
@@ -13,6 +14,49 @@ const DPGF_ITEM_ID_2 = "44444444-4444-4444-8444-444444444444";
 const TAKEOFF_ITEM_ID = "55555555-5555-4555-8555-555555555555";
 
 describe("buildTakeoffDpgfComparison", () => {
+
+  it("settles capped ties before weaker fallback matches on a large, repeated estimate", () => {
+    const row = { description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };
+    const item = { quantity: 1, unit: "u", source_file_name: "plan.pdf", source_page: 2, evidence: null, metadata: {} };
+    const prefix = "Groupe A ";
+    const long = "Armoire de distribution du niveau repère ";
+    const titles = ["Porte 135", "Porte 130", long + "1", long + "2", ...Array<string>(196).fill("Bonde")];
+    const designations = ["Porte 130", "Porte 200", long + "1", long + "2", ...titles.slice(4)];
+    const result = buildTakeoffDpgfComparison({
+      versionId: VERSION_ID, jobId: JOB_ID, pageSize: 200, threshold: 0.8,
+      dpgfLines: titles.map((title, i) => ({ ...row, estimate_item_id: String(i).padStart(3, "0"), position: i, title: prefix + title })),
+      takeoffLines: designations.map((text, i) => ({
+        ...item, item_id: String(i), designation: prefix + text, confidence: i === 3 ? 0.95 : 0.8,
+      })),
+    });
+    // The later exact door wins. The two cabinet scores are capped even
+    // with an edit, so the first one gets the most confident measurement.
+    expect(result.rows.slice(0, 4).map(row => row.linked_takeoff_items.map(item => item.item_id)))
+      .toEqual([["1"], ["0"], ["3"], ["2"]]);
+    expect(result.unused_takeoff_items).toEqual([]);
+  });
+
+  it("does not compute exact distances across unrelated lots", () => {
+    const original = labels.prepareLabelDistance;
+    let calls = 0;
+    const spy = vi.spyOn(labels, "prepareLabelDistance").mockImplementation(pattern => {
+      const distance = original(pattern);
+      return (text, limit) => { calls++; return distance(text, limit); };
+    });
+    try {
+      const indexes = Array.from({ length: 216 }, (_, i) => String(i).padStart(3, "0"));
+      const result = buildTakeoffDpgfComparison({
+        versionId: VERSION_ID, jobId: JOB_ID, threshold: 0.9,
+        dpgfLines: indexes.map((id, i) => ({ estimate_item_id: id, title: "Plaque zinc " + id, description: null, quantity: 1,
+          unit: "u", position: i, source_page: 1, source_file_name: "lot.xlsx" })),
+        takeoffLines: indexes.map(id => ({ item_id: id, designation: "Tuyau droit " + id, quantity: 1, unit: "u",
+          confidence: 0.9, source_file_name: "plan.pdf", source_page: 2, evidence: null, metadata: {} })),
+      });
+      expect(result.unused_takeoff_items).toHaveLength(indexes.length);
+      expect(calls).toBe(0);
+    } finally { spy.mockRestore(); }
+  });
+
   it("orders saturated scores by confidence and IDs without consuming an ambiguous extra page", () => {
     const title = "Robinet de puisage chromé";
     const line = { title, description: null, quantity: 1, unit: "u", source_page: 1, source_file_name: "lot.xlsx" };

@@ -18,11 +18,23 @@ type ParsedLabel = ReturnType<typeof ruleInputsFromDesignation>;
  * keeps its own quantity, vector metadata and equipped-surface rules. */
 export function createQuantityIdentityReader() {
   const readings = new Map<string, ParsedLabel>();
-  return (line: QuantityLine) => readIdentity(line, readings);
+  const units = new Map<string, ReturnType<typeof readUnit>>();
+  return (line: QuantityLine) => {
+    let unit = units.get(line.unit);
+    if (!unit) {
+      unit = readUnit(line.unit);
+      units.set(line.unit, unit);
+    }
+    return readIdentity(line, unit, readings);
+  };
 }
 
 export function quantityIdentity(line: QuantityLine) {
-  return readIdentity(line);
+  return readIdentity(line, readUnit(line.unit));
+}
+
+function readUnit(unit: string) {
+  return { code: normalizeTakeoffDpgfUnit(unit), square: isSquareMetres(unit) };
 }
 
 /**
@@ -30,21 +42,24 @@ export function quantityIdentity(line: QuantityLine) {
  * series of the network the designation names, as the DN rule reads them (TI-684); a line naming none keeps the
  * material's pressure series, and never meets a line on a network anyway.
  */
-function readIdentity(line: QuantityLine, readings?: Map<string, ParsedLabel>) {
-  const designation = [line.designation, line.description].filter(Boolean).join(" ");
+function readIdentity(line: QuantityLine, unit: ReturnType<typeof readUnit>, readings?: Map<string, ParsedLabel>) {
+  const designation = line.description ? [line.designation, line.description].filter(Boolean).join(" ") : line.designation;
   const key = readings ? JSON.stringify([designation, line.unit, line.category, line.evidence]) : "";
   let parsed = readings?.get(key);
   if (!parsed) {
     parsed = ruleInputsFromDesignation({ ...line, designation });
     readings?.set(key, parsed);
   }
-  const basis = requiresEquippedSurface({ ...line, designation }) ? "equipped" : surfaceLineBasis(designation);
-  const stored = readRuleInputs(line.metadata);
+  // Without an explicit measurement rule, equipped status can only
+  // come from the wording, which surfaceLineBasis already reads.
+  const basis = (line.equipped_surface || line.rule_results?.length) && requiresEquippedSurface({ ...line, designation })
+    ? "equipped" : surfaceLineBasis(designation);
+  const stored = unit.square ? readRuleInputs(line.metadata) : null;
   return { ...parsed, model_quantity: line.quantity, designation,
-    unit: normalizeTakeoffDpgfUnit(line.unit),
+    unit: unit.code,
     sizes: new Set(parsed.dn === null ? [] : findNetworkDiameterEntries(parsed.dn, parsed.network, parsed.material)
       .map(entry => `${entry.family}:${entry.od_mm}`)),
-    basis: isSquareMetres(line.unit) && stored?.source === "vector" && stored.kind === "surface" && basis !== "equipped" ? "net_floor" : basis };
+    basis: stored?.source === "vector" && stored.kind === "surface" && basis !== "equipped" ? "net_floor" : basis };
 }
 export type QuantityIdentity = ReturnType<typeof quantityIdentity>;
 

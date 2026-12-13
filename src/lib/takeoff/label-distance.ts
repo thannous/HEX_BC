@@ -75,3 +75,110 @@ function prepareLongLabel(pattern: string) {
     return distance > limit ? limit + 1 : distance;
   };
 }
+
+// A small sample only selects the algorithm, never which pairs are eligible.
+function frequentSmallEdits(bases: string[], others: string[]) {
+  let matches = 0;
+  for (let i = 0; i < 8; i++) {
+    const edits = prepareLabelDistance(bases[Math.floor(i * bases.length / 8)]);
+    if (others.some(other => edits(other, 1) <= 1) && ++matches >= 2) return true;
+  }
+  return false;
+}
+
+export function commonLabelPrefix(bases: ReadonlyMap<string, unknown>, others: string[]) {
+  // A common prefix contributes no edits. A deletion in a run crossing
+  // the boundary can be placed at its first remaining character.
+  if (!others.length || !bases.size) return 0;
+  let first = others[0].length;
+  for (const token of [...bases.keys(), ...others]) {
+    let i = 0;
+    while (i < first && token[i] === others[0][i]) i++;
+    first = i;
+    if (!first) break;
+  }
+  return first;
+}
+
+// Immediate neighbours for a batch of edited designations. Dropping one
+// character from the longer word catches insertions. Dropping one character
+// at the same offset on both sides catches substitutions. Only one offset's
+// index is live at a time.
+export function oneEditLabels(bases: ReadonlyMap<string, unknown>, others: string[], first: number) {
+  // Avoid the index on small comparisons, distant labels and the long
+  // archived designations whose scores require the original tie handling.
+  if (Math.min(bases.size, others.length) < 192) return;
+  const tokens = [...bases.keys()];
+  if (tokens.some(t => t.length > 96) || others.some(t => t.length > 96)
+    || !frequentSmallEdits(tokens, others)) return;
+  const found = new Map<string, number[]>();
+  const byToken = new Map(others.map((token, i) => [token, i]));
+  const add = (base: string, index: number) => {
+    const list = found.get(base);
+    if (list) list.push(index);
+    else found.set(base, [index]);
+  };
+  let longest = 0;
+  for (const token of tokens) {
+    longest = Math.max(longest, token.length);
+    const exact = byToken.get(token);
+    if (exact !== undefined) add(token, exact);
+  }
+  for (let pos = first; pos <= longest; pos++) {
+    const shortened = new Map<string, number | number[]>();
+    for (let i = 0; i < others.length; i++) {
+      const token = others[i];
+      if (pos >= token.length) continue;
+      const key = token.slice(0, pos) + token.slice(pos + 1);
+      const group = shortened.get(key);
+      if (group === undefined) shortened.set(key, i);
+      else if (typeof group === "number") shortened.set(key, [group, i]);
+      else group.push(i);
+      if ((pos === first || token[pos] !== token[pos - 1]) && bases.has(key)) add(key, i);
+    }
+    for (const token of tokens) {
+      if (pos >= token.length) continue;
+      const key = token.slice(0, pos) + token.slice(pos + 1);
+      const match = byToken.get(key);
+      if (match !== undefined && (pos === first || token[pos] !== token[pos - 1])) add(token, match);
+      const group = shortened.get(key);
+      if (typeof group === "number") {
+        if (token !== others[group]) add(token, group);
+      } else if (group) for (const i of group) if (token !== others[i]) add(token, i);
+    }
+  }
+  for (const list of found.values()) list.sort((a, b) => a - b);
+  return found;
+}
+
+// Count up to two occurrences per bucket. Characters sharing the low five
+// bits collide, so this may underestimate the edits but never overestimate.
+// This uses the same UTF-16 code units as the exact distance.
+export function labelCounts(text: string) {
+  let once = 0, twice = 0;
+  for (let i = 0; i < text.length; i++) {
+    const bit = 1 << (text.charCodeAt(i) & 31);
+    twice |= once & bit;
+    once |= bit;
+  }
+  return { once, twice, length: text.length };
+}
+
+type Counts = ReturnType<typeof labelCounts>;
+
+function countBits(bits: number) {
+  // Sum the bits within pairs, nibbles, then bytes and add the four bytes.
+  bits -= (bits >>> 1) & 0x55555555;
+  bits = (bits & 0x33333333) + ((bits >>> 2) & 0x33333333);
+  return (((bits + (bits >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+// Each surplus occurrence requires a deletion or substitution. If the
+// target is longer, the required net insertions are additional edits.
+function minimumEdits(from: Counts, to: Counts) {
+  return countBits(from.once & ~to.once) + countBits(from.twice & ~to.twice) + Math.max(0, to.length - from.length);
+}
+
+export function mayMatchLabels(a: Counts, b: Counts, limit: number) {
+  return minimumEdits(a, b) <= limit && minimumEdits(b, a) <= limit;
+}

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { buildTakeoffDiff, computeTakeoffSimilarityRatio } from "@/lib/takeoff/diff";
-import { normalizeCompareText } from "@/lib/text/fuzzy-compare";
+import { levenshteinDistance, normalizeCompareText } from "@/lib/text/fuzzy-compare";
+import * as labels from "./label-distance";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
 
 function makeItem(
@@ -244,6 +245,39 @@ describe("buildTakeoffDiff", () => {
       ],
     });
     expect(diff.changed[0].other_item.id).toBe("near");
+  });
+
+  it("finds every one-edit neighbour once in input order, including repeated letters at a shared prefix", () => {
+    const names = Array.from({ length: 225 }, (_, i) => "lot aa" + String(i).padStart(3, "0"));
+    const bases = new Map([...names, "lot a", "lot aa", "lot ax", "lot az"].map(token => [token, true]));
+    const targets = ["lot aaa", "lot aa", "lot a", ...names.map(token => token + "s"), "lot axz", "lot aza", "lot aaaa"];
+    const first = labels.commonLabelPrefix(bases, targets);
+    expect(first).toBe("lot a".length);
+    const near = labels.oneEditLabels(bases, targets, first);
+    expect(near).toBeDefined();
+    for (const token of bases.keys()) {
+      const expected = targets.flatMap((other, i) => levenshteinDistance(token, other, 1) <= 1 ? [i] : []);
+      expect(near?.get(token) ?? []).toEqual(expected);
+    }
+    expect(labels.oneEditLabels(bases, targets.map(token => "autre dossier " + token), 0)).toBeUndefined();
+    expect(labels.oneEditLabels(bases, [...targets, "x".repeat(97)], 0)).toBeUndefined();
+  });
+
+  it("consumes nearby revisions before the residual pass without comparing the entire product", () => {
+    const baseItems = Array.from({ length: 320 }, (_, i) => makeItem("b" + i, "Armoire A repère " + i));
+    const otherItems = baseItems.map((item, i) => makeItem("c" + i, item.designation.replace(" A ", " B "))).reverse();
+    baseItems.push(makeItem("other", "Sortie de câble"));
+    otherItems.push(makeItem("revision", "Sorties de câbles"));
+    const distance = vi.spyOn(labels, "prepareLabelDistance");
+    try {
+      const result = buildTakeoffDiff({ baseItems, otherItems, threshold: 0.8 });
+      expect(result.summary.changed).toBe(321);
+      expect(result.changed.slice(0, 320).map(pair => pair.other_item.id)).toEqual(baseItems.slice(0, 320).map((_, i) => "c" + i));
+      expect(result.changed.at(-1)?.other_item.id).toBe("revision");
+      expect(distance.mock.calls.length).toBeLessThan(20);
+    } finally {
+      distance.mockRestore();
+    }
   });
 
   it("handles larger datasets without exploding", () => {

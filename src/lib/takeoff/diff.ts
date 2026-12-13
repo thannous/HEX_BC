@@ -8,7 +8,7 @@ import type {
   TakeoffJobCompareSummary,
   TakeoffJobItem,
 } from "@/lib/takeoff/types";
-import { prepareLabelDistance } from "./label-distance";
+import { commonLabelPrefix, labelCounts, mayMatchLabels, oneEditLabels, prepareLabelDistance } from "./label-distance";
 import { levenshteinDistance, normalizeCompareText } from "@/lib/text/fuzzy-compare";
 
 export const TAKEOFF_COMPARE_DEFAULT_THRESHOLD = 0.8;
@@ -280,18 +280,38 @@ function assignGreedyMatches(input: {
   strategy: TakeoffDiffMatchStrategy;
   matchedByBase: Map<number, MatchedPair>;
   matchedOtherIndexes: Set<number>;
-}) {
+}, firstPass = true) {
   if (!input.baseLines.length || !input.otherLines.length) return;
   const bases = linesByLabel(input.baseLines);
   const others = [...linesByLabel(input.otherLines)].map(([token, lines]) => ({ token, pages: groupByPage(lines) }));
+  if (!bases.size || !others.length) return;
+  const labels = others.map(o => o.token);
+  const first = commonLabelPrefix(bases, labels);
+  const suffixes = first ? labels.map(t => t.slice(first)) : labels;
+  // At this threshold an accepted one-edit pair has length L >= 4.
+  // Any competing pair sharing either endpoint with d >= 2 edits scores
+  // at most 1 - d/(L+d) <= 1 - 2/(L+2), strictly below 1 - 1/L.
+  // Resolve exact and one-edit pairs first, retaining all original ties.
+  const close = firstPass && input.threshold >= 0.7 ? oneEditLabels(bases, labels, first) : undefined;
+  // After stripping a common prefix, the exact comparison is already
+  // cheap. The character bound pays off on large, disparate lists.
+  const counts = !close && first === 0 && input.threshold >= 0.7 && others.length >= 192
+    ? suffixes.map(labelCounts) : undefined;
   const scores = new Map<number, Map<string, ByPage[]>>();
   for (const token of bases.keys()) {
-    const distance = prepareLabelDistance(token);
-    for (const other of others) {
+    const suffix = token.slice(first);
+    const mask = counts ? labelCounts(suffix) : undefined;
+    const distance = close ? undefined : prepareLabelDistance(suffix);
+    const choices = close?.get(token);
+    const count = close ? choices?.length ?? 0 : others.length;
+    for (let i = 0; i < count; i++) {
+      const index = choices ? choices[i] : i;
+      const other = others[index];
       const length = Math.max(token.length, other.token.length);
       const limit = Math.floor((1 - input.threshold + EPSILON) * length);
       if (Math.abs(token.length - other.token.length) > limit) continue;
-      const edits = distance(other.token, limit);
+      if (mask && counts && !mayMatchLabels(mask, counts[index], limit)) continue;
+      const edits = distance ? distance(suffixes[index], limit) : Number(other.token !== token);
       if (edits > limit) continue;
       const score = 1 - edits / length;
       if (score + EPSILON < input.threshold) continue;
@@ -392,6 +412,11 @@ function assignGreedyMatches(input: {
     }
     matchByDistance(active.filter(base => !input.matchedByBase.has(base.index)), matches, assign);
   }
+  if (close) assignGreedyMatches({
+    ...input,
+    baseLines: input.baseLines.filter(line => !input.matchedByBase.has(line.index)),
+    otherLines: input.otherLines.filter(line => !input.matchedOtherIndexes.has(line.index)),
+  }, false);
 }
 
 function getFieldComparableValue(
