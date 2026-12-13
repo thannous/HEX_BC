@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { readModelCsv } from "./model-csv";
 import {
@@ -10,6 +10,7 @@ import {
   type RetainedQuantity,
   type TakeoffLocation,
 } from "./model-comparison";
+import * as identities from "./model-identity";
 import { matchPoste, modelKeyOf, posteIdentityOf, splitModelLabel } from "./model-identity";
 
 // A fictional model and a fictional takeoff: no customer document.
@@ -440,5 +441,61 @@ describe("export", () => {
     expect(pasted[0]).toBe("'=1+1");
     expect(pasted.slice(3, 7)).toEqual(["40", "50", "-10", "-20"]);
     expect(pasted.at(-1)).toBe("'@note sur deux colonnes");
+  });
+});
+
+describe("A comparison across repeated model keys and levels", () => {
+  it("reads a repeated model identity once, while summing every row at its own level", () => {
+    const model = Array.from({ length: 128 }, (_, i) => ({
+      ...MODEL[3], line: i + 2, level: "R+" + (i % 4 + 1), length: 0.5,
+    }));
+    const options = settings();
+    const key = vi.spyOn(identities, "modelKeyOf");
+    try {
+      const excludedNetworks = defaultExcludedNetworks(model);
+      const check = buildModelCheck(model, [], { ...options, excludedNetworks });
+      expect(check.networks).toMatchObject([{ key: "EF", modelRows: 128 }]);
+      expect(check.rows.map((row) => row.model)).toEqual([16, 16, 16, 16]);
+      expect(key.mock.calls.length).toBeLessThanOrEqual(2);
+    } finally {
+      key.mockRestore();
+    }
+  });
+
+  it("retains the order of compound codes and ambiguous sizes, even when excluded", () => {
+    const rows = ["Tube ZX-2", "Tuyau ZX-2", "Tube ZX-1", "Tube ZX-2", "Tube EF", "Tuyau EF"]
+      .map((label, line) => ({ ...MODEL[0], line: line + 2, label, category: null, network: null, diameter: 20 }));
+    const keys = rows.map(modelKeyOf);
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const named = posteIdentityOf("Tube ZX-1, ZX-2 et ZX-1 Ø20", "m", networks);
+    expect(named.networks.map((network) => network.key)).toEqual(["ZX-2", "ZX-1"]);
+    const queries = [
+      retained("Tube ZX-2 Ø20", "m", 1, at("SS4")),
+      retained("Tube ZX-2-EST Ø20", "m", 1, at("SS4")),
+      retained("Tube EF Ø20", "m", 1, at("SS4")),
+      { ...retained("Tube Ø20", "m", 1, at("SS4")), sections: ["Réseau ZX-1"] },
+    ];
+    const check = buildModelCheck(rows, queries, settings({ excludedNetworks: new Set(["ZX-2"]) }));
+    for (const q of queries) {
+      const identity = posteIdentityOf(q.label, q.unit, networks, q.sections);
+      expect(check.postes.find((p) => p.itemId === q.itemId)?.verdict).toEqual(matchPoste(identity, keys));
+    }
+    expect(check.postes.find((p) => p.itemId === queries[0].itemId)).toMatchObject({
+      excluded: true, verdict: { status: "ambiguous", keys: [keys[0].key, keys[1].key] },
+    });
+  });
+
+  it("keeps conflicting units across locations even when a later poste has the first unit", () => {
+    const lines = [
+      retained("Tube EUH Ø100", "m", 12, at("SS4")),
+      retained("Pièces du réseau", "u", 1, at("SS3")),
+      retained("Liaison supplémentaire", "ml", 2, at("SS4")),
+    ];
+    const posteLinks = Object.fromEntries(lines.map((p) => [p.itemId, keyOf("Tube EUH", 100)]));
+    for (const order of [lines, [...lines].reverse()]) {
+      const result = buildModelCheck([MODEL[0], MODEL[4]], order, settings({ posteLinks }));
+      expect(result.rows.map((row) => row.status)).toEqual(["unit_mismatch", "unit_mismatch"]);
+      expect(result.rows.every((row) => row.model === null && row.takeoff === null && row.gap === null)).toBe(true);
+    }
   });
 });
