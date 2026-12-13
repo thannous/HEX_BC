@@ -54,6 +54,8 @@ export type PdfPageGeometry = { viewBox: readonly [number, number, number, numbe
 
 export type PdfPageState = {
   pdfPage?:PDFPageProxy|null;
+  /** A text read may finish after the viewer has moved on. Release the loan in finally. */
+  borrowText?: (pdfKey: string) => Promise<{ task: PDFDocumentLoadingTask; release: () => void } | null>;
   /** The page shown, at scale 1, once read from the document loaded for the current source. */
   size: PdfPageSize | null;
   /** The same page's geometry, for a caller that records points on it. */
@@ -82,9 +84,9 @@ export type PdfPageState = {
 
 type LoadedDocument = { key: string; document: PDFDocumentProxy; previews: PdfPagePreviews };
 type LoadedPage = { key: string; number: number; page: PDFPageProxy; size: PdfPageSize; geometry: PdfPageGeometry | null };
-type KeptDocument = { key: string; task: PDFDocumentLoadingTask; loaded: LoadedDocument };
+type KeptDocument = { key: string; task: PDFDocumentLoadingTask; loaded: LoadedDocument; users: number };
 /** A document being loaded for a key: what asked it may leave and come back (no source between two requests). */
-type Opening = { key: string; task: PDFDocumentLoadingTask | null; abandoned: boolean; done: Promise<LoadedDocument | null> };
+type Opening = { cancelled: Promise<void>; cancel: () => void; key: string; task: PDFDocumentLoadingTask | null; abandoned: boolean; done: Promise<LoadedDocument | null> };
 /** The frame and the canvases the reader worked with after the last render, as the page had them. */
 type Bound = { frame: HTMLElement | null; observer: ResizeObserver | null; tile: HTMLCanvasElement | null;
   spareTile: HTMLCanvasElement | null; canvas: HTMLCanvasElement | null; spare: HTMLCanvasElement | null };
@@ -97,9 +99,13 @@ const SHARPEN_DELAY_MS = 160;
 /** A tile waits this long after the view settles: the next press of a zoom button replaces it. */
 const TILE_DELAY_MS = 100;
 
-function release({ task, loaded }: KeptDocument) {
-  loaded.previews.dispose();
-  void task.destroy().catch(() => undefined);
+function dropUser(entry: KeptDocument) {
+  if (--entry.users === 0) void entry.task.destroy().catch(() => undefined);
+}
+
+function release(entry: KeptDocument) {
+  entry.loaded.previews.dispose();
+  dropUser(entry);
 }
 
 /** Lets the loading task of `opening` go, once: its worker and what it read are freed. */
@@ -111,6 +117,7 @@ function stopTask(opening: Opening) {
 
 function abandon(opening: Opening) {
   opening.abandoned = true;
+  opening.cancel();
   stopTask(opening);
 }
 
@@ -238,6 +245,22 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       });
     };
   }, []);
+  // The text layer and drawing refer to the same copy. Share only this viewer's
+  // screen document, including its initial loading task, never another generation.
+  const borrowText = useCallback(async (pdfKey: string) => {
+    const expected = `screen:${pdfKey}`;
+    const load = pendingLoad.current;
+    if (load?.key === expected) await Promise.race([load.done.catch(() => null), load.cancelled]);
+    const entry = kept.current;
+    if (!mounted.current || entry?.key !== expected) return null;
+    entry.users++;
+    let returned = false;
+    return { task: entry.task, release() {
+      if (!returned) dropUser(entry);
+      returned = true;
+    } };
+  }, []);
+
   // What waits for the member's gesture to end (a sharper page, a tile): a gesture keeps the main thread.
   const afterGesture = useRef(new Set<() => void>());
   /** Runs `work` now, or once the gesture under way ends; the function returned forgets it. */
@@ -287,7 +310,9 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     let load = pendingLoad.current;
     if (load?.key !== key) {
       if (load) abandon(load);
-      const started: Opening = { key, task: null, abandoned: false, done: Promise.resolve(null) };
+      let cancel!: () => void;
+      const cancelled = new Promise<void>(resolve => { cancel = resolve; });
+      const started: Opening = { cancelled, cancel, key, task: null, abandoned: false, done: Promise.resolve(null) };
       started.done = (async () => {
         const url = await (resolver.current?.() ?? Promise.resolve(null));
         if (!url || started.abandoned) return null;
@@ -309,7 +334,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
         const previews = new PdfPagePreviews(document);
         previews.hold(held.current);
         const loadedNow = { key, document, previews };
-        kept.current = { key, task, loaded: loadedNow };
+        kept.current = { key, task, loaded: loadedNow, users: 1 };
         return loadedNow;
       })();
       // Settled, the load is no longer under way: a key without an address, or a failure, is asked again next time.
@@ -690,6 +715,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,
     contentHash: current ? hashDocument : undefined,
     pdfPage:current?.page??null,
+    borrowText: source && renderText === "screen" ? borrowText : undefined,
     // Layers belong to the loaded document. Keep their reader stable while the next page is loading,
     // so the hand tools can reuse a previous sheet. A source change drops it with the document.
     optionalContent,

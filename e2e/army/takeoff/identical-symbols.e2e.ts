@@ -380,6 +380,7 @@ test("POSTE-RECHERCHE la barre de comptage laisse le résultat de recherche cliq
   });
   await browser.setViewport({ width: 1280, height: 800 });
   await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${seeded.plans[0].fileId}`);
+  await browser.evaluate(() => { performance.setResourceTimingBufferSize(2000); return true; });
   await screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
   await expect(screen.getByRole("img", name + ", page 1", { exact: true })).toBeVisible();
   await expect(screen.getByLabel("Rendu du plan", { exact: true })).toHaveCount(0);
@@ -392,6 +393,10 @@ test("POSTE-RECHERCHE la barre de comptage laisse le résultat de recherche cliq
   await result.click();
   await expect(result).toHaveAttribute("aria-current", "true");
   await expect(ui.locator("[data-plan-search-hit]")).toHaveCount(1);
+  // The text layer belongs to the single, small attested PDF already on screen.
+  const transfers = await browser.evaluate(() => performance.getEntriesByType("resource")
+    .filter((entry) => new URL(entry.name).pathname.includes("/vector-plans/")).length);
+  expect(transfers).toBe(1);
 
   await browser.keyboard.press("Escape");
   await expect(card).toHaveCount(0);

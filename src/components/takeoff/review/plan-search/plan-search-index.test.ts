@@ -20,7 +20,10 @@ vi.mock("@/lib/takeoff/plan-pdf-client", () => ({
       destroy: async () => { destroyed.push(url); },
     };
   },
-  readPlanTexts: async () => ({ texts: [], width: 1000, height: 500 }),
+  readPlanTexts: async (page: { read?: () => Promise<void> }) => {
+    await page.read?.();
+    return { texts: [], width: 1000, height: 500 };
+  },
 }));
 
 import { planSearchStore, type PlanSearchSource } from "./plan-search-index";
@@ -38,6 +41,125 @@ afterEach(() => {
 });
 
 describe("planSearchStore", () => {
+  it("reads a viewer's PDF without downloading or cleaning it, returning it even after a page fails", async () => {
+    const release = vi.fn();
+    const cleanup = vi.fn();
+    const getPage = vi.fn(async (page: number) => {
+      if (page === 2) throw new Error("Page absente");
+      return { cleanup };
+    });
+    const task = { promise: Promise.resolve({ getPage }) } as unknown as import("pdfjs-dist").PDFDocumentLoadingTask;
+    const borrowText = vi.fn(async () => ({ task, release }));
+    const store = planSearchStore("partage", 2);
+    const leave = store.hold();
+    store.start([1, 2].map(page => ({ ...source("plan", page), borrowText })));
+    await vi.waitFor(() => expect(store.snapshot().running).toBe(false));
+    expect(borrowText).toHaveBeenCalledExactlyOnceWith("plan");
+    expect(getPage).toHaveBeenCalledTimes(2);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(cleanup).not.toHaveBeenCalled();
+    expect(opened).toEqual([]);
+    expect(store.snapshot().indexes.has("plan-1")).toBe(true);
+    expect(store.snapshot().failed.has("plan-2")).toBe(true);
+    leave();
+  });
+
+  it("opens the plan independently when it has just left the viewer", async () => {
+    const store = planSearchStore("autonome", 1);
+    const leave = store.hold();
+    store.start([{ ...source("copie", 1), borrowText: async () => null }]);
+    await vi.waitFor(() => expect(store.snapshot().running).toBe(false));
+    expect(opened).toEqual(["/api/fictif/copie.pdf"]);
+    leave();
+    await settle();
+    expect(destroyed).toEqual(opened);
+    expect(store.snapshot().indexes.size).toBe(1);
+  });
+
+  it.each(["page", "texts"])("leaves a stuck %s read only after the last viewer leaves, then resumes missing pages", async (step) => {
+    const store = planSearchStore("révision-" + step + "-" + ++serial, 3);
+    const first = store.hold(), second = store.hold();
+    const waiting = Promise.withResolvers<void>();
+    const blocked = vi.fn(async () => waiting.promise);
+    const release = vi.fn();
+    const getPage = vi.fn(async (page: number) => {
+      if (page === 2 && step === "page") await blocked();
+      return { read: page === 2 && step === "texts" ? blocked : undefined };
+    });
+    const loan = (get: typeof getPage, giveBack = release) => async () => ({
+      task: { promise: Promise.resolve({ getPage: get }) } as unknown as import("pdfjs-dist").PDFDocumentLoadingTask,
+      release: giveBack,
+    });
+    const sheets = [1, 2, 3].map(page => ({ ...source("A", page), borrowText: loan(getPage) }));
+    store.start(sheets);
+    await vi.waitFor(() => expect(blocked).toHaveBeenCalledTimes(1));
+    expect(store.snapshot().indexes.size).toBe(1);
+    first();
+    await settle();
+    expect(release).not.toHaveBeenCalled();
+    second();
+    await settle();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(store.snapshot().running).toBe(false);
+    expect(store.snapshot().failed.size).toBe(0);
+    expect(store.snapshot().ms).toBeNull();
+
+    const leave = store.hold();
+    const returned = vi.fn();
+    const retry = vi.fn(async (page: number) => ({ page, read: undefined }));
+    store.start(sheets.map(s => ({ ...s, borrowText: loan(retry, returned) })));
+    await vi.waitFor(() => expect(returned).toHaveBeenCalledTimes(1));
+    expect(retry.mock.calls).toEqual([[2], [3]]);
+    expect(store.snapshot().indexes.size).toBe(3);
+    const finished = store.snapshot();
+    waiting.resolve();
+    await settle();
+    expect(getPage.mock.calls).toEqual([[1], [2]]);
+    expect(store.snapshot()).toBe(finished);
+    expect(release).toHaveBeenCalledTimes(1);
+    leave();
+  });
+
+  it("returns a late loan without using it or changing a replacement reading", async () => {
+    const store = planSearchStore("retour-" + ++serial, 1);
+    const leave = store.hold();
+    const release = vi.fn();
+    const getPage = vi.fn();
+    const task = { promise: Promise.resolve({ getPage }) } as unknown as import("pdfjs-dist").PDFDocumentLoadingTask;
+    const opening = Promise.withResolvers<{ task: typeof task; release: () => void }>();
+    const borrowText = vi.fn(() => opening.promise);
+    store.start([{ ...source("A", 1), borrowText }]);
+    await vi.waitFor(() => expect(borrowText).toHaveBeenCalledTimes(1));
+    leave();
+    const exit = store.hold();
+    store.start([{ ...source("A", 1), borrowText: async () => null }]);
+    await vi.waitFor(() => expect(store.snapshot().running).toBe(false));
+    const current = store.snapshot();
+    expect(current.indexes.size).toBe(1);
+    opening.resolve({ task, release });
+    await settle();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(getPage).not.toHaveBeenCalled();
+    expect(store.snapshot()).toBe(current);
+    exit();
+  });
+
+  it("does not start a new download when a viewer leaves during the opening", async () => {
+    const store = planSearchStore("changement-" + ++serial, 1);
+    const leave = store.hold();
+    const opening = Promise.withResolvers<null>();
+    const borrowText = vi.fn(() => opening.promise);
+    store.start([{ ...source("A", 1), borrowText }]);
+    await vi.waitFor(() => expect(borrowText).toHaveBeenCalledTimes(1));
+    leave();
+    opening.resolve(null);
+    await settle();
+    expect(opened).toEqual([]);
+    expect(store.snapshot().running).toBe(false);
+    expect(store.snapshot().failed.size).toBe(0);
+    expect(store.snapshot().indexes.size).toBe(0);
+  });
+
   it("unheld, lets each PDF go once its sheets are read, while another is still being read", async () => {
     serial += 1;
     let release!: () => void;

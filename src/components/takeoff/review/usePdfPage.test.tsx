@@ -162,6 +162,44 @@ async function wait(ms: number) {
 }
 
 describe("usePdfPage", () => {
+  it("shares the opening PDF only for that copy until the last text reading finishes", async () => {
+    const gate = Promise.withResolvers<void>();
+    documents.set("plans.pdf", { pages: 2, opened: gate.promise });
+    documents.set("revision.pdf", { pages: 2 });
+    stubPdfjs();
+    const { rerender } = render(<Reader source={sourceOf("plans.pdf")} page={1} scale={1} />);
+    await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(1));
+    const acquire = state!.borrowText!;
+    expect(await acquire("revision.pdf")).toBeNull();
+    const pending = acquire("plans.pdf");
+    gate.resolve();
+    await settle();
+    const first = await pending;
+    const second = await acquire("plans.pdf");
+    expect(first?.task).toBe(getDocument.mock.results[0].value);
+    expect(second?.task).toBe(first?.task);
+    expect(getDocument).toHaveBeenCalledTimes(1);
+    rerender(<Reader source={sourceOf("revision.pdf")} page={1} scale={1} />);
+    await settle();
+    expect(await acquire("plans.pdf")).toBeNull();
+    first!.release();
+    first!.release();
+    expect(destroyed).toEqual([]);
+    second!.release();
+    expect(destroyed).toEqual(["plans.pdf"]);
+  });
+
+  it("releases a text search waiting on an abandoned opening even if pdf.js never settles", async () => {
+    documents.set("lent.pdf", { pages: 1, opened: new Promise(() => {}) });
+    stubPdfjs();
+    const { unmount } = render(<Reader source={sourceOf("lent.pdf")} page={1} scale={1} />);
+    await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(1));
+    const pending = state!.borrowText!("lent.pdf");
+    unmount();
+    expect(await pending).toBeNull();
+    expect(destroyed).toEqual(["lent.pdf"]);
+  });
+
   it("uses PDF glyph outlines only for comparisons, even when switching modes for the same file", async () => {
     documents.set("plans.pdf", { pages: 1 });
     stubPdfjs();

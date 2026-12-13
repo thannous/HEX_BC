@@ -1,3 +1,4 @@
+import type { PdfPageState } from "../usePdfPage";
 import { indexPlanSheet, type PlanSearchSheetIndex } from "@/lib/takeoff/plan-search";
 
 /**
@@ -19,6 +20,7 @@ export type PlanSearchSource = {
   pdfKey: string;
   page: number;
   url: () => Promise<string | null>;
+  borrowText?: PdfPageState["borrowText"];
 };
 
 export type PlanSearchIndexSnapshot = {
@@ -41,9 +43,10 @@ type Store = {
   snapshot: PlanSearchIndexSnapshot; listeners: Set<() => void>; asked: Set<string>; reading: number;
   /** The PDFs kept open, by their key; how many screens hold the store. */
   readers: Map<string, Reader>; holders: number;
+  cancelOnLeave: Set<() => void>;
 };
 
-const destroy = (reader: Reader) => void reader.task.then((task) => task.destroy(), () => undefined);
+const destroy = (reader: Reader) => void reader.task.then((task) => task.destroy()).catch(() => undefined);
 
 /** The PDFs of a store no screen holds, let go once no reading uses them (one in use goes when its reading is done). */
 function letGo(store: Store) {
@@ -93,7 +96,7 @@ export function planSearchStore(key: string, total: number) {
   let store = stores.get(key);
   if (!store) {
     store = { snapshot: { indexes: new Map(), failed: new Set(), total, running: false, ms: null }, listeners: new Set(), asked: new Set(),
-      reading: 0, readers: new Map(), holders: 0 };
+      reading: 0, readers: new Map(), holders: 0, cancelOnLeave: new Set() };
     stores.set(key, store);
   }
   const current = store;
@@ -114,7 +117,7 @@ export function planSearchStore(key: string, total: number) {
       return () => {
         if (!held) return;
         held = false;
-        current.holders -= 1;
+        if (--current.holders === 0) current.cancelOnLeave.forEach(cancel => cancel());
         letGo(current);
       };
     },
@@ -122,10 +125,25 @@ export function planSearchStore(key: string, total: number) {
     start: (sources: readonly PlanSearchSource[]) => {
       const fresh = sources.filter((source) => !current.asked.has(source.sheetId));
       if (!fresh.length) return;
+      // Only a detail screen lends its document. A standalone workshop
+      // search reads every requested sheet without holding the store.
+      const owner = fresh.some(s => s.borrowText) ? new AbortController() : null;
+      if (owner && !current.holders) return;
+      const cancel = () => {
+        if (!owner || owner.signal.aborted) return;
+        owner.abort();
+        // Clear unfinished requests now, before a returning viewer starts.
+        for (const { sheetId } of fresh) {
+          if (!current.snapshot.indexes.has(sheetId) && !current.snapshot.failed.has(sheetId))
+            current.asked.delete(sheetId);
+        }
+      };
+      if (owner) current.cancelOnLeave.add(cancel);
       fresh.forEach((source) => current.asked.add(source.sheetId));
       current.reading += 1;
       update((snapshot) => ({ ...snapshot, running: true }));
-      void indexSources(fresh, update, current).finally(() => {
+      void indexSources(fresh, update, current, owner?.signal).finally(() => {
+        current.cancelOnLeave.delete(cancel);
         current.reading -= 1;
         update((snapshot) => ({ ...snapshot, running: current.reading > 0 }));
         letGo(current);
@@ -134,46 +152,84 @@ export function planSearchStore(key: string, total: number) {
   };
 }
 
+// pdf.js may never settle a page or text request when its worker stops.
+// Release each listener on success too, even over thousands of pages.
+function whileOpen<T>(pending: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return pending;
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+    pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
 async function indexSources(sources: readonly PlanSearchSource[], update: (change: (snapshot: PlanSearchIndexSnapshot) => PlanSearchIndexSnapshot) => void,
-  store: Store) {
+  store: Store, signal?: AbortSignal) {
   const started = performance.now();
   const byPdf = new Map<string, PlanSearchSource[]>();
-  for (const source of sources) byPdf.set(source.pdfKey, [...(byPdf.get(source.pdfKey) ?? []), source]);
+  for (const source of sources) {
+    const sheets = byPdf.get(source.pdfKey);
+    if (sheets) sheets.push(source);
+    else byPdf.set(source.pdfKey, [source]);
+  }
   const queue = [...byPdf.values()];
   const read = new Set<string>();
   const fail = (sheets: readonly PlanSearchSource[]) =>
     update((snapshot) => ({ ...snapshot, failed: new Set([...snapshot.failed, ...sheets.map((sheet) => sheet.sheetId)]) }));
   const worker = async () => {
     for (let sheets = queue.shift(); sheets; sheets = queue.shift()) {
-      const { readPlanTexts } = await import("@/lib/takeoff/plan-pdf-client");
       let reader: Reader | null = null;
+      let loan: ReturnType<NonNullable<PlanSearchSource["borrowText"]>> | undefined;
       try {
-        const url = await sheets[0].url();
+        const { readPlanTexts } = await whileOpen(import("@/lib/takeoff/plan-pdf-client"), signal);
+        signal?.throwIfAborted();
+        const url = await whileOpen(sheets[0].url(), signal);
+        signal?.throwIfAborted();
         if (!url) {
           fail(sheets);
           continue;
         }
-        reader = takeReader(store, sheets[0].pdfKey, url);
-        const task = await reader.task;
-        const document = await task.promise;
+        loan = sheets[0].borrowText?.(sheets[0].pdfKey);
+        const borrowed = loan && await whileOpen(loan, signal);
+        signal?.throwIfAborted();
+        let task: PlanPdfLoadingTask;
+        if (borrowed) {
+          task = borrowed.task;
+        } else {
+          reader = takeReader(store, sheets[0].pdfKey, url);
+          task = await whileOpen(reader.task, signal);
+        }
+        const document = await whileOpen(task.promise, signal);
         for (const sheet of sheets) {
           try {
-            const page = await document.getPage(sheet.page);
-            const { texts, width, height } = await readPlanTexts(page, task);
-            page.cleanup();
+            signal?.throwIfAborted();
+            const page = await whileOpen(document.getPage(sheet.page), signal);
+            signal?.throwIfAborted();
+            const { texts, width, height } = await whileOpen(readPlanTexts(page, task), signal);
+            signal?.throwIfAborted();
+            // The viewer owns its page and the operation bounds recorded on it.
+            if (!borrowed) page.cleanup();
             const index = indexPlanSheet(sheet.sheetId, texts, { width, height });
             read.add(sheet.sheetId);
             update((snapshot) => ({ ...snapshot, indexes: new Map(snapshot.indexes).set(sheet.sheetId, index) }));
           } catch {
+            if (signal?.aborted) return;
             read.add(sheet.sheetId);
             fail([sheet]);
           }
         }
       } catch {
         forget(store, sheets[0].pdfKey, reader);
+        if (signal?.aborted) return;
         fail(sheets.filter((sheet) => !read.has(sheet.sheetId)));
       } finally {
-        if (reader) giveBack(store, sheets[0].pdfKey, reader);
+        // A loan granted after the abort must also be returned.
+        void loan?.then(item => item?.release(), () => undefined);
+        if (reader) {
+          if (signal?.aborted) forget(store, sheets[0].pdfKey, reader);
+          giveBack(store, sheets[0].pdfKey, reader);
+        }
       }
     }
   };
@@ -182,7 +238,7 @@ async function indexSources(sources: readonly PlanSearchSource[], update: (chang
   } finally {
     // A sheet neither read nor failed (the reader itself could not load) is one the search could not read. The time is
     // said once every sheet of the store is read: a reading of one sheet is no reading of the whole.
-    update((snapshot) => {
+    if (!signal?.aborted) update((snapshot) => {
       const failed = new Set([...snapshot.failed, ...sources.filter((source) => !snapshot.indexes.has(source.sheetId)).map((source) => source.sheetId)]);
       const whole = snapshot.indexes.size + [...failed].filter((sheetId) => !snapshot.indexes.has(sheetId)).length >= snapshot.total;
       return { ...snapshot, failed, ms: whole ? Math.round(performance.now() - started) : snapshot.ms };
