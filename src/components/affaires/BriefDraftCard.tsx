@@ -180,7 +180,10 @@ export function BriefDraftCard({
     }
     startTransition(async () => {
       try {
-        const changes = teamNote && briefDraft ? { vigilancePoints: [...briefDraft.vigilancePoints, teamNote] }
+        const changes = teamNote && briefDraft ? {
+          vigilancePoints: [...briefDraft.vigilancePoints, teamNote],
+          ...(instruction && { scopeInstruction: instruction }),
+        }
           : section === "instruction" ? { scopeInstruction: instruction ?? null }
           : section === "lots" ? { lots: values }
           : section === "summary" ? { summary: values[0] } : { [BRIEF_REVIEW_FIELDS[section]]: values };
@@ -265,7 +268,7 @@ export function BriefDraftCard({
           onEdit={!isReadOnly ? startEdit : undefined} editingSection={activeEditor?.section}
           editor={activeEditor?.section === "instruction"
             ? <ScopeInstructionEditor draft={briefDraft} pending={isPending} error={error}
-              onSave={instruction => saveSection([], instruction)}
+              onSave={(instruction, note) => saveSection([], instruction, note)}
               onSaveNote={note => saveSection([], undefined, note)}
               onCancel={() => { setError(null); closeEditor("instruction"); }} />
             : activeEditor && <BriefSectionEditor key={activeEditor.section} section={activeEditor.section}

@@ -1133,6 +1133,7 @@ export function LineRow({
         </div>
       ) : null}
       {isV3 && puEditorProps ? <V3PuCell cell={puCell} cellProps={puCellProps} editorProps={puEditorProps} navigation={navigation}
+        showSupplyFactors={!isFoColumnVisible("k_fo")}
         item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : <div
         {...puCellProps}
         data-estimate-column="unit_price"

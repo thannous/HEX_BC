@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { EstimateV3GridProvider } from "@/components/estimates/v3/V3LineCells";
 import { V3ImposedPuField, V3PuCell } from "@/components/estimates/v3/V3PuCell";
+import type { EstimateItem } from "@/components/estimates/components/estimate-editor-row/shared";
 import { useSpreadsheetNavigation } from "@/hooks/useSpreadsheetNavigation";
 import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
 import type { EstimateV3GridModel } from "@/lib/estimates/v3-editor";
@@ -12,16 +13,21 @@ import { SENT_ENGINE_1_LINE } from "@/test/fixtures/sent-estimate";
 // PU imposé (décision du 08/12/2026) : la cellule « PU HT » d'une v3 impose le PU saisi ; la vider revient au PU calculé.
 // Valeurs fictives : PU calculé 71,35 €, vendu 56,66 €.
 
-type Item = typeof SENT_ENGINE_1_LINE;
+type Item = EstimateItem;
 const computedLine = { ...SENT_ENGINE_1_LINE, title: "Tube cuivre", pricing_status: "priced" as const, pu_ht_cents: 7135,
   imposed_pu_ht_cents: null } as Item;
 const imposedLine = { ...computedLine, pu_ht_cents: 5666, imposed_pu_ht_cents: 5666 } as Item;
 const engine = { id: imposedLine.id, pu_ht_cents: 5666, computed_pu_ht_cents: 7135, gross_ht_cents: 5666,
   cost_ht_cents: 5000, pu_imposed: true } as EstimateV3LineResult;
 const imposedGrid: EstimateV3GridModel = { lines: new Map([[imposedLine.id, engine]]), allowedTaxRatesBp: [2000] };
+const supplyLine: Item = { ...computedLine, line_nature: "supply_only", unit_price_ht_cents: 2065, k_fo: 1.02,
+  h_mo: 0, labor_role_id: null, pu_ht_cents: 2738 };
+const supplyGrid: EstimateV3GridModel = { ...imposedGrid, saleCoefficientFo: "1.3000",
+  lines: new Map([[supplyLine.id, { ...engine, pricing_status: "priced", pu_ht_cents: 2738,
+    computed_pu_ht_cents: 2738, pu_imposed: false, gross_mo_ht_cents: 0 }]]) };
 
 /** The cell under the grid's real navigation; `setItem` replaces the stored line meanwhile (another save, a reread). */
-function renderCell(initial: Item, grid: EstimateV3GridModel | null = null) {
+function renderCell(initial: Item, grid: EstimateV3GridModel | null = null, showSupplyFactors = false) {
   const cell = { rowId: initial.id, columnKey: "pu_ht" };
   const rows = [{ rowId: initial.id, columnKeys: [cell.columnKey] }];
   const save = vi.fn();
@@ -31,6 +37,7 @@ function renderCell(initial: Item, grid: EstimateV3GridModel | null = null) {
     setItem = replace;
     const navigation = useSpreadsheetNavigation({ rows });
     return <V3PuCell item={item} cell={cell} navigation={navigation} cellProps={navigation.getCellProps(cell)}
+      showSupplyFactors={showSupplyFactors}
       editorProps={navigation.getEditorProps<HTMLInputElement>(cell)} isReadOnly={false} onPatchItem={save} />;
   }
   render(<EstimateV3GridProvider value={grid}><PuEditor /></EstimateV3GridProvider>);
@@ -43,6 +50,48 @@ function type(input: HTMLElement, value: string) {
 }
 
 describe("V3PuCell", () => {
+  it("explains the hidden supply factors and prompts to check installation on focus without writing", () => {
+    const { input, save } = renderCell(supplyLine, supplyGrid, true);
+    const formula = /Achat HT × K FO 1,02 × vente 1,30\. Pose à confirmer/u;
+    expect(input).toHaveValue("27,38");
+    expect(input.getAttribute("title")).toMatch(formula);
+    fireEvent.focus(input);
+    expect(input).toHaveAccessibleDescription(formula);
+    expect(screen.getByText(formula)).toHaveTextContent("Fournitures + pose");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByText(formula)).toBeNull();
+    fireEvent.blur(input);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("limits the explanation to supplies on a mixed line and dismisses it while typing", () => {
+    // One unit: €29.44 of supplies including provision, plus €5.00 of installation.
+    const mixed: Item = { ...supplyLine, line_nature: "supply_and_labor", fo_provision: 1.075,
+      quantity: 1, h_mo: 0.1, pu_ht_cents: 3444 };
+    const preview: EstimateV3LineResult = { ...engine, pricing_status: "priced", pu_imposed: false,
+      pu_ht_cents: 3444, computed_pu_ht_cents: 3444, gross_ht_cents: 3444, gross_mo_ht_cents: 500, cost_ht_cents: 2764 };
+    const { input, save } = renderCell(mixed, { ...supplyGrid, lines: new Map([[mixed.id, preview]]) }, true);
+    expect(input).toHaveValue("34,44");
+    expect(input.getAttribute("title")).toContain("Part fourniture · Achat HT × provision 1,075 × K FO 1,02 × vente 1,30");
+    expect(input.getAttribute("title")).not.toContain("Pose à confirmer");
+    type(input, "42");
+    expect(screen.queryByText(/Part fourniture/u)).toBeNull();
+    fireEvent.blur(input);
+    expect(save).toHaveBeenCalledExactlyOnceWith(supplyLine.id, { imposed_pu_ht_cents: 4200 }, { persist: true });
+  });
+
+  it.each([
+    ["visible K FO", supplyLine, supplyGrid, false],
+    ["missing coefficient", supplyLine, { ...supplyGrid, saleCoefficientFo: null }, true],
+    ["stale preview", { ...supplyLine, pu_ht_cents: 2850 }, supplyGrid, true],
+    ["imposed PU", { ...supplyLine, imposed_pu_ht_cents: 2738 }, supplyGrid, true],
+    ["missing purchase", { ...supplyLine, unit_price_ht_cents: 0 }, supplyGrid, true],
+  ] as const)("keeps the existing PU help with %s", (_, item, grid, hidden) => {
+    const { input } = renderCell(item, grid, hidden);
+    expect(input.getAttribute("title")).not.toContain("K FO");
+    expect(input).not.toHaveAccessibleDescription(/K FO/u);
+  });
+
   it("imposes the PU typed in the cell, in cents", () => {
     const { save, input } = renderCell(computedLine);
     type(input, "56,66");

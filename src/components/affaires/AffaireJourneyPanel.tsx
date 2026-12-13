@@ -110,7 +110,7 @@ export function JourneyStageContent({ stage, journey, hash = "", underStep = fal
   if (stage === "cadrage" && intakeWorkspace?.briefOutdated && !journey.reviewCount && !journey.processingCount) {
     return <StageContent title={titled("Brief à actualiser")}
       sentence="Le dossier ou son responsable a changé. Actualisez le brief avant le métré."
-      action={<JourneyLink href={affaireSectionHref(projectId, "dossier")}>Actualiser le brief</JourneyLink>} />;
+      action={<JourneyLink href="#brief">Actualiser le brief</JourneyLink>} />;
   }
   if (stage === "cadrage" && intakeWorkspace?.briefDraft && !journey.briefConfirmed &&
     !journey.reviewCount && !journey.processingCount) {

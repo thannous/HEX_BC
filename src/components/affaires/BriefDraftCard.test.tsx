@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -95,6 +95,79 @@ it.each(["Vérifier sur PLB-01 indice A", "Vérifier les quantités de la DPGF"]
     expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, vigilancePoints: [text] });
   });
 
+it("moves only the selected pricing instruction to a team note and saves both edits together", async () => {
+  const prepare = vi.fn();
+  const user = renderCard({ ...brief, vigilancePoints: ["Protéger les accès."] }, prepare);
+  await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
+  await user.click(screen.getByRole("radio", { name: /Par des filtres/ }));
+  const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Ma consigne de chiffrage" });
+  const scope = "Sol de la salle du RDC uniquement.";
+  const note = "Inclure les découpes au prix unitaire sans modifier les surfaces de la DPGF.";
+  const original = `${scope} ${note}`;
+  await user.click(field);
+  await user.paste(original);
+  expect(screen.getByRole("button", { name: "Enregistrer la consigne" })).toBeDisabled();
+  async function separate() {
+    field.setSelectionRange(scope.length + 1, original.length);
+    fireEvent.select(field);
+    await user.click(screen.getByRole("button", { name: "Déplacer la sélection en note d’équipe" }));
+  }
+  await separate();
+  expect(field).toHaveValue(scope);
+  expect(screen.getByRole("textbox", { name: "Note d’équipe" })).toHaveValue(note);
+  await user.click(screen.getByRole("button", { name: "Annuler la séparation" }));
+  expect(field).toHaveValue(original);
+  await separate();
+  const save = screen.getByRole("button", { name: "Enregistrer la consigne et la note" });
+  await user.type(field, " 25 m²");
+  expect(save).toBeDisabled();
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(updateAffaireBrief).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: scope } });
+  await user.click(save);
+  expect(updateAffaireBrief).toHaveBeenCalledExactlyOnceWith({
+    projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, scopeInstruction: { mode: "filters", text: scope },
+    vigilancePoints: ["Protéger les accès.", note],
+  });
+  expect(prepare).not.toHaveBeenCalled();
+  expect(confirmBrief).not.toHaveBeenCalled();
+});
+
+it("retains an oversized selection intact until the user shortens the note", async () => {
+  const user = renderCard();
+  await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
+  const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Ma consigne de chiffrage" });
+  const note = "Vérifier le prix unitaire. ".repeat(12).trim();
+  await user.paste("RDC. " + note);
+  field.setSelectionRange(5, field.value.length);
+  fireEvent.select(field);
+  await user.click(screen.getByRole("button", { name: "Déplacer la sélection en note d’équipe" }));
+  const noteField = screen.getByRole("textbox", { name: "Note d’équipe" });
+  expect(noteField).toHaveValue(note);
+  expect(noteField).toHaveAccessibleDescription(/280 caractères/);
+  const save = screen.getByRole("button", { name: "Enregistrer la consigne et la note" });
+  expect(save).toBeDisabled();
+  await user.clear(noteField);
+  expect(save).toBeDisabled();
+  await user.paste("Vérifier le prix unitaire.");
+  expect(save).toBeEnabled();
+  expect(updateAffaireBrief).not.toHaveBeenCalled();
+});
+
+it("preserves the scope edit when all twelve vigilance points are occupied", async () => {
+  const user = renderCard({ ...brief, vigilancePoints: Array.from({ length: 12 }, (_, i) => `Point ${i + 1}`) });
+  await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
+  const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Ma consigne de chiffrage" });
+  await user.paste("RDC. Vérifier le prix unitaire.");
+  field.setSelectionRange(5, field.value.length);
+  fireEvent.select(field);
+  expect(field).toHaveAccessibleDescription(/12 points de vigilance/);
+  expect(field).toHaveValue("RDC. Vérifier le prix unitaire.");
+  expect(screen.queryByRole("button", { name: /Déplacer la sélection|Ajouter aux points de vigilance/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Enregistrer la consigne" })).toBeDisabled();
+  expect(updateAffaireBrief).not.toHaveBeenCalled();
+});
+
 it("opens only the documents associated with the selected scope entry", async () => {
   const basementPlan = "Plan sous-sol.pdf";
   const upperPlans = ["Plan RDC.pdf", "Plan R+1.pdf", "Plan R+9.pdf"];
@@ -188,10 +261,14 @@ it("requires all four reviews and disables confirmation again when one is withdr
   for (const label of ["Périmètre", "Hypothèses", "Points de vigilance", "Réserves"]) {
     expect(confirm).toBeDisabled();
     expect(await screen.findAllByRole("button", { name: /^Valider la rubrique/ })).toHaveLength(1);
+    if (label !== "Périmètre") {
+      expect(screen.getByRole("region", { name: label })).toHaveTextContent("Validez si la rubrique doit rester vide.");
+    }
     await user.click(await screen.findByRole("button", { name: `Valider la rubrique – ${label}` }));
   }
   expect(confirm).toBeEnabled();
   await user.click(screen.getByRole("tab", { name: /^Hypothèses/ }));
+  expect(screen.getByRole("region", { name: "Hypothèses" })).not.toHaveTextContent("Validez si la rubrique doit rester vide.");
   await user.click(await screen.findByRole("button", { name: "Annuler la validation – Hypothèses" }));
   expect(confirm).toBeDisabled();
   expect(screen.getByText("3 sur 4")).toBeVisible();

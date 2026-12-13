@@ -52,7 +52,13 @@ export function buildAffaireJourney(input: JourneyInput) {
     ? input.lineCount > 0 || linkedDpgfReady || (input.plansSummary?.planFileCount ?? 0) > 0
     : reviewCount === 0 && processingCount === 0 && waitingCount === 0 && briefConfirmed);
   const canShowOutput = issued || (cadrageReady && structureReady && !takeoffNeedsWork);
-  const readiness = input.finishLineSummary?.readyToSend;
+  const readiness = input.finishLineSummary?.versionId === input.currentVersion?.id ? input.finishLineSummary?.readyToSend : null;
+  // A tenant may allow sending with a warning. A missing supply cost still qualifies the displayed total.
+  const draftChecks = input.currentVersion?.status === "draft" && input.lineCount > 0 ? [
+    ...(readiness?.blockingFlags ?? []).filter(flag => flag.category === "estimate_quality" || flag.category === "pdf"),
+    ...(readiness?.warningFlags ?? []).filter(flag => flag.key === "missing_price"),
+  ] : [];
+  const missingPrices = draftChecks.find(flag => flag.key === "missing_price")?.count ?? 0;
   const needsPricing = input.lineCount > 0 && (input.totalHtCents === 0 ||
     Boolean(readiness?.blockingFlags?.some(flag => flag.category === "estimate_quality")));
   const readyForClient = canShowOutput && !needsPricing && (readiness?.status === "ready" || readiness?.status === "warning");
@@ -64,5 +70,5 @@ export function buildAffaireJourney(input: JourneyInput) {
     { key: "remise" as const, label: "Remise" as const, description: "Validation, PDF et email client" },
     ...(showPurchases ? [{ key: "achats" as const, label: "Achats" as const, description: "Brouillons de commandes fournisseurs" }] : []),
   ];
-  return { current, briefOutdated: Boolean(input.intakeWorkspace?.briefOutdated), needsPricing, readyForClient, stages, waitingCount, reviewCount, processingCount, briefConfirmed, canShowOutput, showPurchases, issued, accepted };
+  return { current, draftChecks, missingPrices, briefOutdated: Boolean(input.intakeWorkspace?.briefOutdated), needsPricing, readyForClient, stages, waitingCount, reviewCount, processingCount, briefConfirmed, canShowOutput, showPurchases, issued, accepted };
 }

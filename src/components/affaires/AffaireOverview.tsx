@@ -277,6 +277,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
     enabled: props.takeoffOnView !== undefined, hold: props.takeoffOnView === false }).shown;
   const journey = buildAffaireJourney(props);
   const documents = intakeWorkspace ? intakeWorkspace.documents : null;
+  const provisional = currentVersion?.status === "draft" && (journey.needsPricing || journey.missingPrices > 0);
   const version: OverviewVersion | null = currentVersion
     ? { ...currentVersion, totalHtCents: props.totalHtCents ?? 0 } : null;
   // The takeoff zone's own rule for this member (the preparation's write rule), never in a director's review.
@@ -348,7 +349,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
       : journey.reviewCount ? `${journey.reviewCount} à vérifier`
       : journey.processingCount ? "En traitement" : plural(keptDocuments(documents).length, "reçue", "reçues")],
     ["Brief", intakeWorkspace?.briefOutdated ? "À actualiser" : journey.briefConfirmed ? "Confirmé" : intakeWorkspace?.briefDraft ? "À relire" : "À préparer"],
-    ["Métré", !props.takeoffEnabled ? "Non utilisé" : props.plansError ? "Indisponible"
+    [props.takeoffEnabled && reading.phase === "none" ? "Plans" : "Métré", !props.takeoffEnabled ? "Non utilisé" : props.plansError ? "Indisponible"
       : reading.phase === "running" ? "En cours" : reading.phase === "done" ? "Lecture terminée"
         : `${plansReceived} reçu${plansReceived > 1 ? "s" : ""} · ${plansReady} synchronisé${plansReady > 1 ? "s" : ""}`],
     ["Devis", version ? `V${version.versionNumber} · ${lines}` : "À créer"],
@@ -356,7 +357,8 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   const stepRows: Step[] = steps.map((step, index) => {
     // A step the work went past with what is left to do on it (postes waiting) stays reachable, its tasks under it.
     const leftToDo = index !== currentIndex && step.state !== "skipped" && (step.tasks?.length ?? 0) > 0;
-    const reachable = (step.state !== "upcoming" || leftToDo) && step.href !== null;
+    const startedEstimate = step.id === "chiffrage" && step.state === "upcoming" && props.lineCount > 0;
+    const reachable = (step.state !== "upcoming" || leftToDo || startedEstimate) && step.href !== null;
     // « à venir » is for the steps after the current one; one left behind it says its own words.
     const ahead = step.state === "upcoming" && (currentIndex < 0 || index > currentIndex);
     const sharedReason = step.state === "skipped" && steps[index - 1]?.state === "skipped" && step.detail === steps[index - 1].detail;
@@ -367,7 +369,8 @@ export function AffaireOverview(props: AffaireOverviewProps) {
       state: step.state,
       href: reachable ? step.href! : undefined,
       end: step.value ? <span className="typo-data">{step.value}</span>
-        : ahead ? <span className="affaire-overview-later">à venir</span>
+        : startedEstimate ? <span className="affaire-overview-later">En cours</span>
+          : ahead ? <span className="affaire-overview-later">à venir</span>
           : step.state === "skipped" ? <span className="affaire-overview-later">sans objet</span> : undefined,
       progress: step.progress,
       content: index === currentIndex
@@ -416,7 +419,8 @@ export function AffaireOverview(props: AffaireOverviewProps) {
             {purchases ? <div className="affaire-overview-after">{purchases}</div> : null}
           </RegisterCard>
           <div className="affaire-overview-aside">
-            <OverviewTotalCard version={version} lineCount={props.lineCount} marginPercent={props.marginPercent} marginAnalysis={props.marginAnalysis} />
+            <OverviewTotalCard version={version} provisional={provisional} missingPrices={journey.missingPrices}
+              lineCount={props.lineCount} marginPercent={props.marginPercent} marginAnalysis={props.marginAnalysis} />
             <OverviewPointsCard
               fact={!points.length && !registerSummary?.openQuestionsCount ? undefined : pointCounts}
               items={points}

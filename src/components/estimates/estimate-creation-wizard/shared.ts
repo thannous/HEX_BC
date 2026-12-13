@@ -8,6 +8,7 @@ import type { AffaireLinkedDpgfSource } from "@/lib/estimates/linked-dpgf-contra
 import type { EstimateTemplateSummary } from "@/lib/estimates/templates-client";
 
 import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
+import { defaultEstimateDate } from "@/lib/estimates/creation-date";
 import {
   formatEstimateV3Coefficient,
   isValidEstimateV3SaleCoefficient,
@@ -120,8 +121,7 @@ export const FIELD_STEP_INDEX: Record<keyof WizardData, number> = {
 };
 
 export function todayISO(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return defaultEstimateDate();
 }
 
 export function initialWizardData(

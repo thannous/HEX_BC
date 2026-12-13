@@ -1326,6 +1326,7 @@ export function AffaireHub({
             view={activeSection} navigate={selectGuardedSection} />}
         {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {!showImportFlow && activeSection === "submission" && <AffaireSubmissionSummary projectId={summary.project.id}
+          pendingChecks={!journey.canShowOutput ? journey.draftChecks : undefined}
           deadline={summary.project.submissionDeadlineAt} documents={intakeWorkspace?.documents} onOpenDossier={() => selectSection("dossier")} />}
         {activeSection === "takeoff" && !takeoffOptionsRequested ? (
           // The zone, when this section shows it too, holds the gesture of a request that waits: said once on the page.
@@ -1519,6 +1520,12 @@ export function AffaireHub({
             {!isFreshStartState ? <div className="contents">
               {/* Register: moved to sidebar (Recommendation #3) */}
               <div id="register" className="scroll-mt-24" hidden={activeSection !== "register"}>
+                {journey.draftChecks.length > 0 && <p className="mb-2 text-sm text-muted-foreground">
+                  Les blocages du registre concernent les décisions du dossier.{" "}
+                  <Button variant="link" size="sm" onClick={() => selectSection("submission")}>
+                    Voir les contrôles du devis
+                  </Button>
+                </p>}
                 <AffaireRegisterCard
                   briefContext={{ documents: intakeWorkspace?.documents, assumptions: briefDraft?.assumptions }}
                   projectId={summary.project.id}

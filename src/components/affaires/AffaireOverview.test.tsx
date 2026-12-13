@@ -201,8 +201,24 @@ describe("the affaire's overview, from the plan to the price", () => {
       briefOutdated: true } as never, lineCount: 5, totalHtCents: 0 });
     expect(overviewStatus(buildAffaireJourney(props), props.currentVersion ?? null).label).toBe("Prix à vérifier");
     mount(<AffaireOverview {...props} />);
-    expect(screen.getByRole("link", { name: "Actualiser le brief" })).toHaveAttribute("href", HUB + "?view=dossier");
+    expect(screen.getByRole("link", { name: "Actualiser le brief" })).toHaveAttribute("href", "#brief");
     expect(screen.queryByText("Confirmé")).toBeNull();
+  });
+
+  it.each(["blockingFlags", "warningFlags"])("marks a partial total in %s while the transferred brief awaits review", (group) => {
+    render(<AffaireOverview {...overviewProps({
+      intakeWorkspace: { documents: [PLAN], missingPieces: [], briefDraft: BRIEF, briefOutdated: true } as never,
+      lineCount: 5, totalHtCents: 181191,
+      finishLineSummary: { versionId: "version-1", readyToOrder: { status: "unavailable" }, readyToSend: {
+        status: group === "blockingFlags" ? "blocked" : "warning", blockingFlags: [], warningFlags: [],
+        [group]: [{ key: "missing_price", category: "estimate_quality", count: 2 }],
+      } } as never,
+    })} />);
+    const total = within(screen.getByRole("region", { name: "Total HT" }));
+    expect(total.getByText("Total HT provisoire · V1 brouillon")).toBeVisible();
+    expect(total.getByText("2 lignes sans prix de fourniture")).toBeVisible();
+    expect(steps()[5]).toHaveTextContent("En cours");
+    expect(within(steps()[5]).getByRole("link", { name: /Chiffrage V1/ })).toBeVisible();
   });
 
   it("opens the estimate from the current chiffrage step, and splits the total where the margin is shown", () => {
@@ -307,7 +323,7 @@ describe("the points to handle", () => {
     const card = screen.getByRole("region", { name: "Points à traiter" });
     expect(within(card).queryByText("0 ouvert")).toBeNull();
     expect(within(card).queryByText("0 décision")).toBeNull();
-    expect(within(card).getByText("Aucun point ouvert.")).toBeVisible();
+    expect(within(card).getByText("Aucun point ouvert dans le registre.")).toBeVisible();
   });
 
   it("brings the first alert into view in « Avancement » when the hub's alerts line asks", () => {

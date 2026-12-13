@@ -76,7 +76,9 @@ export function OverviewLink({ href, className, children }: { href: string; clas
  * The current version's total: its figure, and where the margin is shown to this member (expert mode), its split into
  * the dry cost and the margin, read from the margin analysis of that very version. No version, no line: a dash.
  */
-export function OverviewTotalCard({ version, lineCount, marginPercent, marginAnalysis }: {
+export function OverviewTotalCard({ version, lineCount, marginPercent, marginAnalysis, provisional, missingPrices }: {
+  provisional: boolean;
+  missingPrices: number;
   version: OverviewVersion | null;
   lineCount: number;
   /** Given only where the page shows the margin. */
@@ -86,13 +88,17 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
   const priced = version && (version.totalHtCents !== 0 || lineCount > 0);
   const analysis = marginPercent !== null && marginAnalysis && "global" in marginAnalysis && marginAnalysis.currentVersionId === version?.id
     ? marginAnalysis.global : null;
-  const label = version ? `Total HT · V${version.versionNumber} ${VERSION_STATUS_WORDS[version.status]}` : "Total HT";
+  const label = version ? `Total HT${provisional ? " provisoire" : ""} · V${version.versionNumber} ${VERSION_STATUS_WORDS[version.status]}` : "Total HT";
+  const notes = [
+    missingPrices > 0 ? `${missingPrices} ligne${missingPrices > 1 ? "s" : ""} sans prix de fourniture` : null,
+    !analysis && marginPercent !== null ? `Marge ${MARGIN.format(marginPercent)} %` : null,
+  ].filter(Boolean).join(" · ");
   const margin = analysis ? Math.max(0, analysis.marginEurCents) : 0;
   return (
     <RegisterCard aria-label="Total HT" className="gap-4">
       <KeyFigure label={label} value={priced ? formatEUR(version.totalHtCents) : null}
         note={!version ? "Aucun devis pour l’instant" : !priced ? "Aucune ligne chiffrée"
-          : !analysis && marginPercent !== null ? `Marge ${MARGIN.format(marginPercent)} %` : undefined} />
+          : notes || undefined} />
       {priced && analysis ? <>
         <StackedBar label="Répartition du total HT" segments={[
           { value: analysis.costCents, tone: "ink", label: "Déboursé sec", valueText: formatEUR(analysis.costCents) },
@@ -184,7 +190,7 @@ export function OverviewPointsCard({ fact, items, unavailable, footer }: {
   return (
     <RegisterCard title="Points à traiter" fact={fact} footer={footer}>
       {items.length > 0 ? <div className="affaire-points"><NumberedItems label="Points à traiter" items={items} /></div>
-        : <RegisterCardNote flush={false} className="border-t-0">{unavailable ? "Le registre n’a pas pu être lu." : "Aucun point ouvert."}</RegisterCardNote>}
+        : <RegisterCardNote flush={false} className="border-t-0">{unavailable ? "Le registre n’a pas pu être lu." : "Aucun point ouvert dans le registre."}</RegisterCardNote>}
     </RegisterCard>
   );
 }
@@ -206,14 +212,14 @@ export function OverviewPiecesCard({ projectId, documents, onSelectSection, onIm
   return (
     <RegisterCard title="Pièces" flush fact={kept.length > VISIBLE_PIECES ? `${VISIBLE_PIECES} sur ${kept.length}` : undefined}
       actions={<SectionLink projectId={projectId} section="dossier" onSelect={onSelectSection}>Tout le dossier<ArrowRight size={14} aria-hidden="true" /></SectionLink>}>
-      {rows.length > 0 ? <RegisterTableScroll label="Pièces de l'affaire">
+      {rows.length > 0 ? <RegisterTableScroll label="Pièces de l'affaire" className="register-table-frame">
         <table className="register-table affaire-overview-pieces" data-register="synthese" aria-label="Pièces de l'affaire">
           <thead>
             <tr>
               <th scope="col">Pièce</th>
               <th scope="col">Type</th>
-              {showIndex ? <th scope="col">Indice</th> : null}
-              <th scope="col">État</th>
+              {showIndex ? <th scope="col" className="affaire-piece-index">Indice</th> : null}
+              <th scope="col" className="affaire-piece-status">État</th>
             </tr>
           </thead>
           <tbody>

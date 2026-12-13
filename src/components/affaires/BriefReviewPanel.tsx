@@ -260,7 +260,8 @@ export function BriefReviewPanel({
                 {group.key === "missing_elements" && group.items.length > 0 &&
                   <ConsultationRulesCheck projectId={projectId} documents={documents} />}
                 {editingSection === group.key ? editor : group.items.length > 0 ? renderEntries(group.key, group.items) : <p className="brief-empty-text">
-                  {group.empty}{group.key !== "scope" && " Rien à revoir."}</p>}
+                  {group.empty}{group.key !== "scope" && onToggleReview && !validated &&
+                    " Validez si la rubrique doit rester vide."}</p>}
                 {editingSection !== group.key && (onEdit || onToggleReview) && (
                   <footer>
                     {editButton(group.key, group.label)}

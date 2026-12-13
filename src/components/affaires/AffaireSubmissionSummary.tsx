@@ -9,12 +9,13 @@ import { Button } from "@/components/ui/button";
 type Props = {
   projectId: string;
   deadline?: string | null;
+  pendingChecks?: readonly { key: string; label: string; count: number }[];
   documents?: AffaireIntakeWorkspace["documents"];
   onOpenDossier: () => void;
 };
 
 /** A pricing schedule is a clue, not proof of what the client wants back. */
-export function AffaireSubmissionSummary({ projectId, deadline, documents, onOpenDossier }: Props) {
+export function AffaireSubmissionSummary({ projectId, deadline, documents, onOpenDossier, pendingChecks }: Props) {
   const sources = documents?.filter((item) => !item.isBeingDeleted && (!item.uploadStatus || item.uploadStatus === "uploaded"));
   const schedules = sources?.filter((item) => item.detectedCategory === "dpgf" || item.detectedCategory === "bpu_dqe");
   const regulation = sources?.find(isConsultationRule);
@@ -35,6 +36,13 @@ export function AffaireSubmissionSummary({ projectId, deadline, documents, onOpe
         <Button size="sm" variant="outline" onClick={onOpenDossier}>Vérifier le dossier</Button>
       </dd></div>
     </dl>
+    {pendingChecks?.length ? <div className="flex flex-wrap gap-2 text-sm">
+      <strong>Avant envoi</strong>
+      {pendingChecks.map(flag => <span key={flag.key} className="text-foreground-secondary">
+        {flag.key === "no_pdf_generated" ? "PDF du devis à générer" : flag.key === "missing_price"
+          ? `${flag.count} ligne${flag.count > 1 ? "s" : ""} sans prix de fourniture` : flag.label}
+      </span>)}
+    </div> : null}
     <AffaireAssignment projectId={projectId} />
   </section>;
 }
