@@ -1,3 +1,4 @@
+import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -76,4 +77,52 @@ it("reconnaît le plan non démarré du brief sans confirmer le PDF ajouté depu
     { id: confirmed, confirmed: true, pages: [2], attempts: [{ id: M3_JOB_ID }] },
     { id: added, confirmed: false, attempts: [] },
   ] });
+});
+
+it("compte les propositions et les postes restant sur ce plan, y compris au-delà du premier millier", async () => {
+  const request = "11111111-2222-4333-8444-555555555555";
+  const file = "aaaaaaaa-2222-4333-8444-555555555555";
+  const scope = { tenant_id: M3_TENANT_ID, project_id: M3_PROJECT_ID };
+  const tables: Record<string, object[]> = {
+    takeoff_preparations: [], takeoff_list_revisions: [], takeoff_item_review_events: [],
+    takeoff_jobs: [{ ...scope, id: M3_JOB_ID, plan_set_id: M3_PLAN_SET_ID, launch_unit_key: "plan:" + file,
+      launch_request_id: request, status: "completed", created_at: "2026-04-02" }],
+    plan_files: [{ id: file, plan_set_id: M3_PLAN_SET_ID, file_name: "Feuille.pdf", created_at: "2026-04-01" }],
+    takeoff_item_answers: [{ id: "proposal", item_id: "poste-0", job_id: M3_JOB_ID, plan_logical_id: file,
+      quantity: 3, unit: "u", searched_pages: [2], comparison_only: true, reading_revision: 2 }],
+  };
+  const offsets: number[] = [];
+  const member = createClient("http://localhost:54321", "fictional-test-key", {
+    global: { fetch: async (url, init) => {
+      const http = new Request(url, init);
+      const { pathname, searchParams } = new URL(http.url);
+      if (pathname === "/rest/v1/rpc/read_takeoff_item_table") {
+        const args = await http.json();
+        expect(args).toEqual({ p_tenant_id: M3_TENANT_ID, p_project_id: M3_PROJECT_ID, p_plan_logical_id: file,
+          p_states: ["measured", "uncertain"], p_decisions: ["pending"], p_limit: 1000, p_offset: expect.any(Number) });
+        expect(searchParams.get("select")).toBe("item_id,matching_items,sent:readings->0->sent");
+        offsets.push(args.p_offset);
+        return Response.json(Array.from({ length: Math.min(args.p_limit, 1001 - args.p_offset) }, (_, index) => {
+          const i = args.p_offset + index;
+          return { item_id: "poste-" + i, matching_items: 1001, sent: i === 1 };
+        }));
+      }
+      const rows = tables[pathname.split("/").at(-1)!];
+      expect(rows, pathname).toBeDefined();
+      return Response.json(rows, { headers: { "content-range": rows.length ? "0-0/1" : "*/0" } });
+    } },
+  });
+  const service = createSupabaseFake({ tables: {
+    takeoff_launch_requests: query => servedRows([{ ...scope, id: request, item_list_revision_id: "revision",
+      plans: [{ plan_file_id: file, name: "Feuille.pdf", pages: [2] }] }], query),
+  } });
+  vi.mocked(createServiceRoleClient).mockReturnValue(service.client as never);
+  vi.mocked(requireAffaireAccess).mockResolvedValue({
+    context: { tenantId: M3_TENANT_ID, supabase: member },
+  } as never);
+
+  const sheet = await readPlanSheet(M3_PROJECT_ID, M3_PLAN_SET_ID, false);
+  expect(offsets).toEqual([0, 1000]);
+  expect(sheet?.rows[0].proposals).toMatchObject([{ itemId: "poste-0", quantity: 3 }]);
+  expect(sheet?.rows[0].pending).toBe(1000);
 });

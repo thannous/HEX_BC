@@ -420,13 +420,14 @@ export async function readPlanSheet(
             p_states: ["measured", "uncertain"],
             p_decisions: ["pending"],
             p_offset: offset,
-            p_limit: 100,
+            p_limit: 1000,
           })
-          .select("item_id,matching_items,readings");
+          // In a single logical plan each measured or uncertain item has one
+          // reading (takeoff_item_reading_pairs). Leave its answer and proof in SQL.
+          .select("item_id,matching_items,sent:readings->0->sent");
         if (error) throw mapSupabaseError(error, READ_ERROR);
         for (const record of data ?? []) {
-          if (Array.isArray(record.readings) && record.readings.some((v) => asRecord(v)?.sent !== true))
-            pending.add(record.item_id);
+          if (record.sent === false) pending.add(record.item_id);
         }
         offset += data?.length ?? 0;
         if (!data?.length || offset >= data[0].matching_items) break;
