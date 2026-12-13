@@ -1,6 +1,6 @@
 // Production build recipe extracted from the qualified local campaign helper.
 // Outputs remain ignored; no database, server or browser is started here.
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { readFile, writeFile, copyFile, readdir, realpath, readlink } from "node:fs/promises";
@@ -37,7 +37,7 @@ export async function buildOutputEvidence(project = root) {
   const directory = path.join(project, ".build/tester-army/next");
   requireValue(path.relative(directory, await realpath(directory)) === "", "Production build directory must not be redirected.");
   const ignored = new Set(IGNORED_OUTPUT_ENTRIES);
-  const inputs = [];
+  const inputs = [], files = [];
   async function visit(folder) {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
       if (folder === directory && ignored.has(entry.name)) continue;
@@ -51,12 +51,19 @@ export async function buildOutputEvidence(project = root) {
         inputs.push({ path: outputPath, link });
       } else if (entry.isDirectory()) await visit(file);
       else if (entry.isFile()) {
-        const bytes = await readFile(file);
-        inputs.push({ path: outputPath, bytes: bytes.length, sha256: sha256(bytes) });
+        files.push({ path: outputPath, file });
       }
     }
   }
   await visit(directory);
+  // Bound open descriptors and memory even when a chunk is large. The digest
+  // is over the sorted inputs and never depends on completion order.
+  for (let i = 0; i < files.length; i += 8) {
+    inputs.push(...await Promise.all(files.slice(i, i + 8).map(async ({ path, file }) => {
+      const bytes = await readFile(file);
+      return { path, bytes: bytes.length, sha256: sha256(bytes) };
+    })));
+  }
   inputs.sort((left, right) => left.path.localeCompare(right.path, "en"));
   requireValue(["BUILD_ID", "required-server-files.json", "build-manifest.json"].every((name) =>
     inputs.some((input) => input.path === `.build/tester-army/next/${name}`)) &&
@@ -98,6 +105,36 @@ export async function offerBuildProfileEvidence() {
     ({ path: file, sha256: sha256(await readFile(path.join(root, file))) })));
 }
 
+function executeBuildStep(args, env) {
+  const started = Date.now();
+  return new Promise(resolve => {
+    execFile(process.execPath, args, { cwd: root, env, windowsHide: true, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout, stderr) => resolve({
+        step: { args, exitCode: error ? (typeof error.code === "number" && error.code !== 0 ? error.code : 1) : 0,
+          signal: error?.signal ?? null, durationMs: Date.now() - started },
+        log: redactOutput(`${stdout ?? ""}\n${stderr ?? ""}`, env),
+      }));
+  });
+}
+
+// The OpenAPI check only reads sources. The other three checks read Next's
+// completed output. Join each wave, including failures, in the recipe order.
+export async function runBuildRecipe(execute, parallel) {
+  const waves = parallel ? [buildCommands.slice(0, 2), buildCommands.slice(2)] : buildCommands.map(args => [args]);
+  const steps = [];
+  let log = "";
+  for (const wave of waves) {
+    const results = await Promise.all(wave.map(args => execute(args)));
+    for (const result of results) {
+      steps.push(result.step);
+      log += result.log;
+    }
+    const failed = steps.find(step => step.exitCode !== 0);
+    if (failed) return { steps, log, exitCode: failed.exitCode };
+  }
+  return { steps, log, exitCode: 0 };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args.join() === "--help") {
@@ -125,14 +162,8 @@ async function main() {
   // process only: Next's TypeScript CLI child (tsc) gets a limit from NODE_OPTIONS.
   const env = armyBuildEnvironment(process.env);
   manifest.nodeOptions = redactOutput(env.NODE_OPTIONS, env);
-  let log = "", exitCode = 0;
-  for (const commandArgs of buildCommands) {
-    const result = spawnSync(process.execPath, commandArgs, { cwd: root, env, windowsHide: true,
-      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
-    log += redactOutput(`${result.stdout ?? ""}\n${result.stderr ?? ""}`, env);
-    manifest.steps.push({ args: commandArgs, exitCode: result.status, signal: result.signal });
-    if (result.status !== 0) { exitCode = result.status ?? 1; break; }
-  }
+  const { log, exitCode, steps } = await runBuildRecipe(args => executeBuildStep(args, env), env.ARMY_PARALLEL_BUILD === "1");
+  manifest.steps = steps;
   manifest.finishedAt = new Date().toISOString();
   const sourceAfter = await buildSourceEvidence();
   manifest.inputsAfter = sourceAfter.inputs;
