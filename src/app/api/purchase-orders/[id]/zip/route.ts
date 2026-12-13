@@ -1,7 +1,11 @@
+import { MAX_FILE_SIZE_BYTES } from "@/lib/file-validation";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { ZipArchive } from "archiver";
 import { NextResponse } from "next/server";
-import { Readable } from "stream";
+import { promisify } from "node:util";
+import { deflateRaw } from "node:zlib";
+import { once } from "node:events";
+import { Readable } from "node:stream";
 
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
@@ -69,11 +73,10 @@ function formatDate(dateStr: string | null) {
   return date.toISOString().split("T")[0];
 }
 
+const euro = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+
 function formatEUR(valueCents: number) {
-  return (valueCents / 100).toLocaleString("fr-FR", {
-    style: "currency",
-    currency: "EUR",
-  });
+  return euro.format(valueCents / 100);
 }
 
 function escapeHtml(value: string) {
@@ -279,6 +282,23 @@ function buildOrderHtml(order: OrderRow, items: OrderItemRow[]) {
 </html>`;
 }
 
+const compressSample = promisify(deflateRaw);
+
+// ZIP chooses a compression method before reading the entry. Only bypass
+// DEFLATE on large binary documents with negligible savings across a
+// 64 KiB sample. Text, workbooks and small attachments keep their compression.
+async function alreadyCompressed(blob: Blob, type: string) {
+  if (blob.size < 1024 * 1024 || !/^(?:application\/pdf|image\/(?:jpeg|png|webp))$/i.test(type)) return false;
+  const length = 8192;
+  const slices = 8;
+  const sample = new Blob(Array.from({ length: slices }, (_, index) => {
+    const start = Math.floor((blob.size - length) * index / (slices - 1));
+    return blob.slice(start, start + length);
+  }));
+  const probe = await compressSample(new Uint8Array(await sample.arrayBuffer()), { level: 1 });
+  return probe.byteLength >= sample.size * 0.995;
+}
+
 async function blobToReadable(blob: Blob) {
   if ("stream" in blob) {
     const stream = blob.stream();
@@ -291,7 +311,7 @@ async function blobToReadable(blob: Blob) {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
@@ -335,32 +355,92 @@ export async function GET(
   const devis = (devisResult.data ?? []) as DevisRow[];
   const orderHtml = buildOrderHtml(order, items);
 
-  const archive = new ZipArchive({ zlib: { level: 9 } });
-  archive.append(orderHtml, { name: "bon-de-commande.html" });
+  // Start the response before the last download. Archiver queues appended
+  // streams, so wait for an entry to drain before retaining the next Blob.
+  const large = devis.some(item => item.file_size_bytes >= 256 * 1024);
+  const archive = new ZipArchive({
+    zlib: large ? { level: 9, memLevel: 9, chunkSize: 64 * 1024 } : { level: 9 },
+  });
+  const reader = new AbortController();
+  const { signal } = reader;
+  let source: Readable | undefined;
+  const cancel = () => {
+    reader.abort();
+    source?.destroy();
+    archive.abort();
+  };
+  const disconnect = () => {
+    reader.abort();
+    archive.destroy(new Error("Téléchargement interrompu."));
+  };
+  archive.once("close", () => {
+    request.signal.removeEventListener("abort", disconnect);
+    cancel();
+  });
+  const zipStream = Readable.toWeb(archive, {
+    strategy: { highWaterMark: 64 * 1024, size: chunk => chunk.byteLength },
+  }) as unknown as ReadableStream<Uint8Array>;
+  request.signal.addEventListener("abort", disconnect, { once: true });
 
-  const usedNames = new Set<string>();
-  for (const [index, item] of devis.entries()) {
-    try {
-      const { data } = await supabase.storage.from(DEVIS_BUCKET).download(item.storage_path);
-      if (!data) {
+  async function write() {
+    request.signal.throwIfAborted();
+    archive.append(orderHtml, { name: "bon-de-commande.html" });
+    await once(archive, "entry", { signal });
+
+    const download = async (item: DevisRow) => {
+      if (signal.aborted) return null;
+      try {
+        const { data } = await supabase.storage.from(DEVIS_BUCKET).download(item.storage_path, {}, { signal });
+        return data;
+      } catch {
+        return null;
+      }
+    };
+    let queued: ReturnType<typeof download> | undefined;
+    const usedNames = new Set<string>();
+    for (const [index, item] of devis.entries()) {
+      if (signal.aborted) return;
+      const data = await (queued ?? download(item));
+      queued = undefined;
+      if (!data || signal.aborted) continue;
+      let entry: Buffer | Readable;
+      try {
+        const store = data.size <= MAX_FILE_SIZE_BYTES && await alreadyCompressed(data, item.mime_type).catch(() => false);
+        if (signal.aborted) return;
+        // A stored entry must carry its size and CRC in the local header for
+        // sequential readers such as ZipInputStream. Archiver needs a Buffer
+        // for this. A stream uses a trailing descriptor, valid for DEFLATE.
+        entry = store ? Buffer.from(await data.arrayBuffer()) : await blobToReadable(data);
+      } catch {
+        // Keep the existing partial-archive contract for unavailable objects.
         continue;
       }
-
-      const baseName =
-        sanitizeFilename(item.original_filename || item.name || `document-${index + 1}`);
-      let fileName = baseName;
-      let counter = 1;
-      while (usedNames.has(fileName)) {
-        fileName = `${baseName}-${counter++}`;
+      source = Buffer.isBuffer(entry) ? undefined : entry;
+      if (signal.aborted) {
+        source?.destroy();
+        return;
       }
-      usedNames.add(fileName);
+      const base = sanitizeFilename(item.original_filename || item.name || `document-${index + 1}`);
+      let name = base;
+      let counter = 1;
+      while (usedNames.has(name)) name = `${base}-${counter++}`;
+      usedNames.add(name);
 
-      const readable = await blobToReadable(data);
-      archive.append(readable, { name: `documents/${fileName}` });
-    } catch {
-      continue;
+      source?.once("error", error => archive.destroy(error));
+      archive.append(entry, { store: Buffer.isBuffer(entry), name: `documents/${name}` });
+      const next = devis[index + 1];
+      if (source && next && data.size + next.file_size_bytes <= MAX_FILE_SIZE_BYTES) queued = download(next);
+      await once(archive, "entry", { signal });
+      source = undefined;
+      // A Buffer is accepted synchronously, including while the client is
+      // slower than Storage. Wait for room before reading another document.
+      while (archive.isPaused()) await once(archive, "resume", { signal });
     }
+    await archive.finalize();
   }
+  void write().catch(error => {
+    if (!signal.aborted) archive.destroy(error);
+  });
 
   const zipFilename = sanitizeFilename(
     `bon_de_commande_${order.reference || order.order_number}`
@@ -370,9 +450,6 @@ export async function GET(
     "Content-Type": "application/zip",
     "Content-Disposition": `attachment; filename="${zipFilename}.zip"`,
   });
-
-  const zipStream = Readable.toWeb(archive) as unknown as ReadableStream<Uint8Array>;
-  archive.finalize();
 
   return new Response(zipStream, { headers });
 }
