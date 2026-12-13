@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <LinearLayout android:id="@+id/workspace" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="match_parent">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageButton android:id="@+id/back" style="@style/IconButton"
+                android:contentDescription="@string/back" android:src="@drawable/back" />
+            <TextView style="@style/Heading" android:text="@string/brand"
+                android:maxLines="1" android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="19sp" />
+            <Button android:id="@+id/measure" style="@style/Action" android:text="@string/measure"
+                android:drawableStart="@drawable/ruler" android:drawablePadding="6dp" />
+            <ImageButton android:id="@+id/menu" style="@style/IconButton"
+                android:contentDescription="@string/navigation" android:src="@drawable/more" />
+        </LinearLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
+            <WebView android:id="@+id/browser" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:saveEnabled="false" />
+            <ProgressBar android:id="@+id/loading" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="4dp" />
+            <ScrollView android:id="@+id/offline" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:fillViewport="true" android:visibility="gone">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:padding="24dp" android:orientation="vertical" android:gravity="center">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/unavailable" android:textColor="@color/ink" android:textSize="24sp"
+                        android:gravity="center" android:textStyle="bold" android:accessibilityHeading="true" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="@string/offline_help" android:textSize="16sp" android:gravity="center"
+                        android:maxWidth="390dp" android:layout_marginVertical="16dp" />
+                    <Button android:id="@+id/retry" style="@style/Primary" android:text="@string/retry" />
+                    <Button android:id="@+id/work_offline" style="@style/Action" android:text="@string/work_offline" />
+                </LinearLayout>
+            </ScrollView>
+        </FrameLayout>
+    </LinearLayout>
+    <include layout="@layout/measurements" />
+</merge>
