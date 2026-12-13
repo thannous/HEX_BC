@@ -42,7 +42,7 @@ function read(relativePath: string) {
 const calcAction = ".github/actions/aggregate-calc-v3";
 
 function workflowSteps(workflow: string): string[] {
-  return workflow.split(/^\s+- (?:&[\w-]+\s+)?name:/mu).slice(1);
+  return workflow.split(/^\s+- (?:(?:&[\w-]+\s+)?name:|\*[\w-]+$)/mu).slice(1);
 }
 
 function stepNamed(workflow: string, name: string): string {
@@ -325,6 +325,68 @@ describe("CI and local quality guardrails", () => {
     expect(command.indexOf(receipt)).toBeLessThan(command.indexOf("tar -xf"));
     expect(command.indexOf("mv \"$tmp/$entry\"")).toBeLessThan(command.indexOf("ready=true"));
     expect(command).toContain("trap rollback_verifier EXIT");
+  });
+
+  it("only overlaps the same pinned Node download on internal PR jobs, keeping the installer fallback", () => {
+    const install = read("scripts/tester-army/prepared-node.sh");
+    const version = install.match(/^version=([\d.]+)$/mu)?.[1];
+    const downloads = ARMY_WORKFLOWS.filter(({ file }) => !file.includes("-full")).map(({ file }) => {
+      const workflow = read(file);
+      const jobIds = file.includes("-critical")
+        ? ["army-pr-scope", "army-select", "army-build", "army-critical-shard", "army-takeoff-shard"]
+        : ["army-calc-v3-plan", "army-calc-v3-group"];
+      for (const id of jobIds) {
+        const job = workflowJobs(workflow)[id];
+        expect(job.indexOf("prefetch-node")).toBeGreaterThan(-1);
+        expect(job.indexOf("prefetch-node")).toBeLessThan(job.indexOf("uses: actions/checkout"));
+        expect(job.indexOf("verify-node")).toBeGreaterThan(job.indexOf("uses: actions/checkout"));
+        expect(job.indexOf("verify-node")).toBeLessThan(job.indexOf("uses: actions/setup-node"));
+        const setup = stepNamed(job, "Setup Node.js");
+        expect(setup).toContain("steps.fast_node.outputs.ready != 'true'");
+        expect(setup).toContain("node-version-file: .nvmrc");
+        if (/shard|group/u.test(id)) expect(setup).toContain("|| steps.node_modules_cache.outputs.cache-hit != 'true'");
+      }
+      const step = stepNamed(workflow, "Fetch the pinned Linux Node release");
+      expect(step).toContain("github.event.pull_request.head.repo.full_name == github.repository");
+      expect(step).toContain('army-node.XXXXXXXX") || exit 0');
+      expect(stepNamed(workflow, "Verify the release against the digest")).toContain("prepared-node.sh || echo");
+      expect(step).toContain(`github.com/actions/node-versions/releases/download/${version}-`);
+      expect(step).toContain(`/node-${version}-linux-x64.tar.gz`);
+      return step;
+    });
+    expect(downloads[1]).toBe(downloads[0]);
+  });
+
+  it.skipIf(process.platform === "win32")("activates only a complete Node release matching both pins", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "army-node-"));
+    const installer = read("scripts/tester-army/prepared-node.sh");
+    const version = installer.match(/^version=([\d.]+)$/mu)?.[1] ?? "";
+    try {
+      const env = {
+        NODE_ENV: "test" as const, PATH: process.env.PATH, NODE_RELEASE: dir,
+        GITHUB_PATH: path.join(dir, "path"), GITHUB_OUTPUT: path.join(dir, "output"),
+      };
+      const run = (source: string, pin = version) => {
+        fs.writeFileSync(path.join(dir, ".nvmrc"), pin + "\n");
+        const result = spawnSync("bash", ["-c", portableSha256 + source], { cwd: dir, env, encoding: "utf8" });
+        expect(result.status, result.stderr).toBe(0);
+        return [env.GITHUB_OUTPUT, env.GITHUB_PATH].map((file) => fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim() : "");
+      };
+      expect(run(installer)).toEqual(["", ""]);
+      fs.mkdirSync(path.join(dir, "bin"));
+      fs.writeFileSync(path.join(dir, "LICENSE"), "fixture");
+      fs.writeFileSync(path.join(dir, "bin/npm"), "#!/bin/sh\n", { mode: 0o755 });
+      fs.writeFileSync(path.join(dir, "bin/node"), `#!/bin/sh\necho ${version}\n`, { mode: 0o755 });
+      expect(spawnSync("tar", ["-czf", "release.tar.gz", "bin", "LICENSE"], { cwd: dir }).status).toBe(0);
+      const digest = createHash("sha256").update(fs.readFileSync(path.join(dir, "release.tar.gz"))).digest("hex");
+      const pinned = installer.replace(/^digest=[a-f0-9]{64}$/mu, `digest=${digest}`);
+      expect(run(installer)).toEqual(["", ""]);
+      expect(run(pinned, "0.0.0")).toEqual(["", ""]);
+      expect(fs.existsSync(path.join(dir, "runtime"))).toBe(false);
+      expect(run(pinned)).toEqual(["ready=true", path.join(dir, "runtime/bin")]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it.skipIf(process.platform === "win32")("refuses a corrupted verifier and rolls back a partial install before checkout", () => {

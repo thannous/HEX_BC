@@ -16,10 +16,10 @@ Comparer la publication de `army-build` à `PR build refused`.
 `Verified main advance` confirme le parent testé si `main` a avancé.
 Sans archive vérifiée, le groupe recompile.
 
-Lire les durées dans `TesterArmy build` sans les additionner. La pile vide
-démarre pendant la restauration de Turbopack. OpenAPI et Next tournent
-ensemble, puis performance, PDF et Word. La réutilisation d’un brouillon
-exige une qualification indépendante.
+Node exige SHA-256 et `.nvmrc`, sinon `setup-node` prend le relais.
+La pile vide démarre avec la restauration de Turbopack. OpenAPI et Next
+tournent ensemble, puis performance, PDF et Word. Ne pas additionner ces
+durées. La qualification du brouillon reste indépendante.
 
 `parallelCases` signale deux navigateurs sur un fichier vérifié.
 Chaque verdict attend ses groupes. Si l’archive du vérificateur est
