@@ -41,8 +41,10 @@ export default function PlanZoneEditor({ source, canvas, pdf, page, initialPrese
   const stored = saved?.sheets.find(row => row.page === number);
   const [zones, setZones] = useState<SheetZone[] | null>(null);
   const [hidden, setHidden] = useState(initialPresentation?.hidden ?? false);
-  const [active, setActive] = useState(initialPresentation?.active ?? -1);
-  const [pointing, setPointing] = useState<Point[] | null>(initialPresentation?.pointing ?? null);
+  const [activeIndex, setActive] = useState(initialPresentation?.active ?? -1);
+  const [pendingPointing, setPointing] = useState<Point[] | null>(initialPresentation?.pointing ?? null);
+  const active = zones?.[activeIndex] ? activeIndex : -1;
+  const pointing = active >= 0 ? pendingPointing : null;
   const loaded = zones !== null;
   useLayoutEffect(() => {
     if (loaded) onPresentation?.({ active, hidden, pointing });

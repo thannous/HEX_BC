@@ -485,7 +485,9 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await writeFile(file, await quote.save());
   await app.open(`/dashboard/affaires/${projectId}?view=dossier`);
   await waitForHydration(browser);
-  await screen.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
+  await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();
+  await screen.getByRole("dialog", "Ajouter des documents", { exact: true })
+    .getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(file);
   await expect.poll(async () => (await setup.from("affaire_intake_documents").select("file_name,upload_status").eq("project_id", projectId)).data)
     .toEqual([{ file_name: "Vente fictive.pdf", upload_status: "uploaded" }]);
   await app.open(`/dashboard/affaires/${projectId}?view=dossier#intake`);

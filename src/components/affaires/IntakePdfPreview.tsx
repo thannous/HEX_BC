@@ -79,9 +79,11 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
   const previousTarget = useRef(target);
   const restore = useRef(initialView);
   const selectedZone = useRef(initialView?.zones);
+  const [zoneTransfer, setZoneTransfer] = useState(initialView?.zones);
   const [zonesReady, setZonesReady] = useState(false);
   const updateZone = useCallback((state: ZonePresentation) => {
     selectedZone.current = state;
+    setZoneTransfer(undefined);
     setZonesReady(true);
   }, []);
   const currentPage = loadedPage && loadedPage.pdf === pdf && loadedPage.number === page ? loadedPage : null;
@@ -135,6 +137,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
   function showPage(number: number) {
     if (number === page) return;
     selectedZone.current = undefined;
+    setZoneTransfer(undefined);
     setZonesReady(false);
     restore.current = undefined;
     if (container.current) container.current.scrollTop = container.current.scrollLeft = 0;
@@ -203,6 +206,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
     if (target && target.page >= 1 && target.page <= pdf.numPages) {
       restore.current = undefined;
       selectedZone.current = undefined;
+      setZoneTransfer(undefined);
       setZonesReady(false);
       if (container.current) container.current.scrollTop = container.current.scrollLeft = 0;
       setPage(target.page);
@@ -327,7 +331,7 @@ function PdfReader({ url, name, target, onQuoteCover, scales, initialView, ref, 
       </div>
       {scales && ready && paintedPage && pdf && <PlanZoneEditor key={page + "/" + scales.updatedAt}
         source={scales} canvas={canvas} pdf={pdf} page={paintedPage}
-        initialPresentation={initialView?.page === page ? initialView.zones : undefined}
+        initialPresentation={initialView?.page === page ? zoneTransfer : undefined}
         onPresentation={updateZone} onSaving={onBusy} />}
       <span className="sr-only" id={instructionsId}>Glissez pour déplacer le PDF. Sur un repère, maintenez Espace ou le bouton central. Pincez ou utilisez Ctrl ou Commande avec la molette pour zoomer.</span>
       <div {...navigation.viewport} className={planViewportClass + " document-pdf-pages"} ref={container} tabIndex={ready ? 0 : -1} role="region" aria-label="Aperçu PDF"

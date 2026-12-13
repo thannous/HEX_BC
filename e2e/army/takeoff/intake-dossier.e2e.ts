@@ -424,6 +424,12 @@ armyTest("INTV01 preanalysis distinguishes layout schematic section and shows th
   };
   await controls.getByRole("button", "Pointer une cote", { exact: true }).click();
   await point(.1);
+  await expect(controls.getByText(/pointez la seconde extrémité/)).toBeVisible();
+  await enlargePdf.click();
+  await expect(expanded.getByText(/pointez la seconde extrémité/)).toBeVisible();
+  await browser.keyboard.press("Escape");
+  await expect(expanded).toBeHidden();
+  await expect(controls.getByText(/pointez la seconde extrémité/)).toBeVisible();
   await point(.82);
   await expect(controls.getByRole("alert")).toContainText("dans la zone sélectionnée");
   await point(.3);
