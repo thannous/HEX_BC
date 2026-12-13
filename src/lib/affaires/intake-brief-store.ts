@@ -1,6 +1,6 @@
 import { restoreBriefEdits } from "./intake-brief-edits";
 import { readScopeInstruction } from "./scope-instruction";
-import type { IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
+import { AFFAIRE_BRIEF_PROMPT_VERSION, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import type { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readAllRows, type CompleteRowsQuery } from "@/lib/supabase/read-all";
 import { AffaireIntakeLeaseUnavailableError } from "@/lib/workflows/affaire-intake-lifecycle";
@@ -23,7 +23,6 @@ import {
   resolveSupabaseQuery,
   insertAffaireIntakeEvent,
 } from "@/lib/affaires/intake-rows";
-import { AFFAIRE_BRIEF_PROMPT_VERSION } from "@/lib/affaires/intake-brief-generation";
 
 type AffaireBriefRow = {
   id: string;

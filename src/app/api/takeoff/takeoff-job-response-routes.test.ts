@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/takeoff/server", () => ({
-  listTakeoffJobs: vi.fn(), getTakeoffJobDetails: vi.fn(),
-  cancelTakeoffJob: vi.fn(), resubmitTakeoffJob: vi.fn(),
-  parseListTakeoffJobsQuery: (input: unknown) => listTakeoffJobsQuerySchema.parse(input),
-  parseGetTakeoffJobDetailsQuery: (input: unknown) => getTakeoffJobDetailsQuerySchema.parse(input),
-}));
+vi.mock("@/lib/takeoff/job-actions-server", () => ({ resubmitTakeoffJob: vi.fn() }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
 vi.mock("@/lib/takeoff/edge-trigger", () => ({ triggerTakeoffJobProcessing: vi.fn() }));
 vi.mock("@/lib/takeoff/dispatch-state", () => ({ persistTakeoffDispatchOutcome: vi.fn() }));
@@ -17,8 +12,7 @@ import { triggerTakeoffJobProcessing } from "@/lib/takeoff/edge-trigger";
 import {
   appliedJobFixture, JOB_ID, OTHER_ID, ACTOR_ID,
 } from "@/lib/takeoff/response-contracts.test-fixtures";
-import { getTakeoffJobDetailsQuerySchema, listTakeoffJobsQuerySchema } from "@/lib/takeoff/schemas";
-import { resubmitTakeoffJob } from "@/lib/takeoff/server";
+import { resubmitTakeoffJob } from "@/lib/takeoff/job-actions-server";
 
 const acceptedTrigger = { triggered: true, correlationId: OTHER_ID, statusCode: 202, outcome: "accepted" as const };
 const context = () => ({ params: Promise.resolve({ jobId: JOB_ID }) });

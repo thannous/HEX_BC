@@ -2,10 +2,8 @@ import { parseTakeoffJobDetailResponse } from "@/lib/takeoff/job-response-contra
 
 import { ok } from "@/lib/http/api-response";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import {
-  getTakeoffJobDetails,
-  parseGetTakeoffJobDetailsQuery,
-} from "@/lib/takeoff/server";
+import { getTakeoffJobDetails } from "@/lib/takeoff/job-read-server";
+import { parseGetTakeoffJobDetailsQuery } from "@/lib/takeoff/query-parsers";
 import { searchParamsObject } from "@/lib/http/request";
 
 export async function GET(

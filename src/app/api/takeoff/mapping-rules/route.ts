@@ -4,10 +4,7 @@ import {
   toErrorResponse,
 } from "@/lib/http/api-response";
 import { createTakeoffMappingRuleSchema } from "@/lib/takeoff/schemas";
-import {
-  createTakeoffMappingRule,
-  listTakeoffMappingRules,
-} from "@/lib/takeoff/server";
+import { createTakeoffMappingRule, listTakeoffMappingRules } from "@/lib/takeoff/mapping-rules-server";
 import type { CreateTakeoffMappingRuleInput } from "@/lib/takeoff/types";
 import { parseJsonBody } from "@/lib/http/request";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";

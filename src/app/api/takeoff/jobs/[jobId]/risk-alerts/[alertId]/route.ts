@@ -2,7 +2,7 @@ import { parseUpdateTakeoffRiskAlertStatusResponse } from "@/lib/takeoff/risk-re
 
 import { ok } from "@/lib/http/api-response";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import { updateTakeoffRiskAlertStatus } from "@/lib/takeoff/server";
+import { updateTakeoffRiskAlertStatus } from "@/lib/takeoff/risk-radar-server";
 
 async function getParams(
   paramsPromise: Promise<{ jobId: string; alertId: string }>

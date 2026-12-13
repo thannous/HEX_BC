@@ -1,6 +1,5 @@
 import { StringDecoder } from "node:string_decoder";
 import { validateXlsxArchiveBudget } from "@/lib/affaires/intake-office-archive";
-import * as XLSX from "xlsx";
 import { getAffaireIntakeFileExtension, isMimeTypeSupportedForAiClassification } from "@/lib/affaires/intake";
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
 import { readWordText, WordReadError, isWordFile } from "@/lib/affaires/intake-word-reader";
@@ -32,6 +31,7 @@ export function validateSpreadsheetBudget(fileName: string, bytes: ArrayBuffer) 
 
 export async function buildSpreadsheetSnippet(fileName: string, bytes: ArrayBuffer) {
   validateSpreadsheetBudget(fileName, bytes);
+  const XLSX = await import("xlsx");
   const workbook = XLSX.read(Buffer.from(bytes), {
     type: "buffer",
     sheetRows: SPREADSHEET_MAX_ROWS_PER_SHEET,

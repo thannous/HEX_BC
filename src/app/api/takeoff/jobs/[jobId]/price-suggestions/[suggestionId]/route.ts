@@ -1,6 +1,6 @@
 import { ok } from "@/lib/http/api-response";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import { reviewTakeoffPriceSuggestion } from "@/lib/takeoff/server";
+import { reviewTakeoffPriceSuggestion } from "@/lib/takeoff/price-suggestion-server";
 
 async function getParams(
   paramsPromise: Promise<{ jobId: string; suggestionId: string }>

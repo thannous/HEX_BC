@@ -2,15 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DPGF_QUANTITIES_MEDIA_TYPE, DPGF_SUMMARY_MEDIA_TYPE, projectDpgfSummary } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { comparisonFixture, decisionFixture, JOB_ID, LINE_ID, VERSION_ID } from "@/lib/takeoff/read-contracts.test-fixtures";
 import { buildDpgfQuantityBatch } from "@/lib/takeoff/dpgf-compare";
-import { fetchDpgfTakeoffComparison, fetchDpgfQuantityBatch, fetchTakeoffActiveRiskAlerts } from "@/lib/takeoff/server";
+import { fetchDpgfTakeoffComparison, fetchDpgfQuantityBatch } from "@/lib/takeoff/dpgf-comparison-server";
+import { fetchTakeoffActiveRiskAlerts } from "@/lib/takeoff/risk-radar-server";
 import { GET } from "./route";
 
-vi.mock("@/lib/takeoff/server", async () => ({
-  parseTakeoffDpgfComparisonQuery: (await import("@/lib/takeoff/query-parsers")).parseTakeoffDpgfComparisonQuery,
+vi.mock("@/lib/takeoff/dpgf-comparison-server", () => ({
   fetchDpgfTakeoffComparison: vi.fn(),
   fetchDpgfQuantityBatch: vi.fn(),
-  fetchTakeoffActiveRiskAlerts: vi.fn(),
 }));
+vi.mock("@/lib/takeoff/risk-radar-server", () => ({ fetchTakeoffActiveRiskAlerts: vi.fn() }));
 
 function request(accept: string, extra = "", size = "&page_size=1") {
   const url = "http://localhost/api/takeoff/jobs/" + JOB_ID + "/dpgf-compare?version_id=" + VERSION_ID + size + extra;

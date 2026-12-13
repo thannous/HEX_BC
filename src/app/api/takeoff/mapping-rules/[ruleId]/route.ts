@@ -9,10 +9,7 @@ import {
   takeoffMappingRuleIdSchema,
   updateTakeoffMappingRuleSchema,
 } from "@/lib/takeoff/schemas";
-import {
-  deleteTakeoffMappingRule,
-  updateTakeoffMappingRule,
-} from "@/lib/takeoff/server";
+import { deleteTakeoffMappingRule, updateTakeoffMappingRule } from "@/lib/takeoff/mapping-rules-server";
 import type { UpdateTakeoffMappingRuleInput } from "@/lib/takeoff/types";
 import { parseJsonBody } from "@/lib/http/request";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";

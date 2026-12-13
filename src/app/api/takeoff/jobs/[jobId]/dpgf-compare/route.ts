@@ -5,12 +5,9 @@ import {
   DPGF_SUMMARY_MEDIA_TYPE, parseTakeoffDpgfComparisonResponse, projectDpgfSummary,
 } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { buildTakeoffRowRiskMap } from "@/lib/takeoff/risk-radar";
-import {
-  fetchTakeoffActiveRiskAlerts,
-  fetchDpgfTakeoffComparison,
-  parseTakeoffDpgfComparisonQuery,
-  fetchDpgfQuantityBatch,
-} from "@/lib/takeoff/server";
+import { fetchTakeoffActiveRiskAlerts } from "@/lib/takeoff/risk-radar-server";
+import { fetchDpgfTakeoffComparison, fetchDpgfQuantityBatch } from "@/lib/takeoff/dpgf-comparison-server";
+import { parseTakeoffDpgfComparisonQuery } from "@/lib/takeoff/query-parsers";
 import { searchParamsObject } from "@/lib/http/request";
 
 export async function GET(

@@ -21,7 +21,7 @@ vi.mock("@/lib/auth/tenant-context", () => ({
   getAuthenticatedContext: vi.fn(),
 }));
 
-vi.mock("@/lib/takeoff/server", () => ({
+vi.mock("@/lib/takeoff/dpgf-comparison-server", () => ({
   fetchTakeoffDpgfSummaryForHub: vi.fn(),
 }));
 
@@ -42,7 +42,7 @@ vi.mock("@/lib/estimates/v3-margin-evidence-server", () => ({
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { fetchAffaireIntakeManagerSignals, fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { fetchAffaireRegisterGateSummaries, fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
-import { fetchTakeoffDpgfSummaryForHub } from "@/lib/takeoff/server";
+import { fetchTakeoffDpgfSummaryForHub } from "@/lib/takeoff/dpgf-comparison-server";
 import { loadV3MarginEvidence } from "@/lib/estimates/v3-margin-evidence-server";
 import { getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
 import { getEstimateSupplierComparisons } from "@/lib/estimates/supplier-comparison-server";

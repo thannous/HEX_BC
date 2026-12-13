@@ -4,7 +4,7 @@ import { ok } from "@/lib/http/api-response";
 import { persistTakeoffDispatchOutcome } from "@/lib/takeoff/dispatch-state";
 import { triggerTakeoffJobProcessing } from "@/lib/takeoff/edge-trigger";
 import { toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
-import { resubmitTakeoffJob } from "@/lib/takeoff/server";
+import { resubmitTakeoffJob } from "@/lib/takeoff/job-actions-server";
 
 export async function POST(
   _request: Request,

@@ -1,5 +1,5 @@
 import { IntakeAiBudgetStopped, IntakeAiLedgerError, intakeMayUsePlanWithoutBatch, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
-import { INTAKE_PROFILE_KEY_NEEDS_LAUNCH, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
+import { AFFAIRE_BRIEF_PROMPT_VERSION, INTAKE_PROFILE_KEY_NEEDS_LAUNCH, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import { LocalChatGptConnectionWithdrawnError } from "@/lib/ai/chatgpt-sign-in-errors";
 import { z } from "zod";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
@@ -20,7 +20,7 @@ import { confirmedScopes } from "./dce-scope-server";
 import type { AffaireIntakeDocumentRow } from "@/lib/affaires/intake-rows";
 import { getSafeProviderErrorCode } from "@/lib/affaires/intake-classification";
 
-export const AFFAIRE_BRIEF_PROMPT_VERSION = "dos01_affaire_brief_v4";
+export { AFFAIRE_BRIEF_PROMPT_VERSION };
 
 const affaireBriefEntrySchema = z
   .object({
