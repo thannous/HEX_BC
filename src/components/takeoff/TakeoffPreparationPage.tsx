@@ -248,7 +248,7 @@ export function TakeoffPreparationPage({
       ? [{ key: "confirmation", message: "Cochez « Je confirme ce récapitulatif » avant de lancer.", target: "confirm" as const }] : []),
   ];
   // A brief awaiting confirmation still allows drawing, including after closing the plan.
-  const missing = launchDisabled ? pending.filter(item => !locked && item.target === "scope") : pending;
+  const missing = launchDisabled && !briefPlans ? pending.filter(item => !locked && item.target === "scope") : pending;
   const destinationMismatch = !analysisOnly && draft.destination.kind === "estimate_review" && Boolean(estimateVersionId)
     && draft.destination.estimate_version_id !== estimateVersionId;
   const advancedTarget = (target: TakeoffPageTarget) => target === "pages" || target === "purchase" || target === "destination"
@@ -776,7 +776,7 @@ export function TakeoffPreparationPage({
     };
   });
   // A held launch is said above the steps, so its « En attente » is never read without its reason.
-  const held = !launchDisabled ? null : running
+  const held = !launchDisabled || (briefPlans && !waiting && !launch.held) ? null : running
     ? `Métré en cours${running.progress ? ` · ${running.progress}` : ""}. Les changements faits ici serviront au prochain lancement.`
     : launch.held || "Le lancement n’est pas disponible pour le moment.";
   const heldCancel = held ? waiting?.cancel ?? running?.stop ?? null : null;
@@ -840,7 +840,10 @@ export function TakeoffPreparationPage({
     </div>
     <aside className="takeoff-prep-aside" aria-label="Ce métré">
       <section className="takeoff-prep-decisions" aria-live="polite">
-        <h3 id={`${id}-missing`} className="takeoff-prep-heading">À finaliser <Badge variant={decisions.length ? "warning" : "success"}>{decisions.length}</Badge></h3>
+        <h3 id={`${id}-missing`} className="takeoff-prep-heading">À finaliser
+          {!decisions.length && launchDisabled ? <Badge variant="neutral">En attente</Badge>
+            : <Badge variant={decisions.length ? "warning" : "success"}>{decisions.length}</Badge>}
+        </h3>
         {decisions.length ? <ul aria-label="Pour lancer le métré">
           {decisions.map(({ key, message, target, outline }) => <li key={key}>
             <Button type="button" variant="ghost" className="takeoff-decision h-auto whitespace-normal font-normal px-0" disabled={Boolean(outline && locked)}

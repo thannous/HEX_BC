@@ -58,3 +58,16 @@ export function describePlanSource(plan: Source, scope: TakeoffPreparation["scop
   return [plan.document_name, plan.revision && `indice ${plan.revision}`, selection, views, describePlanRole(plan, scope)]
     .filter(Boolean).join(" · ");
 }
+
+/** Keep all selected contours in view, with context around small rooms. */
+export function contourFrame(areas: TakeoffPlanArea[]) {
+  const points = areas.flatMap(entry => entry.outline);
+  if (!points.length) return { zoom: 1, x: 0, y: 0 };
+  const xs = points.map(p => p.x);
+  const ys = points.map(p => p.y);
+  const left = Math.min(...xs), right = Math.max(...xs);
+  const top = Math.min(...ys), bottom = Math.max(...ys);
+  const zoom = Math.max(1, Math.min(8, 0.7 / Math.max(right - left, bottom - top)));
+  const shift = (center: number) => Math.min(zoom - 1, Math.max(0, center * zoom - 0.5));
+  return { zoom, x: shift((left + right) / 2), y: shift((top + bottom) / 2) };
+}

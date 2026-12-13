@@ -5,7 +5,7 @@ import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-util
 import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import type { TakeoffExchange } from "@/lib/takeoff/types";
-import { describePlanRole, describePlanSource, planViews, retainedContour } from "./preparation-scope";
+import { contourFrame, describePlanRole, describePlanSource, planViews, retainedContour } from "./preparation-scope";
 
 const { preparation } = confirmedPreparationFixture();
 const hash = "b".repeat(64);
@@ -35,6 +35,12 @@ describe("synthèse du périmètre", () => {
     expect(counted.items).toEqual(items.slice(0, 2));
     expect(counted.warnings).toHaveLength(2);
     for (const warning of counted.warnings) expect(warning.message).toMatch(/Page 2 : Synoptique.*non compté/);
+  });
+
+  it("cadre une petite zone sans couper les autres contours ni sortir de la page", () => {
+    const corner = { ...area, outline: [{ x: 0.96, y: 0.01 }, { x: 1, y: 0.01 }, { x: 0.98, y: 0.04 }] };
+    expect(contourFrame([corner])).toEqual({ zoom: 8, x: 7, y: 0 });
+    expect(contourFrame([area, corner])).toEqual({ zoom: 1, x: 0, y: 0 });
   });
 
   it("respecte une correction manuelle et ne reporte pas un contour vers une autre version ou une vue de contrôle", () => {
