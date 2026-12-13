@@ -307,7 +307,13 @@ describe("CI and local quality guardrails", () => {
     const download = stepNamed(jobs["calc-pr-result"], "Download this attempt's verifier");
     expect(download).toContain("github.run_attempt == 1");
     expect(download).toContain("needs.army-select.result == 'success'");
-    expect(download).toContain("name: army-verifier-${{ github.run_attempt }}");
+    expect(download).toContain("pattern: '{army-verifier-${{ github.run_attempt }},${{ env.ARMY_BATCH_ARTIFACTS }}}'");
+    expect(download).toContain("path: ${{ runner.temp }}/army-batch");
+    expect(jobs["calc-pr-result"]).toContain("ARMY_BATCH_ARTIFACTS: 'army-calc-v3-selection,army-calc-v3-group-*-evidence'");
+    const calc = read(`${calcAction}/action.yml`);
+    expect(stepNamed(calc, "Download the group evidence")).toContain("inputs.groups != '[]' && inputs.prepared != 'true'");
+    expect(stepNamed(calc, "Aggregate the calc-v3 groups")).toContain("inputs.prepared == 'true' && format('{0}/army-batch', runner.temp) || '.e2e/army/ci/aggregate-input/groups'");
+    expect(jobs["army-critical-shared"]).toContain("ARMY_BATCH_ARTIFACTS: 'army-critical-selection,army-critical-shard-*-evidence'");
     for (const id of ["army-critical-independent", "army-takeoff"]) {
       expect(jobs[id]).toContain("      - *download-verifier\n      - *check-verifier");
       expect(stepNamed(jobs[id], "Setup Node.js")).toContain("steps.verifier.outputs.ready != 'true'");
@@ -394,10 +400,10 @@ describe("CI and local quality guardrails", () => {
     const install = runScript(stepNamed(source, "Check the producer, run and verifier digest"));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "army-verify-"));
     const workspace = path.join(dir, "workspace");
-    const artifact = path.join(dir, "army-verifier", "verifier.tar.zst");
+    const artifact = path.join(dir, "army-batch", "army-verifier-1", "verifier.tar.zst");
     try {
       fs.mkdirSync(workspace);
-      fs.mkdirSync(path.dirname(artifact));
+      fs.mkdirSync(path.dirname(artifact), { recursive: true });
       fs.writeFileSync(artifact, "test bytes");
       const hash = createHash("sha256").update(fs.readFileSync(artifact)).digest("hex");
       const receipt = `781/1/${"a".repeat(40)}/Linux/X64/${hash}`;
@@ -411,6 +417,11 @@ describe("CI and local quality guardrails", () => {
       for (const bad of [receipt.replace("781/1", "781/2"), receipt.replace("Linux", "macOS"), receipt + "0"]) {
         expect(run("tar() { exit 83; }", bad).status).toBe(0);
       }
+      const foreign = path.join(dir, "army-batch", "army-critical-shard-1-evidence", "verifier.tar.zst");
+      fs.mkdirSync(path.dirname(foreign));
+      fs.renameSync(artifact, foreign);
+      expect(run("tar() { exit 83; }", receipt).status).toBe(0);
+      fs.copyFileSync(foreign, artifact);
       expect(run("tar() { exit 83; }", receipt).status).toBe(83);
       const fake = `tar() {
         mkdir -p "$tmp"/{scripts/tester-army,e2e,.github/actions/aggregate-calc-v3,bin}
@@ -982,9 +993,12 @@ describe("CI and local quality guardrails", () => {
       expect(body, file).toContain(`pattern: ${download}\n`);
       if (draftAware) {
         const mode = suite === "critical" ? "mode" : "full_only_mode";
-        expect(step).toContain("PLAN_DIR: ${{ needs.army-select.outputs." + mode + " == 'none' && '.' || 'army-critical-selection' }}");
-        expect(script).toContain('--plan "$RUNNER_TEMP/army-aggregate/$PLAN_DIR/selection.json"');
-        expect(script).toContain('--evidence "$RUNNER_TEMP/army-aggregate"');
+        expect(job).toContain(`ARMY_BATCH_ARTIFACTS: 'army-critical-selection,${pattern}'`);
+        expect(stepNamed(job, "Download the selection and shard evidence")).toContain("steps.verifier.outputs.ready != 'true'");
+        expect(step).toContain("INPUT_DIR: ${{ steps.verifier.outputs.ready == 'true' && 'army-batch' || 'army-aggregate' }}");
+        expect(step).toContain("PLAN_DIR: ${{ steps.verifier.outputs.ready != 'true' && needs.army-select.outputs." + mode + " == 'none' && '.' || 'army-critical-selection' }}");
+        expect(script).toContain('--plan "$RUNNER_TEMP/$INPUT_DIR/$PLAN_DIR/selection.json"');
+        expect(script).toContain('--evidence "$RUNNER_TEMP/$INPUT_DIR"');
       }
       const glob = new RegExp(`^${pattern.replace(/\./gu, "\\.").replace("*", "[^/]+")}$`, "u");
       const units_ = ["1", "12"].map((value) => unit.replace(/\$\{\{ matrix\.[a-z]+ \}\}/u, value));
