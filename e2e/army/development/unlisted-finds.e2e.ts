@@ -104,8 +104,10 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await manual.getByRole("button", "Ajouter le poste", { exact: true }).click();
       await expect(ui.screen.getByText("6 postes · révision 3", { exact: false })).toBeVisible();
       expect(await readOwnedPlanJobs(project)).toHaveLength(1);
-      // Compile the preview route without submitting the request the click is meant to exercise (#707).
-      await compileDevelopmentRoutes(ui.browser, [`${itemsPath}/remeasure/preview`], "the remeasure preview");
+      // The preview first freezes the selection. Compile both routes before each visit without running either POST (#707).
+      const compileRemeasure = () => compileDevelopmentRoutes(ui.browser,
+        [`${itemsPath}/selection`, `${itemsPath}/remeasure/preview`], "the selection and remeasure preview");
+      await compileRemeasure();
       await button("Mesurer les postes ajoutés sur ventilation.pdf (2)").click();
       await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 2 postes sur 1 plan");
       // Reserve the owned host until its browser-triggered dispatcher yields. The fixture dispatcher then supplies
@@ -148,8 +150,14 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await ui.browser.setViewport({ width: 1440, height: 844 });
       await compileDevelopmentPageReads(ui.browser, "affaire-takeoff-review");
       await ui.app.open(`/dashboard/affaires/${project}/takeoff/${next.id}/review`);
+      // The streamed review redirects to the poste. Wait for the destination and its button before checking
+      // hydration, otherwise the check can finish on the redirect and the click can land on the server HTML.
+      await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/affaires/${project}/takeoff[?](?:[^#]*&)?posteAnalyse=${next.id}(?:&|$)`));
+      const findingsButton = button("Autres ouvrages repérés");
+      await expect(findingsButton).toBeVisible();
       await waitForHydration(ui.browser);
-      await button("Autres ouvrages repérés").click();
+      await findingsButton.click();
+      await expect(findingsButton).toHaveAttribute("aria-expanded", "true");
       const workshopFinds = ui.screen.getByRole("tabpanel", "Autres ouvrages repérés", { exact: true });
       const findRow = (name: string) => workshopFinds.getByRole("listitem").filter({ hasText: name });
       // Two finds of this reading are left to sort: each one judged, none ticked for all at once.
@@ -177,6 +185,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await expect(workshopFinds.getByText(/Les 2 ouvrages de .* sont triés/)).toBeVisible();
       await expect(findRow(splitFind)).toContainText("à mesurer");
       expect(await readOwnedPlanJobs(project)).toHaveLength(3);
+      await compileRemeasure();
       await workshopFinds.getByRole("button", "Mesurer les 3 postes", { exact: true }).click();
       await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 3 postes sur 1 plan");
       const workshopDecisions = await dossier.setup.from("takeoff_find_decisions").select("item_id,designation,evidence").eq("job_id", next.id);
