@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -11,6 +12,9 @@ import { planVitest } from "../../scripts/ci-vitest-plan.mjs";
 import { changedScenarioPilots } from "../../scripts/tester-army/scenario-shards";
 
 const root = process.cwd();
+
+// Exercise the Linux workflow even on macOS installations without GNU coreutils.
+const portableSha256 = process.platform === "darwin" ? 'sha256sum() { shasum -a 256 "$@"; }\n' : "";
 
 const ARMY_WORKFLOWS = [
   {
@@ -333,14 +337,14 @@ describe("CI and local quality guardrails", () => {
       fs.mkdirSync(workspace);
       fs.mkdirSync(path.dirname(artifact));
       fs.writeFileSync(artifact, "test bytes");
-      const hash = spawnSync("sha256sum", [artifact], { encoding: "utf8" }).stdout.split(" ")[0];
+      const hash = createHash("sha256").update(fs.readFileSync(artifact)).digest("hex");
       const receipt = `781/1/${"a".repeat(40)}/Linux/X64/${hash}`;
       const env = {
         NODE_ENV: "test" as const, PATH: process.env.PATH, GITHUB_RUN_ID: "781", GITHUB_RUN_ATTEMPT: "1",
         GITHUB_SHA: "a".repeat(40), RUNNER_OS: "Linux", RUNNER_ARCH: "X64", GITHUB_WORKSPACE: workspace,
         RUNNER_TEMP: dir, GITHUB_PATH: path.join(dir, "path"), GITHUB_OUTPUT: path.join(dir, "output"),
       };
-      const run = (prefix: string, value: string) => spawnSync("bash", ["-c", prefix + "\n" + install],
+      const run = (prefix: string, value: string) => spawnSync("bash", ["-c", portableSha256 + prefix + "\n" + install],
         { cwd: workspace, encoding: "utf8", env: { ...env, RECEIPT: value } });
       for (const bad of [receipt.replace("781/1", "781/2"), receipt.replace("Linux", "macOS"), receipt + "0"]) {
         expect(run("tar() { exit 83; }", bad).status).toBe(0);
