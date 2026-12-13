@@ -153,8 +153,9 @@ describe("Calques du plan multi-postes", () => {
       const detailUrl =
         `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${cloisonsId}`
         + `&plan=${plan.fileId}&lecture=${plan.jobId}&page=2`;
-      await app.open(detailUrl);
-      await waitForHydration(ui.browser);
+      // « Déjà pris » reads the sheet as soon as the detail opens. Write the fixture
+      // on the same origin first, so that read cannot precede the three traces.
+      await ui.browser.goto("/api/health", { waitUntil: "domcontentloaded" });
 
       // Seed hand-drawn traces for all three postes on page 2 through the real plan-traces command route.
       const seedTraces = await apiRequest<{ ok: boolean; data?: { outcome: string } }>(
@@ -222,6 +223,8 @@ describe("Calques du plan multi-postes", () => {
       expect(seedTraces.status).toBe(200);
       expect(seedTraces.body.data?.outcome).toBe("applied");
 
+      await app.open(detailUrl);
+      await waitForHydration(ui.browser);
       const detail = ui.locator('[data-testid="poste-detail"]');
       // « Calques du plan » is a button on the plan, at the bottom left of its free part (no longer a window of the rail).
       const layersButton = detail.getByRole("region", "Plan du poste", exact).getByRole("button", "Calques du plan", exact);
