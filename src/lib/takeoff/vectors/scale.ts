@@ -426,7 +426,9 @@ function nearbyStrokes(index: SegmentGrid) {
     if (!boxes) {
       boxes = new Uint8Array(index.length * 4);
       for (let id = 0; id < index.length; id++) {
-        const { x0, x1, y0, y1 } = index.at(id);
+        const stroke = index.at(id);
+        if (!stroke) continue; // An unassigned id cannot occur in a grid cell.
+        const { x0, x1, y0, y1 } = stroke;
         const i = id * 4;
         if (Math.max(Math.abs(x0), Math.abs(y0), Math.abs(x1), Math.abs(y1)) > 2 ** 24) {
           boxes[i + 1] = boxes[i + 3] = 255;

@@ -271,6 +271,19 @@ describe("findCotes", () => {
     expect(result).toMatchObject([{ measured_m: 5, consistent: true }]);
   });
 
+  it("ignores unassigned stroke ids when filtering a dense group", () => {
+    const target = sheet();
+    horizontalCote(target, "5,00", 5, { x: 400, y: 600 });
+    const expected = cotesOf(target);
+    expect(expected).toHaveLength(1);
+    const x = 400 + sheetPoints(5, 50) / 2;
+    for (let id = 0; id < 65; id++) {
+      target.segments.push({ x0: x, y0: 594, x1: x + 1, y1: 593 });
+    }
+    target.segments.length = 512;
+    expect(cotesOf(target)).toEqual(expected);
+  });
+
   it("does not search the far end after a missing first tick", () => {
     const target = sheet();
     horizontalCote(target, "5,00", 5, { x: 400, y: 600 });
