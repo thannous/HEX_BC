@@ -15,6 +15,9 @@ import { getLocalChatGptCredential } from "@/lib/ai/chatgpt-local-auth";
 import { assertLocalChatGptOverride, callLocalChatGptStructured } from "@/lib/ai/chatgpt-local-inference";
 import type { OpenAiDecisionsResult } from "@/lib/ai/decisions";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
+import * as pageModel from "@/lib/takeoff/vectors/page-model";
+import * as pageScale from "@/lib/takeoff/vectors/scale";
+import { prepareVectorPage, readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import * as vectorExtraction from "@/lib/takeoff/vectors/extraction";
 import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { GROUP_DECISIONS_CALL_ESTIMATE_TOKENS, type GroupDecisionsDecide, type GroupDecisionsRender } from "@/lib/takeoff/vectors/group-decisions-server";
@@ -223,6 +226,38 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     } finally {
       perPage.mockRestore();
     }
+  });
+
+  it("uses the page geometry and printed scale once across classification and its resulting reading", async () => {
+    const models = vi.spyOn(pageModel, "buildPageModel");
+    const scales = vi.spyOn(pageScale, "readPageScale");
+    try {
+      const { decide } = fakeDecide(() => ({ value: "fond", margin: 0.9 }));
+      const [classified] = await read([[page(1, 5, { scale: true })]], hook(decide));
+      expect(classified.error).toBeNull();
+      expect(classified.record?.groups.some(group => group.class === "fond")).toBe(true);
+      expect(models).toHaveBeenCalledTimes(1);
+      expect(scales).toHaveBeenCalledTimes(1);
+    } finally {
+      models.mockRestore();
+      scales.mockRestore();
+    }
+  });
+
+  it("replays each classification from the original votes, before the user's own choices", () => {
+    const drawing = page(1, 5, { scale: true, hidden: true, keyword: true });
+    const [first, second] = readVectorPage(drawing).groups;
+    const options = { clock: () => 0, correspondenceSource: "user" as const,
+      correspondences: new Map([[second.id, "texte" as const]]) };
+    const prepared = prepareVectorPage(drawing, options);
+    for (const choice of ["EF", "fond"] as const) {
+      const decisions = new Map([first, second].map(g => [g.id, { class: choice, confidence: 0.98 }]));
+      const replay = prepared.withDecisions(decisions);
+      expect(replay).toEqual(readVectorPage(drawing, { ...options, decisions }));
+      expect(replay.groups[0].class).toBe(choice);
+      expect(replay.groups[1]).toMatchObject({ class: "texte", source: "user" });
+    }
+    expect(prepared.reading).toEqual(readVectorPage(drawing, options));
   });
 
   it("sends no call without the hook: the groups stay « à revoir » and the page record has no Decisions summary", async () => {

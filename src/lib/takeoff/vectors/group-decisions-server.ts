@@ -23,7 +23,7 @@ import {
   startGroupEvidenceRender, type GroupEvidenceImages, type GroupRenderOmissions, type GroupEvidenceSession, type GroupImage,
 } from "@/lib/takeoff/vectors/group-evidence-render-server";
 import { heldProposal, propagateSameColour, ruleClassOf, type ChainEntry, type RuleSource } from "@/lib/takeoff/vectors/group-rules";
-import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
+import { buildPageModel, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 
 // The classification of one page's vector groups (TI-662 L3c, TI-704 option A
@@ -273,6 +273,7 @@ type Phase = { sent: SentCall[]; stop: { index: number; stop: GroupDecisionsStop
 export async function classifyVectorGroups(input: {
   bytes: Uint8Array;
   extraction: VectorPageExtraction;
+  model?: PageModel;
   /** The keyword reading of the page (readVectorPage without decisions). */
   reading: VectorPageReading;
   owner: ChatGptOwner;
@@ -302,7 +303,7 @@ export async function classifyVectorGroups(input: {
     const clock = input.clock ?? (() => performance.now());
     const maxBatchCalls = input.limits?.maxBatchCalls === undefined ? GROUP_DECISIONS_LIMITS.maxBatchCalls
       : Math.max(0, Math.min(GROUP_DECISIONS_LIMITS.maxBatchCalls, Math.floor(input.limits.maxBatchCalls)));
-    const model = buildPageModel(input.extraction);
+    const model = input.model?.extraction === input.extraction ? input.model : buildPageModel(input.extraction);
     const selection = selectDecisionCandidates(model, input.reading);
     const filtered: GroupDecisionsOutcome["filtered"] = {};
     for (const entry of selection.filtered) filtered[entry.reason] = (filtered[entry.reason] ?? 0) + 1;

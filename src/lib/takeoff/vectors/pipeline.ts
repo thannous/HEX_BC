@@ -6,7 +6,7 @@ import { SegmentIndex, boxContains } from "@/lib/takeoff/vectors/geometry";
 import { readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { LEGEND_RULE_VERSION, readLegend, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/takeoff/vectors/measure";
-import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
+import { buildPageModel, type GroupStats, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import { readPageScale, type PageCalibration, type PageScale } from "@/lib/takeoff/vectors/scale";
 import { readRoomSurfaces, type RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { ZoneSheet } from "../sheet-zones";
@@ -87,7 +87,7 @@ function round(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-export function readVectorPage(extraction: VectorPageExtraction, options: {
+type ReadOptions = {
   sheet?: ZoneSheet;
   calibration?: PageCalibration | null;
   correspondences?: ReadonlyMap<string, VectorClass>;
@@ -95,13 +95,42 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   /** Decisions answers by group id (classify.ts applyDecisions): only groups without class nor candidates take them. */
   decisions?: ReadonlyMap<string, DecisionsAnswer>;
   clock?: () => number;
-} = {}): VectorPageReading {
+};
+
+export function readVectorPage(extraction: VectorPageExtraction, options: ReadOptions = {}): VectorPageReading {
+  return prepareVectorPage(extraction, options).reading;
+}
+
+// Only a printed scale, a calibration or a local frame needs the spatial index.
+function scaleIndex(model: PageModel) {
+  let index: SegmentIndex | undefined;
+  return () => index ??= new SegmentIndex(model.segments, Math.max(model.extraction.width, 1));
+}
+
+/**
+ * The same page supplies the group classifier's evidence and its second reading.
+ * Keep the model and the inputs that precede decisions. The scale index lives
+ * only for the reading, never across an asynchronous classifier call.
+ */
+export function prepareVectorPage(extraction: VectorPageExtraction, options: ReadOptions = {}) {
   const clock = options.clock ?? (() => performance.now());
   const startedAt = clock();
   const model = buildPageModel(extraction);
-  const mode = isRasterExtraction(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
-  const index = new SegmentIndex(model.segments, Math.max(extraction.width, 1));
-  const pageScale = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null });
+  const index = scaleIndex(model);
+  const page = classifyPage(model, options, index);
+  const reading = measurePage(page, options, index, clock, startedAt);
+  return {
+    model, reading,
+    withDecisions: (decisions: ReadonlyMap<string, DecisionsAnswer>) =>
+      measurePage(page, { ...options, decisions }, scaleIndex(model), clock, clock()),
+  };
+}
+
+function classifyPage(model: PageModel, options: ReadOptions, index: () => SegmentIndex) {
+  const { extraction } = model;
+  const mode: VectorPageReading["mode"] = isRasterExtraction(extraction) ? "raster" : extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null) ? "layers" : "colours";
+  const pageScale = readPageScale({ texts: extraction.texts, get index() { return index(); },
+    width: extraction.width, height: extraction.height, calibration: options.sheet ? null : options.calibration ?? null });
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
   let labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts, { air: true })
@@ -111,17 +140,26 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   if (mode === "colours" || labels.some((block) => block.label.unlistedFluid)) {
     ({ classes, labels, tintHeldLabels } = classifyByLabels(model, classes, labels, options.correspondences));
   }
+  return { model, mode, pageScale, legend, labels, tintHeldLabels, classes } as const;
+}
+
+function measurePage(page: ReturnType<typeof classifyPage>, options: ReadOptions, index: () => SegmentIndex,
+  clock: () => number, startedAt: number): VectorPageReading {
+  const { model, mode, pageScale, legend, labels, tintHeldLabels } = page;
+  const { extraction } = model;
+  let { classes } = page;
   if (mode !== "raster" && options.decisions && options.decisions.size > 0) classes = applyDecisions(model, classes, options.decisions);
   if (options.correspondences && options.correspondences.size > 0) {
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
   }
   // Keep the measurements derived from a contradicted calibration as proposals for review.
-  const local = mode === "raster" ? null : measureAtLocalScales({ sheet: options.sheet, model, classes, index, scale: pageScale, legend, labels, tintHeldLabels });
+  const local = mode === "raster" ? null : measureAtLocalScales({ sheet: options.sheet, model, classes,
+    get index() { return index(); }, scale: pageScale, legend, labels, tintHeldLabels });
   // A preparation can attest a ruler without identifying its view. Never apply it to a printed detail with an unresolved frame.
   const unboundedDetail = !local && pageScale.calibration?.multiple_scales &&
     (pageScale.cartouche === null || extraction.texts.some(text => DETAIL_TITLE.test(text.str)));
   const rasterZones: PageScale | null = mode === "raster" && options.sheet ? { ...pageScale, status: "zoned",
-    reason: null, denominator: null, zones: reviewedScaleZones(options.sheet, extraction, index) } : null;
+    reason: null, denominator: null, zones: reviewedScaleZones(options.sheet, extraction, index()) } : null;
   const scale: PageScale = local?.scale ?? rasterZones ?? (unboundedDetail
     ? { ...pageScale, status: "unverified", reason: "ambiguous_scale", denominator: null }
     : pageScale);
