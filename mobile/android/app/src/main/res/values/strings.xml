@@ -20,7 +20,7 @@
     <string name="measure_title">Relevé libre</string>
     <string name="total">Longueur totale</string>
     <string name="total_last">Total · dernier tronçon %1$s m</string>
-    <string name="pending">À ajouter · Cette valeur est exclue du total.</string>
+    <string name="pending">À ajouter · Hors total</string>
     <string name="copy">Copier le total</string>
     <string name="copied">Total copié</string>
     <string name="metres">%1$s m</string>

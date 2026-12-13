@@ -9,12 +9,24 @@ struct MeasurementsView: View {
     @FocusState private var editing: Bool
 
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var heightClass
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    private var compactEditor: Bool {
+        !isPad && heightClass == .compact && editing
+    }
+
+    private var title: String {
+        guard compactEditor else { return "Relevé libre" }
+        let total = "Total \(Lengths.metres(draft.total)) m"
+        guard let last = draft.segments.last, !textSize.isAccessibilitySize else { return total }
+        return "\(total) · dernier \(Lengths.metres(last.millimetres)) m"
+    }
 
     // Keep the add button above the iPad keyboard in landscape. A stacked
     // summary still accommodates phones and larger accessibility text.
     private var summaryLayout: AnyLayout {
-        if isPad && !textSize.isAccessibilitySize {
+        if (isPad || heightClass == .compact) && !textSize.isAccessibilitySize {
             return AnyLayout(HStackLayout(spacing: 16))
         }
         return AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
@@ -23,31 +35,35 @@ struct MeasurementsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    summaryLayout {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if let last = draft.segments.last {
-                                Text("Total · dernier tronçon \(Lengths.metres(last.millimetres)) m")
-                                    .font(.subheadline)
-                            } else {
-                                Text("Longueur totale").font(.subheadline)
+                // On short landscape screens the total moves into the title so
+                // the entire add button stays clear of the decimal keypad.
+                if !compactEditor {
+                    Section {
+                        summaryLayout {
+                            VStack(alignment: .leading, spacing: 8) {
+                                if let last = draft.segments.last {
+                                    Text("Total · dernier tronçon \(Lengths.metres(last.millimetres)) m")
+                                        .font(.subheadline)
+                                } else {
+                                    Text("Longueur totale").font(.subheadline)
+                                }
+                                Text("\(Lengths.metres(draft.total)) m")
+                                    .font(.system(size: 38, weight: .semibold, design: .serif))
+                                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                             }
-                            Text("\(Lengths.metres(draft.total)) m")
-                                .font(.system(size: 38, weight: .semibold, design: .serif))
-                                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Button(action: copy) {
+                                Label(copied ? "Total copié" : "Copier le total", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                    .frame(minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(draft.segments.isEmpty)
+                            .tint(.white)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        Button(action: copy) {
-                            Label(copied ? "Total copié" : "Copier le total", systemImage: copied ? "checkmark" : "doc.on.doc")
-                                .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.borderless)
-                        .disabled(draft.segments.isEmpty)
-                        .tint(.white)
+                        .foregroundStyle(.white)
                     }
-                    .foregroundStyle(.white)
+                    .listRowBackground(Color.ink)
                 }
-                .listRowBackground(Color.ink)
                 Section {
                     HStack {
                         TextField("Longueur en mètres", text: $draft.pending)
@@ -68,7 +84,7 @@ struct MeasurementsView: View {
                         Text("Saisissez une longueur positive, comme 2,45. Trois décimales au maximum.")
                             .foregroundStyle(.red)
                     } else if !draft.pending.isEmpty {
-                        Text("À ajouter · Cette valeur est exclue du total.")
+                        Text("À ajouter · Hors total")
                             .foregroundStyle(.secondary)
                     }
                 } footer: {
@@ -98,7 +114,7 @@ struct MeasurementsView: View {
             .scrollContentBackground(.hidden)
             .background(Color.paper)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Relevé libre")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
