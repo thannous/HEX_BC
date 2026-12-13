@@ -2,9 +2,31 @@ import { createHash } from "node:crypto";
 import { degrees, PDFDocument } from "pdf-lib";
 import { expect, it, vi } from "vitest";
 import { readAffaireDocumentPreview } from "@/lib/affaires/intake-document-preview";
+import * as pageModel from "@/lib/takeoff/vectors/page-model";
 import { inspectRevisionScale } from "./revision-scale";
 
 vi.mock("@/lib/affaires/intake-document-preview", () => ({ readAffaireDocumentPreview: vi.fn() }));
+
+it.each(["Détail sans échelle", "Échelle 1/100 - 1/50", "Échelle 1/100 - détail 1/20"])(
+  "does not measure rooms or accept a single scale from %s", async (label) => {
+    const doc = await PDFDocument.create();
+    const sheet = doc.addPage([595.28, 841.89]);
+    sheet.drawText(label, { x: 100, y: 200, size: 10 });
+    sheet.drawText("Format A4", { x: 100, y: 182, size: 10 });
+    const bytes = await doc.save();
+    vi.mocked(readAffaireDocumentPreview).mockResolvedValue({ bytes, fileName: "plan.pdf", mimeType: "application/pdf" });
+    const build = vi.spyOn(pageModel, "buildPageModel");
+    try {
+      expect(await inspectRevisionScale({
+        projectId: crypto.randomUUID(), documentId: crypto.randomUUID(), page: 1,
+        hash: createHash("sha256").update(bytes).digest("hex"),
+      })).toMatchObject({ ok: true, data: { denominator: null, scaleStatus: null } });
+      expect(build).not.toHaveBeenCalled();
+    } finally {
+      build.mockRestore();
+    }
+  },
+);
 
 it.each([
   [50, 0, null],

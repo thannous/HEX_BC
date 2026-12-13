@@ -2,7 +2,8 @@ import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import {
   MM_PER_POINT, SegmentIndex, boxContains, distanceToSegment, orientation, orientationGap, pointsToMetres, segmentLength, textCentre, textFrame, type Point, type Segment,
 } from "@/lib/takeoff/vectors/geometry";
-import type { VectorText } from "@/lib/takeoff/vectors/extraction";
+import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
+import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 
 // Scale of a page (TI-662 step 2): the cartouche scale, checked by a cote.
 // - Cartouche: a « 1/n » or « 1 : n » text labelled by « Échelle » / « Scale »
@@ -448,15 +449,36 @@ export function calibrationDenominator(calibration: PageCalibration) {
   return sheetMm > 0 ? (calibration.distance_m * 1000) / sheetMm : NaN;
 }
 
-export function readPageScale(input: {
+/** Transfer between revisions accepts only an unambiguous printed scale.
+ * The worker can zone an ambiguous page, but never turn it into a single
+ * verified scale. The check uses the worker's visible lines and dimension checks. */
+export function readRevisionScale(page: VectorPageExtraction) {
+  const title = cartoucheScale(page.texts);
+  if (!title.scale || title.multipleScales) return null;
+  const scale = checkPageScale({
+    texts: page.texts, width: page.width, height: page.height,
+    index: new SegmentIndex(buildPageModel(page).segments, Math.max(page.width, 1)),
+  }, title);
+  return (scale.status === "verified" || scale.status === "format") && scale.denominator !== null
+    ? { denominator: scale.denominator, scaleStatus: scale.status }
+    : null;
+}
+
+type ScaleInput = {
   texts: readonly VectorText[];
   index: SegmentIndex;
   width: number;
   height: number;
   calibration?: PageCalibration | null;
-}): PageScale {
+};
+
+export function readPageScale(input: ScaleInput): PageScale {
+  return checkPageScale(input, cartoucheScale(input.texts));
+}
+
+function checkPageScale(input: ScaleInput, title: ReturnType<typeof cartoucheScale>): PageScale {
   const page_mm: [number, number] = [Math.round(input.width * MM_PER_POINT), Math.round(input.height * MM_PER_POINT)];
-  const { scale, ambiguous, candidates, multipleScales } = cartoucheScale(input.texts);
+  const { scale, ambiguous, candidates, multipleScales } = title;
   const format = cartoucheFormat(input.texts);
   const formatInfo = { cartouche: format?.text ?? null, cartouche_mm: format?.mm ?? null, page_mm,
     matches: format ? formatMatches(format.mm, page_mm) : null };
