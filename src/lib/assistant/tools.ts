@@ -15,7 +15,7 @@ import { ASSISTANT_TAKEOFF_DECISION_TOOL, assistantTakeoffDecisionInput } from "
 import { readAssistantTakeoffDecision } from "@/lib/assistant/takeoff-decision-server";
 import { takeoffLinesPage } from "@/lib/assistant/takeoff-reading";
 import type { AuthenticatedContext } from "@/lib/estimates/server-context";
-import { getTakeoffJobDetails, listTakeoffJobs } from "@/lib/takeoff/job-read-server";
+import { getTakeoffJobLines, listTakeoffJobs } from "@/lib/takeoff/job-read-server";
 
 const id = z.string().uuid();
 const page = z.number().int().min(1).max(100_000);
@@ -138,7 +138,7 @@ export function buildAssistantTools(scope: {
         if (job.error || !job.data) throw new AssistantToolError("Ce métré est introuvable ou vous n’y avez pas accès.");
         if (job.data.project_id !== scope.projectId) throw new AssistantToolError("Ce métré n’appartient pas à l’affaire de cette conversation.");
         const offset = input.offset ?? 0;
-        const detail = await getTakeoffJobDetails(input.jobId, { items_limit: TAKEOFF_ITEMS_PAGE, items_offset: offset });
+        const detail = await getTakeoffJobLines(input.jobId, { items_limit: TAKEOFF_ITEMS_PAGE, items_offset: offset });
         return {
           metre: { id: detail.job.id, statut: detail.job.status, niveau: detail.job.level, devis_version_id: detail.job.estimate_version_id },
           ...takeoffLinesPage(detail.items.data, { total: detail.items.pagination.total, offset }),

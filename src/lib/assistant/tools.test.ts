@@ -5,7 +5,7 @@ vi.mock("@/lib/assistant/affaire-reading-server", () => ({
   listAffaireDocuments: vi.fn(), loadAffaireDocument: vi.fn(), readAffaireBriefAndRegister: vi.fn(),
 }));
 vi.mock("@/lib/assistant/estimate-reading-server", () => ({ listAffaireEstimateVersions: vi.fn(), loadEstimateReading: vi.fn() }));
-vi.mock("@/lib/takeoff/job-read-server", () => ({ getTakeoffJobDetails: vi.fn(), listTakeoffJobs: vi.fn() }));
+vi.mock("@/lib/takeoff/job-read-server", () => ({ getTakeoffJobLines: vi.fn(), listTakeoffJobs: vi.fn() }));
 vi.mock("@/lib/takeoff/version-access-server", () => ({ getEstimateVersionProjectIdOrThrow: vi.fn() }));
 vi.mock("@/lib/ai/chatgpt-local-auth", () => ({
   assertLocalChatGptHost: vi.fn(), isLocalChatGptEnabled: () => true,
@@ -19,6 +19,7 @@ import { AssistantDocumentLedger, DOCUMENT_READ_LIMITS } from "@/lib/assistant/d
 import { AssistantToolError, AssistantToolResult, runAssistantLoop } from "@/lib/assistant/loop";
 import { createAssistantModel } from "@/lib/assistant/model";
 import { buildAssistantInstructions } from "@/lib/assistant/prompt";
+import { getTakeoffJobLines } from "@/lib/takeoff/job-read-server";
 import { buildAssistantTools } from "@/lib/assistant/tools";
 import type { AuthenticatedContext } from "@/lib/estimates/server-context";
 
@@ -33,6 +34,37 @@ function readTool(documents = new AssistantDocumentLedger()) {
 
 describe("the document reads offered to the model", () => {
   beforeEach(() => { vi.clearAllMocks(); });
+
+  it("checks the conversation's project before reading the requested takeoff lines", async () => {
+    const jobId = "5846367f-cd77-4c7e-ba8f-d5dd08f08c03";
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValueOnce({ data: { id: jobId, project_id: "affaire-2" } })
+        .mockResolvedValueOnce({ data: { id: jobId, project_id: "affaire-1" } }),
+    };
+    const auth = { tenantId: "tenant-1", supabase: { from: () => query } } as never;
+    const tool = buildAssistantTools({ context: auth, projectId: "affaire-1" }).find(({ name }) => name === "lire_metre")!;
+    const run = () => tool.run({ jobId, offset: 100 }, new AbortController().signal);
+    await expect(run()).rejects.toThrow(/n’appartient pas/);
+    expect(query.eq).toHaveBeenCalledWith("id", jobId);
+    expect(query.eq).toHaveBeenCalledWith("tenant_id", "tenant-1");
+    expect(getTakeoffJobLines).not.toHaveBeenCalled();
+    vi.mocked(getTakeoffJobLines).mockResolvedValueOnce({
+      job: { id: jobId, status: "completed", level: "A", estimate_version_id: null },
+      items: {
+        data: [{ id: "l1", designation: "Tube", quantity: 3, unit: "m", evidence: "Page 7", confidence: 1, is_verified: true,
+          is_excluded: false, source_file_name: "Lot A.pdf", source_page: 7, exclusion_reason: null }],
+        pagination: { offset: 100, total: 105, limit: 100 },
+      },
+    } as never);
+    await expect(run()).resolves.toMatchObject({
+      metre: { id: jobId, statut: "completed", niveau: "A", devis_version_id: null },
+      lignes: [{ id: "l1", designation: "Tube", quantite: 3, preuve: "Page 7", verifiee: true, page_source: 7 }],
+      lignes_restantes: 4, prochain_offset: 101,
+    });
+    expect(getTakeoffJobLines).toHaveBeenCalledWith(jobId, { items_limit: 100, items_offset: 100 });
+  });
 
   it("only exposes read tools, including draft simulations", () => {
     const names = buildAssistantTools({ context, projectId: "affaire-1" }).map((tool) => tool.name);

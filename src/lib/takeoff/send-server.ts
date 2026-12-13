@@ -374,7 +374,7 @@ async function computeSendPreview(ctx: Context, job: SendJob, request: {
 
   // What enters: the lines the review retains, the administrator's mapping rules without any price effect.
   const original = await buildTakeoffMappingPreviewForJob({ supabase: ctx.supabase, tenantId: ctx.tenantId,
-    jobId: job.id, forApply: true, request: parseApplyTakeoffPayload({ strategy: "append", target_section_id: sectionId }) });
+    jobId: job.id, request: parseApplyTakeoffPayload({ strategy: "append", target_section_id: sectionId }) });
   const items = await readSendItems(ctx, job.id);
   const byId = new Map(items.map((item) => [item.id, item]));
   const priceRulesIgnored = original.items.filter((item) => !item.original.is_excluded && PRICE_ACTIONS.has(item.action))

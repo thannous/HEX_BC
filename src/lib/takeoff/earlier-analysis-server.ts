@@ -2,7 +2,7 @@ import "server-only";
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
-import { listTakeoffItemsByJobId } from "@/lib/takeoff/job-read-server";
+import { listTakeoffLineSummaries } from "@/lib/takeoff/job-read-server";
 import { earlierAnalysisView, EARLIER_ANALYSIS_ROWS_SHOWN, keptWarnings, type EarlierAnalysisView } from "./earlier-analysis";
 import type { TakeoffLinkJobFacts } from "./review-link";
 import { readTakeoffRequestsReadingList, readTakeoffReviewLinkFacts } from "./review-link-server";
@@ -67,7 +67,7 @@ export async function readEarlierTakeoffAnalysis(projectId: string, jobId: strin
   const [{ data: result, error: resultError }, rows] = await Promise.all([
     context.supabase.from("takeoff_results").select("warnings, tables, provider_meta").eq("tenant_id", context.tenantId).eq("job_id", id)
       .order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    listTakeoffItemsByJobId({ supabase: context.supabase, tenantId: context.tenantId, jobId: id, limit: EARLIER_ANALYSIS_ROWS_SHOWN, offset: 0 }),
+    listTakeoffLineSummaries({ supabase: context.supabase, tenantId: context.tenantId, jobId: id, limit: EARLIER_ANALYSIS_ROWS_SHOWN, offset: 0 }),
   ]);
   if (resultError) readFailure(resultError);
   return { kind: "earlier", view: earlierAnalysisView({ job, result: result ?? null, rows: rows.data, rowsTotal: rows.total }) };

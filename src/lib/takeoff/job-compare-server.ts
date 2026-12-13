@@ -6,7 +6,7 @@ import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import {
   getAuthenticatedTakeoffContext,
   getTakeoffJobDetailByIdOrThrow,
-  readComparisonItems,
+  listAllTakeoffItemsByJobId,
 } from "@/lib/takeoff/job-read-server";
 import {
   takeoffJobIdSchema,
@@ -89,12 +89,12 @@ export async function compareTakeoffJobs(
   }
 
   const [baseItems, otherItems] = await Promise.all([
-    readComparisonItems({
+    listAllTakeoffItemsByJobId({
       supabase,
       tenantId,
       jobId: normalizedBaseJobId,
     }),
-    readComparisonItems({
+    listAllTakeoffItemsByJobId({
       supabase,
       tenantId,
       jobId: normalizedOtherJobId,

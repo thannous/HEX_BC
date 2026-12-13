@@ -38,6 +38,7 @@ import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { assertTakeoffJobUsesLocalProvider, TakeoffError } from "@/lib/takeoff/errors";
 import { assertTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { getTakeoffJobLines, listAllTakeoffItemsByJobId } from "@/lib/takeoff/job-read-server";
 import {
   cancelTakeoffJob,
   getTakeoffJobDetails,
@@ -300,6 +301,9 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
     /** Reads of takeoff_items: « head » per-job counts, « rows » line rows. */
     resultSelects: [] as string[],
     itemSelects: [] as Array<"head" | "rows">,
+    itemColumns: [] as string[],
+    itemPages: [] as [number, number][],
+    itemCount: undefined as number | null | undefined,
     groupedCountReads: 0,
   };
 
@@ -546,7 +550,7 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
     return builder;
   }
 
-  function createTakeoffItemsSelectBuilder() {
+  function createTakeoffItemsSelectBuilder(columns?: string) {
     const filters: { tenant_id?: string; job_id?: string } = {};
     let range: { start: number; end: number } | null = null;
 
@@ -560,13 +564,14 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
       order: vi.fn(() => builder),
       range: vi.fn((start: number, end: number) => {
         range = { start, end };
+        state.itemPages.push([start, end]);
         return builder;
       }),
       then: (
         onFulfilled?: (
           value: {
             data: TakeoffItemStoredRow[];
-            count: number;
+            count: number | null;
             error: null;
           }
         ) => unknown,
@@ -579,13 +584,11 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
           .filter((item) => !filters.tenant_id || item.tenant_id === filters.tenant_id)
           .sort((a, b) => a.created_at.localeCompare(b.created_at));
 
-        const data = range
-          ? applyRange(filtered, range.start, range.end)
-          : filtered;
-
+        const data = range ? applyRange(filtered, range.start, range.end) : filtered;
+        const fields = columns?.split(",").map((name) => name.trim());
         return Promise.resolve({
-          data,
-          count: filtered.length,
+          data: fields ? data.map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => fields.includes(key))) as TakeoffItemStoredRow) : data,
+          count: state.itemCount === undefined ? filtered.length : state.itemCount,
           error: null,
         }).then(onFulfilled, onRejected);
       },
@@ -598,7 +601,10 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
     __state: state,
     rpc: vi.fn((name: string, args: { p_tenant_id: string; p_job_id: string }, options: { count: string }) => {
       if (name !== "read_takeoff_apply_items" || options.count !== "exact") throw new Error("Unexpected RPC " + name);
-      return { select: () => createTakeoffItemsSelectBuilder().eq("tenant_id", args.p_tenant_id).eq("job_id", args.p_job_id) };
+      return { select: (columns: string) => {
+        state.itemColumns.push(columns);
+        return createTakeoffItemsSelectBuilder(columns).eq("tenant_id", args.p_tenant_id).eq("job_id", args.p_job_id);
+      } };
     }),
     from: vi.fn((table: string) => {
       if (table === "takeoff_jobs") {
@@ -803,6 +809,45 @@ describe("takeoff job server helpers (TKF-009)", () => {
     expect(full.items).toEqual(first.pages[0]);
     expect(full.result).toMatchObject({ raw_response: result.raw_response, extracted_json: result.extracted_json });
     expect(full.projection).toBeUndefined();
+    expect(supabase.rpc).toHaveBeenCalledTimes(3);
+    expect(supabase.__state.itemSelects).toEqual([]);
+  });
+
+  it("reads only current line fields alongside the job summary on an assistant page", async () => {
+    const row = baseItem({ id: JOB_ID_2, is_excluded: true, exclusion_reason: "Déjà compté" });
+    const supabase = createSupabaseMock({ items: [baseItem(), row] });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ supabase, userId: USER_ID, tenantId: TENANT_ID, tenantRole: "engineer" } as never);
+    const detail = await getTakeoffJobLines(JOB_ID, { items_limit: 100, items_offset: 1 });
+    expect(detail.items.pagination).toEqual({ offset: 1, total: 2, limit: 100 });
+    const keys = ["id", "designation", "quantity", "unit", "confidence", "evidence", "source_file_name", "source_page",
+      "is_verified", "is_excluded", "exclusion_reason", "created_at"];
+    expect(detail.items.data).toEqual([Object.fromEntries(Object.entries(row).filter(([key]) => keys.includes(key)))]);
+    expect(supabase.__state.itemColumns).toHaveLength(1);
+    expect(supabase.__state.itemColumns[0].split(",").map((key) => key.trim()).sort()).toEqual(keys.sort());
+    expect(supabase.__state.resultSelects).toEqual([]);
+    expect(supabase.__state.itemSelects).toEqual([]);
+  });
+
+  it("reads a complete conversion in batches of 1,000, without crossing jobs or silently accepting repeated rows", async () => {
+    const items = Array.from({ length: 1001 }, (_, index) => baseItem({
+      id: `da819ebb-5562-4bbc-a534-${String(index).padStart(12, "0")}`,
+    }));
+    const supabase = createSupabaseMock({ items: [...items, baseItem({ job_id: JOB_ID_2 }), baseItem({ tenant_id: OTHER_TENANT_ID })] });
+    const input = { supabase: supabase as never, tenantId: TENANT_ID, jobId: JOB_ID };
+    const rows = await listAllTakeoffItemsByJobId(input);
+    expect(rows.map((row) => row.id)).toEqual(items.map((item) => item.id));
+    expect(supabase.rpc).toHaveBeenCalledTimes(1);
+    expect(supabase.__state.itemPages).toEqual([[0, 999], [1000, 1999]]);
+    expect(supabase.__state.itemSelects).toEqual([]);
+    supabase.__state.itemsByJobId.get(JOB_ID)?.push(items[0]);
+    await expect(listAllTakeoffItemsByJobId(input)).rejects.toThrow(/identités/);
+  });
+
+  it.each([null, 2])("refuses a truncated page with count %s", async (count) => {
+    const supabase = createSupabaseMock({ items: [baseItem()] });
+    supabase.__state.itemCount = count;
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ supabase, userId: USER_ID, tenantId: TENANT_ID, tenantRole: "engineer" } as never);
+    await expect(getTakeoffJobDetails(JOB_ID, {})).rejects.toThrow(/compte des lignes/);
   });
 
   it("filters jobs by status level and period while keeping status counters scoped by base filters", async () => {

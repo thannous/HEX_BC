@@ -181,7 +181,6 @@ export async function applyTakeoffJob(
       tenantId,
       jobId: normalizedJobId,
       request: payload,
-      forApply: true,
     });
 
     if (payload.override === true) {

@@ -336,6 +336,19 @@ const dpgfSourceSchema = takeoffJobItemSchema.pick({
 });
 const DPGF_SOURCE_SELECT = dpgfSourceSchema.keyof().options.join(", ");
 
+// The assistant and the earlier-analysis view display the current lines, without
+// the extraction, rule evaluations or edit history kept for the review.
+const lineSummarySchema = takeoffJobItemSchema.pick({
+  id: true, designation: true, quantity: true, unit: true, confidence: true, evidence: true,
+  source_file_name: true, source_page: true, is_verified: true, is_excluded: true, exclusion_reason: true,
+  created_at: true, // keep the RPC order stable, including across page boundaries
+});
+const lineSummary = {
+  columns: lineSummarySchema.keyof().options.join(", "),
+  parse: (row: unknown) => parseWithSchema(lineSummarySchema, row, "Données takeoff_items invalides en base."),
+};
+const fullItem = { columns: TAKEOFF_ITEMS_SELECT, parse: normalizeTakeoffItemRow };
+
 export type TakeoffJobDetailRow = {
   id: string;
   /** hand: a plan opened for measuring by hand (no reading, no engine). */
@@ -469,10 +482,6 @@ export function normalizeTakeoffItemRow(row: unknown): TakeoffJobItem {
   );
 }
 
-function normalizeTakeoffItemRows(rows: unknown[]): TakeoffJobItem[] {
-  return rows.map((row) => normalizeTakeoffItemRow(row));
-}
-
 export async function getAuthenticatedTakeoffContext(): Promise<AuthenticatedTakeoffContext> {
   const context = await getAuthenticatedContext();
   await assertTakeoffEnabled(context.tenantId, { supabase: context.supabase });
@@ -531,13 +540,13 @@ export async function getTakeoffJobDetailByIdOrThrow(input: {
   });
 }
 
-type ResultProjection<T> = { columns: string; parse: (value: unknown) => T };
+type Projection<T> = { columns: string; parse: (value: unknown) => T };
 
 async function getTakeoffResultByJobId<T>(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
   tenantId: string;
   jobId: string;
-}, projection: ResultProjection<T>): Promise<T | null> {
+}, projection: Projection<T>): Promise<T | null> {
   const { data, error } = await input.supabase
     .from("takeoff_results" as never)
     .select(projection.columns as never)
@@ -576,12 +585,12 @@ export function readTakeoffApplyItems(input: {
   }, { count: "exact" });
 }
 
-type ComparisonItemsInput = Parameters<typeof readTakeoffApplyItems>[0];
+type JobItemsInput = Parameters<typeof readTakeoffApplyItems>[0];
 
-/** Both revision and DPGF comparisons need all items in chronological order.
+/** Revision, conversion and DPGF comparisons need all items in chronological order.
  * The authenticated reader checks this job's scope once per statement
  * and each item's result membership (like the takeoff_items select policy). */
-async function loadComparisonItems(input: ComparisonItemsInput, columns: string) {
+async function loadJobItems(input: JobItemsInput, columns: string) {
   // readAllRows appends id as the tie-breaker and checks exact counts and unique IDs.
   const { data, error } = await readAllRows(
     () => readTakeoffApplyItems(input).select(columns).order("created_at", { ascending: true }),
@@ -597,36 +606,28 @@ async function loadComparisonItems(input: ComparisonItemsInput, columns: string)
   return data ?? [];
 }
 
-export async function readComparisonItems(input: ComparisonItemsInput) {
-  return (await loadComparisonItems(input, TAKEOFF_ITEMS_SELECT)).map(normalizeTakeoffItemRow);
+export async function listAllTakeoffItemsByJobId(input: JobItemsInput) {
+  return (await loadJobItems(input, TAKEOFF_ITEMS_SELECT)).map(normalizeTakeoffItemRow);
 }
 
-export async function readDpgfSourceItems(input: ComparisonItemsInput) {
-  return (await loadComparisonItems(input, DPGF_SOURCE_SELECT)).map(row =>
+export async function readDpgfSourceItems(input: JobItemsInput) {
+  return (await loadJobItems(input, DPGF_SOURCE_SELECT)).map(row =>
     parseWithSchema(dpgfSourceSchema, row, "Données takeoff_items invalides en base.")
   );
 }
 
-export async function listTakeoffItemsByJobId(input: {
-  supabase: AuthenticatedTakeoffContext["supabase"];
-  tenantId: string;
-  jobId: string;
-  limit: number;
-  offset: number;
-  forApply?: boolean;
-}): Promise<{ data: TakeoffJobItem[]; total: number }> {
-  const rangeStart = input.offset;
-  const rangeEnd = input.offset + input.limit - 1;
+type ItemPage = JobItemsInput & { limit: number; offset: number };
 
-  const query = input.forApply ? readTakeoffApplyItems(input).select(TAKEOFF_ITEMS_SELECT) : input.supabase
-    .from("takeoff_items" as never)
-    .select(TAKEOFF_ITEMS_SELECT as never, { count: "exact" })
-    .eq("tenant_id" as never, input.tenantId as never)
-    .eq("job_id" as never, input.jobId as never);
-  const { data, count, error } = await query
-    .order("created_at" as never, { ascending: true })
-    .order("id" as never, { ascending: true })
-    .range(rangeStart as never, rangeEnd as never);
+export function listTakeoffLineSummaries(input: ItemPage) {
+  return readItemPage(input, lineSummary);
+}
+
+async function readItemPage<Row>(input: ItemPage, projection: Projection<Row>) {
+  const { data, count, error } = await readTakeoffApplyItems(input)
+    .select(projection.columns)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .range(input.offset, input.offset + input.limit - 1);
 
   if (error) {
     throw toTakeoffError(
@@ -639,10 +640,11 @@ export async function listTakeoffItemsByJobId(input: {
     );
   }
 
-  return {
-    data: normalizeTakeoffItemRows((data ?? []) as TakeoffItemRow[]),
-    total: count ?? 0,
-  };
+  if (count === null || !Number.isSafeInteger(count) || count < 0 ||
+    (data?.length ?? 0) !== Math.min(input.limit, Math.max(0, count - input.offset))) {
+    throw new Error("Lecture incomplète ou modifiée : compte des lignes incohérent.");
+  }
+  return { data: (data ?? []).map(projection.parse), total: count };
 }
 
 function resolveTakeoffJobsPeriodStart(
@@ -983,7 +985,12 @@ export async function getTakeoffJobDetails(
   jobId: string,
   input: GetTakeoffJobDetailsQuery
 ): Promise<TakeoffJobDetailResponse> {
-  return readJobPage(jobId, input, { columns: TAKEOFF_RESULT_SELECT, parse: normalizeTakeoffResultRow });
+  return readJobPage(jobId, input, { columns: TAKEOFF_RESULT_SELECT, parse: normalizeTakeoffResultRow }, fullItem);
+}
+
+export async function getTakeoffJobLines(jobId: string, input: GetTakeoffJobDetailsQuery) {
+  const { job, items } = await readJobPage(jobId, input, null, lineSummary);
+  return { job, items };
 }
 
 // The review uses live items. Its warnings, tables and preparation are read once, on the first page.
@@ -997,7 +1004,7 @@ export async function getTakeoffJobReviewPage(jobId: string, input: GetTakeoffJo
   const { job, result, items } = await readJobPage(jobId, { ...input, items_limit: limit * count }, offset === 0 ? {
     columns: "confidence,tables,warnings,provider_meta",
     parse: value => parseWithSchema(jobReviewResultSchema, value, "Résultat du métré invalide en base."),
-  } : null, true);
+  } : null, fullItem);
   const review: TakeoffJobReviewPage = offset === 0
     ? { projection: "review", job, result, pages: [] }
     : { projection: "review-items", job_id: job.id, pages: [] };
@@ -1028,7 +1035,12 @@ export async function readTakeoffJobSummary(auth: AuthenticatedTakeoffContext, j
   return normalizeTakeoffJobSummaryRow(row, tenantRole, viewerOf(row.project_id));
 }
 
-async function readJobPage<T>(jobId: string, input: GetTakeoffJobDetailsQuery, resultProjection: ResultProjection<T> | null, review = false) {
+async function readJobPage<T, Row>(
+  jobId: string,
+  input: GetTakeoffJobDetailsQuery,
+  resultProjection: Projection<T> | null,
+  itemProjection: Projection<Row>
+) {
   const auth = await getAuthenticatedTakeoffContext();
   const limit = input.items_limit ?? DEFAULT_TAKEOFF_JOB_ITEMS_LIMIT;
   const offset = input.items_offset ?? 0;
@@ -1036,41 +1048,7 @@ async function readJobPage<T>(jobId: string, input: GetTakeoffJobDetailsQuery, r
   const [job, result, items] = await Promise.all([
     readTakeoffJobSummary(auth, scope.jobId),
     resultProjection && getTakeoffResultByJobId(scope, resultProjection),
-    // The review reads the same live rows, order and exact count as the apply guard.
-    listTakeoffItemsByJobId({ ...scope, limit, offset, forApply: review }),
+    readItemPage({ ...scope, limit, offset }, itemProjection),
   ]);
   return { job, result, items: { data: items.data, pagination: { limit, offset, total: items.total } } };
-}
-
-const MAX_TAKEOFF_JOB_ITEMS_LIMIT = 200;
-
-export async function listAllTakeoffItemsByJobId(input: {
-  supabase: AuthenticatedTakeoffContext["supabase"];
-  tenantId: string;
-  jobId: string;
-  forApply?: boolean;
-}): Promise<TakeoffJobItem[]> {
-  const items: TakeoffJobItem[] = [];
-  let offset = 0;
-
-  while (true) {
-    const page = await listTakeoffItemsByJobId({
-      ...input,
-      limit: MAX_TAKEOFF_JOB_ITEMS_LIMIT,
-      offset,
-    });
-
-    if (page.data.length === 0) {
-      break;
-    }
-
-    items.push(...page.data);
-    offset += page.data.length;
-
-    if (items.length >= page.total) {
-      break;
-    }
-  }
-
-  return items;
 }
