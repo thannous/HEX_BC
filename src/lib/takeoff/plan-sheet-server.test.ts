@@ -84,12 +84,17 @@ it("compte les propositions et les postes restant sur ce plan, y compris au-del√
   const file = "aaaaaaaa-2222-4333-8444-555555555555";
   const scope = { tenant_id: M3_TENANT_ID, project_id: M3_PROJECT_ID };
   const tables: Record<string, object[]> = {
-    takeoff_preparations: [], takeoff_list_revisions: [], takeoff_item_review_events: [],
+    takeoff_preparations: [], takeoff_list_revisions: [],
+    takeoff_item_review_events: [{ id: "approved", item_id: "retenu", plan_logical_id: file,
+      note: "Relecture de la quantit√© ¬∑ r√©ponse prop-retenu" }],
     takeoff_jobs: [{ ...scope, id: M3_JOB_ID, plan_set_id: M3_PLAN_SET_ID, launch_unit_key: "plan:" + file,
       launch_request_id: request, status: "completed", created_at: "2026-04-02" }],
     plan_files: [{ id: file, plan_set_id: M3_PLAN_SET_ID, file_name: "Feuille.pdf", created_at: "2026-04-01" }],
-    takeoff_item_answers: [{ id: "proposal", item_id: "poste-0", job_id: M3_JOB_ID, plan_logical_id: file,
-      quantity: 3, unit: "u", searched_pages: [2], comparison_only: true, reading_revision: 2 }],
+    // The table already counts poste-0. One more proposal is open outside it, another was already accepted.
+    takeoff_item_answers: ["poste-0", "compl√©ment", "retenu"].map((item, i) => ({
+      id: "prop-" + item, item_id: item, job_id: M3_JOB_ID, plan_logical_id: file,
+      quantity: 3 + i, unit: "u", searched_pages: [2], comparison_only: true, reading_revision: 2,
+    })),
   };
   const offsets: number[] = [];
   const member = createClient("http://localhost:54321", "fictional-test-key", {
@@ -109,7 +114,7 @@ it("compte les propositions et les postes restant sur ce plan, y compris au-del√
       }
       const rows = tables[pathname.split("/").at(-1)!];
       expect(rows, pathname).toBeDefined();
-      return Response.json(rows, { headers: { "content-range": rows.length ? "0-0/1" : "*/0" } });
+      return Response.json(rows, { headers: { "content-range": rows.length ? `0-${rows.length - 1}/${rows.length}` : "*/0" } });
     } },
   });
   const service = createSupabaseFake({ tables: {
@@ -123,6 +128,8 @@ it("compte les propositions et les postes restant sur ce plan, y compris au-del√
 
   const sheet = await readPlanSheet(M3_PROJECT_ID, M3_PLAN_SET_ID, false);
   expect(offsets).toEqual([0, 1000]);
-  expect(sheet?.rows[0].proposals).toMatchObject([{ itemId: "poste-0", quantity: 3 }]);
-  expect(sheet?.rows[0].pending).toBe(1000);
+  expect(sheet?.rows[0].proposals).toMatchObject([
+    { itemId: "poste-0", quantity: 3 }, { itemId: "compl√©ment", quantity: 4 },
+  ]);
+  expect(sheet?.rows[0].pending).toBe(1001);
 });
