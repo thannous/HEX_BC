@@ -57,12 +57,12 @@
 }
 .takeoff-retained-area > span { flex: 1 1 12rem; min-width: 0; }
 .takeoff-scope-preview {
-  display: grid; position: relative; place-items: center; height: clamp(10rem, 23vh, 18rem);
+  display: grid; position: relative; place-items: center; height: clamp(10rem, 23vh, 18rem); container-type: size;
   background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-control);
   overflow: hidden; min-width: 0; cursor: zoom-in; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .takeoff-scope-preview:disabled { cursor: default; }
-.takeoff-scope-preview > span { position: relative; block-size: 100%; max-inline-size: 100%; }
+.takeoff-scope-preview > span { position: relative; }
 .takeoff-scope-preview canvas, .takeoff-scope-preview svg {
   position: absolute; inset: 0; width: 100% !important; height: 100% !important; object-fit: contain;
 }

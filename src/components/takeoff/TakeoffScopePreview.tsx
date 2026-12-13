@@ -35,9 +35,12 @@ export function TakeoffScopePreview({ projectId, area, areas, name, onOpen }: {
   }, [contentHash]);
   const mismatch = hash !== undefined && hash !== area.source_sha256;
   const ready = size && painted && !mismatch && hash !== undefined;
+  const ratio = size && size.width / size.height;
   return <Button type="button" variant="ghost" className="takeoff-scope-preview p-0" onClick={onOpen} disabled={!onOpen}
     aria-label={`Agrandir le tracé de ${area.label} sur ${name}, page ${area.page}`}>
-    <span style={{ aspectRatio: size ? String(size.width / size.height) : undefined, visibility: ready ? "visible" : "hidden",
+    {/* Zoom the fitted sheet itself. Scaling letterboxing could push a corner contour out of view. */}
+    <span style={{ aspectRatio: ratio ? String(ratio) : undefined, visibility: ready ? "visible" : "hidden",
+      inlineSize: ratio ? `min(100cqw, ${100 * ratio}cqh)` : undefined,
       transformOrigin: "top left", transform: `translate(${-x * 100}%, ${-y * 100}%) scale(${zoom})` }}>
       <canvas ref={canvas} aria-hidden />
       {size && ready && <svg className="size-full" aria-hidden viewBox={`0 0 ${size.width} ${size.height}`}>

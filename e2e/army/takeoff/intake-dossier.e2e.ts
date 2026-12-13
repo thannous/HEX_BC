@@ -211,7 +211,10 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await expect.poll(() => browser.evaluate(() => {
     const preview = document.querySelector('[aria-label^="Agrandir le tracé"]');
     const sheet = preview?.querySelector("canvas");
-    return Boolean(sheet?.width && preview?.querySelector("svg polygon"));
+    const frame = preview?.getBoundingClientRect();
+    const trace = preview?.querySelector("svg polygon")?.getBoundingClientRect();
+    return Boolean(sheet?.width && frame && trace && trace.width > 0 && trace.height > 0
+      && trace.left >= frame.left && trace.right <= frame.right && trace.top >= frame.top && trace.bottom <= frame.bottom);
   }), { timeout: 45_000 }).toBe(true);
   await thumbnail.focus();
   await app.screenshot("intake-perimetre-retenu");
