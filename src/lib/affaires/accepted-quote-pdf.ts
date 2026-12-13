@@ -32,7 +32,7 @@ function readHeading({ cells, bounds }: PdfLine): Heading | null {
     comment: cells.findIndex(label => /^commentaires?$/u.test(fold(label))) };
 }
 
-function readRow(line: PdfLine, heading: Heading, source: string): { row: QuoteInput; balanced: boolean } | null {
+function readRow(line: PdfLine, heading: Heading, source: string, joinedTitle?: string): { row: QuoteInput; balanced: boolean } | null {
   const { cells, bounds } = line;
   if (!bounds || bounds.length !== cells.length || cells.length < 2) return null;
   const { positions, columns, comment } = heading;
@@ -49,7 +49,8 @@ function readRow(line: PdfLine, heading: Heading, source: string): { row: QuoteI
     slots[index].push(value);
   });
   const value = (index: number) => slots[index]?.length === 1 ? slots[index][0] : "";
-  const title = value(columns.description);
+  const printedTitle = value(columns.description);
+  const title = joinedTitle && (!printedTitle || joinedTitle.includes(printedTitle)) ? joinedTitle : printedTitle;
   const unitText = value(columns.unit);
   const quantityText = value(columns.quantity);
   const priceText = money(value(columns["unit-price"]));
@@ -140,11 +141,10 @@ export function readPositionedQuotePages(pages: PdfLine[][]) {
       const body = lines.slice(top, bottom);
       const titles = joinedTitles(body, heading);
       const found = body.flatMap((line, index) => {
-        const read = readRow(line, heading, `${page} · ligne ${top + index + 1}`);
-        if (!read) return [];
         const joined = titles.get(index);
-        if (joined && read.row.title && joined.title.includes(read.row.title)) {
-          read.row.title = joined.title;
+        const read = readRow(line, heading, `${page} · ligne ${top + index + 1}`, joined?.title);
+        if (!read) return [];
+        if (joined && read.row.title === joined.title) {
           read.row.source = `${page} · lignes ${top + joined.from + 1} à ${top + joined.to + 1}`;
         }
         return [read];

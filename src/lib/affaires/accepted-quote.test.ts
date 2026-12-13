@@ -97,19 +97,27 @@ describe("reprise de devis", () => {
     expect(parseQuoteLine(result.rows[6])).toBeNull();
   });
 
-  it("conserve un libellé complet lorsque ses précisions sont imprimées sur plusieurs lignes", async () => {
+  it.each(["au début", "à la fin"])("conserve un libellé sur plusieurs lignes lorsque le prix est imprimé %s du poste", async (pricePosition) => {
     const pdf = await PDFDocument.create();
     const page = pdf.addPage([595, 842]);
     const write = (y: number, cells: string[]) => cells.forEach((value, i) => {
       if (value) page.drawText(value, { x: [24, 54, 300, 348, 409, 489][i], y, size: 9 });
     });
     write(790, ["N", "Désignation", "Unité", "Qté", "PU HT", "Total HT"]);
-    write(766, ["B01", "Lavabo", "u", "3", "24,00", "72,00"]);
-    write(754, ["", "sur colonne"]);
-    write(742, ["", "y compris fixations"]);
-    write(708, ["B02", "Mitigeur", "u", "2", "10,00", "20,00"]);
-    write(696, ["", "thermostatique"]);
-    write(684, ["", "chromé"]);
+    for (const [y, id, first, middle, last, figures] of [
+      [766, "B01", "Lavabo", "sur colonne", "y compris fixations", ["u", "3", "24,00", "72,00"]],
+      [708, "B02", "Mitigeur", "thermostatique", "chromé", ["u", "2", "10,00", "20,00"]],
+    ] as const) {
+      if (pricePosition === "au début") {
+        write(y, [id, first, ...figures]);
+        write(y - 12, ["", middle]);
+        write(y - 24, ["", last]);
+      } else {
+        write(y, [id, `${first} ${middle}`]);
+        write(y - 12, ["", last]);
+        write(y - 24, ["", "", ...figures]);
+      }
+    }
     const result = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf", { type: "application/pdf" }));
     expect(result.rows.map(row => row.title)).toEqual([
       "Lavabo sur colonne y compris fixations", "Mitigeur thermostatique chromé",
