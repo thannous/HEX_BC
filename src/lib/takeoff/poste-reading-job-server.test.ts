@@ -35,7 +35,11 @@ vi.mock("@/lib/takeoff/rules/recompute-server", () => ({ isTakeoffRulesEnabled: 
 // The plan's text as the extraction gives it, which a case of the free label locator sets.
 vi.mock("@/lib/takeoff/vectors/extraction", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/takeoff/vectors/extraction")>();
-  return { ...actual, extractVectorPage: vi.fn(actual.extractVectorPage) };
+  const extractVectorPage = vi.fn(actual.extractVectorPage);
+  return { ...actual, extractVectorPage, createVectorDocumentReader: (bytes: Uint8Array) => ({
+    read: (page: number) => extractVectorPage(bytes, page),
+    close: async () => {},
+  }) };
 });
 vi.mock("@/lib/takeoff/poste-publication-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/takeoff/poste-publication-server")>(), publishTakeoffItemAnswers: vi.fn(),

@@ -387,13 +387,20 @@ export const FALLBACK_SURPLUS = 2;
  * it proposes nothing (the poste stays to locate by hand); so does it without an allowance. `fallbackAdded`: the places
  * the fallback added.
  */
-export function labelPageMarks(input: { extraction: VectorPageExtraction; frame: { width: number; height: number }; page: number;
-  itemId: string; label: string; observations: readonly LabelObservation[]; fallbackAllowance?: number | null;
-  keep?: (point: Point) => boolean; lines?: readonly LabelLine[]; find?: ReturnType<typeof prepareLabelSearch> }) {
-  const { extraction, frame, page } = input;
+export function labelPageMarks(input: PageMarkRequest & { extraction: VectorPageExtraction;
+  keep?: (point: Point) => boolean; lines?: readonly LabelLine[] }) {
+  const { extraction, frame } = input;
   const lines = input.lines ?? labelLines(extraction.texts);
   if (!labelPageReadable(extraction, frame) || !lines.length) return { marks: [] as LabelMark[], located: new Set<number>(), fallbackAdded: 0 };
-  const find = input.find ?? prepareLabelSearch(lines, input.keep ?? labelKeep(extraction));
+  return marksOnReadablePage(input, prepareLabelSearch(lines, input.keep ?? labelKeep(extraction)));
+}
+
+type PageMarkRequest = { frame: { width: number; height: number }; page: number;
+  itemId: string; label: string; observations: readonly LabelObservation[]; fallbackAllowance?: number | null };
+
+/** After labelPageReadable and labelKeep, finding proposals needs only text and the exclusion zones. */
+export function marksOnReadablePage(input: PageMarkRequest, find: ReturnType<typeof prepareLabelSearch>) {
+  const { frame, page } = input;
   const marks: Array<LabelMark & { raw: Box; stacks: Set<object> }> = [];
   const located = new Set<number>();
   let allowance = input.fallbackAllowance ?? null;

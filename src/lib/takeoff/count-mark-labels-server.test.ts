@@ -9,6 +9,7 @@ import {
 } from "./count-mark-labels-server";
 import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
+import * as vectors from "./vectors/extraction";
 import type { VectorPageExtraction } from "./vectors/extraction";
 import type { LabelMark } from "./count-mark-labels";
 
@@ -43,6 +44,76 @@ describe("what a reading's job locates", () => {
 
   it("reads a poste counted in pieces by its sealed unit, never a poste without one", () => {
     expect(labelAnswersOf([answer("a"), answer("b")], [poste("a", "u"), poste("b", null)]).map(({ itemId }) => itemId)).toEqual(["a"]);
+  });
+
+  it("reuses a reader only on two small pages, closes after a dense sheet and frees it before OCR", async () => {
+    const pdf = await PDFDocument.create();
+    for (let index = 0; index < 4; index++) pdf.addPage([600, 400]);
+    const bytes = await pdf.save();
+    const events: string[] = [];
+    let opened = 0;
+    const spy = vi.spyOn(vectors, "createVectorDocumentReader").mockImplementation(() => {
+      const id = ++opened;
+      return {
+        read: async (page: number): Promise<VectorPageExtraction> => {
+          events.push(`read ${id}:${page}`);
+          return { page, pages: 4, width: 600, height: 400, userUnit: 1, rotate: 0,
+            layers: [], groups: [], paths: [], points: new Float32Array(), texts: [],
+            counts: { operators: 0, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
+            timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 },
+            memory: { max_rss_kb: (page === 3 ? 256 : 80) * 1024, heap_used_mb: 20 } };
+        },
+        close: async () => { events.push(`close ${id}`); },
+      };
+    });
+    try {
+      const observations = [1, 2, 3, 4].map((page) => ({ page, ordinal: page, evidence: "« WC »", confidence: 0.9 }));
+      const result = await locateLabelGeneration({
+        bytes, deadline: 60_000, clock: () => 0,
+        answers: [{ itemId: "a", label: "WC", quantity: 4, observations }],
+        readImages: async (_, page) => {
+          events.push(`ocr ${page}`);
+          return { texts: [], complete: true, failure: null };
+        },
+      });
+      expect(events).toEqual(["read 1:1", "read 1:2", "close 1", "read 2:3", "close 2", "read 3:4", "close 3",
+        "ocr 1", "ocr 2", "ocr 3", "ocr 4"]);
+      expect(result.unread).toEqual([]);
+      expect(result.generation).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("waits for a failed reader to close before giving the next page its remaining time", async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([600, 400]);
+    pdf.addPage([600, 400]);
+    const bytes = await pdf.save();
+    const pages: number[] = [];
+    let now = 0;
+    const spy = vi.spyOn(vectors, "createVectorDocumentReader").mockImplementation(() => ({
+      read: async (page) => {
+        pages.push(page);
+        now = 7_990;
+        throw new Error("Page illisible");
+      },
+      close: async () => {
+        await new Promise(resolve => setImmediate(resolve));
+        now += 30;
+      },
+    }));
+    try {
+      const observations = [1, 2].map(page => ({ page, ordinal: page, evidence: "« WC »", confidence: 0.9 }));
+      const result = await locateLabelGeneration({
+        bytes, deadline: 10_000, clock: () => now,
+        answers: [{ itemId: "a", label: "WC", quantity: 2, observations }],
+      });
+      expect(pages).toEqual([1]);
+      expect(result.unread).toEqual([1, 2]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("starts no page once its deadline is near, gives each extraction what is left, and says the pages it did not read", async () => {
