@@ -1,0 +1,115 @@
+import SwiftUI
+
+struct MeasurementsView: View {
+    @Binding var draft: Lengths
+    @Environment(\.dismiss) private var dismiss
+    @State private var input = ""
+    @State private var invalid = false
+    @State private var copied = false
+    @State private var reset = false
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Longueur totale").font(.subheadline)
+                        Text("\(Lengths.metres(draft.total)) m")
+                            .font(.system(size: 38, weight: .semibold, design: .serif))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                        Button(action: copy) {
+                            Label(copied ? "Total copié" : "Copier le total", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(draft.segments.isEmpty)
+                        .tint(.white)
+                    }
+                    .foregroundStyle(.white)
+                }
+                .listRowBackground(Color.ink)
+                Section {
+                    HStack {
+                        TextField("Longueur en mètres", text: $input)
+                            .keyboardType(.decimalPad)
+                            .focused($editing)
+                            .accessibilityIdentifier("longueur")
+                            .onChange(of: input) { invalid = false }
+                            .onSubmit(add)
+                            .frame(minHeight: 44)
+                        Button("Ajouter", action: add)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                    }
+                    if invalid {
+                        Text("Saisissez une longueur positive, comme 2,45. Trois décimales au maximum.")
+                            .foregroundStyle(.red)
+                    }
+                } footer: {
+                    Text("Relevé temporaire sur cet appareil. Copiez le total avant de quitter l’application. Aucun devis n’est modifié.")
+                }
+                if !draft.segments.isEmpty {
+                    Section("Tronçons") {
+                        ForEach(Array(draft.segments.enumerated()), id: \.element.id) { index, segment in
+                            HStack {
+                                Text("Tronçon \(index + 1)")
+                                Spacer()
+                                Text("\(Lengths.metres(segment.millimetres)) m").monospacedDigit()
+                                Button(role: .destructive) {
+                                    draft.remove(segment.id)
+                                    copied = false
+                                } label: {
+                                    Image(systemName: "minus.circle").frame(width: 44, height: 44)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Retirer le tronçon \(index + 1)")
+                            }
+                        }
+                    }
+                    Button("Effacer le relevé", role: .destructive) { reset = true }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.paper)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Relevé de longueurs")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Fermer") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Terminer") { editing = false }
+                }
+            }
+            .confirmationDialog("Effacer tous les tronçons ?", isPresented: $reset, titleVisibility: .visible) {
+                Button("Effacer", role: .destructive) {
+                    draft = Lengths()
+                    copied = false
+                    input = ""
+                }
+                Button("Annuler", role: .cancel) {}
+            }
+        }
+    }
+
+    private func add() {
+        if draft.add(input) {
+            copied = false
+            input = ""
+        } else {
+            invalid = true
+        }
+    }
+
+    private func copy() {
+        UIPasteboard.general.setItems(
+            [["public.utf8-plain-text": Lengths.metres(draft.total)]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(600)]
+        )
+        copied = true
+        editing = false
+    }
+}

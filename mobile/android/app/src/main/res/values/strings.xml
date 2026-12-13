@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brand" translatable="false">MergeOne</string>
+    <string name="back">Retour</string>
+    <string name="navigation">Navigation</string>
+    <string name="home">Accueil</string>
+    <string name="refresh">Actualiser</string>
+    <string name="unavailable">Espace indisponible</string>
+    <string name="offline_help">Vérifiez votre connexion ou continuez votre relevé hors ligne.</string>
+    <string name="retry">Réessayer</string>
+    <string name="work_offline">Ouvrir le relevé</string>
+    <string name="external_title">Quitter MergeOne ?</string>
+    <string name="external_text">Le lien ouvre %1$s dans une autre application.</string>
+    <string name="external_open">Ouvrir dans le navigateur</string>
+    <string name="blocked">Cette adresse ne peut pas être ouverte dans MergeOne.</string>
+    <string name="no_picker">La sélection de fichiers est indisponible.</string>
+    <string name="cancel">Annuler</string>
+    <string name="close">Fermer</string>
+    <string name="measure">Relevé</string>
+    <string name="measure_title">Relevé de longueurs</string>
+    <string name="total">Longueur totale</string>
+    <string name="copy">Copier le total</string>
+    <string name="copied">Total copié</string>
+    <string name="metres">%1$s m</string>
+    <string name="length">Longueur en mètres</string>
+    <string name="add">Ajouter</string>
+    <string name="invalid">Saisissez une longueur positive, comme 2,45. Trois décimales au maximum.</string>
+    <string name="temporary">Relevé temporaire sur cet appareil. Copiez le total avant de quitter l’application. Aucun devis n’est modifié.</string>
+    <string name="segment">Tronçon %1$d</string>
+    <string name="remove_label">Retirer ce tronçon</string>
+    <string name="remove">Retirer le tronçon %1$d</string>
+    <string name="erase">Effacer le relevé</string>
+    <string name="confirm_erase">Effacer tous les tronçons ?</string>
+    <string name="erase_action">Effacer</string>
+</resources>

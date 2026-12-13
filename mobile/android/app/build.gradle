@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'fr.mergeone.mobile'
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = 'fr.mergeone.mobile'
+        minSdk = 29
+        targetSdk = 37
+        versionCode = 1
+        versionName = '0.1.0'
+    }
+
+    buildFeatures {
+        buildConfig = true
+        resValues = true
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = '.local'
+            resValue 'string', 'app_name', 'MergeOne Local'
+            buildConfigField 'String', 'WEB_ORIGIN', '"http://localhost:3001"'
+        }
+        release {
+            resValue 'string', 'app_name', 'MergeOne'
+            buildConfigField 'String', 'WEB_ORIGIN', '"https://hex-bc.vercel.app"'
+        }
+    }
+}

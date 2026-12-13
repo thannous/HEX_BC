@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/measurements" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingStart="20dp" android:paddingEnd="4dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView style="@style/Heading" android:text="@string/measure_title" />
+        <Button android:id="@+id/close" style="@style/Action" android:text="@string/close" />
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:fillViewport="true" android:scrollbarStyle="outsideOverlay">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:id="@+id/readings" android:orientation="vertical"
+            android:paddingHorizontal="@dimen/gutter" android:paddingBottom="32dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="16dp"
+                android:background="@drawable/total_background" android:layout_marginTop="12dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/total" android:textSize="16sp" android:textColor="@android:color/white" />
+                <TextView android:id="@+id/total" android:layout_width="match_parent" android:layout_height="60dp"
+                    android:textColor="@android:color/white" android:fontFamily="serif"
+                    android:accessibilityLiveRegion="polite" android:maxLines="1"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="15sp"
+                    android:autoSizeMaxTextSize="40sp" android:gravity="center_vertical" />
+                <Button android:id="@+id/copy" style="@style/Action" android:text="@string/copy"
+                    android:textColor="@android:color/white" android:paddingHorizontal="0dp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="18dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <EditText android:id="@+id/length" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:minHeight="52dp" android:hint="@string/length"
+                    android:layout_marginEnd="8dp" android:imeOptions="actionDone|flagNoExtractUi"
+                    android:inputType="numberDecimal" android:saveEnabled="false" android:importantForAutofill="no"
+                    android:textSize="17sp" android:textColor="@color/ink" />
+                <Button android:id="@+id/add" style="@style/Primary" android:text="@string/add" />
+            </LinearLayout>
+            <TextView android:id="@+id/error" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite" android:visibility="gone" android:text="@string/invalid"
+                android:textSize="15sp" android:textColor="@color/danger" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/temporary" android:textColor="#505B69" android:textSize="14sp"
+                android:layout_marginVertical="12dp" />
+            <LinearLayout android:id="@+id/segments" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical" />
+            <Button android:id="@+id/erase" style="@style/Action" android:layout_gravity="center"
+                android:text="@string/erase" android:textColor="@color/danger" android:layout_marginTop="12dp" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

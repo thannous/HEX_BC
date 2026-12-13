@@ -1,0 +1,16 @@
+# Conserver les sources, jamais les profils de signature ni les binaires.
+**/build/
+**/.gradle/
+**/.kotlin/
+**/local.properties
+**/xcuserdata/
+**/DerivedData/
+**/.idea/
+*.keystore
+*.jks
+*.mobileprovision
+*.p12
+*.apk
+*.aab
+*.ipa
+*.app/

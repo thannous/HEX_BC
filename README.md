@@ -17,7 +17,7 @@ La base persiste entre les sessions. Après avoir arrêté Next, `npm run supaba
 
 Pour le build de production sur cette même base locale, lancez `npm run local:production`.
 Les deux commandes acceptent un autre port avec `-- --port 3002`.
-Pour une tablette, consultez [l’accès HTTPS](docs/testing/development-https.md).
+Sur tablette, utilisez [l’accès HTTPS](docs/testing/development-https.md).
 Pour l’assistant, suivez [la connexion au forfait ChatGPT](docs/testing/chatgpt-local.md#utilisation).
 
 ## Contribuer
@@ -26,4 +26,4 @@ Activez les contrôles avant envoi avec `git config --local core.hooksPath .gith
 Après un commit qui modifie l’affichage initial, `npm run e2e:army:affected` lance les parcours concernés.
 Les [commandes](package.json), le [cadre de contribution](AGENTS.md) et les [procédures d’exploitation](docs/README.md) sont dans le dépôt.
 
-[Contrat OpenAPI](openapi.json) · [Historique des versions](CHANGELOG.md)
+[iOS et Android](mobile/README.md) · [Contrat OpenAPI](openapi.json) · [Historique des versions](CHANGELOG.md)
