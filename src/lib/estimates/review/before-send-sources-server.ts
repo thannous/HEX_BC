@@ -30,32 +30,62 @@ async function intake({ context, project }: AffaireAccess) {
 const signature = (sources: Sources) => sources.map(s => [s.document_id, s.source_version, s.revision, s.document_name, s.kind]);
 
 async function readDpgf(dossier: Dossier, access: AffaireAccess, items: Item[], sources: Sources,
-  head: Awaited<ReturnType<typeof reviewDpgfHead>>) {
-  const { source, mapping, ambiguous } = head;
+  head: Awaited<ReturnType<typeof reviewDpgfHead>>, selected?: string) {
+  const { source, mapping, candidates } = head;
+  const { coverage } = dossier;
   const deposit = sources.filter(s => s.kind === "dpgf");
-  dossier.revisions.push(head);
-  if (ambiguous || deposit.length > 1) {
-    dossier.notes.push("Plusieurs DPGF ou imports. Impossible d’identifier la référence à comparer.");
+  const document = (id: string | null) => deposit.find(d => d.document_id === id);
+  const entries = candidates.map(c => {
+    const piece = document(c.documentId);
+    const date = c.created_at.slice(0, 10).split("-").reverse().join("/");
+    const label = [piece ? pieceLabel(piece) : c.filename, "import du " + date, c.row_count + (c.row_count === 1 ? " ligne" : " lignes"),
+      c.status !== "completed" && "incomplet"].filter(Boolean).join(" · ");
+    return { id: c.id, label };
+  });
+  for (const piece of deposit) {
+    if (!candidates.some(c => c.documentId === piece.document_id)) {
+      entries.push({ id: "document:" + piece.document_id, label: pieceLabel(piece) + " · sans import identifié" });
+    }
+  }
+  const labels = Map.groupBy(entries, entry => entry.label);
+  const options = entries.map(({ id, label }) => ({ id, label: labels.get(label)!.length === 1 ? label : label + " · " + id.slice(-8) }));
+  const choice = selected ? options.find(o => o.id === selected) : options.length === 1 ? options[0] : undefined;
+  dossier.revisions.push([head, selected]);
+  coverage.dpgf = { options, selected: choice?.id, explicit: !!selected, status: "unread", reason: "Lecture indisponible." };
+  const skipped = choice ? coverage.excluded : coverage.unread;
+  for (const option of options) {
+    if (option.id !== choice?.id) skipped.push("DPGF · " + option.label);
+  }
+  const fail = (note: string) => {
+    coverage.dpgf!.reason = note;
+    dossier.notes.push(note);
+    if (choice) coverage.unread.push("DPGF · " + choice.label + " · " + note);
+    return false;
+  };
+  if (!choice) return fail(selected ? "La DPGF choisie est indisponible. Choisissez une nouvelle référence."
+    : options.length ? "Plusieurs DPGF ou imports. Choisissez la référence contractuelle pour comparer les quantités."
+    : "DPGF liée absente. Contrôle exhaustif des postes et quantités impossible.");
+  if (!source || choice.id !== source.id) return fail("DPGF reçue sans import lié. Impossible de rapprocher ses lignes.");
+  const chosen = source;
+  if (mapping?.status !== "validated" || chosen.status !== "completed")
+    return fail("Import incomplet ou correspondance des colonnes non validée. Rapprochement impossible.");
+  const piece = document(chosen.documentId);
+  if (!piece && (deposit.length || chosen.documentId))
+    return fail("La pièce d’origine de cet import ne peut pas être confirmée dans le dossier.");
+  const rows = await reviewDpgfRows(access, head, piece?.document_id ?? null);
+  if (!rows) return fail("Import incomplet ou pièce différente. Quantités non valorisées.");
+  const start = dossier.notes.length;
+  if (!piece) dossier.notes.push("Seules les lignes importées ont été lues. Vérifiez l’indice sur la pièce originale.");
+  const count = mappedDemands(dossier, rows, chosen, items, piece ? [piece.document_id] : []);
+  const reasons = dossier.notes.slice(start);
+  coverage.dpgf.reason = reasons.join(" ");
+  if (!count) {
+    coverage.unread.push("DPGF · " + chosen.filename + " · aucun article exploitable");
     return false;
   }
-  if (!source) {
-    dossier.notes.push(deposit.length
-      ? "DPGF reçue sans import lié. Impossible de rapprocher toutes ses lignes · " + deposit.map(pieceLabel).slice(0, 3).join(", ")
-      : "DPGF liée absente. Contrôle exhaustif des postes et quantités impossible.");
-    return false;
-  }
-  if (mapping?.status !== "validated" || source.status !== "completed") {
-    dossier.notes.push("DPGF " + source.filename + " · correspondance des colonnes non validée. Rapprochement complet impossible.");
-    return false;
-  }
-  const rows = await reviewDpgfRows(access, head, deposit[0]?.document_id ?? null);
-  if (!rows) {
-    dossier.notes.push("DPGF " + source.filename + " · import incomplet ou pièce différente. Quantités non valorisées.");
-    return false;
-  }
-  dossier.pieces.push("DPGF · " + (deposit[0] ? pieceLabel(deposit[0]) : source.filename) + " · import du " + source.created_at.slice(0, 10));
-  mappedDemands(dossier, rows, source, items, sources.map(p => p.document_id));
-  return dossier.demands.some(d => d.kind === "DPGF");
+  coverage.dpgf.status = reasons.length ? "partial" : "compared";
+  dossier.pieces.push("DPGF · " + choice.label + (selected ? " · référence choisie" : " · import unique"));
+  return true;
 }
 
 async function registerSnapshot(projectId: string, versionId: string, signal: AbortSignal) {
@@ -139,7 +169,7 @@ async function takeoff(dossier: Dossier, access: AffaireAccess, plans: Selection
 }
 
 /** A failed reader leaves a named gap. A change of edition invalidates the entire report. */
-export async function beforeSendSources(projectId: string, versionId: string, items: Item[], signal: AbortSignal, local: boolean) {
+export async function beforeSendSources(projectId: string, versionId: string, items: Item[], signal: AbortSignal, local: boolean, dpgfReference?: string) {
   const dossier = dossierReview();
   const access = await requireAffaireAccess(projectId, "read");
   if (access.project.id !== projectId) throw stale();
@@ -149,6 +179,7 @@ export async function beforeSendSources(projectId: string, versionId: string, it
     catch (error) {
       signal.throwIfAborted();
       if (error instanceof AssistantToolError) throw error;
+      dossier.coverage.unread.push(name + " · lecture indisponible");
       dossier.notes.push(name + " · lecture indisponible. Contrôle incomplet.");
     }
   }
@@ -162,8 +193,8 @@ export async function beforeSendSources(projectId: string, versionId: string, it
   const sources = await optional("Inventaire des pièces", () => intake(access));
   const decisions = await optional("Registre des additifs", () => registerSnapshot(projectId, versionId, signal));
   const addenda = decisions && register(dossier, decisions);
-  const head = await optional("Imports DPGF", () => reviewDpgfHead(access));
-  const mapped = sources && head && await optional("DPGF", () => readDpgf(dossier, access, items, sources, head));
+  const head = await optional("Imports DPGF", () => reviewDpgfHead(access, dpgfReference));
+  const mapped = sources && head && await optional("DPGF", () => readDpgf(dossier, access, items, sources, head, dpgfReference));
   const selection = await optional("Plans et métrés", async () => {
     const member = await getAuthenticatedTakeoffContext();
     if (member.tenantId !== access.context.tenantId || member.userId !== access.context.userId) throw stale();
@@ -172,7 +203,12 @@ export async function beforeSendSources(projectId: string, versionId: string, it
   let measured: string | undefined;
   if (selection) {
     dossier.revisions.push([selection.revision, selection.versions, selection.usable.map(s => [s.document_id, s.content_hash, s.pages])]);
-    for (const plan of selection.usable) dossier.pieces.push("Plan · " + pieceLabel(plan) +
+    for (const plan of selection.selected) {
+      if (!selection.index.has(plan.document_id)) dossier.coverage.excluded.push("Plan · " + pieceLabel(plan) + " · remplacé ou ambigu");
+    }
+    const unselected = selection.versions.filter(([id]) => !selection.selected.some(plan => plan.document_id === id)).length;
+    if (unselected) dossier.coverage.excluded.push(unselected + " plan(s) hors de la sélection confirmée");
+    for (const plan of selection.usable) dossier.pieces.push("Plan · indice vérifié · " + pieceLabel(plan) +
       (plan.pages.length ? " · p. " + plan.pages.slice(0, 10).join(", ") + (plan.pages.length > 10 ? "…" : "") : ""));
     if (!selection.usable.length) dossier.notes.push("Aucun plan confirmé à jour. Contrôle des mesures sur plan impossible.");
     if (selection.selected.length !== selection.usable.length) dossier.notes.push("Plans remplacés ou ambigus écartés · " +
@@ -193,7 +229,7 @@ export async function beforeSendSources(projectId: string, versionId: string, it
     if (selection.revision !== current.revision || JSON.stringify(selection.versions) !== JSON.stringify(current.versions) ||
         JSON.stringify(selection.usable) !== JSON.stringify(current.usable)) throw stale();
   }
-  if (head && JSON.stringify(head) !== JSON.stringify(await reviewDpgfHead(access))) throw stale();
+  if (head && JSON.stringify(head) !== JSON.stringify(await reviewDpgfHead(access, dpgfReference))) throw stale();
   if (sources) {
     const before = signature(sources);
     dossier.revisions.push(before);

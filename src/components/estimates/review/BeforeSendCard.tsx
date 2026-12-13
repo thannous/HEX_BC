@@ -35,11 +35,12 @@ export function BeforeSendCard({ card, projectId, versionId, decision, decide, l
   const links = sources(card, projectId, versionId);
   const ids = [...new Set([card.ligne, ...(card.lignes ?? [])].filter((id): id is string => !!id))];
   const [variant, label] = levels[card.niveau];
-  return <article className="grid min-w-0 gap-2 rounded-control border border-border p-4 [overflow-wrap:anywhere]">
+  return <article className="grid min-w-0 shrink-0 gap-2 rounded-control border border-border p-4 [overflow-wrap:anywhere]">
     <div className="flex flex-wrap items-center gap-2">
       <Badge variant={variant}>{label}</Badge>
       <h3 className="min-w-0 flex-1 basis-52 font-semibold">{card.titre}</h3>
-      {card.impactHtCentimes != null && <span className="font-medium tabular-nums">Écart estimé · {money(card.impactHtCentimes)} HT</span>}
+      {card.impactHtCentimes != null ? <span className="font-medium tabular-nums">Écart estimé · {money(card.impactHtCentimes)} HT</span>
+        : card.niveau !== "info" && <span className="text-xs text-muted-foreground">Impact inconnu</span>}
     </div>
     <p className="whitespace-pre-line">{card.constat}</p>
     {card.proposition && <p className="text-muted-foreground">{card.proposition}</p>}

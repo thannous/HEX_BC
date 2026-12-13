@@ -30,3 +30,15 @@ it("sépare la lecture de l’écran du contrat public, même pour le même memb
   await readDraftReview(input);
   expect(mocks.review).toHaveBeenLastCalledWith(owner, expect.objectContaining({ memberReview: false }));
 });
+
+it("réserve le choix d’un import DPGF à la revue du membre et valide son identifiant", async () => {
+  const dpgfReference = "00000000-0000-4000-8000-000000000057";
+  for (const result of [await readDraftReview({ ...input, dpgfReference }),
+    await readDraftReview({ ...input, query: { ...input.query, dpgfReference } }),
+    await readBeforeSendReview({ ...input, owner, dpgfReference: "invalide" })]) expect(result).toHaveProperty("erreur");
+  expect(mocks.review).not.toHaveBeenCalled();
+  await readBeforeSendReview({ ...input, owner, dpgfReference });
+  expect(mocks.review).toHaveBeenCalledExactlyOnceWith(owner, expect.objectContaining({ memberReview: true, dpgfReference }));
+  await readBeforeSendReview({ ...input, owner, dpgfReference: "document:" + dpgfReference });
+  expect(mocks.review).toHaveBeenLastCalledWith(owner, expect.objectContaining({ dpgfReference: "document:" + dpgfReference }));
+});

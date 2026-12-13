@@ -29,6 +29,7 @@ const copy = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const source = { referenceRevision: 1, activeCopyId: copy, requirements: [] };
 const addendum = { id: "00000000-0000-4000-8000-000000000033", file_name: "Additif C.txt", revision: "C",
   mime_type: "text/plain", document_kind: "annexes", size_bytes: 300, storage_path: "p", updated_at: "2026-03-01T10:00:00Z" };
+const imported = { id: "import", filename: "Prix.xlsx", status: "completed", created_at: "2026-07-14", row_count: 1, documentId: null };
 const signal = new AbortController().signal;
 const read = (local = true) => beforeSendSources("projet", "devis", [], signal, local);
 
@@ -38,7 +39,7 @@ beforeEach(() => {
   mocks.coverage.mockResolvedValue({ activeCopyId: null, referenceRevision: 0, requirements: [] });
   mocks.register.mockResolvedValue({ items: [], nextCursor: null });
   mocks.intake.mockResolvedValue([]);
-  mocks.dpgf.mockResolvedValue({ source: null, mapping: null, ambiguous: false });
+  mocks.dpgf.mockResolvedValue({ source: null, mapping: null, candidates: [] });
   mocks.takeoff.mockResolvedValue(member);
   mocks.selection.mockResolvedValue({ selected: [], usable: [], versions: [], confirmed: [], revision: 1 });
   mocks.table.mockResolvedValue({ list: null, projectId: "projet", page: { lines: [], offset: 0, total: 0 } });
@@ -80,22 +81,22 @@ describe("Lectures avant envoi", () => {
   });
 
   it("distingue l’import exploitable d’une pièce manquante, même si le métré est indisponible", async () => {
-    mocks.dpgf.mockResolvedValue({ source: { id: "import", filename: "Prix.xlsx", status: "completed", created_at: "2026-07-14" },
-      mapping: { status: "validated", id: "m" }, ambiguous: false });
+    mocks.dpgf.mockResolvedValue({ source: imported, mapping: { status: "validated", id: "m" }, candidates: [imported] });
     mocks.mapped.mockResolvedValue([{ id: "r", payload: { mapped_row: { designation: "Clapet", unit: "u", quantity: 3 } } }]);
     mocks.table.mockRejectedValue(new Error("erreur interne privée"));
     const data = await read();
     expect(data.demands[0]).toMatchObject({ kind: "DPGF", title: "Clapet", quantity: 3 });
+    expect(data.coverage.dpgf?.status).toBe("partial");
     expect(data.notes.join(" ")).toMatch(/Postes du métré.*CCTP absent/);
     expect(JSON.stringify(data)).not.toContain("privée");
-    expect(mocks.dpgf).toHaveBeenCalledWith({ context: member, project: { id: "projet" } });
+    expect(mocks.dpgf).toHaveBeenCalledWith({ context: member, project: { id: "projet" } }, undefined);
   });
 
   it("n’élit jamais un import ambigu et refuse le remplacement du mapping pendant la revue", async () => {
-    mocks.dpgf.mockResolvedValue({ ambiguous: true });
+    mocks.dpgf.mockResolvedValue({ candidates: [imported, { ...imported, id: "autre" }], source: null });
     expect((await read()).notes.join(" ")).toContain("Plusieurs DPGF");
     expect(mocks.mapped).not.toHaveBeenCalled();
-    mocks.dpgf.mockResolvedValueOnce({ ambiguous: false, source: null });
+    mocks.dpgf.mockResolvedValueOnce({ candidates: [], source: null });
     await expect(read()).rejects.toThrow("changé");
   });
 
@@ -145,4 +146,65 @@ describe("Lectures avant envoi", () => {
     expect(mocks.doc).not.toHaveBeenCalled();
     expect(mocks.coverage).not.toHaveBeenCalled();
   });
+});
+
+it("distingue la pièce choisie, les imports écartés et les sources non lues sans se fier au nom", async () => {
+  const deposit = ["1", "2"].map(n => ({ ...addendum, id: "piece-" + n, document_kind: "dpgf",
+    file_name: "Lot.xlsx", revision: n }));
+  const candidates = deposit.map(d => ({ ...imported, id: "import-" + d.revision, filename: d.file_name, documentId: d.id }));
+  const [first, chosen] = candidates;
+  mocks.intake.mockResolvedValue(deposit);
+  mocks.dpgf.mockResolvedValue({ candidates, source: null, mapping: null });
+  const uncertain = await read();
+  expect(uncertain.coverage.unread).toHaveLength(2);
+  expect(mocks.mapped).not.toHaveBeenCalled();
+  const head = { candidates, source: chosen, mapping: { status: "validated" } };
+  mocks.dpgf.mockResolvedValue(head);
+  mocks.mapped.mockResolvedValue([{ id: "r", payload: { row_index: 2,
+    raw_row: { _timax_provenance: { source_document_id: chosen.documentId, source_page: 4, table_index: 1 } },
+    mapped_row: { designation: "Purgeur", unit: "u", quantity: 3 } } }]);
+  const chosenReview = () => beforeSendSources("projet", "devis", [], signal, true, chosen.id);
+  const selected = await chosenReview();
+  expect(mocks.mapped).toHaveBeenLastCalledWith(expect.anything(), head, chosen.documentId);
+  expect(selected.demands[0]).toMatchObject({ title: "Purgeur", quantity: 3, access: { piece: chosen.documentId, page: 4 } });
+  expect(selected.coverage.dpgf).toMatchObject({ selected: chosen.id, status: "compared" });
+  expect(selected.coverage.excluded.join(" ")).toContain("Lot.xlsx · indice 1");
+  expect(selected.pieces.join(" ")).toContain("Lot.xlsx · indice 2");
+  mocks.mapped.mockResolvedValue(null);
+  const incomplete = await chosenReview();
+  expect(incomplete.coverage.dpgf).toMatchObject({ status: "unread", reason: expect.stringContaining("incomplet") });
+  expect(incomplete.pieces).toEqual([]);
+  expect(incomplete.demands).toEqual([]);
+  mocks.dpgf.mockResolvedValue({ candidates: [first], source: null, mapping: null });
+  const removed = await chosenReview();
+  expect(removed.coverage.dpgf?.selected).toBeUndefined();
+  expect(removed.notes.join(" ")).toContain("DPGF choisie est indisponible");
+  expect(mocks.mapped).toHaveBeenCalledTimes(2);
+});
+
+it("n’attribue jamais un import à une pièce dont la provenance diffère, même sur choix manuel", async () => {
+  const source = { ...imported, documentId: "autre" };
+  mocks.intake.mockResolvedValue([{ ...addendum, document_kind: "dpgf", file_name: source.filename }]);
+  mocks.dpgf.mockResolvedValue({ candidates: [source], source, mapping: { status: "validated" } });
+  const data = await beforeSendSources("projet", "devis", [], signal, true, source.id);
+  expect(data.coverage.dpgf?.status).toBe("unread");
+  expect(data.notes.join(" ")).toContain("pièce d’origine");
+  expect(mocks.mapped).not.toHaveBeenCalled();
+});
+
+it("permet de retenir un original sans import et le laisse non lu, sans se rabattre sur un homonyme", async () => {
+  const original = { ...addendum, document_kind: "dpgf", file_name: "Lot.xlsx" };
+  mocks.intake.mockResolvedValue([original]);
+  const source = { ...imported, filename: original.file_name };
+  mocks.dpgf.mockResolvedValue({ candidates: [source], source, mapping: { status: "validated" } });
+  const ambiguous = await read();
+  expect(ambiguous.coverage.dpgf?.selected).toBeUndefined();
+  const reference = "document:" + original.id;
+  const data = await beforeSendSources("projet", "devis", [], signal, true, reference);
+  expect(data.coverage.dpgf).toMatchObject({ selected: reference, status: "unread", explicit: true });
+  expect(data.coverage.unread[0]).toMatch(/Lot.xlsx.*sans import/);
+  expect(data.coverage.excluded[0]).toContain("import du");
+  expect(data.notes.join(" ")).toContain("Impossible de rapprocher");
+  expect(data.demands).toEqual([]);
+  expect(mocks.mapped).not.toHaveBeenCalled();
 });

@@ -106,3 +106,62 @@ describe("Prix avant envoi", () => {
       expect(cards.some(c => c.titre.includes("Baisse"))).toBe(compare);
     });
 });
+
+describe("Familles de diamètres avant envoi", () => {
+  it.each([
+    ["Tube galva DN: 25 mm", "Tube acier galvanisé DN32"],
+    ["Tuyau PE-HD diamètre nominal 25", "Tuyau PEHD DN = 32"],
+    ["Coude fonte SMU DN 25", "Coude SMU DN32"],
+    ["Conduite acier inoxydable 316L DN25", "Conduite inox 316L DN32"],
+    ["Tube Cu DN 25", "Tube cuivre DN32"],
+  ])("accepte les graphies équivalentes de %s et %s sans relâcher le seuil", (a, b) => {
+    const pair = (pu: number) => run([make(25, 1000, { title: a }), make(32, pu, { title: b })]);
+    expect(pair(1490)).toMatchObject({ pairs: 1, cards: [] });
+    expect(pair(1500).cards[0].constat).toMatch(/\+50 %.*seuil de 50/);
+    expect(pair(999).cards[0].constat).toContain("−0,1 %");
+  });
+
+  it("retrouve le DN dans le descriptif seul ou répété sans compter une paire deux fois", () => {
+    const items = [25, 32, 40, 50, 65].map((dn, i) => make(dn, 2000, {
+      title: i % 2 ? "Raccord cuivre" : "Raccord cuivre DN" + dn, description: "DN " + dn + " brasé sous dalle",
+    }));
+    expect(run(items)).toMatchObject({ pairs: 4, cards: [] });
+  });
+
+  it("explique les DN seuls d’une rubrique de conduites sans extrapoler aux autres rubriques ou aux titres mixtes", () => {
+    const section = "Tubes en acier galvanisé PN16";
+    const a = make(25, 2000, { title: "DN 25", parent_id: "A" });
+    const b = make(32, 1800, { title: "DN 32", parent_id: "A" });
+    expect(run([a, b], { section }).cards[0].constat).toContain("Rubrique " + section);
+    expect(run([a, { ...b, parent_id: "B" }], { section }).pairs).toBe(0);
+    for (const heading of ["Tubes et raccords cuivre", "Inox", "Tubes", "Tubes acier / cuivre", "Lot technique",
+      "Tubes acier – cuivre", "Tubes cuivre PVC", "Tubes PEHD-PVC"]) {
+      expect(run([a, b], { section: heading }).pairs).toBe(0);
+    }
+  });
+
+  it.each([
+    ["Tube inox 304L DN25", "Tube inox 316L DN32"],
+    ["Tube acier DN25 Ø33", "Tube acier DN32 Ø42"],
+    ["Tube cuivre DN25", "Tube cuivre Ø32"],
+    ["Coude acier 45° DN25", "Coude acier 90° DN32"],
+    ["Tube cuivre DN25 ép. 2 mm", "Tube cuivre DN32 ép. 3 mm"],
+    ["Tube acier CHW-S DN25", "Tube acier CHW-R DN32"],
+    ["Tube acier DN25 sans isolation", "Tube acier DN32 avec isolation"],
+    ["Tube PVC DN25 à 50", "Tube PVC DN32 à 50"],
+    ["Raccord laiton 1/2 M 3/4 F DN20", "Raccord laiton 3/4 M 1/2 F DN25"],
+    ["Raccord laiton 1/2 M DN20", "Raccord laiton 1/2 m DN25"],
+    ["Joint acier DN20 sans pose avec dépose", "Joint acier DN25 avec pose sans dépose"],
+  ])("sépare %s de %s", (a, b) => {
+    expect(run([make(25, 2000, { title: a }), make(32, 1000, { title: b })]).pairs).toBe(0);
+  });
+
+  it("conserve le transport, le mode de pose et les diamètres secondaires dans les conditions", () => {
+    const origin = { kind: "reference" as const, selection_id: crypto.randomUUID(), source_id: crypto.randomUUID() };
+    expect(run([make(25, 1000, { fo_price_origin: { ...origin, transport_mode: "included" } }),
+      make(32, 800, { fo_price_origin: { ...origin, transport_mode: "excluded" } })]).pairs).toBe(0);
+    for (const description of ["DN32 en tranchée", "DN25 sous dalle", "DN32 × 15 sous dalle", "DN32 / 15 sous dalle"]) {
+      expect(run([make(25, 1000, { description: "DN25 sous dalle" }), make(32, 800, { description })]).pairs).toBe(0);
+    }
+  });
+});

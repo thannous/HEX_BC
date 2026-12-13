@@ -2,7 +2,8 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { readBeforeSendReview } from "@/app/dashboard/_actions/estimate-review";
-import type { Report } from "@/lib/estimates/review/contract";
+import type { BeforeSendDetails, ReviewGroup } from "@/lib/estimates/review/before-send-summary";
+import type { Card, Report } from "@/lib/estimates/review/contract";
 import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 
 export type ReviewSession = {
@@ -11,8 +12,23 @@ export type ReviewSession = {
 };
 
 export type Decision = { kind: "exception" | "later"; note: string };
-type Result = { report: Report; decisions: Record<number, Decision> };
-type Read = "verify" | "refresh" | "more";
+export type Result = {
+  report: Report; decisions: Record<number, Decision>; details?: BeforeSendDetails;
+  group: ReviewGroup; cards: Map<number, Card>; requestedReference?: string;
+};
+type Read = "verify" | "refresh" | "more" | "group";
+
+// A jump to the last group must not fetch every intervening page or renumber local decisions.
+function visible(result: Result) {
+  const { start, count } = result.details?.groups[result.group] ?? { start: 0, count: result.report.total };
+  const rows = [];
+  let index = start;
+  while (index < start + count && result.cards.has(index)) {
+    rows.push({ card: result.cards.get(index)!, index });
+    index++;
+  }
+  return { rows, count, next: rows.length < count ? index : null };
+}
 
 /** One instance per member, project and version. Only a fresh, identical report can reuse a decision. */
 export function useBeforeSendReview({ open, token, projectId, versionId, owner }: ReviewSession) {
@@ -23,46 +39,61 @@ export function useBeforeSendReview({ open, token, projectId, versionId, owner }
   if (!open && verified) setVerified(false);
   const [loading, setLoading] = useState<Read>();
   const request = useRef<AbortController | null>(null);
+  const reference = useRef<string | undefined>(undefined);
   const previous = result?.report;
   const stale = !token ? "Enregistrez les modifications avant d’actualiser la revue."
     : previous && !sameEstimateVersionToken(previous.revision, token) ? "Le devis a changé. La revue est à actualiser."
     : changed ? "Les pièces ou les données de calcul ont changé. La revue est à actualiser." : "";
 
-  async function read(mode: Read) {
+  async function read(mode: Read, options?: { group?: ReviewGroup; dpgfReference?: string }) {
     if (!token || !open || request.current || (mode !== "refresh" && stale)) return;
-    if (mode === "more" && previous?.suite == null) return;
+    const group = options?.group ?? result?.group ?? "overview";
+    const start = mode === "more" && result ? visible(result).next :
+      mode === "group" ? result?.details?.groups[group].start : 0;
+    if (start == null) return;
+    if (mode === "group" && result?.cards.has(start)) {
+      setResult({ ...result, group });
+      return;
+    }
+    const dpgfReference = options?.dpgfReference ?? reference.current;
+    // A return to this tab must resume the member's choice, even if the request was interrupted.
+    const switching = dpgfReference !== result?.requestedReference;
+    reference.current = dpgfReference;
+    if (switching) setVerified(false);
     const controller = new AbortController();
     request.current = controller;
     setLoading(mode);
     setError("");
     try {
       const response = await readBeforeSendReview({ projectId, versionId, token, owner,
-        query: { theme: "avant_envoi", ...(mode === "more" && previous && { empreinte: previous.empreinte, debut: previous.suite }) } });
+        ...(dpgfReference && { dpgfReference }),
+        query: { theme: "avant_envoi", ...(start && previous && { empreinte: previous.empreinte, debut: start }) } });
       if (controller.signal.aborted) return;
       if ("erreur" in response) {
         setError(response.erreur);
-        setResult(undefined);
+        setVerified(false);
         return;
       }
       const next = response.report;
       if (next.theme !== "avant_envoi" || !next.bilan || next.version !== versionId || !sameEstimateVersionToken(next.revision, token)) {
         setError("La version affichée a changé. Rechargez le devis.");
-        setResult(undefined);
+        setVerified(false);
         return;
       }
-      if (previous && previous.empreinte !== next.empreinte && mode !== "refresh") {
+      if (previous && previous.empreinte !== next.empreinte && mode !== "refresh" && !switching) {
         setChanged(true);
         return;
       }
       setChanged(false);
       setVerified(true);
-      if (previous?.empreinte !== next.empreinte) setResult({ report: next, decisions: {} });
-      else if (mode === "more") setResult(current => current && ({ ...current, report: {
-        ...next, observations: [...current.report.observations, ...next.observations],
-      } }));
+      const same = !switching && previous?.empreinte === next.empreinte;
+      const cards = new Map(same ? result?.cards : undefined);
+      next.observations.forEach((card, i) => cards.set(start + i, card));
+      setResult({ report: next, details: response.details, cards, requestedReference: dpgfReference,
+        group: same ? group : "overview", decisions: same && result ? result.decisions : {} });
     } catch {
       if (!controller.signal.aborted) {
-        setResult(undefined);
+        setVerified(false);
         setError("Lecture interrompue. Relancez la revue.");
       }
     } finally {
@@ -116,5 +147,5 @@ export function useBeforeSendReview({ open, token, projectId, versionId, owner }
     });
   }
 
-  return { result: verified ? result : undefined, stale, error, loading, read, decide };
+  return { result: verified && result ? { ...result, ...visible(result) } : undefined, stale, error, loading, read, decide };
 }

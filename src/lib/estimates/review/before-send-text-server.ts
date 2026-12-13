@@ -85,6 +85,14 @@ export async function inspectTexts(dossier: Dossier, input: {
   for (const piece of sources.filter(s => s.kind !== "plan" && isAddendum(s))) {
     texts.push({ kind: "Additif", name: pieceLabel(piece), document: piece.document_id });
   }
+  const selected = new Set(texts.map(s => s.document));
+  for (const piece of cctp) {
+    if (!selected.has(piece.document_id)) dossier.coverage.excluded.push("CCTP · " + pieceLabel(piece) + " · hors référence");
+  }
+  for (const piece of sources.filter(s => s.kind === "other" && !isAddendum(s))) {
+    dossier.coverage.excluded.push(pieceLabel(piece) + " · hors contrôle des textes");
+  }
+  for (const source of texts.slice(6)) dossier.coverage.unread.push(source.kind + " · " + source.name + " · limite de lecture");
   const limit = AbortSignal.any([signal, AbortSignal.timeout(18_000)]);
   if (texts.length > 6) dossier.notes.push("Lecture des textes limitée aux six premières pièces sur " + texts.length + ".");
   const known = dossier.demands.filter(d => d.kind === "CCTP").map(d => [d.title, d.detail].filter(Boolean).map(s => foldWords(s!)));
@@ -97,9 +105,17 @@ export async function inspectTexts(dossier: Dossier, input: {
       const read = await readText(projectId, versionId, source, limit);
       const readable = read.pages.filter(p => p.text.trim());
       dossier.revisions.push([source.document ?? source.copy, read.hash, read.transcribed]);
-      if (!readable.length) { dossier.notes.push(name + " · texte illisible, contrôle impossible."); continue; }
-      dossier.pieces.push(name + " · " + readable.length + " page(s) lue(s)");
-      if (read.incomplete) dossier.notes.push(name + " · lecture partielle, texte tronqué ou pages manquantes.");
+      if (!readable.length) {
+        dossier.coverage.unread.push(name + " · texte illisible");
+        dossier.notes.push(name + " · texte illisible, contrôle impossible.");
+        continue;
+      }
+      dossier.pieces.push(name + " · " + readable.length + " page(s) lue(s)" +
+        (source.selected?.length ? " · sélection p. " + source.selected.join(", ") : ""));
+      if (read.incomplete) {
+        dossier.coverage.unread.push(name + " · texte tronqué ou pages manquantes");
+        dossier.notes.push(name + " · lecture partielle, texte tronqué ou pages manquantes.");
+      }
       if (read.transcribed) dossier.notes.push(name + " · transcription existante à vérifier sur l’original.");
       let hits = 0;
       for (const { page, text } of readable) {
@@ -118,6 +134,7 @@ export async function inspectTexts(dossier: Dossier, input: {
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof ChangedSource) throw error;
+      dossier.coverage.unread.push(name + " · pièce illisible ou indisponible");
       dossier.notes.push(name + " · pièce illisible ou indisponible. Contenu non contrôlé.");
     }
   }
