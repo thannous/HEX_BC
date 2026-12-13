@@ -342,7 +342,7 @@ if (!existsSync(liveProbePath)) test("AUTO13 a reviewed instruction proposes doc
     await page.getByRole("button", "Appliquer au brouillon", { exact: true }).click();
     await expect(roof).not.toBeChecked();
     await expect(page.getByRole("checkbox", /Utiliser .*plan-rdc\.pdf/)).toBeChecked();
-    await expect(page.getByRole("button", "Délimiter sur le plan", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", /^Délimiter sur le plan.*plan-rdc\.pdf/)).toBeVisible();
     expect(await planReads()).toBe(reads);
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
   } finally {

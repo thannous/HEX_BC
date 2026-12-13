@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Dossier } from "@/lib/affaires/dce-client";
 import { identify } from "@/lib/affaires/dce-triage";
+import { studyWorkbook } from "@/lib/affaires/workbook-analysis";
 import { fileTitle, matchingPdf } from "./dce-presentation";
 import * as presentation from "./dce-presentation";
 import { DceSelection } from "./DceSelection";
@@ -36,6 +37,93 @@ function Example({ submit, source = dossier }: { submit: () => void; source?: Do
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Dossier de consultation", () => {
+  it.each([1, 2])("preserves an unnumbered trade and manual decisions after finding %i numbered lots", async (count) => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const path = "Plomberie/DPGF.xlsx";
+    const files = [{ path, size: 12, parts: ["1".repeat(64)] }];
+    const signal = identify(path, "Plomberie");
+    const source = { ...dossier, files, signals: [signal], legacy: true };
+    const study = studyWorkbook(Array.from({ length: count }, (_, i) => ({
+      name: "Lot " + (21 + i) + " Plomberie", state: "read", truncated: false, uncached: false, rows: [],
+    })));
+    const view = (value: Dossier) => <DceSelection project="demo" view="dossier" dossier={value} submit={submit}
+      disabled={false} navigate={vi.fn()} />;
+    const { rerender } = render(view(source));
+    await user.click(button("Valider les lots"));
+    await user.selectOptions(screen.getByRole("combobox"), "skip");
+    rerender(view({ ...source, legacy: false, signals: [{ ...signal, study }] }));
+    await user.click(button("Revoir les lots"));
+    const previous = screen.getByRole("checkbox", { name: /^Plomberie/ });
+    expect(previous).toBeChecked();
+    expect(screen.queryByText(/Changer de lots remplace/)).toBeNull();
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(1);
+    if (count === 1) expect(previous).toHaveAccessibleName(/Lot 21/);
+    else expect(screen.getAllByRole("checkbox", { checked: false })).toHaveLength(2);
+    await user.click(previous);
+    expect(button("Valider les lots")).toBeDisabled();
+    await user.click(previous);
+    await user.click(button("Valider les lots"));
+    expect(button("Écartées (1)")).toBeVisible();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("restores manual decisions and receipt order after reopening a split trade alongside another trade", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const files = ["Liste.xlsx", "Ventilation/CCTP.txt"].map((path, i) => ({ path, size: 12, parts: [String(i)] }));
+    const study = studyWorkbook(["Lot 21 Plomberie", "Lot 22 Plomberie"].map(name => ({
+      name, state: "read", truncated: false, uncached: false, rows: [],
+    })));
+    const source: Dossier = {
+      ...dossier, files, signals: [{ ...identify(files[0].path), study }, identify(files[1].path)],
+      choice: {
+        lots: ["Plomberie", "Ventilation"], decisions: ["skip", "keep"],
+        operation: "demo", done: [], receipt: "r", finished: false,
+      },
+    };
+    render(<DceSelection project="demo" view="dossier" dossier={source} submit={submit}
+      disabled={false} navigate={vi.fn()} />);
+    await user.click(button("Revoir les lots"));
+    expect(screen.getByRole("checkbox", { name: /Ventilation/ })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: /Autres lots/ })).toHaveValue("Plomberie");
+    expect(screen.queryByText(/Changer de lots remplace/)).toBeNull();
+    await user.click(button("Valider les lots"));
+    expect(button("Écartées (1)")).toBeVisible();
+    await user.click(button("Ajouter la sélection (1)"));
+    expect(submit).toHaveBeenCalledWith({ lots: ["Plomberie", "Ventilation"], decisions: ["skip", "keep"] });
+  });
+
+  it("reconciles all 242 synthetic originals and keeps manual choices when enriching the reading", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const inventory = Array.from({ length: 242 }, (_, i) => {
+      const path = i < 67 ? "Lot 21/Plan niveau " + i + ".pdf"
+        : i < 81 ? "Copies/Plan " + i + ".pdf"
+        : i < 86 ? "Interfaces/Planning " + i + ".txt"
+        : i === 86 ? "Lot 21/Liste.xlsx" : i === 87 ? "Garde.txt"
+        : i < 98 ? "Autres/Original " + i + ".nwd" : "Lot 22 Ventilation/Annexe " + i + ".txt";
+      return { path, size: 12, parts: [(i >= 67 && i < 81 ? i - 67 : i).toString(16).padStart(64, "0")] };
+    });
+    const source = { ...dossier, files: inventory, signals: inventory.map((f, i) => identify(f.path, i === 86 ? "" : undefined)) };
+    const view = (value: Dossier) => <DceSelection project="demo" view="dossier" dossier={value} submit={submit}
+      disabled={false} navigate={vi.fn()} />;
+    const { rerender } = render(view({ ...source, legacy: true }));
+    await user.click(screen.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }));
+    await user.click(button("Valider les lots"));
+    for (const label of ["Toutes (242)", "Retenues (67)", "À vérifier (21)", "En référence (154)", "Écartées (0)"])
+      expect(button(label)).toBeVisible();
+    await user.selectOptions(screen.getByRole("combobox", { name: /Décision pour .*Liste.xlsx/ }), "skip");
+    const signals = source.signals.slice();
+    signals[86] = identify(inventory[86].path, "Plomberie");
+    rerender(view({ ...source, signals }));
+    await user.click(button("Revoir les lots"));
+    await user.click(button("Valider les lots"));
+    expect(button("Écartées (1)")).toBeVisible();
+    expect(button("À vérifier (20)")).toBeVisible();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it("explains exact duplicates and offers a reading order without changing triage or the original indices", async () => {
     const user = userEvent.setup();
     const submit = vi.fn();

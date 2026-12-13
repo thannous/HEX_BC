@@ -58,6 +58,7 @@ type EstimateEditorCommandBarProps = {
   onOpenAssemblyPicker: () => void;
   onOpenImportFromEstimateDialog?: () => void;
   onOpenPriceReuseDialog?: () => void;
+  onOpenSupplyConsultation?: () => void;
   onOpenPriceProposalDialog?: () => void;
   onOpenEstimateStructureDraftDialog?: () => void;
   onOpenGeneratedOuvrageDialog?: () => void;
@@ -185,6 +186,7 @@ export function EstimateEditorCommandBar({
   onOpenAssemblyPicker,
   onOpenImportFromEstimateDialog,
   onOpenPriceReuseDialog,
+  onOpenSupplyConsultation,
   onOpenPriceProposalDialog,
   onOpenEstimateStructureDraftDialog,
   onOpenGeneratedOuvrageDialog,
@@ -237,7 +239,7 @@ export function EstimateEditorCommandBar({
     setContainerRef: controlsContainerRef,
   } = usePopover();
   const hasControlsPanel =
-    Boolean(onOpenPriceGaps) || Boolean(onOpenPriceProposalDialog) || Boolean(onToggleFinalizationPanel) || Boolean(kfoRefresh) ||
+    Boolean(onOpenSupplyConsultation) || Boolean(onOpenPriceGaps) || Boolean(onOpenPriceProposalDialog) || Boolean(onToggleFinalizationPanel) || Boolean(kfoRefresh) ||
     !isSimplifiedMode;
 
   const commandButton = (
@@ -494,6 +496,8 @@ export function EstimateEditorCommandBar({
                 )}
                 {onOpenPriceProposalDialog && <PanelAction label="Proposer les prix" testId="estimate-editor-price-proposal-button"
                   disabled={meta.isReadOnly} onSelect={() => { controlsClose(); onOpenPriceProposalDialog(); }} />}
+                {onOpenSupplyConsultation && <PanelAction label="Prix d’achat et consultations" testId="estimate-supply-consultation"
+                  disabled={meta.isReadOnly} onSelect={() => { controlsClose(); onOpenSupplyConsultation(); }} />}
                 {onOpenPriceGaps && <PanelAction label="Écarts de prix" testId="estimate-price-gap-control" disabled={false}
                   onSelect={() => { controlsClose(); onOpenPriceGaps(); }} />}
                 {onToggleFinalizationPanel ? (

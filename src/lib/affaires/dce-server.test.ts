@@ -701,6 +701,41 @@ it.each(["xls", "xlsx", "xlsm"] as const)(
   15000,
 );
 
+it("upgrades old snapshots only on explicit resume and preserves choices, indexed sources and original bytes", async () => {
+  const book = XLSX.utils.book_new();
+  for (const name of ["Garde", "Notes", "Lot 21", "Lot 22"]) {
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(name === "Lot 22"
+      ? [["Repère", "Désignation", "Qte"], ["V1", "Vanne", 5]] : [["Entête"]]), name);
+  }
+  const bytes = XLSX.write(book, { type: "buffer", bookType: "xlsx" });
+  const { projectId, id } = await storedOriginal("Liste.xlsx", bytes);
+  const prefix = [...objects.keys()].find(key => key.endsWith("/manifests/" + id))!.split("manifests/")[0] + id + "/";
+  const old = Buffer.from(JSON.stringify([{ reading: "empty", common: false, found: [] }]));
+  objects.set(prefix + "signals/0", old);
+  const selection = { lots: ["Lot 21"], decisions: ["keep"] };
+  await dceAction(projectId, { action: "approve", id, selection, operation: randomUUID() });
+  const request = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    const handler = init?.method === "GET" ? GET : POST;
+    return handler(new Request("http://localhost" + url, init), { params: Promise.resolve({ projectId }) });
+  });
+  try {
+    const cached = await openDce(projectId, id);
+    expect(cached).toMatchObject({ legacy: true, signals: [{ reading: "empty" }], choice: selection });
+    expect(request.mock.calls.every(([, options]) => options?.method === "GET")).toBe(true);
+    const upgraded = await openDce(projectId, id, vi.fn());
+    expect(upgraded.signals[0]).toMatchObject({ reading: "excerpt", study: { kind: "excel", total: 4, read: 4,
+      lots: [{ number: "21", sheet: 2 }, { number: "22", sheet: 3 }],
+      tables: [{ sheet: 3, label: "B", quantity: "C", header: 1 }] } });
+    expect(upgraded.choice).toEqual(cached?.choice);
+    expect(objects.get(prefix + "signals/0")).toEqual(old);
+    expect(createAffaireIntakeUpload).not.toHaveBeenCalled();
+    request.mockClear();
+    expect(await openDce(projectId, id)).toEqual(upgraded);
+    expect(request.mock.calls.every(([, options]) => options?.method === "GET")).toBe(true);
+    expect(Buffer.from(await (await downloadDce(projectId, id, 0)).arrayBuffer())).toEqual(bytes);
+  } finally { request.mockRestore(); }
+});
+
 it("rejects non-Office files and damaged archives in the Office reader", async () => {
   for (const name of ["dessin.pdf", "corrompu.xlsx", "corrompu.docx"]) {
     const get = await officeFixture(name, Buffer.from("incorrect"));

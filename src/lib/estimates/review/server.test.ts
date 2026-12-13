@@ -49,7 +49,7 @@ it("recalcule le vrai PU HT, classe les alertes, sépare l’agent et invalide l
   mocks.items.mockResolvedValue(input);
   const query = agentQuery.parse({ theme: "avant_envoi" });
   const initial = await assistantReview("projet", "devis", query, signal);
-  expect(mocks.sources).toHaveBeenCalledWith("projet", "devis", input, signal, false);
+  expect(mocks.sources).toHaveBeenCalledWith("projet", "devis", input, signal, false, undefined);
   expect(toolResult.parse(initial)).toMatchObject({ bilan: { montantHtCentimes: 38800, alertes: 1 } });
   expect(initial.observations[0]).toMatchObject({ niveau: "alerte", page: 7 });
   expect(initial.observations[1].constat).toContain("−41,5 %");
@@ -58,7 +58,7 @@ it("recalcule le vrai PU HT, classe les alertes, sépare l’agent et invalide l
   mocks.sources.mockResolvedValue({ ...dossierReview(), demands: dossier.demands, revisions: ["C"] });
   await expect(reviewDraft(member, { ...scope, token: version.updated_at, memberReview: true,
     query: { ...query, debut: 24, empreinte: initial.empreinte } })).rejects.toThrow("changé");
-  expect(mocks.sources).toHaveBeenLastCalledWith("projet", "devis", input, signal, true);
+  expect(mocks.sources).toHaveBeenLastCalledWith("projet", "devis", input, signal, true, undefined);
 });
 it.each([
   { cause: "Taux horaire", patch: { labor_role_id: null } },
@@ -170,4 +170,48 @@ it("regroupe les composants imbriqués du kit brut avant remise et compte ses po
   expect(summary?.constat).toMatch(/3 composant.*150,00/);
   expect(summary?.constat).toContain("Prix manquant");
 
+});
+
+it("classe avant la pagination et distingue les prix absents, les quantités nulles et les impacts qui se recouvrent", async () => {
+  const unpriced = (count: number, quantity: number) => Array.from({ length: count }, (_, position) => ({
+    ...line, id: crypto.randomUUID(), title: "Accessoire fictif " + quantity + "-" + position, quantity,
+    line_nature: "supply_only", h_mo_per_unit: 0, unit_price_ht_cents: 0, pu_ht_cents: 0, line_total_ht_cents: 0,
+  }));
+  const withQuantity = unpriced(29, 3.5), withoutQuantity = unpriced(37, 0);
+  const target = { ...line, title: "Tube cuivre DN 20", pu_ht_cents: 2500, line_total_ht_cents: 10000 };
+  mocks.items.mockResolvedValue([...withoutQuantity, target, ...withQuantity]);
+  mocks.sources.mockImplementation(() => {
+    const dossier = dossierReview();
+    dossier.demands = [
+      { kind: "DPGF", title: target.title, source: "Fichier", quantity: 6, unit: "m", access: {} },
+      { kind: "Métré", title: target.title, source: "Liste", quantity: 7, unit: "m", access: {} },
+    ];
+    return dossier;
+  });
+  const input = { ...scope, token: version.updated_at, memberReview: true, query: { theme: "avant_envoi" as const } };
+  const { report, details } = await reviewDraft(member, input);
+  expect(report.observations.map(c => c.ligne)).toEqual(withQuantity.slice(0, 24).map(i => i.id));
+  expect(report.bilan?.alertes).toBe(66);
+  expect(details).toMatchObject({ largest: 7500,
+    groups: { quantified: { start: 0, count: 29 }, estimated: { start: 29, count: 2 }, zero: { count: 37 } } });
+  const page = async (debut: number) => (await reviewDraft(member, { ...input, query: {
+    ...input.query, debut, empreinte: report.empreinte,
+  } })).report;
+  expect((await page(29)).observations.slice(0, 2).map(c => c.impactHtCentimes)).toEqual([7500, 5000]);
+  const zero = await page(details!.groups.zero.start);
+  expect(zero.observations[0].proposition).toContain("Justificatif à retrouver");
+  expect(details!.groups.unknown.count).toBe(0);
+  expect(zero.observations.map(c => c.ligne)).toEqual(withoutQuantity.slice(0, 24).map(i => i.id));
+  expect((await page(zero.suite!)).observations.map(c => c.ligne)).toEqual(withoutQuantity.slice(24).map(i => i.id));
+  expect((await reviewDraft(member, { ...input, memberReview: false })).details).toBeUndefined();
+});
+
+it("classe la pose sans taux et sans PU avec les lignes quantifiées sans prix en conservant la cause", async () => {
+  mocks.items.mockResolvedValue([{ ...line, line_nature: "pose_only", unit_price_ht_cents: 0, labor_role_id: null }]);
+  mocks.sources.mockResolvedValue(dossierReview());
+  const { report, details } = await reviewDraft(member, { ...scope, token: version.updated_at,
+    memberReview: true, query: { theme: "avant_envoi" } });
+  expect(details?.groups.quantified.count).toBe(1);
+  expect(report.observations).toHaveLength(1);
+  expect(report.observations[0].titre).toContain("Taux horaire manquant");
 });

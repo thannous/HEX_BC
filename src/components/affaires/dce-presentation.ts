@@ -1,3 +1,4 @@
+import type { ReadingAdvice } from "./dce-study-advice";
 import { type buildTriage, propose, type Decision } from "@/lib/affaires/dce-triage";
 
 export type Row = ReturnType<typeof buildTriage>["rows"][number];
@@ -49,9 +50,10 @@ export function searchText(value: string) {
 export function presentRow(row: Row, lots: string[]) {
   const [decision, reason, group] = propose(row, lots);
   const file = fileTitle(row.file.path);
-  return { ...row, ...file, decision, reason, group, search: searchText(file.title + " " + row.file.path) };
+  const sheets = row.study?.kind === "excel" ? row.study.tables.map(t => t.name).join(" ") : "";
+  return { ...row, ...file, decision, reason, group, search: searchText(file.title + " " + row.file.path + " " + sheets) };
 }
-export type PresentedRow = ReturnType<typeof presentRow>;
+export type PresentedRow = ReturnType<typeof presentRow> & { advice?: ReadingAdvice };
 
 // Match the original base name, including any revision, across the full deposit.
 export function matchingPdf<T extends { name: string }>(drawing: string, inventory: T[]) {

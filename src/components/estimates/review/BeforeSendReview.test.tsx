@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { groupObservations, type ReviewCoverage } from "@/lib/estimates/review/before-send-summary";
 import { pageOf, type Card } from "@/lib/estimates/review/contract";
 import { BeforeSendReview } from "./BeforeSendReview";
 
@@ -117,6 +118,35 @@ it("masque la revue si les droits ne sont plus vérifiables", async () => {
   expect(screen.queryByText("Calorifuge")).toBeNull();
 });
 
+it("ne réaffiche un motif après une erreur de pagination que si la revue est encore identique", async () => {
+  const page = answer("a", scope.token, Array.from({ length: 25 }, () => card));
+  request.mockResolvedValueOnce(page).mockRejectedValueOnce(new Error("réseau")).mockResolvedValueOnce(page);
+  render(<BeforeSendReview {...props} />);
+  fireEvent.click((await screen.findAllByText("À revoir"))[0]);
+  fireEvent.click(screen.getByText(/Afficher la suite/));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Lecture interrompue");
+  expect(screen.queryByText("Retirer la décision")).toBeNull();
+  fireEvent.click(screen.getByText("Actualiser la revue"));
+  expect(await screen.findByText("Retirer la décision")).toBeVisible();
+});
+
+it("reprend le dernier choix explicite après une interruption pendant le changement de DPGF", async () => {
+  const { groups } = groupObservations([card], new Map(), true);
+  const options = [{ id: "a", label: "Lot A" }, { id: "b", label: "Lot B" }];
+  const page = (selected: string) => ({ ...answer(selected), details: { groups, pairs: 0, unread: [], excluded: [],
+    dpgf: { options, selected, status: "compared", explicit: true } } });
+  const pending = Promise.withResolvers<ReturnType<typeof page>>();
+  request.mockResolvedValueOnce(page("a")).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(page("b"));
+  render(<BeforeSendReview {...props} />);
+  fireEvent.change(await screen.findByLabelText("DPGF contractuelle de référence"), { target: { value: "b" } });
+  fireEvent.click(screen.getByText("Comparer cette DPGF"));
+  fireEvent.focus(window);
+  expect(await screen.findByText("DPGF comparée · Lot B")).toBeVisible();
+  expect(request).toHaveBeenLastCalledWith({ ...scope, dpgfReference: "b", query: { theme: "avant_envoi" } });
+  await act(async () => { pending.resolve(page("a")); });
+  expect(screen.queryByText("DPGF comparée · Lot A")).toBeNull();
+});
+
 it("masque la revue au retour et ignore une réponse partie avant un changement de pièce ou d’accès", async () => {
   const pending = Promise.withResolvers<ReturnType<typeof answer>>();
   const current = Promise.withResolvers<{ erreur: string }>();
@@ -133,4 +163,58 @@ it("masque la revue au retour et ignore une réponse partie avant un changement 
   expect(screen.queryByText("Calorifuge")).toBeNull();
   await act(async () => { current.resolve({ erreur: "Accès indisponible" }); });
   expect(await screen.findByRole("alert")).toHaveTextContent("Accès indisponible");
+});
+
+it("atteint directement les quantités nulles, garde les décisions et ne cumule pas les impacts", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  const first: Card = { titre: "Robinet mural", constat: "6 u", niveau: "alerte" };
+  const skipped = { ...first, titre: "Robinet de réserve", constat: "0 u" };
+  const cards = [skipped, first, ...Array.from({ length: 28 }, (_, i) => ({ ...card, titre: "Écart " + i }))];
+  const { all, groups, largest } = groupObservations(cards, new Map([[skipped, "zero"], [first, "quantified"]]), true);
+  const page = (offset: number) => ({ ...answer("a", scope.token, all, offset),
+    details: { groups, largest, pairs: 0, unread: [], excluded: [] } });
+  request.mockResolvedValueOnce(page(0)).mockResolvedValueOnce(page(29));
+  render(<BeforeSendReview {...props} />);
+  expect((await screen.findAllByRole("article"))[0]).toHaveTextContent("Robinet mural");
+  expect(screen.getByText(/Plus grand écart/)).toHaveTextContent(/68,00.*€ HT/);
+  expect(screen.queryByText("Robinet de réserve")).toBeNull();
+  fireEvent.click(screen.getAllByText("À revoir")[0]);
+  fireEvent.click(screen.getByRole("button", { name: /Sans prix à quantité nulle/ }));
+  expect(await screen.findByText("Robinet de réserve")).toBeVisible();
+  expect(request).toHaveBeenLastCalledWith({ ...scope, query: { theme: "avant_envoi", empreinte: "a".repeat(64), debut: 29 } });
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  fireEvent.click(screen.getByText("À revoir"));
+  fireEvent.click(screen.getByRole("button", { name: /Quantifiées sans prix/ }));
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.getByText("Retirer la décision")).toBeEnabled();
+  fireEvent.click(screen.getByText("Copier les décisions (2)"));
+  expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/Robinet mural[\s\S]+Robinet de réserve/));
+  expect(request).toHaveBeenCalledTimes(2);
+  await screen.findByText("Décisions copiées.");
+});
+
+it("ne présente pas la DPGF choisie comme contrôlée si elle est illisible et prévient avant de changer de référence", async () => {
+  const { groups } = groupObservations([card], new Map(), true);
+  const options = [{ id: "a", label: "Lot A" }, { id: "b", label: "Lot B" }];
+  const page = (selected?: string) => {
+    const dpgf: ReviewCoverage["dpgf"] = { options, selected, status: "unread", explicit: !!selected,
+      reason: selected ? "Colonnes non validées" : "Choisissez une référence" };
+    return { ...answer(selected ?? "a"), details: { dpgf, groups, pairs: 0, unread: ["Annexe sans texte"], excluded: ["Ancien plan"] } };
+  };
+  request.mockResolvedValueOnce(page()).mockResolvedValue(page("b"));
+  render(<BeforeSendReview {...props} />);
+  fireEvent.click(await screen.findByText("À revoir"));
+  fireEvent.change(screen.getByLabelText("DPGF contractuelle de référence"), { target: { value: "b" } });
+  expect(screen.getByText(/Copiez vos décisions/)).toBeVisible();
+  expect(request).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByText("Comparer cette DPGF"));
+  expect(await screen.findByText("DPGF non contrôlée · Lot B · Colonnes non validées")).toBeVisible();
+  expect(screen.queryByText(/Copier les décisions/)).toBeNull();
+  fireEvent.click(screen.getByText(/Pièces, indices/));
+  expect(screen.getByText("Annexe sans texte")).toBeVisible();
+  expect(screen.getByText("Ancien plan")).toBeVisible();
+  fireEvent.click(screen.getByText("Actualiser la revue"));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  expect(request).toHaveBeenLastCalledWith({ ...scope, dpgfReference: "b", query: { theme: "avant_envoi" } });
 });

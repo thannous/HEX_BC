@@ -237,6 +237,7 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   };
   const before = await read();
   await openAdvancedSettings(dialog);
+  await dialog.getByText("Ouvrir l’assistant", { exact: true }).click();
   await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
   await expect(dialog.getByText(/Decisions : Classement proposé à confirmer/)).toBeVisible();
   const classifications = dialog.getByRole("list", "Propositions de classement des pièces", { exact: true });

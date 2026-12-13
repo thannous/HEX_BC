@@ -6,15 +6,20 @@ import { IMPORT_ROW_PROVENANCE_KEY, IMPORT_ROW_STRUCTURE_KEY } from "@/lib/impor
 import { readAllRows } from "@/lib/supabase/read-all";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 
-/** Member reads only. An ambiguous deposit, a half-written batch, an earlier mapping or an orphan is not a price basis. */
-export async function reviewDpgfHead({ context: { tenantId, supabase }, project }: AffaireAccess) {
-  const imports = await supabase.from("dpgf_imports")
-    .select("id,filename,status,created_at,row_count,sheet_first_row").eq("tenant_id", tenantId)
-    .eq("project_id", project.id).order("id").limit(2);
+/** One provenance hint per import for the selector. The selected import must still prove every row below. */
+export async function reviewDpgfHead({ context: { tenantId, supabase }, project }: AffaireAccess, selected?: string) {
+  const imports = await readAllRows(() => supabase.from("dpgf_imports")
+    .select("id,filename,status,created_at,updated_at,row_count,sheet_first_row,dpgf_rows_raw(provenance:payload->_timax_provenance)", { count: "exact" })
+    .eq("tenant_id", tenantId).eq("project_id", project.id).order("created_at", { ascending: false })
+    .order("row_index", { referencedTable: "dpgf_rows_raw" }).limit(1, { referencedTable: "dpgf_rows_raw" }));
   if (imports.error) throw imports.error;
-  const source = imports.data.length === 1 ? imports.data[0] : null;
+  const candidates = (imports.data ?? []).map(({ dpgf_rows_raw, ...row }) => ({
+    ...row, documentId: toNonEmptyString(asRecord(dpgf_rows_raw[0]?.provenance)?.source_document_id),
+  }));
+  // Never query an arbitrary id received from the client or silently replace a missing choice.
+  const source = selected ? candidates.find(c => c.id === selected) ?? null : candidates.length === 1 ? candidates[0] : null;
   const mapping = source && await loadLatestDpgfMappingForImport({ supabase, tenantId, importId: source.id });
-  return { source, mapping, ambiguous: imports.data.length > 1 };
+  return { candidates, source, mapping };
 }
 
 type Head = Awaited<ReturnType<typeof reviewDpgfHead>>;

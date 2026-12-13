@@ -4,6 +4,7 @@ import { sameTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-unit";
 import { NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { foldWords } from "@/lib/text/fold";
 import type { Card } from "./contract";
+import type { ReviewCoverage } from "./before-send-summary";
 import { grossDifference } from "./before-send-prices";
 import { figure, type Item, type Line, type Money } from "./lines";
 
@@ -15,7 +16,8 @@ export type Demand = {
   outdated?: boolean; uncertain?: boolean; detail?: string;
 };
 export function dossierReview() {
-  return { demands: [] as Demand[], pieces: [] as string[], notes: [] as string[],
+  const coverage: ReviewCoverage = { excluded: [], unread: [] };
+  return { coverage, demands: [] as Demand[], pieces: [] as string[], notes: [] as string[],
     checks: [] as string[], cards: [] as Card[], revisions: [] as unknown[] };
 }
 export type Dossier = ReturnType<typeof dossierReview>;
@@ -142,7 +144,8 @@ function discrepancy(d: Demand, line: Line, item: Item, money: Money) {
 }
 
 /** A linked line wins over a title. No sums across unrelated rows, variants or changed units. */
-export function crossCheck(dossier: Dossier, items: Item[], lines: Line[], clauses: string, money: Money) {
+export function crossCheck(dossier: Dossier, items: Item[], lines: Line[], clauses: string, money: Money,
+  unpriced?: Map<string, Card>) {
   const { demands, cards, checks, notes } = dossier;
   const byId = new Map(items.map(item => [item.id, item]));
   const candidates = indexLines(lines);
@@ -224,8 +227,12 @@ export function crossCheck(dossier: Dossier, items: Item[], lines: Line[], claus
   for (const line of missing) {
     const item = byId.get(line.id)!;
     const source = [item.source_file_name, item.source_page ? "repère " + item.source_page : ""].filter(Boolean).join(" · ");
-    cards.push({ titre: "Justificatif à retrouver · " + line.name, ligne: line.id, niveau: "controle",
-      constat: "Aucune pièce rapprochée sans ambiguïté. " + (source ? "Origine déclarée · " + source : "Vérifiez la rubrique et le périmètre de l’offre.") });
+    const constat = "Aucune pièce rapprochée sans ambiguïté. " +
+      (source ? "Origine déclarée · " + source : "Vérifiez la rubrique et le périmètre de l’offre.");
+    // Keep the generic proof reminder with its missing price. Specific contractual conflicts stay independent.
+    const price = unpriced?.get(line.id);
+    if (price) price.proposition = "Justificatif à retrouver. " + constat;
+    else cards.push({ titre: "Justificatif à retrouver · " + line.name, ligne: line.id, niveau: "controle", constat });
   }
   checks.push(demands.length + " demandes examinées, dont " + matched + " rapprochées sans écart repéré. " +
     missing.length + " ligne(s) chiffrée(s) à justifier. Un rapprochement par libellé reste à confirmer.");

@@ -151,6 +151,122 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await recordEvidence(page.army,"intake-complete-dossier",{projectId,originals:4,folderOriginals:8,working:1});
 });
 
+test("TI-830 tri, analyse locale multifeuille et validation explicite de treize pièces", {
+  session: "army", tags: ["critical", "local"], timeout: 180_000,
+}, async ({ ui: page }) => {
+  await loginWithUi(page);
+  const created = await page.request.post("/api/estimates", { data: {
+    project: { name: page.army.runPrefix + "-Lectures" },
+    version: { title: "Dossier fictif", expected_calc_engine_version: 3 },
+  } });
+  expect(created.status()).toBe(201);
+  const { data: { project: { id } } } = await created.json() as { data: { project: { id: string } } };
+  const path = "/dashboard/affaires/" + id + "?view=dossier";
+  const { client } = await localClient();
+  const documents = async () => {
+    const { data, error } = await client.from("affaire_intake_documents")
+      .select("file_name,document_kind,classification_source").eq("project_id", id).eq("upload_status", "uploaded");
+    expect(error).toBeNull();
+    return data!;
+  };
+  const pieces: Record<string, Uint8Array> = {};
+  const root = "Lot 21 Plomberie/";
+  const selection = new Map<string, string>();
+  for (let i = 1; i <= 11; i++) {
+    const name = "CCTP-zone-" + i + ".txt";
+    pieces[root + "Notes techniques/" + name] = Buffer.from("Prescription pour la zone fictive " + i);
+    selection.set(name, "cctp");
+  }
+  for (const rev of ["A", "B"]) {
+    const pdf = await PDFDocument.create();
+    pdf.addPage().drawText("Plan de niveau\nEchelle 1/100\nIndice " + rev);
+    const name = "PLB-DET-019_Eaux-niveau_Rev" + rev + ".pdf";
+    pieces[root + "Dessins/" + name] = await pdf.save();
+    if (rev === "B") selection.set(name, "plans");
+  }
+  const book = XLSX.utils.book_new();
+  for (let i = 1; i <= 4; i++) XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Garde"]]), "Notes " + i);
+  const sheet = XLSX.utils.aoa_to_sheet(Array.from({ length: 75 }, (_, i) => ["Observation " + i]));
+  XLSX.utils.sheet_add_aoa(sheet, [["Matériel", "Qty"], ["Pompe fictive", 2]], { origin: "B76" });
+  XLSX.utils.book_append_sheet(book, sheet, "Circulateurs");
+  pieces[root + "Besoins.xlsx"] = XLSX.write(book, { type: "buffer", bookType: "xlsx" });
+  selection.set("Besoins.xlsx", "annexes");
+  pieces["Lot 22 Ventilation/Exclu.txt"] = Buffer.from("Lot distinct");
+  await page.app.open(path);
+  await waitForHydration(page.browser);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Dossier ou ZIP · 2 Gio").click();
+  await page.getByLabel("Archive du dossier").setInputFiles({
+    name: "exemple.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync(pieces)),
+  });
+  await page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }).uncheck();
+  await button("Valider les lots").click();
+  await expect(button("À vérifier (2)")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Indices à comparer 2/ })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Rechercher une pièce" });
+  const a = page.getByRole("combobox", { name: /Décision pour .*RevA/ });
+  const b = page.getByRole("combobox", { name: /Décision pour .*RevB/ });
+  await button("Toutes (15)").click();
+  for (const term of ["Eaux niveau", "PLB-DET-019", "Plomberie/Dessins"]) {
+    await search.fill(term);
+    await expect(a).toHaveValue("review");
+    await expect(b).toHaveValue("review");
+  }
+  await b.selectOption({ value: "keep" });
+  await button("Sélectionner ce groupe (2)").click();
+  await button("Mettre en référence").click();
+  await expect(b).toHaveValue("reference");
+  await button("Annuler le dernier tri").click();
+  await expect(b).toHaveValue("keep");
+  await expect(a).toHaveValue("review");
+  await a.selectOption({ value: "reference" });
+  await search.fill("Circulateurs");
+  await button("Classeurs (1)").click();
+  await page.getByRole("button", { name: /Aperçu de Besoins.*À recouper/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Besoins", exact: true });
+  await expect(dialog.getByText(/5 \/ 5 feuilles lues/)).toBeVisible();
+  await dialog.getByRole("combobox", { name: "Aller au tableau" }).selectOption({ value: "0" });
+  await expect(dialog.getByText("Pompe fictive", { exact: true })).toBeVisible();
+  await button("Fermer l’aperçu").click();
+  await search.fill("");
+  expect(await documents()).toEqual([]);
+  await button("Ajouter la sélection (13)").click();
+  await expect(page.getByText(/13 contenu.*traité.*déjà présentes/)).toBeVisible({ timeout: 45000 });
+  expect((await documents()).map(r => r.file_name).sort()).toEqual([...selection.keys()].sort());
+  await page.browser.reload();
+  await waitForHydration(page.browser);
+  await button("Toutes (15)").click();
+  await search.fill("Plomberie/Dessins");
+  await expect(a).toHaveValue("reference");
+  await expect(b).toHaveValue("keep");
+  await expect(button("Retenues (13)")).toBeVisible();
+  await expect(button("En référence (2)")).toBeVisible();
+  await page.getByRole("button", { name: /^Aperçu de .*RevA/ }).click();
+  const original = await page.browser.waitForDownload(() =>
+    page.getByRole("link", { name: "Télécharger l’original", exact: true }).click());
+  const earlier = "PLB-DET-019_Eaux-niveau_RevA.pdf";
+  expect(original.suggestedFilename).toBe(earlier);
+  expect((await readFile(original.absolutePath)).equals(pieces[root + "Dessins/" + earlier])).toBe(true);
+  await button("Fermer l’aperçu").click();
+  await page.app.open(path + "#intake");
+  const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
+  await desk.getByRole("button", { name: /^Tous\s*13$/ }).click();
+  await desk.getByRole("checkbox", { name: "Sélectionner les documents de cette page" }).click();
+  for (const [file, value] of selection) {
+    await desk.getByLabel("Catégorie de " + file, { exact: true }).selectOption({ value });
+  }
+  await desk.getByRole("button", { name: "Valider la sélection", exact: true }).click();
+  await expect(desk.getByRole("button", { name: /^Validés\s*13$/ })).toBeVisible({ timeout: 45000 });
+  await page.browser.reload();
+  await waitForHydration(page.browser);
+  const saved = await documents();
+  expect(saved).toHaveLength(13);
+  for (const [file_name, document_kind] of selection) {
+    expect(saved.find(r => r.file_name === file_name)).toMatchObject({ document_kind, classification_source: "manual" });
+  }
+  await recordEvidence(page.army, "dossier-lecture", { total: 15, work: saved.length, sheets: 5, header: "B76" });
+});
+
 test("Intake content identity prevents batch, repeated, legacy and concurrent duplicates", {
   session: "army", tags: ["critical", "local"], timeout: 180_000,
 }, async ({ ui: page }) => {

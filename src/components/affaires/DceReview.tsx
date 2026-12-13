@@ -10,6 +10,7 @@ import { usable } from "@/lib/affaires/dce";
 import { endpoint, type Selection } from "@/lib/affaires/dce-client";
 import { labels, type Decision } from "@/lib/affaires/dce-triage";
 import { counts, decisions, formats, searchText, type PresentedRow } from "./dce-presentation";
+import { adviseReading, roleName } from "./dce-study-advice";
 import { planHints, planReadingOrder } from "./dce-plan-reading";
 
 const DcePreview = dynamic(() => import("./DcePreview"), { ssr: false });
@@ -90,7 +91,14 @@ function Piece({
         >
           <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
           <span className="sr-only">Aperçu de </span>
-          <PieceTitle row={row} open={false} priority={priority} />
+          <span className="min-w-0">
+            <PieceTitle row={row} open={false} priority={priority} />
+            {row.advice && (
+              <span className="block wrap-anywhere pb-1 text-xs font-normal text-muted-foreground">
+                <strong>{roleName[row.advice.role]}</strong> · {row.advice.label}
+              </span>
+            )}
+          </span>
         </Button>
       ) : (
         <Disclosure
@@ -295,7 +303,7 @@ export function DceReview({
   active,
   project,
   id,
-  rows,
+  rows: inputRows,
   selection,
   stats,
   onEdit,
@@ -307,12 +315,29 @@ export function DceReview({
   // The sheet is portalled outside the hidden review when history returns to the overview.
   if (!active && reader) setReader(null);
   const url = endpoint(project) + "?id=" + id + "&index=";
-  const [filter, setFilter] = useState<Decision | "all" | "plans">(stats.review ? "review" : "all");
+  const [filter, setFilter] = useState<Decision | "all" | "plans" | "books">(stats.review ? "review" : "all");
   const [search, setSearch] = useState("");
   const [checked, select] = useState(new Set<number>());
   const { decisions: values, lots } = selection;
   const query = searchText(search.trim());
-  const plans = useMemo(() => planReadingOrder(rows, lots, values), [rows, lots, values]);
+  const { rows, plans, books } = useMemo(() => {
+    const ordered = planReadingOrder(inputRows, lots, values);
+    const rows = adviseReading(inputRows, ordered, values);
+    const plans = ordered.map((p) => ({ ...p, advice: rows[p.index].advice }));
+    const books = rows
+      .filter((r) => previewKind(r.name) === "excel")
+      .map((r) => ({
+        ...r,
+        group:
+          r.study?.kind !== "excel"
+            ? "Lecture à compléter"
+            : r.study.tables.length
+              ? "Tableaux repérés"
+              : "Autres classeurs",
+      }));
+    books.sort((a, b) => Number(b.group === "Tableaux repérés") - Number(a.group === "Tableaux repérés"));
+    return { rows, plans, books };
+  }, [inputRows, lots, values]);
   const priorities = useMemo(
     () =>
       new Map(
@@ -323,8 +348,10 @@ export function DceReview({
     [plans],
   );
   const study = filter === "plans";
-  const relevant = (study ? plans : rows).filter(
-    (row) => (study || filter === "all" || values[row.index] === filter) && row.search.includes(query),
+  const excel = filter === "books";
+  const relevant = (study ? plans : excel ? books : rows).filter(
+    (row) =>
+      (study || excel || filter === "all" || values[row.index] === filter) && row.search.includes(query),
   );
   const groups = new Map<string, PresentedRow[]>();
   for (const row of relevant) {
@@ -391,6 +418,20 @@ export function DceReview({
               {f === "all" ? "Toutes" : formats[f]} ({f === "all" ? rows.length : stats[f]})
             </Button>
           ))}
+          {books.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant={excel ? "primary" : "outline"}
+              aria-pressed={excel}
+              onClick={() => {
+                setFilter("books");
+                select(new Set());
+              }}
+            >
+              Classeurs ({books.length})
+            </Button>
+          )}
           {(plans.length > 0 || study) && (
             <Button
               type="button"
@@ -410,7 +451,7 @@ export function DceReview({
         <div className="w-full @3xl:w-64">
           <Input
             aria-label="Rechercher une pièce"
-            placeholder="Titre, fichier ou dossier…"
+            placeholder="Titre, fichier, feuille ou dossier…"
             type="search"
             value={search}
             onChange={(e) => {
@@ -421,13 +462,19 @@ export function DceReview({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {excel && !checked.size && (
+          <span className="text-sm text-muted-foreground">
+            Ouvrez un classeur pour retrouver les feuilles et les lignes repérées. Aucune quantité ajoutée au
+            métré.
+          </span>
+        )}
         {study && !checked.size && relevant.length > 0 && (
           <>
             <Button type="button" size="sm" variant="outline" onClick={() => preview(relevant[0])}>
               <Eye aria-hidden /> Commencer la lecture
             </Button>
             <span className="text-sm text-muted-foreground">
-              Ordre suggéré d’après les lots, les noms et les dossiers. Le tri reste inchangé.
+              Ordre et rôles suggérés selon le lot, les noms et les extraits. Aucune échelle validée.
             </span>
           </>
         )}
@@ -456,6 +503,7 @@ export function DceReview({
           </>
         ) : (
           !study &&
+          !excel &&
           relevant.length > 0 && (
             <Button
               type="button"
