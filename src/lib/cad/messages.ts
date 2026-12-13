@@ -112,10 +112,12 @@ export function cadUnitChoices(units: CadUnits): CadUnitChoice[] {
   return [{ value: String(own), label: `${name} (unité du fichier)`, metresPerUnit: own, fromFile: true }, ...choices, none];
 }
 
+const quantity = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format;
+
 /** A quantity to two decimals at most, written as in France. */
 export function formatCadQuantity(value: number): string {
   // « -0 » would be written with its sign.
-  return (Math.round(value * 100) / 100 + 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  return quantity(Math.round(value * 100) / 100 + 0);
 }
 
 const plural = (count: number, word: string) => `${count.toLocaleString("fr-FR")} ${word}${count > 1 ? "s" : ""}`;

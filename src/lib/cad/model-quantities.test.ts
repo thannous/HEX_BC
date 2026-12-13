@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { CadModel, CadModelObject } from "./fcstd";
-import { cadDimensionLabel, cadDimensionValue, cadModelCsv, cadModelKinds } from "./model-quantities";
+import { ifcSectionLabel } from "./ifc-quantities";
+import { formatCadQuantity } from "./messages";
+import { cadDimensionLabel, cadDimensionNumber, cadDimensionValue, cadModelCsv, cadModelKinds } from "./model-quantities";
 
 const object = (label: string, kind: string, dimensions: CadModelObject["dimensions"] = [], type = "Part::FeaturePython"): CadModelObject => ({ name: label, label, type, kind, dimensions });
 const length = (value: number, name = "Length") => ({ name, kind: "length" as const, value });
@@ -75,5 +77,36 @@ describe("cadModelCsv", () => {
   it("writes no cell a spreadsheet would run, and quotes one that holds a separator", () => {
     const csv = cadModelCsv(model([object("=HYPERLINK(\"http://exemple.invalid\")", "@Wall;x", [length(1, "+Length")], "-Part")]));
     expect(csv.split("\r\n")[1]).toBe("\"'=HYPERLINK(\"\"http://exemple.invalid\"\")\";\"'@Wall;x\";'-Part;'+Length;1;mm");
+  });
+});
+
+describe("numeric formats in CAD tables and exports", () => {
+  it("keeps grouping out of CSV and preserves small values on both sides of one", () => {
+    for (const n of [-12345.6789, -1.0055, -0.99999, -0, 0, 1.24e-14, 0.000099999, 0.9995, 1, 12345.6789]) {
+      for (const grouped of [true, false]) {
+        const digits = Math.abs(n) >= 1 ? { maximumFractionDigits: 3 } : { maximumSignificantDigits: 3 };
+        expect(cadDimensionNumber(n, grouped)).toBe(n.toLocaleString("fr-FR", { ...digits, useGrouping: grouped }));
+      }
+    }
+  });
+
+  it("does not rebuild locale options for every quantity, section or dimension", () => {
+    const sample = Array.from({ length: 64 }, (_, i) =>
+      object("Tube " + i, "Pipe", [length(1250.5), length(0.000123456, "Thickness")]));
+    const perValue = vi.spyOn(Number.prototype, "toLocaleString");
+    try {
+      const csv = cadModelCsv(model(sample));
+      const quantity = formatCadQuantity(1234.567);
+      const section = ifcSectionLabel([110, 30.75]);
+      const calls = perValue.mock.calls.length;
+      expect(csv.split("\r\n")).toHaveLength(130);
+      expect(csv).toContain(";Longueur;1250,5;mm");
+      expect(csv).toContain(";Épaisseur;0,000123;mm");
+      expect(quantity).toBe("1 234,57");
+      expect(section).toBe("110 × 30,8 mm");
+      expect(calls).toBe(0);
+    } finally {
+      perValue.mockRestore();
+    }
   });
 });

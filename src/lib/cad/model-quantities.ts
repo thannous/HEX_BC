@@ -47,12 +47,22 @@ export function cadDimensionValue(dimension: CadModelDimension): { value: number
   return { value: dimension.value, unit: dimension.kind === "angle" ? "°" : "mm" };
 }
 
+function dimensionFormats(grouped: boolean) {
+  return {
+    whole: new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3, useGrouping: grouped }).format,
+    small: new Intl.NumberFormat("fr-FR", { maximumSignificantDigits: 3, useGrouping: grouped }).format,
+  };
+}
+
+const forScreen = dimensionFormats(true), forCsv = dimensionFormats(false);
+
 /**
  * A dimension as it is written in France: three decimals for what is counted in units, and three
  * significant digits below one, so that a small hole or a small volume is never written as zero.
  */
 export function cadDimensionNumber(value: number, grouped: boolean): string {
-  return value.toLocaleString("fr-FR", { ...(Math.abs(value) >= 1 ? { maximumFractionDigits: 3 } : { maximumSignificantDigits: 3 }), useGrouping: grouped });
+  const formats = grouped ? forScreen : forCsv;
+  return Math.abs(value) >= 1 ? formats.whole(value) : formats.small(value);
 }
 
 /** Every object with its dimensions as a CSV file Excel opens as is: semicolons, decimal commas, UTF-8 with its mark. */
