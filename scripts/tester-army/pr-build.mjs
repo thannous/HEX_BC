@@ -21,7 +21,7 @@ async function digest(file) {
 
 /** Bind the active run to the runner's workflow ref. Only a previous run
  * needs its own workflow lookup and a successful overall conclusion. */
-export async function verifiedBuild({ repository, pr, head, branch, base, run, attempt, tree, sha256 }, get, current) {
+export async function verifiedBuild({ repository, pr, head, branch, base, run, attempt, tree, sha256 }, get, current, pause = (ms) => delay(ms)) {
   const reject = reason => {
     if (process.env.GITHUB_ACTIONS === "true") console.log(`PR build refused: ${reason}`);
     return false;
@@ -40,12 +40,18 @@ export async function verifiedBuild({ repository, pr, head, branch, base, run, a
   }
   const jobsRoute = `${route}/jobs?per_page=100`;
   let page = await get(jobsRoute);
-  // The attempt can still be adding matrix jobs or publishing the proof.
-  // Re-read once inside the same timeout, never combine two partial lists.
-  if (current?.run === run && (page.jobs.length !== page.total_count ||
-      !page.jobs.some(j => j.name === "army-build" && successful(j) && j.steps?.some(s => s.name.startsWith("Army PR build ") && successful(s))))) {
-    await delay(800);
-    page = await get(jobsRoute);
+  // Keep the 6 s network deadline. An archive transferred during post-job
+  // cleanup may arrive before the producer finishes. Recheck the whole
+  // page, never combining a marker from one response with another result.
+  if (current?.run === run) {
+    for (let n = 0; n < 4; n++) {
+      const builds = page.jobs.filter(job => job.name === "army-build");
+      if (page.jobs.length === page.total_count && builds.length === 1 && successful(builds[0]) &&
+          builds[0].steps?.some(s => s.name.startsWith("Army PR build ") && successful(s))) break;
+      if (n > 0 && !(attempt === 1 && published(page, run, attempt))) break;
+      await pause(800);
+      page = await get(jobsRoute);
+    }
   }
   const { jobs, total_count } = page;
   if (jobs.length !== total_count) return reject("incomplete job list");
@@ -74,6 +80,17 @@ function metadata(token, signal) {
   };
 }
 
+// This only authorizes an early transfer of opaque bytes. verifiedBuild
+// still requires a single successful producer for the exact merge and digest.
+function published(page, run, attempt) {
+  if (page.jobs.length !== page.total_count) return false;
+  const builds = page.jobs.filter(job => job.name === "army-build");
+  const [job] = builds;
+  return builds.length === 1 && job.status === "in_progress" && job.run_id === run && job.run_attempt === attempt &&
+    job.steps?.some(step => step.name === "Save this PR merge's production build" && successful(step)) &&
+    job.steps.some(step => step.name.startsWith("Army PR build ") && successful(step));
+}
+
 // Wait only after the private database and browser preparation have started.
 // No producer, no metadata, or a late build simply leaves the local path open.
 export async function waitForBuild({ run, attempt }, get, pause = (ms) => delay(ms)) {
@@ -81,7 +98,9 @@ export async function waitForBuild({ run, attempt }, get, pause = (ms) => delay(
   let queued = false;
   let fastChecks = 0;
   for (let n = 0; ; n++) {
-    const { jobs } = await get(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`);
+    const page = await get(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`);
+    if (published(page, run, attempt)) return;
+    const { jobs } = page;
     const builds = jobs.filter(j => j.name === "army-build" && j.run_id === run && j.run_attempt === attempt);
     if (builds.length !== 1 || builds[0].status === "completed" || n >= 14) return;
     // Allow two final probes only while a successful compilation is being
