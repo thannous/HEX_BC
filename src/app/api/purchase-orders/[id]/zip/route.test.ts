@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { crc32, inflateRawSync } from "node:zlib";
 import { ZipArchive } from "archiver";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -205,6 +206,26 @@ async function readZipResponse(response: Response) {
   return readZipEntries(Buffer.from(await response.arrayBuffer()));
 }
 
+// Hold the response unread through one entry and let the producer run its
+// queued continuations. Count downloads before releasing backpressure.
+async function readAfterPause(name: string, downloads: () => number, expected: number) {
+  const stalled = Promise.withResolvers<number>();
+  const append = ZipArchive.prototype.append;
+  const spy = vi.spyOn(ZipArchive.prototype, "append").mockImplementation(function (this: ZipArchive, input, entry) {
+    if (entry?.name === name) this.once("entry", () => setImmediate(() => stalled.resolve(downloads())));
+    return append.call(this, input, entry);
+  });
+  try {
+    const response = await callRoute();
+    const pending = await stalled.promise;
+    const entries = await readZipResponse(response);
+    expect(pending).toBe(expected);
+    return entries;
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 const mockedGetOrder = vi.mocked(getAccessiblePurchaseOrderOrNull);
 
 describe("purchase order zip route", () => {
@@ -226,31 +247,25 @@ describe("purchase order zip route", () => {
     } });
     mockTenantContext(supabase);
     mockedGetOrder.mockResolvedValue(buildOrder());
-    const stalled = Promise.withResolvers<number>();
-    const append = ZipArchive.prototype.append;
-    const spy = vi.spyOn(ZipArchive.prototype, "append").mockImplementation(function (this: ZipArchive, input, entry) {
-      if (entry?.name.startsWith("documents/")) {
-        this.once("entry", () => setImmediate(() => stalled.resolve(download.mock.calls.length)));
-      }
-      return append.call(this, input, entry);
-    });
-    let response: Response | undefined;
-    try {
-      response = await callRoute();
-      // Leave the body unread through the first stored entry. A slow client
-      // must not cause the producer to retain another PDF.
-      expect(await stalled.promise).toBe(1);
-    } catch (error) {
-      await response?.body?.cancel();
-      throw error;
-    } finally {
-      spy.mockRestore();
-    }
-    const [, stored, deflated] = await readZipResponse(response);
+    const [, stored, deflated] = await readAfterPause("documents/" + devis[0].original_filename, () => download.mock.calls.length, 1);
     expect(stored.compressionMethod).toBe(0);
     expect(stored.content.equals(dense)).toBe(true);
     expect(deflated.compressionMethod).toBe(8);
     expect(deflated.content.equals(text)).toBe(true);
+  });
+
+  it("waits for the client before fetching attachments when the order alone fills the stream", async () => {
+    const items = Array.from({ length: 900 }, (_, position) => ({
+      designation: createHash("sha512").update(String(position)).digest("hex"), position,
+      reference: "VIS-" + position, quantity: 1, unit: "u", price_unit: "u", price_per: 1,
+      unit_price_ht_cents: 500, line_total_ht_cents: 500, line_tax_cents: 100, line_total_ttc_cents: 600,
+    }));
+    const doc = testDocument(1);
+    const { supabase, download } = createSupabaseMock({ items, devis: [doc], downloads: { [doc.storage_path]: new Blob(["devis"]) } });
+    mockTenantContext(supabase);
+    mockedGetOrder.mockResolvedValue(buildOrder({ purchase_order_items: items }));
+    const [, attachment] = await readAfterPause("bon-de-commande.html", () => download.mock.calls.length, 0);
+    expect(attachment.content.toString()).toBe("devis");
   });
 
   it.each(["body", "request"])("releases the active download when the %s is cancelled", async source => {

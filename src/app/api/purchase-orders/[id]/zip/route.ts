@@ -382,10 +382,18 @@ export async function GET(
   }) as unknown as ReadableStream<Uint8Array>;
   request.signal.addEventListener("abort", disconnect, { once: true });
 
+  async function waitForEntry() {
+    await once(archive, "entry", { signal });
+    source = undefined;
+    // Both the HTML and stored files are Buffers or strings. Archiver may
+    // finish an entry before the client has made room for another one.
+    while (archive.isPaused()) await once(archive, "resume", { signal });
+  }
+
   async function write() {
     request.signal.throwIfAborted();
     archive.append(orderHtml, { name: "bon-de-commande.html" });
-    await once(archive, "entry", { signal });
+    await waitForEntry();
 
     const download = async (item: DevisRow) => {
       if (signal.aborted) return null;
@@ -430,11 +438,7 @@ export async function GET(
       archive.append(entry, { store: Buffer.isBuffer(entry), name: `documents/${name}` });
       const next = devis[index + 1];
       if (source && next && data.size + next.file_size_bytes <= MAX_FILE_SIZE_BYTES) queued = download(next);
-      await once(archive, "entry", { signal });
-      source = undefined;
-      // A Buffer is accepted synchronously, including while the client is
-      // slower than Storage. Wait for room before reading another document.
-      while (archive.isPaused()) await once(archive, "resume", { signal });
+      await waitForEntry();
     }
     await archive.finalize();
   }
