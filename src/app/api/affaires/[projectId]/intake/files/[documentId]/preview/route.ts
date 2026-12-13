@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { readAffaireDocumentPreview, readAffaireDocumentSource } from "@/lib/affaires/intake-document-preview";
+import { readAffaireDocumentSource } from "@/lib/affaires/intake-document-preview";
 import { badRequest, conflict, ok, toErrorResponse } from "@/lib/http/api-response";
 import { readDceWorkbook } from "@/lib/affaires/dce-workbook";
 import { previewKind } from "@/lib/affaires/dce-preview";
@@ -28,10 +28,12 @@ export async function GET(
       if (!release) throw conflict("Le lecteur est occupé. Réessayez dans quelques instants.");
       try {
         // Same project/tenant and Drive checks as the original. Only inert cell text leaves the worker.
-        const file = await readAffaireDocumentPreview(projectId, documentId, true, request.signal);
+        const file = await readAffaireDocumentSource(projectId, documentId, true, request.signal);
         if (previewKind(file.fileName) !== "excel") throw badRequest("Ce fichier n’est pas un classeur.");
-        if (file.bytes.byteLength > 16 * 1024 ** 2) throw badRequest("L’aperçu Excel est limité à 16 Mio.");
-        const preview = await readDceWorkbook(file.bytes, sheet, request.signal).catch(() => {
+        if (file.byteLength > 16 * 1024 ** 2) throw badRequest("L’aperçu Excel est limité à 16 Mio.");
+        if (request.signal.aborted) throw badRequest("Lecture du classeur interrompue.");
+        const bytes = file.content instanceof Blob ? new Uint8Array(await file.content.arrayBuffer()) : file.content;
+        const preview = await readDceWorkbook(bytes, sheet, request.signal).catch(() => {
           throw badRequest("Lecture du classeur impossible. Il peut être protégé, endommagé ou trop volumineux.");
         });
         return withPrivateNoStore(ok(preview));

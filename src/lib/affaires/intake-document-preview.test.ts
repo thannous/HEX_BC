@@ -32,6 +32,18 @@ function storedPiece(fileName: string, mimeType: string | null, drive = false) {
 describe("the dossier's document preview", () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
+  it("declines the Office preview of a PDF without copying the stored bytes", async () => {
+    const { download } = storedPiece("Schéma.pdf", "application/pdf");
+    const file = new Blob([PDF]);
+    const materialize = vi.spyOn(file, "arrayBuffer");
+    download.mockResolvedValueOnce({ data: file, error: null });
+    const request = new Request("http://localhost/page?preview=office", { headers: { "X-MergeOne-DCE": "1" } });
+    const response = await GET(request, { params: Promise.resolve({ projectId: AFFAIRE, documentId: DOCUMENT }) });
+    expect(response.status).toBe(400);
+    expect(requireAffaireAccess).toHaveBeenCalledWith(AFFAIRE, "read");
+    expect(materialize).not.toHaveBeenCalled();
+  });
+
   it("keeps the HTTP response private and streams the checked Blob without making an ArrayBuffer", async () => {
     const { download } = storedPiece("Schéma d'étage.pdf", "application/pdf");
     const file = new Blob([PDF]);

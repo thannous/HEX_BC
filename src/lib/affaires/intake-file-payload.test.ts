@@ -3,6 +3,11 @@ import * as XLSX from "xlsx";
 
 import { buildClassificationFilePayload, buildSpreadsheetSnippet, createIntakeTextSnippet, validateSpreadsheetBudget } from "@/lib/affaires/intake-file-payload";
 
+vi.mock("xlsx", async (original) => {
+  const xlsx = await original<typeof import("xlsx")>();
+  return { ...xlsx, read: vi.fn(xlsx.read) };
+});
+
 function toArrayBuffer(buffer: Buffer) {
   return buffer.buffer.slice(
     buffer.byteOffset,
@@ -46,6 +51,22 @@ describe("affaire intake resource budgets", () => {
     expect(snippet.finish()).toBe("a".repeat(12_000));
     expect(slices).toHaveBeenCalledTimes(1);
     expect(slices.mock.results[0].value.byteLength).toBeLessThanOrEqual(64 * 1024);
+  });
+
+  it("only requests cells on the three excerpt sheets and still enforces the full sheet count", async () => {
+    const workbook = XLSX.utils.book_new();
+    const append = (i: number) => XLSX.utils.book_append_sheet(
+      workbook, XLSX.utils.aoa_to_sheet([["Tube cuivre", i, "ml"]]), `Lot ${i}`
+    );
+    const write = () => toArrayBuffer(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }));
+    for (let i = 1; i <= 32; i++) append(i);
+    await expect(buildSpreadsheetSnippet("lots.xlsx", write())).resolves.toBe([
+      "Workbook: lots.xlsx", "Sheet: Lot 1", "Tube cuivre | 1 | ml",
+      "Sheet: Lot 2", "Tube cuivre | 2 | ml", "Sheet: Lot 3", "Tube cuivre | 3 | ml",
+    ].join("\n"));
+    expect(XLSX.read).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ sheets: [0, 1, 2] }));
+    append(33);
+    await expect(buildSpreadsheetSnippet("lots.xlsx", write())).rejects.toThrow("32 feuilles");
   });
 
   it("preflights XLSX expansion metadata before SheetJS parsing", async () => {

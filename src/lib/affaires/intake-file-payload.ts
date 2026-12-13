@@ -34,6 +34,8 @@ export async function buildSpreadsheetSnippet(fileName: string, bytes: ArrayBuff
   const XLSX = await import("xlsx");
   const workbook = XLSX.read(Buffer.from(bytes), {
     type: "buffer",
+    // SheetNames still covers the complete workbook for the sheet budget.
+    sheets: [0, 1, 2],
     sheetRows: SPREADSHEET_MAX_ROWS_PER_SHEET,
   });
   if (workbook.SheetNames.length > SPREADSHEET_MAX_SHEETS) {
