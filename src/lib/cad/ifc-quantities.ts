@@ -52,7 +52,7 @@ export function ifcClassLabel(name: string): string {
   return CLASS_LABELS.get(name) ?? name;
 }
 
-const millimetres = (value: number) => value.toLocaleString("fr-FR", { maximumFractionDigits: 1, useGrouping: false });
+const millimetres = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, useGrouping: false }).format;
 
 /** « Ø 110 mm » for a round section, « 400 × 350 mm » for a rectangular one. */
 export function ifcSectionLabel(section: IfcSection | null): string {

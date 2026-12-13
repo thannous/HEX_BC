@@ -335,3 +335,54 @@ describe("drawCadView", () => {
     expect(named("fillText").map((call) => call[1])).toEqual(["Ici"]);
   });
 });
+
+it("skips distant runs on the next pan and keeps hatch holes, layers and drawing order intact", () => {
+  const layers = [layer("Fond", 5), layer("Toit", 2)];
+  const near = [
+    // The outer ring ends the first group. Its hole and the following group
+    // are outside the viewport, but the hole still belongs to the same fill.
+    hatch("Fond", [[0, 0], [1450, 0], [1450, 700], [0, 700]], [[1210, 20], [1270, 20], [1270, 70], [1210, 70]]),
+    line("Toit", 50, 50, 300, 90),
+    line("Fond", 20, 30, 400, 50),
+    text("Toit", 120, 45, 50, "A"),
+  ];
+  const block = { name: "Façade", entities: Array.from({ length: 10 }, (_, i) => line("0", i, 0, i, 50)) };
+  const drawing = read({
+    layers, blocks: [block],
+    entities: [
+      ...Array.from({ length: 127 }, () => hatch("Fond", [[2000, 0], [2050, 0], [2050, 50], [2000, 50]])),
+      ...near,
+      ...Array.from({ length: 127 }, () => hatch("Fond", [[2000, 0], [2050, 0], [2050, 50], [2000, 50]])),
+      ...Array.from({ length: 900 }, (_, i) => insert("Toit", block.name, 2500 + 100 * i, 0)),
+    ],
+  });
+  const scene = buildCadScene(drawing);
+  let reads = 0;
+  scene.boxes = new Proxy(scene.boxes, {
+    get(target, key) {
+      reads++;
+      return Reflect.get(target, key, target);
+    },
+  });
+  const render = (viewport: CadViewport, shown: boolean[]) => {
+    const record = recorder();
+    const stats = drawCadView(record.ctx, scene, viewport, { ...SIZE, shown });
+    return { calls: record.calls, stats };
+  };
+  const shown = drawing.layers.map(() => true);
+  const full = render(VIEW, shown);
+  expect(full.calls).toEqual(draw({ layers, entities: near }).calls);
+  expect(full.stats).toEqual({ paths: 3, texts: 1, textsOverLimit: 0 });
+
+  reads = 0;
+  const panned = panCadViewport(VIEW, 6, 8);
+  expect(render(panned, shown).calls).toEqual(draw({ layers, entities: near }, { viewport: panned }).calls);
+  expect(reads).toBeLessThan(2000);
+
+  const roof = drawing.layers.findIndex((l) => l.name === "Toit");
+  shown[roof] = false;
+  expect(render(panned, shown).stats).toEqual({ paths: 2, texts: 0, textsOverLimit: 0 });
+  shown[roof] = true;
+  expect(render(VIEW, shown)).toEqual(full);
+  expect(render({ ...VIEW, x: 29000 }, shown).stats.paths).toBeGreaterThan(50);
+});
