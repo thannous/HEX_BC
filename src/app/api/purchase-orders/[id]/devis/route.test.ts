@@ -9,7 +9,7 @@ vi.mock("@/lib/purchase-orders/access", () => ({
   getAccessiblePurchaseOrderOrNull: vi.fn(),
 }));
 
-import { POST } from "@/app/api/purchase-orders/[id]/devis/route";
+import { GET, POST } from "@/app/api/purchase-orders/[id]/devis/route";
 import {
   DEVIS_ID,
   ORDER_ID,
@@ -58,6 +58,101 @@ describe("purchase order devis collection route", () => {
       status: "draft",
     } as never);
     mockedCanWrite.mockResolvedValue(true);
+  });
+
+  const files = (count: number) => Array.from({ length: count }, (_, n) =>
+    buildDevisRecord({ position: n + 1, storage_path: `purchase-orders/${ORDER_ID}/devis-${n}.pdf` })
+  );
+  const read = () => GET(new Request(`http://localhost/api/purchase-orders/${ORDER_ID}/devis`), params);
+  const batchLink = (path: string) => ({
+    path, error: null, signedUrl: `https://storage.test/storage/v1/object/sign/devis/${path}?token=test`,
+  });
+
+  it("keeps the query order, even when Storage returns the links in reverse order", async () => {
+    const listData = files(3);
+    const paths = listData.map(file => file.storage_path);
+    const storage = installHarness({ listData });
+    storage.createSignedUrls.mockResolvedValue({ data: [...paths].reverse().map(batchLink), error: null });
+
+    const response = await read();
+    expect(response.status).toBe(200);
+    expect(storage.queries.list.eq).toHaveBeenCalledWith("purchase_order_id", ORDER_ID);
+    expect(storage.createSignedUrls).toHaveBeenCalledExactlyOnceWith(paths, 600);
+    expect(storage.createSignedUrl).not.toHaveBeenCalled();
+    const { items } = await response.json();
+    expect(items.map((item: { downloadUrl: string }) => item.downloadUrl)).toEqual(paths.map(p => batchLink(p).signedUrl));
+  });
+
+  it("bounds signing batches and keeps the single-path call for a lone document", async () => {
+    const listData = files(49);
+    const storage = installHarness({ listData });
+    storage.createSignedUrls.mockImplementation(async (paths: string[]) => ({ data: paths.map(batchLink), error: null }));
+    expect((await read()).status).toBe(200);
+    expect(storage.createSignedUrls.mock.calls.map(([paths]) => paths.length)).toEqual([24, 24]);
+    expect(storage.createSignedUrl).toHaveBeenCalledExactlyOnceWith(listData[48].storage_path, 600);
+  });
+
+  it.each(["unsupported", "missing", "unknown", "duplicate", "mismatch", "empty", "no token"])(
+    "keeps the per-object results when a batch is %s",
+    async (issue) => {
+      const listData = files(2);
+      const storage = installHarness({ listData });
+      const [a, b] = listData.map(file => batchLink(file.storage_path));
+      const data = {
+        unsupported: null, missing: [a], unknown: [a, batchLink("other.pdf")], duplicate: [b, b],
+        mismatch: [{ ...a, signedUrl: b.signedUrl }, b], empty: [a, { ...b, signedUrl: null }],
+        "no token": [a, { ...b, signedUrl: b.signedUrl.split("?")[0] }],
+      }[issue];
+      storage.createSignedUrls.mockResolvedValue({ data, error: data ? null : { message: "unsupported" } });
+      const response = await read();
+      expect(response.status).toBe(200);
+      expect(storage.createSignedUrls).toHaveBeenCalledTimes(1);
+      expect(storage.createSignedUrl).toHaveBeenCalledTimes(2);
+      const { items } = await response.json();
+      expect(items.map((item: { downloadUrl: string }) => item.downloadUrl)).toEqual(
+        listData.map(file => `https://storage.test/${encodeURIComponent(file.storage_path)}`)
+      );
+    }
+  );
+
+  it("uses the same object checks when the SDK rejects an invalid batch payload", async () => {
+    const listData = files(2);
+    const storage = installHarness({ listData });
+    storage.createSignedUrls.mockRejectedValue(new TypeError("data.map is not a function"));
+    expect((await read()).status).toBe(200);
+    expect(storage.createSignedUrls).toHaveBeenCalledOnce();
+    expect(storage.createSignedUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a denied document unavailable and returns the original error to the API", async () => {
+    const listData = files(2);
+    const storage = installHarness({ listData, signedUrlErrorPath: listData[1].storage_path });
+    storage.createSignedUrls.mockResolvedValue({
+      data: [batchLink(listData[0].storage_path), { path: null, signedUrl: null, error: "missing" }], error: null,
+    });
+    const response = await read();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "signature indisponible" });
+  });
+
+  it("does not batch legacy names or repeated paths", async () => {
+    for (const listData of [[buildDevisRecord(), buildDevisRecord()], [buildDevisRecord(), buildDevisRecord({ storage_path: "ancienne offre.pdf" })]]) {
+      const storage = installHarness({ listData });
+      expect((await read()).status).toBe(200);
+      expect(storage.createSignedUrls).not.toHaveBeenCalled();
+      expect(storage.createSignedUrl).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("does not sign before checking the order, or for an empty list", async () => {
+    const storage = installHarness({ listData: files(2) });
+    mockedGetOrder.mockResolvedValue(null);
+    expect((await read()).status).toBe(404);
+    expect(storage.storageFrom).not.toHaveBeenCalled();
+    mockedGetOrder.mockResolvedValue({ id: ORDER_ID } as never);
+    const empty = installHarness();
+    expect(await (await read()).json()).toEqual({ items: [] });
+    expect(empty.storageFrom).not.toHaveBeenCalled();
   });
 
   it("hides an order of another tenant (404) and checks the role against the order's tenant", async () => {

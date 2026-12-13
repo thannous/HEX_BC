@@ -10,10 +10,9 @@ import {
   getAccessiblePurchaseOrderOrNull,
 } from "@/lib/purchase-orders/access";
 import type { OrderStatus } from "@/lib/purchase-orders/lifecycle";
+import { DEVIS_LINK_SECONDS, signDevisLinks } from "@/lib/purchase-orders/devis-links-server";
 import { toDevisResponseItem } from "@/lib/purchase-orders/devis-response";
 import { DEVIS_BUCKET } from "@/lib/storage/buckets";
-
-const SIGNED_URL_TTL_SECONDS = 60 * 10;
 
 function normalizeDisplayName(value: FormDataEntryValue | null, fallback: string) {
   if (typeof value !== "string") return fallback;
@@ -87,15 +86,7 @@ export async function GET(
     return NextResponse.json({ items: [] });
   }
 
-  const signedResults = await Promise.all(
-    devis.map((item) =>
-      supabase.storage.from(DEVIS_BUCKET).createSignedUrl(
-        item.storage_path,
-        SIGNED_URL_TTL_SECONDS
-      )
-    )
-  );
-
+  const signedResults = await signDevisLinks(supabase.storage, order.id, devis);
   const signedError = signedResults.find((result) => result.error)?.error;
   if (signedError) {
     return NextResponse.json({ error: signedError.message }, { status: 500 });
@@ -230,7 +221,7 @@ export async function POST(
 
   const { data: signedData } = await supabase.storage
     .from(DEVIS_BUCKET)
-    .createSignedUrl(inserted.storage_path, SIGNED_URL_TTL_SECONDS);
+    .createSignedUrl(inserted.storage_path, DEVIS_LINK_SECONDS);
 
   const item = toDevisResponseItem(inserted, await browserStorageUrl(signedData?.signedUrl ?? null));
 

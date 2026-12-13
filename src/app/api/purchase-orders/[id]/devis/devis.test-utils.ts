@@ -199,11 +199,12 @@ export function createDevisSupabaseMock(options: SupabaseMockOptions = {}) {
       error: null,
     };
   });
+  const createSignedUrls = vi.fn();
   const storageFrom = vi.fn((bucket: string) => {
     if (bucket !== "devis") {
       throw new Error(`Unexpected bucket: ${bucket}`);
     }
-    return { upload, remove, createSignedUrl };
+    return { upload, remove, createSignedUrl, createSignedUrls };
   });
 
   const defaultUpdatedCount = reorderData?.length ?? 0;
@@ -233,5 +234,6 @@ export function createDevisSupabaseMock(options: SupabaseMockOptions = {}) {
     upload,
     remove,
     createSignedUrl,
+    createSignedUrls,
   };
 }
