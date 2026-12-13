@@ -29,6 +29,9 @@ const tests = critical
 const live = performance && process.env.E2E_ARMY_SERVER_MODE === "live";
 const ownedAnonymous = process.env.E2E_ARMY_SUITE === "anonymous" && process.env.E2E_ARMY_SERVER_MODE === "owned-anonymous";
 const production = performance || process.env.E2E_ARMY_SERVER_MODE === "production";
+// Use the same compiler as the production build for the owned development phase. On a cold
+// webpack server even /dashboard can hold the login redirect beyond the assertion's deadline.
+const developmentPhase = localBusiness && process.env.E2E_ARMY_CRITICAL_SELECTION === "development";
 const output = coverage ? ".e2e/army/coverage" : critical ? ".e2e/army/critical" : performance ? ".e2e/army/performance" : ".e2e/army";
 const baseUrl = new URL(
   process.env.E2E_ARMY_BASE_URL ?? "http://localhost:3107"
@@ -89,7 +92,7 @@ const app = {
     executable: process.execPath,
     args: [
       path.resolve("node_modules/next/dist/bin/next"),
-      ...(production ? ["start"] : ["dev", "--webpack"]),
+      ...(production ? ["start"] : ["dev", developmentPhase ? "--turbopack" : "--webpack"]),
       ...(coverage && process.env.E2E_COVERAGE_STRIP_TYPES === "1" ? ["--experimental-next-config-strip-types"] : []),
       "--hostname",
       "localhost",
