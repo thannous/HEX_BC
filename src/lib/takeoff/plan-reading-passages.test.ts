@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { prescriptionPassage, scopePassage } from "@/lib/takeoff/plan-reading-passages";
+import { prescriptionPassage, scopeInstructionPassage, scopePassage, scopeWarningTerms } from "@/lib/takeoff/plan-reading-passages";
+
+describe("plan references in a member's instruction", () => {
+  it.each(["RDC selon A01.", "Selon le plan B12, ragréage P3.", "Prévoir la dépose (plan C02)."])(
+    "admits a sheet number in context only in a scope: %s", text => {
+      expect(scopeInstructionPassage(text)).toBe(text);
+      expect(scopePassage(text)).toBeNull();
+      expect(prescriptionPassage(text)).toBeNull();
+    });
+  it.each([
+    "A01", "Plan 01", "Plan A01bis", "Selon A01 m²", "Selon A01, u", "Plan A01 : m", "Plan A01. m",
+    "Plan A01\nm²", "Plan A01, 80 m²", "Selon A01, prix", "Selon A01, 20 €", "Selon A01, deux postes",
+    "Selon A01. Total HT", "Plan A01.8", "Plan A01 et 2 portes", "Plan A01 / kg", "« Plan A01 » kg", "Plan A01 ? m²", "Selon A01, quantité prévue",
+  ])("withholds %s", text => expect(scopeInstructionPassage(text)).toBeNull());
+
+  it("does not flag contextual identifiers when another term prevents transmission", () => {
+    expect(scopeWarningTerms("Lot 06 selon A01. Ragréage P3, prix pour 80 m²")).toEqual(["prix", "80", "m²"]);
+    expect(scopeWarningTerms("Selon X012, ragréage P3.")).toEqual(["X012,"]);
+  });
+});
 
 describe("a floor levelling class in the member's scope only", () => {
   it("accepts the product class in context, without modifying a CCTP passage", () => {

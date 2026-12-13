@@ -95,6 +95,22 @@ it.each(["Vérifier sur PLB-01 indice A", "Vérifier les quantités de la DPGF"]
     expect(updateAffaireBrief).toHaveBeenCalledWith({ projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, vigilancePoints: [text] });
   });
 
+it("saves a scope with a plan reference and a levelling class and only flags the commercial term", async () => {
+  const user = renderCard();
+  await user.click(screen.getByRole("button", { name: "Définir ma consigne" }));
+  const field = screen.getByRole("textbox", { name: "Ma consigne de chiffrage" });
+  const text = "Salle polyvalente du RDC uniquement, selon A01. Prévoir dépose, évacuation, ragréage P3, PVC acoustique collé, plinthes hors porte et seuil aluminium sur mesure.";
+  fireEvent.change(field, { target: { value: text + " Vérifier le prix" } });
+  const save = screen.getByRole("button", { name: "Enregistrer la consigne" });
+  expect(save).toBeDisabled();
+  expect(Array.from(document.querySelectorAll("mark"), element => element.textContent)).toEqual(["prix"]);
+  fireEvent.change(field, { target: { value: text } });
+  await user.click(save);
+  expect(updateAffaireBrief).toHaveBeenCalledExactlyOnceWith({
+    projectId: PROJECT, expectedUpdatedAt: UPDATED_AT, scopeInstruction: { mode: "areas", text },
+  });
+});
+
 it("moves only the selected pricing instruction to a team note and saves both edits together", async () => {
   const prepare = vi.fn();
   const user = renderCard({ ...brief, vigilancePoints: ["Protéger les accès."] }, prepare);

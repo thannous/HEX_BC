@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { ScopeInstruction } from "@/lib/affaires/scope-instruction";
-import { scopePassage } from "@/lib/takeoff/plan-reading-passages";
+import { scopeInstructionPassage, scopeWarningTerms } from "@/lib/takeoff/plan-reading-passages";
 
 export function ScopeInstructionEditor({ draft, pending, error, onSave, onSaveNote, onCancel }: {
   draft: AffaireIntakeBriefDraft;
@@ -21,8 +21,8 @@ export function ScopeInstructionEditor({ draft, pending, error, onSave, onSaveNo
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   const [separation, setSeparation] = useState<{ original: string; note: string } | null>(null);
   const [mode, setMode] = useState<ScopeInstruction["mode"]>(draft.scopeInstruction?.mode ?? "areas");
-  const blocked = Boolean(text.trim() && !scopePassage(text.trim()));
-  const flagged = blocked ? [...new Set(text.trim().split(/\s+/).filter(token => !scopePassage(token)))] : [];
+  const blocked = Boolean(text.trim() && !scopeInstructionPassage(text.trim()));
+  const flagged = blocked ? scopeWarningTerms(text) : [];
   const selected = selection && text.slice(selection.start, selection.end).trim();
   const remaining = selection && (text.slice(0, selection.start) + text.slice(selection.end)).trim();
   const hasRoom = draft.vigilancePoints.length < 12;

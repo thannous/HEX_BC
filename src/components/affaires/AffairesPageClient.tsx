@@ -313,10 +313,13 @@ export function AffairesPageClient({
     // A link or browser navigation brought a different result set into this same component.
     requestedSearches.current = [];
     prevSearchRef.current = initialQ;
+    prevCursorRef.current = initialCursor;
+    setCurrentCursor(initialCursor);
+    setCursorStack([]);
     setSearchValue(initialQ);
     setDebouncedSearch(initialQ);
     setSelectedProjectIds([]);
-  }, [debouncedSearch, initialQ, lastResultSearch]);
+  }, [debouncedSearch, initialCursor, initialQ, lastResultSearch]);
 
   useEffect(() => {
     if (lastResultSearch !== initialQ) return;
@@ -616,7 +619,7 @@ export function AffairesPageClient({
           <FilterSearch
             value={searchValue}
             onChange={setSearchValue}
-            placeholder="Rechercher par nom ou client…"
+            placeholder="Rechercher par nom, référence ou client…"
             isPending={isSearchPending}
           />
         </div>

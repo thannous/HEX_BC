@@ -12,9 +12,6 @@ import type {
   AffaireHubFinishLineSummaryResult,
 } from "@/lib/affaires/server";
 import type { EstimateApprovalSummary } from "@/lib/estimates/approval-types";
-import {
-  ESTIMATE_READINESS_CATEGORY_LABELS,
-} from "@/lib/estimates/readiness";
 import type { EstimateStructureModeSummary } from "@/lib/estimates/structure-mode";
 import type { CockpitSurfaceId } from "@/lib/cockpit/suggestions";
 import { takeoffDpgfExceptionsHref } from "@/lib/takeoff/review-href";
@@ -84,9 +81,6 @@ type ReadyToSendBlockingFlag =
 type SubmissionReadinessSnapshot =
   NonNullable<AffaireHubFinishLineSummaryResult["submissionReadiness"]>;
 
-type SubmissionReadinessGroup =
-  SubmissionReadinessSnapshot["groups"][number];
-
 export function resolveSubmissionReadiness(
   finishLineSummary: AffaireHubFinishLineSummaryResult | null | undefined
 ): SubmissionReadinessSnapshot | null {
@@ -115,37 +109,14 @@ export function isPdfFinishLineFlag(flag: ReadyToSendBlockingFlag) {
   return flag.category === "pdf" || flag.key === "no_pdf_generated";
 }
 
-function formatSubmissionReadinessGroupCount(input: {
-  blockerCount: number;
-  alertCount: number;
-}) {
-  const parts: string[] = [];
-
-  if (input.blockerCount > 0) {
-    parts.push(
-      `${input.blockerCount} blocage${input.blockerCount > 1 ? "s" : ""}`,
-    );
+export function describeSubmissionCheck(flag: { key: string; count: number; label: string }) {
+  const lines = flag.count + (flag.count > 1 ? " lignes" : " ligne");
+  switch (flag.key) {
+    case "missing_price": return lines + " sans prix de fourniture";
+    case "missing_labor_time": return lines + " sans temps de pose";
+    case "no_pdf_generated": return "PDF du devis à générer";
+    default: return flag.label;
   }
-
-  if (input.alertCount > 0) {
-    parts.push(
-      `${input.alertCount} reserve${input.alertCount > 1 ? "s" : ""}`,
-    );
-  }
-
-  return parts.join(", ");
-}
-
-export function describeSubmissionReadinessGroup(
-  group: SubmissionReadinessGroup,
-) {
-  const categoryLabel = ESTIMATE_READINESS_CATEGORY_LABELS[group.category];
-  const countLabel = formatSubmissionReadinessGroupCount({
-    blockerCount: group.blockerCount,
-    alertCount: group.alertCount,
-  });
-
-  return `${categoryLabel} · ${countLabel}`;
 }
 
 function hasValidatedDpgfMapping(dpgfSource: AffaireHubDpgfSourceResult) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { isConsultationRule, savedCategory } from "@/lib/affaires/document-triage";
+import { describeSubmissionCheck } from "./AffairePilotagePanel.logic";
 import { AffaireAssignment } from "./AffaireAssignment";
 import { formatSubmissionDeadline } from "@/lib/affaires/submission-deadline";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
@@ -39,8 +40,7 @@ export function AffaireSubmissionSummary({ projectId, deadline, documents, onOpe
     {pendingChecks?.length ? <div className="flex flex-wrap gap-2 text-sm">
       <strong>Avant envoi</strong>
       {pendingChecks.map(flag => <span key={flag.key} className="text-foreground-secondary">
-        {flag.key === "no_pdf_generated" ? "PDF du devis à générer" : flag.key === "missing_price"
-          ? `${flag.count} ligne${flag.count > 1 ? "s" : ""} sans prix de fourniture` : flag.label}
+        {describeSubmissionCheck(flag)}
       </span>)}
     </div> : null}
     <AffaireAssignment projectId={projectId} />

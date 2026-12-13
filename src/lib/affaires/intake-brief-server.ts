@@ -1,3 +1,4 @@
+import { trackBriefEdits } from "./intake-brief-edits";
 import type { BriefTakeoffChoice } from "@/lib/takeoff/brief-takeoff-framing";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import type { BriefPlanSelection } from "@/lib/takeoff/brief-plan-choice";
@@ -188,6 +189,7 @@ export async function updateAffaireBrief(input: {
       assumptions: nextDraft.assumptions,
       missing_elements: missingElements,
       generation_metadata: { ...existing.brief.generation_metadata, resolved_plan_gap_indexes: resolvedPlanGapIndexes,
+        member_edits: trackBriefEdits(existing.draft, nextDraft, existing.brief.generation_metadata),
         ...(input.lots !== undefined && { lots_edited: true }),
         ...(input.scopeInstruction !== undefined && { scope_instruction: nextDraft.scopeInstruction ?? null }) } as Json,
     },

@@ -1,6 +1,6 @@
 import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
-import { hasPassageContent, prescriptionPassage, scopePassage } from "@/lib/takeoff/plan-reading-passages";
+import { hasPassageContent, prescriptionPassage, scopeInstructionPassage, scopePassage } from "@/lib/takeoff/plan-reading-passages";
 import type {
   TakeoffObjective, TakeoffPreparation, TakeoffPreparationSnapshot, TakeoffPreparationSource, TakeoffPreparationUnknown,
 } from "@/lib/takeoff/preparation";
@@ -324,7 +324,7 @@ export function planReadingScope(scope: TakeoffPreparation["scope"]) {
     const transmitted = scopePassage(value);
     return transmitted ? [transmitted] : [];
   });
-  const instruction = scope.instruction && scopePassage(scope.instruction.text);
+  const instruction = scope.instruction && scopeInstructionPassage(scope.instruction.text);
   const inclusions = instruction ? scope.inclusions.filter(value => value !== DEFAULT_DOSSIER_SCOPE_INCLUSION) : scope.inclusions;
   return {
     ...(instruction && { instruction }),

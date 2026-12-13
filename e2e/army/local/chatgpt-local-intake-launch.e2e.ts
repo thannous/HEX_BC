@@ -27,7 +27,7 @@ import {
   ownedPlanChoices, makeOwnedDirector, readOwnedAffaireJobs,
   readOwnedBrief, readOwnedLaunchRequests, readOwnedPayerNoticeBasis, readOwnedVersionCount,
 } from "./automatic-start-support";
-import { createIntakePlanActions, DEV_SERVER_WORK, PAYER_NOTICE, saveDossierTakeoffFraming } from "./chatgpt-local-intake-support";
+import { createIntakePlanActions, DEV_SERVER_WORK, PAYER_NOTICE, saveDossierTakeoffFraming, validateIntakeDocument } from "./chatgpt-local-intake-support";
 
 /** The preparation page may stay open across a reload or in a new tab; otherwise the Métrés zone opens it. */
 async function showTakeoffPreparation(ui: Parameters<typeof takeoffZone>[0]) {
@@ -262,10 +262,13 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
     const projectId = created.data!.id as string;
     await uploadDossierPlan(ui, projectId, `${prefix}-plan.pdf`, owner.email);
     await waitForDossierAnalysis(ui, projectId);
-    const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
-      { reviewedSections, projectId, expectedUpdatedAt: (await readOwnedBrief(projectId))!.updated_at, payerNotice: null, plans: [] });
-    expect(confirmed).toMatchObject({ ok: true });
-    expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
+    async function confirmWithoutTakeoff(expectedUpdatedAt: string) {
+      const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
+        { reviewedSections, projectId, expectedUpdatedAt, payerNotice: null, plans: [] });
+      expect(confirmed).toMatchObject({ status: 200, ok: true });
+      expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
+    }
+    await confirmWithoutTakeoff((await readOwnedBrief(projectId))!.updated_at);
 
     // Two fictional CCTP of the dossier, classified: a scan (a page without any text) and a CCTP whose prescription is
     // followed by a planned quantity.
@@ -290,6 +293,16 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
       const stored = await owner.client.storage.from("affaire-intake").upload(storagePath, piece.bytes, { contentType: "application/pdf" });
       expect(stored.error).toBeNull();
     }
+
+    // Adding the two CCTP invalidates the confirmed brief. Review their classifications and confirm the new inventory.
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+    for (const piece of pieces) await validateIntakeDocument(screen, piece.name);
+    await screen.getByRole("button", "Actualiser le brief", { exact: true }).click(DEV_SERVER_WORK);
+    await waitForDossierAnalysis(ui, projectId);
+    const refreshed = await owner.client.from("affaire_briefs").select("updated_at,received_pieces").eq("project_id", projectId).single();
+    expect(refreshed.error).toBeNull();
+    for (const piece of pieces) expect(refreshed.data!.received_pieces).toContain(`CCTP · ${piece.name}`);
+    await confirmWithoutTakeoff(refreshed.data!.updated_at);
 
     // The member confirms the preparation with both CCTP retained before launching it.
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);

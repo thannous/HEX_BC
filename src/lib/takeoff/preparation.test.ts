@@ -167,6 +167,17 @@ describe("human scope instruction", () => {
     expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
   });
 
+  it("can pass a sheet reference in an instruction, never as the only scope filter", () => {
+    const draft = countingPreparation();
+    const text = "Salle polyvalente selon A01. Prévoir ragréage P3.";
+    draft.scope = { ...createEmptyTakeoffPreparation().scope, instruction: { mode: "filters", text },
+      inclusions: ["Plan A01"], confirmed: true };
+    expect(blockerCodes(draft)).toContain("scope_instruction_conflict");
+    draft.scope.lots = ["Sols souples"];
+    expect(blockerCodes(draft)).not.toContain("scope_instruction_conflict");
+    expect(planReadingScope(draft.scope)).toMatchObject({ instruction: text, inclusions: [] });
+  });
+
   it("requires a real filter, checks exclusions and withholds prices from the reading", () => {
     const draft = countingPreparation();
     draft.scope = { ...createEmptyTakeoffPreparation().scope, instruction: { ...rule, mode: "filters" },

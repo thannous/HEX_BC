@@ -164,6 +164,8 @@ function createSupabaseContext() {
   const insertedEventPayloads: Array<Record<string, unknown>> = [];
   const rpc = vi.fn(async (name: string, input: {
     p_project_id: string; p_brief_id: string; p_expected_updated_at: string; p_sources: unknown[];
+    p_changes: Pick<ReturnType<typeof createBriefRow>, "scope" | "vigilance_points" | "summary" | "assumptions" | "missing_elements">
+      & { generation_metadata: Record<string, unknown> };
   }) => {
     expect(name).toBe("save_affaire_brief_edit");
     return { data: input.p_project_id === projectRow.id && input.p_brief_id === briefRow.id &&
@@ -283,6 +285,67 @@ describe("affaire intake server brief regressions", () => {
     expect(rpc).toHaveBeenCalledWith("publish_affaire_intake_brief", expect.objectContaining({
       p_draft: expect.objectContaining({ generation_metadata: expect.objectContaining({ scope_instruction: rule }) }),
     }));
+  });
+
+  it("retains edits through two refreshes and a change of owner without reusing unrelated evidence", async () => {
+    const { context, rpc } = createSupabaseContext();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    const note = "Prévoir les découpes hors porte.";
+    await updateAffaireBrief({
+      projectId: PROJECT_ID, expectedUpdatedAt: NOW,
+      vigilancePoints: ["Point B", note], summary: "Consignes pour la salle.",
+      scope: ["Lot Alpha", "Sol de la salle"], assumptions: ["Pose collée"], missingElements: ["Détail du seuil"],
+    });
+    const changes = rpc.mock.calls[0][1].p_changes;
+    expect(changes.generation_metadata.member_edits).toEqual({
+      vigilance_points: [1], scope: [1], assumptions: [0], missing_elements: [0], summary: true,
+    });
+    const brief = { ...createBriefRow(), ...changes };
+    const draft = normalizeAffaireBriefDraftFromRows({ brief, sources: [] });
+    const publish = vi.fn().mockResolvedValue({ error: null });
+    const source = { blockKey: "vigilance_points" as const, sourceDocumentId: DOC_ALPHA,
+      sourceFileName: "annexe.pdf", entryIndex: 0, rationale: null };
+    const generated = {
+      ...draft, summary: "Résumé calculé", scope: ["Nouvelle zone"], assumptions: [], missingElements: [],
+      vigilancePoints: [note.toLowerCase(), "Relire l’annexe", "RELIRE L’ANNEXE"],
+      sources: [source, { ...source, entryIndex: 1 }, { ...source, blockKey: "summary" as const },
+        { ...source, entryIndex: 2 }, { ...source, entryIndex: 2, sourceDocumentId: DOC_BETA }],
+    };
+    const params = { supabase: context.supabase as never, service: { rpc: publish } as never,
+      project: createProjectRow(), uploadId: UPLOAD_ID, expectedRevision: "révision suivante",
+      expectedBriefUpdatedAt: NOW, leaseToken: null };
+    const result = await persistAffaireBriefDraft({ ...params, existing: { brief, sources: [], draft }, draft: generated });
+    expect(result).toMatchObject({
+      summary: "Consignes pour la salle.", scope: ["Sol de la salle", "Nouvelle zone"], assumptions: ["Pose collée"],
+      missingElements: ["Détail du seuil"], vigilancePoints: [note, "Relire l’annexe"],
+      sources: [{ ...source, entryIndex: 1 }, { ...source, entryIndex: 1, sourceDocumentId: DOC_BETA }],
+    });
+    const first = publish.mock.calls[0][1];
+    expect(first.p_draft.generation_metadata.member_edits.vigilance_points).toEqual([0]);
+    expect(first.p_expected_brief_updated_at).toBe(NOW);
+    const reloaded = normalizeAffaireBriefDraftFromRows({ brief: { ...brief, ...first.p_draft }, sources: [] });
+    expect(reloaded.vigilancePoints).toEqual([note, "Relire l’annexe"]);
+    const again = await persistAffaireBriefDraft({
+      ...params, project: { ...params.project, user_id: DOC_BETA }, expectedRevision: "nouveau responsable",
+      existing: { brief: { ...brief, ...first.p_draft }, sources: [], draft: result! },
+      draft: { ...generated, vigilancePoints: ["Autre alerte"], sources: [source] },
+    });
+    expect(again?.vigilancePoints).toEqual([note, "Autre alerte"]);
+    expect(again?.sources).toEqual([{ ...source, entryIndex: 1 }]);
+  });
+
+  it("keeps a legacy unsourced team note on refresh, but not a removed document's warning", async () => {
+    const brief = createBriefRow();
+    const sources = createSourceRows();
+    const draft = normalizeAffaireBriefDraftFromRows({ brief, sources });
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    const result = await persistAffaireBriefDraft({
+      supabase: createSupabaseContext().context.supabase as never, service: { rpc } as never, project: createProjectRow(),
+      uploadId: UPLOAD_ID, expectedRevision: "test", expectedBriefUpdatedAt: NOW, leaseToken: null,
+      existing: { brief, sources, draft }, draft: { ...draft, vigilancePoints: [], sources: [] },
+    });
+    expect(result?.vigilancePoints).toEqual(["Point A"]);
+    expect(rpc.mock.calls[0][1].p_draft.generation_metadata.member_edits).toEqual({ vigilance_points: [0] });
   });
 
   it("saves the human instruction separately from the generated observations", async () => {

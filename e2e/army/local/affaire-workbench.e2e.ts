@@ -204,7 +204,7 @@ test("affaire workbench keeps its sections in the affaire's column from 64rem an
   await screen.getByRole("navigation", "Navigation globale", { exact: true })
     .getByRole("link", "Affaires", { exact: true }).click();
   await expect(browser).toHaveURL("/dashboard/affaires");
-  await screen.getByRole("searchbox", "Rechercher par nom ou client…", { exact: true }).fill(projectName);
+  await screen.getByRole("searchbox", "Rechercher par nom, référence ou client…", { exact: true }).fill(projectName);
   await expect.poll(() => browser.evaluate(() => new URLSearchParams(location.search).get("q"))).toBe(projectName);
   const projectPath = `/dashboard/affaires/${projectId}`;
   const project = browser.locator(`[aria-label="Liste des affaires"] a[href="${projectPath}"]`);

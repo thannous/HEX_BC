@@ -37,6 +37,7 @@ function KeyHint({ children }: { children: React.ReactNode }) {
 export function CommandPalette() {
   const {
     open,
+    canSearchAffaires,
     setOpen: close,
     query,
     setQuery,
@@ -106,10 +107,10 @@ export function CommandPalette() {
             type="text"
             role="combobox"
             className="h-9 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-subtle-foreground"
-            placeholder="Rechercher une page, une action…"
+            placeholder={canSearchAffaires ? "Rechercher une affaire, une page, une action…" : "Rechercher une page, une action…"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Rechercher une page ou une action"
+            aria-label={canSearchAffaires ? "Rechercher une affaire, une page ou une action" : "Rechercher une page ou une action"}
             aria-expanded="true"
             aria-autocomplete="list"
             aria-controls={LISTBOX_ID}

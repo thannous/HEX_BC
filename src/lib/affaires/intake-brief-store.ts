@@ -1,3 +1,4 @@
+import { restoreBriefEdits } from "./intake-brief-edits";
 import { readScopeInstruction } from "./scope-instruction";
 import type { IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import type { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -351,10 +352,13 @@ export async function persistAffaireBriefDraft(input: {
   const { existing } = input;
   const scopeInstruction = existing?.draft.scopeInstruction;
   const lotsEdited = existing?.brief.generation_metadata.lots_edited === true;
-  const draft = input.draft && {
+  const generated = input.draft && {
     ...input.draft, scopeInstruction,
     ...(lotsEdited && existing && keepEditedLots(existing.draft, input.draft)),
   };
+  const { draft, edits } = generated && existing
+    ? restoreBriefEdits(existing.draft, generated, existing.brief.generation_metadata)
+    : { draft: generated, edits: {} };
   const payload = draft ? {
     status: existing?.brief.status ?? "a_confirmer",
     summary: draft.summary, project_object: draft.projectObject, scope: draft.scope, lots: draft.lots,
@@ -363,7 +367,7 @@ export async function persistAffaireBriefDraft(input: {
     generation_metadata: { prompt_version: AFFAIRE_BRIEF_PROMPT_VERSION, generated_from_upload_id: input.uploadId,
       ...(scopeInstruction && { scope_instruction: scopeInstruction }),
       ...(lotsEdited && { lots_edited: true }),
-      input_revision: input.expectedRevision, regenerated_by: input.actorUserId ?? null,
+      member_edits: edits, input_revision: input.expectedRevision, regenerated_by: input.actorUserId ?? null,
       ...(input.aiReceipt ? { ai: input.aiReceipt } : {}) },
     last_generated_at: draft.lastGeneratedAt,
   } : null;

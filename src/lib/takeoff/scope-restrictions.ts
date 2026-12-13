@@ -3,7 +3,7 @@ import { extractTakeoffLevelZoneCandidates, leadingTakeoffLevel, TAKEOFF_LEVEL_P
 import { surfaceInside, type BandOutline } from "./shared-bands/geometry";
 import type { TakeoffPlanArea } from "./plan-areas";
 import { drawingPurpose } from "./drawing-view";
-import { scopePassage } from "./plan-reading-passages";
+import { scopeInstructionPassage, scopePassage } from "./plan-reading-passages";
 import type { TakeoffPreparation, TakeoffPreparationSource } from "./preparation";
 
 export const DEFAULT_DOSSIER_SCOPE_INCLUSION = "Toutes les pages et tous les ouvrages des plans retenus";
@@ -135,7 +135,7 @@ function hasMeasurableInterior(surface: BandOutline, exclusions: BandOutline[]) 
 export function scopeConflict({ scope, sources }: TakeoffPreparation, dispatchedUnit = false) {
   const rule = scope.instruction;
   if (!rule) return null;
-  if (!scopePassage(rule.text)) return "Reformulez la consigne du brief sans prix ni quantité pour la transmettre au métré.";
+  if (!scopeInstructionPassage(rule.text)) return "Reformulez la consigne du brief sans prix ni quantité pour la transmettre au métré.";
   const filters = [...scope.buildings ?? [], ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones, ...scope.inclusions];
   const excluded = new Set(scope.exclusions.map(exclusionKey));
   const included = scope.plan_areas?.filter(area => area.mode === "include" && sources.some(source => source.active

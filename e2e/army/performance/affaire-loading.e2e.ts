@@ -120,7 +120,7 @@ armyTest(
     const samples = [];
     for (let repeat = 0; repeat < 5; repeat += 1) {
       await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();
-      await screen.getByRole("searchbox", "Rechercher par nom ou client…", { exact: true }).fill(fixture.projectName);
+      await screen.getByRole("searchbox", "Rechercher par nom, référence ou client…", { exact: true }).fill(fixture.projectName);
       const card = browser.locator(`main a[href="${destination}"]`).first();
       await expect(card).toBeVisible();
       await browser.evaluate(({ destination, heading }) => {

@@ -134,10 +134,18 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   const menuButton = shell.getByRole("button", "Menu MergeOne", { exact: true });
   const wordmark = menuButton.getByText("MergeOne", { exact: true });
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+  // Take pointer coordinates from the resting rail. A halfway width can put
+  // the pointer in the neighbouring column once the 160 ms transition ends.
+  const waitForRail = () => browser.evaluate(async () => {
+    const rail = document.querySelector("[data-app-rail]");
+    await Promise.all((rail?.getAnimations() ?? []).map(animation => animation.finished.catch(() => undefined)));
+    return true;
+  });
   const expandedMain = (await screen.getByRole("main").boundingBox())!;
   await menuButton.tap();
   await expect(menuButton).toHaveAttribute("aria-expanded", "false");
   await browser.mouse.move(expandedMain.x + expandedMain.width / 2, expandedMain.y + expandedMain.height / 2);
+  await waitForRail();
   const folded = (await wordmark.boundingBox())!;
   const rail = (await shell.boundingBox())!;
   const main = (await screen.getByRole("main").boundingBox())!;
@@ -156,8 +164,10 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   const affairesSpace = shell.getByRole("navigation", "Navigation globale", { exact: true }).getByRole("link", "Affaires", { exact: true }).first();
   const affairesPages = shell.getByRole("group", "Affaires", { exact: true });
   // The pinned labels keep the same space while a group is open.
+  await waitForRail();
   const spaceBox = (await affairesSpace.boundingBox())!;
   await browser.mouse.move(rail.x + rail.width / 2, spaceBox.y + spaceBox.height / 2);
+  await expect(affairesPages).toBeVisible();
   const expandedRail = (await shell.boundingBox())!;
   expect((await affairesPages.boundingBox())!.x, "a space's pages stand beside the rail").toBeGreaterThanOrEqual(expandedRail.x + expandedRail.width);
   expect((await screen.getByRole("main").boundingBox())!.x, "the page never moves for a space's pages").toBe(expandedMain.x);

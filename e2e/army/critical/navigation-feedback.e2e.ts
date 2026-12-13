@@ -68,7 +68,7 @@ armyTest("LOAD02 affaire filters and favorites stay busy until the server respon
     await route.fallback();
   });
   try {
-    await screen.getByRole("searchbox", "Rechercher par nom ou client…").fill(` ${name} `);
+    await screen.getByRole("searchbox", "Rechercher par nom, référence ou client…").fill(` ${name} `);
     await expect.poll(() => filterRequested).toBe(true);
     await expect(screen.getByText("Actualisation des affaires…", { exact: true })).toBeVisible();
     await expect(browser.locator('[role="search"]')).toHaveAttribute("aria-busy", "true");

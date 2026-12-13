@@ -31,11 +31,8 @@ import Link from "next/link";
 import { hasTakeoffSourceBadge } from "@/lib/takeoff/source-badge";
 import { Popover } from "@/components/ui-legacy/Popover";
 import { DpgfPostNumber } from "@/components/estimates/components/estimate-editor-row/DpgfPostNumber";
-import { EstimateLineTruthBadges } from "@/components/estimates/components/estimate-editor-row/EstimateLineTruthBadges";
-import {
-  ESTIMATE_QUALITY_FLAG_META,
-  type EstimateQualityFlagKey,
-} from "@/lib/estimate-quality";
+import { LineStateBadges } from "@/components/estimates/components/estimate-editor-row/LineStateBadges";
+import type { EstimateQualityFlagKey } from "@/lib/estimate-quality";
 import { ESTIMATE_OUTLIER_FLAG_KEYS, type EstimateOutlierFlagKey } from "@/lib/estimates/outlier-detection";
 import {
   buildTreeConnectorSegments,
@@ -62,7 +59,6 @@ import { siteCostLabelOf, V3SiteCostDialog } from "@/components/estimates/v3/V3S
 import { KitLinePriceSource } from "@/components/estimates/components/estimate-editor-row/KitLinePriceSource";
 import { isKitArticleLine } from "@/lib/estimates/kit-price-sources";
 import { V3PuCell } from "@/components/estimates/v3/V3PuCell";
-import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
 import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
 import { readEstimateV3LineMargin } from "@/lib/estimates/v3-editor";
@@ -81,7 +77,6 @@ import {
   type LaborRole,
   type SupplierAlternative,
   formatNumberDisplay,
-  getQualityFlagCellTarget,
   parseQuantityInput,
   readLaborSplitFields,
   toCellClassName,
@@ -346,7 +341,6 @@ export function LineRow({
   onLineSelectionInteraction,
   onOpenMobileEditor,
 }: LineRowProps) {
-  const { text: uiText } = useUiLanguage();
   const [catalogueSuggestionsAnchor, setCatalogueSuggestionsAnchor] =
     useState<HTMLDivElement | null>(null);
   const [siteCostOpen, setSiteCostOpen] = useState(false); // TI-541 : formulaire du coût chantier, hors du menu « … ».
@@ -527,82 +521,10 @@ export function LineRow({
     });
   };
 
-  // Pastilles courtes montrees a cote du titre : leur largeur est bornee, elles
-  // ne peuvent donc pas pousser la ligne sur un second rang.
-  const lineStateNodes = (
-    <>
-      <EstimateLineTruthBadges item={item} />
-      {siteCostLabel ? <span className="text-xs text-slate-600" data-testid="estimate-line-site-cost-badge" title={siteCostLabel}>Coût chantier</span> : null}
-      {isV3 && item.pricing_status === "priced" && !item.supply_type_id && Number(item.unit_price_ht_cents) > 0 ? <span role="status" className="text-xs text-warning">Famille FO à préciser</span> : null}
-      {qualityFlags.length > 0 || dismissedOutlierBadges.length > 0 ? (
-        <div className="estimate-quality-dots">
-          {qualityFlags.slice(0, 3).map((flag) => {
-            const targetColumn = getQualityFlagCellTarget(flag, {
-              isLaborSplitEnabled,
-              isLaborRoleVisible,
-            });
-            const isClickable = Boolean(targetColumn);
-            const focusTargetCell = () => {
-              if (!targetColumn) {
-                return;
-              }
-
-              const cellId = `${titleCell.rowId}::${targetColumn}`;
-              const el = document.querySelector<HTMLElement>(
-                `[data-cell-id="${cellId}"]`,
-              );
-              el?.focus();
-            };
-
-            if (isClickable) {
-              return (
-                <span
-                  key={flag}
-                  className={`estimate-quality-dot estimate-quality-dot--${flag.replace(/_/g, "-")}`}
-                  title={uiText("{label} — Cliquer pour aller au champ").replace("{label}", () => uiText(ESTIMATE_QUALITY_FLAG_META[flag].label))}
-                  role="button"
-                  tabIndex={0}
-                  onClick={focusTargetCell}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      focusTargetCell();
-                    }
-                  }}
-                />
-              );
-            }
-
-            return (
-              <span
-                key={flag}
-                className={`estimate-quality-dot estimate-quality-dot--${flag.replace(/_/g, "-")}`}
-                title={uiText(ESTIMATE_QUALITY_FLAG_META[flag].label)}
-              />
-            );
-          })}
-          {qualityFlags.length > 3 ? (
-            <span
-              className="estimate-quality-overflow"
-              title={qualityFlags
-                .slice(3)
-                .map((flag) => uiText(ESTIMATE_QUALITY_FLAG_META[flag].label))
-                .join(", ")}
-            >
-              +{qualityFlags.length - 3}
-            </span>
-          ) : null}
-          {dismissedOutlierBadges.map((flag) => (
-            <span
-              key={`dismissed:${flag}`}
-              className="estimate-quality-dot estimate-quality-dot--dismissed"
-              title={uiText("{label} (accepté)").replace("{label}", () => uiText(ESTIMATE_QUALITY_FLAG_META[flag].label))}
-            />
-          ))}
-        </div>
-      ) : null}
-    </>
-  );
+  const badgeProps = {
+    item, rowId: titleCell.rowId, isV3, siteCostLabel, qualityFlags,
+    dismissedOutlierBadges, isLaborSplitEnabled, isLaborRoleVisible,
+  };
 
   // Contenus longs ou rares : ils vivent dans le menu « … » de la ligne au lieu
   // d'ajouter un rang de badges et de messages sous le titre.
@@ -690,7 +612,7 @@ export function LineRow({
                 ? { flexDirection: "column", alignItems: "stretch" } : undefined}
             >
               <input
-                className="estimate-input estimate-input--title"
+                className="estimate-input estimate-input--title text-ellipsis focus:text-clip"
                 ref={titleEditorProps.ref}
                 tabIndex={titleEditorProps.tabIndex}
                 value={titleValue}
@@ -778,7 +700,7 @@ export function LineRow({
               onPatchItem={onPatchItem}
             />
             <div className="estimate-line-designation__support">
-              {lineStateNodes}
+              <LineStateBadges {...badgeProps} compact />
             </div>
             <Popover
               placement="bottom"
@@ -802,7 +724,7 @@ export function LineRow({
                 sourceLevel={sourceLevel}
                 sourceExtractedAt={sourceExtractedAt}
                 sourceMetadata={sourceMetadata}
-                lineStateNodes={lineStateNodes}
+                lineStateNodes={<LineStateBadges {...badgeProps} />}
                 onInsertOuvrage={onInsertOuvrage}
                 onEditSiteCost={() => setSiteCostOpen(true)}
                 onPatchItem={onPatchItem}

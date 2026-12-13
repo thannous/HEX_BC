@@ -753,7 +753,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(page.locator("#finish-line-orders")).toHaveCount(0);
     await expect(pilotageSection.getByText("Finish line", { exact: true })).toHaveCount(0);
     await expect(pilotageSection.getByRole("button", { name: "Préparer l'envoi", exact: true })).toBeDisabled();
-    await expect(pilotageSection).toContainText("PDF · 1 blocage");
+    await expect(pilotageSection.getByRole("list", { name: "Contrôles avant envoi" })).toContainText("PDF du devis à générer");
 
   });
 

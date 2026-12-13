@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EstimateEditorRow,
 } from "@/components/estimates/components/EstimateEditorRow";
+import { EstimateV3GridProvider } from "@/components/estimates/v3/V3LineCells";
 import { getEstimateEditorItemClientKey } from "@/lib/estimates/editor-items";
 import type { Database } from "@/types/database";
 
@@ -299,6 +300,23 @@ describe("EstimateEditorRow behavior", () => {
     const options = [...screen.getByRole("combobox", { name: /nature de ligne pour Ligne historique$/ }).querySelectorAll("option")];
 
     expect(options.map((option) => option.value)).toEqual(["supply_only", "supply_and_labor", "labor_only"]);
+  });
+
+  it("signale une famille manquante sans changer la désignation ni le prix", () => {
+    const title = "Sol PVC acoustique en lés, pose collée";
+    const row = (family: string | null) => (
+      <EstimateV3GridProvider value={{ lines: new Map(), allowedTaxRatesBp: [2000] }}>
+        {createRowNode(createItem({ title, pricing_status: "priced", supply_type_id: family }))}
+      </EstimateV3GridProvider>
+    );
+    const { rerender } = render(row(null));
+    const familyHint = { name: "Famille FO à préciser" };
+    const indicator = screen.getByRole("button", familyHint);
+    expect(indicator).toHaveTextContent("FO ?");
+    expect(screen.getByTestId("estimate-line-title-input")).toHaveValue(title);
+    expect(rowActionSpies.onPatchItem).not.toHaveBeenCalled();
+    rerender(row("type-pvc"));
+    expect(screen.queryByRole("button", familyHint)).toBeNull();
   });
 
   it("commits FO by UUID after explicit selection and preserves it on an unknown prefix", () => {
