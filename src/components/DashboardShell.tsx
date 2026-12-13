@@ -339,12 +339,11 @@ export function DashboardShell({
       <PopoverTrigger
         render={<Button variant="ghost" />}
         className={cn(styles.action, styles.account, styles.wideOnly)}
-        aria-label={uiText("Compte de {name}, {initials}").replace(/\{(name|initials)\}/g,
-          (_, key: string) => key === "name" ? displayName : userInitials)}
         data-active={onProfile || undefined}
       >
-        <span className={styles.accountMark} aria-hidden="true">{userInitials}</span>
-        <span className={styles.railLabel} aria-hidden="true">{displayName}</span>
+        <span className="sr-only">Compte de</span>
+        <span className={styles.accountMark}>{userInitials}</span>
+        <span className={styles.railLabel}>{displayName}</span>
       </PopoverTrigger>
       <PopoverContent side="right" align="end" className="w-[min(18rem,calc(100vw-1rem))]">
         {accountDetails(<PopoverTitle className="wrap-anywhere">{displayName}</PopoverTitle>)}

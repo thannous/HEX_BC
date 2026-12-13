@@ -131,7 +131,7 @@ async function uploadThroughAffaire(ui: Ui, projectId: string, fixturePath: stri
   await app.open(`/dashboard/affaires/${projectId}?created=1`);
   await selectWorkbookInImportFlow(ui, fixturePath);
   const nextMapping = screen.getByRole("button", "Suivant : Aperçu", { exact: true });
-  const editMapping = screen.getByRole("button", "Modifier le mapping", { exact: true });
+  const editMapping = screen.getByRole("button", "Modifier les colonnes", { exact: true });
   await expect.poll(async () => (await nextMapping.isVisible()) || (await editMapping.isVisible()), {
     timeout: 30_000,
   }).toBe(true);
@@ -153,7 +153,7 @@ async function confirmPreviewedImport({ screen, browser }: Ui, army: ArmyState, 
   await confirm.tap();
   await expect(screen.getByRole("heading", "Devis créé", { exact: true })).toBeVisible({ timeout: 45_000 });
   await screen.getByRole("button", "Continuer", { exact: true }).tap();
-  const skipPlans = screen.getByRole("button", "Continuer sans ajouter de plans", { exact: true });
+  const skipPlans = screen.getByRole("button", "Ouvrir le chiffrage", { exact: true });
   await expect.poll(async () => EDITOR_URL.test(await browser.url()) || await skipPlans.isVisible(), {
     timeout: 30_000,
   }).toBe(true);

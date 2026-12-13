@@ -16,22 +16,21 @@ import { NumberedItems } from "@/components/ui/numbered-items";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { formatFileSize } from "@/lib/file-validation";
-import { AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL, AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, intakeCoverCategory, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
-import { canClassifyDossierDocument, depositHint, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
+import { canClassifyDossierDocument, classificationChoice, depositHint, dossierDocumentAiConfidence, dossierDocumentState,
+  dossierLabels, savedCategory, suggestedCategory, type DossierCategory, type DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { AFFAIRE_REGISTER_KIND_LABELS, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
 import { customerContactLabel, customerContactReach, type AffaireCustomerContact } from "@/lib/customers/contracts";
 import { plural } from "@/lib/text/plural";
 
 import { IntakePlanRevision } from "./IntakePlanRevision";
-import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 
 /** The dossier shows its first pieces; the drawer holds them all. */
 const VISIBLE_PIECES = 8;
 
 /** A piece's state as the table says it: its sign and its word. */
 export const PIECE_STATES: Record<ReturnType<typeof dossierDocumentState>, { sign: StateSignKind; label: string }> = {
-  awaiting_launch: { sign: "manual", label: AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL },
+  awaiting_launch: { sign: "manual", label: "À classer" },
   review: { sign: "proposed", label: "À vérifier" },
   valid: { sign: "validated", label: "Validé" },
   processing: { sign: "manual", label: "En cours" },
@@ -59,7 +58,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   onReviewBrief: () => void;
   onOpenRegister: () => void;
 }) {
-  const [drafts, setDrafts] = useState<Record<string, AffaireIntakeDocumentKind>>({});
+  const [drafts, setDrafts] = useState<Record<string, DossierCategory>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [selection, setSelection] = useState<string[]>([]);
   const [message, setMessage] = useState("");
@@ -75,16 +74,17 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   const selectedDocuments = selectableDocuments.filter((document) => selection.includes(document.documentId));
   const allSelected = selectableDocuments.length > 0 && selectedDocuments.length === selectableDocuments.length;
   function categoryFor(document: DossierDocument) {
-    const hint = canManage && depositHint(document);
-    return drafts[document.documentId] ?? (hint ? intakeCoverCategory(hint) : document.detectedCategory);
+    return drafts[document.documentId] ?? (canManage ? suggestedCategory(document) : undefined) ?? savedCategory(document);
   }
   const selectionNeedsCategory = selectedDocuments.some((document) => categoryFor(document) === "a_classer");
   const brief = workspace?.briefDraft;
   const critical = registerEntries.filter((entry) => entry.severity === "critical" && ["open", "clarify_with_client"].includes(entry.status));
   const criticalCount = registerSummary?.criticalOpenCount ?? 0;
-  const briefLabel = brief?.status === "confirme" ? "Confirmé" : brief ? "À confirmer" : "À préparer";
+  const briefLabel = workspace?.briefOutdated ? "À actualiser" : brief?.status === "confirme" ? "Confirmé" : brief ? "À confirmer" : "À préparer";
   const briefAction = isReadOnly || brief?.status === "confirme" ? uiText("Consulter le brief") : uiText("Vérifier le brief");
-  const scope = brief?.lots.length ? brief.lots.join(", ") : brief?.scope[0] || "À préciser à partir des pièces reçues";
+  const scope = brief?.scope.filter(text => !/^Le projet semble porté pour /i.test(text));
+  const scopeSummary = brief?.scopeInstruction?.text || scope?.[0];
+  const limits = scope?.find(text => text !== scopeSummary && /\b(hors|exclu|sauf|limite)/i.test(text));
   function classify(items: DossierDocument[]) {
     if (!workspace || !canManage || pending || running.current || items.length === 0 || items.some((document) =>
       !canClassifyDossierDocument(document) || categoryFor(document) === "a_classer")) return;
@@ -95,7 +95,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
       try {
         setSubmittedId(items.length === 1 ? items[0].documentId : null);
         const { successful, failures } = await saveDocumentClassifications(workspace.projectId,
-          items.map(document => ({ documentId: document.documentId, category: categoryFor(document) })), setProgress);
+          items.map(document => ({ documentId: document.documentId, ...classificationChoice(categoryFor(document), document) })), setProgress);
         startTransition(() => {
           setDrafts((prior) => Object.fromEntries(Object.entries(prior).filter(([id]) => !successful.includes(id))));
           setSelection((prior) => prior.filter((id) => !successful.includes(id)));
@@ -127,7 +127,6 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
           {plansHref ? <Link href={plansHref} className={buttonVariants({ variant: "outline", size: "lg" })}>Plans</Link> : null}
         </>}
       >
-        {canManage && workspace ? <SupplierDocumentsHint className="affaire-dossier-hint" /> : null}
         {documents.length > 0 ? (
           <div className="table-scroll affaire-piece-scroll">
             <table className="register-table affaire-pieces-table" data-register="synthese" aria-label="Documents reçus">
@@ -152,7 +151,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                   const category = categoryFor(document);
                   const hint = canManage && !drafts[document.documentId] && depositHint(document);
                   const hintId = hint && !errors[document.documentId] ? "piece-hint-" + document.documentId : undefined;
-                  const changed = category !== document.detectedCategory;
+                  const changed = category !== savedCategory(document);
                   const aiConfidence = changed ? null : dossierDocumentAiConfidence(document);
                   const documentState = dossierDocumentState(document);
                   // A category changed here is not validated until it is saved.
@@ -184,16 +183,16 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                             value={category}
                             disabled={pending}
                             onChange={(event) => {
-                              const value = event.target.value as AffaireIntakeDocumentKind;
-                              setDrafts((prior) => value === document.detectedCategory && !depositHint(document)
+                              const value = event.target.value as DossierCategory;
+                              setDrafts((prior) => value === savedCategory(document) && !suggestedCategory(document)
                                 ? Object.fromEntries(Object.entries(prior).filter(([id]) => id !== document.documentId))
                                 : { ...prior, [document.documentId]: value });
                               setErrors({});
                               setMessage("");
                             }}
                           >
-                            {Object.entries(AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                          </NativeSelect> : <span>{document.isBeingDeleted ? "Suppression en cours" : AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.detectedCategory]}</span>}
+                            {Object.entries(dossierLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                          </NativeSelect> : <span>{document.isBeingDeleted ? "Suppression en cours" : dossierLabels[savedCategory(document)]}</span>}
                           {aiConfidence !== null ? <span className="typo-data text-muted-foreground" title="Confiance de l’IA dans la catégorie proposée"><span className="sr-only">Confiance de l’IA : </span><span>{aiConfidence} %</span></span> : null}
                         </span>
                       </td>
@@ -204,7 +203,8 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
                             : hint ? <span className="affaire-piece-state-word" id={hintId}>
                               <StateSign kind="proposed" /><span className="sr-only">Catégorie proposée d’après la première page du PDF.</span>
                               {hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}
-                            </span> : <span className="affaire-piece-state-word"><StateSign kind={state.sign} />{state.label}</span>}
+                            </span> : <span className="affaire-piece-state-word"><StateSign kind={state.sign} />
+                              {changed && category !== "a_classer" ? drafts[document.documentId] ? "À enregistrer" : "D’après le nom" : state.label}</span>}
                           {editable && !validated ? <Button
                             type="button" variant="outline" size="sm"
                             aria-label={`Valider la classification de ${document.fileName}`}
@@ -249,11 +249,15 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
       <JourneyPanel
         headingId="affaire-dossier-brief-title"
         title="Brief de l’affaire"
-        actions={<Badge variant={brief?.status === "confirme" ? "success" : brief ? "warning" : "neutral"}>{briefLabel}</Badge>}
+        actions={<Badge variant={!workspace?.briefOutdated && brief?.status === "confirme" ? "success" : brief ? "warning" : "neutral"}>{briefLabel}</Badge>}
       >
         <div className="journey-panel-body affaire-dossier-brief">
           <DefinitionList items={[
-            { term: "Périmètre et lots", value: scope, mono: false },
+            { term: "Périmètre et lots", value: <>
+              {brief?.lots.length ? <strong className="block">{brief.lots.join(", ")}</strong> : null}
+              {scopeSummary ?? (brief?.lots.length ? null : "À préciser à partir des pièces reçues")}
+              {limits && <span className="block">{limits}</span>}
+            </>, mono: false },
             { term: "Client", value: clientName || "À confirmer", mono: false, tone: clientName ? "default" : "muted" },
             ...(customerLinked ? [{
               term: "Interlocuteur",

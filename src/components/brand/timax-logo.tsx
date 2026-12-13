@@ -10,7 +10,7 @@ export function TimaxMark({ className }: { className?: string }) {
         className
       )}
     >
-      T
+      M
     </span>
   );
 }
@@ -27,7 +27,7 @@ export function TimaxWordmark({
 }) {
   return (
     <span className={cn("inline-flex min-w-0 items-baseline gap-2", className)}>
-      <span className="font-display font-bold tracking-tight">TIMAX</span>
+      <span className="font-display font-bold tracking-tight">MergeOne</span>
       {tenantName ? (
         <span className={cn("min-w-0 truncate text-xs font-medium opacity-70", tenantClassName)}>{tenantName}</span>
       ) : null}

@@ -70,6 +70,7 @@ export function AffaireEmptyDossierStep({
             <p className="min-w-0 flex-1">
               <span className="affaire-empty-dossier-source">Depuis Google Drive</span>
             </p>
+            {sources.openFolder && <Button type="button" variant="outline" size="lg" onClick={sources.openFolder}>Dossier ou ZIP · 2 Gio</Button>}
             <Button type="button" variant="outline" size="lg" onClick={sources.openDrive}>
               Choisir dans Drive
             </Button>

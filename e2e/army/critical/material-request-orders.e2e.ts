@@ -101,11 +101,12 @@ armyTest(
     await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible({ timeout: 60_000 });
     await waitForHydration(browser);
     await screen.getByRole("button", "Modifier la fiche", { exact: true }).tap();
-    await screen.getByRole("button", "Ajouter un contact", { exact: true }).tap();
+    const addSiteContact = screen.getByRole("button", "Ajouter un contact chantier", { exact: true });
+    await addSiteContact.tap();
     await screen.getByLabel("Nom, contact 1", { exact: true }).fill("Jean Fictif");
     await screen.getByLabel("Rôle, contact 1", { exact: true }).fill("chef de chantier");
     await screen.getByLabel("Téléphone, contact 1", { exact: true }).fill("06 00 00 00 01");
-    await screen.getByRole("button", "Ajouter un contact", { exact: true }).tap();
+    await addSiteContact.tap();
     await screen.getByLabel("Nom, contact 2", { exact: true }).fill("Marie Fictive");
     await screen.getByLabel("Téléphone, contact 2", { exact: true }).fill("07 00 00 00 02");
     await screen.getByRole("button", "Enregistrer", { exact: true }).tap();

@@ -2298,6 +2298,7 @@ export function EstimateEditorTable({
             showFullTableOnMobile={showFullTableOnMobile}
             toolbarNode={
               <EstimateEditorCommandBar
+                sendBlockerCount={assistantSendBlockers?.count}
                 onOpenPriceGaps={() => setPriceGapsOpen(true)}
                 uiMode={uiMode}
                 isViewerMode={isViewerMode}

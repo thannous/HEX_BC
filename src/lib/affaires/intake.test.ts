@@ -58,6 +58,13 @@ describe("affaire intake helpers", () => {
     );
   });
 
+  it("does not invent a second price schedule when a DPGF is classified", () => {
+    const missing = buildAffaireIntakeMissingPieces([
+      { uploadStatus: "uploaded", classificationStatus: "classified", documentKind: "dpgf" },
+    ]);
+    expect(missing.map(piece => piece.code)).toEqual(["missing_plans", "missing_cctp"]);
+  });
+
   it("keeps absent documents advisory even when an ambiguous spreadsheet needs review", () => {
     const missingPieces = buildAffaireIntakeMissingPieces([
       {
@@ -159,11 +166,11 @@ describe("affaire intake helpers", () => {
 
     expect(snapshot).toMatchObject({
       reviewDocumentsCount: 1,
-      missingPiecesCount: 3,
+      missingPiecesCount: 2,
       criticalMissingPiecesCount: 0,
       provisionalMissingPiecesCount: 1,
       provisionalCriticalMissingPiecesCount: 0,
-      confirmedMissingPiecesCount: 2,
+      confirmedMissingPiecesCount: 1,
       confirmedCriticalMissingPiecesCount: 0,
       reviewCouldLiftCriticalMissing: false,
       reviewBeforeMissing: false,

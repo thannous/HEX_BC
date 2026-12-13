@@ -2236,9 +2236,10 @@ export function useEstimateEditorState({
   const priceProposalDialogProps = useMemo<PriceProposalDialogProps | null>(
     () => isPriceProposalDialogOpen && version
       ? { isOpen: true, targetVersionId: version.id, onClose: closePriceProposalDialog, onConfirm: confirmPriceProposal,
+          onShowMissingPrices: () => handleQualityFilterChange("to_price"),
           prepareSearch: () => ensureGroupedActionCanProceed("proposer les prix") }
       : null,
-    [closePriceProposalDialog, confirmPriceProposal, ensureGroupedActionCanProceed, isPriceProposalDialogOpen, version]
+    [closePriceProposalDialog, confirmPriceProposal, ensureGroupedActionCanProceed, handleQualityFilterChange, isPriceProposalDialogOpen, version]
   );
 
   const estimateStructureDraftDialogProps = useMemo<EstimateStructureDraftDialogProps | null>(

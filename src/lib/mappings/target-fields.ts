@@ -9,6 +9,7 @@
 // `imposed_pu_ht`: the sale unit price set outside the tool, imposed on the engine 3 line (its PU de vente
 // imposé); « Prix unitaire de vente » stays a check and « Prix fourniture » the supply cost.
 const VALUE_MAPPING_TARGET_FIELDS = [
+  "dpgf_number",
   "hex_code",
   "designation",
   "quantity",
@@ -87,6 +88,7 @@ export type MappingTargetFieldOption = {
 };
 
 const MAPPING_TARGET_LABELS: Record<MappingTargetField, string> = {
+  dpgf_number: "N° de poste DPGF",
   hex_code: "Référence article",
   designation: "Désignation",
   quantity: "Quantité",

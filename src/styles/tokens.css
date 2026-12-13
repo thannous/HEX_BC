@@ -408,6 +408,10 @@
     --shell-inline-start: calc(var(--shell-rail-width) + 2 * var(--shell-gutter));
   }
 
+  :root:has([data-app-shell][data-columns="unfolded"] [data-expanded][data-rail-labels]) {
+    --shell-rail-width: var(--shell-rail-full-width);
+  }
+
   /* The page's sidebar stands beside the rail (DashboardShell.module.css). */
   :root:has([data-app-shell][data-sidebar][data-columns="unfolded"]) {
     --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width) + 3 * var(--shell-gutter));

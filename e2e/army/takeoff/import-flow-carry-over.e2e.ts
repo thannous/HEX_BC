@@ -45,10 +45,7 @@ async function uploadAndClassifyIntakeDpgf(page: Page, input: {
   }).eq("id", documentId).eq("project_id", input.projectId).select("id, document_kind, classification_status, storage_path").single();
   if (reclassified.error) throw new Error(`Owned intake classification failed: ${reclassified.error.code}`);
   expect(reclassified.data).toMatchObject({ id: documentId, document_kind: "dpgf", classification_status: "classified" });
-  // « Importer cette DPGF » makes the import step read this copy: it asks the application for the piece, then
-  // fetches the signed URL it receives. The journey replaces it with a local file, which cancels that read only
-  // when the file is chosen before the application answers. Declare the copy before the dossier is opened, so
-  // the campaign guard knows this exact path whichever comes first.
+  // Register the exact intake copy before the importer reads it.
   const storagePath = reclassified.data.storage_path;
   if (!storagePath) throw new Error("The owned DPGF has no storage path.");
   (page.army.ownedIntakeCopies ??= []).push({ projectId: input.projectId, storagePath });
@@ -219,7 +216,6 @@ describe("VNEXT US-6.1 - import flow carry-over", { session: "army", tags: ["cri
     // A hub with documents keeps them in the « Documents du dossier » drawer (f63d9cd6): the
     // estimator opens it from the Cadrage stage of « Vue d’ensemble » and starts the import from
     // the validated DPGF's preview.
-    // The journey then uploads the same workbook locally; DOG01 covers the dossier-copy hand-off.
     await page.goto(`/dashboard/affaires/${projectId}?view=overview`);
     await page.getByRole("button", { name: "Ouvrir les documents", exact: true }).click();
     const documents = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
@@ -229,15 +225,10 @@ describe("VNEXT US-6.1 - import flow carry-over", { session: "army", tags: ["cri
       .toHaveAttribute("aria-selected", "true");
     await documents.getByRole("button", { name: "Importer cette DPGF", exact: true }).click();
 
-    const uploadStep = page.getByText("Glissez-déposez votre fichier DPGF ici");
-    await expect(uploadStep).toBeVisible();
-
-    await page.locator('input[type="file"]').first().setInputFiles(fixturePath);
-    await page.getByRole("button", { name: "Lancer l'import" }).click();
-
-    await expect(
-      page.getByRole("button", { name: /Suivant : Aperçu/i })
-    ).toBeVisible({ timeout: 60_000 });
+    const next = page.getByRole("button", { name: /Suivant : Aperçu/i });
+    const edit = page.getByRole("button", { name: "Modifier les colonnes" });
+    await expect.poll(async () => await next.isVisible() || await edit.isVisible(), { timeout: 60_000 }).toBe(true);
+    if (await edit.isVisible()) await edit.click();
 
     await ensureMapping(page, "hex_code", "hex_code");
     await ensureMapping(page, "designation", "designation");
@@ -251,12 +242,12 @@ describe("VNEXT US-6.1 - import flow carry-over", { session: "army", tags: ["cri
 
     const carryOverCard = page
       .locator("div")
-      .filter({ has: page.getByText("Carry-over takeoff", { exact: true }) })
+      .filter({ has: page.getByText("Reprise du métré", { exact: true }) })
       .first();
 
-    await expect(carryOverCard).toContainText("Carry-over takeoff à surveiller depuis V1");
+    await expect(carryOverCard).toContainText("Reprise du métré à surveiller depuis V1");
     await expect(carryOverCard).toContainText(
-      "Certaines analyses suivent, d'autres restent en cours ou devront être relancees."
+      "Vérifiez les analyses en cours ou à relancer."
     );
     await expectMetricCardValue(page, carryOverCard, "Acquis", "1");
     await expectMetricCardValue(page, carryOverCard, "En cours", "1");
@@ -280,9 +271,14 @@ describe("VNEXT US-6.1 - import flow carry-over", { session: "army", tags: ["cri
       has: page.getByRole("heading", { name: "Devis créé", exact: true }),
     });
     await expect(result).toBeVisible();
-    await result.getByRole("button", { name: "Continuer", exact: true }).click();
-    await expect(page.getByText("Chiffrage créé avec succès", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Continuer sans ajouter de plans", exact: true }).click();
+    const openVersion = result.getByRole("button", { name: "Ouvrir V2", exact: true });
+    if (await openVersion.isVisible()) {
+      await openVersion.click();
+    } else {
+      await result.getByRole("button", { name: "Continuer", exact: true }).click();
+      await expect(page.getByText("Chiffrage créé avec succès", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Ouvrir le chiffrage", exact: true }).click();
+    }
     await expect(page.browser).toHaveURL(
       new RegExp(`/dashboard/estimates/${targetVersionId}/edit(?:[/?#].*)?$`, "i"),
       { timeout: 60_000 },

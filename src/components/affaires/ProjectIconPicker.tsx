@@ -38,7 +38,7 @@ export const PROJECT_ICONS: Record<ProjectIconKey, { label: string; path: string
 export const PROJECT_ICON_KEYS = Object.keys(PROJECT_ICONS) as ProjectIconKey[];
 
 type ProjectIconPickerProps = {
-  value: ProjectIconKey;
+  value?: ProjectIconKey | null;
   onChange: (key: ProjectIconKey) => void;
 };
 
@@ -51,11 +51,11 @@ export function ProjectIconPicker({ value, onChange }: ProjectIconPickerProps) {
         {/* A field of the fiche: a 40 px control that reads its value, like the inputs beside it. */}
         <PopoverTrigger
           className="flex h-(--density-input-h) w-full min-w-0 items-center gap-2 rounded-control border border-input bg-surface px-4 text-base text-foreground transition-[border-color,box-shadow] outline-none hover:border-border-strong focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/15"
-          title="Changer l'icone du projet"
-          aria-label={`Changer l'icone du projet (${PROJECT_ICONS[value].label})`}
+          title="Changer le type de projet"
+          aria-label={`Changer le type de projet (${value ? PROJECT_ICONS[value].label : "À préciser"})`}
         >
-          <ProjectIcon iconKey={value} size={18} className="shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate text-left">{PROJECT_ICONS[value].label}</span>
+          <ProjectIcon iconKey={value ?? "building"} size={18} className="shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-left">{value ? PROJECT_ICONS[value].label : "À préciser"}</span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </PopoverTrigger>
 

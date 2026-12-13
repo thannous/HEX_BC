@@ -36,7 +36,7 @@ import { fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-ser
 import { reconcileAffairePlanPresence, refreshAffaireBriefFromDocuments, refreshAffaireIntakeFromActiveDocuments } from "@/lib/affaires/intake-derived-state-server";
 import { syncTakeoffPlanSetFromAffaireIntake } from "@/lib/affaires/intake-plan-sync";
 import { readLinkedDriveDocument } from "@/lib/affaires/google-drive/content";
-import { syncAffairePlanGap } from "@/lib/affaires/register-sync-server";
+import { syncAffairePlanGap, syncAffaireRegisterMissingPieces } from "@/lib/affaires/register-sync-server";
 import { hasStoredStandalonePlan } from "@/lib/affaires/plan-presence";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { readAiRequestOptions, readStoredAiRequestDefaultSource, resolveAiRequest } from "@/lib/ai/request-settings-server";
@@ -279,6 +279,18 @@ describe("reconcileAffairePlanPresence", () => {
     } as unknown as Awaited<ReturnType<typeof getAuthenticatedContext>>);
     await reconcileAffairePlanPresence(PROJECT_ID);
     expect(syncTakeoffPlanSetFromAffaireIntake).not.toHaveBeenCalled();
+  });
+
+  it("keeps the SQL plan gap but does not publish a BPU gap for a classified DPGF", async () => {
+    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: async (name: string) => ({ error: null,
+      data: name === "read_affaire_intake_brief_inputs" ? { project: createProjectRow(), documents: [],
+        missing_piece_codes: ["missing_plans", "missing_bpu_dqe"], revision: "classified", brief_updated_at: null }
+        : name === "read_affaire_intake_brief_state" ? "required" : true }) } as never);
+    await refreshAffaireIntakeFromActiveDocuments({ supabase: createSupabaseMock([]) as never,
+      project: createProjectRow(), uploadId: FIRST_UPLOAD_ID, actorUserId: USER_ID });
+    expect(syncAffaireRegisterMissingPieces).toHaveBeenCalledWith(expect.objectContaining({
+      missingPieces: [expect.objectContaining({ code: "missing_plans" })],
+    }));
   });
 
   it("reads plans linked from Google Drive to keep their métré working copy", async () => {

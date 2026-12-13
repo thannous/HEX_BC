@@ -6,6 +6,9 @@ import {
 } from "@/components/takeoff/TakeoffPreparationFields";
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
 import { OneLine } from "@/components/ui/one-line";
+import { Button } from "@/components/ui/button";
+import { readPlanFilenameRevision } from "@/lib/takeoff/plan-revision-identity";
+import { categoryFromName } from "@/lib/affaires/document-triage";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import { detectDrawingKind, drawingLabels, drawingMethod } from "@/lib/takeoff/drawing-view";
@@ -63,7 +66,11 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
     return checked ? { label: "Retenu", sign: "validated" } : { label: "Écarté", sign: "manual" };
   }
 
-  return <div className="takeoff-prep-table table-scroll">
+  return <>
+    <p className="takeoff-prep-note">
+      <strong>Plan</strong> + prescriptions du CCTP → <strong>mesures</strong> → comparaison avec la DPGF importée
+    </p>
+    <div className="takeoff-prep-table table-scroll">
     <table className="register-table" aria-labelledby={labelledBy}>
       <thead>
         <tr>
@@ -85,9 +92,15 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
           const disabled = locked || (choice ? choice.unavailable(source.document_id) : briefUnavailable || unresolved.has(source.document_id));
           const outOfDossier = isPreparationSourceOutOfDossier(draft, source, availableIds);
           const revisionReading = Boolean(draft.provenance && getUnresolvedRevisionReading(source));
+          // A filename alone is not authoritative. Only the reader can accept this suggestion.
+          const suggestedRevision = source.kind === "plan" && !source.revision && !outOfDossier
+            ? source.plan_identity?.revision || readPlanFilenameRevision(source.document_name)
+              || /[-_ ]([A-Z])\.pdf$/i.exec(source.document_name)?.[1]?.toUpperCase() : null;
+          const rules = source.kind === "other" && categoryFromName(source.document_name) === "reglement";
           // A plan is read to measure; only a piece read otherwise (CCTP, DPGF) says its role (TI-775).
           const view = source.kind === "plan" ? source.drawing_view?.kind ?? detectDrawingKind(source.document_name) : null;
-          const role = !checked ? null : view ? `${drawingLabels[view]} · ${drawingMethod[view]}` : sourceRole(source.kind);
+          const role = rules ? "Règlement à vérifier pour les échéances et les livrables, hors lecture du plan."
+            : !checked ? null : view ? `${drawingLabels[view]} · ${drawingMethod[view]}` : sourceRole(source.kind);
           const state = reading(source, checked);
           // The pages kept (« p. 2, 3 ») or, when all are read, how many there are (« 4 p. »).
           const pages = source.pages.length ? `p. ${formatPageSelection(source.pages)}` : source.page_count ? `${source.page_count} p.` : "—";
@@ -107,7 +120,7 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
               </td>
               <th scope="row" className="takeoff-prep-name"><OneLine>{source.document_name}</OneLine></th>
               <td className="takeoff-prep-optional text-muted-foreground">
-                {source.kind === "plan" ? (source.revision ? `Indice ${source.revision}` : "Indice inconnu") : KIND_LABELS[source.kind]}
+                {source.kind === "plan" ? (source.revision ? `Indice ${source.revision}` : "À vérifier") : KIND_LABELS[source.kind]}
               </td>
               <td data-figure className="takeoff-prep-optional">{pages}</td>
               <td><span className="takeoff-prep-state"><StateSign kind={state.sign} /><OneLine>{state.label}</OneLine></span></td>
@@ -116,11 +129,18 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
                   name={source.document_name} page={source.pages[0]} kind={source.kind} />}
               </td>
             </tr>,
-            revisionReading || outOfDossier || role ? <tr key={`${source.document_id}-detail`} data-detail="">
+            revisionReading || outOfDossier || role || suggestedRevision ? <tr key={`${source.document_id}-detail`} data-detail="">
               <td />
               <td colSpan={5}>
                 <fieldset disabled={locked} className="takeoff-prep-detail min-w-0">
                   {role ? <p className="text-xs text-muted-foreground">{role}</p> : null}
+                  {suggestedRevision && <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span>{source.plan_identity?.revision ? "Cartouche" : "Nom du fichier"} · vérifiez l’indice sur le plan.</span>
+                    <Button type="button" size="xs" variant="outline" disabled={locked || briefUnavailable}
+                      onClick={() => changeSource(source.document_id, { revision: suggestedRevision })}>
+                      Confirmer l’indice {suggestedRevision}
+                    </Button>
+                  </div>}
                   {revisionReading ? <RevisionReadingChoice source={source} onChange={(patch) => changeSource(source.document_id, patch)} /> : null}
                   {outOfDossier ? <SourceOutOfDossier source={source} onRemove={() => onChange(removePreparationSource(draft, source.document_id))} /> : null}
                 </fieldset>
@@ -130,5 +150,5 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
         })}
       </tbody>
     </table>
-  </div>;
+  </div></>;
 }

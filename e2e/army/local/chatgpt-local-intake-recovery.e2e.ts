@@ -8,6 +8,7 @@ import { afterAll, beforeAll } from "@e2e-dev/web";
 import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
 
+import { reviewedSections } from "../critical/brief-review-support";
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi, signIn } from "../critical/hydration-support";
 import { openPreparationStep, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
@@ -475,6 +476,15 @@ if (!existsSync(liveProbePath)) test(throughTwin
         file_name: name, file_path: filePath, file_type: "application/pdf", file_size_bytes: bytes.length })).error).toBeNull();
       expect((await owner.client.storage.from("plan-files").upload(filePath, bytes, { contentType: "application/pdf" })).error).toBeNull();
       twin = { id, setId: set.id };
+      // Even an identical copy changes the plan inventory. Confirm the updated brief without starting another reading.
+      await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+      await screen.getByRole("button", "Actualiser le brief", { exact: true }).click(DEV_SERVER_WORK);
+      await waitForDossierAnalysis(ui, projectId);
+      const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
+        { reviewedSections, projectId, expectedUpdatedAt: (await readOwnedBrief(projectId))!.updated_at, payerNotice: null, plans: [] });
+      expect(confirmed).toMatchObject({ status: 200, ok: true });
+      expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);
+      expect(await planReads()).toBe(readsBefore);
     }
     const openRelaunch = async () => {
       await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);

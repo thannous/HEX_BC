@@ -170,7 +170,7 @@ export function OfficeView({ url }: { url: string }) {
   const [error, setError] = useState("");
   useEffect(() => {
     const abort = new AbortController();
-    void fetch(url + "&preview=office&sheet=" + sheet, {
+    void fetch(url + (url.includes("?") ? "&" : "?") + "preview=office&sheet=" + sheet, {
       headers: { "X-MergeOne-DCE": "1" },
       cache: "no-store",
       signal: abort.signal,

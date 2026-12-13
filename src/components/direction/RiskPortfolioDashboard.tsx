@@ -1,171 +1,104 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { ChartColumnIcon } from "lucide-react";
-
+import { AffaireAssignmentDialog } from "@/components/affaires/AffaireAssignment";
+import { ApprovalQueueStateActions } from "@/components/approvals/ApprovalQueueStateActions";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { formatSubmissionDeadline } from "@/lib/affaires/submission-deadline";
 import type { DirectionPortfolioCard } from "@/lib/direction/server";
 import { formatEUR } from "@/lib/money";
 
-type Props = {
-  cards: DirectionPortfolioCard[];
-};
-
-const APPROVAL_LABEL = {
-  not_required: "Sans validation",
-  required: "À valider",
-  in_review: "En revue",
-  approved: "Validée",
-  changes_requested: "À reprendre",
-} as const;
-
-const APPROVAL_VARIANT = {
-  not_required: "neutral",
-  required: "warning",
-  in_review: "info",
-  approved: "success",
-  changes_requested: "danger",
-} as const;
-
-function formatPercent(value: number | null) {
-  if (value === null || !Number.isFinite(value)) {
-    return "n/a";
+function riskSignal(card: DirectionPortfolioCard) {
+  const score = card.riskScore;
+  if (card.alerts.some((alert) => alert.level === "critical") || (score !== null && score >= 70)) {
+    return { label: "Risque critique", variant: "danger" as const };
   }
-
-  return `${(value / 100).toFixed(1)} %`;
+  if (score === null) return { label: "Risque non évalué", variant: "neutral" as const };
+  if (score >= 40 || card.alerts.length > 0) return { label: "Risque à examiner", variant: "warning" as const };
+  return { label: "Risque faible", variant: "info" as const };
 }
 
-function formatCoverage(value: number | null) {
-  if (value === null) {
-    return "À vérifier";
-  }
-
-  return `${value} %`;
+/** A portfolio indicator, never an authorisation to send. Only the editor checks every prerequisite. */
+function submissionSignal(card: DirectionPortfolioCard) {
+  const reasons = [];
+  if (card.versionStatus === "accepted") return { label: "Offre acceptée", reasons: [] };
+  if (card.versionStatus === "sent") return { label: "Offre envoyée", reasons: [] };
+  if (card.versionStatus === "sending") return { label: "Envoi en cours", reasons: [] };
+  if (card.approvalStatus === "changes_requested") reasons.push("Corrections demandées");
+  if (card.coveragePercent === null) reasons.push("Couverture DPGF à vérifier");
+  else if (card.coveragePercent < 65) reasons.push("Couverture DPGF inférieure à 65 %");
+  if (card.openHypothesesCount) reasons.push("Hypothèses ouvertes");
+  if (card.amountHtCents === 0) reasons.push("Montant HT nul, vérifier les prix");
+  if (card.approvalStatus === "required") reasons.push("Validation requise");
+  if (card.approvalStatus === "in_review") reasons.push("Validation en cours");
+  const blocked = ["changes_requested", "required", "in_review"].includes(card.approvalStatus ?? "");
+  return { label: blocked ? "Validation en attente" : "Envoi à vérifier", reasons };
 }
 
-function formatTargetDate(value: string | null) {
-  if (!value) {
-    return "Sans échéance détectée";
+export function RiskPortfolioDashboard({ cards }: Readonly<{ cards: DirectionPortfolioCard[] }>) {
+  const [assigning, setAssigning] = useState<string | null>(null);
+  const admin = useOptionalUserContext()?.profile?.tenant_role === "admin";
+  if (!cards.length) {
+    return <EmptyState icon={<ChartColumnIcon aria-hidden="true" />} headingLevel={2}
+      title="Aucun dossier dans ce périmètre" description="Essayez une autre période ou un autre responsable." />;
   }
-
-  return new Date(value).toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "short",
-  });
-}
-
-function riskBadge(score: number) {
-  if (score >= 70) {
-    return { label: "Critique", variant: "danger" as const };
-  }
-
-  if (score >= 40) {
-    return { label: "Attention", variant: "warning" as const };
-  }
-
-  return { label: "Sous contrôle", variant: "info" as const };
-}
-
-export function RiskPortfolioDashboard({ cards }: Readonly<Props>) {
-  if (cards.length === 0) {
-    return (
-      <EmptyState
-        icon={<ChartColumnIcon aria-hidden="true" />}
-        headingLevel={2}
-        title="Aucun dossier dans ce périmètre"
-        description="Essayez un autre horizon ou un autre responsable pour recharger le portefeuille."
-      />
-    );
-  }
-
-  return (
-    <section aria-labelledby="direction-portfolio-title" className="space-y-4">
-      <h2 id="direction-portfolio-title" className="text-base font-semibold text-foreground">
-        Portefeuille
-      </h2>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        {cards.map((card) => {
-          const risk = riskBadge(card.riskScore);
-
-          return (
-            <Link
-              key={card.projectId}
-              href={`/dashboard/affaires/${card.projectId}`}
-              className="block min-w-0 rounded-card border border-border bg-surface p-card shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="min-w-0 break-words text-base font-semibold text-foreground">
-                      {card.projectName}
-                    </h3>
-                    <Badge variant={risk.variant} size="sm">
-                      {risk.label}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {card.clientName ?? "Client non précisé"}
-                    {card.ownerName ? ` · ${card.ownerName}` : ""}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant={APPROVAL_VARIANT[card.approvalStatus]} size="sm">
-                    {APPROVAL_LABEL[card.approvalStatus]}
-                  </Badge>
-                  <Badge variant="outline" size="sm">
-                    {card.sendTargetAt ? "Échéance " : null}{formatTargetDate(card.sendTargetAt)}
-                  </Badge>
-                </div>
-              </div>
-
-              <dl className="mt-4 grid grid-cols-2 gap-4 2xl:grid-cols-4">
-                {[
-                  { label: "Montant HT", value: formatEUR(card.amountHtCents) },
-                  { label: "Marge", value: formatPercent(card.marginBp) },
-                  { label: "Couverture DPGF", value: formatCoverage(card.coveragePercent) },
-                  { label: "Hypothèses", value: card.openHypothesesCount },
-                ].map((metric) => (
-                  <div key={metric.label} className="min-w-0 rounded-control bg-surface-subtle px-4 py-4">
-                    <dt className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
-                      {metric.label}
-                    </dt>
-                    <dd className="mt-2 text-sm font-semibold tabular-nums text-foreground">
-                      {metric.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Badge variant="neutral">Score {card.riskScore}/100</Badge>
-                <Badge variant="neutral">
-                  {card.exceptionCount} exception{card.exceptionCount > 1 ? "s" : ""}
-                </Badge>
-                {card.lotLabels.slice(0, 2).map((label) => (
-                  <Badge key={label} variant="outline" className="max-w-full truncate">
-                    {label}
-                  </Badge>
-                ))}
-              </div>
-
-              {card.alerts.length > 0 ? (
-                <div className="mt-4 rounded-control border border-border bg-surface-subtle p-4">
-                  <p className="text-micro font-semibold uppercase tracking-wider text-muted-foreground">
-                    Alerte de synthèse
-                  </p>
-                  <p className="mt-2 text-sm font-semibold text-foreground">
-                    {card.alerts[0]?.label}
-                  </p>
-                  <p className="mt-1 text-sm text-foreground-secondary">
-                    {card.alerts[0]?.reasons[0] ?? "Ouvrez le cockpit pour arbitrer le dossier."}
-                  </p>
-                </div>
-              ) : null}
-            </Link>
-          );
-        })}
-      </div>
-    </section>
-  );
+  return <section aria-labelledby="direction-portfolio-title" className="space-y-4">
+    <h2 id="direction-portfolio-title" className="text-base font-semibold">Affaires par priorité</h2>
+    <div className="grid gap-4 xl:grid-cols-2">
+      {cards.map((card) => {
+        const risk = riskSignal(card);
+        const submission = submissionSignal(card);
+        const href = `/dashboard/affaires/${card.projectId}`;
+        return <article key={card.projectId} className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-card">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="break-words font-semibold"><Link className="underline underline-offset-2" href={href}>{card.projectName}</Link></h3>
+              <p className="text-sm text-muted-foreground">{card.clientName ?? "Client non précisé"} · {card.ownerName ?? "Responsable à vérifier"}{card.lotLabels?.length ? " · " + card.lotLabels.join(", ") : ""}</p>
+            </div>
+            {admin && <Button size="sm" variant="outline" onClick={() => setAssigning(card.projectId)}>Affecter le chiffrage</Button>}
+          </div>
+          <dl className="grid gap-2 text-sm sm:grid-cols-2">
+            <div><dt className="text-muted-foreground">Remise client</dt>
+              <dd className="font-semibold">{card.submissionDeadlineAt ? formatSubmissionDeadline(card.submissionDeadlineAt) : "À renseigner"}</dd></div>
+            <div><dt className="text-muted-foreground">Cible interne indicative</dt>
+              <dd>{card.internalTargetAt ? formatSubmissionDeadline(card.internalTargetAt) : "Non calculée"}</dd></div>
+          </dl>
+          <dl className="grid grid-cols-2 gap-2 rounded-control bg-surface-subtle p-2 text-sm sm:grid-cols-4">
+            {[
+              ["Montant HT", formatEUR(card.amountHtCents)],
+              ["Marge", card.marginBp === null ? "Indisponible" : `${(card.marginBp / 100).toLocaleString("fr-FR")} %`],
+              ["Couverture DPGF", card.coveragePercent === null ? "À vérifier" : `${card.coveragePercent} %`],
+              ["Hypothèses", String(card.openHypothesesCount)],
+            ].map(([label, value]) => <div key={label}>
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="break-words font-semibold tabular-nums">{value}</dd>
+            </div>)}
+          </dl>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={risk.variant} size="sm">{risk.label}{card.riskScore !== null ? ` · ${card.riskScore}/100` : ""}</Badge>
+            <Badge variant={submission.reasons.length ? "warning" : "neutral"} size="sm">{submission.label}</Badge>
+            {card.exceptionCount > 0 && <span className="text-sm">{card.exceptionCount} exception{card.exceptionCount > 1 ? "s" : ""}</span>}
+            {card.lotLabels.slice(0, 2).map((label) => <Badge key={label} variant="outline" className="max-w-full truncate">{label}</Badge>)}
+            {card.reviewerState === "acceptable" && <Badge variant="success">Revue terminée</Badge>}
+            {card.cycleId && <ApprovalQueueStateActions cycleId={card.cycleId} currentState={card.reviewerState} />}
+          </div>
+          {(submission.reasons.length > 0 || card.alerts.length > 0) && <Disclosure className="text-sm"
+            label={submission.reasons[0] ?? card.alerts[0]?.label} count="Voir les motifs">
+            <ul className="mt-2 list-disc space-y-1 pl-4">
+              {submission.reasons.slice(1).map((reason) => <li key={reason}>{reason}</li>)}
+              {card.alerts.map((alert) => <li key={alert.alertKey}>{alert.label} · {alert.reasons.join(" ")}</li>)}
+            </ul>
+            <Link href={`${href}?view=submission`} className="mt-2 inline-block underline">Vérifier la remise</Link>
+          </Disclosure>}
+        </article>;
+      })}
+    </div>
+    {admin && assigning && <AffaireAssignmentDialog projectId={assigning} onClose={() => setAssigning(null)} />}
+  </section>;
 }

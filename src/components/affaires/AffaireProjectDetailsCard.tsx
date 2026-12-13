@@ -1,9 +1,12 @@
 "use client";
 
 import { SheetCode } from "@/components/SheetCode";
+import type { DossierDocument } from "@/lib/affaires/document-triage";
+import { ConsultationDeadlineSuggestion } from "./ConsultationDeadlineSuggestion";
 import { CreationCode } from "@/components/CreationCode";
 import "./AffaireProjectDetailsCard.css";
 
+import { useState } from "react";
 import { PencilIcon, Plus, Trash2 } from "lucide-react";
 
 import {
@@ -31,6 +34,10 @@ export type AffaireProjectDetailsValues = {
   projectName: string;
   clientName: string;
   reference: string;
+  projectType?: ProjectIconKey | null;
+  lotName?: string;
+  /** Local Paris date and time as entered. */
+  deadline?: string;
   siteAddress?: string;
   /** TI-691: the people to call on site; rows being typed may be incomplete until they are saved. */
   siteContacts?: AffaireSiteContactDraft[];
@@ -69,7 +76,7 @@ function SiteContactsEditor({
         Contacts sur site
       </legend>
       <p className="text-xs text-muted-foreground">
-        Imprimés dans les instructions des bons de commande faits depuis les demandes de matériel de l’affaire.
+        Pour les livraisons sur le chantier et les bons de commande.
       </p>
       {contacts.length > 0 ? (
         <ul aria-label="Contacts sur site" className="space-y-2">
@@ -121,7 +128,7 @@ function SiteContactsEditor({
         onClick={() => onChange([...contacts, { name: "", role: "", phone: "" }])}
       >
         <Plus aria-hidden="true" />
-        Ajouter un contact
+        Ajouter un contact chantier
       </Button>
     </fieldset>
   );
@@ -130,6 +137,7 @@ function SiteContactsEditor({
 type AffaireProjectDetailsCardProps = {
   mode: "view" | "edit";
   projectId?: string;
+  documents?: readonly DossierDocument[];
   onCodeDirtyChange?: (dirty: boolean) => void;
   title?: string;
   description?: string;
@@ -141,6 +149,7 @@ type AffaireProjectDetailsCardProps = {
   errorMessage?: string | null;
   onProjectNameChange?: (value: string) => void;
   onClientNameChange?: (value: string) => void;
+  onTenderChange?: (changes: Pick<AffaireProjectDetailsValues, "lotName" | "deadline">) => void;
   onSiteAddressChange?: (value: string) => void;
   onReferenceChange?: (value: string) => void;
   onSiteContactsChange?: (value: AffaireSiteContactDraft[]) => void;
@@ -164,6 +173,7 @@ function renderValue(value: string, fallback: string) {
 export function AffaireProjectDetailsCard({
   mode,
   projectId,
+  documents,
   onCodeDirtyChange,
   values,
   iconKey = "building",
@@ -173,6 +183,7 @@ export function AffaireProjectDetailsCard({
   onProjectNameChange,
   onClientNameChange,
   onReferenceChange,
+  onTenderChange,
   onSiteAddressChange,
   onSiteContactsChange,
   onCustomerChange,
@@ -181,12 +192,14 @@ export function AffaireProjectDetailsCard({
   editHeading,
   autoFocusName = false,
 }: Readonly<AffaireProjectDetailsCardProps>) {
+  const [savingCustomer, setSavingCustomer] = useState(false);
   if (mode === "edit") {
     // A « posée » card of the synthèse register: labelled 40 px fields on an 8 px rhythm, the name first, the
     // fiche's actions in its foot.
     return (
       <section className="affaire-fiche-card" aria-label={editHeading ? undefined : "Fiche de l’affaire"}>
         {editHeading ? <h1 className="sr-only">{editHeading}</h1> : null}
+        <div className="affaire-fiche-sections">
         <div className="affaire-fiche-fields">
           <div className="affaire-fiche-field affaire-fiche-wide">
             <label htmlFor="details-project-name">
@@ -209,6 +222,25 @@ export function AffaireProjectDetailsCard({
               </p>
             )}
           </div>
+          {onTenderChange ? (
+            <>
+              <div className="affaire-fiche-field">
+                <label htmlFor="details-lot">Lot à chiffrer</label>
+                <Input id="details-lot" value={values.lotName ?? ""} maxLength={120} placeholder="08 · Plomberie"
+                  onChange={(event) => onTenderChange({ lotName: event.target.value })} />
+              </div>
+              <div className="affaire-fiche-field">
+                <label htmlFor="details-deadline">Remise de l’offre · heure de Paris</label>
+                <Input id="details-deadline" type="datetime-local" value={values.deadline ?? ""}
+                  min="2000-01-01T00:00" max="9999-12-31T23:59"
+                  onChange={(event) => onTenderChange({ deadline: event.target.value })} />
+                {projectId && documents && !values.deadline && (
+                  <ConsultationDeadlineSuggestion projectId={projectId} documents={documents}
+                    onChoose={deadline => onTenderChange({ deadline })} />
+                )}
+              </div>
+            </>
+          ) : null}
           {projectId && <div className="affaire-fiche-field affaire-fiche-wide">
             <SheetCode onDirtyChange={onCodeDirtyChange} entity={{ id: projectId, kind: "project", name: values.projectName, reference: values.reference }} />
           </div>}
@@ -222,6 +254,7 @@ export function AffaireProjectDetailsCard({
                 customerContact: values.customerContact ?? null,
               }}
               onChange={onCustomerChange}
+              onWritePending={setSavingCustomer}
             />
           ) : (
             <div className="affaire-fiche-field">
@@ -249,6 +282,8 @@ export function AffaireProjectDetailsCard({
               {iconSlot}
             </div>
           ) : null}
+        </div>
+        {(onSiteAddressChange || onSiteContactsChange) && <div className="affaire-fiche-fields">
           {onSiteAddressChange ? (
             <div className="affaire-fiche-field affaire-fiche-wide">
               <label htmlFor="details-site-address">Adresse du chantier</label>
@@ -260,18 +295,19 @@ export function AffaireProjectDetailsCard({
           {onSiteContactsChange ? (
             <SiteContactsEditor contacts={values.siteContacts ?? []} onChange={onSiteContactsChange} />
           ) : null}
+        </div>}
         </div>
 
         {errorMessage ? (
           <p className="affaire-fiche-error" role="alert"><StateSign kind="blocking" />{errorMessage}</p>
         ) : null}
 
-        {footer ? <footer className="affaire-fiche-foot">{footer}</footer> : null}
+        {footer ? <fieldset className="affaire-fiche-foot" disabled={savingCustomer}>{footer}</fieldset> : null}
       </section>
     );
   }
 
-  const projectTypeLabel = PROJECT_ICONS[iconKey]?.label ?? "Projet";
+  const projectTypeLabel = values.projectType === null ? "Type à préciser" : PROJECT_ICONS[iconKey].label;
   const facts = [
     { label: "Client", value: values.clientName, fallback: "Non renseigné", cell: "border-r" },
     { label: "Référence", value: values.reference, fallback: "Non renseignée", cell: "sm:border-r" },
@@ -281,7 +317,7 @@ export function AffaireProjectDetailsCard({
     // TI-768: the interlocutor of the offers, under an affaire linked to a fiche.
     ...(values.customerId
       ? [{
-          label: "Interlocuteur du devis",
+          label: "Destinataire de l’offre",
           value: affaireCustomerContactText(values.customerContact),
           fallback: "Aucun",
           cell: "col-span-2 border-t sm:col-span-3",

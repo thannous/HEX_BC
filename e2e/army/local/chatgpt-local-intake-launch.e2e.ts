@@ -14,7 +14,7 @@ import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadat
 import {
   createEstimateViaWizard, recordEvidence,
 } from "../critical/fixtures";
-import { hydratedUi } from "../critical/hydration-support";
+import { hydratedUi, waitForHydration } from "../critical/hydration-support";
 import { openPreparationStep, openStepContent, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { readPlanSets } from "../critical/plans-support";
 import {
@@ -27,7 +27,7 @@ import {
   ownedPlanChoices, makeOwnedDirector, readOwnedAffaireJobs,
   readOwnedBrief, readOwnedLaunchRequests, readOwnedPayerNoticeBasis, readOwnedVersionCount,
 } from "./automatic-start-support";
-import { createIntakePlanActions, DEV_SERVER_WORK, PAYER_NOTICE, saveDossierTakeoffFraming } from "./chatgpt-local-intake-support";
+import { createIntakePlanActions, DEV_SERVER_WORK, PAYER_NOTICE, saveDossierTakeoffFraming, validateIntakeDocument } from "./chatgpt-local-intake-support";
 
 /** The preparation page may stay open across a reload or in a new tab; otherwise the Métrés zone opens it. */
 async function showTakeoffPreparation(ui: Parameters<typeof takeoffZone>[0]) {
@@ -76,21 +76,37 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
     await uploadDossierPlan(ui, ids.projectId, `${prefix}-plan-rdc.pdf`, owner.email);
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.status ?? null, DEV_SERVER_WORK).toBe("a_confirmer");
     await waitForDossierAnalysis(ui, ids.projectId);
-    // A second plan is still being classified when the member confirms: the dossier is not ready.
-    await setDecisionsControl({ holdClassification: true });
-    await uploadDossierPlan(ui, ids.projectId, `${prefix}-plan-etage.pdf`, owner.email, "opened", "classifying");
-    const readsBefore = await planReads();
-    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, true, "running");
+    // Review the current brief and retain the revision that a tab opened before the next upload could submit.
+    const confirm = await openBriefConfirmation(ui, ids.projectId, owner.userId, true, "closed", false);
+    const expectedUpdatedAt = (await readOwnedBrief(ids.projectId))!.updated_at;
     await confirm.click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Vérifier et lancer");
-    // Beside the launch it offers, the page says who would pay, analysis running or not (as main does once its
-    // preparation has loaded; the absence read here before passed only while the page was still loading). What this
-    // journey proves is below: the confirmation is refused and engages nothing.
     await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeVisible();
     await expect(dialog).toContainText(PAYER_NOTICE);
-    await dialog.getByRole("button", "Confirmer le brief sans lancer", { exact: true }).click();
-    await expect(screen.getByText("Attendez la fin de l’analyse du dossier avant de confirmer.", { exact: true }).first()).toBeVisible(DEV_SERVER_WORK);
+    await expect(dialog.getByRole("button", "Confirmer le brief sans lancer", { exact: true })).toBeEnabled();
+    await dialog.getByRole("button", "Retour au brief", { exact: true }).click();
+    const brief = screen.getByRole("region", "Brief affaire", { exact: true });
+    await expect(brief).toBeVisible(DEV_SERVER_WORK);
+
+    // The in-flight classification makes the brief obsolete. A freshly opened page must withhold both actions.
+    await setDecisionsControl({ holdClassification: true });
+    await uploadDossierPlan(ui, ids.projectId, `${prefix}-plan-etage.pdf`, owner.email, "opened", "classifying");
+    const readsBefore = await planReads();
+    await waitForDossierAnalysis(ui, ids.projectId, { launchRunning: true });
+    await expect.poll(() => readOwnedPayerNoticeBasis(ids.projectId, owner.userId), DEV_SERVER_WORK)
+      .toEqual({ brief: "a_confirmer", active: true, payer: true });
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}#brief`);
+    await browser.reload();
+    await waitForHydration(browser);
+    await expect(brief.getByText("À actualiser", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(brief.getByRole("button", /^(?:Confirmer le brief|Confirmer sans métré|Préparer le métré)$/)).toHaveCount(0);
+    await expect(dialog).not.toBeVisible();
+    // The server must independently reject even a request from the earlier screen. No plan or payer is submitted.
+    const refused = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
+      { reviewedSections, projectId: ids.projectId, expectedUpdatedAt, plans: [], payerNotice: null });
+    expect(refused).toMatchObject({ ok: false, errorMessage: "Attendez la fin de l’analyse du dossier avant de confirmer." });
+    expect(await readOwnedBrief(ids.projectId)).toMatchObject({ status: "a_confirmer", confirmed_by: null });
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
     await rm(store, { force: true });
     // Reconnect the same paying account with a newly issued authorization.
@@ -98,6 +114,7 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
     await setDecisionsControl({});
     await expect.poll(async () => (await owner.client.from("affaire_intake_uploads").select("id")
       .eq("project_id", ids.projectId).in("status", ["launch_queued", "launch_processing"])).data, DEV_SERVER_WORK).toEqual([]);
+    expect(await readOwnedBrief(ids.projectId)).toMatchObject({ status: "a_confirmer", confirmed_by: null });
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
     expect(await readOwnedAffaireJobs(ids.projectId)).toEqual([]);
     expect(await planReads()).toBe(readsBefore);
@@ -245,10 +262,13 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
     const projectId = created.data!.id as string;
     await uploadDossierPlan(ui, projectId, `${prefix}-plan.pdf`, owner.email);
     await waitForDossierAnalysis(ui, projectId);
-    const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
-      { reviewedSections, projectId, expectedUpdatedAt: (await readOwnedBrief(projectId))!.updated_at, payerNotice: null, plans: [] });
-    expect(confirmed).toMatchObject({ ok: true });
-    expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
+    async function confirmWithoutTakeoff(expectedUpdatedAt: string) {
+      const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
+        { reviewedSections, projectId, expectedUpdatedAt, payerNotice: null, plans: [] });
+      expect(confirmed).toMatchObject({ status: 200, ok: true });
+      expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
+    }
+    await confirmWithoutTakeoff((await readOwnedBrief(projectId))!.updated_at);
 
     // Two fictional CCTP of the dossier, classified: a scan (a page without any text) and a CCTP whose prescription is
     // followed by a planned quantity.
@@ -273,6 +293,16 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
       const stored = await owner.client.storage.from("affaire-intake").upload(storagePath, piece.bytes, { contentType: "application/pdf" });
       expect(stored.error).toBeNull();
     }
+
+    // Adding the two CCTP invalidates the confirmed brief. Review their classifications and confirm the new inventory.
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
+    for (const piece of pieces) await validateIntakeDocument(screen, piece.name);
+    await screen.getByRole("button", "Actualiser le brief", { exact: true }).click(DEV_SERVER_WORK);
+    await waitForDossierAnalysis(ui, projectId);
+    const refreshed = await owner.client.from("affaire_briefs").select("updated_at,received_pieces").eq("project_id", projectId).single();
+    expect(refreshed.error).toBeNull();
+    for (const piece of pieces) expect(refreshed.data!.received_pieces).toContain(`CCTP · ${piece.name}`);
+    await confirmWithoutTakeoff(refreshed.data!.updated_at);
 
     // The member confirms the preparation with both CCTP retained before launching it.
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
@@ -349,7 +379,7 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
     await expect(screen.getByRole("region", "Pièces du dossier", { exact: true })).toContainText(/^Pièces du dossier\s*1 pièce\b/i);
     await screen.getByRole("button", "Vérifier le brief", { exact: true }).click();
     await reviewBriefSections(screen);
-    await screen.getByRole("button", "Confirmer le brief", { exact: true }).click();
+    await screen.getByRole("region", "Brief affaire", { exact: true }).getByRole("button", "Préparer le métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     // Who pays is read when the dialog opens, for the brief as it is now.
     await openPreparationStep(dialog, "Mes documents");

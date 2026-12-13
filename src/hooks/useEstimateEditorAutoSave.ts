@@ -14,6 +14,7 @@ type Input = {
   isSaveBlocked: boolean;
   isSaveBlockedRef: RefObject<boolean>;
   hasPendingAutoSaveChanges: boolean;
+  hasPendingRecovery: boolean;
   hasPendingChanges: boolean;
   hasPendingSettingsChanges: boolean;
   hasPendingMutations: boolean;
@@ -70,6 +71,7 @@ export function useEstimateEditorAutoSave({
   isSaveBlocked,
   isSaveBlockedRef,
   hasPendingAutoSaveChanges,
+  hasPendingRecovery,
   hasPendingChanges,
   hasPendingSettingsChanges,
   hasPendingMutations,
@@ -232,6 +234,9 @@ export function useEstimateEditorAutoSave({
     if (autoSaveStatus === "pending" && hasPendingSettingsChanges) {
       return "Non sauvegardé";
     }
+    if (autoSaveStatus === "pending" && hasPendingRecovery) {
+      return "Saisie récupérée · en attente";
+    }
     return autoSaveStatus === rawAutoSaveStatus
       ? rawAutoSaveStatusLabel
       : resolveAutoSaveStatusLabel(autoSaveStatus);
@@ -239,6 +244,7 @@ export function useEstimateEditorAutoSave({
     autoSaveStatus,
     requiresReadVerification,
     hasPendingSettingsChanges,
+    hasPendingRecovery,
     restorableDraft,
     isConflictLocked,
     isDraftLockPending,

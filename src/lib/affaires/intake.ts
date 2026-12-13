@@ -32,6 +32,18 @@ export const AFFAIRE_INTAKE_ALLOWED_EXTENSIONS = [
   "ifc",
 ] as const;
 
+/** The two creation entry points accept the same individual pieces. ZIPs use the dossier flow. */
+export function affaireSelectionError(files: readonly Pick<File, "name" | "size">[]) {
+  for (const file of files) {
+    if (!file.size) return `« ${file.name} » est vide. Sélectionnez une autre copie.`;
+    if (file.size > AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES) return `« ${file.name} » dépasse ${AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL}.`;
+    if (!AFFAIRE_INTAKE_ALLOWED_EXTENSIONS.some(ext => file.name.toLowerCase().endsWith("." + ext))) {
+      return `Format non pris en charge pour « ${file.name} ». Pour un ZIP, créez l’affaire puis utilisez « Dossier ou ZIP ».`;
+    }
+  }
+  return "";
+}
+
 export const AFFAIRE_INTAKE_ALLOWED_MIME_TYPES = [
   "application/pdf",
   "image/png",
@@ -221,6 +233,7 @@ export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchem
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
   planRevisionProof: intakePlanRevisionProofSchema.optional(),
   coverHint: intakeCoverHintSchema.optional(),
+  consultationRules: z.boolean().optional(),
   planOrigin: planExportOriginSchema.optional(),
 }).strict();
 
@@ -575,6 +588,7 @@ export function intakeDocumentSourceMetadata(metadata: AffaireIntakeExtractedMet
     ...(metadata.planRevisionProof !== undefined && { planRevisionProof: metadata.planRevisionProof }),
     ...(metadata.planOrigin && { planOrigin: metadata.planOrigin }),
     ...(metadata.coverHint && { coverHint: metadata.coverHint }),
+    ...(metadata.consultationRules !== undefined && { consultationRules: metadata.consultationRules }),
   };
 }
 
@@ -929,7 +943,9 @@ export function buildAffaireIntakeMissingPieces(
     });
   }
 
-  if (!presentKinds.has("bpu_dqe")) {
+  // A classified DPGF can be the only price schedule required. An additional
+  // BPU/DQE must come from the consultation rules or an explicit human decision.
+  if (!presentKinds.has("bpu_dqe") && !presentKinds.has("dpgf")) {
     missingPieces.push({
       code: "missing_bpu_dqe",
       label: "BPU / DQE non détecté",

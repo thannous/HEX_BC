@@ -1,3 +1,4 @@
+import { readTender, type ProjectType } from "@/lib/affaires/tender-details";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { formatCurrency, normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -159,7 +160,7 @@ export type AffaireDashboardOverviewResult = {
 
 type AffaireHubProjectRow = Pick<
   EstimateProjectRow,
-  "id" | "tenant_id" | "user_id" | "name" | "reference" | "client_name" | "site_address" | "site_contacts" | "is_archived"
+  "id" | "tenant_id" | "user_id" | "name" | "reference" | "client_name" | "site_address" | "site_contacts" | "project_type" | "lot_name" | "submission_deadline_at" | "is_archived"
 > & {
   /** TI-768: the fiche and interlocutor, read with the row (readAffaireRow). */
   customer_id?: string | null;
@@ -210,6 +211,9 @@ export type AffaireHubProject = {
   name: string;
   reference: string | null;
   clientName: string | null;
+  projectType?: ProjectType | null;
+  lotName?: string | null;
+  submissionDeadlineAt?: string | null;
   siteAddress?: string | null;
   /** TI-691: the people to call on site, printed on the purchase orders made from its material requests. */
   siteContacts?: AffaireSiteContact[];
@@ -1121,7 +1125,7 @@ async function fetchAffaireHubSummaryWithContext(
 
     if (intakeResult) {
       structureContinuation = resolveAffairePreliminaryStructureCapability({
-        briefDraft: intakeResult.briefDraft,
+        briefDraft: intakeResult.briefOutdated ? null : intakeResult.briefDraft,
         documents: intakeResult.documents,
       });
     }
@@ -1129,7 +1133,7 @@ async function fetchAffaireHubSummaryWithContext(
     if (intakeResult && registerGateSummaryResult) {
       hubReadiness = buildAffaireHubReadinessSnapshot({
         lineCount,
-        briefStatus: intakeResult.briefDraft?.status ?? null,
+        briefStatus: intakeResult.briefOutdated ? null : intakeResult.briefDraft?.status ?? null,
         preliminaryStructureCanOpen: structureContinuation?.canOpen ?? false,
         intakeReadiness: intakeResult.readiness
           ? {
@@ -1157,7 +1161,7 @@ async function fetchAffaireHubSummaryWithContext(
 
     if (intakeResult) {
       structureContinuation = resolveAffairePreliminaryStructureCapability({
-        briefDraft: intakeResult.briefDraft,
+        briefDraft: intakeResult.briefOutdated ? null : intakeResult.briefDraft,
         documents: intakeResult.documents,
       });
     }
@@ -1165,7 +1169,7 @@ async function fetchAffaireHubSummaryWithContext(
     if (intakeResult && registerGateSummaryResult) {
       hubReadiness = buildAffaireHubReadinessSnapshot({
         lineCount: 0,
-        briefStatus: intakeResult.briefDraft?.status ?? null,
+        briefStatus: intakeResult.briefOutdated ? null : intakeResult.briefDraft?.status ?? null,
         preliminaryStructureCanOpen: structureContinuation?.canOpen ?? false,
         intakeReadiness: intakeResult.readiness
           ? {
@@ -1194,6 +1198,7 @@ async function fetchAffaireHubSummaryWithContext(
       name: project.name,
       reference: project.reference,
       clientName: project.client_name,
+      ...readTender(project),
       siteAddress: project.site_address ?? null,
       siteContacts: readAffaireSiteContacts(project.site_contacts),
       customerId: project.customer_id ?? null,

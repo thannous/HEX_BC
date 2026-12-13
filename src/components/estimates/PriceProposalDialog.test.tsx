@@ -64,6 +64,18 @@ beforeEach(() => {
 });
 
 describe("PriceProposalDialog", () => {
+  it("offers a return to the grid instead of applying an empty proposal", async () => {
+    const { user, onClose, onConfirm } = await open({ ...PREVIEW, searched_line_count: 1, lines: [PREVIEW.lines[3]!] });
+    expect(screen.getByText("Aucune source de prix comparable")).toBeVisible();
+    expect(screen.queryByTestId("price-proposal-apply")).toBeNull();
+    expect(screen.queryByTestId("price-proposal-impact")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Créer une référence" })).toBeNull();
+    expect(screen.getByTestId("price-proposal-export-csv")).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Saisir dans la grille" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it("checks only high-confidence prices and shows their source, content and impact", async () => {
     const { onConfirm } = await open();
     expect(screen.getByTestId("price-proposal-summary")).toHaveTextContent("4 lignes sans prix · 3 avec un prix proposé · 1 sans prix comparable");

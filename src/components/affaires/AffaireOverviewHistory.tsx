@@ -1,10 +1,11 @@
 "use client";
 
+import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
-import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
+import { type AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import {
   AFFAIRE_REGISTER_EVENT_LABELS,
@@ -64,7 +65,7 @@ export function buildAffaireActivity(input: {
   for (const document of input.documents ?? []) {
     if (document.isBeingDeleted || !document.classificationUpdatedAt || document.classificationStatus !== "classified") continue;
     events.push({ id: `document-${document.documentId}`, at: document.classificationUpdatedAt, source: "Dossier",
-      title: `Pièce classée : ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.detectedCategory]}`, detail: document.fileName,
+      title: `Pièce classée : ${dossierLabels[savedCategory(document)]}`, detail: document.fileName,
       href: pieceHref(projectId, document.documentId, "activite") });
   }
   const brief = input.briefDraft;

@@ -4,10 +4,22 @@
   display: grid;
   gap: var(--space-4);
   min-width: 0;
-  max-width: 720px;
+  max-width: 1160px;
+  container-type: inline-size;
   border: var(--border-width-thin) solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
+}
+
+.affaire-fiche-sections {
+  display: grid;
+  align-items: start;
+  gap: var(--space-4);
+}
+
+@container (min-width: 58rem) {
+  .affaire-fiche-sections:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .affaire-fiche-fields + .affaire-fiche-fields { border-inline-start: 1px solid var(--border-subtle); }
 }
 
 .affaire-fiche-fields {
@@ -53,6 +65,11 @@
 .affaire-fiche-card > .affaire-fiche-error { padding-inline: var(--space-6); }
 
 .affaire-fiche-foot {
+  position: sticky;
+  bottom: var(--space-2);
+  z-index: 1;
+  background: var(--surface);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;

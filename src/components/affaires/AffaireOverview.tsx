@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { AffaireAssignment } from "./AffaireAssignment";
+import { Fragment, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { useDirectionAlertDecision } from "@/components/direction/DirectionAlertDecision";
@@ -9,6 +10,7 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { TakeoffReasonText } from "@/components/takeoff/TakeoffReasonText";
 import { buttonVariants } from "@/components/ui/button";
 import { type NumberedItem } from "@/components/ui/numbered-items";
+import { Button } from "@/components/ui/button";
 import { RegisterCard } from "@/components/ui/register-card";
 import { Steps, type Step } from "@/components/ui/steps";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -44,6 +46,8 @@ import { criticalCountLabel } from "./affaire-page-navigation";
 import "./AffaireOverview.css";
 
 export type AffaireOverviewProps = JourneyStageProps & {
+  submissionDeadlineAt?: string | null;
+  onImportDpgfPiece?: (documentId: string) => void;
   registerSummary: AffaireRegisterSummary | null;
   registerEntries: readonly AffaireRegisterEntry[];
   registerTimeline: readonly AffaireRegisterTimelineEvent[];
@@ -266,19 +270,21 @@ function useDecisionsOnReturn(projectId: string, reviewed: boolean, onView: bool
  */
 export function AffaireOverview(props: AffaireOverviewProps) {
   const { projectId, intakeWorkspace, currentVersion, registerSummary, onSelectSection } = props;
+  const [detail, setDetail] = useState(false);
   const { text: uiText } = useUiLanguage();
   // An analysis that starts, progresses or ends while the overview is open moves its steps without a navigation.
   const takeoffZone = useAffaireTakeoffZoneRead({ projectId, initialData: props.takeoffZone,
     enabled: props.takeoffOnView !== undefined, hold: props.takeoffOnView === false }).shown;
   const journey = buildAffaireJourney(props);
   const documents = intakeWorkspace ? intakeWorkspace.documents : null;
+  const provisional = currentVersion?.status === "draft" && (journey.needsPricing || journey.missingPrices > 0);
   const version: OverviewVersion | null = currentVersion
     ? { ...currentVersion, totalHtCents: props.totalHtCents ?? 0 } : null;
   // The takeoff zone's own rule for this member (the preparation's write rule), never in a director's review.
   const canPrepareTakeoff = !props.readOnlyReview && takeoffZone?.canOperate === true;
   const stepInput = {
     projectId, journey, documents, briefDraft: intakeWorkspace?.briefDraft ?? null, takeoffEnabled: props.takeoffEnabled ?? false,
-    plansSummary: props.plansSummary, takeoffZone, currentVersion: version, lineCount: props.lineCount, deadline: dossierDeadline(documents),
+    plansError: props.plansError, plansSummary: props.plansSummary, takeoffZone, currentVersion: version, lineCount: props.lineCount, deadline: props.submissionDeadlineAt ?? dossierDeadline(documents),
     canPrepareTakeoff, canCreateEstimate: props.canCreateEstimate ?? false,
   };
   const steps = buildOverviewSteps(stepInput);
@@ -298,7 +304,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   const submission = props.section === "submission";
   useDirectionAlertFocus(props.tab === "avancement" && !submission ? props.directionAlerts ?? [] : [], focusAlertsRequest);
   const missingCategories = intakeWorkspace?.missingPieces ?? [];
-  const listed = registerPoints(projectId, props.registerEntries, missingCategories);
+  const listed = registerPoints(projectId, props.registerEntries, missingCategories, intakeWorkspace?.briefDraft?.assumptions);
   const critical = registerSummary?.criticalOpenCount ?? 0;
   const criticalCategoryMissing = missingCategories.some((piece) => piece.severity === "critical");
   const hidden = new Set(props.hiddenExceptionIds ?? []);
@@ -327,10 +333,32 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   ];
   const moreRegisterPoints = Math.max(registerSummary?.openQuestionsCount ?? 0, listed.openCount) - listed.items.length;
 
+  const decisions = Math.max(registerSummary?.openQuestionsCount ?? 0, listed.openCount);
+  const followUp = points.filter(point => !point.id.startsWith("register-")).length;
+  const pointCounts = [
+    plural(decisions, "décision", "décisions"),
+    followUp ? plural(followUp, "suivi", "suivis") : null,
+    critical > 0 ? criticalCountLabel(critical) : null,
+  ].filter(Boolean).join(" · ");
+  const plansReceived = keptDocuments(documents).filter(doc => doc.detectedCategory === "plans").length;
+  const plansReady = props.plansSummary?.planFileCount ?? 0;
+  const importedLines = props.structureMode?.importedLineCount ?? 0;
+  const lines = plural(props.lineCount, "ligne", "lignes");
+  const statuses = [
+    ["Pièces", documents === null ? "Indisponibles" : journey.waitingCount ? `${journey.waitingCount} à classer`
+      : journey.reviewCount ? `${journey.reviewCount} à vérifier`
+      : journey.processingCount ? "En traitement" : plural(keptDocuments(documents).length, "reçue", "reçues")],
+    ["Brief", intakeWorkspace?.briefOutdated ? "À actualiser" : journey.briefConfirmed ? "Confirmé" : intakeWorkspace?.briefDraft ? "À relire" : "À préparer"],
+    [props.takeoffEnabled && reading.phase === "none" ? "Plans" : "Métré", !props.takeoffEnabled ? "Non utilisé" : props.plansError ? "Indisponible"
+      : reading.phase === "running" ? "En cours" : reading.phase === "done" ? "Lecture terminée"
+        : `${plansReceived} reçu${plansReceived > 1 ? "s" : ""} · ${plansReady} synchronisé${plansReady > 1 ? "s" : ""}`],
+    ["Devis", version ? `V${version.versionNumber} · ${lines}` : "À créer"],
+  ];
   const stepRows: Step[] = steps.map((step, index) => {
     // A step the work went past with what is left to do on it (postes waiting) stays reachable, its tasks under it.
     const leftToDo = index !== currentIndex && step.state !== "skipped" && (step.tasks?.length ?? 0) > 0;
-    const reachable = (step.state !== "upcoming" || leftToDo) && step.href !== null;
+    const startedEstimate = step.id === "chiffrage" && step.state === "upcoming" && props.lineCount > 0;
+    const reachable = (step.state !== "upcoming" || leftToDo || startedEstimate) && step.href !== null;
     // « à venir » is for the steps after the current one; one left behind it says its own words.
     const ahead = step.state === "upcoming" && (currentIndex < 0 || index > currentIndex);
     const sharedReason = step.state === "skipped" && steps[index - 1]?.state === "skipped" && step.detail === steps[index - 1].detail;
@@ -341,7 +369,8 @@ export function AffaireOverview(props: AffaireOverviewProps) {
       state: step.state,
       href: reachable ? step.href! : undefined,
       end: step.value ? <span className="typo-data">{step.value}</span>
-        : ahead ? <span className="affaire-overview-later">à venir</span>
+        : startedEstimate ? <span className="affaire-overview-later">En cours</span>
+          : ahead ? <span className="affaire-overview-later">à venir</span>
           : step.state === "skipped" ? <span className="affaire-overview-later">sans objet</span> : undefined,
       progress: step.progress,
       content: index === currentIndex
@@ -364,18 +393,36 @@ export function AffaireOverview(props: AffaireOverviewProps) {
         <TabsTrigger value="versions">Versions <span className="typo-data">{props.versions?.pagination.total_count ?? props.versionsCount}</span></TabsTrigger>
       </TabsList>
       <TabsContent value="avancement" keepMounted>
+        <AffaireAssignment projectId={projectId} />
         <div className="affaire-overview-grid">
           <RegisterCard title="Du plan au prix" className="affaire-overview-steps"
-            fact={overviewStepsFact(steps)}>
-            <Steps label="Du plan au prix" steps={stepRows} />
+            fact={detail ? overviewStepsFact(steps) : undefined}
+            actions={<Button type="button" variant="link" size="sm" className="journey-text-action" aria-expanded={detail} onClick={() => setDetail(value => !value)}>
+              {detail ? "Vue synthétique" : "Détail du parcours"}
+            </Button>}>
+            {detail ? <Steps label="Du plan au prix" steps={stepRows} /> : <>
+              <dl className="grid grid-cols-2 gap-2 text-sm @xl:grid-cols-4">
+                {statuses.map(([label, state]) => <div key={label} className="min-w-0 border-l-2 border-border px-2">
+                  <dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-semibold">{state}</dd>
+                </div>)}
+              </dl>
+              {importedLines > 0 && !props.dpgfSource && <p className="text-sm text-muted-foreground">
+                {plural(importedLines, "ligne issue", "lignes issues")} d’une DPGF. Historique d’import indisponible sur ce compte.
+              </p>}
+              {props.takeoffEnabled && plansReceived > 0 && !plansReady && !props.plansError && (
+                <SectionLink projectId={projectId} section="dossier" onSelect={onSelectSection}>Vérifier le classement et les zones des plans</SectionLink>
+              )}
+              {currentIndex >= 0 ? stepRows[currentIndex].content : null}
+            </>}
             {/* The study's tools (the estimate's base, the takeoffs), folded, whatever the step. */}
             <StudyTools>{props.studyContent}</StudyTools>
             {purchases ? <div className="affaire-overview-after">{purchases}</div> : null}
           </RegisterCard>
           <div className="affaire-overview-aside">
-            <OverviewTotalCard version={version} lineCount={props.lineCount} marginPercent={props.marginPercent} marginAnalysis={props.marginAnalysis} />
+            <OverviewTotalCard version={version} provisional={provisional} missingPrices={journey.missingPrices}
+              lineCount={props.lineCount} marginPercent={props.marginPercent} marginAnalysis={props.marginAnalysis} />
             <OverviewPointsCard
-              fact={critical > 0 ? criticalCountLabel(critical) : points.length ? plural(points.length, "ouvert", "ouverts") : undefined}
+              fact={!points.length && !registerSummary?.openQuestionsCount ? undefined : pointCounts}
               items={points}
               unavailable={registerSummary === null && points.length === 0}
               footer={moreRegisterPoints > 0 || listed.items.length > 0
@@ -386,7 +433,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
           </div>
           {/* A dossier read without any piece has no table: its « Pièces reçues » step says so and offers to add them. */}
           {documents === null || keptDocuments(documents).length > 0 ? <div className="affaire-overview-pieces-slot">
-            <OverviewPiecesCard projectId={projectId} documents={documents} onSelectSection={onSelectSection} />
+            <OverviewPiecesCard onImport={props.onImportDpgfPiece} projectId={projectId} documents={documents} onSelectSection={onSelectSection} />
           </div> : null}
         </div>
       </TabsContent>

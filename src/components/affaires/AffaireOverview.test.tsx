@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import postcss from "postcss";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render as mount, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +30,8 @@ vi.mock("./AffaireFinishLineActions", () => ({ AffaireFinishLineActions: () => n
 vi.mock("./AffaireOrderDraftsPanel", () => ({ AffaireOrderDraftsPanel: () => null }));
 
 import { AffaireOverview, type AffaireOverviewProps } from "./AffaireOverview";
-import { overviewEstimateAction, overviewStepsFact } from "./AffaireOverview.model";
+import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
+import { overviewEstimateAction, overviewStepsFact, overviewStatus } from "./AffaireOverview.model";
 import { ControlledOverview, OVERVIEW_PROJECT as PROJECT, overviewProps } from "./AffaireOverview.test-utils";
 
 const HUB = `/dashboard/affaires/${PROJECT}`;
@@ -97,6 +98,22 @@ const VERSIONS: AffaireHubTimelineResult = {
   pagination: { page: 1, page_size: 20, total_count: 2, total_pages: 1, has_prev: false, has_next: false },
 };
 
+// The detailed journey remains available for checking the links, gates and live transitions.
+function render(view: React.ReactElement) {
+  const result = mount(view);
+  const toggle = result.queryByRole("button", { name: "Détail du parcours" });
+  if (toggle) fireEvent.click(toggle);
+  return result;
+}
+
+it("starts with independent states and the current action, with later steps folded", () => {
+  mount(<AffaireOverview {...overviewProps({ canAddPieces: true, freshStart: true })} />);
+  expect(screen.queryByText("Étape 1 sur 7")).toBeNull();
+  expect(screen.getByText("À préparer")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ajouter des pièces" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Détail du parcours" })).toHaveAttribute("aria-expanded", "false");
+});
+
 // The steps themselves, not the items of a list a step's content holds (the review's tasks).
 const steps = () => {
   const list = screen.getByRole("list", { name: "Du plan au prix" });
@@ -125,10 +142,31 @@ describe("the affaire's overview, from the plan to the price", () => {
     const total = screen.getByRole("region", { name: "Total HT" });
     expect(within(total).getByText("Total HT · V1 brouillon")).toBeVisible();
     expect(within(total).getByText("—")).toBeVisible();
-    expect(within(total).getByText("À venir : aucune ligne chiffrée")).toBeVisible();
+    expect(within(total).getByText("Aucune ligne chiffrée")).toBeVisible();
     // The study's tools stay folded under the steps, whatever the step.
     await userEvent.click(within(card).getByText("Choisir la base du devis et les métrés"));
     expect(within(card).getByText("Bases du devis")).toBeVisible();
+  });
+
+  it("asks to classify a new upload before refreshing an old brief", () => {
+    const documents = [piece({ ...PLAN, classificationStatus: "awaiting_launch" })];
+    mount(<AffaireOverview {...overviewProps({
+      intakeWorkspace: { documents, missingPieces: [], briefDraft: BRIEF, briefOutdated: true } as never,
+      onOpenDocuments: vi.fn(),
+    })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByText("1 à classer")).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Ouvrir les documents" })).toBeVisible();
+    expect(within(card).queryByRole("link", { name: "Actualiser le brief" })).toBeNull();
+  });
+
+  it("keeps an automatic classification in review until someone verifies it", () => {
+    const documents = [piece({ ...PLAN, classificationSource: "ai" })];
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: { documents, missingPieces: [], briefDraft: null },
+      onOpenDocuments: vi.fn() })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByRole("button", { name: "Ouvrir les documents" })).toBeVisible();
+    expect(within(card).queryByRole("link", { name: "Préparer le brief" })).toBeNull();
   });
 
   it("shows the plan reading while it runs, and links every step done to its place", () => {
@@ -146,6 +184,41 @@ describe("the affaire's overview, from the plan to the price", () => {
       .toHaveAttribute("href", `${HUB}?view=takeoff&metreOptions=1#metre`);
     expect(steps()[0]).toHaveTextContent("1 plan, 1 CCTP");
     expect(steps()[1]).toHaveTextContent("Plomberie sanitaire, R+1");
+  });
+
+  it("keeps a five-line draft with no price in the estimate, even with a confirmed brief", () => {
+    render(<AffaireOverview {...overviewProps({
+      intakeWorkspace: WORKSPACE, lineCount: 5, totalHtCents: 0,
+    })} />);
+    const props = overviewProps({ intakeWorkspace: WORKSPACE, lineCount: 5, totalHtCents: 0 });
+    expect(overviewStatus(buildAffaireJourney(props), props.currentVersion ?? null).label).toBe("Prix à vérifier");
+    expect(screen.queryByText("À remettre")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Reprendre le devis" })).toBeVisible();
+  });
+
+  it("keeps the pricing alert after transfer and directs an outdated brief to the dossier", () => {
+    const props = overviewProps({ intakeWorkspace: { documents: [PLAN], missingPieces: [], briefDraft: BRIEF,
+      briefOutdated: true } as never, lineCount: 5, totalHtCents: 0 });
+    expect(overviewStatus(buildAffaireJourney(props), props.currentVersion ?? null).label).toBe("Prix à vérifier");
+    mount(<AffaireOverview {...props} />);
+    expect(screen.getByRole("link", { name: "Actualiser le brief" })).toHaveAttribute("href", "#brief");
+    expect(screen.queryByText("Confirmé")).toBeNull();
+  });
+
+  it.each(["blockingFlags", "warningFlags"])("marks a partial total in %s while the transferred brief awaits review", (group) => {
+    render(<AffaireOverview {...overviewProps({
+      intakeWorkspace: { documents: [PLAN], missingPieces: [], briefDraft: BRIEF, briefOutdated: true } as never,
+      lineCount: 5, totalHtCents: 181191,
+      finishLineSummary: { versionId: "version-1", readyToOrder: { status: "unavailable" }, readyToSend: {
+        status: group === "blockingFlags" ? "blocked" : "warning", blockingFlags: [], warningFlags: [],
+        [group]: [{ key: "missing_price", category: "estimate_quality", count: 2 }],
+      } } as never,
+    })} />);
+    const total = within(screen.getByRole("region", { name: "Total HT" }));
+    expect(total.getByText("Total HT provisoire · V1 brouillon")).toBeVisible();
+    expect(total.getByText("2 lignes sans prix de fourniture")).toBeVisible();
+    expect(steps()[5]).toHaveTextContent("En cours");
+    expect(within(steps()[5]).getByRole("link", { name: /Chiffrage V1/ })).toBeVisible();
   });
 
   it("opens the estimate from the current chiffrage step, and splits the total where the margin is shown", () => {
@@ -213,7 +286,7 @@ describe("the points to handle", () => {
   it("lists the register's open points one by one, the blocking first, counted as the affaire's column counts them", () => {
     render(<AffaireOverview {...overviewProps({ registerSummary: REGISTER, registerEntries: ENTRIES })} />);
     const card = screen.getByRole("region", { name: "Points à traiter" });
-    expect(within(card).getByText("1 point critique")).toBeVisible();
+    expect(within(card).getByText(/2 décisions.*1 point critique/)).toBeVisible();
     const items = within(within(card).getByRole("list", { name: "Points à traiter" })).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("Échelle absente sur le sous-sol");
@@ -249,7 +322,8 @@ describe("the points to handle", () => {
     render(<AffaireOverview {...overviewProps({ registerSummary: none })} />);
     const card = screen.getByRole("region", { name: "Points à traiter" });
     expect(within(card).queryByText("0 ouvert")).toBeNull();
-    expect(within(card).getByText("Aucun point ouvert.")).toBeVisible();
+    expect(within(card).queryByText("0 décision")).toBeNull();
+    expect(within(card).getByText("Aucun point ouvert dans le registre.")).toBeVisible();
   });
 
   it("brings the first alert into view in « Avancement » when the hub's alerts line asks", () => {

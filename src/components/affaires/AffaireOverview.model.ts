@@ -1,5 +1,5 @@
+import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
 import {
-  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   AFFAIRE_INTAKE_PROCESSING_LABEL,
   type AffaireIntakeBriefDraft,
 } from "@/lib/affaires/intake";
@@ -85,6 +85,7 @@ export type OverviewInput = {
   currentVersion: OverviewVersion | null;
   lineCount: number;
   /** The remise date the dossier states, when it states one. */
+  plansError?: string;
   deadline: string | null;
   /** The member may prepare and launch a takeoff here (the takeoff zone's rule, never in a director's review). */
   canPrepareTakeoff: boolean;
@@ -125,7 +126,7 @@ export const keptDocuments = (documents: AffaireIntakeWorkspace["documents"] | n
 function describeKinds(documents: AffaireIntakeWorkspace["documents"]) {
   const counts = new Map<string, number>();
   for (const document of documents) {
-    const label = AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.detectedCategory];
+    const label = dossierLabels[savedCategory(document)];
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   return [...counts].sort((left, right) => right[1] - left[1])
@@ -276,6 +277,11 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const documents = keptDocuments(input.documents);
   const brief = input.briefDraft;
   const planFileCount = input.plansSummary?.planFileCount ?? 0;
+  const received = documents.filter(doc => doc.detectedCategory === "plans").length;
+  const plans = input.plansError ? "Disponibilité du métré inconnue"
+    : received ? `${plural(received, "plan reçu", "plans reçus")} · ${plural(planFileCount, "fichier de métré", "fichiers de métré")}`
+      : planFileCount ? plural(planFileCount, "fichier de métré", "fichiers de métré")
+        : input.documents ? "Aucun plan au dossier" : "Dossier indisponible";
   const reading = overviewReading(input);
   // Until the summary of the finished reading is read, its review is to do: never « sans écart » on an older result's figures.
   // Nor is it done while items of the list wait for a decision, when the summary counts them; those alone never hold
@@ -317,7 +323,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const skippedWhy: Partial<Record<OverviewStepId, string>> = {
     ...(noDossier && passed("brief") ? { pieces: "Chiffrée sans dossier", brief: "Chiffrée sans dossier" } : {}),
     ...(takeoffSkipped ? {
-      preparation: !input.takeoffEnabled ? "Métré non utilisé pour cette affaire" : planFileCount ? "Chiffrée sans métré" : "Aucun plan au dossier",
+      preparation: !input.takeoffEnabled ? "Métré non utilisé pour cette affaire" : received || planFileCount ? "Chiffrée sans métré" : plans,
       lecture: input.takeoffEnabled ? "Aucune lecture des plans" : "Métré non utilisé pour cette affaire",
       revue: input.takeoffEnabled ? "Aucune quantité proposée" : "Métré non utilisé pour cette affaire",
     } : {}),
@@ -348,7 +354,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
       href: affaireSectionHref(projectId, "dossier"),
     }),
     step({
-      id: "brief", title: journey.briefConfirmed ? "Brief confirmé" : "Brief à confirmer", state: stateOf("brief", journey.briefConfirmed),
+      id: "brief", title: journey.briefOutdated ? "Brief à actualiser" : journey.briefConfirmed ? "Brief confirmé" : "Brief à confirmer", state: stateOf("brief", journey.briefConfirmed),
       detail: brief ? brief.lots.join(", ") || brief.scope[0] || brief.projectObject : "Préparé à partir des pièces reçues",
       value: journey.briefConfirmed && brief?.confirmedAt ? shortDate(brief.confirmedAt) : null,
       href: brief ? "#brief" : null,
@@ -357,7 +363,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
       id: "preparation", title: "Préparation du métré", state: stateOf("preparation", started),
       // Its state only: the reason, and what to do, is what the open step says (the takeoff zone's badge and message).
       detail: reading.phase === "waiting" ? [{ key: "reading-waits" }] : reading.phase === "held" ? [{ key: "reading-held" }]
-        : planFileCount ? `${plural(planFileCount, "plan", "plans")} au dossier` : "Aucun plan au dossier",
+        : plans,
       value: started && reading.startedAt ? shortDate(reading.startedAt) : null,
       // The preparation's options are the operator's: a member who cannot launch a takeoff reads the step only.
       href: input.takeoffEnabled && input.canPrepareTakeoff ? affaireTakeoffZoneHref(projectId, { openOptions: true }) : null,
@@ -384,7 +390,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     }),
     step({
       id: "chiffrage", title: currentVersion ? `Chiffrage V${currentVersion.versionNumber}` : "Chiffrage",
-      state: stateOf("chiffrage", journey.canShowOutput || journey.issued),
+      state: stateOf("chiffrage", (journey.canShowOutput && !journey.needsPricing) || journey.issued),
       // The total card carries the amount and status, including a missing or empty estimate.
       detail: currentVersion && input.lineCount > 0 ? plural(input.lineCount, "ligne", "lignes") : null,
       value: null, href: estimateStepHref,
@@ -421,6 +427,8 @@ export function overviewStatus(journey: ReturnType<typeof buildAffaireJourney>, 
   if (version?.status === "sent") return { label: "Remis au client", variant: "info" };
   if (version?.status === "sending") return { label: "Envoi en cours", variant: "warning" };
   if (version?.status === "archived") return { label: "Archivé", variant: "neutral" };
+  if (journey.needsPricing) return { label: "Prix à vérifier", variant: "warning" };
   if (journey.current === "cadrage") return { label: "En cadrage", variant: "neutral" };
-  return journey.current === "remise" ? { label: "À remettre", variant: "info" } : { label: "En chiffrage", variant: "info" };
+  if (journey.current === "remise") return { label: journey.readyForClient ? "À remettre" : "Remise à préparer", variant: "info" };
+  return { label: "En chiffrage", variant: "info" };
 }

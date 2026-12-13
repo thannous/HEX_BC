@@ -100,6 +100,18 @@ describe("EstimateCreationWizard", () => {
     vi.clearAllMocks();
   });
 
+  it("defaults the estimate date to the Paris day across midnight", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-30T22:01:00Z") });
+    try {
+      const { user } = setup();
+      await user.type(screen.getByLabelText(/Nom du projet/), "Étude");
+      await user.click(screen.getByRole("button", { name: /Suivant/ }));
+      expect(screen.getByLabelText(/Date devis/)).toHaveValue("2026-07-01");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps quick create disabled after success to prevent duplicate creation", async () => {
     const { user, onCreated } = setup();
 

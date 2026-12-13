@@ -1,7 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { TenantMembershipManager } from "@/components/tenants/TenantMembershipManager";
 import { MembershipsManager } from "./MembershipsManager";
 
 const user = { profile: { tenant_role: "admin" }, tenantId: "demo" };
@@ -15,12 +14,12 @@ afterEach(() => {
   user.profile.tenant_role = "admin";
 });
 
-it.each([MembershipsManager, TenantMembershipManager])("shows a member’s role once in the named selector (%s)", async (Manager) => {
+it("shows a member’s role once in the named selector", async () => {
   vi.stubGlobal("fetch", async () => Response.json({
     tenant: { name: "Atelier fictif" }, current_user_id: "admin", candidates: [],
     memberships: [{ id: "m", user_id: "other", user_full_name: "Camille", role: "engineer", created_at: "2026-03-15" }],
   }));
-  render(<Manager />);
+  render(<MembershipsManager />);
   const table = within(await screen.findByRole("table"));
   const role = table.getByRole("combobox", { name: "Rôle de Camille" });
   expect(role).toHaveDisplayValue("Ingénieur");
@@ -29,11 +28,11 @@ it.each([MembershipsManager, TenantMembershipManager])("shows a member’s role 
   expect(screen.getByText("Atelier fictif")).toBeVisible();
 });
 
-it.each([MembershipsManager, TenantMembershipManager])("keeps a single access warning without loading any members (%s)", (Manager) => {
+it("keeps a single access warning without loading any members", () => {
   user.profile.tenant_role = "viewer";
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
-  render(<Manager />);
+  render(<MembershipsManager />);
   expect(screen.getByText(/administrateur/)).toHaveTextContent("Vous n’avez pas les droits administrateur");
   expect(screen.queryByRole("table")).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();

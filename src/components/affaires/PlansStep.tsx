@@ -23,7 +23,7 @@ import {
 } from "@/lib/takeoff/default-import-plan-set";
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { CheckIcon, CircleCheckBigIcon, FileIcon, LinkIcon, PackageIcon, SearchIcon } from "lucide-react";
+import { CheckIcon, CircleCheckBigIcon, FileIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
@@ -248,44 +248,12 @@ export function PlansStep({
               >
                 Ajouter les plans
               </h2>
-              <span className="rounded-full bg-success-light px-2 py-1 text-micro font-semibold uppercase tracking-wide text-success">
-                Recommande
-              </span>
+
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Ajoutez vos plans PDF maintenant ou plus tard depuis la section Plans de votre affaire.
+              Les plans du dossier restent disponibles. Vous pouvez ajouter d’autres PDF ici ou depuis l’affaire.
             </p>
           </div>
-        </div>
-      </div>
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-control border border-border bg-surface px-4 py-4">
-          <div className="flex items-center gap-2">
-            <PackageIcon stroke="var(--brand-blue)" strokeWidth="1.5" aria-hidden="true" size={16} />
-            <span className="text-xs font-semibold text-foreground">Extraction de métrés</span>
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Les quantités sont extraites des plans pour alimenter le chiffrage.
-          </p>
-        </div>
-        <div className="rounded-control border border-border bg-surface px-4 py-4">
-          <div className="flex items-center gap-2">
-            <LinkIcon stroke="var(--brand-blue)" strokeWidth="1.5" aria-hidden="true" size={16} />
-            <span className="text-xs font-semibold text-foreground">Preuves</span>
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Chaque ligne du chiffrage est rattachée à sa source dans les plans.
-          </p>
-        </div>
-        <div className="rounded-control border border-border bg-surface px-4 py-4">
-          <div className="flex items-center gap-2">
-            <SearchIcon stroke="var(--brand-blue)" strokeWidth="1.5" aria-hidden="true" size={16} />
-            <span className="text-xs font-semibold text-foreground">Detection des écarts</span>
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Les écarts entre le DPGF et les plans sont identifies automatiquement.
-          </p>
         </div>
       </div>
 
@@ -406,9 +374,8 @@ export function PlansStep({
           className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
           onClick={handleSkip}
           disabled={isUploadActive}
-          aria-label="Continuer sans ajouter de plans"
         >
-          Continuer sans plans
+          Ouvrir le chiffrage
         </button>
         <button
           type="button"
@@ -416,7 +383,7 @@ export function PlansStep({
           onClick={handleFinish}
           disabled={isPreparing || isUploadActive}
         >
-          Terminer et acceder au dossier
+          Retour à l’affaire
         </button>
       </div>
     </section>

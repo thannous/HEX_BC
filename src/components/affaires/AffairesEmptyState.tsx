@@ -4,6 +4,7 @@ import { FolderIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { EmptyState } from "@/components/layout/empty-state";
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { buttonVariants } from "@/components/ui/button";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
 import styles from "./AffairesList.module.css";
 
 type Props = {
@@ -15,13 +16,15 @@ type Props = {
 /** Cards and the register show the same next action when the list is empty. */
 export default function AffairesEmptyState({ emptyVariant, createHref, colSpan }: Readonly<Props>) {
   const firstAffaire = emptyVariant === "no-data";
+  const unassigned = useOptionalUserContext()?.profile?.tenant_role === "engineer" && firstAffaire;
   const content = (
     <EmptyState
       variant={colSpan ? "plain" : "card"}
       className={styles.empty}
       icon={firstAffaire ? <FolderIcon aria-hidden="true" /> : <SearchIcon aria-hidden="true" />}
-      title={firstAffaire ? "Créez votre première affaire" : "Aucune affaire trouvée"}
-      description={firstAffaire ? undefined : "Modifiez vos filtres ou votre recherche pour afficher des résultats."}
+      title={unassigned ? "Aucune affaire ne vous est affectée" : firstAffaire ? "Créez votre première affaire" : "Aucune affaire trouvée"}
+      description={unassigned ? "Pour reprendre un dossier existant, demandez à un administrateur de vous affecter le chiffrage depuis la fiche de l’affaire."
+        : firstAffaire ? "Démarrez un nouveau projet pour lancer votre premier chiffrage." : "Modifiez vos filtres ou votre recherche pour afficher des résultats."}
       action={firstAffaire && createHref ? (
         <NavigationLink href={createHref} className={buttonVariants({ variant: "outline", size: "lg" })}>
           <PlusIcon aria-hidden="true" />

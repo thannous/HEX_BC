@@ -70,6 +70,14 @@ armyTest("LEGACY-ID the first affaire opens from the empty register and cards be
       for (const width of [1440, 390]) {
         await browser.setViewport({ width, height: 900 });
         // Its scripts are blocked: the page never hydrates, and the harness must not wait for it.
+        await withoutHydrationWait(browser).goto(new URL("/dashboard", app.baseUrl).href);
+        const main = screen.getByRole("main");
+        await expect(main.getByRole("heading", "Préparer votre première affaire", { exact: true })).toBeVisible();
+        await expect(main.getByRole("button", "Déposer les pièces", { exact: true })).toBeVisible();
+        const withoutFiles = main.getByRole("link", "Créer sans fichier", { exact: true });
+        await expect(withoutFiles).toHaveAttribute("href", "/dashboard/affaires/new");
+        await withoutFiles.click();
+        await expect.poll(() => browser.url()).toBe(new URL("/dashboard/affaires/new", app.baseUrl).href);
         await withoutHydrationWait(browser).goto(new URL("/dashboard/affaires", app.baseUrl).href);
         const create = screen.getByRole("region", "Liste des affaires").getByRole("link", "Nouvelle affaire", { exact: true });
         await expect(create).toHaveAttribute("href", "/dashboard/affaires/new");

@@ -1,4 +1,5 @@
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
+import { SupplierTariffImportLink } from "@/components/affaires/SupplierDocumentsHint";
 import { AffaireSupplyCost } from "@/components/material-requests/AffaireSupplyCost";
 import { MaterialRequestsList } from "@/components/material-requests/MaterialRequestsList";
 
@@ -19,6 +20,7 @@ export default async function AffaireMaterialRequestsPage({ params }: Props) {
   return (
     <>
       <AffairePageHead projectId={projectId} projectName={project.name} title="Achats"
+        actions={project.canEditCatalogue ? <SupplierTariffImportLink /> : undefined}
         facts="Ce que les fournitures coûtent à l’affaire, et les demandes de matériel des techniciens, de l’original jusqu’au bon de commande." />
 
       <div className="space-y-8">

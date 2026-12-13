@@ -187,10 +187,10 @@ export function EstimateApprovalSubmissionPanel({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="text-sm font-semibold text-foreground">
-            Soumission à validation
+            Demander une revue interne
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Vérifiez les points bloquants, les alertes restantes et le contexte avant d&apos;envoyer le dossier.
+            La demande va au valideur. Le responsable du chiffrage reste le même et le client ne reçoit rien.
           </p>
         </div>
         <Button

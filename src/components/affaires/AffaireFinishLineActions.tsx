@@ -12,11 +12,11 @@ import { SendEstimateModal } from "@/components/estimates/SendEstimateModal";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/feedback/toast-provider";
 import {
-  describeSubmissionReadinessGroup,
+  describeSubmissionCheck,
   isPdfFinishLineFlag,
   resolveSubmissionReadiness,
 } from "./AffairePilotagePanel.logic";
-import { ArrowRightIcon } from "lucide-react";
+import { ArrowRightIcon, Ban, TriangleAlert } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -131,7 +131,7 @@ function getSendActionState(
       status: "blocked" as const,
       note: hasOnlyPdfBlocker
         ? "Générez d'abord le PDF ici, puis préparez l'email depuis la même zone."
-        : `${submissionReadiness.blockers.length} blocage${submissionReadiness.blockers.length > 1 ? "s" : ""} visible${submissionReadiness.blockers.length > 1 ? "s" : ""} juste au-dessus avant l'envoi.`,
+        : null,
       disabled: true,
     };
   }
@@ -160,7 +160,7 @@ export function AffaireFinishLineActions({
   const [isExportingBdc, setIsExportingBdc] = useState(false);
   const [bdcError, setBdcError] = useState<string | null>(null);
   const submissionReadiness = resolveSubmissionReadiness(finishLineSummary);
-  const submissionReadinessGroups = submissionReadiness?.groups ?? [];
+  const checks = [...(submissionReadiness?.blockers ?? []), ...(submissionReadiness?.alerts ?? [])];
   const sendActionState = getSendActionState(currentVersion, finishLineSummary);
   const defaultSubject = useMemo(() => {
     if (!currentVersion) {
@@ -314,30 +314,32 @@ export function AffaireFinishLineActions({
                   {sendActionState.status === "ready"
                     ? "Prêt"
                     : sendActionState.status === "warning"
-                      ? "À assumer"
+                      ? "À vérifier"
                       : sendActionState.status === "blocked"
-                        ? "À lever"
+                        ? "Envoi bloqué"
                         : "En attente"}
                 </Badge>
               </div>
-              <p className="mt-2 text-sm leading-normal text-muted-foreground">
+              {sendActionState.note && <p className="mt-2 text-sm leading-normal text-muted-foreground">
                 {sendActionState.note}
-              </p>
-              {submissionReadinessGroups.length > 0 ? (
-                <ul className="mt-4 flex flex-wrap gap-2" aria-label="Catégories de blocage pré-remise">
-                  {submissionReadinessGroups.map((group) => (
-                    <li key={group.category}>
-                      <Badge
-                        variant={group.blockerCount > 0 ? "danger" : "warning"}
-                        dot
-                        className="h-auto min-h-6 whitespace-normal py-1"
-                      >
-                        {describeSubmissionReadinessGroup(group)}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+              </p>}
+              {checks.length > 0 && <ul className="mt-2 space-y-2 text-sm" aria-label="Contrôles avant envoi">
+                {checks.map(flag => {
+                  const item = flag.category === "estimate_quality" && currentVersion.status === "draft"
+                    && finishLineSummary?.versionId === currentVersion.id && flag.item_ids?.[0];
+                  const blocking = flag.severity === "blocking";
+                  const label = describeSubmissionCheck(flag);
+                  const Icon = blocking ? Ban : TriangleAlert;
+                  return <li key={flag.key} className="flex items-start gap-2 wrap-anywhere">
+                    <Icon className={cn("mt-1 size-3.5 shrink-0", blocking ? "text-danger" : "text-warning")} aria-hidden="true" />
+                    <span className="sr-only">{blocking ? "Blocage" : "À vérifier"}</span>
+                    {item ? <Link href={`/dashboard/estimates/${currentVersion.id}/edit?focusItemId=${encodeURIComponent(item)}`}
+                      className="font-medium text-primary underline underline-offset-2">
+                      {label}<span className="sr-only"> · Ouvrir la première ligne concernée</span>
+                    </Link> : label}
+                  </li>;
+                })}
+              </ul>}
               <div className="mt-4" data-testid="affaire-finish-line-email">
                 <button
                   type="button"

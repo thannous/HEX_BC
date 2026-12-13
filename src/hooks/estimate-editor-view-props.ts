@@ -447,6 +447,7 @@ export type PriceReuseDialogProps = {
 
 /** « Proposer les prix » d'un brouillon (TI-808) : recherche en lecture seule, application des seuls prix cochés. */
 export type PriceProposalDialogProps = {
+  onShowMissingPrices?: () => void;
   isOpen: boolean;
   targetVersionId: string;
   onClose: () => void;

@@ -1,7 +1,10 @@
 "use client";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { EllipsisIcon, EyeIcon, HouseIcon, SquarePenIcon, TrashIcon } from "lucide-react";
+import { EllipsisIcon, EyeIcon, HouseIcon, SquarePenIcon, TrashIcon, UserRoundCheckIcon } from "lucide-react";
+import { useState } from "react";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
+import { AffaireAssignmentDialog } from "./AffaireAssignment";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -63,6 +66,8 @@ export function AffaireRowActions({
   touch = false,
 }: Readonly<AffaireRowActionsProps>) {
   const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
+  const role = useOptionalUserContext()?.profile?.tenant_role;
+  const [assigning, setAssigning] = useState(false);
   const sizeClass = touch ? "max-sm:size-11 pointer-coarse:size-11" : undefined;
   const primaryAction = hasCurrentVersion
     ? item.currentStatus === "draft"
@@ -122,6 +127,12 @@ export function AffaireRowActions({
             <HouseIcon aria-hidden="true" />
             Ouvrir l’affaire
           </DropdownMenuItem>
+          {role === "admin" ? (
+            <DropdownMenuItem className="min-h-10 px-2" onSelect={() => setAssigning(true)}>
+              <UserRoundCheckIcon aria-hidden="true" />
+              Affecter le chiffrage
+            </DropdownMenuItem>
+          ) : null}
           {isDraftOnly ? (
             <>
               <DropdownMenuSeparator />
@@ -137,6 +148,7 @@ export function AffaireRowActions({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      {assigning && <AffaireAssignmentDialog projectId={item.projectId} onClose={() => setAssigning(false)} />}
     </div>
   );
 }

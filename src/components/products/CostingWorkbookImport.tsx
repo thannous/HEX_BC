@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 
 import Link from "next/link";
 import { FileSpreadsheetIcon, FileUpIcon, Loader2, RefreshCwIcon, SparklesIcon } from "lucide-react";
 
+import { takeWorkbookFile } from "./costing-workbook/file-handoff";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert } from "@/components/ui/alert";
@@ -95,6 +96,7 @@ import { WorkbookPurchasesPanel } from "./costing-workbook/WorkbookPurchasesPane
 
 export type CostingWorkbookImportProps = {
   visible?: boolean;
+  fileTicket?: string | null;
   catalogueHref: string;
   draftsHref: string;
   /** Drafts were created: the catalogue's list no longer holds. */
@@ -143,6 +145,7 @@ type Replacement = {
 type RecognisedColumn = CostingWorkbookRecognisedColumn & { row: number };
 type PendingColumnChoice = {
   fileName: string;
+  originalHeader: readonly unknown[];
   rows: CostingWorkbookRows;
   inspection: ReturnType<typeof inspectCostingWorkbookColumns>;
   showPreview: () => void;
@@ -176,6 +179,7 @@ export function CostingWorkbookImport({
   recentImports,
   recentImportsPending = false,
   visible = true,
+  fileTicket,
 }: Readonly<CostingWorkbookImportProps>) {
   // With the dashboard assistant, the shell keeps this page mounted while the office is elsewhere.
   const dock = useDashboardAssistant();
@@ -619,14 +623,14 @@ export function CostingWorkbookImport({
       }
       // Corrections and exclusions are addressed by the rows of one sheet: another sheet of the file starts without
       // them, after a question. Another file may take the corrections over where they still match.
-      if (next.sheetChange && (ownEdits.length > 0 || ownExclusions > 0)) {
+      if (next.sheetChange && holdsOwnWork) {
         setReplacement(next);
       } else if (ownEdits.length > 0 && originalRows && mappedRows) {
         // Checked on the rows as the reader will see them, the usual headers of a list read as their columns, as the
         // corrections were exported.
         const prepare = workbookFileCostingShape(next.rows) ? undefined : (rows: CostingWorkbookRows) => workbookFileRecognisedColumns(rows).edits;
         setReplacement({ ...next, replay: reapplyWorkbookJournal(workbookJournalRows(journal, originalRows, mappedRows), next.rows, prepare) });
-      } else if (ownExclusions > 0) {
+      } else if (holdsOwnWork) {
         setReplacement(next);
       } else {
         configureWorkbook(next, false);
@@ -637,6 +641,25 @@ export function CostingWorkbookImport({
       setError(readError instanceof CostingWorkbookFileError ? readError.message : UNREADABLE_FILE);
     }
   }
+
+  const receivedTicket = useRef<string | null>(null);
+  const openTransferredWorkbook = useEffectEvent((ticket: string) => {
+    if (!profile || receivedTicket.current === ticket) return;
+    receivedTicket.current = ticket;
+    const file = takeWorkbookFile(ticket, profile);
+    if (!file) {
+      setError("Le fichier n’est plus disponible dans cet onglet. Sélectionnez-le à nouveau.");
+      return;
+    }
+    // Use the ordinary replacement path so a pending journal of corrections is never silently discarded.
+    setError(null);
+    void loadWorkbook(file);
+  });
+  useEffect(() => {
+    if (fileTicket && visible && canImport && profile && !locked && !editorDirty && !replacement && !recapOpen) {
+      openTransferredWorkbook(fileTicket);
+    }
+  }, [fileTicket, visible, canImport, profile, locked, editorDirty, replacement, recapOpen]);
 
   function chooseSheet(wanted: string) {
     const file = fileRef.current;
@@ -671,11 +694,11 @@ export function CostingWorkbookImport({
   function offerColumnChoice(fileName: string, workbook: CostingWorkbookRows, rows: CostingWorkbookRows, showPreview: () => void) {
     if (layoutWorkbook.current === workbook || columnsChosen) return false;
     const inspection = inspectCostingWorkbookColumns(rows, { costingShape: workbookFileCostingShape(workbook) });
-    if (inspection.missingRequired.length > 0) return false;
+    if (inspection.missingRequired.length > 0 || inspection.headerRow === null) return false;
     setReplacement(null);
     setPhase("choosing-columns");
     setColumnChoice({
-      fileName, rows, inspection,
+      fileName, rows, inspection, originalHeader: workbook[inspection.headerRow - 1] ?? [],
       showPreview: () => { layoutWorkbook.current = workbook; showPreview(); },
     });
     return true;
@@ -1209,7 +1232,7 @@ export function CostingWorkbookImport({
           waiting={previewQueue.pending} onApply={excludeRows} />
       ) : null}
       {visible && columnChoice ? (
-        <WorkbookPreviewColumnDialog fileName={columnChoice.fileName} rows={columnChoice.rows}
+        <WorkbookPreviewColumnDialog originalHeader={columnChoice.originalHeader} fileName={columnChoice.fileName} rows={columnChoice.rows}
           inspection={columnChoice.inspection} preferences={columnPreferences}
           onCancel={() => {
             // Closed without a choice: the default display is kept and saved, so the dialog is offered once.
@@ -1235,8 +1258,8 @@ export function CostingWorkbookImport({
             {replacement?.replay
               ? "Des corrections sont en cours. Vous pouvez les reprendre si l’article, la colonne et la valeur d’origine correspondent dans le nouveau classeur."
               : replacement?.sheetChange
-                ? "Les corrections et les exclusions de lignes de cet onglet seront effacées."
-                : "Le changement de classeur effacera les exclusions de lignes de cet aperçu."}
+                ? "Les corrections et les exclusions de lignes de cet onglet seront effacées. Les familles choisies et les références écartées seront réinitialisées."
+                : "Le changement de classeur effacera les exclusions de lignes de cet aperçu. Les familles choisies, les lignes réintégrées et les références écartées seront réinitialisées."}
             {replacement?.replay && ownExclusions > 0 ? " Les exclusions de lignes seront effacées." : null}
           </AlertDialogDescription>
           <RejectedWorkbookEdits entries={replacement?.replay?.skipped ?? []} />

@@ -60,7 +60,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible();
   await app.open(`/dashboard/affaires/${projectId}?view=overview#details-site-address`);
   await expect(screen.getByLabel("Adresse du chantier", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", "Ajouter un contact", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", "Ajouter un contact chantier", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Annuler", { exact: true }).click();
   await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible();
   await navigation.getByRole("link", "Dossier", { exact: true }).click();
@@ -204,7 +204,7 @@ test("affaire workbench keeps its sections in the affaire's column from 64rem an
   await screen.getByRole("navigation", "Navigation globale", { exact: true })
     .getByRole("link", "Affaires", { exact: true }).click();
   await expect(browser).toHaveURL("/dashboard/affaires");
-  await screen.getByRole("searchbox", "Rechercher par nom ou client…", { exact: true }).fill(projectName);
+  await screen.getByRole("searchbox", "Rechercher par nom, référence ou client…", { exact: true }).fill(projectName);
   await expect.poll(() => browser.evaluate(() => new URLSearchParams(location.search).get("q"))).toBe(projectName);
   const projectPath = `/dashboard/affaires/${projectId}`;
   const project = browser.locator(`[aria-label="Liste des affaires"] a[href="${projectPath}"]`);

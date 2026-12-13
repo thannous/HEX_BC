@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PlusIcon } from "lucide-react";
 
+import { dashboardPreparation } from "@/lib/affaires/dashboard-preparation";
+import { FirstAffaire } from "@/components/dashboard/FirstAffaire";
 import { DashboardAffaires } from "@/components/dashboard/DashboardAffaires";
 import { buttonVariants } from "@/components/ui/button";
 import { parseDashboardQuery } from "@/lib/affaires/dashboard-query";
@@ -18,19 +20,23 @@ export default async function DashboardPage({ searchParams }: Readonly<{
   const role = profile?.tenant_role ?? null;
   const canCreateAffaire = role === "admin" || role === "engineer";
 
+  const preparation = await dashboardPreparation(data.affaires.map(item => item.projectId));
   // The rail and the sidebar lead to every space: the home page keeps only its own action and the affaires.
   return (
     <div className="mx-auto w-full max-w-[1440px]">
       <h1 className="sr-only">Accueil</h1>
-      <DashboardAffaires
-        data={data}
-        query={query}
-        action={canCreateAffaire ? (
-          <Link href="/dashboard/affaires/new" prefetch={false} className={buttonVariants({ variant: "primary", size: "md" })}>
-            <PlusIcon aria-hidden="true" /> Nouvelle affaire
-          </Link>
-        ) : null}
-      />
+      <FirstAffaire empty={canCreateAffaire && data.counters.totalCount === 0} engineer={role === "engineer"}>
+        <DashboardAffaires
+          preparation={preparation}
+          data={data}
+          query={query}
+          action={canCreateAffaire ? (
+            <Link href="/dashboard/affaires/new" prefetch={false} className={buttonVariants({ variant: "primary", size: "md" })}>
+              <PlusIcon aria-hidden="true" /> Nouvelle affaire
+            </Link>
+          ) : null}
+        />
+      </FirstAffaire>
     </div>
   );
 }

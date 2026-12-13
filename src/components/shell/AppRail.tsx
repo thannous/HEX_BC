@@ -83,7 +83,20 @@ export function AppRail({
   // Whether the member's last gesture was Tab (or Shift+Tab): only a focus that follows it is the keyboard walking into
   // the rail. A focus given back after Escape, after a press (a mouse, a finger, a pencil) or by a script is not.
   const tabbing = useRef(false);
-  const expanded = opened !== null && !folded;
+  const [pinned, setPinned] = useState(true);
+  useEffect(() => {
+    try {
+      setPinned(localStorage.getItem("mergeone:menu-labels") !== "hidden");
+    } catch { /* Storage can be disabled. */ }
+  }, []);
+  const pin = (next: boolean) => {
+    setPinned(next);
+    setOpened(null);
+    try {
+      localStorage.setItem("mergeone:menu-labels", next ? "shown" : "hidden");
+    } catch { /* The preference still holds while the page is open. */ }
+  };
+  const expanded = (pinned || opened !== null) && !folded;
 
   // A new page closes it: the member went where they were heading. Folding the columns closes it too.
   const [openedFor, setOpenedFor] = useState({ pathname, folded });
@@ -216,16 +229,17 @@ export function AppRail({
 
   function keyDown(event: KeyboardEvent<HTMLElement>) {
     // Escape in a popup of the rail is the popup's; the focus stays on the control that had it.
-    if (event.key !== "Escape" || !opened || event.defaultPrevented || !inRail(event.target) || popupOpen()) return;
+    if (event.key !== "Escape" || !expanded || event.defaultPrevented || !inRail(event.target) || popupOpen()) return;
     event.preventDefault();
     cancel();
-    setOpened(null);
+    pin(false);
   }
 
   return (
     <div
       ref={root}
       className={styles.railRoot}
+      data-rail-labels=""
       data-expanded={expanded || undefined}
       onPointerEnter={pointerEnter}
       onPointerMove={pointerMove}
@@ -253,9 +267,7 @@ export function AppRail({
             aria-label="Menu MergeOne"
             onClick={() => {
               cancel();
-              // Resting on the menu button opens the menu before the click lands: that click pins it rather than closing it.
-              // Pinned, it no longer closes when the mouse leaves; a second press closes it.
-              setOpened(opened === "pointer" ? "press" : expanded ? null : "press");
+              pin(!pinned);
             }}
           >
             <MenuIcon strokeWidth={1.75} aria-hidden="true" />
@@ -267,7 +279,7 @@ export function AppRail({
           <div className={cn(styles.railGroup, styles.railTools)}>
             <Button variant="ghost" className={styles.action} aria-keyshortcuts="Control+K Meta+K" onClick={search.onOpen}>
               <SearchIcon strokeWidth={1.75} aria-hidden="true" />
-              <span className={styles.railLabel}>Recherche rapide</span>
+              <span className={styles.railLabel}>Rechercher</span>
               <kbd className={styles.railKey} aria-hidden="true">{search.shortcut}</kbd>
             </Button>
           </div>

@@ -26,9 +26,9 @@ export function getTakeoffCarryOverPreviewCopy(
   if (summary.state === "not_applicable") {
     return {
       toneClassName: "border-border bg-surface-subtle",
-      title: "Aucun carry-over takeoff à reprendre",
+      title: "Aucun métré à reprendre",
       description:
-        "Cette création ne repart d'aucune version takeoff précédente.",
+        "Cette création ne repart d'aucune version de métré précédente.",
     };
   }
 
@@ -36,19 +36,19 @@ export function getTakeoffCarryOverPreviewCopy(
     return {
       toneClassName: "border-border bg-surface-subtle",
       title: sourceLabel
-        ? `Aucune analyse takeoff à reprendre depuis ${sourceLabel}`
-        : "Aucune analyse takeoff à reprendre",
+        ? `Aucune analyse de métré à reprendre depuis ${sourceLabel}`
+        : "Aucune analyse de métré à reprendre",
       description:
-        "La version sera créée sans reprise takeoff existante.",
+        "La version sera créée sans reprise de métré existante.",
     };
   }
 
   if (summary.state === "unavailable") {
     return {
       toneClassName: "border-warning-border bg-warning-subtle",
-      title: "État de reprise takeoff indisponible",
+      title: "État de reprise de métré indisponible",
       description:
-        "Le carry-over n'est pas prouve ici. La version reste creable, mais la reprise devra être vérifiée après création.",
+        "Vérifiez les analyses reprises après la création du devis.",
     };
   }
 
@@ -56,8 +56,8 @@ export function getTakeoffCarryOverPreviewCopy(
     return {
       toneClassName: "border-success-border bg-success-subtle",
       title: sourceLabel
-        ? `Carry-over takeoff prêt depuis ${sourceLabel}`
-        : "Carry-over takeoff prêt",
+        ? `Reprise du métré prête depuis ${sourceLabel}`
+        : "Reprise du métré prête",
       description:
         "Les analyses déjà acquises restent visibles sur la nouvelle version.",
     };
@@ -66,9 +66,9 @@ export function getTakeoffCarryOverPreviewCopy(
   return {
     toneClassName: "border-warning-border bg-warning-subtle",
     title: sourceLabel
-      ? `Carry-over takeoff à surveiller depuis ${sourceLabel}`
-      : "Carry-over takeoff à surveiller",
+      ? `Reprise du métré à surveiller depuis ${sourceLabel}`
+      : "Reprise du métré à surveiller",
     description:
-      "Certaines analyses suivent, d'autres restent en cours ou devront être relancees.",
+      "Vérifiez les analyses en cours ou à relancer.",
   };
 }

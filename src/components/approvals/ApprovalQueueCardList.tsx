@@ -20,7 +20,7 @@ export function ApprovalQueueCardList({ items, onlyExceptions = false }: Approva
         description={
           onlyExceptions
             ? "Décochez « Exceptions seulement » pour voir toutes les affaires soumises."
-            : undefined
+            : "Les devis soumis à validation apparaîtront ici. Pour confier un dossier à un chiffreur, un administrateur utilise « Affecter le chiffrage » dans la fiche de l’affaire."
         }
       />
     );

@@ -2,17 +2,14 @@
 
 import { useState } from "react";
 
-import type { AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
-import {
-  AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
-  isAffaireIntakePrimaryEligibleKind,
-} from "@/lib/affaires/intake";
+import { dossierLabels, type DossierCategory } from "@/lib/affaires/document-triage";
+import { isAffaireIntakePrimaryEligibleKind } from "@/lib/affaires/intake";
 import { Badge } from "@/components/ui/badge";
 import { IntakeDocumentCard, type IntakeDocumentData } from "./IntakeDocumentCard";
 import { ChevronDownIcon, CircleAlertIcon, DownloadIcon, FileIcon, FileTextIcon, MailIcon, PanelsTopLeftIcon, PaperclipIcon } from "lucide-react";
 
 type IntakeCategoryCardProps = {
-  category: AffaireIntakeDocumentKind;
+  category: DossierCategory;
   documents: IntakeDocumentData[];
   projectId: string;
   onReclassified: () => void;
@@ -25,7 +22,8 @@ type IntakeCategoryCardProps = {
   canManage?: boolean;
 };
 
-const CATEGORY_ICONS: Record<AffaireIntakeDocumentKind, React.ReactNode> = {
+const CATEGORY_ICONS: Record<DossierCategory, React.ReactNode> = {
+  reglement: <FileTextIcon aria-hidden="true" size={16} />,
   commercial_quote: <FileTextIcon aria-hidden="true" size={16} />,
   accepted_quote: <FileTextIcon aria-hidden="true" size={16} />,
   dpgf: (
@@ -51,7 +49,8 @@ const CATEGORY_ICONS: Record<AffaireIntakeDocumentKind, React.ReactNode> = {
   ),
 };
 
-const CATEGORY_COLORS: Record<AffaireIntakeDocumentKind, string> = {
+const CATEGORY_COLORS: Record<DossierCategory, string> = {
+  reglement: "text-primary",
   dpgf: "text-info",
   commercial_quote: "text-info",
   accepted_quote: "text-success",
@@ -64,7 +63,8 @@ const CATEGORY_COLORS: Record<AffaireIntakeDocumentKind, string> = {
 };
 
 /** Display order for categories in the grid. */
-const CATEGORY_ORDER: AffaireIntakeDocumentKind[] = [
+const CATEGORY_ORDER: DossierCategory[] = [
+  "reglement",
   "dpgf",
   "commercial_quote",
   "accepted_quote",
@@ -76,7 +76,7 @@ const CATEGORY_ORDER: AffaireIntakeDocumentKind[] = [
   "a_classer",
 ];
 
-export function categorySort(a: AffaireIntakeDocumentKind, b: AffaireIntakeDocumentKind) {
+export function categorySort(a: DossierCategory, b: DossierCategory) {
   return CATEGORY_ORDER.indexOf(a) - CATEGORY_ORDER.indexOf(b);
 }
 
@@ -91,7 +91,8 @@ export function IntakeCategoryCard({
   focusDocumentId = null,
   canManage = true,
 }: IntakeCategoryCardProps) {
-  const label = AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[category];
+  const label = dossierLabels[category];
+  const priorityEligible = category !== "reglement" && isAffaireIntakePrimaryEligibleKind(category);
   const icon = CATEGORY_ICONS[category];
   const colorClass = CATEGORY_COLORS[category];
   const count = documents.length;
@@ -132,10 +133,10 @@ export function IntakeCategoryCard({
             <Badge variant="neutral">
               {count}
             </Badge>
-            {isAffaireIntakePrimaryEligibleKind(category) && primaryCount > 0 && (
+            {priorityEligible && primaryCount > 0 && (
               <Badge variant="success">Principal</Badge>
             )}
-            {isAffaireIntakePrimaryEligibleKind(category) && secondaryCount > 0 && (
+            {priorityEligible && secondaryCount > 0 && (
               <Badge variant="neutral">
                 Autres {secondaryCount}
               </Badge>

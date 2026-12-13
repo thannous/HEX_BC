@@ -134,6 +134,18 @@ const NUMBERED_SCOPE_LOCATION = new RegExp(
   `${START}(?:r\\s*[+-]\\s*\\d{1,2}|(?:z|ss)${SCOPE_NUMBER}|${SCOPE_NOUN}\\s+(?:[a-z]\\s*)?[+-]?${SCOPE_NUMBER}${LOCATION_BOUNDARY})(?![a-z0-9])${NOT_A_QUANTITY}`, "g",
 );
 
+// Only the named floor levelling product in a scope. Bare P3 may be a level
+// or a plan reference. Keep the quantity guard even across punctuation.
+const SCOPE_LEVELLING_CLASS = new RegExp(`${START}ragreage p3${NOT_A_QUANTITY}${LOCATION_BOUNDARY}`, "g");
+
+// Plan sheet references in a scope must follow an explicit cue. Keep an
+// adjacent unit (including after a line break or punctuation) out of scope.
+const SCOPE_PLAN_SHEET = new RegExp(
+  `${START}(?:plan|selon) [a-z][0-9]{2}${LOCATION_BOUNDARY}${NOT_A_QUANTITY}(?![^a-z0-9]*${QUANTITY_UNIT})`, "g",
+);
+const SCOPE_REFERENCES = [NUMBERED_SCOPE_LOCATION, SCOPE_LEVELLING_CLASS, ...CHARACTERISTICS];
+const INSTRUCTION_REFERENCES = [SCOPE_PLAN_SHEET, ...SCOPE_REFERENCES];
+
 /** The numbering that opens a title or a list item: « 3.2.1 », « 3. », « 4) ». Never transmitted. */
 const NUMBERING = /^(?:\d{1,2}(?:\.\d{1,2}){1,4}\.?|\d{1,2}[.)])\s+(?=\p{L})/u;
 const OPENS_WITH_UNIT = new RegExp(`^(?:${QUANTITY_UNIT}|${CHARACTERISTIC_UNIT})`);
@@ -177,13 +189,30 @@ export function prescriptionPassage(passage: string, next?: string | null, previ
 
 /** Read the confirmed scope as written, allowing location identifiers wherever they qualify a restriction. */
 export function scopePassage(passage: string): string | null {
-  return filterTechnicalPassage(passage, { scope: true });
+  return filterTechnicalPassage(passage, { references: SCOPE_REFERENCES });
 }
 
-function filterTechnicalPassage(passage: string, { next, previous, scope }: {
+/** A plan mentioned by the estimator never qualifies as a selection filter by itself. */
+export function scopeInstructionPassage(passage: string): string | null {
+  return filterTechnicalPassage(passage, { references: INSTRUCTION_REFERENCES });
+}
+
+/** Hints only. Check the whole passage before calling this, as a word in isolation
+ * can be ambiguous (e.g. P3 is a valid class when it follows ragréage). */
+export function scopeWarningTerms(passage: string) {
+  const words = passage.trim().split(/\s+/);
+  const masked = INSTRUCTION_REFERENCES.reduce((text, pattern) =>
+    text.replace(pattern, match => match.replace(/\S+/g, "¤")), fold(passage)).split(" ");
+  return [...new Set(masked.flatMap((term, index) => {
+    if (scopeInstructionPassage(term)) return [];
+    return [masked.length === words.length ? words[index] : term];
+  }))];
+}
+
+function filterTechnicalPassage(passage: string, { next, previous, references = CHARACTERISTICS }: {
   next?: string | null;
   previous?: string | null;
-  scope?: boolean;
+  references?: readonly RegExp[];
 }) {
   const whole = passage.trim();
   const untitled = whole.replace(NUMBERING, "");
@@ -196,7 +225,6 @@ function filterTechnicalPassage(passage: string, { next, previous, scope }: {
   const endsOnAllowance = (text: string) => ENDS_ON_ALLOWANCE.test(text) && !PERCENTAGE.test(text);
   if (PERCENTAGE.test(read) && (previous === null || (previous !== undefined && endsOnAllowance(fold(previous))))) return null;
   if (next !== undefined && /\p{N}/u.test(read) && endsOnAllowance(read) && (next === null || PERCENTAGE.test(fold(next)))) return null;
-  const scoped = scope ? read.replace(NUMBERED_SCOPE_LOCATION, "¤") : read;
-  const left = CHARACTERISTICS.reduce((text, characteristic) => text.replace(characteristic, "¤"), scoped);
+  const left = references.reduce((text, characteristic) => text.replace(characteristic, "¤"), read);
   return /\p{N}/u.test(left) ? null : written;
 }

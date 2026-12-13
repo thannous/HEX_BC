@@ -27,13 +27,14 @@ export function AffaireOverviewAddPieces({ projectId, canAddPieces, manualEstima
   return (
     <div className="affaire-stage affaire-overview-add" data-active={sources.dragActive || undefined} {...sources.dropTarget}>
       <h3>Ajouter les pièces</h3>
-      <p>{sources.dragActive ? "Relâchez pour importer vos pièces." : "Plans, CCTP, DPGF, courriers : choisissez les fichiers ou glissez-les ici."}</p>
+      <p>{sources.dragActive ? "Relâchez pour importer vos pièces." : "Glissez les pièces, un dossier ou un ZIP ici."}</p>
       <div className="affaire-stage-actions">
         <Button size="lg" onClick={sources.openFilePicker}><Plus aria-hidden="true" />Ajouter des pièces</Button>
+        {sources.openFolder && <Button variant="outline" size="lg" onClick={sources.openFolder}>Dossier ou ZIP · 2 Gio</Button>}
         <Button variant="outline" size="lg" onClick={sources.openDrive}>Choisir dans Drive</Button>
         {manualEstimateHref ? <JourneyLink href={manualEstimateHref}>Continuer en manuel</JourneyLink> : null}
       </div>
-      <p className="typo-data">Formats : {AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL} · {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} max par fichier</p>
+      <p className="typo-data">{AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL} · {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} max par fichier</p>
     </div>
   );
 }

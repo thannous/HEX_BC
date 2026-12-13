@@ -22,8 +22,8 @@ const lora = Lora({
 
 export const metadata: Metadata = {
   title: {
-    default: "TIMAX",
-    template: "%s · TIMAX",
+    default: "MergeOne",
+    template: "%s · MergeOne",
   },
   description: "Chiffrage BTP : affaires, métrés, devis et bons de commande.",
 };

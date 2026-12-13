@@ -51,7 +51,7 @@ export function EstimateApprovalActions({
         onUpdateItem={approval.runCorrectionItemUpdate}
       />
 
-      {summary.permissions.canPrepareRequest ? (
+      {summary.permissions.canPrepareRequest && (approval.isResubmission || approval.requestableReasons.length > 0) ? (
         <EstimateApprovalSubmissionPanel
           versionId={versionId}
           projectId={projectId}

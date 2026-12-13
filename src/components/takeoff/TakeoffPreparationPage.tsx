@@ -732,7 +732,7 @@ export function TakeoffPreparationPage({
 
   const descriptions: Record<TakeoffPageStep, string> = {
     plans: plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
-    quantities: `${measureSummary} · ${scopeSummary}`,
+    quantities: scope.instruction ? measureSummary : `${measureSummary} · ${scopeSummary}`,
     postes: itemList ? describePreparationItemList(itemList) : "Lecture de la liste…",
     questions: openPoints ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : "Aucun point ouvert",
     // Not the launch's own summary: the open step would say it twice.
@@ -796,10 +796,12 @@ export function TakeoffPreparationPage({
     <aside className="takeoff-prep-aside" aria-labelledby={`${id}-summary`}>
       <h3 id={`${id}-summary`} className="takeoff-prep-aside-title">Ce métré</h3>
       <DefinitionList items={[
-        { term: planChoice?.relaunch ? "Plans à relancer" : "Plans à lire", value: plansToRead },
+        { term: planChoice?.relaunch ? "Plans à relancer" : "Plans à lire",
+          value: plansToRead === 1 ? (planChoice ? sources.find(source => planChoice.chosen.includes(source.document_id))
+            : retainedPlans[0])?.document_name ?? plansToRead : plansToRead, mono: plansToRead !== 1 },
         { term: "Mesures", value: measureSummary, mono: false },
-        { term: "Points ouverts", value: openPoints, tone: openPoints ? "warning" : "default" },
-        { term: "Destination", value: draft.destination.kind === "estimate_review" ? "Revue du devis" : "Analyse sans devis", mono: false },
+        { term: "Questions du métré", value: openPoints, tone: openPoints ? "warning" : "default" },
+        { term: "Destination", value: draft.destination.kind === "estimate_review" ? "Revue du devis" : "Métré de l’affaire · aucun devis modifié", mono: false },
       ]} />
       <div aria-live="polite">
         {missing.length > 0 && <div className="takeoff-prep-missing">
