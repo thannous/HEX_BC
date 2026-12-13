@@ -16,14 +16,14 @@ Comparer la publication de `army-build` à `PR build refused`.
 `Verified main advance` confirme le parent testé si `main` a avancé.
 Sans archive vérifiée, le groupe recompile.
 
-Pour une PR interne, relever les durées de la pile vide et des cinq commandes
-dans `TesterArmy build`. La pile démarre pendant la restauration de Turbopack.
-OpenAPI et Next tournent ensemble, puis performance, PDF et Word.
-Ne pas additionner ces durées. Seule la qualification indépendante permet de
-reprendre les verdicts d’un brouillon.
+Lire les durées dans `TesterArmy build` sans les additionner. La pile vide
+démarre pendant la restauration de Turbopack. OpenAPI et Next tournent
+ensemble, puis performance, PDF et Word. La réutilisation d’un brouillon
+exige une qualification indépendante.
 
-`parallelCases` indique si deux navigateurs peuvent se partager un fichier
-après vérification des empreintes.
+`parallelCases` signale deux navigateurs sur un fichier vérifié.
+Chaque verdict attend ses groupes. Si l’archive du vérificateur est
+invalide, la CI réinstalle Node.
 
 ## Preuves partagées
 

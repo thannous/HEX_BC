@@ -38,7 +38,7 @@ function read(relativePath: string) {
 const calcAction = ".github/actions/aggregate-calc-v3";
 
 function workflowSteps(workflow: string): string[] {
-  return workflow.split(/^\s+- name:/mu).slice(1);
+  return workflow.split(/^\s+- (?:&[\w-]+\s+)?name:/mu).slice(1);
 }
 
 function stepNamed(workflow: string, name: string): string {
@@ -284,6 +284,86 @@ describe("CI and local quality guardrails", () => {
     const { bundleComponentFixture } = await import("../../e2e/army/extended/component-fixture");
     const bundle = await bundleComponentFixture({ entry: "ui-polish" });
     expect(bundle.outputFiles.some((file) => !file.path.endsWith(".css") && file.contents.length > 0)).toBe(true);
+  }, 15_000);
+
+  it("only installs a verifier attested for the exact run, attempt, merge, platform and bytes", () => {
+    const file = ".github/workflows/e2e-army-critical.yml";
+    const flow = read(file);
+    const jobs = workflowJobs(flow);
+    const producer = jobs["army-select"];
+    expect(producer).toContain("verifier: ${{ steps.verifier_upload.outcome == 'success' && steps.verifier_pack.outputs.receipt || '' }}");
+    expect(producer.indexOf("Prepare the evidence verifier")).toBeLessThan(producer.indexOf("Install dependencies for the decision filter"));
+    expect(stepNamed(producer, "Prepare the evidence verifier")).toContain("github.event.pull_request.head.repo.full_name == github.repository");
+    expect(stepNamed(producer, "Retain the verifier")).toContain("name: army-verifier-${{ github.run_attempt }}");
+    const pack = read("scripts/tester-army/pack-verifier.sh");
+    expect(pack).toContain('git rev-parse HEAD)" == "$GITHUB_SHA"');
+    expect(pack).toContain('git archive --format=tar --output="$out/verifier.tar" HEAD -- "${sources[@]}"');
+    expect(pack).toContain('$(git show HEAD:.nvmrc)');
+    expect(pack).toContain("bin/node LICENSE");
+    const download = stepNamed(jobs["calc-pr-result"], "Download this attempt's verifier");
+    expect(download).toContain("github.run_attempt == 1");
+    expect(download).toContain("needs.army-select.result == 'success'");
+    expect(download).toContain("name: army-verifier-${{ github.run_attempt }}");
+    for (const id of ["army-critical-independent", "army-takeoff"]) {
+      expect(jobs[id]).toContain("      - *download-verifier\n      - *check-verifier");
+      expect(stepNamed(jobs[id], "Setup Node.js")).toContain("steps.verifier.outputs.ready != 'true'");
+    }
+    for (const id of ["army-critical-independent", "army-takeoff", "calc-pr-result"]) {
+      expect(stepNamed(jobs[id], "Checkout")).toContain("steps.verifier.outputs.ready != 'true'");
+    }
+    expect(stepNamed(read(`${calcAction}/action.yml`), "Setup Node.js")).toContain("inputs.prepared != 'true'");
+    const install = stepNamed(jobs["calc-pr-result"], "Check the producer, run and verifier digest");
+    expect(install).toContain("continue-on-error: true");
+    const command = runScript(install);
+    const receipt = "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/$GITHUB_SHA/$RUNNER_OS/$RUNNER_ARCH/${digest%% *}";
+    expect(pack).toContain(receipt);
+    expect(command).toContain(receipt);
+    expect(command.indexOf(receipt)).toBeLessThan(command.indexOf("tar -xf"));
+    expect(command.indexOf("mv \"$tmp/$entry\"")).toBeLessThan(command.indexOf("ready=true"));
+    expect(command).toContain("trap rollback_verifier EXIT");
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a corrupted verifier and rolls back a partial install before checkout", () => {
+    const source = read(".github/workflows/e2e-army-critical.yml");
+    const install = runScript(stepNamed(source, "Check the producer, run and verifier digest"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "army-verify-"));
+    const workspace = path.join(dir, "workspace");
+    const artifact = path.join(dir, "army-verifier", "verifier.tar.zst");
+    try {
+      fs.mkdirSync(workspace);
+      fs.mkdirSync(path.dirname(artifact));
+      fs.writeFileSync(artifact, "test bytes");
+      const hash = spawnSync("sha256sum", [artifact], { encoding: "utf8" }).stdout.split(" ")[0];
+      const receipt = `781/1/${"a".repeat(40)}/Linux/X64/${hash}`;
+      const env = {
+        NODE_ENV: "test" as const, PATH: process.env.PATH, GITHUB_RUN_ID: "781", GITHUB_RUN_ATTEMPT: "1",
+        GITHUB_SHA: "a".repeat(40), RUNNER_OS: "Linux", RUNNER_ARCH: "X64", GITHUB_WORKSPACE: workspace,
+        RUNNER_TEMP: dir, GITHUB_PATH: path.join(dir, "path"), GITHUB_OUTPUT: path.join(dir, "output"),
+      };
+      const run = (prefix: string, value: string) => spawnSync("bash", ["-c", prefix + "\n" + install],
+        { cwd: workspace, encoding: "utf8", env: { ...env, RECEIPT: value } });
+      for (const bad of [receipt.replace("781/1", "781/2"), receipt.replace("Linux", "macOS"), receipt + "0"]) {
+        expect(run("tar() { exit 83; }", bad).status).toBe(0);
+      }
+      expect(run("tar() { exit 83; }", receipt).status).toBe(83);
+      const fake = `tar() {
+        mkdir -p "$tmp"/{scripts/tester-army,e2e,.github/actions/aggregate-calc-v3,bin}
+        touch "$tmp"/{scripts/tester-army/aggregate-shards.ts,.github/actions/aggregate-calc-v3/action.yml,package.json}
+        printf '26.12.1\\n' > "$tmp/.nvmrc"
+        printf '#!/bin/sh\\necho 26.12.1\\n' > "$tmp/bin/node"
+        chmod +x "$tmp/bin/node"
+      }`;
+      const interrupted = run(fake + '\nmv() { if [[ "$1" == */e2e ]]; then return 84; fi; command mv "$@"; }', receipt);
+      expect(interrupted.status, interrupted.stderr).toBe(84);
+      expect(fs.readdirSync(workspace)).toEqual([]);
+      expect(fs.existsSync(env.GITHUB_OUTPUT)).toBe(false);
+      expect(fs.existsSync(env.GITHUB_PATH)).toBe(false);
+      const success = run(fake, receipt);
+      expect(success.status, success.stderr).toBe(0);
+      expect(fs.readFileSync(env.GITHUB_OUTPUT, "utf8")).toBe("ready=true\n");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }, 15_000);
 
   it("reserves the six protected check names for qualifying revisions and runs verify:fast in draft", () => {
@@ -626,7 +706,7 @@ describe("CI and local quality guardrails", () => {
       }[file]]);
       expect(tolerated.map((step) => /^\s+id: (\w+)$/mu.exec(step)?.[1]), file)
         .toEqual(file === ".github/workflows/e2e-army-critical.yml"
-          ? ["decision_cache", "decision_install", "decision", "narrow", "db_prepare", "prebuilt", "pr_build", "db_prepare", "prebuilt", "pr_build", "ledger_upload", "ledger_upload"]
+          ? ["verifier_download", "verifier", "verifier_pack", "verifier_upload", "decision_cache", "decision_install", "decision", "narrow", "db_prepare", "prebuilt", "pr_build", "db_prepare", "prebuilt", "pr_build", "ledger_upload", "ledger_upload"]
           : file.includes("calc-v3") ? ["db_prepare", "prebuilt", "pr_build"] : ["prebuilt"]);
       for (const step of tolerated.filter((value) => /^\s+id: ledger_upload$/mu.test(value))) {
         expect(step, file).toContain("uses: actions/upload-artifact@");
@@ -894,7 +974,7 @@ describe("CI and local quality guardrails", () => {
     expect(jobs["calc-pr"]).toContain("aggregate_in_caller: true");
     expect(workflow).toMatch(/aggregate_in_caller:\s+description:[^\n]+\s+type: boolean\s+default: false/u);
     expect(standalone).toContain("!cancelled() && !inputs.aggregate_in_caller");
-    expect(pr).toContain("needs: [calc-pr, proof]");
+    expect(pr).toContain("needs: [calc-pr, proof, army-select]");
     expect(pr).toContain("!cancelled() && needs.calc-pr.result != 'success'");
     expect(stepNamed(pr, "Fail a rejected phase workflow")).toContain("run: exit 1");
     for (const [input, output, source] of [
