@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { listArmySelection } from "../../scripts/tester-army/journey-preflight.mjs";
 import { LOGIN_SETUP } from "../../scripts/tester-army/journey-selections.mjs";
-import { discoverScenarios, planSelectedScenarios, scenarioDurations, scenarioPattern } from "../../scripts/tester-army/scenario-shards";
-import { loadShardDurations, selectFromRepository, shardMatrix, type ShardPlan } from "../../scripts/tester-army/select-journeys";
+import { discoverScenarios, isolatedParallelCases, planSelectedScenarios, scenarioDurations, scenarioPattern } from "../../scripts/tester-army/scenario-shards";
+import { loadShardDurations, planShards, selectFromRepository, shardMatrix, type ShardPlan } from "../../scripts/tester-army/select-journeys";
 
 const hub = "e2e/army/critical/hub-launch-metre.e2e.ts";
 const optima = "e2e/army/local/engine-v3-import-optima.e2e.ts";
@@ -11,6 +11,19 @@ const worker = "e2e/army/takeoff/worker-lifecycle.e2e.ts";
 const root = process.cwd();
 const { durations, sha256 } = loadShardDurations(root);
 const revision = "a".repeat(40);
+
+it("uses the existing pair of workers only for a single qualified Critical file and its login", () => {
+  for (const file of [hub, optima, editor, "e2e/army/local/intake-cad.e2e.ts"]) {
+    const files = [LOGIN_SETUP, file];
+    expect(isolatedParallelCases("critical", "2", files, root)).toBe(true);
+    expect(isolatedParallelCases("critical", "2", files, "/missing")).toBe(false);
+    expect(isolatedParallelCases("full", "2", files, root)).toBe(false);
+    expect(isolatedParallelCases("critical", "2", [file], root)).toBe(false);
+    expect(isolatedParallelCases("critical", "2", [...files, worker], root)).toBe(false);
+    for (const count of ["", "1", "3", "4"]) expect(isolatedParallelCases("critical", count, files, root)).toBe(false);
+  }
+  expect(isolatedParallelCases("critical", "2", [LOGIN_SETUP, worker], root)).toBe(false);
+});
 
 function partialSelection() {
   const selection = selectFromRepository(root, { event: "pull_request", paths: [optima, worker] });
@@ -36,6 +49,28 @@ describe("bounded scenario sharding of isolated PR journey files", () => {
     }
     expect(planSelectedScenarios(result, revision, durations, sha256)).toBe(result);
     expect(initial.shards.shards).toHaveLength(1);
+  });
+
+  it("separates slow Takeoff files at constant capacity without adding, losing or reassigning cases", () => {
+    const business = ["affaire-plan-dispatch", "affaire-plan-location", "affaire-send-outcome", "affaire-without-version",
+      "reperage-vertical-links", "vertical-exports", "worker-lifecycle"].map(s => `e2e/army/takeoff/${s}.e2e.ts`);
+    const plan = planShards({ suite: "takeoff", files: [LOGIN_SETUP, ...business], wholeSuite: false, partialSelection: true,
+      setup: LOGIN_SETUP, anonymous: [], accepts: /\.e2e\.ts$/u, durations, durationsSha256: sha256 });
+    const selection = { ...partialSelection(), takeoffShards: plan };
+    const result = planSelectedScenarios(selection, revision, durations, sha256).takeoffShards;
+    expect(result.shards).toHaveLength(6);
+    expect(result.workers).toBe(1);
+    expect(result.shards.every(shard => shard.files.includes(LOGIN_SETUP))).toBe(true);
+    const files = result.shards.flatMap(shard => shard.files.filter(name => name !== LOGIN_SETUP && name !== worker));
+    expect(files.sort()).toEqual(business.filter(name => name !== worker).sort());
+    const mixed = plan.shards.find(s => s.files.includes(business[1]) && s.files.includes(business[3]))!;
+    expect(mixed).toBeDefined();
+    expect(result.shards.some(s => s.files.includes(business[1]) && s.files.includes(business[3]))).toBe(false);
+    expect(Math.max(...result.shards.map(s => s.seconds))).toBeLessThan(mixed.seconds);
+    const groups = result.shards.filter(s => s.files.includes(worker));
+    expect(groups.flatMap(s => s.scenarios).sort()).toEqual(Object.keys(scenarioDurations(worker)!).sort());
+    expect(groups.every(s => s.files.length === 2)).toBe(true);
+    expect(planSelectedScenarios({ ...selection, takeoffShards: result }, revision, durations, sha256).takeoffShards).toBe(result);
   });
 
   it("prioritizes all prepared slots by final cost, preserving ties and file isolation", () => {

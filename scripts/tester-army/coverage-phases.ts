@@ -33,9 +33,11 @@ export const COVERAGE_PHASE_DEFINITIONS: Readonly<Record<CoveragePhase, CalcV3Ph
   // SC01 to SC09 each take about a minute on their own fresh scenario: three
   // phases, which the plan spreads over its group jobs, keep the CCTP journeys
   // off the campaign's critical path.
-  "source-coverage-decisions": sourcePhase(4, "^SC0(1-03|2|4|5)\\s"),
+  // The full editor journey is the longest. Leave it two neighbours,
+  // moving the register invalidation to the recovery cases (3+4+4).
+  "source-coverage-decisions": sourcePhase(3, "^SC0(1-03|2|4)\\s"),
   "source-coverage-edits": sourcePhase(4, "^SC06\\s"),
-  "source-coverage-recovery": sourcePhase(3, "^SC0[789]\\s"),
+  "source-coverage-recovery": sourcePhase(4, "^SC0[5789]\\s"),
   "generated-atomic": phase(COVERAGE_JOURNEYS["generated-atomic"], 2),
   "generated-recovery": phase(COVERAGE_JOURNEYS["generated-recovery"], 6),
   "navigation-lease": phase(COVERAGE_JOURNEYS["navigation-lease"], 5),

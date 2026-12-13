@@ -9,7 +9,7 @@ import type { Selection, ShardDurations, ShardPlan } from "./select-journeys.ts"
 const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, number>> }> = {
   // Mean first-attempt seconds on PRs #1290 and #1291, runs 48839631528 and 48841117335.
   "e2e/army/critical/hub-launch-metre.e2e.ts": {
-    sha256: "7077f8ed87b94477a884feeae0a5697392f5cad1d4f6e062e9a9700875b22c0d",
+    sha256: "753ba71e4c33948d39ecd5052168b56f51a2a4485e16aa1a471644e99cee62e4",
     seconds: { HUB01: 11.9, PRE01: 15.1, PRE02: 9.7, PRE03: 7.4, PRE04: 10.2, PRE05: 7.6, PRE06: 8.7, PRE07: 8.3 },
   },
   "e2e/army/local/engine-v3-editor-actions.e2e.ts": {
@@ -23,11 +23,11 @@ const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, 
     seconds: { IO01: 50.4, IO03: 23.1, V3E20: 28.8, IO04: 3.7, IO05: 1.5, IO06: 2.1, IO07: 7.1,
       IO08: 2.1, IO09: 1.7, IO10: 3.4, IO11: 4.5, IO12: 4.8, IO13: 13.5, IO14: 2.3 },
   },
-  // Takeoff: PR #1267, run 48781699106.
+  // Takeoff: PR #1379, run 48992915222.
   "e2e/army/takeoff/worker-lifecycle.e2e.ts": {
     sha256: "e95acd9d6734918a0ae5065a56a0179f7bc8828765b7c261dabf1096734ab6ca",
-    seconds: { TKW01: 25, TKW12: 5, TKW02: 11, TKW03: 8, TKW04: 9, TKW05: 11, TKW06: 3,
-    TKW07: 5, TKW13: 7, TKW08: 19, TKW09: 7, TKW20: 13, TKW11: 8 },
+    seconds: { TKW01: 25.2, TKW12: 4.6, TKW02: 12.9, TKW03: 8.3, TKW04: 7.3, TKW05: 12.3, TKW06: 2.8,
+      TKW07: 4.3, TKW13: 6.8, TKW08: 16.2, TKW09: 7.6, TKW20: 11.9, TKW11: 6.5 },
   },
 };
 
@@ -71,16 +71,41 @@ export function discoverScenarios(file: string, pairs: readonly {
   return discovered;
 }
 
+// Parallelism within a file is opt-in. The CAD file stays whole on one
+// runner. A source change reverts to file-level scheduling until reviewed.
+const paired: Record<string, string> = {
+  "e2e/army/local/intake-cad.e2e.ts": "ec88343fda4ea353ec5423e7303f0d6be8f9fceec242516c1f2becd3170a21d4",
+};
+for (const file of ["e2e/army/critical/hub-launch-metre.e2e.ts", "e2e/army/local/engine-v3-editor-actions.e2e.ts",
+  "e2e/army/local/engine-v3-import-optima.e2e.ts"]) paired[file] = pilots[file].sha256;
+
+const estimateSetup = "e2e/army/local/estimate-prerequisite.ts";
+function currentEstimateSetup(root: string) {
+  try {
+    return hash("sha256", fs.readFileSync(path.join(root, estimateSetup))) === "aa1c6b8210b1126a01ba915a2e30cee6cb48d7a3035279d1af9a3e0e7ca56325";
+  } catch {
+    return false;
+  }
+}
+
+export function isolatedParallelCases(suite: string, workers: string, files: readonly string[], root: string) {
+  const file = files.find(item => item !== LOGIN_SETUP);
+  return suite === "critical" && workers === "2" && files.length === 2 && files.includes(LOGIN_SETUP) &&
+    file !== undefined && Object.hasOwn(paired, file) && matchesPilotSource(file, root) && currentEstimateSetup(root);
+}
+
 function matchesPilotSource(file: string, root: string) {
   try {
-    return hash("sha256", fs.readFileSync(path.join(root, file))) === pilots[file].sha256;
+    return hash("sha256", fs.readFileSync(path.join(root, file))) === (paired[file] ?? pilots[file].sha256);
   } catch {
     return false;
   }
 }
 
 export function changedScenarioPilots(root: string) {
-  return Object.keys(pilots).filter((file) => !matchesPilotSource(file, root));
+  const stale = Object.keys({ ...pilots, ...paired }).filter(file => !matchesPilotSource(file, root));
+  if (!currentEstimateSetup(root)) stale.push(estimateSetup);
+  return stale;
 }
 
 function eligiblePilot(files: string[], root: string) {
@@ -92,8 +117,18 @@ function eligiblePilot(files: string[], root: string) {
   return { file, weights, seconds: weights.reduce((sum, [, weight]) => sum + weight, 0), count: 1 };
 }
 
-function splitIsolatedFiles(plan: ShardPlan, maxShards: number, root: string) {
-  const free = maxShards - plan.shards.length;
+function balance(weights: [string, number][], count: number) {
+  const groups = Array.from({ length: count }, () => ({ seconds: 0, scenarios: [] as string[] }));
+  for (const [code, weight] of weights) {
+    const group = groups.reduce((lowest, current) => current.seconds < lowest.seconds ? current : lowest);
+    group.scenarios.push(code);
+    group.seconds = Number((group.seconds + weight).toFixed(1));
+  }
+  return groups;
+}
+
+function splitIsolatedFiles(plan: ShardPlan, settings: ShardDurations, root: string) {
+  const free = settings.suites[plan.suite].maxShards - plan.shards.length;
   // Keep the original numbering when the selector references it in a diagnostic.
   if (plan.warnings?.length || plan.shards.some((shard) => shard.scenarios)) return plan;
   const candidates = plan.shards.map(({ files }) => eligiblePilot(files, root));
@@ -108,16 +143,34 @@ function splitIsolatedFiles(plan: ShardPlan, maxShards: number, root: string) {
     next.count++;
   }
 
+  // Takeoff files all require login. Exchange an existing pilot slot for
+  // two shorter file groups only when it reduces the peak. Never put new
+  // files together, split a dependency or request an extra runner.
   const splits: string[] = [];
+  const divided = new Map<number, ShardPlan["shards"]>();
+  if (plan.suite === "takeoff" && plan.workers === 1) {
+    const batches = plan.shards.map((row, i) => ({ ...row, i, files: row.files.filter(f => f !== LOGIN_SETUP) }))
+      .filter(row => row.files.length > 1 && row.files.every(file => settings.seconds[file] > 0) &&
+        row.files.reduce((sum, file) => sum + settings.seconds[file], 0) === row.seconds)
+      .sort((a, b) => b.seconds - a.seconds);
+    for (const batch of batches) {
+      const donor = candidates.find(pilot => pilot && pilot.count > 1 &&
+        balance(pilot.weights, pilot.count - 1).every(group => group.seconds < batch.seconds));
+      if (!donor) break;
+      const weights = batch.files.map((file): [string, number] => [file, settings.seconds[file]]).sort((a, b) => b[1] - a[1]);
+      divided.set(batch.i, balance(weights, 2).map(({ scenarios: files, seconds }) => ({
+        ...plan.shards[batch.i], files: [LOGIN_SETUP, ...files].sort(), seconds, costSeconds: seconds,
+      })));
+      donor.count--;
+      splits.push(`${batch.files.join(", ")} across two runners`);
+    }
+  }
   const shards = plan.shards.flatMap((original, index) => {
+    const batch = divided.get(index);
+    if (batch) return batch;
     const pilot = candidates[index];
     if (!pilot || pilot.count === 1) return [original];
-    const groups = Array.from({ length: pilot.count }, () => ({ seconds: 0, scenarios: [] as string[] }));
-    for (const [code, weight] of pilot.weights) {
-      const group = groups.reduce((lowest, current) => current.seconds < lowest.seconds ? current : lowest);
-      group.scenarios.push(code);
-      group.seconds = Number((group.seconds + weight).toFixed(1));
-    }
+    const groups = balance(pilot.weights, pilot.count);
     splits.push(`${pilot.file} into ${pilot.count} scenario groups`);
     return groups.map((group) => ({ ...original, ...group, costSeconds: group.seconds }));
   });
@@ -133,8 +186,8 @@ function splitIsolatedFiles(plan: ShardPlan, maxShards: number, root: string) {
 export function planSelectedScenarios(selection: Selection, revision: string, settings: ShardDurations | null, durationsSha: string | null, root = process.cwd()): Selection {
   if (selection.event !== "pull_request" || !selection.base || selection.head !== revision || !settings || !durationsSha) return selection;
   const shards = selection.mode === "files" && !selection.shared?.length && selection.shards.durationsSha256 === durationsSha
-    ? splitIsolatedFiles(selection.shards, settings.suites.critical.maxShards, root) : selection.shards;
+    ? splitIsolatedFiles(selection.shards, settings, root) : selection.shards;
   const takeoffShards = selection.fullOnly.mode === "files" && selection.takeoffShards.durationsSha256 === durationsSha
-    ? splitIsolatedFiles(selection.takeoffShards, settings.suites.takeoff.maxShards, root) : selection.takeoffShards;
+    ? splitIsolatedFiles(selection.takeoffShards, settings, root) : selection.takeoffShards;
   return shards === selection.shards && takeoffShards === selection.takeoffShards ? selection : { ...selection, shards, takeoffShards };
 }

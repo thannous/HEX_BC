@@ -4,6 +4,7 @@ import type {
   CoverageCitationVerification, CoverageDecisionMutation, CoverageDimensionMutation, CoverageLink,
   CoverageMutationResult, CoveragePreview, CoverageRequirementMutation, CoverageTargets, CoverageWorkspace,
 } from "@/lib/estimates/source-coverage-contracts";
+import type { SourceReferenceConfirmationResult, SourceReferenceReview } from "@/lib/estimates/source-reference-contracts";
 import { apiRequest, recordEvidence } from "../critical/fixtures";
 import {
   base, clauses, coverageDimensions, coverageLinks, createRegister, createRequirementsInEditor, exportsAt, financial, openCoverage,
@@ -85,17 +86,55 @@ async function prepareRequirements(c: Case, lines: Lines, register: Register, in
   return ids;
 }
 
+// Non-nominal Calc cases start from the same reference A. Read the actual
+// PDF as that browser's user and verify its bytes before confirming the copy.
+// Neither the standalone qualification nor the reference-change UI uses this
+// helper for the interaction under test.
+async function prepareInitialReference(c: Case) {
+  const { projectId, versionId, documents } = c.scenario;
+  if (!c.army.ownedEstimates.some(item => item.projectId === projectId && item.versionId === versionId)) {
+    throw new Error("A coverage prerequisite must belong to this scenario");
+  }
+  const route = `/api/estimates/${versionId}/source-review`;
+  const prepared = await apiRequest<Response<{
+    versionId: string; reviewRevision: number; replayed: boolean; copy: NonNullable<SourceReferenceReview["activeReference"]>;
+  }>>(c.browser, "POST", route + "/copies", { documentId: documents.A, expectedRevision: 0, preparationKey: randomUUID() });
+  expect([prepared.status, prepared.body.ok]).toEqual([201, true]);
+  const { copy, reviewRevision } = prepared.body.data;
+  const expected = c.fixture.corpus.A;
+  expect(prepared.body.data).toMatchObject({ versionId, reviewRevision: 0, replayed: false,
+    copy: { state: "verified", byteSize: expected.bytes, sha256: expected.sha256 } });
+  const inspected = await c.browser.evaluate(async path => {
+    const response = await fetch(path, { credentials: "same-origin" });
+    const bytes = await response.arrayBuffer();
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    return { status: response.status, type: response.headers.get("content-type"), bytes: bytes.byteLength,
+      sha256: Array.from(hash, byte => byte.toString(16).padStart(2, "0")).join("") };
+  }, `${route}/copies/${copy.copyId}/content`);
+  expect(inspected).toEqual({ status: 200, type: "application/pdf", bytes: expected.bytes, sha256: expected.sha256 });
+  const confirmed = await apiRequest<Response<SourceReferenceConfirmationResult>>(c.browser, "POST", route + "/reference", {
+    copyId: copy.copyId, expectedRevision: reviewRevision, idempotencyKey: randomUUID(), reviewedSha256: inspected.sha256,
+    reason: "Recette synthétique DOS-CAL-01 : référence A contrôlée sur la copie téléchargée.",
+  });
+  expect([confirmed.status, confirmed.body.ok]).toEqual([201, true]);
+  expect(confirmed.body.data).toMatchObject({ currentCopyId: copy.copyId, currentRevision: 1, replayed: false });
+  const final = await apiRequest<Response<SourceReferenceReview>>(c.browser, "GET", route);
+  expect(final.body.data).toMatchObject({ projectId, versionId, activeReference: { copyId: copy.copyId, sha256: expected.sha256 } });
+  await recordEvidence(c.army, "reference-a-api", { projectId, versionId, copyId: copy.copyId, inspected });
+}
+
 export async function establishS1(c: Case) {
   const lines = await prepareEstimate(c);
   await exportsAt(c, "s0");
   const register = await createRegister(c);
-  await retainReference(c, "A");
+  const editor = process.env.E2E_CALC_V3_OWNED_STACK !== "1" || c.scenario === c.fixture.scenarios.nominal;
+  if (editor) await retainReference(c, "A");
+  else await prepareInitialReference(c);
   await openCoverage(c);
   const initial = await workspace(c);
   expect(initial.counts.total).toBe(0);
   // The nominal journey and the standalone qualification exercise the full
   // editor. Only the repeated prerequisite of owned Calc variants uses HTTP.
-  const editor = process.env.E2E_CALC_V3_OWNED_STACK !== "1" || c.scenario === c.fixture.scenarios.nominal;
   const ids = editor ? await createRequirementsInEditor(c, lines, register) : await prepareRequirements(c, lines, register, initial);
   await c.browser.reload();
   const state = await workspace(c);

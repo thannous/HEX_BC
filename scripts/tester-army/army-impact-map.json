@@ -1110,6 +1110,19 @@
       ]
     },
     {
+      "id": "ifc-quantities-and-networks",
+      "paths": [
+        "src/lib/cad/ifc.ts",
+        "src/lib/cad/ifc-networks.ts",
+        "src/lib/cad/ifc-quantities.ts",
+        "src/lib/cad/ifc-view.ts"
+      ],
+      "journeys": [
+        "e2e/army/local/intake-cad.e2e.ts",
+        "e2e/army/local/intake-ifc-networks.e2e.ts"
+      ]
+    },
+    {
       "id": "google-drive-intake",
       "paths": [
         "src/lib/affaires/google-drive/**",
@@ -1124,7 +1137,8 @@
       "journeys": [
         "e2e/army/critical/intake-google-drive.e2e.ts",
         "e2e/army/critical/dogfood-dpgf-plans.e2e.ts",
-        "e2e/army/local/intake-cad.e2e.ts"
+        "e2e/army/local/intake-cad.e2e.ts",
+        "e2e/army/local/intake-ifc-networks.e2e.ts"
       ]
     },
     {
@@ -1139,7 +1153,8 @@
         "e2e/army/critical/intake-content-identity.e2e.ts",
         "e2e/army/critical/dogfood-dpgf-plans.e2e.ts",
         "e2e/army/takeoff/intake-dossier.e2e.ts",
-        "e2e/army/local/intake-cad.e2e.ts"
+        "e2e/army/local/intake-cad.e2e.ts",
+        "e2e/army/local/intake-ifc-networks.e2e.ts"
       ]
     },
     {

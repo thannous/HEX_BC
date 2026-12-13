@@ -263,6 +263,15 @@ describe("the decision filter behind its guards", () => {
     expect(calls).toEqual([[file, journey].sort()]);
   });
 
+  it.each([
+    "src/lib/cad/ifc-networks.ts", "src/lib/cad/ifc-quantities.ts",
+    "src/components/affaires/IntakeDocumentCard.tsx", "src/app/api/affaires/[projectId]/intake/files/route.ts",
+  ])("keeps both CAD imports and IFC network selection for %s even at a low rating", async (file) => {
+    const tests = [candidate("e2e/army/local/intake-cad.e2e.ts"), candidate("e2e/army/local/intake-ifc-networks.e2e.ts")];
+    const { filter } = recording(Object.fromEntries(tests.map(({ id }) => [id, "1% likely affected"])));
+    expect((await filter.filter(tests, context([file]))).exclude).toEqual({});
+  });
+
   it("keeps plan intake and measurement preparation for vertical surveys even at a low rating", async () => {
     const tests = [candidate("e2e/army/critical/hub-launch-metre.e2e.ts"), candidate("e2e/army/local/intake-cad.e2e.ts")];
     const { filter, calls } = recording(Object.fromEntries(tests.map(({ id }) => [id, "1% likely affected"])));

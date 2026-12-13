@@ -99,7 +99,7 @@ export async function saveEditor(c: Case, totals: number[]) {
         evidence.samples.push(sample);
         await recordEvidence(c.army, label, evidence);
       }
-    }, { timeout: 45_000, intervals: [1000] }).toBe(true);
+    }, { timeout: 45_000, intervals: [100, 250, 500, 1000] }).toBe(true);
     evidence.confirmed = true;
   } finally {
     evidence.finishedAt = new Date().toISOString();
@@ -350,6 +350,15 @@ export function coverageLinks(alias: string, lines: Awaited<ReturnType<typeof pr
   return links[alias] ?? [];
 }
 
+async function savedLinks(c: Case, id: string, count: number) {
+  let selected: CoverageRequirement | undefined;
+  await expect.poll(async () => {
+    selected = (await workspace(c, id)).selectedRequirement ?? undefined;
+    return selected?.links.length;
+  }).toBe(count);
+  return selected!;
+}
+
 export async function createRequirementsInEditor(c: Case, lines: Awaited<ReturnType<typeof prepareEstimate>>, register: Awaited<ReturnType<typeof createRegister>>) {
   await c.screen.getByRole("button", "Ajouter une exigence", { exact: true }).tap();
   for (const [kind, label] of coverageDimensions) {
@@ -379,8 +388,11 @@ export async function createRequirementsInEditor(c: Case, lines: Awaited<ReturnT
     await c.screen.getByLabel("Passage cité", { exact: true }).fill(clauses[spec.clause]);
     await expect(c.screen.getByLabel("Prestation entièrement traitée", { exact: true })).not.toBeChecked();
     await saveRequirement(c);
-    await expect.poll(async () => (await workspace(c)).requirements.filter((entry) => entry.prescription === `${spec.alias} ${spec.name}`).length).toBe(1);
-    ids[spec.alias] = (await workspace(c)).requirements.find((entry) => entry.prescription === `${spec.alias} ${spec.name}`)!.id;
+    await expect.poll(async () => {
+      const matches = (await workspace(c)).requirements.filter(entry => entry.prescription === `${spec.alias} ${spec.name}`);
+      if (matches.length === 1) ids[spec.alias] = matches[0].id;
+      return matches.length;
+    }).toBe(1);
   }
   const initial = await workspace(c);
   expect(initial.counts).toEqual({ total: 8, treatments: { unresolved: 8, priced: 0, included: 0, excluded: 0, other_lot: 0, provisional: 0 }, validities: { unreviewed: 8, current: 0, needs_review: 0 } });
@@ -421,14 +433,12 @@ export async function createRequirementsInEditor(c: Case, lines: Awaited<ReturnT
     }
     if (["included", "priced"].includes(spec.treatment)) {
       await saveRequirement(c);
-      await expect.poll(async () => (await workspace(c, id)).selectedRequirement?.links.length).toBe(links.length);
-      expect((await workspace(c, id)).selectedRequirement?.validity).toBe("unreviewed");
+      expect((await savedLinks(c, id, links.length)).validity).toBe("unreviewed");
       await c.screen.getByLabel("Prestation entièrement traitée", { exact: true }).check();
       await c.screen.getByLabel("Motif de complétude", { exact: true }).fill(`Recette ${spec.alias} : toute la prestation a été explicitement examinée avec ses cibles.`);
     }
     if (links.length) await saveRequirement(c);
-    await expect.poll(async () => (await workspace(c, id)).selectedRequirement?.links.length).toBe(links.length);
-    await decide(c, (await workspace(c, id)).selectedRequirement!, spec.treatment);
+    await decide(c, await savedLinks(c, id, links.length), spec.treatment);
   }
   return ids;
 }
