@@ -743,25 +743,33 @@ jobs:
         if: github.event_name == 'pull_request' && steps.qualified.outputs.source == ''
         env: *scope-inputs
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts build
+      - name: Restore independent application caches
+        id: parallel_cache
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && runner.os == 'Linux' && runner.arch == 'X64' && steps.need.outputs.build == 'true'
+        uses: ./.github/actions/restore-army-inputs
+        with:
+          modules: ${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+          services: ${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
+          compiler: ${{ hashFiles('package-lock.json', 'next.config.ts') }}
       - name: Restore node_modules cache
-        if: github.event_name != 'pull_request' || steps.need.outputs.build == 'true'
+        if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.parallel_cache.outputs.modules != 'true'
         id: node_modules_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - name: Restore npm cache for installation
-        if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.node_modules_cache.outputs.cache-hit != 'true' && steps.parallel_cache.outputs.modules != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
-        if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.node_modules_cache.outputs.cache-hit != 'true' && steps.parallel_cache.outputs.modules != 'true'
         run: npm ci
       - name: Restore Supabase native stack cache
-        if: github.event_name != 'pull_request' || steps.need.outputs.build == 'true'
+        if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.parallel_cache.outputs.services != 'true'
         uses: ./.github/actions/restore-army-stack
       - name: Start the private build stack during cache restoration
         id: warm_stack
@@ -782,7 +790,7 @@ jobs:
       # Next's Turbopack cache of the Army build (outside
       # the build fingerprint of build-local.mjs): the latest one main saved.
       - name: Restore the Army Next build cache
-        if: github.event_name != 'pull_request' || steps.need.outputs.build == 'true'
+        if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.parallel_cache.outputs.compiler != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/tester-army/next/cache/turbopack
@@ -938,7 +946,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore independent application caches
+        id: parallel_cache
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && runner.os == 'Linux' && runner.arch == 'X64'
+        uses: ./.github/actions/restore-army-inputs
+        with:
+          modules: ${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+          services: ${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
       - name: Restore node_modules cache
+        if: steps.parallel_cache.outputs.modules != 'true'
         id: node_modules_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -946,15 +962,15 @@ jobs:
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - *verify-node
       - name: Setup Node.js
-        if: steps.fast_node.outputs.ready != 'true' || steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: steps.fast_node.outputs.ready != 'true' || steps.node_modules_cache.outputs.cache-hit != 'true' && steps.parallel_cache.outputs.modules != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # A module hit needs no second copy of the packages in ~/.npm.
           package-manager-cache: false
-          cache: ${{ steps.node_modules_cache.outputs.cache-hit != 'true' && 'npm' || '' }}
+          cache: ${{ steps.node_modules_cache.outputs.cache-hit != 'true' && steps.parallel_cache.outputs.modules != 'true' && 'npm' || '' }}
       - name: Install dependencies
-        if: steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: steps.node_modules_cache.outputs.cache-hit != 'true' && steps.parallel_cache.outputs.modules != 'true'
         run: npm ci
       # In the background: Chromium installs while the stack, the database
       # checks and the build run (about 20 s off the job). The runner waits for
@@ -970,6 +986,7 @@ jobs:
           mkdir -p "$directory"
           nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
       - name: Restore Supabase native stack cache
+        if: steps.parallel_cache.outputs.services != 'true'
         uses: ./.github/actions/restore-army-stack
       - name: Preinitialize this runner's private database
         id: db_prepare
@@ -1231,7 +1248,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Restore independent application caches
+        id: parallel_cache
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && runner.os == 'Linux' && runner.arch == 'X64'
+        uses: ./.github/actions/restore-army-inputs
+        with:
+          modules: ${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
+          services: ${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
       - name: Restore node_modules cache
+        if: steps.parallel_cache.outputs.modules != 'true'
         id: node_modules_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1239,15 +1264,15 @@ jobs:
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - *verify-node
       - name: Setup Node.js
-        if: steps.fast_node.outputs.ready != 'true' || steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: steps.fast_node.outputs.ready != 'true' || steps.node_modules_cache.outputs.cache-hit != 'true' && steps.parallel_cache.outputs.modules != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # A module hit needs no second copy of the packages in ~/.npm.
           package-manager-cache: false
-          cache: ${{ steps.node_modules_cache.outputs.cache-hit != 'true' && 'npm' || '' }}
+          cache: ${{ steps.node_modules_cache.outputs.cache-hit != 'true' && steps.parallel_cache.outputs.modules != 'true' && 'npm' || '' }}
       - name: Install dependencies
-        if: steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: steps.node_modules_cache.outputs.cache-hit != 'true' && steps.parallel_cache.outputs.modules != 'true'
         run: npm ci
       # In the background, as in the critical shards.
       - name: Install TesterArmy Chromium
@@ -1257,6 +1282,7 @@ jobs:
           mkdir -p "$directory"
           nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
       - name: Restore Supabase native stack cache
+        if: steps.parallel_cache.outputs.services != 'true'
         uses: ./.github/actions/restore-army-stack
       - name: Preinitialize this runner's private database
         id: db_prepare

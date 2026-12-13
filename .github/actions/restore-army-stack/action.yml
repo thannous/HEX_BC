@@ -15,7 +15,7 @@ runs:
           ~/.supabase/cache/stack/slim-services/realtime
           ~/.supabase/cache/stack/slim-services/mailpit
           ~/.supabase/cache/stack/slim-services/edge-runtime
-        key: supabase-stack-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+        key: supabase-stack-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
     - name: Restore the administration tools for standalone jobs
       if: github.event_name != 'pull_request'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

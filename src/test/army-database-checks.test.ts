@@ -111,7 +111,8 @@ describe("the check the Army jobs of a pull request delegate to", () => {
       const save = steps(job).find(s => s.includes("steps." + id + ".outputs.cache-primary-key"))!;
       expect(dirs(restore)).toEqual(services);
       expect(dirs(pr)).toEqual(services);
-      expect(key(restore)).toContain("hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts')");
+      expect(key(restore)).toContain(part === "app" ? "hashFiles('package-lock.json', 'src/test/supabase-cli.ts')" :
+        "hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts')");
       expect(key(pr)).toEqual(key(restore));
       expect(restore).toContain(`path: &${part}-services |`);
       expect(save).toContain(`path: *${part}-services`);

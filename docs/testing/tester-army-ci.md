@@ -12,16 +12,16 @@ Conserver le run initial et les deux SHA. Diagnostiquer avant de relancer.
 
 ## Compilation répétée
 
-Comparer `army-build` à `PR build refused`.
+Chercher `PR build refused`.
 `Verified main advance` confirme le parent testé si `main` a avancé.
 Sans archive vérifiée, le groupe recompile.
 
 Node exige SHA-256 et `.nvmrc`, sinon `setup-node` prend le relais.
-Sur PR, la pile sans Studio ni Analytics démarre avec la restauration
-de Turbopack. OpenAPI et Next tournent ensemble, puis performance,
-PDF et Word.
+Sur PR, la CI restaure en parallèle les dépendances, les services sans
+Studio ni Analytics et Turbopack. Chaque cache a son repli. OpenAPI et
+Next précèdent performance, PDF et Word.
 
-Sur PR, Calc attend la qualification et le plan de `Army PR scope`.
+Calc attend la qualification et le plan de `Army PR scope`.
 `parallelCases` indique deux navigateurs. Après les groupes, preuves et
 vérificateur arrivent ensemble. À défaut, la CI réinstalle Node et
 retélécharge les preuves.

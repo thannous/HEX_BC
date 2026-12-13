@@ -1,0 +1,23 @@
+name: Prepare the independent TesterArmy caches
+description: Restore separate exact dependencies and services, optionally the incremental compiler cache.
+inputs:
+  modules:
+    description: Dependency input digest
+    required: true
+  services:
+    description: Native application services input digest
+    required: true
+  compiler:
+    description: Optional Turbopack cache prefix digest
+    required: false
+    default: ''
+outputs:
+  modules:
+    description: Exact node_modules cache restored
+  services:
+    description: Exact application services cache restored
+  compiler:
+    description: Matching Turbopack cache restored
+runs:
+  using: node24
+  main: restore.mjs
