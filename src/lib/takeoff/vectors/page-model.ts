@@ -81,12 +81,15 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     return groups.length - 1;
   });
   const { points } = extraction;
-  const segments: Segment[] = [];
-  const segmentGroups: number[] = [];
-  const segmentStyles: number[] = [];
-  const segmentNearWhite: number[] = [];
   const keyNearWhite = extraction.groups.map((key) => isNearWhite(key.color));
   const keyHidden = extraction.groups.map((key) => key.layer !== null && hiddenLayers.has(key.layer));
+  let count = 0;
+  for (const path of extraction.paths) if (!keyHidden[path.group]) count += path.count - 1;
+  const segments = new Array<Segment>(count);
+  let next = 0;
+  const segmentGroup = new Int32Array(count);
+  const segmentStyle = new Int32Array(count);
+  const segmentNearWhite = new Uint8Array(count);
   const pathSegment = new Int32Array(extraction.paths.length).fill(-1);
   extraction.paths.forEach((path, pathId) => {
     const group = groups[groupOf[path.group]];
@@ -98,12 +101,13 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     if (path.closed) group.closed += 1;
     for (let index = path.start; index < path.start + path.count; index += 1) extendBox(group.bbox, points[2 * index], points[2 * index + 1]);
     if (keyHidden[path.group]) return;
-    pathSegment[pathId] = segments.length;
+    pathSegment[pathId] = next;
     for (let index = path.start + 1; index < path.start + path.count; index += 1) {
-      segments.push({ x0: points[2 * index - 2], y0: points[2 * index - 1], x1: points[2 * index], y1: points[2 * index + 1] });
-      segmentGroups.push(groupOf[path.group]);
-      segmentStyles.push(path.group);
-      segmentNearWhite.push(keyNearWhite[path.group] ? 1 : 0);
+      segments[next] = { x0: points[2 * index - 2], y0: points[2 * index - 1], x1: points[2 * index], y1: points[2 * index + 1] };
+      segmentGroup[next] = groupOf[path.group];
+      segmentStyle[next] = path.group;
+      segmentNearWhite[next] = keyNearWhite[path.group] ? 1 : 0;
+      next++;
     }
   });
   let visibleLength = 0;
@@ -113,7 +117,6 @@ export function buildPageModel(extraction: VectorPageExtraction): PageModel {
     group.grey = group.colors.every((color) => isGrey(color) || isNearWhite(color));
     if (!group.hidden) visibleLength += group.visibleLength_pt;
   }
-  return { extraction, groups, groupOf, segments, pathSegment, segmentGroup: Int32Array.from(segmentGroups),
-    segmentStyle: Int32Array.from(segmentStyles), segmentNearWhite: Uint8Array.from(segmentNearWhite),
+  return { extraction, groups, groupOf, segments, pathSegment, segmentGroup, segmentStyle, segmentNearWhite,
     visibleLength_pt: visibleLength };
 }

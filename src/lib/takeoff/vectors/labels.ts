@@ -140,11 +140,12 @@ export function mergeTextLineRuns(texts: readonly VectorText[]): Array<{ line: V
     for (let next = position + 1; next < pool.length; next += 1) {
       const candidate = pool[next];
       if (along(candidate) - origin > line.width + 1.5 * line.height + 0.25 * line.height * Math.sin(0.02)) break;
-      if (used[candidate] || candidate === pool[position] || !sameStyle(items[candidate], line)) continue;
+      if (used[candidate]) continue;
       const piece = items[candidate];
       const dx = piece.x - line.x, dy = piece.y - line.y;
       const forward = dx * lc + dy * ls, across = -dx * ls + dy * lc;
-      if (Math.abs(across) > 0.25 * line.height || forward > line.width + 1.5 * line.height || forward < line.width - 0.5 * line.height) continue;
+      if (Math.abs(across) > 0.25 * line.height || forward > line.width + 1.5 * line.height || forward < line.width - 0.5 * line.height
+        || !sameStyle(piece, line)) continue;
       line = take(line, candidate, forward) ?? line;
     }
     return line;
@@ -206,13 +207,12 @@ export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: 
       for (let b = a + 1; b < pool.length; b += 1) {
         const second = lines[pool[b]];
         if (downOf(pool[b]) - downOf(pool[a]) > 1.8 * h + tilt) break;
-        if (!sameStyle(first, second)) continue;
         const fc = Math.cos(first.angle), fs = Math.sin(first.angle);
         const dx = second.x - first.x, dy = second.y - first.y;
         const along = dx * fc + dy * fs;
         const down = -dx * fs + dy * fc; // perpendicular, positive below the baseline in page space
         if (down < 0.9 * h || down > 1.7 * h) continue;
-        if (along > first.width || along + second.width < 0) continue;
+        if (along > first.width || along + second.width < 0 || !sameStyle(first, second)) continue;
         if (startsAnother?.(second)) continue;
         parent[find(pool[b])] = find(pool[a]);
       }

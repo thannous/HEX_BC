@@ -239,7 +239,8 @@ export function measureNetworks(input: {
     if (segmentLength(segment) > 1e-6) read.push(id);
   });
   const width = Math.max(model.extraction.width, 1);
-  const leaders = darkLeaderIndex(model, classes, width);
+  const leaders = input.labels.length || input.tintHeldLabels?.length
+    ? darkLeaderIndex(model, classes, width) : { index: new SegmentIndex([], width) };
   const { excluded: retained, review: scopeReview } = retainedExistingSegments(model, classes, input.labels, read,
     block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), LEADER_REACH_PT);
   excluded += retained.size;

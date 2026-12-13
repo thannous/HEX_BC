@@ -241,22 +241,18 @@ export function parseCote(text: string): { value_m: number; unit_m: number } | n
  * lies within its middle 70 % (a crossing, not a frame corner), on the line or
  * up to 2 % past it: CAD lines often run a little past their ticks.
  */
-function crossingAt(line: Segment, other: Segment): number | null {
-  if (orientationGap(orientation(line), orientation(other)) < Math.PI / 6) return null;
+function crossingAt(line: Segment, other: Segment, end?: 0 | 1): number | null {
   const rx = line.x1 - line.x0, ry = line.y1 - line.y0, sx = other.x1 - other.x0, sy = other.y1 - other.y0;
   const denominator = rx * sy - ry * sx;
   if (Math.abs(denominator) < 1e-9) return null;
   const qx = other.x0 - line.x0, qy = other.y0 - line.y0;
-  const t = (qx * sy - qy * sx) / denominator;
   const u = (qx * ry - qy * rx) / denominator;
-  if (u < 0.15 || u > 0.85 || t < -0.02 || t > 1.02) return null;
+  if (u < 0.15 || u > 0.85) return null;
+  const t = (qx * sy - qy * sx) / denominator;
+  // A cote needs a tick in the first or the last 15 %. A scale bar accepts the whole segment.
+  if (t < (end === 1 ? 0.85 : -0.02) || t > (end === 0 ? 0.15 : 1.02)) return null;
+  if (orientationGap(orientation(line), orientation(other)) < Math.PI / 6) return null;
   return t;
-}
-
-/** Where a tick crosses the dimension line within the first or last 15 % of it (or up to 2 % past it), or null. */
-function tickAt(line: Segment, other: Segment, end: 0 | 1): number | null {
-  const t = crossingAt(line, other);
-  return t === null || (end === 0 ? t > 0.15 : t < 0.85) ? null : t;
 }
 
 /**
@@ -264,10 +260,17 @@ function tickAt(line: Segment, other: Segment, end: 0 | 1): number | null {
  * text heights from the line and facing it between parameters `from` and `to`, the line at least 4 text heights
  * and 1.5 text widths long.
  */
-function besideLine(text: VectorText, line: Segment, from: number, to: number, c = textCentre(text)) {
+function besideLine(text: VectorText, line: Segment, from: number, to: number, c: Point) {
   const h = text.height;
+  // Reject distant or tiny strokes in the same grid cells before computing
+  // a length and angle. The final distance limit is 1.5 heights.
+  const pad = 2 * h;
+  if (c.x < Math.min(line.x0, line.x1) - pad || c.x > Math.max(line.x0, line.x1) + pad
+    || c.y < Math.min(line.y0, line.y1) - pad || c.y > Math.max(line.y0, line.y1) + pad) return null;
+  const min = Math.max(1.5 * text.width, 4 * h);
+  if (Math.abs(line.x1 - line.x0) < min / 2 && Math.abs(line.y1 - line.y0) < min / 2) return null;
   const length = segmentLength(line);
-  if (length < Math.max(1.5 * text.width, 4 * h) || orientationGap(orientation(line), ((text.angle % Math.PI) + Math.PI) % Math.PI) > (2 * Math.PI) / 180) return null;
+  if (length < min || orientationGap(orientation(line), ((text.angle % Math.PI) + Math.PI) % Math.PI) > (2 * Math.PI) / 180) return null;
   const t = ((c.x - line.x0) * (line.x1 - line.x0) + (c.y - line.y0) * (line.y1 - line.y0)) / (length * length);
   if (t < from || t > to) return null;
   const distance = distanceToSegment(c, line);
@@ -302,12 +305,14 @@ function barsAtAnchor(texts: readonly VectorText[], index: SegmentIndex, atStart
       if (!beside || (best && beside.distance >= best.distance)) continue;
       const length = segmentLength(line);
       const facing = { x: line.x0 + beside.t * (line.x1 - line.x0), y: line.y0 + beside.t * (line.y1 - line.y0) };
-      const ticks = index.near(facing, 3 * h).flatMap((other) => {
-        if (segments[other] === line || segmentLength(segments[other]) > 6 * h) return [];
+      let tick: number | undefined;
+      for (const other of index.near(facing, 3 * h)) {
+        if (segments[other] === line) continue;
         const t = crossingAt(line, segments[other]);
-        return t === null || Math.abs(t - beside.t) * length > h / 2 ? [] : [t];
-      }).sort((left, right) => Math.abs(left - beside.t) - Math.abs(right - beside.t));
-      if (ticks.length > 0) best = { line, t: ticks[0], distance: beside.distance, offset: Math.abs(ticks[0] - beside.t) * length };
+        if (t === null || Math.abs(t - beside.t) * length > h / 2 || segmentLength(segments[other]) > 6 * h) continue;
+        if (tick === undefined || Math.abs(t - beside.t) < Math.abs(tick - beside.t)) tick = t;
+      }
+      if (tick !== undefined) best = { line, t: tick, distance: beside.distance, offset: Math.abs(tick - beside.t) * length };
     }
     if (best) bars.set(best.line, [...(bars.get(best.line) ?? []), { text, number, t: best.t, offset: best.offset }]);
   }
@@ -395,21 +400,35 @@ export function findCotes(texts: readonly VectorText[], index: SegmentIndex, den
     if (!parsed || text.height <= 0) continue;
     const h = text.height;
     let best: { segment: Segment; distance: number } | null = null;
-    for (const id of index.near(textCentre(text), Math.max(1.5 * h, text.width))) {
-      const beside = besideLine(text, segments[id], 0.1, 0.9);
+    const centre = textCentre(text);
+    for (const id of index.near(centre, Math.max(1.5 * h, text.width))) {
+      const beside = besideLine(text, segments[id], 0.1, 0.9, centre);
       if (beside && (!best || beside.distance < best.distance)) best = { segment: segments[id], distance: beside.distance };
     }
     if (!best) continue;
     const line = best.segment;
+    // Even the closest and furthest possible pair of ticks must bracket a plausible length.
+    // Preserve all spans presented to a caller-supplied filter.
+    if (include === allDimensions) {
+      const shortest = dimensionSpan([pointAlong(line, 0.15), pointAlong(line, 0.85)]);
+      const longest = dimensionSpan([pointAlong(line, -0.02), pointAlong(line, 1.02)]);
+      if (pointsToMetres(shortest, denominator) > COTE_PLAUSIBLE_RATIO * parsed.value_m ||
+          pointsToMetres(longest, denominator) * COTE_PLAUSIBLE_RATIO < parsed.value_m) continue;
+    }
     const reach = 3 * h;
     const ends = [{ x: line.x0, y: line.y0 }, { x: line.x1, y: line.y1 }];
     // The cote spans its two ticks, even when the line runs past them.
-    const ticks = ([0, 1] as const).map((end) => index.near(ends[end], reach).flatMap((id) => {
-      const other = segments[id];
-      if (other === line || segmentLength(other) > 2 * reach) return [];
-      const t = tickAt(line, other, end);
-      return t === null ? [] : [t];
-    }).sort((left, right) => (end === 0 ? right - left : left - right))[0]);
+    const ticks = ([0, 1] as const).map((end) => {
+      let closest: number | undefined;
+      for (const id of index.near(ends[end], reach)) {
+        const other = segments[id];
+        if (other === line || Math.abs(other.x1 - other.x0) > 2 * reach || Math.abs(other.y1 - other.y0) > 2 * reach) continue;
+        const t = crossingAt(line, other, end);
+        if (t === null || segmentLength(other) > 2 * reach) continue;
+        if (closest === undefined || (end === 0 ? t > closest : t < closest)) closest = t;
+      }
+      return closest;
+    });
     const [start, end] = ticks;
     if (start === undefined || end === undefined) continue;
     const span: [Point, Point] = [pointAlong(line, start), pointAlong(line, end)];

@@ -183,6 +183,55 @@ describe("cartouche scale", () => {
 });
 
 describe("findCotes", () => {
+  it("returns independent unique segment lists in first-cell order, including off-page strokes", () => {
+    const grid = new SegmentIndex([
+      { x0: 0, y0: 0, x1: 20, y1: 6 },
+      { x0: -30, y0: -3, x1: 50, y1: 1 },
+      { x0: -900000, y0: 4, x1: 900000, y1: 4 },
+      { x0: 0, y0: 0, x1: 10, y1: 7 },
+    ], 100);
+    const first = grid.near({ x: 0, y: 0 }, 25);
+    expect(first).toEqual([2, 1, 0, 3]);
+    expect(grid.near({ x: 250, y: 0 }, 0)).toEqual([2]);
+    expect(grid.near({ x: 3, y: 4 }, 0)).toEqual([2, 0, 1, 3]);
+    expect(grid.near({ x: 0, y: 0 }, 25)).toEqual(first);
+    expect(first).toEqual([2, 1, 0, 3]);
+  });
+
+  it("indexes only requested strokes while preserving their original ids", () => {
+    const ink = Array.from({ length: 5 }, (_, y) => ({ x0: 0, y0: y, x1: 90, y1: y }));
+    const filtered = new SegmentIndex(ink, 100, 24, id => id === 1 || id === 4);
+    const hits = filtered.near({ x: 8, y: 7 }, 1);
+    expect(hits).toEqual([1, 4]);
+    hits.pop();
+    expect(filtered.near({ x: 8, y: 7 }, 1)).toEqual([1, 4]);
+    expect(filtered.near({ x: 48, y: 7 }, 30)).toEqual([1, 4]);
+    expect(filtered.segments[4]).toBe(ink[4]);
+  });
+
+  it("keeps the inner ticks at both ends even if crossed by other dimension marks", () => {
+    const target = sheet();
+    const length = sheetPoints(5, 50);
+    const x = 400, y = 600;
+    target.segments.push({ x0: x - 10, y0: y, x1: x + length + 10, y1: y },
+      tick({ x: x - 10, y }), tick({ x: x + length, y }), tick({ x, y }), tick({ x: x + length + 10, y }));
+    const entry = text(target, "5,00", 0, y - 2);
+    entry.x = x + length / 2 - entry.width / 2;
+    expect(cotesOf(target)[0].measured_m).toBeCloseTo(5, 3);
+  });
+
+  it("still presents implausible spans to a custom dimension filter", () => {
+    const target = sheet();
+    horizontalCote(target, "50,00", 5, { x: 400, y: 600 });
+    const expected: number[] = [];
+    const result = findCotes(target.texts, new SegmentIndex(target.segments, target.width), 50, (_, value) => {
+      expected.push(value);
+      return true;
+    });
+    expect(expected).toEqual([50]);
+    expect(result).toEqual([]);
+  });
+
   it("reads « 5,00 » in metres, « 4500 » in millimetres and « 450 cm » in centimetres", () => {
     const page = sheet();
     horizontalCote(page, "5,00", 5, { x: 400, y: 600 });

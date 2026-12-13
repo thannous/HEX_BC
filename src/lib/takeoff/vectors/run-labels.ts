@@ -38,6 +38,9 @@ const ownNetworkRun = (run: Pick<Run, "network">, network: NetworkCode | null) =
  */
 export function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels: readonly LabelBlock[], width: number,
   groupOf: PageModel["groupOf"], leadersOnly = false) {
+  const attached = runs.map(() => [] as Attachment[]);
+  const crossings = runs.map(() => [] as number[]);
+  if (!labels.length) return { labels: attached, crossings, count: 0 };
   const segments = runs.map(runSegment);
   const index = new SegmentIndex(segments, width);
   const targets = runLabelTargets(runs, index, width);
@@ -46,8 +49,6 @@ export function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels:
     textIndex ??= new SegmentIndex(labels.map(({ box }) => box), width);
     return textIndex.near(tip, 0).some(id => labels[id] !== block && labels[id].lines.some(box => boxContains(box, tip)));
   };
-  const attached = runs.map(() => [] as Attachment[]);
-  const crossings = runs.map(() => [] as number[]);
   let count = 0;
   for (const block of labels) {
     const target = block.unlistedTarget;

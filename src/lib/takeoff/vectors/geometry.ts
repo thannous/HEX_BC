@@ -150,9 +150,10 @@ export class SegmentIndex {
   readonly cell: number;
   private readonly cells = new Map<number, number[]>();
   private readonly everywhere: number[] = [];
+  private visited?: Uint8Array;
 
   // `width` is kept for callers; cells are keyed on a fixed grid that also holds coordinates off the page.
-  constructor(segments: readonly Segment[], width: number, cell = 24) {
+  constructor(segments: readonly Segment[], width: number, cell = 24, include?: (id: number) => boolean) {
     this.segments = segments;
     void width;
     this.cell = cell;
@@ -163,8 +164,10 @@ export class SegmentIndex {
       else this.cells.set(key, [id]);
     };
     segments.forEach((segment, id) => {
+      // Filtering preserves source ids without allocating a placeholder for every excluded stroke.
+      if (include && !include(id)) return;
       const { x0, y0, x1, y1 } = segment;
-      if (![x0, y0, x1, y1].every(Number.isFinite)) return;
+      if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return;
       const [cx0, cx1] = [Math.floor(Math.min(x0, x1) / cell), Math.floor(Math.max(x0, x1) / cell)];
       const [cy0, cy1] = [Math.floor(Math.min(y0, y1) / cell), Math.floor(Math.max(y0, y1) / cell)];
       if ((cx1 - cx0 + 1) * (cy1 - cy0 + 1) <= SEGMENT_INDEX_BOX_CELLS) {
@@ -188,18 +191,32 @@ export class SegmentIndex {
 
   /** One key per cell for |cx|, |cy| < 2^20 (24 pt cells: far beyond any sheet). */
   private static key(cx: number, cy: number) {
-    return (cy + 1048576) * 2097152 + (cx + 1048576);
+    return cy * 2097152 + cx;
   }
 
   /** Ids of the segments whose cells meet the box around point within radius (each once). */
   near(point: Point, radius: number): number[] {
-    const found = new Set<number>(this.everywhere);
-    for (let cx = Math.floor((point.x - radius) / this.cell); cx <= Math.floor((point.x + radius) / this.cell); cx += 1) {
-      for (let cy = Math.floor((point.y - radius) / this.cell); cy <= Math.floor((point.y + radius) / this.cell); cy += 1) {
-        for (const id of this.cells.get(SegmentIndex.key(cx, cy)) ?? []) found.add(id);
+    // Each id is either unbounded or in grid cells. Mark only cell hits,
+    // preserving the first encounter order used to break geometric ties.
+    const left = Math.floor((point.x - radius) / this.cell), right = Math.floor((point.x + radius) / this.cell);
+    const top = Math.floor((point.y - radius) / this.cell), bottom = Math.floor((point.y + radius) / this.cell);
+    // Each segment appears at most once per cell, in insertion order.
+    if (left === right && top === bottom) return this.everywhere.concat(this.cells.get(SegmentIndex.key(left, top)) ?? []);
+    const found = this.everywhere.slice();
+    const seen = this.visited ??= new Uint8Array(this.segments.length);
+    for (let cx = left; cx <= right; cx += 1) {
+      for (let cy = top; cy <= bottom; cy += 1) {
+        const ids = this.cells.get(SegmentIndex.key(cx, cy));
+        if (!ids) continue;
+        for (const id of ids) {
+          if (seen[id]) continue;
+          seen[id] = 1;
+          found.push(id);
+        }
       }
     }
-    return [...found];
+    for (const id of found) seen[id] = 0;
+    return found;
   }
 }
 
