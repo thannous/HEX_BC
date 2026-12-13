@@ -342,7 +342,13 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
 
   it("measures a class answered at a margin of 0.5 and keeps one at 0.49 as a proposal, with their source and confidence", async () => {
     const { decide } = fakeDecide((alias) => (alias === "groupe_01" ? { value: "EU", margin: 0.5 } : { value: "EU", margin: 0.49 }));
-    const [outcome] = await read([[page(1, 2, { scale: true, grey: 2 })]], hook(decide));
+    // Account for the request itself independently of scheduling on a busy runner.
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const [outcome] = await read([[page(1, 2, { scale: true, grey: 2 })]], hook(input => {
+      now += 17;
+      return decide(input);
+    }, { beforeCall: async () => { now += 11; } })).finally(() => clock.mockRestore());
     const record = VectorPageRecordSchema.parse(outcome.record);
     expect(record.scale).toMatchObject({ status: "format", denominator: 50 });
     const [first, second] = record.groups;
@@ -356,7 +362,7 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(network[0].geometry.length_m).toBeCloseTo((900 * 25.4 / 72) * 50 / 1000, 2);
     expect(record.decisions).toEqual({ prompt_version: "takeoff-vector-groups-v2", rules_version: 6, filtered: { grey: 2 },
       ruled: { same_colour: 0, band: 0, propagated: 0 }, candidates: 2, eligible: 2, left_out: 0, dedicated_left_out: 0, answered: 2,
-      calls: { batch: 1, dedicated: 0, failed: 0 }, total_tokens: 1000, latency_ms: 0, stop: null });
+      calls: { batch: 1, dedicated: 0, failed: 0 }, total_tokens: 1000, latency_ms: 17, stop: null });
     // The proposal under the margin and the two grey groups stay « à revoir ».
     expect(record.to_review).toBe(3);
     expect(JSON.stringify(record)).not.toContain("AAAA");
