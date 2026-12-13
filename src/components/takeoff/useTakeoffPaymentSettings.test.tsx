@@ -58,6 +58,30 @@ afterEach(() => {
   localStorage.clear();
 });
 
+it("reads once for a Strict Mode opening, then reads afresh on a live reload and a real reopening", async () => {
+  const view = renderHook(() => useTakeoffPaymentSettings(AFFAIRE_A, "preview"), {
+    wrapper: PaymentSession, reactStrictMode: true,
+  });
+  const request = { projectId: AFFAIRE_A, viewer: { tenantId: TENANT, userId: MEMBER } };
+  await waitFor(() => expect(view.result.current.data).toBeTruthy());
+  expect(readPayment.mock.calls).toEqual([[request]]);
+
+  act(() => view.result.current.reload({ live: true }));
+  await waitFor(() => expect(view.result.current.data).toBeTruthy());
+  expect(readPayment).toHaveBeenLastCalledWith({ ...request, live: true });
+  view.unmount();
+
+  const reopened = open(AFFAIRE_A, "preview");
+  await waitFor(() => expect(reopened.result.current.data).toBeTruthy());
+  expect(readPayment.mock.calls).toEqual([[request], [{ ...request, live: true }], [request]]);
+});
+
+it("does not enqueue a payment read for a dialog discarded in the same turn", async () => {
+  open().unmount();
+  await act(async () => { await Promise.resolve(); });
+  expect(readPayment).not.toHaveBeenCalled();
+});
+
 it("reuses explicit source, model and effort in the next dialog and after a remount in a different affaire, using only live billing data", async () => {
   const first = await choose();
   expect(localStorage).toHaveLength(1);

@@ -39,6 +39,7 @@ export const DEVELOPMENT_PAGE_READS = {
   /** The review reads these together. A cold plan or item route can stall even the already compiled finds read. */
   "affaire-takeoff-review": [
     `${takeoff}/item-detail/plan`,
+    `${takeoff}/count-marks`,
     `${takeoff}/items/00000000-0000-4000-8000-000000000002`,
     `${takeoff}/items/finds`,
   ],

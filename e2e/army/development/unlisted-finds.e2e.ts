@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect } from "e2e";
+import type { ItemSelectionResponse } from "../../../src/lib/takeoff/item-table-contracts";
 import { AFFAIRE_INTAKE_BUCKET } from "../../../src/lib/affaires/intake";
 import { apiRequest, armyTest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
@@ -104,12 +105,26 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await manual.getByRole("button", "Ajouter le poste", { exact: true }).click();
       await expect(ui.screen.getByText("6 postes · révision 3", { exact: false })).toBeVisible();
       expect(await readOwnedPlanJobs(project)).toHaveLength(1);
-      // The preview first freezes the selection. Compile both routes before each visit without running either POST (#707).
-      const compileRemeasure = () => compileDevelopmentRoutes(ui.browser,
-        [`${itemsPath}/selection`, `${itemsPath}/remeasure/preview`], "the selection and remeasure preview");
-      await compileRemeasure();
-      await button("Mesurer les postes ajoutés sur ventilation.pdf (2)").click();
+      // Check the actual selection before the preview. Newly added items may have no reading on the plan yet.
+      const openRemeasure = async (click: () => Promise<unknown>, count: number) => {
+        await compileDevelopmentRoutes(ui.browser,
+          [`${itemsPath}/selection`, `${itemsPath}/remeasure/preview`], "the selection and remeasure preview");
+        const [response] = await Promise.all([ui.browser.waitForResponse(`**${itemsPath}/selection`), click()]);
+        expect(response.status).toBe(200);
+        const { data } = await response.json<{ data: ItemSelectionResponse }>();
+        expect(data.count).toBe(data.items.length);
+        const ids = [...data.items.map(item => item.itemId), ...data.missing];
+        expect(ids).toHaveLength(count);
+        expect(new Set(ids).size).toBe(count);
+        return ids.sort();
+      };
+      const selected = await openRemeasure(() => button("Mesurer les postes ajoutés sur ventilation.pdf (2)").click(), 2);
       await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 2 postes sur 1 plan");
+      const initialDecisions = await dossier.setup.from("takeoff_find_decisions").select("item_id")
+        .eq("project_id", project).eq("job_id", initial.id).not("item_id", "is", null);
+      expect(initialDecisions.error).toBeNull();
+      expect(initialDecisions.data?.map(decision => decision.item_id).sort()).toEqual(selected);
+      await compileDevelopmentRoutes(ui.browser, [`${itemsPath}/remeasure`], "the remeasure confirmation");
       // Reserve the owned host until its browser-triggered dispatcher yields. The fixture dispatcher then supplies
       // the controlled answers, through the real ledger, worker and publication.
       const host = await ownedWorkerHostId();
@@ -122,6 +137,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       const request = await dossier.setup.from("takeoff_launch_requests").select("payer_id,manifest").eq("id",measured.launch_request_id).single();
       expect(request.data?.payer_id).toBe(owner.userId);
       expect(request.data?.manifest.order.list.asked_item_ids).toHaveLength(2);
+      expect([...(request.data?.manifest.order.list.asked_item_ids ?? [])].sort()).toEqual(selected);
       await querySql(`update private.takeoff_host_slots set job_id=null, holder_token=null, acquired_at=null, expires_at=null
         where host_id='${host}' and holder_token='${holder}';`);
       await runOwnedPlanDispatch(ui,owner,project,{ itemAnswers: { [measured.id]: { items: {
@@ -179,18 +195,27 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await split.getByRole("button", "Enregistrer en gabarit personnel", { exact: true }).click();
       await split.getByLabel("Nom du gabarit", { exact: true }).fill("Articles du plan témoin");
       await split.getByRole("button", "Enregistrer le gabarit", { exact: true }).click();
+      // Check the owner's committed lines separately from the server action's rendering of the receipt.
+      await expect.poll(async () => {
+        const rows = await querySql(`select definition #> '{families,0,lines}' from public.takeoff_personal_item_templates
+          where tenant_id = '${owner.tenantId}' and owner_id = '${owner.userId}' and definition->>'title' = 'Articles du plan témoin';`);
+        return rows.map(line => JSON.parse(line));
+      }).toEqual([[125, 140].map(diameter => expect.objectContaining({
+        label: `Évacuation EV en PVC Me – DN ${diameter}`, expectedUnit: "m",
+      }))]);
       await expect(split.getByText(/2 articles enregistrés dans « Articles du plan témoin »/)).toBeVisible();
       await workshopFinds.getByRole("button", "Ajouter 3 postes au métré", { exact: true }).click();
       // Added, not measured: nothing is read until the estimator confirms the targeted reading and its price.
       await expect(workshopFinds.getByText(/Les 2 ouvrages de .* sont triés/)).toBeVisible();
       await expect(findRow(splitFind)).toContainText("à mesurer");
       expect(await readOwnedPlanJobs(project)).toHaveLength(3);
-      await compileRemeasure();
-      await workshopFinds.getByRole("button", "Mesurer les 3 postes", { exact: true }).click();
+      const workshopSelection = await openRemeasure(() =>
+        workshopFinds.getByRole("button", "Mesurer les 3 postes", { exact: true }).click(), 3);
       await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 3 postes sur 1 plan");
       const workshopDecisions = await dossier.setup.from("takeoff_find_decisions").select("item_id,designation,evidence").eq("job_id", next.id);
       expect(workshopDecisions.error).toBeNull();
       expect(workshopDecisions.data?.filter(decision => decision.item_id)).toHaveLength(3);
+      expect(workshopDecisions.data?.flatMap(decision => decision.item_id ? [decision.item_id] : []).sort()).toEqual(workshopSelection);
       expect(workshopDecisions.data?.filter(decision => decision.item_id && decision.designation === splitFind)
         .map(decision => decision.evidence)).toEqual(["Repère fictif V4", "Repère fictif V4"]);
       expect(await readOwnedPlanJobs(project)).toHaveLength(3);
