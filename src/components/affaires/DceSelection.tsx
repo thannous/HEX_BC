@@ -45,10 +45,23 @@ export function DceSelection({
   submit: (v: Selection) => void;
 }) {
   const { files, signals, choice, id } = dossier;
-  const { rows, lots } = useMemo(() => buildTriage(files, signals), [files, signals]);
+  const [priorNames] = useState(() => choice?.lots ??
+    (dossier.legacy ? buildTriage(files, signals).lots.map(l => l.name) : []));
+  const { rows, lots: detected } = useMemo(() => buildTriage(files, signals, priorNames), [files, signals, priorNames]);
+  // Enrichment can split one trade across several lots. Keep the old scope
+  // selectable with its original source, without selecting any of its successors.
+  const [initialLots] = useState(detected);
+  const lots = useMemo(() => {
+    if (initialLots === detected) return detected;
+    const current = new Set(detected.map(lot => lot.name));
+    const previous = initialLots.filter(lot => !current.has(lot.name)).map(lot => ({
+      ...lot, reason: "Lecture précédente · rattachement à vérifier", suggested: false,
+    }));
+    return [...detected, ...previous];
+  }, [detected, initialLots]);
   const lotNames = useMemo(() => new Set(lots.map(lot => lot.name)), [lots]);
   const [selected, setSelected] = useState(
-    () => choice?.lots ?? lots.filter((l) => l.suggested).map((l) => l.name),
+    () => choice?.lots.filter(name => lotNames.has(name)) ?? lots.filter((l) => l.suggested).map((l) => l.name),
   );
   const checkedLots = useMemo(() => new Set(selected), [selected]);
   const [extra, setExtra] = useState(
@@ -57,19 +70,15 @@ export function DceSelection({
 
   const [selection, setSelection] = useState<Selection | undefined>(choice);
   const [editing, setEditing] = useState(!choice);
-  const active = useMemo(
-    () =>
-      Array.from(
-        new Set([
-          ...selected.filter((name) => lotNames.has(name)),
-          ...extra
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
-        ]),
-      ),
-    [selected, lotNames, extra],
-  );
+  const active = useMemo(() => {
+    const names = new Set([...selected, ...extra.split(",").map(s => s.trim()).filter(Boolean)]);
+    // A formerly detected scope may now appear under “Autres lots”. Reuse the
+    // exact order of the draft or receipt so validation never resets its decisions.
+    for (const previous of [selection?.lots, choice?.lots]) {
+      if (previous?.length === names.size && previous.every(name => names.has(name))) return previous;
+    }
+    return [...names];
+  }, [selected, extra, selection?.lots, choice?.lots]);
   const scope = selection?.lots ?? active;
   const overview = view === "overview";
   // A file's display name and search keys are needed only in the review.
@@ -185,7 +194,7 @@ export function DceSelection({
                     type="button"
                     variant="outline"
                     onClick={() => {
-                      setSelected(selection.lots);
+                      setSelected(selection.lots.filter(name => lotNames.has(name)));
                       setExtra(
                         selection.lots.filter((name) => !lotNames.has(name)).join(", "),
                       );

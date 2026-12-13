@@ -12,6 +12,7 @@ import { previewKind } from "@/lib/affaires/dce-preview";
 import { formatFileSize } from "@/lib/file-validation";
 import { decisions, matchingPdf, type PresentedRow } from "./dce-presentation";
 import { IntakePdfPreview } from "./IntakePdfPreview";
+import { roleName } from "./dce-study-advice";
 import { ImageView, OfficeView } from "./DcePreviewContent";
 import "./AffaireDocumentDesk.css";
 
@@ -46,6 +47,7 @@ export default function DcePreview({
   const row = compare && pdf ? pdf : selected;
   const source = url + row.index;
   const kind = previewKind(row.name);
+  const advice = inventory[row.index]?.advice;
   function navigate(next: number) {
     setCompare(false);
     setPosition(next);
@@ -171,7 +173,7 @@ export default function DcePreview({
           ) : kind === "image" ? (
             <ImageView url={source} name={row.name} />
           ) : (
-            <OfficeView url={source} />
+            <OfficeView url={source} tables={row.study?.kind === "excel" ? row.study.tables : undefined} />
           )}
         </div>
         <div className="max-h-[30dvh] shrink-0 space-y-2 overflow-auto border-t border-border p-4">
@@ -194,6 +196,12 @@ export default function DcePreview({
               </a>
             )}
           </div>
+          {advice && (
+            <div className="space-y-1 text-sm">
+              <p><strong>{roleName[advice.role]}</strong> · {advice.detail}</p>
+              {advice.sources.map((line, i) => <p className="wrap-anywhere text-muted-foreground" key={i}>{line}</p>)}
+            </div>
+          )}
           {row.passage && (
             <p className="wrap-anywhere text-sm italic text-muted-foreground">« {row.passage} »</p>
           )}

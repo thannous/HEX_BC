@@ -21,7 +21,9 @@ export function DceMethod({ volume, extracts }: { volume: number; extracts: numb
       </p>
       <p>
         Les propositions reposent sur les chemins des fichiers et les extraits lisibles, dans la limite des
-        deux premières pages de chaque PDF. Les scans et maquettes ne sont pas interprétés. Aucun envoi à l’IA
+        deux premières pages de chaque PDF. Pour Excel, la lecture porte sur les valeurs enregistrées des
+        feuilles visibles, jusqu’à 256 lignes par feuille et 5 000 lignes par classeur de 16 Mio maximum.
+        Les macros et les formules ne sont pas exécutées. Les scans et maquettes ne sont pas interprétés. Aucun envoi à l’IA
         à cette étape.
       </p>
       <p>

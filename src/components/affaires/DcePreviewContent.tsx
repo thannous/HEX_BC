@@ -1,8 +1,13 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { usePlanNavigation, PlanNavigationControls, planViewportClass } from "@/components/plan-traces/PlanNavigation";
+import {
+  usePlanNavigation,
+  PlanNavigationControls,
+  planViewportClass,
+} from "@/components/plan-traces/PlanNavigation";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { tableKind, tablePosition, type TableSource } from "@/lib/affaires/workbook-analysis";
 import type { OfficePreview, SheetPreview } from "@/lib/affaires/dce-preview";
 
 function Loading() {
@@ -58,7 +63,11 @@ export function ImageView({ url, name }: { url: string; name: string }) {
             <Loading />
           </div>
         )}
-        <div ref={sheet} className="relative mx-auto" style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}>
+        <div
+          ref={sheet}
+          className="relative mx-auto"
+          style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}
+        >
           <Image
             key={url}
             alt={name}
@@ -77,8 +86,15 @@ export function ImageView({ url, name }: { url: string; name: string }) {
   );
 }
 
-function Grid({ data, sheet }: { data: SheetPreview; sheet: number }) {
-  const [page, setPage] = useState(0);
+function Grid({ data, sheet, header }: { data: SheetPreview; sheet: number; header?: number }) {
+  const target = data.rows.findIndex((r) => r.number === header);
+  const [page, setPage] = useState(() => Math.max(0, Math.floor(target / 60)));
+  const marked = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    const row = marked.current;
+    const region = row?.closest('[role="region"]');
+    if (row && region) region.scrollTop = Math.max(0, row.offsetTop - 48);
+  }, [page, header]);
   const start = page * 60;
   const lines = data.rows.slice(start, start + 60);
   return (
@@ -135,7 +151,15 @@ function Grid({ data, sheet }: { data: SheetPreview; sheet: number }) {
             </thead>
             <tbody>
               {lines.map((r) => (
-                <tr key={r.number} className="align-top even:bg-surface-subtle hover:bg-primary/5">
+                <tr
+                  key={r.number}
+                  ref={r.number === header ? marked : undefined}
+                  className={
+                    r.number === header
+                      ? "bg-primary/10 align-top font-semibold"
+                      : "align-top even:bg-surface-subtle hover:bg-primary/5"
+                  }
+                >
                   <th
                     scope="row"
                     className="sticky left-0 border-t border-border bg-surface-subtle px-2 py-2 text-right text-xs text-muted-foreground"
@@ -162,8 +186,16 @@ function Grid({ data, sheet }: { data: SheetPreview; sheet: number }) {
   );
 }
 
-export function OfficeView({ url }: { url: string }) {
+export function OfficeView({ url, tables = [] }: { url: string; tables?: TableSource[] }) {
   const [sheet, setSheet] = useState(0);
+  const [focus, setFocus] = useState<number | null>(null);
+  function show(next: number, table: number | null) {
+    setFocus(table);
+    if (next === sheet) return;
+    setError("");
+    setData(null);
+    setSheet(next);
+  }
   const [attempt, setAttempt] = useState(0);
   const [names, setNames] = useState<string[]>([]);
   const [data, setData] = useState<OfficePreview | null>(null);
@@ -193,18 +225,32 @@ export function OfficeView({ url }: { url: string }) {
   }, [url, sheet, attempt]);
   return (
     <>
+      {tables.length > 0 && (
+        <label className="flex items-center gap-2 bg-surface px-4 pt-2">
+          Tableau
+          <NativeSelect
+            size="sm"
+            aria-label="Aller au tableau"
+            value={focus ?? ""}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value) show(tables[Number(value)].sheet, Number(value));
+              else setFocus(null);
+            }}
+          >
+            <option value="">Aller au tableau…</option>
+            {tables.map((table, i) => (
+              <option key={i} value={i}>
+                {tableKind(table)} · {tablePosition(table)}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+      )}
       {!!names.length && (
         <label className="flex items-center gap-2 bg-surface px-4 py-2">
           Feuille
-          <NativeSelect
-            size="sm"
-            value={sheet}
-            onChange={(event) => {
-              setData(null);
-              setError("");
-              setSheet(Number(event.target.value));
-            }}
-          >
+          <NativeSelect size="sm" value={sheet} onChange={(event) => show(Number(event.target.value), null)}>
             {names.map((name, i) => (
               <option key={i} value={i}>
                 {name}
@@ -232,7 +278,12 @@ export function OfficeView({ url }: { url: string }) {
       ) : !data ? (
         <Loading />
       ) : data.kind === "excel" ? (
-        <Grid data={data} sheet={sheet} />
+        <Grid
+          key={sheet + ":" + focus}
+          data={data}
+          sheet={sheet}
+          header={focus === null ? undefined : tables[focus]?.header}
+        />
       ) : (
         <>
           <p className="px-4 py-2 text-xs text-muted-foreground">

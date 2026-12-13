@@ -3,7 +3,9 @@ import { DwgConversionError, dwgConversionMessage } from "@/lib/cad/dwg-conversi
 import { convertDwgToDxf, DWG_CONVERSION_LIMITS, oneAtATime } from "@/lib/cad/dwg-conversion-server";
 import { acquireWorkbookParseSlot } from "@/lib/spreadsheet-workbook-parse-pool";
 import { DCE_DXF_MAX_BYTES, previewKind, type OfficePreview } from "./dce-preview";
-import { readDceWorkbook } from "./dce-workbook";
+import { readDceWorkbook, sampleWorkbook, WorkbookBusy, WorkbookTimeout, WORKBOOK_INPUT_LIMIT } from "./dce-workbook";
+import { studyWorkbook, workbookSnippet } from "./workbook-analysis";
+import { studyPdf } from "./document-study";
 import { readWordText, WordReadError, WORD_MAX_INPUT_BYTES } from "./intake-word-reader";
 import { createHash } from "node:crypto";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -325,23 +327,55 @@ async function complete(store: Archive, id: string, files: DceFile[]) {
 function needsExcerpt(file: DceFile) {
   return file.size > 0 && file.size <= 50 * 1024 ** 2 && /\.(pdf|docx|xlsx?|xlsm|txt|eml|csv)$/i.test(file.path);
 }
-async function inspect(store: Archive, id: string, file: DceFile) {
-  if (!needsExcerpt(file)) return identify(file.path);
+// Enriched pages have their own immutable keys. Older receipts and choices remain
+// readable and a GET never starts extraction, including after a rolling upgrade.
+function studyPage(files: DceFile[], start: number) {
+  return files.slice(start, start + 5).some(f => /\.(?:xls[xm]?|pdf)$/i.test(f.path));
+}
+function signalKey(files: DceFile[], start: number) {
+  return (studyPage(files, start) ? "study-" : "") + start;
+}
+
+async function inspect(store: Archive, id: string, file: DceFile, signal: AbortSignal): Promise<Signal> {
   const fileName = file.path.split("/").at(-1)!;
-  const mimeType = /\.xlsm$/i.test(fileName)
-    ? "application/vnd.ms-excel"
-    : (inferAffaireIntakeMimeType(fileName) ?? "");
+  const kind = previewKind(fileName);
+  if (kind === "excel") {
+    if (file.size > WORKBOOK_INPUT_LIMIT)
+      return { ...identify(file.path), study: { kind: "unavailable", reason: "size" } };
+    const sheets = await sampleWorkbook(() => store.original(id, file, signal), signal).catch(error => {
+      if (error instanceof WorkbookTimeout) throw conflict("Délai de lecture Excel dépassé. Reprenez le dépôt pour réessayer.");
+      if (error instanceof WorkbookBusy) throw conflict("Lecteur Excel occupé. Reprenez la lecture dans quelques instants.");
+      throw error;
+    });
+    if (!sheets) return { ...identify(file.path, ""), study: { kind: "unavailable", reason: "workbook" } };
+    const study = studyWorkbook(sheets);
+    const text = study.read > study.empty ? workbookSnippet(fileName, sheets, study) : "";
+    const identified = identify(file.path, text);
+    // A named directory is authoritative. Otherwise preserve every lot and its sheet.
+    return { ...identified, number: identify(file.path).number, study };
+  }
+  if (!needsExcerpt(file)) return identify(file.path);
+  const mimeType = inferAffaireIntakeMimeType(fileName) ?? "";
   if (file.parts.length > 1 && (mimeType === "text/plain" || mimeType === "text/csv" || mimeType === "message/rfc822")) {
     const snippet = createIntakeTextSnippet();
     // Verify every fragment, including the tail after the excerpt is full.
     for (const [i, hash] of file.parts.entries()) {
-      snippet.write(await store.chunk(id, hash, partSize(file, i)));
+      snippet.write(await store.chunk(id, hash, partSize(file, i), signal));
     }
     return identify(file.path, snippet.finish());
   }
-  const bytes = await store.original(id, file);
+  const bytes = await store.original(id, file, signal);
   try {
-    // Macro-enabled workbooks are parsed as data only. No macro or remote model is executed.
+    if (kind === "pdf") {
+      const { renderPdfPages } = await import("@/lib/pdf/page-render-server");
+      const { pages, pageCount, timedOut } = await renderPdfPages(bytes.buffer, {
+        pages: [1, 2], image: null, maxTextCharsPerPage: 12000, signal,
+      });
+      signal.throwIfAborted();
+      if (timedOut) throw conflict("Délai de lecture PDF dépassé. Reprenez le dépôt pour réessayer.");
+      const text = pages.map(p => p.text).join("\n").trim().slice(0, 12000);
+      return { ...identify(file.path, text), study: studyPdf(fileName, pages, pageCount) };
+    }
     const payload = await buildClassificationFilePayload({
       fileName,
       mimeType,
@@ -352,7 +386,10 @@ async function inspect(store: Archive, id: string, file: DceFile) {
       file.path,
       payload?.mimeType.startsWith("text/") ? Buffer.from(payload.data, "base64").toString("utf8") : "",
     );
-  } catch {
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof ApiError) throw error;
+    if (kind === "pdf") return { ...identify(file.path, ""), study: { kind: "unavailable", reason: "pdf" } };
     return identify(file.path, "");
   }
 }
@@ -450,6 +487,15 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
   if (cmd.action === "open") {
     await complete(store, id, files);
     const latest = await store.latestChoice(id);
+    const known = new Set(await store.list(id + "/signals"));
+    const cached: string[] = [], legacy: string[] = [];
+    for (let start = 0; start < files.length; start += 5) {
+      if (known.has(signalKey(files, start))) cached.push(String(start));
+      else if (known.has(String(start))) {
+        cached.push(String(start));
+        legacy.push(String(start));
+      }
+    }
     return {
       count: files.length,
       choice: latest
@@ -459,7 +505,8 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
             finished: (await store.list(id + "/applied")).includes(latest.receipt),
           }
         : null,
-      cached: await store.list(id + "/signals"),
+      cached,
+      ...(legacy.length && { legacy }),
     };
   }
   if (cmd.action === "read") {
@@ -468,9 +515,18 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
       // Only group previously stored signals. Extraction is still limited to five originals per request.
       const pages = Math.min(cmd.pages ?? 1, Math.ceil((files.length - cmd.index) / 5));
       const signals = await Promise.all(
-        Array.from({ length: pages }, (_, page) =>
-          store.read<Signal[]>(id + "/signals/" + (cmd.index + page * 5), preview),
-        ),
+        Array.from({ length: pages }, async (_, page) => {
+          const start = cmd.index + page * 5;
+          const prefix = id + "/signals/";
+          const key = signalKey(files, start);
+          try {
+            return await store.read<Signal[]>(prefix + key, preview);
+          } catch (error) {
+            // Earlier readers only know numeric keys. Never retry a cancelled or invalid read.
+            if (key === String(start) || !(error instanceof ApiError) || error.status !== 404) throw error;
+            return store.read<Signal[]>(prefix + start, preview);
+          }
+        }),
       );
       return { files: files.slice(cmd.index, cmd.index + pages * 5), signals: signals.flat() };
     }
@@ -484,9 +540,11 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
       batch.push(...more);
     }
     const signals: Signal[] = [];
-    for (const file of batch) signals.push(await inspect(store, id, file));
+    const request = preview ?? new AbortController().signal;
+    for (const file of batch) signals.push(await inspect(store, id, file, request));
+    request.throwIfAborted();
     for (let page = 0; page < signals.length; page += 5)
-      await store.save(id + "/signals/" + (cmd.index + page), Buffer.from(JSON.stringify(signals.slice(page, page + 5))));
+      await store.save(id + "/signals/" + signalKey(files, cmd.index + page), Buffer.from(JSON.stringify(signals.slice(page, page + 5))));
     return { files: batch, signals };
   }
   if (cmd.action === "approve") {
@@ -611,7 +669,7 @@ export async function previewDceOffice(
   if (kind !== "excel" && kind !== "word") throw badRequest("Ce fichier n’est pas un document Office.");
   if (kind === "word" && file.size > WORD_MAX_INPUT_BYTES)
     throw badRequest("L’aperçu Word est limité à 10 Mio.");
-  if (kind === "excel" && file.size > 16 * 1024 ** 2) throw badRequest("L’aperçu Excel est limité à 16 Mio.");
+  if (kind === "excel" && file.size > WORKBOOK_INPUT_LIMIT) throw badRequest("L’aperçu Excel est limité à 16 Mio.");
   const release = acquireWorkbookParseSlot();
   if (!release) throw conflict("Le lecteur est occupé. Réessayez dans quelques instants.");
   try {
