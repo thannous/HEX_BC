@@ -12,6 +12,14 @@ export type LabelToken = { text: string; start: number; end: number };
 /** Whole tokens of a text, case and accents folded, with their place in it (a separator is anything else). */
 export function labelTokens(value: string): LabelToken[] {
   const found: LabelToken[] = [];
+  if (/^[ -~]*$/.test(value)) {
+    const words = /[a-zA-Z0-9]+/g;
+    let token;
+    while ((token = words.exec(value))) {
+      found.push({ text: token[0].toLowerCase(), start: token.index, end: words.lastIndex });
+    }
+    return found;
+  }
   let current: LabelToken | null = null;
   for (let index = 0; index < value.length; index += 1) {
     const folded = foldCharacter(value[index]);

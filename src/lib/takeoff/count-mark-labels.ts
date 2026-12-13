@@ -173,11 +173,13 @@ export function ocrLabelLines(words: ReadonlyArray<{ text: VectorText; confidenc
  */
 export function labelPageMissesTerms(input: { lines: readonly LabelLine[]; keep: (point: Point) => boolean; page: number;
   answers: ReadonlyArray<{ label: string; observations: readonly LabelObservation[] }> }) {
+  const find = prepareLabelSearch(input.lines, input.keep);
   return input.answers.some((answer) => answer.observations.some((observation) => observation.page === input.page
-    && observationTerms(observation.evidence, answer.label).some((term) => !findLabelHits(input.lines, [term], input.keep).length)));
+    && observationTerms(observation.evidence, answer.label).some((term) => !find([term], true).length)));
 }
 
 function overlapping(left: Box, right: Box) {
+  if (left.x1 <= right.x0 || left.x0 >= right.x1 || left.y1 <= right.y0 || left.y0 >= right.y1) return false;
   const common = boxArea({ x0: Math.max(left.x0, right.x0), y0: Math.max(left.y0, right.y0),
     x1: Math.min(left.x1, right.x1), y1: Math.min(left.y1, right.y1) });
   return common > 0 && common >= 0.5 * Math.min(boxArea(left), boxArea(right));
@@ -201,13 +203,88 @@ function tokensOf(line: VectorText) {
   return tokens;
 }
 
+// A lookup lives for one pass over a page's fixed set of lines. OCR creates a
+// new set. Keep line order even when two aliases point at the same occurrence.
+function indexLabels(lines: readonly LabelLine[]) {
+  const postings = new Map<string, number[]>();
+  function add(text: string, index: number) {
+    const list = postings.get(text);
+    if (!list) postings.set(text, [index]);
+    else if (list.at(-1) !== index) list.push(index);
+  }
+  lines.forEach(({ line }, index) => {
+    for (const { text } of tokensOf(line)) {
+      add(text, index);
+      // The only extra matches allowed by sameToken.
+      if (text.length >= 4 && (text.endsWith("s") || text.endsWith("x"))) add(text.slice(0, -1), index);
+    }
+  });
+  return (wanted: string[][]) => {
+    const candidates = new Set<number>();
+    for (const words of wanted) {
+      // A compound can only occur on a line holding its rarest word.
+      let fewest: number[] | undefined;
+      for (const word of words) {
+        const ids = postings.get(word);
+        if (!ids) { fewest = undefined; break; }
+        if (!fewest || ids.length < fewest.length) fewest = ids;
+      }
+      if (!fewest) continue;
+      if (wanted.length === 1) return fewest.map((id) => lines[id]);
+      for (const id of fewest) candidates.add(id);
+    }
+    return [...candidates].sort((a, b) => a - b).map((id) => lines[id]);
+  };
+}
+
+export function prepareLabelSearch(lines: readonly LabelLine[], keep: (point: Point) => boolean) {
+  let index: ReturnType<typeof indexLabels> | undefined;
+  let queries = 0;
+  return (terms: readonly string[], firstOnly = false) => {
+    const wanted = terms.map((term) => labelTokens(term).map((token) => token.text)).filter((tokens) => tokens.length);
+    if (!wanted.length) return [];
+    if (!index && lines.length >= 128 && ++queries >= 3) index = indexLabels(lines);
+    return collectLabelHits(index ? index(wanted) : lines, wanted, keep, firstOnly);
+  };
+}
+
 /**
  * The occurrences of the terms on merged text lines, whole tokens only, outside the excluded places, each place once. A
  * network code matches whole compounds only: « EU » is not the first half of « EU-EV », whose own term is « EU-EV ».
  */
 export function findLabelHits(lines: readonly LabelLine[], terms: readonly string[], keep: (point: Point) => boolean): LabelHit[] {
+  return prepareLabelSearch(lines, keep)(terms);
+}
+
+// Most observations have few hits. For a dense sheet, only a box in a
+// common band can overlap. A very tall or malformed box stays on the slow path.
+function overlapTest(hits: readonly LabelHit[]) {
+  const bands = new Map<number, Box[]>();
+  const tall: Box[] = [];
+  let indexed = 0;
+  return (box: Box) => {
+    const low = Math.floor(box.y0 / 24), high = Math.floor(box.y1 / 24);
+    if (hits.length < 48 || !Number.isSafeInteger(low) || !Number.isSafeInteger(high) || high - low > 16)
+      return hits.some((hit) => overlapping(hit.box, box));
+    for (; indexed < hits.length; indexed++) {
+      const prior = hits[indexed].box;
+      const a = Math.floor(prior.y0 / 24), b = Math.floor(prior.y1 / 24);
+      if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || b - a > 16) { tall.push(prior); continue; }
+      for (let i = a; i <= b; i++) {
+        const row = bands.get(i);
+        if (row) row.push(prior);
+        else bands.set(i, [prior]);
+      }
+    }
+    for (let i = low; i <= high; i++)
+      if (bands.get(i)?.some((prior) => overlapping(prior, box))) return true;
+    return tall.some((prior) => overlapping(prior, box));
+  };
+}
+
+function collectLabelHits(lines: readonly LabelLine[], wanted: string[][], keep: (point: Point) => boolean, firstOnly: boolean) {
   const hits: LabelHit[] = [];
-  const wanted = terms.map((term) => labelTokens(term).map((token) => token.text)).filter((tokens) => tokens.length);
+  const overlaps = overlapTest(hits);
   for (const entry of lines) {
     const { line } = entry;
     const tokens = tokensOf(line);
@@ -220,9 +297,10 @@ export function findLabelHits(lines: readonly LabelLine[], terms: readonly strin
         const box = lineSpanBox(entry, start, end);
         if (!box) continue;
         const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
-        if (!keep(centre) || hits.some((hit) => overlapping(hit.box, box))) continue;
+        if (!keep(centre) || overlaps(box)) continue;
         hits.push({ centre, box, text: line.str.slice(start, end), ...(entry.ocr && { ocr: { confidence: entry.ocr.confidence } }),
           ...(entry.stack && { stack: entry.stack }) });
+        if (firstOnly) return hits;
       }
     }
   }
@@ -311,21 +389,25 @@ export const FALLBACK_SURPLUS = 2;
  */
 export function labelPageMarks(input: { extraction: VectorPageExtraction; frame: { width: number; height: number }; page: number;
   itemId: string; label: string; observations: readonly LabelObservation[]; fallbackAllowance?: number | null;
-  keep?: (point: Point) => boolean; lines?: readonly LabelLine[] }) {
+  keep?: (point: Point) => boolean; lines?: readonly LabelLine[]; find?: ReturnType<typeof prepareLabelSearch> }) {
   const { extraction, frame, page } = input;
   const lines = input.lines ?? labelLines(extraction.texts);
   if (!labelPageReadable(extraction, frame) || !lines.length) return { marks: [] as LabelMark[], located: new Set<number>(), fallbackAdded: 0 };
-  const keep = input.keep ?? labelKeep(extraction);
+  const find = input.find ?? prepareLabelSearch(lines, input.keep ?? labelKeep(extraction));
   const marks: Array<LabelMark & { raw: Box; stacks: Set<object> }> = [];
   const located = new Set<number>();
   let allowance = input.fallbackAllowance ?? null;
   let fallbackAdded = 0;
-  const onPage = (term: string) => findLabelHits(lines, [term], keep).length > 0;
+  const onPage = (term: string) => find([term], true).length > 0;
   const cited = input.observations.filter((observation) => observation.page === page)
     .map((observation) => ({ observation, ...citedTerms(observation.evidence, input.label, onPage) }));
   for (const { observation, terms, fallback } of [...cited.filter((entry) => !entry.fallback), ...cited.filter((entry) => entry.fallback)]) {
-    const hits = findLabelHits(lines, terms, keep);
-    const markedBy = (hit: LabelHit) => marks.find((mark) => overlapping(mark.raw, hit.box)
+    if (fallback && allowance === null) continue;
+    const hits = find(terms);
+    // Hits from one observation no longer overlap. Only fallback terms may
+    // also join two separate lines of a stack within that same observation.
+    const empty = marks.length === 0;
+    const markedBy = (hit: LabelHit) => !fallback && empty ? undefined : marks.find((mark) => overlapping(mark.raw, hit.box)
       || (fallback && hit.stack !== undefined && mark.stacks.has(hit.stack)));
     if (fallback) {
       const added = hits.filter((hit) => !markedBy(hit)).length;
