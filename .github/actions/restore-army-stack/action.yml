@@ -1,0 +1,35 @@
+name: Restore the native binaries for TesterArmy
+description: Restore application services for isolated PRs and include Studio in standalone runs.
+runs:
+  using: composite
+  steps:
+    - name: Restore application services
+      id: services
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.supabase/cache/stack/slim-services/postgres
+          ~/.supabase/cache/stack/slim-services/postgrest
+          ~/.supabase/cache/stack/slim-services/auth
+          ~/.supabase/cache/stack/slim-services/storage
+          ~/.supabase/cache/stack/slim-services/realtime
+          ~/.supabase/cache/stack/slim-services/mailpit
+          ~/.supabase/cache/stack/slim-services/edge-runtime
+        key: supabase-stack-app-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+    - name: Restore the administration tools for standalone jobs
+      if: github.event_name != 'pull_request'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.supabase/cache/stack/slim-services/studio
+          ~/.supabase/cache/stack/slim-services/pgmeta
+          ~/.supabase/cache/stack/slim-services/analytics
+        key: supabase-stack-console-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+    # The first PRs during the transition can still use main's full archive.
+    # A missing cache always leaves the pinned native installer in charge.
+    - name: Restore the preceding full cache on a miss
+      if: steps.services.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.supabase/cache/stack
+        key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}

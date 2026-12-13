@@ -335,10 +335,7 @@ jobs:
         run: npm ci
       - name: Restore Supabase native stack cache
         if: steps.need.outputs.build == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.supabase/cache/stack
-          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+        uses: ./.github/actions/restore-army-stack
       # Next's Turbopack cache of the Army build (outside
       # the build fingerprint of build-local.mjs): the latest one main saved.
       - name: Restore the Army Next build cache
@@ -473,10 +470,7 @@ jobs:
         if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
       - name: Restore Supabase native stack cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.supabase/cache/stack
-          key: supabase-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/supabase/package.json', 'src/test/supabase-cli.ts') }}
+        uses: ./.github/actions/restore-army-stack
       - name: Preinitialize this runner's private database
         id: db_prepare
         if: github.event_name == 'pull_request'

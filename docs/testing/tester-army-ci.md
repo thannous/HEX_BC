@@ -12,22 +12,23 @@ Conserver le run initial et les deux SHA. Diagnostiquer avant de relancer.
 
 ## Compilation répétée
 
-Comparer la publication de `army-build` à `PR build refused`.
+Comparer `army-build` à `PR build refused`.
 `Verified main advance` confirme le parent testé si `main` a avancé.
 Sans archive vérifiée, le groupe recompile.
 
 Node exige SHA-256 et `.nvmrc`, sinon `setup-node` prend le relais.
-La pile vide démarre pendant la restauration de Turbopack. OpenAPI et
-Next tournent ensemble, puis performance, PDF et Word.
+Sur PR, la pile sans Studio ni Analytics démarre avec la restauration
+de Turbopack. OpenAPI et Next tournent ensemble, puis performance,
+PDF et Word.
 
-Sur PR, les groupes attendent la qualification et le plan Calc de
-`Army PR scope`. `parallelCases` indique deux navigateurs par fichier
-vérifié. Chaque verdict attend ses groupes. Sans vérificateur valide,
-la CI réinstalle Node.
+Sur PR, Calc attend la qualification et le plan de `Army PR scope`.
+`parallelCases` indique deux navigateurs. Après les groupes, preuves et
+vérificateur arrivent ensemble. À défaut, la CI réinstalle Node et
+retélécharge les preuves.
 
 ## Preuves partagées
 
-Conserver **toute la phase**. Pour un lot réussi de `critical` ou `full`,
+Garder **toute la phase**. Pour `critical` ou `full` réussis,
 `archiveCopies` compte les fichiers partagés. Vérifier chaque SHA-256 dans
 `runs/<date>/` puis, si le fichier manque, à la racine de la phase.
 Les lots en échec et les archives sources restent complets.
