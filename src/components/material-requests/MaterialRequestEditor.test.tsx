@@ -87,8 +87,12 @@ vi.mock("@/lib/material-requests/source-text", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/material-requests/source-text")>(),
   splitSourceText: splitSourceTextMock,
 }));
+vi.mock("@/lib/auth/user-context", () => ({ useOptionalUserContext: () => ({ profile: { id: "buyer" } }) }));
 vi.mock("@/lib/supabase/client", () => ({
-  createSupabaseBrowserClient: () => ({ storage: { from: storageFromMock } }),
+  createSupabaseBrowserClient: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: "buyer" } } }, error: null }) },
+    storage: { from: storageFromMock },
+  }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: routerPushMock, replace: vi.fn(), refresh: vi.fn() }) }));
 
@@ -702,6 +706,23 @@ describe("MaterialRequestEditor", () => {
     const dialog = await screen.findByRole("dialog", { name: "Message au technicien" });
     expect(within(dialog).getByText(/Rien à demander au technicien/)).toBeVisible();
     expect(within(dialog).queryByRole("button", { name: "Copier" })).not.toBeInTheDocument();
+  });
+
+  it("waits for the first open to read a private photo, and reuses it on reopen", async () => {
+    const user = await openEditor({
+      [`GET ${BASE}`]: { data: detail({ files: [file()] }) },
+      [`GET ${BASE}/files/${FILE_ID}`]: { data: null },
+    });
+    const reads = () => calls.filter(({ path }) => path === `${BASE}/files/${FILE_ID}`);
+    expect(reads()).toHaveLength(0);
+    const original = await openOriginal(user);
+    await within(original).findByRole("img", { name: /photo-essai\.jpg/ });
+    expect(reads()).toHaveLength(1);
+    await user.click(within(original).getByRole("button", { name: "Fermer" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const again = await openOriginal(user);
+    await within(again).findByRole("img", { name: /photo-essai\.jpg/ });
+    expect(reads()).toHaveLength(1);
   });
 
   it("saves the next quarter turn when a photo is rotated (10)", async () => {

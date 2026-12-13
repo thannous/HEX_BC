@@ -26,19 +26,33 @@ const euros = (cents: number) => formatEUR(cents).replace(/\s/g, " ");
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh }) }));
-// The status write of an affaire's order: from("purchase_orders").update({ status }).eq("id", order) -> { error }.
+// An UPDATE is successful only when it returns the intended row.
+const currentSession = vi.hoisted(() => vi.fn());
+const updatedRow = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ profile: { id: "buyer" } }) }));
+const clientOpened = vi.hoisted(() => vi.fn());
+const validateOrder = vi.hoisted(() => vi.fn());
 const statusWrites = vi.hoisted(() => ({ calls: [] as unknown[], error: null as { message: string } | null }));
 vi.mock("@/lib/supabase/client", () => ({
-  createSupabaseBrowserClient: () => ({
-    from: (table: string) => ({
-      update: (values: unknown) => ({
-        eq: async (column: string, value: unknown) => {
-          statusWrites.calls.push({ table, values, column, value });
-          return { error: statusWrites.error };
-        },
+  createSupabaseBrowserClient: () => {
+    clientOpened();
+    return {
+      auth: { getSession: currentSession },
+      rpc: validateOrder,
+      from: (table: string) => ({
+        update: (values: unknown) => ({
+          eq: (column: string, value: unknown) => {
+            statusWrites.calls.push({ table, values, column, value });
+            return {
+              select: (fields: string) => ({
+                maybeSingle: async () => ({ data: updatedRow(fields, value), error: statusWrites.error }),
+              }),
+            };
+          },
+        }),
       }),
-    }),
-  }),
+    };
+  },
 }));
 
 import { OrderValidation } from "@/components/purchase-orders/OrderValidation";
@@ -93,6 +107,12 @@ const uploadedAnswer = { status: 201, body: { item: { id: UPLOADED, name: "AR Al
 beforeEach(() => {
   calls = [];
   refresh.mockReset();
+  clientOpened.mockReset();
+  validateOrder.mockReset();
+  statusWrites.calls = [];
+  statusWrites.error = null;
+  currentSession.mockReset().mockResolvedValue({ data: { session: { user: { id: "buyer" } } }, error: null });
+  updatedRow.mockReset().mockImplementation((_fields, id) => ({ id }));
 });
 afterEach(() => {
   cleanup();
@@ -337,6 +357,71 @@ describe("OrderLifecycle — status and reception", () => {
     expect(screen.getByRole("heading", { name: "Confirmer la commande" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remettre en brouillon" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Annuler le bon…" })).toBeEnabled();
+  });
+
+  it("refuses a stale validation when the active user changed", async () => {
+    const user = userEvent.setup();
+    currentSession.mockResolvedValueOnce({ data: { session: { user: { id: "another-user" } } }, error: null });
+    render(<OrderValidation orderId={ORDER} revision={4} />);
+    await user.click(screen.getByRole("button", { name: "Valider en interne" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Votre session a changé");
+    expect(validateOrder).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dialog open when the session changed or the order is no longer visible", async () => {
+    const user = userEvent.setup();
+    currentSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    render(<OrderLifecycle {...props()} />);
+    await user.click(screen.getByRole("button", { name: "Annuler le bon…" }));
+    const panel = within(await screen.findByRole("dialog"));
+    const action = panel.getByRole("button", { name: "Annuler le bon" });
+    await user.click(action);
+    expect(await panel.findByRole("alert")).toHaveTextContent("Votre session a changé");
+    expect(statusWrites.calls).toEqual([]);
+
+    updatedRow.mockReturnValueOnce(null);
+    await user.click(action);
+    expect(await panel.findByRole("alert")).toHaveTextContent("Le bon n’a pas été modifié");
+    expect(updatedRow).toHaveBeenCalledWith("id", ORDER);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(action).toBeEnabled();
+  });
+
+  it("loads the client only after a status change is confirmed, and exposes a failed load", async () => {
+    const user = userEvent.setup();
+    statusWrites.calls = [];
+    render(<OrderLifecycle {...props()} />);
+    await user.click(screen.getByRole("button", { name: "Annuler le bon…" }));
+    expect(clientOpened).not.toHaveBeenCalled();
+    clientOpened.mockImplementationOnce(() => { throw new Error("module unavailable"); });
+    const panel = within(await screen.findByRole("dialog"));
+    await user.click(panel.getByRole("button", { name: "Annuler le bon" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent("Impossible de confirmer le statut");
+    expect(panel.getByRole("button", { name: "Annuler le bon" })).toBeEnabled();
+    expect(statusWrites.calls).toEqual([]);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("validates the original order and revision only on request, and can retry a failed load", async () => {
+    const user = userEvent.setup();
+    render(<OrderValidation orderId={ORDER} revision={4} />);
+    expect(clientOpened).not.toHaveBeenCalled();
+    clientOpened.mockImplementationOnce(() => { throw new Error("module unavailable"); });
+    const button = screen.getByRole("button", { name: "Valider en interne" });
+    await user.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de confirmer la validation");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(validateOrder).not.toHaveBeenCalled();
+    validateOrder.mockResolvedValueOnce({ error: { code: "40001" } }).mockResolvedValueOnce({ error: null });
+    await user.click(button);
+    expect(await screen.findByText(/Le bon a changé/)).toBeVisible();
+    expect(refresh).not.toHaveBeenCalled();
+    await user.click(button);
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(validateOrder.mock.calls).toEqual(Array(2).fill([
+      "validate_purchase_order_internally", { p_order_id: ORDER, p_expected_revision: 4 },
+    ]));
   });
 
   it("cancels a draft only once its cancellation is confirmed, with the same write as before", async () => {

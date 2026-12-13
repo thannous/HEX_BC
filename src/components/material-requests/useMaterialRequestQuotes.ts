@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import {
   closeMaterialRequestQuote,
@@ -129,6 +130,7 @@ function isStale(error: unknown): boolean {
  * editor's queue, so that a quote is retained only after the prices and line changes made before it.
  */
 export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): MaterialRequestQuotesApi {
+  const expectedUserId = useOptionalUserContext()?.profile?.id;
   const { projectId, requestId, queueWrite, mergeServerLines, unvalidatedNames } = editor;
   const [status, setStatus] = useState<QuotesStatus>("loading");
   const [items, setItems] = useState<MaterialRequestQuote[]>([]);
@@ -436,6 +438,7 @@ export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): Mate
   const addFiles = useCallback(
     async (quoteId: string, files: readonly File[], onStep?: (progress: PhotoUploadStep) => void): Promise<SaveResult> => {
       const result = await uploadMaterialRequestQuoteFiles({
+        expectedUserId,
         projectId,
         requestId,
         quoteId,
@@ -453,7 +456,7 @@ export function useMaterialRequestQuotes(editor: MaterialRequestEditorApi): Mate
       );
       return { ok: true };
     },
-    [projectId, requestId],
+    [expectedUserId, projectId, requestId],
   );
 
   const refusedPrices = useCallback((quoteId: string) => refused.get(quoteId) ?? 0, [refused]);

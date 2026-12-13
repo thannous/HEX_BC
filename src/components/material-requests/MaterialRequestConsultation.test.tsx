@@ -90,8 +90,12 @@ const { storageFromMock, uploadToSignedUrlMock } = vi.hoisted(() => ({
   uploadToSignedUrlMock: vi.fn(),
 }));
 vi.mock("@/lib/material-requests/source-text", () => ({ splitSourceText: vi.fn() }));
+vi.mock("@/lib/auth/user-context", () => ({ useOptionalUserContext: () => ({ profile: { id: "buyer" } }) }));
 vi.mock("@/lib/supabase/client", () => ({
-  createSupabaseBrowserClient: () => ({ storage: { from: storageFromMock } }),
+  createSupabaseBrowserClient: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: "buyer" } } }, error: null }) },
+    storage: { from: storageFromMock },
+  }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 
+import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import {
   materialRequestLineAlerts,
@@ -341,6 +342,7 @@ export const SUPPLIER_ALREADY_SET = "La ligne avait déjà un fournisseur : non 
  * operator made them, and the screen then shows what the server answered.
  */
 export function useMaterialRequestEditor(projectId: string, requestId: string): MaterialRequestEditorState {
+  const expectedUserId = useOptionalUserContext()?.profile?.id;
   const [data, setDataState] = useState<MaterialRequestEditorData | null>(null);
   /**
    * The request as the last answer left it, before any render: a write queued behind another one reads the line
@@ -833,6 +835,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
       // Outside the queue of writes: the lines stay editable while the photos travel.
       addFiles: async (files: readonly File[], onStep?: (progress: PhotoUploadStep) => void): Promise<SaveResult> => {
         const result = await uploadMaterialRequestPhotos({
+          expectedUserId,
           projectId,
           requestId,
           files,
@@ -1021,6 +1024,7 @@ export function useMaterialRequestEditor(projectId: string, requestId: string): 
     }),
     [
       enqueue,
+      expectedUserId,
       holdsSupplierChoice,
       holdsUnsavedChange,
       markProposalsStale,

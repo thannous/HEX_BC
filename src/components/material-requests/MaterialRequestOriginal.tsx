@@ -1017,9 +1017,10 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
 }
 
 export function MaterialRequestOriginalDialog({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) {
-  const [open, setOpen] = useState(false);
+  // Keep the first view and any ongoing edits across closes, without fetching a private file before the first open.
+  const [open, setOpen] = useState<boolean>();
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open === true} onOpenChange={setOpen}>
       <DialogTrigger render={<Button type="button" variant="ghost" size="sm" />}>
         Voir l’original
       </DialogTrigger>
@@ -1030,7 +1031,7 @@ export function MaterialRequestOriginalDialog({ editor }: Readonly<{ editor: Mat
         </DialogHeader>
         <div className={editor.data.files.length ? "grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]" : "grid gap-6"}>
           {open ? <SourceText editor={editor} /> : null}
-          <OriginalFiles editor={editor} onWorkbookImported={() => setOpen(false)} />
+          {open !== undefined ? <OriginalFiles editor={editor} onWorkbookImported={() => setOpen(false)} /> : null}
         </div>
       </DialogContent>
     </Dialog>

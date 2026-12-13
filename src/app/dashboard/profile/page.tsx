@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FoCoefficientSettings } from "@/components/estimates/FoCoefficientSettings";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDownIcon, SaveIcon, UsersIcon } from "lucide-react";
 
 import { useUserContext } from "@/lib/auth/user-context";
@@ -15,11 +15,11 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageSection } from "@/components/layout/page-section";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { loadActionClient, SESSION_CHANGED } from "@/lib/supabase/action-client";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
 import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Profile = {
   id: string;
@@ -39,7 +39,6 @@ const ROLE_LABELS: Record<Profile["role"], string> = {
 const PAGE_TITLE = "Mon profil";
 
 export default function ProfilePage() {
-  const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const {
     userEmail,
     profile: contextProfile,
@@ -93,21 +92,37 @@ export default function ProfilePage() {
     setError(null);
     setSuccess(false);
 
-    const { error: updateError } = await supabase
-      .from("profiles")
-      .update({
-        full_name: fullName.trim(),
-        phone: phone.trim() || null,
-        job_title: jobTitle.trim() || null,
-        work_email: workEmail.trim() || null,
-      })
-      .eq("id", profile.id);
+    try {
+      const supabase = await loadActionClient(profile.id);
+      if (!supabase) {
+        setError(SESSION_CHANGED);
+        return;
+      }
+      const { data, error: updateError } = await supabase
+        .from("profiles")
+        .update({
+          full_name: fullName.trim(),
+          phone: phone.trim() || null,
+          job_title: jobTitle.trim() || null,
+          work_email: workEmail.trim() || null,
+        })
+        .eq("id", profile.id)
+        .select("id")
+        .maybeSingle();
 
-    setIsSaving(false);
-
-    if (updateError) {
-      setError(updateError.message);
+      if (updateError) {
+        setError(updateError.message);
+        return;
+      }
+      if (data?.id !== profile.id) {
+        setError("Le profil n’a pas été modifié. Rechargez la page avant de réessayer.");
+        return;
+      }
+    } catch {
+      setError("Impossible de confirmer l’enregistrement. Rechargez la page pour vérifier votre profil.");
       return;
+    } finally {
+      setIsSaving(false);
     }
 
     setSuccess(true);

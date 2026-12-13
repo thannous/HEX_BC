@@ -43,8 +43,10 @@ vi.mock("@/components/material-requests/MaterialRequestPdfViewer", () => ({
     </div>
   ),
 }));
+vi.mock("@/lib/auth/user-context", () => ({ useOptionalUserContext: () => ({ profile: { id: "buyer" } }) }));
 vi.mock("@/lib/supabase/client", () => ({
   createSupabaseBrowserClient: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: "buyer" } } }, error: null }) },
     storage: {
       from: () => ({
         uploadToSignedUrl: vi.fn().mockResolvedValue({ data: { path: "tenant/req/new.pdf" }, error: null }),

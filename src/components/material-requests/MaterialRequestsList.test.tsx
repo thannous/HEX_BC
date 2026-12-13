@@ -24,8 +24,12 @@ const { pushMock, storageFromMock, uploadToSignedUrlMock } = vi.hoisted(() => ({
   storageFromMock: vi.fn(),
   uploadToSignedUrlMock: vi.fn(),
 }));
+vi.mock("@/lib/auth/user-context", () => ({ useOptionalUserContext: () => ({ profile: { id: "buyer" } }) }));
 vi.mock("@/lib/supabase/client", () => ({
-  createSupabaseBrowserClient: () => ({ storage: { from: storageFromMock } }),
+  createSupabaseBrowserClient: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: "buyer" } } }, error: null }) },
+    storage: { from: storageFromMock },
+  }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock, replace: vi.fn(), refresh: vi.fn() }) }));
 

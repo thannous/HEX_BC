@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
+import { useUserContext } from "@/lib/auth/user-context";
+import { loadActionClient, SESSION_CHANGED } from "@/lib/supabase/action-client";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -11,7 +13,6 @@ import {
   type OrderStatus,
 } from "@/lib/purchase-orders/lifecycle";
 import { purchaseOrderStatusErrorMessage } from "@/lib/purchase-orders/status-errors";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 type StatusOption = { value: OrderStatus; label: string };
@@ -38,21 +39,38 @@ type PurchaseOrderStatusUpdaterProps = {
  */
 export function usePurchaseOrderStatusUpdate(orderId: string, onSaved?: () => void) {
   const router = useRouter();
-  const supabase = useMemo(() => createSupabaseBrowserClient(), []);
+  const { profile } = useUserContext();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function update(next: OrderStatus): Promise<boolean> {
     setError(null);
     setSaving(true);
-    const { error: updateError } = await supabase
-      .from("purchase_orders")
-      .update({ status: next })
-      .eq("id", orderId);
-    setSaving(false);
-    if (updateError) {
-      setError(purchaseOrderStatusErrorMessage(updateError.message));
+    try {
+      const supabase = await loadActionClient(profile?.id);
+      if (!supabase) {
+        setError(SESSION_CHANGED);
+        return false;
+      }
+      const { data, error: updateError } = await supabase
+        .from("purchase_orders")
+        .update({ status: next })
+        .eq("id", orderId)
+        .select("id")
+        .maybeSingle();
+      if (updateError) {
+        setError(purchaseOrderStatusErrorMessage(updateError.message));
+        return false;
+      }
+      if (data?.id !== orderId) {
+        setError("Le bon n’a pas été modifié. Rechargez la page avant de réessayer.");
+        return false;
+      }
+    } catch {
+      setError("Impossible de confirmer le statut. Rechargez la page pour le vérifier.");
       return false;
+    } finally {
+      setSaving(false);
     }
     router.refresh();
     onSaved?.();

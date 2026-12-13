@@ -450,7 +450,7 @@ function OrdersDirectory({ initialPage, readId, namingEnabled }: OrdersBootstrap
         order={statusOrder}
         onClose={() => setStatusOrder(null)}
         onSaved={() => {
-          setStatusOrder(null);
+          setStatusOrder((current) => current === statusOrder ? null : current);
           void mutate();
         }}
       />
