@@ -250,6 +250,26 @@ export const itemTableResponseSchema = z.object({
 
 export type ItemTableResponse = z.infer<typeof itemTableResponseSchema>;
 
+/** The same table for a model comparison. A poste can contribute at more than one location. Keep a row even if it
+ * contributes nothing so the reader can check continuity across changes to the order of pending decisions. */
+export const retainedItemPageSchema = z.object({
+  projectId: uuid,
+  list: itemTableResponseSchema.shape.list,
+  offset: count,
+  limit: z.number().int().positive().max(ITEM_REVIEW_LIMITS.items),
+  rows: z.array(z.union([
+    z.object({
+      itemId: uuid, label: z.string(), unit, partial: z.boolean(), sections: z.array(z.string()),
+      quantities: z.array(z.object({
+        quantity,
+        location: z.object({ key: z.string(), label: z.string(), building: z.string().nullable(), level: z.string().nullable() }).strict().nullable(),
+      }).strict()),
+    }).strict(),
+    z.object({ itemId: uuid, observed: z.boolean() }).strict(),
+  ])).max(ITEM_REVIEW_LIMITS.items),
+}).strict();
+export type RetainedItemPage = z.infer<typeof retainedItemPageSchema>;
+
 /** One item of the list on its own, outside any filter (a link of the radar, the detail): null when the list does not hold it. */
 export const itemTableLineResponseSchema = z.object({
   listRevisionId: uuid.nullable().optional(),

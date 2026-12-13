@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { itemRetainedByPlan, type ItemAnswerView, type ItemEntryView } from "@/lib/takeoff/item-table";
-import { fixtureAnswer, fixtureItemId, fixtureItemTable, fixturePoste, fixtureReading, FIXTURE_MEMBER } from "@/lib/takeoff/item-table.test-fixtures";
+import { fixtureAnswer, fixtureItemId, fixtureItemTable, fixturePoste, fixtureReading, FIXTURE_ITEM_PROJECT, FIXTURE_MEMBER } from "@/lib/takeoff/item-table.test-fixtures";
 
-import { retainedQuantitiesOf, takeoffLocationOf } from "./retained-by-level";
+import { loadRetainedQuantities, retainedQuantitiesOf, takeoffLocationOf } from "./retained-by-level";
 
 const accepted = { kind: "accepted" as const, revision: 1, actorId: FIXTURE_MEMBER, at: "2026-11-22T09:00:00.000Z" };
 const FACETS = [{ value: "A|RDC", label: "A · RDC" }, { value: "A|R+1", label: "A · R+1" }];
@@ -106,5 +106,104 @@ describe("retainedQuantitiesOf", () => {
     expect(takeoffLocationOf("SS4", [])).toEqual({ key: "|SS4", building: null, level: "SS4", label: "SS4" });
     expect(takeoffLocationOf("SS4", [{ value: "|SS4", label: "SS4" }])).toEqual({ key: "|SS4", building: null, level: "SS4",
       label: "SS4" });
+  });
+});
+
+describe("the table as read for a model comparison", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const projectId = FIXTURE_ITEM_PROJECT;
+  const list = { revisionId: fixtureItemId(99), revision: 1, itemCount: 2 };
+  const page = { projectId, list, offset: 0, limit: 1, rows: [
+    { itemId: fixtureItemId(1), unit: "m", label: "Tube", sections: ["EF"], partial: true,
+      quantities: [{ quantity: 11.004, location: null }, { quantity: 3, location: { key: "A|RDC", label: "A · RDC", building: "A", level: "RDC" } }] },
+  ] };
+  const rest = { ...page, offset: 1, rows: [{ itemId: fixtureItemId(2), observed: true }] };
+
+  function serve(...bodies: unknown[]) {
+    const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
+      Response.json({ ok: true, data: bodies.shift() }));
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  }
+
+  it("counts each poste once, keeps separate locations, and sends neither the file nor the model settings", async () => {
+    const fetch = serve(page, rest);
+    const controller = new AbortController();
+    const data = await loadRetainedQuantities(projectId, controller.signal);
+    expect(data).toMatchObject({ listed: true, postes: 2, unretained: 1 });
+    expect(data.quantities).toEqual(page.rows[0].quantities.map((point) => ({
+      ...point, itemId: fixtureItemId(1), unit: "m", label: "Tube", sections: ["EF"], partial: true,
+    })));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    controller.abort();
+    for (const [i, [url, init]] of fetch.mock.calls.entries()) {
+      expect(url).toBe(`/api/affaires/${projectId}/takeoff/items?retainedByLevel=1&offset=${i}`);
+      expect(init).toMatchObject({ method: "GET", credentials: "same-origin", cache: "no-store" });
+      expect(init.body).toBeUndefined();
+      expect(init.signal?.aborted).toBe(true);
+    }
+  });
+
+  it("takes ten bounded reads for ten thousand postes, including those with no measurement", async () => {
+    const fetch = serve(...Array.from({ length: 10 }, (_, n) => ({
+      projectId, list: { ...list, itemCount: 10_000 }, offset: n * 1000, limit: 1000,
+      rows: Array.from({ length: 1000 }, (_, i) => ({ itemId: fixtureItemId(1000 * n + i), observed: i === 1 })),
+    })));
+    expect(await loadRetainedQuantities(projectId)).toEqual({ listed: true, postes: 10_000, unretained: 10, quantities: [] });
+    expect(fetch).toHaveBeenCalledTimes(10);
+  });
+
+  it.each([null, { ...list, itemCount: 0 }])("distinguishes a missing list from an empty list (%o)", async (saved) => {
+    serve({ ...page, list: saved, rows: [] });
+    expect(await loadRetainedQuantities(projectId)).toEqual({ listed: Boolean(saved), postes: 0, unretained: 0, quantities: [] });
+  });
+
+  it.each([
+    ["short", { rows: [] }], ["wrong project", { projectId: fixtureItemId(4) }], ["displaced", { offset: 0 }],
+    ["revision changed", { list: { ...list, revisionId: fixtureItemId(88) } }],
+    ["count changed", { list: { ...list, itemCount: 1 } }], ["list removed", { list: null }],
+    ["duplicate poste hidden by a pending decision", { rows: [{ itemId: fixtureItemId(1), observed: false }] }],
+    ["duplicate poste with a different measurement", { rows: page.rows }],
+  ])("returns no partial comparison when the second page is %s", async (_, mismatch) => {
+    const fetch = serve(page, { ...rest, ...mismatch });
+    await expect(loadRetainedQuantities(projectId)).rejects.toThrow("liste des postes a changé");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads a server from before the projection, asking again for the vertical parts", async () => {
+    const items = Array.from({ length: 101 }, (_, i) => fixturePoste(i + 1, "Poste " + (i + 1)));
+    const full = fixtureItemTable({ items, limit: 100 });
+    const tail = fixtureItemTable({ items, limit: 100, offset: 100 });
+    const fetch = serve(fixtureItemTable({ items }), full, tail);
+    expect(await loadRetainedQuantities(projectId)).toEqual({ listed: true, postes: 101, quantities: [], unretained: 0 });
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch.mock.calls[1][0]).toContain("verticalPart=1");
+    expect(fetch.mock.calls[2][0]).toContain("offset=100");
+  });
+
+  it.each(["duplicate", "changed", "short", "wrong project", "count", "offset"])(
+    "rejects a stale page even when the server predates the projection (%s)", async (defect) => {
+      const items = Array.from({ length: 101 }, (_, i) => fixturePoste(i + 1, "Poste " + (i + 1)));
+      const full = fixtureItemTable({ items, limit: 100 });
+      const tail = fixtureItemTable({ items, limit: 100, offset: 100 });
+      if (defect === "duplicate") tail.page.lines = [full.page.lines[99]];
+      if (defect === "changed") tail.list = { ...full.list!, revisionId: fixtureItemId(300) };
+      if (defect === "short") tail.page.lines = [];
+      if (defect === "wrong project") tail.projectId = fixtureItemId(300);
+      if (defect === "count") tail.page.total = 100;
+      if (defect === "offset") tail.page.offset = 0;
+      const fetch = serve(fixtureItemTable({ items }), full, tail);
+      await expect(loadRetainedQuantities(projectId)).rejects.toThrow("liste des postes a changé");
+      expect(fetch).toHaveBeenCalledTimes(3);
+    },
+  );
+
+  it("never tries the legacy table after a denial or a malformed response", async () => {
+    const fetch = serve({ ...page, partial: true });
+    await expect(loadRetainedQuantities(projectId)).rejects.toThrow();
+    fetch.mockResolvedValueOnce(Response.json({ ok: false, error: { message: "Accès refusé" } }, { status: 403 }));
+    await expect(loadRetainedQuantities(projectId)).rejects.toThrow("Accès refusé");
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

@@ -49,11 +49,13 @@ import {
   type ItemSelectionResponse,
   type ItemTableLineResponse,
   type ItemTableResponse,
+  type RetainedItemPage,
 } from "./item-table-contracts";
 import { QUANTITY_ENTRY_CATEGORIES, type QuantityEntryCategory } from "./quantity-entry";
 import { isTakeoffUnitState, type TakeoffUnitState } from "./launch-request-coverage";
 import { toPublicFailureCode } from "./request-activity";
 import { describeTakeoffJobFailure } from "./visible-status";
+import { retainedItemsOf } from "./model-check/retained-quantities";
 import { itemListOriginOf } from "./item-comparison";
 
 /**
@@ -233,11 +235,11 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
 }
 
 /** The positive rows the page's measured answers count (takeoff_items), read with the member's session. */
-async function contributionRows(client: Client, tenantId: string, ids: readonly string[]) {
+async function contributionRows(client: Client, tenantId: string, ids: readonly string[], concurrency?: number) {
   const rows = new Map<string, ItemContributionRow>();
   const { data, error } = await selectInChunks(ids, (chunk) => client.from("takeoff_items")
     .select("id, quantity, unit, is_verified, is_excluded, rules_stale, rule_results, confidence, evidence, source_page, metadata, quantity_entry_category")
-    .eq("tenant_id", tenantId).in("id", chunk));
+    .eq("tenant_id", tenantId).in("id", chunk), { concurrency });
   if (error) readFailure(error);
   for (const row of data) {
     rows.set(row.id, { id: row.id, quantity: Number(row.quantity), unit: row.unit, isVerified: row.is_verified === true,
@@ -253,15 +255,15 @@ async function contributionRows(client: Client, tenantId: string, ids: readonly 
  * The counted marks revision of each answer (lot 5), as the member reads it: a selection carries it and an acceptance
  * compares it (an answer without marks is at 0).
  */
-async function countMarksRevisions(client: Client, answerIds: readonly string[]) {
+async function countMarksRevisions(client: Client, answerIds: readonly string[], concurrency?: number) {
   const { data, error } = await selectInChunks(answerIds, (ids) => client.from("takeoff_count_answer_states")
-    .select("answer_id, revision").in("answer_id", ids));
+    .select("answer_id, revision").in("answer_id", ids), { concurrency });
   if (error) throw mapSupabaseError(error, "Impossible de lire les repères des postes.");
   return new Map(data.map((row) => [row.answer_id, row.revision]));
 }
 
 async function markedQuantities(access: AffaireAccess, revisions: ReadonlyMap<string, number>, answers: ReadonlyMap<string, TakeoffItemAnswer>,
-  scopedItemIds: string[] | null) {
+  scopedItemIds: string[] | null, concurrency?: number) {
   const client = access.context.supabase as unknown as Client;
   const marks = new Map<string, NonNullable<ItemReadingInput["verifiedMarks"]>>();
   const decisions = new Map<string, NonNullable<ItemReadingInput["quantityDecision"]>>();
@@ -290,7 +292,7 @@ async function markedQuantities(access: AffaireAccess, revisions: ReadonlyMap<st
   // A filtered row contains the plan entry. Read whole totals for the page together so a member can correct one from that view.
   const items = scopedItemIds ?? [...new Set(marked.flatMap(id => answers.get(id)?.itemId ?? []))];
   const totals = await selectInChunks(items, ids => client.from("takeoff_item_entries").select("item_id,quantity,unit,included,category,revision,note,actor_id,entered_at")
-    .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).is("plan_logical_id", null).in("item_id", ids));
+    .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).is("plan_logical_id", null).in("item_id", ids), { concurrency });
   if (totals.error) readFailure(totals.error);
   for (const row of totals.data) whole.set(row.item_id, entryOf(row)!);
   return { marks, decisions, whole };
@@ -300,12 +302,12 @@ async function markedQuantities(access: AffaireAccess, revisions: ReadonlyMap<st
  * The vertical parts (lot 2c) of every poste of the set read, active or withdrawn, with the member's session: a poste no
  * plan was asked for holds one as well as a measured one. Read in the affaire's scope only: a part belongs to no plan.
  */
-async function verticalParts(access: AffaireAccess, itemIds: readonly string[]) {
+async function verticalParts(access: AffaireAccess, itemIds: readonly string[], concurrency?: number) {
   const parts = new Map<string, ItemVerticalPart>();
   if (!itemIds.length) return parts;
   const { data, error } = await selectInChunks(itemIds, (ids) => (access.context.supabase as unknown as Client)
     .from("takeoff_item_vertical_parts").select(ITEM_VERTICAL_PART_COLUMNS)
-    .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).in("item_id", ids));
+    .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).in("item_id", ids), { concurrency });
   if (error) readFailure(error);
   for (const row of data) parts.set(row.item_id, parseItemVerticalPart(row));
   return parts;
@@ -366,9 +368,9 @@ async function itemProofPlanNames(access: AffaireAccess, rows: readonly TableRow
  * The reasons, in French, of the later readings that ended without an answer (a new measure that failed or was stopped),
  * read under the member's own rights: the public reason of a plan's analysis, never its code.
  */
-async function endedAttemptReasons(client: Client, tenantId: string, jobIds: readonly string[]) {
+async function endedAttemptReasons(client: Client, tenantId: string, jobIds: readonly string[], concurrency?: number) {
   const { data, error } = await selectInChunks(jobIds, (ids) => client.from("takeoff_jobs").select("id, error_code")
-    .eq("tenant_id", tenantId).in("id", ids));
+    .eq("tenant_id", tenantId).in("id", ids), { concurrency });
   if (error) readFailure(error);
   return new Map(data.map((row) => [row.id, describeTakeoffJobFailure(toPublicFailureCode(row.error_code, true))]));
 }
@@ -381,7 +383,7 @@ function laterAttempt(reading: Record<string, unknown>, answerJobId: string | nu
 }
 
 /** The rows of the database as the model reads them, with each answer's anomalies. */
-async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope: ItemTableScope, includeDrawingPages = false): Promise<Array<ItemTableRow & { wholeEntryFacts?: ItemEntryView }>> {
+async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope: ItemTableScope, includeDrawingPages = false, concurrency?: number): Promise<Array<ItemTableRow & { wholeEntryFacts?: ItemEntryView }>> {
   const client = access.context.supabase as unknown as Client;
   const answers = new Map<string, TakeoffItemAnswer>();
   for (const row of rows) {
@@ -411,15 +413,15 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
     outcome === "uncertain" || comparisonJobs.has(jobId) ? [plan.fileId] : []);
   const [drawings, contributions, lowConfidenceThreshold, marksRevisions, attemptReasons, visible, parts] = await Promise.all([
     drawingSources(client, access.context.tenantId, access.project.id, comparisonJobs),
-    contributionIds.length ? contributionRows(client, access.context.tenantId, contributionIds) : new Map<string, ItemContributionRow>(),
+    contributionIds.length ? contributionRows(client, access.context.tenantId, contributionIds, concurrency) : new Map<string, ItemContributionRow>(),
     answers.size ? getTakeoffLowConfidenceThresholdForTenant(access.context.tenantId) : Promise.resolve(0),
-    answers.size ? countMarksRevisions(client, [...answers.keys()]) : new Map<string, number>(),
-    endedAttempts.length ? endedAttemptReasons(client, access.context.tenantId, [...new Set(endedAttempts)]) : new Map<string, string>(),
+    answers.size ? countMarksRevisions(client, [...answers.keys()], concurrency) : new Map<string, number>(),
+    endedAttempts.length ? endedAttemptReasons(client, access.context.tenantId, [...new Set(endedAttempts)], concurrency) : new Map<string, string>(),
     readTakeoffVisibleSources({ supabase: access.context.supabase, tenantId: access.context.tenantId, projectId: access.project.id,
-      ids: planFiles }),
-    scope.kind === "affaire" ? verticalParts(access, rows.map(({ item_id }) => item_id)) : new Map<string, ItemVerticalPart>(),
+      ids: planFiles, concurrency }),
+    scope.kind === "affaire" ? verticalParts(access, rows.map(({ item_id }) => item_id), concurrency) : new Map<string, ItemVerticalPart>(),
   ]);
-  const sources = await markedQuantities(access, marksRevisions, answers, scope.kind === "plan" ? rows.map(row => row.item_id) : null);
+  const sources = await markedQuantities(access, marksRevisions, answers, scope.kind === "plan" ? rows.map(row => row.item_id) : null, concurrency);
   return rows.map((row): ItemTableRow & { wholeEntryFacts?: ItemEntryView } => {
     const total = sources.whole.get(row.item_id);
     if (!isState(row.state) || !isDecision(row.decision)) throw new TypeError("Poste illisible.");
@@ -689,6 +691,41 @@ export async function loadAnalysisReviewLines(access: AffaireAccess, planKey: st
     reviewerRight(access),
   ]);
   return { ...page, canReview, names: await memberNames(access.context.supabase as unknown as Client, page.lines) };
+}
+
+/**
+ * The comparison uses the table's line rules under the same member's read access, without drawing previews, profile
+ * names or the review payload. Keep the table's limit per read distinct from the (larger) limit of the whole list.
+ */
+export async function readRetainedItemPage(projectId: string, offset: number): Promise<RetainedItemPage> {
+  const access = await requireAffaireAccess(projectId, "read");
+  const scope = { kind: "affaire" } as const;
+  const [list, facets] = await Promise.all([latestList(access), readFacets(access, scope), reviewerRight(access)]);
+  // A row can carry one reading per plan. Bound the raw reads as well, down to the old table's 100-poste page.
+  const limit = Math.max(100, Math.floor(ITEM_REVIEW_LIMITS.items / Math.max(1, facets.plans.length)));
+  const rows = list ? await readRows(access, { scope, offset, limit }) : [];
+  const total = list?.itemCount ?? 0;
+  if (rows.length !== Math.min(limit, total - offset) || (offset > 0 && !rows.length)
+    || rows.some((row) => row.page_offset !== offset || row.matching_items !== total)
+    || new Set(rows.map((row) => row.item_id)).size !== rows.length) {
+    throw conflict("La liste des postes a changé pendant sa lecture. Rechargez la page.");
+  }
+  // Read at most two chunks per source at a time for the larger pages.
+  const lines = buildItemLines(await tableRows(access, rows, scope, false, 2), { scope, plans: plansOf(facets) });
+  await checkSectionRevision(access, list);
+  // Page by UTF-8 bytes as well as by row count. Never separate a poste from its other locations.
+  const page: RetainedItemPage = { projectId: access.project.id, list, offset, limit, rows: [] };
+  let bytes = Buffer.byteLength(JSON.stringify({ ok: true, data: page }));
+  for (const item of retainedItemsOf(lines, facets.locations)) {
+    bytes += Buffer.byteLength(JSON.stringify(item)) + (page.rows.length ? 1 : 0);
+    if (bytes > 3 * 1024 * 1024) {
+      if (!page.rows.length) throw unprocessableEntity("Les quantités de ce poste dépassent la taille maximale d’une page.");
+      page.limit = page.rows.length;
+      break;
+    }
+    page.rows.push(item);
+  }
+  return page;
 }
 
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */

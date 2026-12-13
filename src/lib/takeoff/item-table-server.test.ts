@@ -9,7 +9,7 @@ vi.mock("./feature-flags", () => ({ getTakeoffLowConfidenceThresholdForTenant: v
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { freezeAffaireItemSelection, readAffaireItemHistory, readAffaireItemLine, readAffaireItemTable } from "./item-table-server";
+import { freezeAffaireItemSelection, readAffaireItemHistory, readAffaireItemLine, readAffaireItemTable, readRetainedItemPage } from "./item-table-server";
 import { readFirstMeasurePlans } from "./item-remeasure-server";
 import { ITEM_REVIEW_LIMITS } from "./item-table";
 import { itemRemeasureCommandSchema, itemRemeasurePreviewRequestSchema, itemReviewCommandSchema } from "./item-table-contracts";
@@ -243,6 +243,69 @@ function seedGapRows() {
   tableRows = sectionRows;
   takeoffRows = sectionRows.map((_, index) => ({ ...takeoffRows[0], id: rowId(index) }));
 }
+
+describe("readRetainedItemPage", () => {
+  it("uses the reader's current quantities and locations without returning observations or reviewer names", async () => {
+    const row = tableRow(0);
+    tableRows[0] = { ...row, readings: row.readings.map((reading) => ({ ...reading, decision_revision: 1,
+      decision: { kind: "accepted", actor_id: MEMBER, decided_at: "2026-11-22T09:00:00Z", revision: 1 } })) };
+    takeoffRows[0].quantity = 9;
+    takeoffRows[0].is_verified = true;
+    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: vi.fn(async () => ({ data: false, error: null })) } as never);
+    const page = await readRetainedItemPage(PROJECT, 0);
+    expect(requireAffaireAccess).toHaveBeenCalledWith(PROJECT, "read");
+    expect(reads).not.toContain("profiles");
+    expect(page.rows).toEqual([
+      { itemId: itemId(0), label: "Poste 0", unit: "u", partial: false, sections: ["Plomberie"], quantities: [
+        { location: { key: "A|RDC", building: "A", level: "RDC", label: "A · RDC" }, quantity: 9 },
+      ] },
+      { itemId: itemId(1), observed: false },
+    ]);
+    expect(calls.filter(({ name }) => name === "read_takeoff_item_table").map(({ args }) => args)).toEqual([
+      { p_tenant_id: TENANT, p_project_id: PROJECT, p_limit: 1000, p_offset: 0 },
+    ]);
+  });
+
+  it("checks affaire access before every page", async () => {
+    vi.mocked(requireAffaireAccess).mockRejectedValueOnce(new Error("not a reader"));
+    await expect(readRetainedItemPage(OTHER_PROJECT, 1000)).rejects.toThrow("not a reader");
+    expect(requireAffaireAccess).toHaveBeenCalledWith(OTHER_PROJECT, "read");
+    expect(calls).toHaveLength(0);
+    expect(reads).toHaveLength(0);
+  });
+
+  it("does not mistake the limit on one read for a limit on the list", async () => {
+    sectionRows = Array.from({ length: 1001 }, (_, i) => tableRow(i, { readings: [] }));
+    tableRows = sectionRows;
+    const tail = await readRetainedItemPage(PROJECT, 1000);
+    expect(tail).toMatchObject({ list: { itemCount: 1001 }, offset: 1000, rows: [{ itemId: itemId(1000) }] });
+  });
+
+  it("resumes after the last whole poste that fits the UTF-8 response budget", async () => {
+    sectionRows = Array.from({ length: 1000 }, (_, i) => tableRow(i, {
+      label: "étage".repeat(730) + " " + i, readings: [], entry: {
+        item_id: itemId(i), quantity: 3, unit: "u", category: "site_survey", included: true, actor_id: MEMBER, revision: 1,
+        entered_at: "2026-11-22T09:00:00Z",
+      },
+    }));
+    tableRows = sectionRows;
+    const start = await readRetainedItemPage(PROJECT, 0);
+    expect(start.limit).toBeGreaterThan(0);
+    expect(start.limit).toBeLessThan(1000);
+    expect(start.rows).toHaveLength(start.limit);
+    const tail = await readRetainedItemPage(PROJECT, start.limit);
+    for (const data of [start, tail]) expect(Buffer.byteLength(JSON.stringify({ ok: true, data }))).toBeLessThanOrEqual(3 * 1024 * 1024);
+    expect([...start.rows, ...tail.rows].map(({ itemId }) => itemId)).toEqual(sectionRows.map((row) => row.item_id));
+  });
+
+  it.each(["short", "duplicate", "moved", "displaced"])("rejects a %s page", async (defect) => {
+    if (defect === "short") tableRows.pop();
+    if (defect === "duplicate") tableRows[1] = tableRows[0];
+    if (defect === "moved") tableRows[1].matching_items = 3;
+    if (defect === "displaced") tableRows[1].page_offset = 100;
+    await expect(readRetainedItemPage(PROJECT, 0)).rejects.toMatchObject({ status: 409 });
+  });
+});
 
 describe("readAffaireItemTable", () => {
   it("reads the page roles from the sealed job of the exact visible plan", async () => {

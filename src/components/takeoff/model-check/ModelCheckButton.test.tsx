@@ -18,7 +18,7 @@ function table() {
     ...observation, unit: "ml", row: { quantity: 12, unit: "ml", isVerified: true, isExcluded: false } })) };
   const response = fixtureItemTable({ items: [fixturePoste(1, "Chute EUH PVC Ø100", { expectedUnit: "ml" })],
     readings: [fixtureReading(1, "plan-rdc", metres, accepted)] });
-  return { ...response, facets: { ...response.facets, locations: [{ value: "A|RDC", label: "A · RDC", count: 1 }] } };
+  return { ...response, projectId: PROJECT_ID, facets: { ...response.facets, locations: [{ value: "A|RDC", label: "A · RDC", count: 1 }] } };
 }
 
 const MODEL_CSV = "﻿niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur_mm;nombre;longueur_etage_m\r\n"

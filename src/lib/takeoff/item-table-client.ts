@@ -21,6 +21,7 @@ import {
   itemSelectionResponseSchema,
   itemTableLineResponseSchema,
   itemTableResponseSchema,
+  retainedItemPageSchema,
   type ItemRemeasureCommand,
   type ItemRemeasureSeen,
   type ItemReviewCommand,
@@ -53,6 +54,13 @@ export function fetchItemTable(projectId: string, address: ItemTableAddress, det
     signal: options?.signal,
   }, itemTableResponseSchema, READ_FAILURE,
     TAKEOFF_READ_REQUEST_TIMEOUT_MS);
+}
+
+/** A server from before this projection returns its ordinary table. The comparison can then use its paged reader. */
+export function fetchRetainedItemPage(projectId: string, offset: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({ retainedByLevel: "1", offset: String(offset) });
+  return call(`${base(projectId)}?${params}`, { method: "GET", signal, cache: "no-store" },
+    retainedItemPageSchema.or(itemTableResponseSchema), READ_FAILURE, TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
 
 const measurePath = (project: string, answer: string) => `${base(project)}/measures/${encodeURIComponent(answer)}`;
