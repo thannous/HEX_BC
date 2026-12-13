@@ -27,6 +27,7 @@ import {
   clampMaxSectionDepth, getDefaultSectionTitleForLevel,
   isAncestorOrSelf, resolveSectionLevel, type HierarchyIndex,
 } from "@/lib/estimates/hierarchy";
+import { readAllRows } from "@/lib/supabase/read-all";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { resolveEstimateLineNature, resolvePromotedEstimateLineNature } from "@/lib/estimates/line-nature";
 import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
@@ -54,7 +55,22 @@ const ENGINE_REFUSALS: ReadonlySet<string> = new Set([
   "ESTIMATE_LABOR_ROLE_OWNER_MISMATCH", ESTIMATE_V3_INPUT_INVALID, ESTIMATE_AMOUNT_OVERFLOW, ESTIMATE_V3_STORED_INCOHERENT,
 ]);
 
-type Item = Database["public"]["Tables"]["estimate_items"]["Row"];
+export type EstimateBatchItem = Database["public"]["Tables"]["estimate_items"]["Row"];
+type Item = Omit<EstimateBatchItem, `snapshot_${string}` | "created_at" | "updated_at" |
+  "tenant_id" | "version_id" | "source_file_name" | "source_page">;
+
+// The calculator needs the kit flag to count levels. Only resizing an assembly also reads its
+// quantity and composition. In that case keep the whole metadata for all operations in the batch.
+const BATCH_FIELDS = `
+  aid,category_id,description,fo_price_origin,fo_provision,h_mo,h_mo_atelier,h_mo_atelier_per_unit,
+  h_mo_chantier,h_mo_chantier_per_unit,h_mo_majoration,h_mo_per_unit,id,imposed_pu_ht_cents,
+  item_type,k_fo,k_fo_manual,k_mo,k_mo_atelier,k_mo_chantier,labor_role_atelier_id,
+  labor_role_chantier_id,labor_role_id,line_nature,line_tax_cents,line_total_ht_cents,
+  line_total_ttc_cents,offer_choice,parent_id,position,pricing_status,product_id,pu_ht_cents,
+  quantity,selected_supplier_price_id,source_job_id,kit_metier:source_metadata->kit_metier,
+  source_provider,status_reason,supply_type_id,tax_rate_bp,title,unit_code,unit_price_ht_cents,
+  was_not_priced
+`;
 type Version = Database["public"]["Tables"]["estimate_versions"]["Row"];
 /** `pu_ht_cents` nul pour une ligne v3 non chiffrée (décision 3 du sous-lot 2.5). */
 type ItemProjection = { id: string; pu_ht_cents: number | null; line_total_ht_cents: number;
@@ -62,7 +78,6 @@ type ItemProjection = { id: string; pu_ht_cents: number | null; line_total_ht_ce
 export type EstimateBatchAidPolicy = { id: string; enabled: boolean; value: string | null } | null;
 /** Identity of a created item; `source_metadata` only from the server-side copies into a v3 (2.8b). */
 export type EstimateBatchCreatedId = { index: number; id: string; source_metadata?: Record<string, unknown> };
-export type EstimateBatchItem = Item;
 export type PreparedEstimateBatch = {
   createdIds: EstimateBatchCreatedId[];
   itemUpdates: ItemProjection[];
@@ -146,7 +161,7 @@ export async function prepareEstimateBatch(input: {
   /** Internal aggregate preparation only; never populated by the HTTP batch API. */
   createdIds?: EstimateBatchCreatedId[];
   /** Server-side copies only (lot 3.1): every item of the version, read by the caller at `expectedUpdatedAt`. */
-  targetItems?: readonly Item[];
+  targetItems?: readonly EstimateBatchItem[];
   /** Already-authorized version row loaded by the caller, skipping a duplicate `estimate_versions` read. */
   version?: Version;
   /** Capture the amounts exposed by a successful HTTP simulation. */
@@ -313,13 +328,25 @@ export async function prepareEstimateBatch(input: {
       }
       return loaded;
     }
-    for (let offset = 0; ; offset += 1000) {
-      const { data, error } = await supabase.from("estimate_items").select("*")
-        .eq("tenant_id", tenantId).eq("version_id", versionId)
-        .order("id").range(offset, offset + 999);
-      if (error) throw unavailable();
-      for (const item of data ?? []) loaded.set(item.id, { ...item });
-      if (!data || data.length < 1000) break;
+    const resize = input.operations.some(op => op.op === "update" && op.data.assembly_quantity !== undefined);
+    const page = { pageSize: 1000, concurrency: 4 } as const;
+    const items = () => supabase.from("estimate_items");
+    const rows = resize
+      ? readAllRows(() => items().select("*", { count: "exact" })
+          .eq("tenant_id", tenantId).eq("version_id", versionId), page)
+      : readAllRows(() => items().select(BATCH_FIELDS, { count: "exact" })
+          .eq("tenant_id", tenantId).eq("version_id", versionId), page);
+    const result = await rows.catch(() => null);
+    if (!result?.data || result.error) {
+      // A concurrent edit can change the count or remove a page. Report a stale
+      // version before a retryable read error so the editor can reload the draft.
+      await assertBatchVersionUnchanged();
+      throw unavailable();
+    }
+    for (const item of result.data) {
+      const source_metadata = "source_metadata" in item
+        ? item.source_metadata : { kit_metier: item.kit_metier === true };
+      loaded.set(item.id, { ...item, source_metadata });
     }
     return loaded;
   }
@@ -640,7 +667,7 @@ export async function prepareEstimateBatch(input: {
         const position = data.position ?? getMaxPosition(parentId) + 1;
         const isLine = data.item_type === "line";
         const parentLevel = data.title != null || isLine ? 0 : parentId ? resolveSectionLevel(idIndex, parentId) : 0;
-        const item: Item = {
+        const item: EstimateBatchItem = {
           h_mo_atelier_per_unit: null,
           h_mo_chantier_per_unit: null,
           h_mo_per_unit: null,

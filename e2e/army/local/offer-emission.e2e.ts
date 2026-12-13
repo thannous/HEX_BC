@@ -218,6 +218,17 @@ async function collected(messageId: string) {
   return { ...match, packet, pdf, portalUrl };
 }
 
+// The automatic supply coefficient is 1.02 without a supply type. Both first-offer paths
+// need the same 20.00 EUR sale price, including the one that never opens the estimate detail.
+async function saveTwentyEuroLine(ui: OfferUi, title: string) {
+  await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "20.00" });
+  await showEstimateColumn(ui.screen, "K FO");
+  const supplyCoefficient = ui.screen.getByLabel(`Coefficient fourniture K FO pour ${title}`, { exact: true });
+  await supplyCoefficient.fill("1");
+  await supplyCoefficient.press("Tab");
+  await ui.browser.keyboard.press("Control+s");
+}
+
 async function prepare(ui: OfferUi, caseId: string) {
   let originalTerms: { title: string; version: number } | null = null;
   let requestedPdfLayout: Record<string, unknown> | null = null;
@@ -247,12 +258,7 @@ async function prepare(ui: OfferUi, caseId: string) {
   await ui.browser.keyboard.press("Tab");
   await ui.screen.getByLabel(`Unité pour ${title}`, { exact: true }).fill("u");
   await ui.browser.keyboard.press("Tab");
-  await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "20.00" });
-  await showEstimateColumn(ui.screen, "K FO");
-  const supplyCoefficient = ui.screen.getByLabel(`Coefficient fourniture K FO pour ${title}`, { exact: true });
-  await supplyCoefficient.fill("1");
-  await supplyCoefficient.press("Tab");
-  await ui.browser.keyboard.press("Control+s");
+  await saveTwentyEuroLine(ui, title);
   await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
   await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
   // The totals prove quantity and price only. Wait for the typed unit too (a historical line keeps it in
@@ -2430,6 +2436,15 @@ async function nf03Gating(ui: OfferUi, versionId: string) {
 
 offerTest("NF03 first Affaire opening after editor PDF sends its original projection without reload", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
+  // A local campaign can run several scenarios against one collector. Keep all earlier receipts
+  // intact and require the sole new receipt to belong to the response observed after confirmation.
+  const networkFile = process.env.E2E_OFFER_NETWORK_LOG;
+  if (!networkFile) throw new Error("NF03 missing owned app network witness.");
+  const readNetwork = () => readJsonlWitness<{ kind: string; pid: number; role: string }>(
+    networkFile, { awaitTrailingRecordMs: 1000 },
+  );
+  const initialCollectorCalls = (await readNetwork()).filter((row) => row.role === "collector").length;
+  const initialReceipts = await receiptNames();
   const originalName = `${ui.army.runPrefix}-NF03-ORIGINAL`;
   const ids = await createEstimateViaWizard(ui, { projectName: originalName, title: "NF03 première ouverture Affaire" }, ui.army);
   const base = new URL(ui.app.baseUrl!).origin;
@@ -2502,10 +2517,14 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     const title = `${ui.army.runPrefix}-NF03-prestation`;
     await ui.screen.getByTestId("estimate-line-title-input").fill(title); await ui.browser.keyboard.press("Tab");
     await ui.screen.getByLabel(`Unité pour ${title}`, { exact: true }).fill("u"); await ui.browser.keyboard.press("Tab");
-    await setLineCoreValues(ui, title, { quantity: "1", unitPriceHt: "20.00" }); await ui.browser.keyboard.press("Control+s");
+    await saveTwentyEuroLine(ui, title);
     await expect.poll(async () => totals((await readEstimate(ui.browser, ids.versionId)).version), { timeout: 45000 }).toEqual([2000, 400, 2400]);
     await expect(ui.screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(À jour|Sauvegardé)$/);
     const beforePdf = await readEstimate(ui.browser, ids.versionId);
+    expect(beforePdf.items.find((item) => item.id === line.data.item.id)).toMatchObject({
+      quantity: 1, unit_code: "u", unit_price_ht_cents: 2000, k_fo: 1, k_fo_manual: true,
+      pu_ht_cents: 2000, line_total_ht_cents: 2000,
+    });
     await recordOfferEvidence(ui.army, "NF03-before-editor-pdf", { source: nf03Source(beforePdf), lineId: line.data.item.id, lineTitle: title, pages, receiptCount: (await receiptNames()).length });
     if (!Object.hasOwn(beforePdf.version, "approval_evaluated_at") || beforePdf.version.approval_evaluated_at !== null) throw new Error("NF03 missing prerequisite: approval_evaluated_at must really be NULL before editor PDF, without resetting it.");
     expect(beforePdf.project.name).toBe(originalName); expect(beforePdf.version.calc_engine_version).toBe(3); expect(beforePdf.version.status).toBe("draft");
@@ -2534,7 +2553,7 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     expect(typeof pdfState.body.data.sha256_hash === "string" && /^[a-f0-9]{64}$/.test(pdfState.body.data.sha256_hash)).toBe(true);
     expect(typeof pdfState.body.data.file_size_bytes === "number" && pdfState.body.data.file_size_bytes > 0).toBe(true);
     expect(pdfRequests.filter((request) => request.method === "POST").length).toBe(1); expect(pdfRequests.find((request) => request.method === "POST")?.sessionPresent).toBe(true);
-    expect(receiptsBefore.length).toBe(0);
+    expect(receiptsBefore).toEqual(initialReceipts);
     pagePhase = "first-affaire"; explicitAffaireOpenCount++;
     await openPage(ui, `/dashboard/affaires/${ids.projectId}`);
     const open = ui.screen.getByTestId("affaire-finish-line-email").getByRole("button", "Préparer l'envoi", { exact: true });
@@ -2555,25 +2574,28 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     await modal.getByLabel("Destinataire *", { exact: true }).fill("army-nf03@offer.invalid");
     await modal.getByLabel("Objet *", { exact: true }).fill("NF03 première offre Affaire");
     await modal.getByLabel("Message *", { exact: true }).fill("ARMY confirmation depuis la première projection Affaire.");
-    const networkFile = process.env.E2E_OFFER_NETWORK_LOG;
-    if (!networkFile) throw new Error("NF03 missing owned app network witness.");
-    const eventsBefore = await readJsonlWitness<{ kind: string; pid: number; role: string; allowed?: boolean }>(networkFile);
-    const installed = eventsBefore.filter((row) => row.kind === "guard-installed" && row.pid !== process.pid);
-    await recordOfferEvidence(ui.army, "NF03-before-confirmation", { ids, source: afterSource, gating: afterGating, leases, pages, explicitAffaireOpenCount, networkGuardInstalled: installed.length > 0,
-      receiptCount: (await receiptNames()).length, noReloadBeforeConfirm: true, outgoingHeadersUnmodified: true });
-    expect(installed.length > 0).toBe(true);
     await expect(modal.getByRole("button", "Envoyer", { exact: true })).toBeEnabled();
+    const eventsBefore = await readNetwork();
+    const collectorCallsBefore = eventsBefore.filter((row) => row.role === "collector").length;
+    const installed = eventsBefore.filter((row) => row.kind === "guard-installed" && row.pid !== process.pid);
+    const atConfirmation = await receiptNames();
+    await recordOfferEvidence(ui.army, "NF03-before-confirmation", { ids, source: afterSource, gating: afterGating, leases, pages, explicitAffaireOpenCount, networkGuardInstalled: installed.length > 0,
+      initialCollectorCalls, collectorCallsBefore, receiptCount: atConfirmation.length, noReloadBeforeConfirm: true, outgoingHeadersUnmodified: true });
+    expect(atConfirmation).toEqual(initialReceipts);
+    expect(requests).toHaveLength(0);
+    expect(installed.length > 0).toBe(true);
+    expect(collectorCallsBefore).toBe(initialCollectorCalls);
     pagePhase = "sending";
     const [response] = await Promise.all([ui.browser.waitForResponse(sendUrl, { timeout: 120000 }), modal.getByRole("button", "Envoyer", { exact: true }).click()]);
     const reply = await response.json<{ ok: boolean; data?: { message_id?: string }; error?: { code?: string } }>();
     const after = await readEstimate(ui.browser, ids.versionId), receiptsAfter = await receiptNames();
-    const eventsAfter = await readJsonlWitness<{ kind: string; pid: number; role: string }>(networkFile);
+    const collectorCallsAfter = (await readNetwork()).filter((row) => row.role === "collector").length;
     await recordOfferEvidence(ui.army, "NF03-actual-response", { ids, originalName, responseStatus: response.status, ok: reply.ok, errorCode: reply.error?.code ?? null,
       requests, leases, beforeAffaire: beforeSource, currentAfterAffaire: afterSource, after: nf03Source(after), pages, explicitAffaireOpenCount,
       sealPayloadVersion: after.version.seal_payload_version ?? null, sealHashPresent: typeof after.version.seal_hash === "string" && /^[a-f0-9]{64}$/.test(after.version.seal_hash),
       receiptCountBefore: receiptsBefore.length, receiptCountAfter: receiptsAfter.length, newReceiptCount: receiptsAfter.filter((name) => !receiptsBefore.includes(name)).length,
       messageIdSha256: typeof reply.data?.message_id === "string" ? digest(reply.data.message_id) : null,
-      collectorCallsBefore: eventsBefore.filter((row) => row.role === "collector").length, collectorCallsAfter: eventsAfter.filter((row) => row.role === "collector").length,
+      collectorCallsBefore, collectorCallsAfter,
       noReloadBeforeConfirm: true, outgoingHeadersUnmodified: true, complementaryProof: { nativeCountsQualified: false, documentSealAndCapability: "root independent exclusive native qualification required" } });
     // A genuine stale first projection retains this HTTP/body/source/collector RED.
     expect(response.status).toBe(200); expect(reply.ok).toBe(true); expect(requests.length).toBe(1);
@@ -2582,8 +2604,12 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     expect(leases.some((lease) => ["POST", "PATCH"].includes(lease.method) && lease.sessionSha256 === requests[0].ownSessionSha256)).toBe(true);
     expect(leases.some((lease) => lease.forced)).toBe(false); expect(explicitAffaireOpenCount).toBe(1);
     expect(after.version.status).toBe("sent"); expect(after.version.seal_payload_version).toBe(5); expect(totals(after.version)).toEqual([2000, 400, 2400]);
+    expect(collectorCallsAfter).toBeGreaterThan(collectorCallsBefore);
     expect(receiptsAfter.filter((name) => !receiptsBefore.includes(name)).length).toBe(1);
     const receipt = await collected(reply.data!.message_id!);
+    expect(receiptsAfter).toEqual([...initialReceipts, path.basename(receipt.directory)].sort());
+    // The response can arrive while the dialog is still consuming the receipt.
+    await expect(modal).not.toBeVisible();
     await recordOfferEvidence(ui.army, "NF03-collector-bound", { ids, receipt: receipt.receipt, messageIdSha256: digest(reply.data!.message_id!), pdfSha256: digest(receipt.pdf),
       actualBase64PdfMatches: digest(Buffer.from(receipt.packet.payload.attachments[0].content, "base64")) === digest(receipt.pdf), nativeCountsQualified: false });
   } catch (error) { primaryBodyFailed = true; throw error; }
@@ -2591,7 +2617,9 @@ offerTest("NF03 first Affaire opening after editor PDF sends its original projec
     const errors: string[] = [];
     try {
       const modal = ui.screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
-      if ((await modal.count()) === 1) await modal.getByRole("button", "Annuler", { exact: true }).click();
+      if (primaryBodyFailed && await modal.count() === 1 && await modal.isVisible()) {
+        await modal.getByRole("button", "Annuler", { exact: true }).click();
+      }
     } catch (error) { errors.push(error instanceof Error ? error.name : "UnknownError"); }
     for (const route of [sendUrl, leasePattern, pdfUrl, pagePattern]) {
       try { await ui.browser.unroute(route); } catch (error) { errors.push(error instanceof Error ? error.name : "UnknownError"); }

@@ -104,7 +104,7 @@ async function resolveEstimateCalculationContext(input: {
   tenantId: string;
   projectUserId: string;
   version: EstimateTotalsVersionConfig;
-  lineItems: EstimateItemRecord[];
+  lineItems: Pick<EstimateItemRecord, "labor_role_id" | "labor_role_atelier_id" | "labor_role_chantier_id">[];
   captureDependencies?: boolean;
   referenceDependencies?: EstimateCalculationDependencies;
 }): Promise<ResolvedEstimateCalculationContext> {
@@ -412,7 +412,7 @@ export async function resolveEstimateV3LineContext(input: {
   tenantId: string;
   projectUserId: string;
   version: EstimateV3TotalsVersionConfig;
-  lineItems: Array<EstimateItemRecord & EstimateV3LineRecord>;
+  lineItems: EstimateV3LineRecord[];
 }): Promise<{ laborRatesById: Map<string, number>; laborSplitEnabled: boolean }> {
   const resolved = await resolveEstimateCalculationContext({ ...input, version: { ...input.version, margin_mode: "fixed" } });
   return { laborRatesById: resolved.laborRatesById, laborSplitEnabled: resolved.isLaborSplitEnabled };

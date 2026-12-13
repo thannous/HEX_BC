@@ -112,7 +112,11 @@ function readOnlyDatabase() {
       return { maybeSingle: () => kitTariffs(input, supplierPriceId) };
     } } as never;
   });
+  const itemReads: string[] = [];
+  const beforeItemRange = vi.fn<(start: number) => void>();
   const from = vi.fn((table: string) => {
+    let projection = "*";
+    let exact = false;
     if (!(table in rows)) throw new Error(`Unexpected read ${table}`);
     const filters: Array<(row: Row) => boolean> = [];
     let start = 0;
@@ -121,8 +125,12 @@ function readOnlyDatabase() {
     let required = false;
     const ordering: Array<{ column: string; ascending: boolean }> = [];
     const response = () => {
+      if (table === "estimate_items") beforeItemRange(start);
       let found = rows[table].filter((row) => filters.every((filter) => filter(row)));
       const count = found.length;
+      if (table === "estimate_items" && start > 0 && start >= count) {
+        return { count: null, data: null, error: { code: "PGRST103", message: "Invalid range" } };
+      }
       found = [...found].sort((a, b) => {
         for (const order of ordering) {
           const left = a[order.column];
@@ -133,12 +141,28 @@ function readOnlyDatabase() {
         }
         return 0;
       }).slice(start, end + 1);
-      return { data: structuredClone(one ? found[0] ?? null : found), count,
+      if (table === "estimate_items" && projection !== "*") {
+        found = found.map(row => Object.fromEntries(projection.split(",").map(key => {
+          if (key === "kit_metier:source_metadata->kit_metier") {
+            const meta = row.source_metadata as Row | undefined;
+            return ["kit_metier", meta?.kit_metier ?? null];
+          }
+          return [key, row[key]];
+        })));
+      }
+      return { data: structuredClone(one ? found[0] ?? null : found), count: exact ? count : null,
         error: required && found.length !== 1
           ? { code: "PGRST116", message: "Missing row" } : null };
     };
     const query = {
-      select: () => query,
+      select: (fields = "*", options?: { count: "exact" }) => {
+        exact = options?.count === "exact";
+        if (table === "estimate_items") {
+          projection = fields.replace(/\s+/g, "");
+          itemReads.push(projection);
+        }
+        return query;
+      },
       eq: (column: string, value: unknown) => {
         equality(table, column, value);
         filters.push((row) => row[column] === value);
@@ -160,7 +184,7 @@ function readOnlyDatabase() {
     };
     return query;
   });
-  return { rows, version, from, rpc, commit, kitTariffs, forbiddenWrite, equality };
+  return { rows, version, from, rpc, commit, kitTariffs, forbiddenWrite, equality, itemReads, beforeItemRange };
 }
 
 function postDryRun(operations: BatchOperationInput[], token = UPDATED_AT) {
@@ -186,6 +210,101 @@ describe("executeEstimateBatch", () => {
   afterEach(() => {
     if (originalBatchLimit === undefined) delete process.env.ESTIMATE_BATCH_MAX_OPERATIONS;
     else process.env.ESTIMATE_BATCH_MAX_OPERATIONS = originalBatchLimit;
+  });
+
+  it("only requests the kit flag from import metadata for ordinary edits", async () => {
+    const input = {
+      ...line(), source_metadata: { import: { sheet: "Feuille 8", cell: "J52" } },
+      snapshot_gross_ht_cents: 9500, source_file_name: "long-import.xlsx",
+    };
+    db.rows.estimate_items[1] = input;
+    const result = await executeEstimateBatch(VERSION_ID, [
+      { op: "update", id: ITEM_ID, data: { title: "Conduite révisée" } },
+    ], { ...OPTIONS, dryRun: true });
+    expect(result).toMatchObject({ committed: false, results: [{ status: "ok" }],
+      preview: { total_ht_cents: { before: 1000, after: 1000 } } });
+    expect(db.itemReads).toHaveLength(1);
+    expect(db.itemReads[0]).toContain("kit_metier:source_metadata->kit_metier");
+    expect(db.itemReads[0]).not.toMatch(/(^|,)(?:\*|source_metadata|source_file_name|snapshot_\w+)(?:,|$)/);
+    expect(db.forbiddenWrite).not.toHaveBeenCalled();
+  });
+
+  it.each([[true, "ok"], ["true", "error"], [false, "error"]] as const)(
+    "preserves the section depth rule for a kit marker of %j", async (kit, status) => {
+      db.rows.estimate_items.push({
+        ...section(), id: CHILD_ID, parent_id: SECTION_ID, position: 2, source_metadata: { kit_metier: kit },
+      });
+      const result = await executeEstimateBatch(VERSION_ID, [
+        { op: "update", id: ITEM_ID, data: { parent_id: CHILD_ID } },
+      ], { ...OPTIONS, dryRun: true });
+      expect(result.results[0].status).toBe(status);
+      expect(db.forbiddenWrite).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the original composition for the entire batch if a later operation resizes an assembly", async () => {
+    db.rows.estimate_items[0].source_metadata = { kit_metier: true, ouvrage_quantity: 0 };
+    Object.assign(db.rows.estimate_items[1], { quantity: 0, source_metadata: {
+      ouvrage_composition: { quantity: { base: 2.5, factor: 0, applied: 0 } },
+    } });
+    const result = await executeEstimateBatch(VERSION_ID, [
+      { op: "update", id: ITEM_ID, data: { title: "Conduite" } },
+      { op: "update", id: SECTION_ID, data: { assembly_quantity: 3 } },
+    ], { ...OPTIONS, dryRun: true });
+    expect(result).toMatchObject({ committed: false, results: [{ status: "ok" }, { status: "ok" }],
+      preview: { total_ht_cents: { before: 0, after: 7500 } } });
+    expect(db.itemReads).toEqual(["*"]);
+    expect(db.forbiddenWrite).not.toHaveBeenCalled();
+  });
+
+  function addSecondPage() {
+    let lastId = ITEM_ID;
+    for (let i = 2; i <= 1000; i++) {
+      lastId = "55555555-5555-4555-8555-" + String(i).padStart(12, "0");
+      db.rows.estimate_items.push(line(lastId, i));
+    }
+    Object.assign(db.version, { total_ht_cents: 1_000_000, total_tax_cents: 200_000, total_ttc_cents: 1_200_000 });
+    return lastId;
+  }
+
+  it("counts a line from the second page once in the estimate before and after the edit", async () => {
+    const lastId = addSecondPage();
+    const result = await executeEstimateBatch(VERSION_ID, [
+      { op: "update", id: lastId, data: { quantity: 3 } },
+    ], { ...OPTIONS, dryRun: true });
+    expect(result).toMatchObject({
+      committed: false, results: [{ status: "ok" }],
+      preview: { total_ht_cents: { before: 1_000_000, after: 1_002_000 } },
+    });
+    expect(db.beforeItemRange.mock.calls).toEqual([[0], [1000]]);
+    expect(db.commit).not.toHaveBeenCalled();
+  });
+
+  it.each(["insert", "remove"] as const)("keeps a version conflict when another edit changes page two (%s)", async (change) => {
+    addSecondPage();
+    db.beforeItemRange.mockImplementation((start) => {
+      if (start !== 1000) return;
+      db.version.updated_at = "2026-02-21T10:00:01.000Z";
+      if (change === "insert") db.rows.estimate_items.push(line("66666666-6666-4666-8666-666666666666", 1001));
+      else db.rows.estimate_items.pop();
+    });
+    await expect(executeEstimateBatch(VERSION_ID, [
+      { op: "update", id: ITEM_ID, data: { title: "Ligne modifiée" } },
+    ], OPTIONS)).rejects.toMatchObject({ status: 409, code: "VERSION_CONFLICT" });
+    expect(db.beforeItemRange).toHaveBeenLastCalledWith(1000);
+    expect(db.commit).not.toHaveBeenCalled();
+    expect(db.forbiddenWrite).not.toHaveBeenCalled();
+  });
+
+  it("refuses a duplicate row before computing a partial total", async () => {
+    db.rows.estimate_items.push(line());
+    await expect(executeEstimateBatch(VERSION_ID, [
+      { op: "update", id: ITEM_ID, data: { quantity: 3 } },
+    ], { ...OPTIONS, dryRun: true })).rejects.toMatchObject({
+      status: 503, code: "ESTIMATE_BATCH_READ_UNAVAILABLE",
+    });
+    expect(db.commit).not.toHaveBeenCalled();
+    expect(db.forbiddenWrite).not.toHaveBeenCalled();
   });
 
   it("previews a description edit without revalidating the retained analysis", async () => {

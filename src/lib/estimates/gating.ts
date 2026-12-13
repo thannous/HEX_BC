@@ -47,14 +47,14 @@ import {
   planProvisionalQuantityMentions,
 } from "@/lib/estimates/provisional-quantity";
 import { requiresStatusReason } from "@/lib/estimates/status-reason";
-import { readTakeoffProvision } from "@/lib/estimates/takeoff-provision";
+import { readTakeoffProvision, TAKEOFF_PROVISION_KEY } from "@/lib/estimates/takeoff-provision";
 import { isRecalledInLimits, listExclusionRecallLines } from "@/lib/estimates/offer-limits-recall";
 import { unitFromDesignationEnd } from "@/lib/units/stated-unit";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { loadCanonicalFixedDiscountEvidence } from "./fixed-discount-evidence-server";
 import { reportError } from "@/lib/observability/error-reporter";
 import { readImposedPuLines } from "./imposed-pu-review-server";
-import { readAllEstimateItems } from "./read-all-items-server";
+import { readAllEstimateItems, readEstimateGatingItems } from "./read-all-items-server";
 import { evaluateRules } from "./rule-evaluation-server";
 import type { EstimateRuleUnavailableSignal, EstimateRuleViolation } from "./approval-types";
 import { fetchVersionZeroDraftSummary } from "./version-zero-drafts";
@@ -259,7 +259,8 @@ function buildItemIdsByFlag(
   return result;
 }
 
-type GatingItem = Awaited<ReturnType<typeof readAllEstimateItems>>[number];
+type FullItem = Awaited<ReturnType<typeof readAllEstimateItems>>[number];
+type GatingItem = FullItem | Awaited<ReturnType<typeof readEstimateGatingItems>>[number];
 type ItemIdsByFlag = ReturnType<typeof buildItemIdsByFlag>;
 type QualityFlagsByItemId = ReturnType<typeof computeEstimateQualityFlagsByItemId>;
 type SendGatingSources = Awaited<ReturnType<typeof loadSendGatingSources>>;
@@ -269,7 +270,10 @@ type FlaggedItemIds<Key extends EstimateGatingFlagKey> = Record<Key, Set<string>
 type GatingFlagBuckets = { blockingFlags: EstimateGatingFlag[]; warningFlags: EstimateGatingFlag[] };
 
 /** Everything the send control reads at once: the lines, the version's documents and register, the tenant settings. */
-async function loadSendGatingSources(input: EvaluateEstimateSendGatingInput) {
+async function loadSendGatingSources<T extends GatingItem>(
+  input: EvaluateEstimateSendGatingInput,
+  readItems: (scope: Parameters<typeof readAllEstimateItems>[0]) => Promise<T[]>
+) {
   const { supabase, tenantId, version, project } = input;
   // TI-682, lot C: the lines whose stored offer choice the reader could not read (it hands them a null choice).
   const unreadableOfferChoiceIds = new Set<string>();
@@ -283,7 +287,7 @@ async function loadSendGatingSources(input: EvaluateEstimateSendGatingInput) {
     blockingOverride,
     warningOverride,
   ] = await Promise.all([
-    readAllEstimateItems({ supabase, tenantId, versionId: version.id, unreadableOfferChoiceIds }),
+    readItems({ supabase, tenantId, versionId: version.id, unreadableOfferChoiceIds }),
     readAllRows(() => supabase
       .from("margin_tiers")
       .select("id", { count: "exact" })
@@ -496,7 +500,9 @@ function flagEngine3PricedLines(input: {
     // the estimates sent before this lot did not say it either).
     const provisional = readOfferProvisionalQuantity(item);
     if (provisional) provisionalMentions.push({ itemId: item.id, mention: composeProvisionalQuantityMention(item, provisional) });
-    else if (!unreadableChoiceItemIds.has(item.id) && readTakeoffProvision(item.source_metadata)?.kind === "hypothesis") {
+    else if (!unreadableChoiceItemIds.has(item.id) && readTakeoffProvision(
+      "source_metadata" in item ? item.source_metadata : { [TAKEOFF_PROVISION_KEY]: item.takeoff_provision }
+    )?.kind === "hypothesis") {
       itemIdsByFlag.takeoff_hypothesis_without_mention.add(item.id);
     }
     const flags = qualityFlagsByItemId[item.id] ?? [];
@@ -623,14 +629,14 @@ function mergeFlaggedItemIds(
 }
 
 /** The tenant's business rules on the version, with the fixed discount evidence when the version carries one. */
-async function evaluateSendRules(input: EvaluateEstimateSendGatingInput & { items: GatingItem[] }, reuseItemsForDiscount: boolean) {
+async function evaluateSendRules(input: EvaluateEstimateSendGatingInput & { items: GatingItem[] }, discountItems?: FullItem[]) {
   const { supabase, tenantId, version, project, items } = input;
   const fixedDiscountEvidence = version.discount_amount_cents != null && project.user_id &&
     version.tenant_id === tenantId && typeof version.status === "string" && typeof version.updated_at === "string" &&
     typeof version.content_revision === "number"
     ? await loadCanonicalFixedDiscountEvidence({
         supabase, tenantId, projectUserId: project.user_id,
-        ...(reuseItemsForDiscount ? { items } : {}),
+        ...(discountItems ? { items: discountItems } : {}),
         authorizedVersion: { ...version, status: version.status, updated_at: version.updated_at, content_revision: version.content_revision },
       })
     : null;
@@ -941,9 +947,8 @@ function pushRegisterGatingFlags(input: GatingFlagBuckets & {
   });
 }
 
-async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, reuseItemsForDiscount: boolean) {
+async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, sources: SendGatingSources, discountItems?: FullItem[]) {
   const { supabase, tenantId, version, project } = input;
-  const sources = await loadSendGatingSources(input);
   const { items, stalePriceDays } = sources;
 
   const staleSupplierPriceItemIds = await findStaleSupplierPriceItemIds({ supabase, tenantId, items, stalePriceDays });
@@ -986,7 +991,7 @@ async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, reuseI
     lineStatuses, pricedLines.itemIdsByFlag, offerLimits.itemIdsByFlag, versionConditions, offerRecall,
   ]);
 
-  const rulesEvaluation = await evaluateSendRules({ ...input, items }, reuseItemsForDiscount);
+  const rulesEvaluation = await evaluateSendRules({ ...input, items }, discountItems);
 
   const blockingFlags: EstimateGatingFlag[] = [];
   const warningFlags: EstimateGatingFlag[] = [];
@@ -1014,15 +1019,21 @@ async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, reuseI
     stalePriceDays,
     checkedAt: new Date().toISOString(),
   };
-  return { gating, items };
-}
-
-export async function evaluateEstimateSendGating(input: EvaluateEstimateSendGatingInput): Promise<EstimateSendGatingResult> {
-  const { gating } = await evaluateSendGating(input, false);
   return gating;
 }
 
+export async function evaluateEstimateSendGating(
+  input: EvaluateEstimateSendGatingInput & { preview?: boolean }
+): Promise<EstimateSendGatingResult> {
+  // A fixed discount on an old engine needs the complete rows for its monetary proof.
+  const projected = input.preview && (input.version.discount_amount_cents == null || isEngine3Version(input.version));
+  const sources = await loadSendGatingSources<GatingItem>(input, projected ? readEstimateGatingItems : readAllEstimateItems);
+  return evaluateSendGating(input, sources);
+}
+
 /** Present the lines from the same authorized read that produced the verdict. */
-export function evaluateEstimateSendGatingWithItems(input: EvaluateEstimateSendGatingInput) {
-  return evaluateSendGating(input, true);
+export async function evaluateEstimateSendGatingWithItems(input: EvaluateEstimateSendGatingInput) {
+  const sources = await loadSendGatingSources(input, readAllEstimateItems);
+  const gating = await evaluateSendGating(input, sources, sources.items);
+  return { gating, items: sources.items };
 }
