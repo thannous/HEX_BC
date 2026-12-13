@@ -9,7 +9,7 @@ import type { Selection, ShardDurations, ShardPlan } from "./select-journeys.ts"
 const pilots: Record<string, { sha256: string; seconds: Readonly<Record<string, number>> }> = {
   // Mean first-attempt seconds on PRs #1290 and #1291, runs 48839631528 and 48841117335.
   "e2e/army/critical/hub-launch-metre.e2e.ts": {
-    sha256: "414428bfa5c0bb8475a193910abd6dc315b00e8ed357b490f6dcfdefdf812a9e",
+    sha256: "7077f8ed87b94477a884feeae0a5697392f5cad1d4f6e062e9a9700875b22c0d",
     seconds: { HUB01: 11.9, PRE01: 15.1, PRE02: 9.7, PRE03: 7.4, PRE04: 10.2, PRE05: 7.6, PRE06: 8.7, PRE07: 8.3 },
   },
   "e2e/army/local/engine-v3-editor-actions.e2e.ts": {
@@ -71,15 +71,23 @@ export function discoverScenarios(file: string, pairs: readonly {
   return discovered;
 }
 
+function matchesPilotSource(file: string, root: string) {
+  try {
+    return hash("sha256", fs.readFileSync(path.join(root, file))) === pilots[file].sha256;
+  } catch {
+    return false;
+  }
+}
+
+export function changedScenarioPilots(root: string) {
+  return Object.keys(pilots).filter((file) => !matchesPilotSource(file, root));
+}
+
 function eligiblePilot(files: string[], root: string) {
   const file = files.find((entry) => entry !== LOGIN_SETUP);
   if (files.length !== 2 || !files.includes(LOGIN_SETUP) || !file || !scenarioDurations(file)) return;
   // An edited pilot may introduce a new or ordered case. Qualify that file whole.
-  try {
-    if (hash("sha256", fs.readFileSync(path.join(root, file))) !== pilots[file].sha256) return;
-  } catch {
-    return;
-  }
+  if (!matchesPilotSource(file, root)) return;
   const weights = Object.entries(pilots[file].seconds).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return { file, weights, seconds: weights.reduce((sum, [, weight]) => sum + weight, 0), count: 1 };
 }
