@@ -58,8 +58,12 @@ type DossierAnalysisOptions = {
 export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer, "origin" | "transportLog" | "workspace">) {
   /** Signs `email` in on this file's server, after leaving any session this browser context holds there. */
   async function signInAs(ui: Parameters<typeof signIn>[0], email: string) {
-    await ui.browser.clearCookies({ domain: new URL(getServer().origin).hostname });
-    await signIn(ui, getServer().origin, email);
+    const { origin } = getServer();
+    // An open dossier can refresh after the session is cleared. Its redirect to /login then
+    // cancels the next member's navigation (AUTO02). Leave the page while it still has its session.
+    await ui.app.open("about:blank");
+    await ui.browser.clearCookies({ domain: new URL(origin).hostname });
+    await signIn(ui, origin, email);
   }
   async function uploadDossierPlan(ui: ReturnType<typeof hydratedUi>, projectId: string, name: string, email: string,
     dossier: "empty" | "opened" = "empty", until: "classified" | "classifying" = "classified",

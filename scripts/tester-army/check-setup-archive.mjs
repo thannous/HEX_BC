@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { availableParallelism } from "node:os";
 import { promisify } from "node:util";
-import { cp, mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOCAL_JOURNEYS_OUTSIDE_SELECTIONS } from "./journey-preflight.mjs";
@@ -56,7 +56,8 @@ const path = require("node:path");
   if (scenario === "source-link") await fs.symlink(process.env.HARNESS_OUTSIDE,path.join(output,"profile-"+manifest.startedAt.replace(/[:.]/g,"-"),"foreign"),"junction");
   if (!["no-logs","source-link","destination-link","log-link"].includes(scenario)) {
     await fs.mkdir(path.join(output,"logs"),{recursive:true});
-    await fs.appendFile(path.join(output,"logs/app.log"),"CURRENT "+process.env.E2E_LOGIN_PASSWORD+" Bearer arbitrary-token?token=current-token\\n");
+    if (process.env.HARNESS_APP_LOG === "rotated") await fs.writeFile(path.join(output,"logs/app.log"),"Rotated\\n");
+    if (process.env.HARNESS_APP_LOG !== "unchanged") await fs.appendFile(path.join(output,"logs/app.log"),"CURRENT "+process.env.E2E_LOGIN_PASSWORD+" Bearer arbitrary-token?token=current-token\\n");
     if (process.env.E2E_COVERAGE_NETWORK_LOG) await fs.writeFile(process.env.E2E_COVERAGE_NETWORK_LOG,JSON.stringify({kind:critical ? "guard-installed" : "current-network",password:process.env.E2E_LOGIN_PASSWORD})+"\\n");
   }
   process.stdout.write("setup stdout "+process.env.E2E_LOGIN_PASSWORD+"\\n");
@@ -307,6 +308,75 @@ test("source-junction", async f => {
 });
 test("application-log-junction", async f => {
   await symlink(f.outside, path.join(f.output, "logs"), "junction"); await execute(f, "log-link"); const { archive } = await failedManifest(f); assert.ok(!(await allText(archive)).includes("outside-owner-bytes")); assert.equal(await readFile(path.join(f.outside, "app.log"), "utf8"), "outside-owner-bytes\n");
+});
+test("application-log-archives-only-current-append", async f => {
+  const output = path.join(f.cwd, ".e2e/army/critical");
+  const file = path.join(output, "logs/app.log");
+  await mkdir(path.dirname(file), { recursive: true });
+  const old = "Mémoire du premier passage 🛠\n";
+  await writeFile(file, old);
+  const runs = [];
+  for (let i = 1; i <= 2; i++) {
+    const run = await execute(f, "critical-fresh", {}, "critical");
+    assert.equal(run.exitCode, 0, run.stderr);
+    const cumulative = await readFile(file, "utf8");
+    assert.equal(run.manifest.appLog.sha256, digest(cumulative));
+    const folder = path.join(f.cwd, run.manifest.archive.path);
+    const manifestBytes = await readFile(path.join(folder, "manifest.json"));
+    assert.equal(digest(manifestBytes), run.manifest.archive.manifestSha256);
+    const { appLog } = JSON.parse(manifestBytes);
+    const archived = path.join(folder, "logs/app.log");
+    assert.equal(path.join(f.cwd, appLog.path), archived);
+    const current = await readFile(archived, "utf8");
+    assert.equal(appLog.sha256, digest(current));
+    assert.ok(current.startsWith("CURRENT "));
+    assert.ok(!current.includes(secret) && !current.includes("arbitrary-token") && !current.includes("current-token"));
+    assert.equal(cumulative, old + current.repeat(i));
+    assert.match(appLog.scope, /append since initial snapshot/);
+    if (process.platform !== "win32") assert.equal((await stat(archived)).mode & 0o077, 0);
+    runs.push({ archived, current });
+  }
+  assert.notEqual(runs[0].archived, runs[1].archived);
+  assert.equal(await readFile(runs[0].archived, "utf8"), runs[0].current);
+});
+test("application-log-keeps-whole-redaction-at-the-append-boundary", async f => {
+  const output = path.join(f.cwd, ".e2e/army/critical");
+  const file = path.join(output, "logs/app.log");
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, "Previous line\nBearer ");
+  const run = await execute(f, "critical-fresh", {}, "critical");
+  assert.equal(run.exitCode, 0, run.stderr);
+  const archive = path.join(f.cwd, run.manifest.archive.path);
+  const { appLog } = JSON.parse(await readFile(path.join(archive, "manifest.json"), "utf8"));
+  const archived = await readFile(path.join(f.cwd, appLog.path), "utf8");
+  assert.equal(archived, await readFile(file, "utf8"));
+  assert.equal(appLog.sha256, digest(archived));
+  assert.match(appLog.scope, /cumulative/);
+  assert.ok(!archived.includes("CURRENT") && !archived.includes(secret));
+});
+test("application-log-empty-append-and-replacement", async f => {
+  const file = path.join(f.cwd, ".e2e/army/critical/logs/app.log");
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, "Previous pass\n");
+  for (const mode of ["unchanged", "rotated"]) {
+    const run = await execute(f, "critical-fresh", { HARNESS_APP_LOG: mode }, "critical");
+    assert.equal(run.exitCode, 0, run.stderr);
+    const archive = path.join(f.cwd, run.manifest.archive.path);
+    const { appLog } = JSON.parse(await readFile(path.join(archive, "manifest.json"), "utf8"));
+    const kept = await readFile(path.join(f.cwd, appLog.path), "utf8");
+    assert.equal(appLog.sha256, digest(kept));
+    const whole = await readFile(file, "utf8");
+    assert.equal(run.manifest.appLog.sha256, digest(whole));
+    if (mode === "unchanged") {
+      assert.equal(kept, "");
+      assert.equal(whole, "Previous pass\n");
+    } else {
+      assert.equal(kept, whole);
+      assert.match(kept, /^Rotated\nCURRENT /);
+      assert.match(appLog.scope, /cumulative/);
+      assert.ok(!kept.includes(secret));
+    }
+  }
 });
 test("fresh-success-contract", async f => {
   await mkdir(path.join(f.output, "artifacts/business"), { recursive: true }); await writeFile(path.join(f.output, "artifacts/business/ARMY-OLD-stale.json"), '{"marker":"STALE-BUSINESS"}\n');

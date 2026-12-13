@@ -6,7 +6,8 @@ const takeoff = "/api/affaires/00000000-0000-4000-8000-000000000001/takeoff";
 /**
  * The API routes a page of the development journeys reads as soon as it mounts, compiled before the journey opens it.
  *
- * The development phase runs on `next dev`, which compiles a route the first time it is asked for. While webpack
+ * The owned development phase uses Turbopack. Compile the first reads separately from the UI assertions
+ * with either compiler. Even unrelated routes could hold a navigation on the previous server. While webpack
  * compiles, Next marks every entry it rebuilds as building and holds any request for one of them until the compile
  * ends (`ensurePage`, next/dist/server/dev/on-demand-entry-handler.js): a page's own navigations wait as well. A read a
  * page starts on mount, cold, thus holds the journey's next navigation behind its compile. On the hub, the plans card
@@ -39,6 +40,7 @@ export const DEVELOPMENT_PAGE_READS = {
   /** The review reads these together. A cold plan or item route can stall even the already compiled finds read. */
   "affaire-takeoff-review": [
     `${takeoff}/item-detail/plan`,
+    `${takeoff}/count-marks`,
     `${takeoff}/items/00000000-0000-4000-8000-000000000002`,
     `${takeoff}/items/finds`,
   ],

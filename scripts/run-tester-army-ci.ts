@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { createClient } from "@supabase/supabase-js";
+import { compactPhaseArchives } from "./tester-army/ci-archive-copies";
 import { selectBusinessCorpus } from "./tester-army/business-corpus-selection";
 
 import {
@@ -860,11 +861,16 @@ function retainEvidence(context = mainContext) {
       if (entry.isDirectory()) { if (entry.name === "sessions") throw new Error("Browser sessions cannot be published."); inspect(file); continue; }
       const bytes = fs.readFileSync(file);
       if (failsPrivacyCheck(bytes.toString("utf8"))) throw new Error("CI evidence failed the privacy check; upload is forbidden.");
-      files.push({ path: path.relative(evidence, file).replaceAll("\\", "/"), sha256: createHash("sha256").update(bytes).digest("hex") });
+      files.push({ path: path.relative(evidence, file).split(path.sep).join("/"), sha256: createHash("sha256").update(bytes).digest("hex") });
     }
   }
   inspect(evidence);
   manifest.files = files;
+  if ((suite === "critical" || suite === "full") && manifest.status === "passed") {
+    const retained = compactPhaseArchives(evidence, files);
+    manifest.files = retained;
+    manifest.archiveCopies = files.length - retained.length;
+  }
   manifest.privacy = "passed";
 }
 

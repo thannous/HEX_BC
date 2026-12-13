@@ -17,6 +17,19 @@ Vérifier si `army-build` a publié à temps, puis comparer sa preuve à
 `Verified main advance` confirme le parent testé si `main` a avancé.
 Sans archive vérifiée, le groupe recompile.
 
+## Fichiers identiques dans les preuves
+
+Un lot réussi de `critical` ou `full` peut partager ses fichiers avec son
+archive `runs/<date>/`. Conserver **toute la phase** pour relire cette archive.
+Le champ `archiveCopies` du manifeste de phase compte les copies partagées.
+
+Pour chaque entrée du manifeste de l’archive, ouvrir le chemin relatif dans
+l’archive puis, s’il manque, dans la phase. Par exemple, vérifier l’empreinte
+SHA-256 de `full/report.json` si `full/runs/<date>/report.json` est absent.
+
+Les journaux, les fichiers différents, les lots en échec et les archives
+sources sous `.e2e/army/critical/runs/` restent complets.
+
 ## Matrice RLS
 
 `DB_CI_PARALLEL_PGTAP=1 npm run db:ci:local` répartit pgTAP sur trois
