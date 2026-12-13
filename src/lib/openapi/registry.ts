@@ -3368,7 +3368,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     ],
     responses: {
       "200": {
-        description: "Détail complet par défaut. Envoyer le type de revue seul dans Accept pour obtenir les lignes à jour avec la pagination demandée. La page initiale contient le métré, les avertissements, les tableaux, la confiance et les métadonnées du résultat disponible. Les pages suivantes contiennent l’identifiant du métré et les lignes.",
+        description: "Détail complet par défaut. Envoyer le type de revue seul dans Accept pour obtenir les lignes à jour par groupes de une à cinq pages consécutives de la taille demandée. Reprendre après la dernière ligne reçue. Le premier groupe contient le métré, les avertissements, les tableaux, la confiance et les métadonnées du résultat disponible. Les groupes suivants contiennent l’identifiant du métré et les pages de lignes.",
         contents: [
           { contentType: "application/json", schema: apiTakeoffJobDetailSchemaDefinition },
           { contentType: JOB_REVIEW_MEDIA_TYPE, schema: successResponseSchemaDefinition("ApiTakeoffJobReviewPage", takeoffJobReviewPageSchema) },

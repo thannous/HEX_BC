@@ -731,6 +731,45 @@ describe("takeoff job server helpers (TKF-009)", () => {
     });
   });
 
+  it("counts the shared review result in the three MiB response budget", async () => {
+    const items = Array.from({ length: 5 }, (_, i) => baseItem({
+      id: "90909090-9090-4090-8090-" + (i + 1).toString().padStart(12, "0"),
+      metadata: { content: "x".repeat(550_000) },
+    }));
+    const results = [baseResult({ provider_meta: { source: "é".repeat(1_000_000) } })];
+    const supabase = createSupabaseMock({ items, results });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ supabase, userId: USER_ID, tenantId: TENANT_ID, tenantRole: "engineer" } as never);
+    const request = new Request(`http://localhost/api/takeoff/jobs/${JOB_ID}?items_limit=1`,
+      { headers: { Accept: JOB_REVIEW_MEDIA_TYPE } });
+    const response = await readJob(request, { params: Promise.resolve({ jobId: JOB_ID }) });
+    expect(response.status).toBe(200);
+    const body = await response.arrayBuffer();
+    expect(body.byteLength).toBeLessThanOrEqual(3 * 1024 * 1024);
+    expect(JSON.parse(new TextDecoder().decode(body)).data.pages.length).toBe(2);
+  });
+
+  it("caps a group at five ordered pages and resumes before oversized evidence", async () => {
+    const items = Array.from({ length: 10 }, (_, index) => baseItem({
+      id: "90909090-9090-4090-8090-" + (index + 1).toString().padStart(12, "0"),
+      metadata: index === 7 ? { content: "é".repeat(1_600_000) } : {},
+    }));
+    const supabase = createSupabaseMock({ items });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ supabase, userId: USER_ID, tenantId: TENANT_ID, tenantRole: "engineer" } as never);
+    const offsets = async (start: number) => {
+      const request = new Request(`http://localhost/api/takeoff/jobs/${JOB_ID}?items_limit=1&items_offset=${start}`,
+        { headers: { Accept: JOB_REVIEW_MEDIA_TYPE } });
+      const response = await readJob(request, { params: Promise.resolve({ jobId: JOB_ID }) });
+      expect(response.status).toBe(200);
+      const { data } = await response.json();
+      return data.pages.map((page: { pagination: { offset: number } }) => page.pagination.offset);
+    };
+    expect(await offsets(0)).toEqual([0, 1, 2, 3, 4]);
+    expect(await offsets(5)).toEqual([5, 6]);
+    expect(await offsets(7)).toEqual([7]);
+    expect(await offsets(8)).toEqual([8, 9]);
+    expect(supabase.rpc).toHaveBeenCalledTimes(4);
+  });
+
   it("reads just the review fields once while the original job route still returns the complete exchange", async () => {
     const job = baseJob({ status: "completed" });
     const result = baseResult({ warnings: ["Mesure provisoire"], tables: [{ rows: [] }], provider_meta: { source: "fixture" } });
@@ -754,12 +793,14 @@ describe("takeoff job server helpers (TKF-009)", () => {
     expect(supabase.rpc).toHaveBeenCalledWith("read_takeoff_apply_items", { p_tenant_id: TENANT_ID, p_job_id: JOB_ID }, { count: "exact" });
     expect(first.projection).toBe("review");
     expect(first.result).toEqual({ confidence: result.confidence, warnings: result.warnings, tables: result.tables, provider_meta: result.provider_meta });
-    expect(second).toEqual({ projection: "review-items", job_id: JOB_ID, items: {
+    expect(second).toEqual({ projection: "review-items", job_id: JOB_ID, pages: [{
       data: [expect.objectContaining({ id: items[1].id })], pagination: { offset: 1, total: 2, limit: 1 },
-    } });
+    }] });
+    expect(first.pages).toHaveLength(2);
+    expect(first.pages[1]).toEqual(second.pages[0]);
     const full = await get(0, `${JOB_REVIEW_MEDIA_TYPE}, application/json`);
     expect(full.job).toEqual(first.job);
-    expect(full.items).toEqual(first.items);
+    expect(full.items).toEqual(first.pages[0]);
     expect(full.result).toMatchObject({ raw_response: result.raw_response, extracted_json: result.extracted_json });
     expect(full.projection).toBeUndefined();
   });

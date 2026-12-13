@@ -36122,7 +36122,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Détail complet par défaut. Envoyer le type de revue seul dans Accept pour obtenir les lignes à jour avec la pagination demandée. La page initiale contient le métré, les avertissements, les tableaux, la confiance et les métadonnées du résultat disponible. Les pages suivantes contiennent l’identifiant du métré et les lignes.",
+            "description": "Détail complet par défaut. Envoyer le type de revue seul dans Accept pour obtenir les lignes à jour par groupes de une à cinq pages consécutives de la taille demandée. Reprendre après la dernière ligne reçue. Le premier groupe contient le métré, les avertissements, les tableaux, la confiance et les métadonnées du résultat disponible. Les groupes suivants contiennent l’identifiant du métré et les pages de lignes.",
             "content": {
               "application/json": {
                 "schema": {
@@ -142005,511 +142005,516 @@
                       }
                     ]
                   },
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "data": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "format": "uuid",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                            },
-                            "designation": {
-                              "type": "string"
-                            },
-                            "quantity": {
-                              "type": "number",
-                              "exclusiveMinimum": 0
-                            },
-                            "unit": {
-                              "type": "string"
-                            },
-                            "confidence": {
-                              "anyOf": [
-                                {
-                                  "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 1
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "evidence": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "source_file_name": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "source_page": {
-                              "anyOf": [
-                                {
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "metadata": {
-                              "type": "object",
-                              "propertyNames": {
+                  "pages": {
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "designation": {
                                 "type": "string"
                               },
-                              "additionalProperties": {}
-                            },
-                            "is_excluded": {
-                              "type": "boolean"
-                            },
-                            "exclusion_reason": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "is_verified": {
-                              "type": "boolean"
-                            },
-                            "verified_at": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "verified_by": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "created_at": {
-                              "type": "string"
-                            },
-                            "updated_at": {
-                              "type": "string"
-                            },
-                            "verification_justification": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "reason_code": {
-                                      "type": "string"
-                                    },
-                                    "system_reference": {
-                                      "type": "string"
-                                    },
-                                    "scale_dimension": {
-                                      "type": "object",
-                                      "properties": {
-                                        "reason_code": {
-                                          "type": "string"
-                                        },
-                                        "note": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "additionalProperties": false
-                                    },
-                                    "area_printed": {
-                                      "type": "object",
-                                      "properties": {
-                                        "reason_code": {
-                                          "type": "string"
-                                        },
-                                        "retained_basis": {
-                                          "type": "string"
-                                        },
-                                        "note": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "additionalProperties": false
-                                    }
+                              "quantity": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "unit": {
+                                "type": "string"
+                              },
+                              "confidence": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
                                   },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "rule_results": {
-                              "maxItems": 16,
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "rule": {
-                                    "type": "string",
-                                    "enum": [
-                                      "dn_network",
-                                      "zone_overlap",
-                                      "zone_coverage",
-                                      "plan_revision",
-                                      "scale_dimension",
-                                      "area_printed",
-                                      "room_overlap",
-                                      "closed_box",
-                                      "non_observable"
-                                    ]
-                                  },
-                                  "status": {
-                                    "type": "string",
-                                    "enum": [
-                                      "pass",
-                                      "fail"
-                                    ]
-                                  },
-                                  "code": {
-                                    "type": "string",
-                                    "maxLength": 64
-                                  },
-                                  "version": {
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "evidence": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "source_file_name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "source_page": {
+                                "anyOf": [
+                                  {
                                     "type": "integer",
                                     "exclusiveMinimum": 0,
                                     "maximum": 9007199254740991
                                   },
-                                  "acceptable": {
-                                    "type": "boolean"
-                                  },
-                                  "reason": {
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "metadata": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              "is_excluded": {
+                                "type": "boolean"
+                              },
+                              "exclusion_reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "is_verified": {
+                                "type": "boolean"
+                              },
+                              "verified_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "verified_by": {
+                                "anyOf": [
+                                  {
                                     "type": "string",
-                                    "maxLength": 1000
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                   },
-                                  "details": {
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              },
+                              "verification_justification": {
+                                "anyOf": [
+                                  {
                                     "type": "object",
                                     "properties": {
-                                      "reduction_target": {
-                                        "oneOf": [
-                                          {
-                                            "type": "object",
-                                            "properties": {
-                                              "reason": {
-                                                "type": "string",
-                                                "const": "duplicate"
-                                              },
-                                              "partner_item_id": {
-                                                "type": "string",
-                                                "format": "uuid",
-                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                              },
-                                              "geometry_key": {
-                                                "type": "string",
-                                                "pattern": "^[0-9a-f]{64}$"
-                                              }
-                                            },
-                                            "required": [
-                                              "reason",
-                                              "partner_item_id",
-                                              "geometry_key"
-                                            ],
-                                            "additionalProperties": false
+                                      "reason_code": {
+                                        "type": "string"
+                                      },
+                                      "system_reference": {
+                                        "type": "string"
+                                      },
+                                      "scale_dimension": {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason_code": {
+                                            "type": "string"
                                           },
-                                          {
+                                          "note": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "area_printed": {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason_code": {
+                                            "type": "string"
+                                          },
+                                          "retained_basis": {
+                                            "type": "string"
+                                          },
+                                          "note": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "rule_results": {
+                                "maxItems": 16,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "rule": {
+                                      "type": "string",
+                                      "enum": [
+                                        "dn_network",
+                                        "zone_overlap",
+                                        "zone_coverage",
+                                        "plan_revision",
+                                        "scale_dimension",
+                                        "area_printed",
+                                        "room_overlap",
+                                        "closed_box",
+                                        "non_observable"
+                                      ]
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pass",
+                                        "fail"
+                                      ]
+                                    },
+                                    "code": {
+                                      "type": "string",
+                                      "maxLength": 64
+                                    },
+                                    "version": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "acceptable": {
+                                      "type": "boolean"
+                                    },
+                                    "reason": {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    "details": {
+                                      "type": "object",
+                                      "properties": {
+                                        "reduction_target": {
+                                          "oneOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "reason": {
+                                                  "type": "string",
+                                                  "const": "duplicate"
+                                                },
+                                                "partner_item_id": {
+                                                  "type": "string",
+                                                  "format": "uuid",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                },
+                                                "geometry_key": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9a-f]{64}$"
+                                                }
+                                              },
+                                              "required": [
+                                                "reason",
+                                                "partner_item_id",
+                                                "geometry_key"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "reason": {
+                                                  "type": "string",
+                                                  "const": "coverage"
+                                                },
+                                                "detail_page_id": {
+                                                  "type": "string",
+                                                  "format": "uuid",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                },
+                                                "geometry_key": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9a-f]{64}$"
+                                                }
+                                              },
+                                              "required": [
+                                                "reason",
+                                                "detail_page_id",
+                                                "geometry_key"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        },
+                                        "duplicate_reduction_uncertain": {
+                                          "type": "boolean"
+                                        },
+                                        "partners": {
+                                          "maxItems": 50,
+                                          "type": "array",
+                                          "items": {
                                             "type": "object",
                                             "properties": {
-                                              "reason": {
-                                                "type": "string",
-                                                "const": "coverage"
+                                              "item_id": {
+                                                "type": "string"
                                               },
-                                              "detail_page_id": {
-                                                "type": "string",
-                                                "format": "uuid",
-                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                              "job_id": {
+                                                "type": "string"
                                               },
-                                              "geometry_key": {
+                                              "zone": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "maxLength": 16
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "designation": {
                                                 "type": "string",
-                                                "pattern": "^[0-9a-f]{64}$"
-                                              }
-                                            },
-                                            "required": [
-                                              "reason",
-                                              "detail_page_id",
-                                              "geometry_key"
-                                            ],
-                                            "additionalProperties": false
-                                          }
-                                        ]
-                                      },
-                                      "duplicate_reduction_uncertain": {
-                                        "type": "boolean"
-                                      },
-                                      "partners": {
-                                        "maxItems": 50,
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "item_id": {
-                                              "type": "string"
-                                            },
-                                            "job_id": {
-                                              "type": "string"
-                                            },
-                                            "zone": {
-                                              "anyOf": [
-                                                {
+                                                "maxLength": 500
+                                              },
+                                              "overlap_m": {
+                                                "type": "number"
+                                              },
+                                              "resolved": {
+                                                "type": "boolean"
+                                              },
+                                              "differs": {
+                                                "minItems": 1,
+                                                "maxItems": 3,
+                                                "type": "array",
+                                                "items": {
                                                   "type": "string",
-                                                  "maxLength": 16
-                                                },
-                                                {
-                                                  "type": "null"
+                                                  "enum": [
+                                                    "network",
+                                                    "material",
+                                                    "dn"
+                                                  ]
                                                 }
-                                              ]
-                                            },
-                                            "designation": {
-                                              "type": "string",
-                                              "maxLength": 500
-                                            },
-                                            "overlap_m": {
-                                              "type": "number"
-                                            },
-                                            "resolved": {
-                                              "type": "boolean"
-                                            },
-                                            "differs": {
-                                              "minItems": 1,
-                                              "maxItems": 3,
-                                              "type": "array",
-                                              "items": {
+                                              },
+                                              "plan": {
                                                 "type": "string",
                                                 "enum": [
-                                                  "network",
-                                                  "material",
-                                                  "dn"
+                                                  "enlarged",
+                                                  "overview"
                                                 ]
                                               }
                                             },
-                                            "plan": {
-                                              "type": "string",
-                                              "enum": [
-                                                "enlarged",
-                                                "overview"
-                                              ]
-                                            }
-                                          },
-                                          "required": [
-                                            "item_id",
-                                            "job_id",
-                                            "zone",
-                                            "designation",
-                                            "overlap_m",
-                                            "resolved"
-                                          ],
-                                          "additionalProperties": false
+                                            "required": [
+                                              "item_id",
+                                              "job_id",
+                                              "zone",
+                                              "designation",
+                                              "overlap_m",
+                                              "resolved"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "evaluation_scope": {
+                                          "type": "string",
+                                          "const": "job"
+                                        },
+                                        "cross_job_comparison": {
+                                          "type": "string",
+                                          "const": "deferred"
                                         }
                                       },
-                                      "evaluation_scope": {
-                                        "type": "string",
-                                        "const": "job"
-                                      },
-                                      "cross_job_comparison": {
-                                        "type": "string",
-                                        "const": "deferred"
-                                      }
-                                    },
-                                    "additionalProperties": {}
-                                  }
-                                },
-                                "required": [
-                                  "rule",
-                                  "status",
-                                  "code",
-                                  "version",
-                                  "acceptable",
-                                  "reason"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "rules_evaluated_at": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "rules_stale": {
-                              "type": "boolean"
-                            },
-                            "quantity_entered_at": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "quantity_entered_by": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                },
-                                {
-                                  "type": "null"
+                                      "additionalProperties": {}
+                                    }
+                                  },
+                                  "required": [
+                                    "rule",
+                                    "status",
+                                    "code",
+                                    "version",
+                                    "acceptable",
+                                    "reason"
+                                  ],
+                                  "additionalProperties": false
                                 }
-                              ]
-                            },
-                            "quantity_entry_category": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "quantity_entry_note": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "quantity_reductions": {
-                              "maxItems": 64,
-                              "type": "array",
-                              "items": {
-                                "oneOf": [
+                              },
+                              "rules_evaluated_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "rules_stale": {
+                                "type": "boolean"
+                              },
+                              "quantity_entered_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "quantity_entered_by": {
+                                "anyOf": [
                                   {
-                                    "type": "object",
-                                    "properties": {
-                                      "reason": {
-                                        "type": "string",
-                                        "const": "duplicate"
-                                      },
-                                      "partner_item_id": {
-                                        "type": "string",
-                                        "format": "uuid",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                      },
-                                      "geometry_key": {
-                                        "type": "string",
-                                        "pattern": "^[0-9a-f]{64}$"
-                                      },
-                                      "removed_mm": {
-                                        "type": "integer",
-                                        "exclusiveMinimum": 0,
-                                        "maximum": 999999999999
-                                      }
-                                    },
-                                    "required": [
-                                      "reason",
-                                      "partner_item_id",
-                                      "geometry_key",
-                                      "removed_mm"
-                                    ],
-                                    "additionalProperties": false
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                   },
                                   {
-                                    "type": "object",
-                                    "properties": {
-                                      "reason": {
-                                        "type": "string",
-                                        "const": "coverage"
-                                      },
-                                      "detail_page_id": {
-                                        "type": "string",
-                                        "format": "uuid",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                      },
-                                      "geometry_key": {
-                                        "type": "string",
-                                        "pattern": "^[0-9a-f]{64}$"
-                                      },
-                                      "removed_mm": {
-                                        "type": "integer",
-                                        "exclusiveMinimum": 0,
-                                        "maximum": 999999999999
-                                      }
-                                    },
-                                    "required": [
-                                      "reason",
-                                      "detail_page_id",
-                                      "geometry_key",
-                                      "removed_mm"
-                                    ],
-                                    "additionalProperties": false
+                                    "type": "null"
                                   }
                                 ]
+                              },
+                              "quantity_entry_category": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "quantity_entry_note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "quantity_reductions": {
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "reason": {
+                                          "type": "string",
+                                          "const": "duplicate"
+                                        },
+                                        "partner_item_id": {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "geometry_key": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "removed_mm": {
+                                          "type": "integer",
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 999999999999
+                                        }
+                                      },
+                                      "required": [
+                                        "reason",
+                                        "partner_item_id",
+                                        "geometry_key",
+                                        "removed_mm"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "reason": {
+                                          "type": "string",
+                                          "const": "coverage"
+                                        },
+                                        "detail_page_id": {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "geometry_key": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "removed_mm": {
+                                          "type": "integer",
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 999999999999
+                                        }
+                                      },
+                                      "required": [
+                                        "reason",
+                                        "detail_page_id",
+                                        "geometry_key",
+                                        "removed_mm"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
                               }
+                            },
+                            "required": [
+                              "id",
+                              "designation",
+                              "quantity",
+                              "unit",
+                              "confidence",
+                              "evidence",
+                              "source_file_name",
+                              "source_page",
+                              "metadata",
+                              "is_excluded",
+                              "exclusion_reason",
+                              "is_verified",
+                              "verified_at",
+                              "verified_by",
+                              "created_at",
+                              "updated_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "pagination": {
+                          "type": "object",
+                          "properties": {
+                            "limit": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 200
+                            },
+                            "offset": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
-                            "id",
-                            "designation",
-                            "quantity",
-                            "unit",
-                            "confidence",
-                            "evidence",
-                            "source_file_name",
-                            "source_page",
-                            "metadata",
-                            "is_excluded",
-                            "exclusion_reason",
-                            "is_verified",
-                            "verified_at",
-                            "verified_by",
-                            "created_at",
-                            "updated_at"
+                            "limit",
+                            "offset",
+                            "total"
                           ],
                           "additionalProperties": false
                         }
                       },
-                      "pagination": {
-                        "type": "object",
-                        "properties": {
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 200
-                          },
-                          "offset": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "total": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          }
-                        },
-                        "required": [
-                          "limit",
-                          "offset",
-                          "total"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": [
-                      "data",
-                      "pagination"
-                    ],
-                    "additionalProperties": false
+                      "required": [
+                        "data",
+                        "pagination"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
                   "projection",
                   "job",
                   "result",
-                  "items"
+                  "pages"
                 ],
                 "additionalProperties": false
               },
@@ -142525,510 +142530,515 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "data": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "format": "uuid",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                            },
-                            "designation": {
-                              "type": "string"
-                            },
-                            "quantity": {
-                              "type": "number",
-                              "exclusiveMinimum": 0
-                            },
-                            "unit": {
-                              "type": "string"
-                            },
-                            "confidence": {
-                              "anyOf": [
-                                {
-                                  "type": "number",
-                                  "minimum": 0,
-                                  "maximum": 1
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "evidence": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "source_file_name": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "source_page": {
-                              "anyOf": [
-                                {
-                                  "type": "integer",
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "metadata": {
-                              "type": "object",
-                              "propertyNames": {
+                  "pages": {
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "designation": {
                                 "type": "string"
                               },
-                              "additionalProperties": {}
-                            },
-                            "is_excluded": {
-                              "type": "boolean"
-                            },
-                            "exclusion_reason": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "is_verified": {
-                              "type": "boolean"
-                            },
-                            "verified_at": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "verified_by": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "created_at": {
-                              "type": "string"
-                            },
-                            "updated_at": {
-                              "type": "string"
-                            },
-                            "verification_justification": {
-                              "anyOf": [
-                                {
-                                  "type": "object",
-                                  "properties": {
-                                    "reason_code": {
-                                      "type": "string"
-                                    },
-                                    "system_reference": {
-                                      "type": "string"
-                                    },
-                                    "scale_dimension": {
-                                      "type": "object",
-                                      "properties": {
-                                        "reason_code": {
-                                          "type": "string"
-                                        },
-                                        "note": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "additionalProperties": false
-                                    },
-                                    "area_printed": {
-                                      "type": "object",
-                                      "properties": {
-                                        "reason_code": {
-                                          "type": "string"
-                                        },
-                                        "retained_basis": {
-                                          "type": "string"
-                                        },
-                                        "note": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "additionalProperties": false
-                                    }
+                              "quantity": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "unit": {
+                                "type": "string"
+                              },
+                              "confidence": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
                                   },
-                                  "additionalProperties": false
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "rule_results": {
-                              "maxItems": 16,
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "rule": {
-                                    "type": "string",
-                                    "enum": [
-                                      "dn_network",
-                                      "zone_overlap",
-                                      "zone_coverage",
-                                      "plan_revision",
-                                      "scale_dimension",
-                                      "area_printed",
-                                      "room_overlap",
-                                      "closed_box",
-                                      "non_observable"
-                                    ]
-                                  },
-                                  "status": {
-                                    "type": "string",
-                                    "enum": [
-                                      "pass",
-                                      "fail"
-                                    ]
-                                  },
-                                  "code": {
-                                    "type": "string",
-                                    "maxLength": 64
-                                  },
-                                  "version": {
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "evidence": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "source_file_name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "source_page": {
+                                "anyOf": [
+                                  {
                                     "type": "integer",
                                     "exclusiveMinimum": 0,
                                     "maximum": 9007199254740991
                                   },
-                                  "acceptable": {
-                                    "type": "boolean"
-                                  },
-                                  "reason": {
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "metadata": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              "is_excluded": {
+                                "type": "boolean"
+                              },
+                              "exclusion_reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "is_verified": {
+                                "type": "boolean"
+                              },
+                              "verified_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "verified_by": {
+                                "anyOf": [
+                                  {
                                     "type": "string",
-                                    "maxLength": 1000
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                   },
-                                  "details": {
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              },
+                              "verification_justification": {
+                                "anyOf": [
+                                  {
                                     "type": "object",
                                     "properties": {
-                                      "reduction_target": {
-                                        "oneOf": [
-                                          {
-                                            "type": "object",
-                                            "properties": {
-                                              "reason": {
-                                                "type": "string",
-                                                "const": "duplicate"
-                                              },
-                                              "partner_item_id": {
-                                                "type": "string",
-                                                "format": "uuid",
-                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                              },
-                                              "geometry_key": {
-                                                "type": "string",
-                                                "pattern": "^[0-9a-f]{64}$"
-                                              }
-                                            },
-                                            "required": [
-                                              "reason",
-                                              "partner_item_id",
-                                              "geometry_key"
-                                            ],
-                                            "additionalProperties": false
+                                      "reason_code": {
+                                        "type": "string"
+                                      },
+                                      "system_reference": {
+                                        "type": "string"
+                                      },
+                                      "scale_dimension": {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason_code": {
+                                            "type": "string"
                                           },
-                                          {
+                                          "note": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      },
+                                      "area_printed": {
+                                        "type": "object",
+                                        "properties": {
+                                          "reason_code": {
+                                            "type": "string"
+                                          },
+                                          "retained_basis": {
+                                            "type": "string"
+                                          },
+                                          "note": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "rule_results": {
+                                "maxItems": 16,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "rule": {
+                                      "type": "string",
+                                      "enum": [
+                                        "dn_network",
+                                        "zone_overlap",
+                                        "zone_coverage",
+                                        "plan_revision",
+                                        "scale_dimension",
+                                        "area_printed",
+                                        "room_overlap",
+                                        "closed_box",
+                                        "non_observable"
+                                      ]
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pass",
+                                        "fail"
+                                      ]
+                                    },
+                                    "code": {
+                                      "type": "string",
+                                      "maxLength": 64
+                                    },
+                                    "version": {
+                                      "type": "integer",
+                                      "exclusiveMinimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "acceptable": {
+                                      "type": "boolean"
+                                    },
+                                    "reason": {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    "details": {
+                                      "type": "object",
+                                      "properties": {
+                                        "reduction_target": {
+                                          "oneOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "reason": {
+                                                  "type": "string",
+                                                  "const": "duplicate"
+                                                },
+                                                "partner_item_id": {
+                                                  "type": "string",
+                                                  "format": "uuid",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                },
+                                                "geometry_key": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9a-f]{64}$"
+                                                }
+                                              },
+                                              "required": [
+                                                "reason",
+                                                "partner_item_id",
+                                                "geometry_key"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "reason": {
+                                                  "type": "string",
+                                                  "const": "coverage"
+                                                },
+                                                "detail_page_id": {
+                                                  "type": "string",
+                                                  "format": "uuid",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                },
+                                                "geometry_key": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9a-f]{64}$"
+                                                }
+                                              },
+                                              "required": [
+                                                "reason",
+                                                "detail_page_id",
+                                                "geometry_key"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        },
+                                        "duplicate_reduction_uncertain": {
+                                          "type": "boolean"
+                                        },
+                                        "partners": {
+                                          "maxItems": 50,
+                                          "type": "array",
+                                          "items": {
                                             "type": "object",
                                             "properties": {
-                                              "reason": {
-                                                "type": "string",
-                                                "const": "coverage"
+                                              "item_id": {
+                                                "type": "string"
                                               },
-                                              "detail_page_id": {
-                                                "type": "string",
-                                                "format": "uuid",
-                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                              "job_id": {
+                                                "type": "string"
                                               },
-                                              "geometry_key": {
+                                              "zone": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "maxLength": 16
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "designation": {
                                                 "type": "string",
-                                                "pattern": "^[0-9a-f]{64}$"
-                                              }
-                                            },
-                                            "required": [
-                                              "reason",
-                                              "detail_page_id",
-                                              "geometry_key"
-                                            ],
-                                            "additionalProperties": false
-                                          }
-                                        ]
-                                      },
-                                      "duplicate_reduction_uncertain": {
-                                        "type": "boolean"
-                                      },
-                                      "partners": {
-                                        "maxItems": 50,
-                                        "type": "array",
-                                        "items": {
-                                          "type": "object",
-                                          "properties": {
-                                            "item_id": {
-                                              "type": "string"
-                                            },
-                                            "job_id": {
-                                              "type": "string"
-                                            },
-                                            "zone": {
-                                              "anyOf": [
-                                                {
+                                                "maxLength": 500
+                                              },
+                                              "overlap_m": {
+                                                "type": "number"
+                                              },
+                                              "resolved": {
+                                                "type": "boolean"
+                                              },
+                                              "differs": {
+                                                "minItems": 1,
+                                                "maxItems": 3,
+                                                "type": "array",
+                                                "items": {
                                                   "type": "string",
-                                                  "maxLength": 16
-                                                },
-                                                {
-                                                  "type": "null"
+                                                  "enum": [
+                                                    "network",
+                                                    "material",
+                                                    "dn"
+                                                  ]
                                                 }
-                                              ]
-                                            },
-                                            "designation": {
-                                              "type": "string",
-                                              "maxLength": 500
-                                            },
-                                            "overlap_m": {
-                                              "type": "number"
-                                            },
-                                            "resolved": {
-                                              "type": "boolean"
-                                            },
-                                            "differs": {
-                                              "minItems": 1,
-                                              "maxItems": 3,
-                                              "type": "array",
-                                              "items": {
+                                              },
+                                              "plan": {
                                                 "type": "string",
                                                 "enum": [
-                                                  "network",
-                                                  "material",
-                                                  "dn"
+                                                  "enlarged",
+                                                  "overview"
                                                 ]
                                               }
                                             },
-                                            "plan": {
-                                              "type": "string",
-                                              "enum": [
-                                                "enlarged",
-                                                "overview"
-                                              ]
-                                            }
-                                          },
-                                          "required": [
-                                            "item_id",
-                                            "job_id",
-                                            "zone",
-                                            "designation",
-                                            "overlap_m",
-                                            "resolved"
-                                          ],
-                                          "additionalProperties": false
+                                            "required": [
+                                              "item_id",
+                                              "job_id",
+                                              "zone",
+                                              "designation",
+                                              "overlap_m",
+                                              "resolved"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "evaluation_scope": {
+                                          "type": "string",
+                                          "const": "job"
+                                        },
+                                        "cross_job_comparison": {
+                                          "type": "string",
+                                          "const": "deferred"
                                         }
                                       },
-                                      "evaluation_scope": {
-                                        "type": "string",
-                                        "const": "job"
-                                      },
-                                      "cross_job_comparison": {
-                                        "type": "string",
-                                        "const": "deferred"
-                                      }
-                                    },
-                                    "additionalProperties": {}
-                                  }
-                                },
-                                "required": [
-                                  "rule",
-                                  "status",
-                                  "code",
-                                  "version",
-                                  "acceptable",
-                                  "reason"
-                                ],
-                                "additionalProperties": false
-                              }
-                            },
-                            "rules_evaluated_at": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "rules_stale": {
-                              "type": "boolean"
-                            },
-                            "quantity_entered_at": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "quantity_entered_by": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                },
-                                {
-                                  "type": "null"
+                                      "additionalProperties": {}
+                                    }
+                                  },
+                                  "required": [
+                                    "rule",
+                                    "status",
+                                    "code",
+                                    "version",
+                                    "acceptable",
+                                    "reason"
+                                  ],
+                                  "additionalProperties": false
                                 }
-                              ]
-                            },
-                            "quantity_entry_category": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "quantity_entry_note": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "quantity_reductions": {
-                              "maxItems": 64,
-                              "type": "array",
-                              "items": {
-                                "oneOf": [
+                              },
+                              "rules_evaluated_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "rules_stale": {
+                                "type": "boolean"
+                              },
+                              "quantity_entered_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "quantity_entered_by": {
+                                "anyOf": [
                                   {
-                                    "type": "object",
-                                    "properties": {
-                                      "reason": {
-                                        "type": "string",
-                                        "const": "duplicate"
-                                      },
-                                      "partner_item_id": {
-                                        "type": "string",
-                                        "format": "uuid",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                      },
-                                      "geometry_key": {
-                                        "type": "string",
-                                        "pattern": "^[0-9a-f]{64}$"
-                                      },
-                                      "removed_mm": {
-                                        "type": "integer",
-                                        "exclusiveMinimum": 0,
-                                        "maximum": 999999999999
-                                      }
-                                    },
-                                    "required": [
-                                      "reason",
-                                      "partner_item_id",
-                                      "geometry_key",
-                                      "removed_mm"
-                                    ],
-                                    "additionalProperties": false
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                   },
                                   {
-                                    "type": "object",
-                                    "properties": {
-                                      "reason": {
-                                        "type": "string",
-                                        "const": "coverage"
-                                      },
-                                      "detail_page_id": {
-                                        "type": "string",
-                                        "format": "uuid",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                      },
-                                      "geometry_key": {
-                                        "type": "string",
-                                        "pattern": "^[0-9a-f]{64}$"
-                                      },
-                                      "removed_mm": {
-                                        "type": "integer",
-                                        "exclusiveMinimum": 0,
-                                        "maximum": 999999999999
-                                      }
-                                    },
-                                    "required": [
-                                      "reason",
-                                      "detail_page_id",
-                                      "geometry_key",
-                                      "removed_mm"
-                                    ],
-                                    "additionalProperties": false
+                                    "type": "null"
                                   }
                                 ]
+                              },
+                              "quantity_entry_category": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "quantity_entry_note": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "quantity_reductions": {
+                                "maxItems": 64,
+                                "type": "array",
+                                "items": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "reason": {
+                                          "type": "string",
+                                          "const": "duplicate"
+                                        },
+                                        "partner_item_id": {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "geometry_key": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "removed_mm": {
+                                          "type": "integer",
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 999999999999
+                                        }
+                                      },
+                                      "required": [
+                                        "reason",
+                                        "partner_item_id",
+                                        "geometry_key",
+                                        "removed_mm"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "reason": {
+                                          "type": "string",
+                                          "const": "coverage"
+                                        },
+                                        "detail_page_id": {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "geometry_key": {
+                                          "type": "string",
+                                          "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "removed_mm": {
+                                          "type": "integer",
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 999999999999
+                                        }
+                                      },
+                                      "required": [
+                                        "reason",
+                                        "detail_page_id",
+                                        "geometry_key",
+                                        "removed_mm"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
                               }
+                            },
+                            "required": [
+                              "id",
+                              "designation",
+                              "quantity",
+                              "unit",
+                              "confidence",
+                              "evidence",
+                              "source_file_name",
+                              "source_page",
+                              "metadata",
+                              "is_excluded",
+                              "exclusion_reason",
+                              "is_verified",
+                              "verified_at",
+                              "verified_by",
+                              "created_at",
+                              "updated_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "pagination": {
+                          "type": "object",
+                          "properties": {
+                            "limit": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 200
+                            },
+                            "offset": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
-                            "id",
-                            "designation",
-                            "quantity",
-                            "unit",
-                            "confidence",
-                            "evidence",
-                            "source_file_name",
-                            "source_page",
-                            "metadata",
-                            "is_excluded",
-                            "exclusion_reason",
-                            "is_verified",
-                            "verified_at",
-                            "verified_by",
-                            "created_at",
-                            "updated_at"
+                            "limit",
+                            "offset",
+                            "total"
                           ],
                           "additionalProperties": false
                         }
                       },
-                      "pagination": {
-                        "type": "object",
-                        "properties": {
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 200
-                          },
-                          "offset": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "total": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          }
-                        },
-                        "required": [
-                          "limit",
-                          "offset",
-                          "total"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": [
-                      "data",
-                      "pagination"
-                    ],
-                    "additionalProperties": false
+                      "required": [
+                        "data",
+                        "pagination"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
                   "projection",
                   "job_id",
-                  "items"
+                  "pages"
                 ],
                 "additionalProperties": false
               }

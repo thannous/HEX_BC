@@ -3,7 +3,7 @@ import { z } from "zod";
 import { takeoffJobSummaryResponseSchema } from "@/lib/takeoff/apply-response-contracts";
 import { TAKEOFF_JOB_STATUSES, TAKEOFF_LEVELS } from "@/lib/takeoff/enums";
 import { takeoffJobItemResponseSchema } from "@/lib/takeoff/item-response-contracts";
-import { MAX_TAKEOFF_JOB_ITEMS_LIMIT, MAX_TAKEOFF_JOBS_LIST_LIMIT } from "@/lib/takeoff/schemas";
+import { MAX_TAKEOFF_JOB_ITEMS_LIMIT, MAX_TAKEOFF_JOB_ITEMS_OFFSET, MAX_TAKEOFF_JOBS_LIST_LIMIT } from "@/lib/takeoff/schemas";
 import {
   assertTakeoffResponseIdentity, parseTakeoffResponse, sameTakeoffResponseId, uniqueTakeoffResponseIds,
   takeoffResponseConfidenceSchema as confidence, takeoffResponseCountSchema as count,
@@ -47,13 +47,15 @@ export const JOB_REVIEW_MEDIA_TYPE = "application/vnd.mergeone.job-review+json";
 export const jobReviewResultSchema = takeoffJobResultResponseSchema.pick({
   confidence: true, tables: true, warnings: true, provider_meta: true,
 });
+export const JOB_REVIEW_PAGES = 5;
+const pages = z.array(jobItemsSchema).min(1).max(JOB_REVIEW_PAGES);
 export const takeoffJobReviewPageSchema = z.discriminatedUnion("projection", [
   z.object({ projection: z.literal("review"), job: takeoffJobSummaryResponseSchema,
-    result: jobReviewResultSchema.nullable(), items: jobItemsSchema }),
-  z.object({ projection: z.literal("review-items"), job_id: uuid, items: jobItemsSchema }),
+    result: jobReviewResultSchema.nullable(), pages }),
+  z.object({ projection: z.literal("review-items"), job_id: uuid, pages }),
 ]);
 export type TakeoffJobReviewPage = z.infer<typeof takeoffJobReviewPageSchema>;
-export type TakeoffJobReview = Omit<Extract<TakeoffJobReviewPage, { projection: "review" }>, "projection">;
+export type TakeoffJobReview = Pick<TakeoffJobDetailResponse, "job" | "items"> & { result: z.infer<typeof jobReviewResultSchema> | null };
 
 export const takeoffJobStatusCountersSchema = z.object({ total: count, processing: count, completed: count, failed: count, canceled: count })
   .refine((counters) => counters.processing + counters.completed + counters.failed + counters.canceled <= counters.total,
@@ -92,8 +94,17 @@ export function parseTakeoffJobReviewPage(payload: unknown, identity: { jobId: s
   const page = parseTakeoffResponse(takeoffJobReviewPageSchema, payload);
   const first = page.projection === "review";
   assertTakeoffResponseIdentity(first === (identity.itemsOffset === 0)
-    && sameTakeoffResponseId(first ? page.job.id : page.job_id, identity.jobId)
-    && page.items.pagination.limit === identity.itemsLimit && page.items.pagination.offset === identity.itemsOffset);
+    && sameTakeoffResponseId(first ? page.job.id : page.job_id, identity.jobId));
+  let offset = identity.itemsOffset;
+  for (const { data, pagination } of page.pages) {
+    assertTakeoffResponseIdentity(pagination.limit === identity.itemsLimit && pagination.offset === offset
+      && pagination.total === page.pages[0].pagination.total && offset <= MAX_TAKEOFF_JOB_ITEMS_OFFSET
+      && (page.pages.length === 1 || data.length > 0));
+    offset += data.length;
+  }
+  if (page.pages.length > 1) {
+    assertTakeoffResponseIdentity(uniqueTakeoffResponseIds(page.pages.flatMap(p => p.data.map(item => item.id))));
+  }
   return page;
 }
 

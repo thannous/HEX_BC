@@ -487,7 +487,7 @@ export async function fetchTakeoffJobWithAllItems(
 }
 
 export async function fetchTakeoffReview(jobId: string, options: { signal?: AbortSignal } = {}): Promise<TakeoffJobReview> {
-  const page = async (offset: number): Promise<TakeoffJobReviewPage> => {
+  const read = async (offset: number): Promise<TakeoffJobReviewPage> => {
     const limit = TAKEOFF_JOB_ALL_ITEMS_PAGE_SIZE;
     const payload = await requestTakeoffJson<unknown>(
       `/api/takeoff/jobs/${encodeURIComponent(jobId)}?items_limit=${limit}&items_offset=${offset}`,
@@ -500,13 +500,17 @@ export async function fetchTakeoffReview(jobId: string, options: { signal?: Abor
       // A server from before negotiation sends a full result even for a continuation.
       const { job, result, items } = parseTakeoffJobDetailResponse(payload, expected);
       return offset === 0
-        ? { projection: "review", job, result: result && jobReviewResultSchema.parse(result), items }
-        : { projection: "review-items", job_id: job.id, items };
+        ? { projection: "review", job, result: result && jobReviewResultSchema.parse(result), pages: [items] }
+        : { projection: "review-items", job_id: job.id, pages: [items] };
     });
   };
-  const first = await page(0);
+  const flatten = ({ pages }: TakeoffJobReviewPage) => ({
+    data: pages.flatMap(page => page.data), pagination: pages[0].pagination,
+  });
+  const first = await read(0);
   if (first.projection !== "review") throw new Error("Première page du métré manquante.");
-  return collectJobItems({ job: first.job, result: first.result, items: first.items }, page);
+  return collectJobItems({ job: first.job, result: first.result, items: flatten(first) },
+    async offset => ({ items: flatten(await read(offset)) }));
 }
 
 async function collectJobItems<T extends Pick<TakeoffJobDetailResponse, "items">>(

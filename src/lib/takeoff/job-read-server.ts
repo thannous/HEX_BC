@@ -1,7 +1,7 @@
 import { quantityReductionsSchema } from "@/lib/takeoff/quantity-reductions";
 import { verificationJustificationReadSchema } from "@/lib/takeoff/rules/verification";
 import { TAKEOFF_JOB_STATUSES, TAKEOFF_LEVELS as TAKEOFF_RESPONSE_LEVELS } from "@/lib/takeoff/enums";
-import { jobReviewResultSchema, type TakeoffJobReviewPage } from "@/lib/takeoff/job-response-contracts";
+import { JOB_REVIEW_PAGES, jobReviewResultSchema, type TakeoffJobReviewPage } from "@/lib/takeoff/job-response-contracts";
 import { parseTakeoffResponse } from "@/lib/takeoff/response-contracts";
 import "server-only";
 
@@ -28,6 +28,7 @@ import {
 import { readTakeoffResumeViewers } from "@/lib/takeoff/resume-viewer-server";
 
 import {
+  MAX_TAKEOFF_JOB_ITEMS_OFFSET,
   takeoffJobIdSchema,
   type GetTakeoffJobDetailsQuery,
   type ListTakeoffJobsQuery,
@@ -988,12 +989,30 @@ export async function getTakeoffJobDetails(
 // The review uses live items. Its warnings, tables and preparation are read once, on the first page.
 // Neither the original exchange (a second copy of the measurements) nor a failed provider's raw reply is displayed.
 export async function getTakeoffJobReviewPage(jobId: string, input: GetTakeoffJobDetailsQuery): Promise<TakeoffJobReviewPage> {
-  const first = (input.items_offset ?? 0) === 0;
-  const { job, result, items } = await readJobPage(jobId, input, first ? {
+  const offset = input.items_offset ?? 0;
+  const limit = input.items_limit ?? DEFAULT_TAKEOFF_JOB_ITEMS_LIMIT;
+  // Same page boundaries and maximum offset as the original reader, in a
+  // single ordered query (at most 1,000 live rows, as for the comparison).
+  const count = Math.min(JOB_REVIEW_PAGES, 1 + Math.floor((MAX_TAKEOFF_JOB_ITEMS_OFFSET - offset) / limit));
+  const { job, result, items } = await readJobPage(jobId, { ...input, items_limit: limit * count }, offset === 0 ? {
     columns: "confidence,tables,warnings,provider_meta",
     parse: value => parseWithSchema(jobReviewResultSchema, value, "Résultat du métré invalide en base."),
   } : null, true);
-  return first ? { projection: "review", job, result, items } : { projection: "review-items", job_id: job.id, items };
+  const review: TakeoffJobReviewPage = offset === 0
+    ? { projection: "review", job, result, pages: [] }
+    : { projection: "review-items", job_id: job.id, pages: [] };
+  const canGroup = items.data.length > limit;
+  let bytes = canGroup ? Buffer.byteLength(JSON.stringify({ ok: true, data: review })) : 0;
+  for (let start = 0; start === 0 || start < items.data.length; start += limit) {
+    const data = items.data.slice(start, start + limit);
+    const page = { data, pagination: { offset: offset + start, limit, total: items.pagination.total } };
+    // Always deliver the requested page. Stop before a large evidence payload
+    // would exceed the review budget. Resume at the next unsent offset.
+    if (canGroup) bytes += Buffer.byteLength(JSON.stringify(page)) + (start ? 1 : 0); // comma between pages
+    if (start && bytes > 3 * 1024 * 1024) break;
+    review.pages.push(page);
+  }
+  return review;
 }
 
 function parsedJobId(jobId: string) {

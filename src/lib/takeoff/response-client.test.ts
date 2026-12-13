@@ -38,8 +38,8 @@ describe("complete review on servers of either version", () => {
   it("never retries an unexpectedly empty first page with the old review warnings", async () => {
     const current = page(0, LINE_ID, 1);
     const fetch = vi.fn()
-      .mockResolvedValueOnce(reply({ projection: "review", job, result, items: { ...current, data: [] } }))
-      .mockResolvedValueOnce(reply({ projection: "review", job, result: { ...result, warnings: ["Plan remplacé"] }, items: current }));
+      .mockResolvedValueOnce(reply({ projection: "review", job, result, pages: [{ ...current, data: [] }] }))
+      .mockResolvedValueOnce(reply({ projection: "review", job, result: { ...result, warnings: ["Plan remplacé"] }, pages: [current] }));
     vi.stubGlobal("fetch", fetch);
     await expect(fetchTakeoffReview(JOB_ID)).rejects.toThrow("Lignes du job incomplètes");
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -47,18 +47,38 @@ describe("complete review on servers of either version", () => {
 
   it("accepts a genuinely empty job", async () => {
     const items = { ...page(0, LINE_ID, 0), data: [] };
-    const fetch = vi.fn().mockResolvedValueOnce(reply({ projection: "review", job, result: null, items }));
+    const fetch = vi.fn().mockResolvedValueOnce(reply({ projection: "review", job, result: null, pages: [items] }));
     vi.stubGlobal("fetch", fetch);
     await expect(fetchTakeoffReview(JOB_ID)).resolves.toMatchObject({ result: null, items });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses each page of a group and resumes after its last row", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(reply({ projection: "review", job, result, pages: [page(0, LINE_ID, 3), page(1, OTHER_ID, 3)] }))
+      .mockResolvedValueOnce(reply({ projection: "review-items", job_id: JOB_ID, pages: [page(2, VERSION_ID, 3)] }));
+    vi.stubGlobal("fetch", fetch);
+    const review = await fetchTakeoffReview(JOB_ID);
+    expect(review.items.data.map(item => item.id)).toEqual([LINE_ID, OTHER_ID, VERSION_ID]);
+    expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining("items_offset=2"), expect.anything());
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    page(1, LINE_ID, 3), page(0, LINE_ID), page(1, OTHER_ID), { ...page(1), data: [] },
+  ])("rejects inconsistent pages in one group %#", async invalid => {
+    const fetch = vi.fn().mockResolvedValueOnce(reply({ projection: "review", job, result, pages: [page(0), invalid] }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(fetchTakeoffReview(JOB_ID)).rejects.toThrow();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it.each(["old", "new", "mixed"])("collects exactly the same live rows on a %s deployment", async (version) => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(reply(version === "old" ? { job, result: full, items: page(0) }
-        : { projection: "review", job, result, items: page(0) }))
+        : { projection: "review", job, result, pages: [page(0)] }))
       .mockResolvedValueOnce(reply(version !== "new" ? { job, result: full, items: page(1) }
-        : { projection: "review-items", job_id: JOB_ID, items: page(1) }));
+        : { projection: "review-items", job_id: JOB_ID, pages: [page(1)] }));
     vi.stubGlobal("fetch", fetch);
     const review = await fetchTakeoffReview(JOB_ID);
     expect(review.result).toEqual(result);
@@ -78,9 +98,10 @@ describe("complete review on servers of either version", () => {
     { projection: "review", job, result, items: page(1) },
     { projection: "bad", job, result: full, items: page(1) },
   ])("rejects a stale, incomplete or misidentified continuation %#", async partial => {
+    const { items, ...header } = partial;
     const fetch = vi.fn()
-      .mockResolvedValueOnce(reply({ projection: "review", job, result, items: page(0) }))
-      .mockResolvedValueOnce(reply({ projection: "review-items", ...partial }));
+      .mockResolvedValueOnce(reply({ projection: "review", job, result, pages: [page(0)] }))
+      .mockResolvedValueOnce(reply({ projection: "review-items", ...header, pages: [items] }));
     vi.stubGlobal("fetch", fetch);
     await expect(fetchTakeoffReview(JOB_ID)).rejects.toThrow();
     expect(fetch).toHaveBeenCalledTimes(2);
