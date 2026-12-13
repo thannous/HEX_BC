@@ -21,28 +21,30 @@ const OPENER = "b0000000-0000-4000-8000-000000000002";
 const TABLE = `posteLimit=25&posteFocus=${NAMED}`;
 
 /** The table's lines as it draws them: each with its « Détail ». */
-function drawLines(ids: string[]) {
+function drawLines(ids: string[], control: "detail" | "label" = "detail") {
   const table = document.createElement("table");
   for (const id of ids) {
     const row = table.insertRow();
     row.id = `poste-ligne-${id}`;
     const link = document.createElement("a");
     link.href = "#";
-    link.setAttribute("data-poste-detail-link", "");
+    link.setAttribute(`data-poste-${control}-link`, "");
     link.textContent = "Détail";
     row.insertCell().append(link);
   }
   document.body.append(table);
-  return (id: string) => document.querySelector<HTMLElement>(`#poste-ligne-${id} [data-poste-detail-link]`)!;
+  return (id: string) => document.querySelector<HTMLElement>(`#poste-ligne-${id} [data-poste-${control}-link]`)!;
 }
 
 beforeEach(() => {
   window.sessionStorage.clear();
-  window.history.replaceState(null, "", `/dashboard/affaires/p/takeoff?${TABLE}`);
+  window.history.replaceState(null, "", `/dashboard/affaires/p/takeoff?${TABLE}#postes`);
+  vi.spyOn(window.history, "replaceState");
 });
 afterEach(() => {
   cleanup();
   document.body.innerHTML = "";
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -55,14 +57,16 @@ describe("the line a detail was opened from", () => {
     link(NAMED).focus();
     render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey={VIEWER} />);
     expect(document.activeElement).toBe(link(OPENER));
-    expect(replace).toHaveBeenCalledWith(`/dashboard/affaires/p/takeoff?posteLimit=25&posteFocus=${OPENER}`, { scroll: false });
+    expect(replace).not.toHaveBeenCalled();
+    expect(window.location.search).toBe(`?posteLimit=25&posteFocus=${OPENER}`);
+    expect(window.location.hash).toBe("#postes");
     expect(takeItemDetailOpener(PROJECT, VIEWER, TABLE)).toBeNull();
   });
 
   it("waits for the line to be drawn, whichever comes first, the table's focus or the line", async () => {
     rememberItemDetailOpener(PROJECT, VIEWER, TABLE, OPENER);
     render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey={VIEWER} />, { reactStrictMode: true });
-    expect(replace).not.toHaveBeenCalled();
+    expect(window.history.replaceState).not.toHaveBeenCalled();
     let link: (id: string) => HTMLElement = () => document.body;
     await act(async () => {
       link = drawLines([NAMED, OPENER]);
@@ -70,7 +74,59 @@ describe("the line a detail was opened from", () => {
     });
     expect(document.activeElement).toBe(link(OPENER));
     // The table's own focus after that does not take it back (it gives the keyboard only when nothing holds it).
-    expect(replace).toHaveBeenCalledTimes(1);
+    expect(window.history.replaceState).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "?posteGap=review&posteSection=Plomberie",
+    "?posteLimit=25&posteOffset=25",
+    "?posteLimit=25&posteFocus=b0000000-0000-4000-8000-000000000004",
+    "/dashboard/affaires/p/estimates",
+  ])("leaves the new address and keyboard alone if the line only arrives after navigating to %s", async (address) => {
+    rememberItemDetailOpener(PROJECT, VIEWER, TABLE, OPENER);
+    render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey={VIEWER} />);
+    window.history.pushState(null, "", address);
+    const latest = window.location.href;
+    await act(async () => {
+      drawLines([OPENER]);
+    });
+    expect(window.location.href).toBe(latest);
+    expect(document.activeElement).toBe(document.body);
+    expect(window.history.replaceState).not.toHaveBeenCalled();
+  });
+
+  it("forgets the opener when a different list appears without its line", async () => {
+    rememberItemDetailOpener(PROJECT, VIEWER, TABLE, OPENER);
+    render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey={VIEWER} />);
+    const initial = window.location.href;
+    await act(async () => {
+      window.history.pushState(null, "", "?posteGap=review");
+      drawLines([NAMED]);
+    });
+    await act(async () => {
+      window.history.pushState(null, "", initial);
+      drawLines([OPENER]);
+    });
+    expect(document.activeElement).toBe(document.body);
+    expect(window.history.replaceState).not.toHaveBeenCalled();
+  });
+
+  it("keeps an equivalent filter when its spaces were encoded differently", async () => {
+    const query = "posteSection=Eau%20froide&posteSection=Eau%20chaude";
+    window.history.replaceState(null, "", `?${query}`);
+    rememberItemDetailOpener(PROJECT, VIEWER, query, OPENER, "label");
+    render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey={VIEWER} />);
+    window.history.replaceState(null, "", `?${new URLSearchParams(query)}#liste`);
+    const length = window.history.length;
+    await act(async () => {
+      drawLines([OPENER], "label");
+    });
+    expect(document.activeElement).toHaveAttribute("data-poste-label-link");
+    expect(window.history.length).toBe(length);
+    expect(window.location.hash).toBe("#liste");
+    const current = new URLSearchParams(window.location.search);
+    expect(current.getAll("posteSection")).toEqual(["Eau froide", "Eau chaude"]);
+    expect(current.get("posteFocus")).toBe(OPENER);
   });
 
   it("leaves a focus the member gave elsewhere, and only names the opener", () => {
@@ -81,7 +137,7 @@ describe("the line a detail was opened from", () => {
     field.focus();
     render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey={VIEWER} />);
     expect(document.activeElement).toBe(field);
-    expect(replace).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toBe(`?posteLimit=25&posteFocus=${OPENER}`);
   });
 
   // The independent reading of #496: another member in the same tab consumed the previous member's opener; a third
@@ -92,7 +148,7 @@ describe("the line a detail was opened from", () => {
     link(NAMED).focus();
     render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey="tenant:member-2" />);
     expect(document.activeElement).toBe(link(NAMED));
-    expect(replace).not.toHaveBeenCalled();
+    expect(window.history.replaceState).not.toHaveBeenCalled();
     expect(takeItemDetailOpener(PROJECT, VIEWER, TABLE)).toEqual({ itemId: OPENER, control: "detail" });
   });
 
@@ -116,6 +172,6 @@ describe("the line a detail was opened from", () => {
     forgetItemDetailOpener(PROJECT, VIEWER);
     render(<ItemDetailOpenerFocus projectId={PROJECT} viewerKey={VIEWER} />);
     expect(document.activeElement).toBe(link(NAMED));
-    expect(replace).not.toHaveBeenCalled();
+    expect(window.history.replaceState).not.toHaveBeenCalled();
   });
 });
