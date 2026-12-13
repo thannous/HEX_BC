@@ -503,7 +503,8 @@ try {
     childExitCode = await run(args);
   }
 
-  setupAppLog = await readSetupLogDelta(root, appLog, appLogBefore);
+  // Coverage sanitises its whole directory before the outcome is known. Capture that raw append now.
+  if (coverage) setupAppLog = await readSetupLogDelta(root, appLog, appLogBefore);
   if (criticalNetworkLog && !discoveryOnly) {
     await assertSetupPath(root, criticalNetworkLog);
     const log = await readFile(criticalNetworkLog, "utf8");
@@ -655,15 +656,28 @@ try {
   manifest.result.exitCode = childExitCode;
 }
 await save();
+// Other modes need the raw delta only for setup failures, before the cumulative log is scrubbed.
+if (!coverage && !discoveryOnly && !manifest.report) setupAppLog = await readSetupLogDelta(root, appLog, appLogBefore);
+let archivedLog;
 if (!live) try {
   // The SDK appends this owned log. Redact old query secrets after account changes.
   await assertSetupPath(root, appLog);
-  const log = redactArmyText(await readFile(appLog, "utf8"));
+  const raw = await readFile(appLog);
+  const log = Buffer.from(redactArmyText(raw.toString("utf8")));
   await writeFile(appLog, log);
   manifest.appLog = {
     path: relative(appLog), sha256: digest(log),
     scope: "runner-owned cumulative log; secrets redacted",
   };
+  // The SDK appends to one cumulative log. Only split at a complete line, and only if both
+  // the raw file and the scrubbed file still have the exact bytes seen before this run.
+  // Rotation, an incomplete line or a redaction across the boundary retains the scrubbed whole.
+  const prefix = appLogBefore?.bytes;
+  const appended = prefix && (!prefix.length || prefix.at(-1) === 10)
+    && raw.subarray(0, prefix.length).equals(prefix) && log.subarray(0, prefix.length).equals(prefix);
+  archivedLog = appended
+    ? { bytes: log.subarray(prefix.length), scope: "runner-owned append since initial snapshot; secrets redacted" }
+    : { bytes: log, scope: manifest.appLog.scope };
   await save();
 } catch (error) {
   if (error.code !== "ENOENT") {
@@ -687,9 +701,9 @@ if (!discoveryOnly && manifest.report) {
       if (present) await cp(directory, path.join(archive, path.basename(directory)), { recursive: true });
     }
     await cp(reportPath, path.join(archive, "report.json"));
-    if (manifest.appLog) {
+    if (archivedLog) {
       await mkdir(path.join(archive, "logs"), { recursive: true });
-      await cp(appLog, path.join(archive, "logs", "app.log"));
+      await writeFile(path.join(archive, "logs", "app.log"), archivedLog.bytes, { flag: "wx", mode: 0o600 });
     }
     if (coverage) {
       await cp(coverageInputs, path.join(archive, path.basename(coverageInputs)), { recursive: true });
@@ -707,7 +721,11 @@ if (!discoveryOnly && manifest.report) {
     archivedManifest.evidenceRoots = { sdk: archivedPath(archivedManifest.evidenceRoots.sdk), business: archivedPath(archivedManifest.evidenceRoots.business) };
     archivedManifest.artifacts = archivedManifest.artifacts.map((file) => ({ ...file, path: archivedPath(file.path) }));
     archivedManifest.tracePaths = archivedManifest.tracePaths.map(archivedPath);
-    if (archivedManifest.appLog) archivedManifest.appLog.path = archivedPath(archivedManifest.appLog.path);
+    if (archivedLog) {
+      archivedManifest.appLog = {
+        path: archivedPath(manifest.appLog.path), sha256: digest(archivedLog.bytes), scope: archivedLog.scope,
+      };
+    }
     if (coverage) {
       archivedManifest.coverage.evidence = archivedManifest.coverage.evidence.map((entry) => ({ ...entry, path: archivedPath(entry.path) }));
       archivedManifest.coverage.retainedEvidence = await fingerprint([
