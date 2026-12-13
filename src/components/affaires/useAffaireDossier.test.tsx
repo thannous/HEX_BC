@@ -49,6 +49,41 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("useAffaireDossier", () => {
+  it("reports failed refreshes and lets a queued reconciliation outlive a stalled poll", async () => {
+    render(<Probe server={workspace("plan.pdf")} />);
+    const timeout = new AbortController();
+    const limit = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(timeout.signal);
+    try {
+      vi.mocked(fetch).mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+        init!.signal!.addEventListener("abort", () => reject(new DOMException("Abandon", "AbortError")));
+      }));
+      const previous = probe.dossier!.reload();
+      const next = probe.dossier!.reloadDocuments();
+      expect(limit).toHaveBeenCalledWith(30_000);
+      expect(reads).toHaveLength(0);
+      timeout.abort();
+      await act(async () => { await previous; });
+      expect(reads).toHaveLength(1);
+      await respond(0, "failure");
+      await expect(next).resolves.toBe(false);
+      expect(screen.getByText("plan.pdf · aucun plan")).toBeInTheDocument();
+      vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 500 }));
+      await expect(probe.dossier!.reloadDocuments()).resolves.toBe(false);
+    } finally { limit.mockRestore(); }
+  });
+
+  it("reconciles once more after a server render supersedes a document read", async () => {
+    const { rerender } = render(<Probe server={workspace("plan.pdf")} />);
+    const fresh = probe.dossier!.reloadDocuments();
+    rerender(<Probe server={workspace("plan-enregistre.pdf")} />);
+    await respond(0, { workspace: workspace("avant.pdf") });
+    expect(reads).toHaveLength(2);
+    await respond(1, { workspace: workspace("apres.pdf") });
+    await expect(fresh).resolves.toBe(true);
+    expect(screen.getByText("apres.pdf · aucun plan")).toBeInTheDocument();
+    expect(reads).toHaveLength(2);
+  });
+
   // The overview's review step counts the list's decisions: only its own reload asks for them, never the poll, and a
   // poll's summary of the same analysis keeps those last read.
   it("asks for the list's decisions only on the overview's reload, and keeps them through a poll of the same analysis", async () => {
@@ -150,7 +185,7 @@ describe("useAffaireDossier", () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(`/api/affaires/${projectId}/intake?plans=1`, {
-      cache: "no-store", headers: { accept: "application/json" },
+      cache: "no-store", signal: expect.any(AbortSignal), headers: { accept: "application/json" },
     });
     await respond(0, { workspace: confirmed, plansSummary: plans(1) });
     expect(screen.getByText("plan.pdf · 1")).toBeInTheDocument();

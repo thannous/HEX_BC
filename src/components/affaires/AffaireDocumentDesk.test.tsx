@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
 import { retryAffaireDocumentAnalysis } from "@/app/dashboard/affaires/_actions/intake";
+import { AffaireDocumentsDrawer } from "./AffaireDocumentsDrawer";
 import { AffaireDocumentDesk } from "./AffaireDocumentDesk";
 import { OverviewPiecesCard } from "./AffaireOverviewCards";
 import { addressOpensDocuments } from "./useAffaireDocumentsDrawer";
@@ -64,7 +65,7 @@ it("opens the selected file from the actual overview link, shows sheet rows and 
 
 it("waits for the updated dossier before offering a second analysis or announcing the details", async () => {
   const files = [{ ...row("plan", "Plan.pdf"), detectedCategory: "plans" as const, analysisLaunched: true }];
-  const reading = Promise.withResolvers<void>();
+  const reading = Promise.withResolvers<boolean>();
   const onReload = vi.fn(() => reading.promise);
   vi.mocked(retryAffaireDocumentAnalysis).mockResolvedValueOnce({
     message: "Classement conservé.", failures: [], analyzedDocumentIds: ["plan"], batchId: "batch",
@@ -78,8 +79,69 @@ it("waits for the updated dossier before offering a second analysis or announcin
   expect(onReload).toHaveBeenCalledOnce();
   expect(retry).toBeDisabled();
   expect(screen.queryByText("Classement conservé.")).not.toBeInTheDocument();
-  await act(async () => { reading.resolve(); });
+  await act(async () => { reading.resolve(true); });
   expect(screen.getByText("Classement conservé.")).toBeInTheDocument();
   expect(retry).toBeEnabled();
   expect(onReload).toHaveBeenCalledOnce();
+});
+
+
+it("keeps a failed analysis refresh across a deep link dismissal and a general drawer opening", async () => {
+  const files = [{ ...row("plan", "Plan.pdf"), detectedCategory: "plans" as const, analysisLaunched: true }];
+  const reading = Promise.withResolvers<boolean>();
+  const onReload = vi.fn().mockReturnValueOnce(reading.promise).mockResolvedValueOnce(true);
+  vi.mocked(retryAffaireDocumentAnalysis).mockClear().mockResolvedValueOnce({
+    message: "Classement conservé.", failures: [], analyzedDocumentIds: ["plan"], batchId: "batch",
+  });
+  const drawer = (open: boolean, scope: string) => <AffaireDocumentsDrawer
+    open={open} onOpenChange={vi.fn()} documentScope={scope} returnFocus={{ current: null }}
+    canManage projectId={projectId} projectName="Les Tilleuls"
+    workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
+    uploadFeedback={{ files: [], onUploadEvent: vi.fn(), dismissFailure: vi.fn() }} uploadRequestId={0}
+    onReload={onReload} onOverview={vi.fn()} onImportDpgf={vi.fn()} />;
+  history.replaceState(null, "", "/?intakeDocument=plan#intake");
+  const { rerender } = render(drawer(true, "plan:"));
+  const retry = () => screen.getByRole("button", { name: "Relancer l’analyse de Plan.pdf" });
+  fireEvent.click(retry());
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Démarrer la relance" })); });
+  await act(async () => { reading.resolve(false); });
+  expect(retry()).toBeDisabled();
+  rerender(drawer(false, "plan:"));
+  history.replaceState(null, "", "/");
+  rerender(drawer(true, ":"));
+  expect(retry()).toBeDisabled();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Actualiser le dossier" })); });
+  expect(retry()).toBeEnabled();
+  expect(screen.getByText("Classement conservé.")).toBeInTheDocument();
+  expect(retryAffaireDocumentAnalysis).toHaveBeenCalledOnce();
+  expect(onReload).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the document closable and retries only the read when reconciliation fails", async () => {
+  const files = [{ ...row("plan", "Plan.pdf"), detectedCategory: "plans" as const, analysisLaunched: true }];
+  const reading = Promise.withResolvers<boolean>();
+  const onReload = vi.fn().mockReturnValueOnce(reading.promise).mockResolvedValueOnce(true);
+  vi.mocked(retryAffaireDocumentAnalysis).mockClear().mockResolvedValueOnce({
+    message: "Classement conservé.", failures: [], analyzedDocumentIds: ["plan"], batchId: "batch",
+  });
+  render(<AffaireDocumentDesk canManage projectId={projectId} projectName="Les Tilleuls"
+    workspace={{ projectId, uploadId: null, documents: files, canManageDocuments: true, missingPieces: [], briefDraft: null }}
+    onReload={onReload} onOverview={vi.fn()} onImportDpgf={vi.fn()} />);
+  const retry = screen.getByRole("button", { name: "Relancer l’analyse de Plan.pdf" });
+  fireEvent.click(retry);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Démarrer la relance" })); });
+  fireEvent.click(screen.getByRole("button", { name: "Détails de Plan.pdf" }));
+  const dialog = await screen.findByRole("dialog", { name: "Document et détails" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Fermer" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await act(async () => { reading.resolve(false); });
+  expect(screen.queryByText("Classement conservé.")).not.toBeInTheDocument();
+  expect(retry).toBeDisabled();
+  const reload = screen.getByRole("button", { name: "Actualiser le dossier" });
+  expect(reload.closest('[role="alert"]')).toHaveTextContent(/Impossible d’actualiser le classement/);
+  await act(async () => { fireEvent.click(reload); });
+  expect(onReload).toHaveBeenCalledTimes(2);
+  expect(retryAffaireDocumentAnalysis).toHaveBeenCalledOnce();
+  expect(screen.getByText("Classement conservé.")).toBeInTheDocument();
+  expect(retry).toBeEnabled();
 });

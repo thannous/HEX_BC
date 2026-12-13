@@ -128,7 +128,64 @@ function coverKey(document: DossierDocument) {
 /** This desk's Drive dialog, told from the dossier's on the same affaire. */
 const DRIVE_HOST = "documents";
 
-export function AffaireDocumentDesk({
+type DeskProps = {
+  projectId: string;
+  projectName: string;
+  workspace: AffaireIntakeWorkspace;
+  canManage: boolean;
+  onOverview: (anchor?: string) => void;
+  onImportDpgf: (documentId: string) => void;
+  // Reads the dossier again (useAffaireDossier) without refreshing the router.
+  onReload: () => Promise<boolean>;
+  onPickerOpenChange?: (open: boolean) => void;
+  initialAddFiles?: boolean;
+  uploadFeedback?: IntakeUploadFeedbackState;
+  uploadRequestId?: number;
+};
+function useDeskOperations({ projectId, onReload }: DeskProps) {
+  const running = useRef(false);
+  const [analysis, setAnalysis] = useState<"reading" | "failed" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const busy = saving || analysis !== null;
+  const [progress, setProgress] = useState("");
+  const [message, setMessage] = useState("");
+  const [failures, setFailures] = useState<string[]>([]);
+  const [batch, setBatch] = useState<{ id: string | null; notice?: string }>();
+  const pendingId = batch?.id;
+  useDossierPoll(Boolean(pendingId), async () => {
+    if (!pendingId) return;
+    const status = await readAffaireIntakeRetryStatus(projectId, pendingId);
+    setBatch(previous => previous?.id !== pendingId ? previous : {
+      id: status.finished ? null : pendingId,
+      notice: status.message || previous.notice,
+    });
+    if (status.finished) await onReload();
+  }, { intervalMs: 5000, maxMs: 300_000, runKey: pendingId ?? undefined });
+
+  async function refreshAfterAnalysis() {
+    setAnalysis("reading");
+    try {
+      setAnalysis(await onReload() ? null : "failed");
+    } catch {
+      setAnalysis("failed");
+    }
+  }
+  return {
+    analysis, refreshAfterAnalysis, running, saving, setSaving, busy,
+    progress, setProgress, message, setMessage, failures, setFailures,
+    setBatch, retryBudgetNotice: batch?.notice,
+  };
+}
+
+// A different deep link resets drafts and selection. Keep the operation,
+// its feedback and the follow-up read on the dossier until they finish.
+export function AffaireDocumentDesk({ documentScope, ...props }: DeskProps & { documentScope?: string }) {
+  const operations = useDeskOperations(props);
+  return <DeskContents key={documentScope} {...props} operations={operations} />;
+}
+
+function DeskContents({
+  operations,
   projectId,
   projectName,
   workspace,
@@ -140,20 +197,12 @@ export function AffaireDocumentDesk({
   initialAddFiles = false,
   uploadFeedback: sharedUploadFeedback,
   uploadRequestId = 0,
-}: {
-  projectId: string;
-  projectName: string;
-  workspace: AffaireIntakeWorkspace;
-  canManage: boolean;
-  onOverview: (anchor?: string) => void;
-  onImportDpgf: (documentId: string) => void;
-  // Reads the dossier again (useAffaireDossier) without refreshing the router.
-  onReload: () => Promise<void>;
-  onPickerOpenChange?: (open: boolean) => void;
-  initialAddFiles?: boolean;
-  uploadFeedback?: IntakeUploadFeedbackState;
-  uploadRequestId?: number;
-}) {
+}: DeskProps & { operations: ReturnType<typeof useDeskOperations> }) {
+  const {
+    analysis, refreshAfterAnalysis, running, saving, setSaving, busy,
+    progress, setProgress, message, setMessage, failures, setFailures,
+    setBatch, retryBudgetNotice,
+  } = operations;
   const params = useSearchParams();
   const batchPending = (workspace.pendingUploadIds?.length ?? 0) > 0;
   const localUploadFeedback = useIntakeUploadFeedback(projectId, workspace.documents, onReload, batchPending);
@@ -175,16 +224,11 @@ export function AffaireDocumentDesk({
   const [bulkCategory, setBulkCategory] = useState("");
   const [zoneDrafts] = useState(() => new Map<string, SheetZone[]>());
   const [scaleLabels, setScaleLabels] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState("");
-  const [message, setMessage] = useState("");
-  const [failures, setFailures] = useState<string[]>([]);
   const [addFiles, setAddFiles] = useState(initialAddFiles);
   const addFilesTrigger = useRef<HTMLButtonElement>(null);
   const chosenUploadSource = useRef<"local" | "drive" | null>(null);
   const previousUploadRequest = useRef(uploadRequestId);
   const [detailsId, setDetailsId] = useState<string | null>(null);
-  const running = useRef(false);
   const appliedFocus = useRef<string | null>(null);
   const documents = workspace.documents;
   const counts = {
@@ -234,17 +278,6 @@ export function AffaireDocumentDesk({
   const selectedAnalyzableDocuments = selectedDocuments.filter(canAnalyzeSelectedDocument);
   const canRelaunchSelection = selectedAnalyzableDocuments.length > 0 && selectedAnalyzableDocuments.every(hasPreviousDossierDocumentAnalysis);
   const [retrySelection, setRetrySelection] = useState<DossierDocument[]>([]);
-  const [pendingRetryId, setPendingRetryId] = useState<string | null>(null);
-  const [retryBudgetNotice, setRetryBudgetNotice] = useState<string | null>(null);
-  useDossierPoll(Boolean(pendingRetryId), async () => {
-    if (!pendingRetryId) return;
-    const status = await readAffaireIntakeRetryStatus(projectId, pendingRetryId);
-    if (status.message) setRetryBudgetNotice(status.message);
-    if (status.finished) {
-      setPendingRetryId(null);
-      await onReload();
-    }
-  }, { intervalMs: 5000, maxMs: 300_000 });
   const fallbackCount = documents.filter(
     (item) =>
       item.classificationSource === "heuristic" &&
@@ -326,7 +359,7 @@ export function AffaireDocumentDesk({
   ) {
     if (!canManage || running.current || busy) return;
     running.current = true;
-    setBusy(true);
+    setSaving(true);
     setMessage("");
     setFailures([]);
     try {
@@ -365,7 +398,7 @@ export function AffaireDocumentDesk({
       if (failed.length) void onReload();
     } finally {
       running.current = false;
-      setBusy(false);
+      setSaving(false);
       setProgress("");
     }
   }
@@ -382,11 +415,10 @@ export function AffaireDocumentDesk({
     if (!canManage || busy || running.current) return;
     const eligible = retrySelection.filter(canAnalyzeSelectedDocument);
     setRetrySelection([]);
-    setRetryBudgetNotice(null);
-    setPendingRetryId(null);
+    setBatch(undefined);
     if (!eligible.length) return;
     running.current = true;
-    setBusy(true);
+    setSaving(true);
     setFailures([]);
     setMessage("");
     setProgress(`Analyse de ${eligible.length} pièce${eligible.length > 1 ? "s" : ""}…`);
@@ -406,21 +438,17 @@ export function AffaireDocumentDesk({
       setSelection(prior => prior.filter(id => !analyzed.has(id)));
       setFailures(result.failures);
       setMessage(result.message);
-      setPendingRetryId(result.batchId ?? null);
+      if (result.batchId) setBatch({ id: result.batchId });
       wakeAnalysisProgress();
     } catch {
       setMessage("Analyse interrompue. Actualisez le dossier, puis réessayez.");
     } finally {
       // Read the saved proposal before offering the old classification again.
       // The transcription may still be running. Its polling continues independently.
-      setProgress("Actualisation du dossier…");
-      try {
-        await onReload();
-      } finally {
-        running.current = false;
-        setBusy(false);
-        setProgress("");
-      }
+      running.current = false;
+      setProgress("");
+      setSaving(false);
+      await refreshAfterAnalysis();
     }
   }
   const selectableRows = rows.filter(canClassifyDossierDocument);
@@ -450,7 +478,7 @@ export function AffaireDocumentDesk({
         <span>/</span>
         <span>{projectName}</span>
         <span>/ Documents</span>
-        <button disabled={busy} onClick={() => onOverview()}>
+        <button disabled={saving} onClick={() => onOverview()}>
           Vue d’ensemble de l’affaire
         </button>
       </div>
@@ -517,7 +545,14 @@ export function AffaireDocumentDesk({
         </p>
       )}
       {retryBudgetNotice && <p role="status">{retryBudgetNotice}</p>}
-      {(message || progress) && (
+      {analysis === "reading" && <p className="document-desk-feedback" role="status">Actualisation du dossier…</p>}
+      {analysis === "failed" && (
+        <div className="document-desk-errors" role="alert">
+          <p>Impossible d’actualiser le classement. Vous pouvez relire le dossier sans relancer l’analyse.</p>
+          <Button type="button" variant="outline" onClick={() => void refreshAfterAnalysis()}>Actualiser le dossier</Button>
+        </div>
+      )}
+      {!analysis && (message || progress) && (
         <p className="document-desk-feedback" role="status">
           {progress || message}
         </p>
@@ -990,10 +1025,10 @@ export function AffaireDocumentDesk({
       <Dialog
         open={Boolean(details)}
         onOpenChange={(open) => {
-          if (!open && !busy) setDetailsId(null);
+          if (!open && !saving) setDetailsId(null);
         }}
       >
-        <DialogContent size="lg" className="max-h-[90dvh] overflow-y-auto" aria-busy={busy}>
+        <DialogContent size="lg" className="max-h-[90dvh] overflow-y-auto" aria-busy={saving || analysis === "reading"}>
           <DialogHeader>
             <DialogTitle>Document et détails</DialogTitle>
             <DialogDescription>
@@ -1004,9 +1039,9 @@ export function AffaireDocumentDesk({
             <IntakeDocumentCard
               document={details}
               projectId={projectId}
-              canManage={canManage && !running.current}
+              canManage={canManage && !running.current && !analysis}
               canClassify={canClassifyDossierDocument(details)}
-              onPendingChange={setBusy}
+              onPendingChange={setSaving}
               onReclassified={() => void onReload()}
             />
           )}

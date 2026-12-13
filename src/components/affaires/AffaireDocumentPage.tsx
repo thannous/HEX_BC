@@ -87,12 +87,13 @@ export function AffaireDocumentPage({
     );
   return (
     <AffaireDocumentDesk
+      key={projectId}
       projectId={projectId}
       projectName={projectName}
       workspace={workspace}
       canManage={canManage}
       uploadFeedback={uploadFeedback}
-      onReload={dossier.reload}
+      onReload={dossier.reloadDocuments}
       onOverview={overview}
       onImportDpgf={(documentId) => {
         if (!canManage) return;

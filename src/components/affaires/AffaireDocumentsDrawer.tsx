@@ -21,7 +21,7 @@ export function AffaireDocumentsDrawer({ open, onOpenChange, projectId, projectN
   initialAddFiles?: boolean;
   uploadFeedback: IntakeUploadFeedbackState;
   uploadRequestId: number;
-  onReload: () => Promise<void>;
+  onReload: () => Promise<boolean>;
 }) {
   // Google's picker lives outside both dialogs. Release both focus traps until it closes.
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -32,7 +32,7 @@ export function AffaireDocumentsDrawer({ open, onOpenChange, projectId, projectN
         <SheetTitle>Documents du dossier</SheetTitle>
         <SheetDescription>{projectName}</SheetDescription>
       </SheetHeader>
-      <AffaireDocumentDesk onPickerOpenChange={setPickerOpen} key={documentScope} projectId={projectId} projectName={projectName} workspace={workspace} canManage={canManage} onImportDpgf={onImportDpgf} onOverview={onOverview} initialAddFiles={initialAddFiles} uploadFeedback={uploadFeedback} uploadRequestId={uploadRequestId} onReload={onReload} />
+      <AffaireDocumentDesk onPickerOpenChange={setPickerOpen} key={projectId} documentScope={documentScope} projectId={projectId} projectName={projectName} workspace={workspace} canManage={canManage} onImportDpgf={onImportDpgf} onOverview={onOverview} initialAddFiles={initialAddFiles} uploadFeedback={uploadFeedback} uploadRequestId={uploadRequestId} onReload={onReload} />
     </SheetContent>
   </Sheet>;
 }
