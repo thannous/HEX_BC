@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { fetchTakeoffJobWithAllItems, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client";
+import { fetchTakeoffReview, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 
 type RecoveryInput = {
@@ -11,7 +11,7 @@ type RecoveryInput = {
   disabled: boolean;
   beginRevision: () => number;
   getRevision: () => number;
-  onRefreshed: (detail: TakeoffJobDetailResponse) => void;
+  onRefreshed: (detail: Pick<TakeoffJobDetailResponse, "items">) => void;
 };
 
 export type TakeoffRulesRecoveryState = ReturnType<typeof useTakeoffRulesRecovery>;
@@ -42,7 +42,7 @@ export function useTakeoffRulesRecovery({ jobId, items, disabled, beginRevision,
       });
       const body = await response.json();
       if (!response.ok || body.ok !== true || typeof body.data?.pending !== "boolean") throw new Error("Recalcul indisponible. Réessayez avec le bouton.");
-      const detail = await fetchTakeoffJobWithAllItems(jobId);
+      const detail = await fetchTakeoffReview(jobId);
       if (getRevision() !== revision) return;
       onRefreshed(detail);
       if (body.data.pending) setError("Des règles restent à recalculer. L’application reste bloquée.");

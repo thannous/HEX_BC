@@ -9,7 +9,7 @@ vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ succ
 vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ profile: { tenant_role: "member" }, tenantId: "tenant" }) }));
 vi.mock("@/hooks/useFeatureFlag", () => ({ useFeatureFlag: () => ({ enabled: false, value: null }) }));
 vi.mock("@/lib/takeoff/client", () => ({
-  fetchTakeoffJobWithAllItems: vi.fn(),
+  fetchTakeoffReview: vi.fn(),
   fetchTakeoffDpgfSummary: vi.fn(),
   patchTakeoffItems: vi.fn(),
   applyTakeoffJob: vi.fn(),
@@ -26,7 +26,7 @@ vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({
 }));
 
 import { TakeoffTargetedReview } from "@/components/takeoff/review/TakeoffTargetedReview";
-import { fetchTakeoffDpgfSummary, fetchTakeoffJobWithAllItems, patchTakeoffItems } from "@/lib/takeoff/client";
+import { fetchTakeoffDpgfSummary, fetchTakeoffReview, patchTakeoffItems } from "@/lib/takeoff/client";
 import { fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
@@ -76,7 +76,7 @@ const D17_REFUSAL = "Même base que la prestation : les deux surfaces se compare
 
 /** Opens the acceptance of an area line alone (AREA_LINE by default), its reason, the net floor basis and a note filled in. */
 async function justifyPrintedArea(user: ReturnType<typeof userEvent.setup>, reason: string, line: TakeoffJobItem = AREA_LINE) {
-  vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+  vi.mocked(fetchTakeoffReview).mockResolvedValue({
     job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
     items: { data: [line], pagination: { total: 1, offset: 0, limit: 200 } },
   } as never);
@@ -104,7 +104,7 @@ function choose(list: HTMLElement, designation: string) {
 }
 
 beforeEach(() => {
-  vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+  vi.mocked(fetchTakeoffReview).mockResolvedValue({
     job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
     items: { data: ITEMS, pagination: { total: 3, offset: 0, limit: 200 } },
   } as never);
@@ -130,7 +130,7 @@ describe("TakeoffTargetedReview", () => {
       return { ...item(`33333333-3333-4333-8333-${offset}`, `Longueur proposée ${index + 1}`, 7, []),
         is_excluded: true, exclusion_reason: reason, metadata: { arrival_review: { category: "model_measure", reason } } };
     });
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", version_number: 1 },
       items: { data: lines, pagination: { total: lines.length, offset: 0, limit: 200 } },
     } as never);
@@ -165,7 +165,7 @@ describe("TakeoffTargetedReview", () => {
     const outside = { ...item(ids.toEnter, "Vannes comptées", 3, []), is_excluded: true, exclusion_reason: countReason,
       metadata: { arrival_review: { category: "count", reason: countReason } } };
     window.history.replaceState(null, "", `?category=model_measure&line=${outside.id}`);
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [modelFirst, modelSecond, outside], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -206,7 +206,7 @@ describe("TakeoffTargetedReview", () => {
     const other = { ...item(ids.z2, "Tuyau de l'autre page", 14, []), metadata: overview.metadata, source_page: 2, confidence: 0.6 };
     const outside = { ...item("33333333-3333-4333-8333-333333333334", "Tuyau hors emprise", 3, []), metadata: overview.metadata };
     const count = { ...item(ids.toEnter, "Comptage sur la même feuille", 1, []), metadata: overview.metadata };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "C", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [overview, other, outside, count], pagination: { total: 4, offset: 0, limit: 200 } },
     } as never);
@@ -248,7 +248,7 @@ describe("TakeoffTargetedReview", () => {
   // quantity to enter nobody entered; an estimate cannot be included from the list.
   it("keeps an hypothesis that arrived excluded in the list, and includes it with its entered quantity", async () => {
     const weld = { ...ITEMS[0], is_excluded: true, exclusion_reason: TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [weld, ITEMS[1], ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -285,7 +285,7 @@ describe("TakeoffTargetedReview", () => {
   it("asks what a weld rests on even before its rules were computed, and never offers Inclure for it", async () => {
     const weld = { ...item(ids.toEnter, "Soudures des réseaux", 12, []), unit: "u", rules_evaluated_at: null, is_excluded: true,
       exclusion_reason: TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [weld, ITEMS[1], ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -305,7 +305,7 @@ describe("TakeoffTargetedReview", () => {
   it("leaves an hypothesis of an applied job as it is: nothing includes it", async () => {
     const estimate = { ...item(ids.toEnter, "Réseau EF estimé", 40, []), unit: "ml", is_excluded: true,
       exclusion_reason: TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.estimated };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "applied", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [estimate, ITEMS[1], ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -320,7 +320,7 @@ describe("TakeoffTargetedReview", () => {
   it("includes an estimate that arrived excluded with Inclure, and never accepts it with V", async () => {
     const estimate = { ...item(ids.toEnter, "Réseau EF estimé", 40, []), unit: "ml", metadata: { quantity_nature: "estimated" },
       is_excluded: true, exclusion_reason: TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.estimated };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [estimate, ITEMS[1], ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -411,7 +411,7 @@ describe("TakeoffTargetedReview", () => {
   it("says what a copy drawn at the same place reads differently, and that it may be another pipe", async () => {
     const contradicting: TakeoffRuleResult = { ...duplicate(ids.z2, "Z2"),
       details: { overlap_m: 1, partner_count: 1, reduction_target: duplicateTarget(ids.z2), partners: [{ ...partner(ids.z2, "Z2"), differs: ["network", "dn"] }] } };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], item(ids.z1, "EF Z1", 5, [contradicting]), ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -435,7 +435,7 @@ describe("TakeoffTargetedReview", () => {
     const yielding: TakeoffRuleResult = { ...duplicate(ids.z2, "Z2"),
       details: { overlap_m: 1, partner_count: 1, partners: [{ ...partner(ids.z2, "Z2"), plan: "enlarged" }],
         reduction_target: duplicateTarget(ids.z2) } };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], item(ids.z1, "EF Z1", 5, [yielding]), ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -452,7 +452,7 @@ describe("TakeoffTargetedReview", () => {
   it("offers no reduction on the enlarged plan's line and sends to the overview's line", async () => {
     const prevailing: TakeoffRuleResult = { ...duplicate(ids.z2, "Z2"),
       details: { overlap_m: 1, partner_count: 1, partners: [{ ...partner(ids.z2, "Z2"), plan: "overview" }] } };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], item(ids.z1, "EF Z1", 5, [prevailing]), ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -470,7 +470,7 @@ describe("TakeoffTargetedReview", () => {
         reduction_target: duplicateTarget(ids.z2) } };
     const candidate = { ...item(ids.z1, "EF Z1", 5, [facing]), is_excluded: true, metadata: { vector: { kind: "network" } },
       exclusion_reason: "Lecture vectorielle : à comparer à la lecture du plan, non appliquée par défaut." };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], candidate, ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -489,7 +489,7 @@ describe("TakeoffTargetedReview", () => {
     const uncovered: TakeoffRuleResult = { rule: "zone_coverage", status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 101,
       acceptable: true, reason: "Tronçon du plan d’ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, reduction_target: coverageTarget } };
     const overviewLine = item(ids.z1, "EF Z1", 5, [uncovered]);
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], overviewLine, ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -512,7 +512,7 @@ describe("TakeoffTargetedReview", () => {
       : { rule, status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 201, acceptable: true,
         reason: "Tronçon absent du détail.", details: { uncovered_m: 2 } };
     const line = { ...item(ids.z1, "EF Z1", 5, [old]), rules_stale: false, quantity_reductions: [] };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], line, ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -525,7 +525,7 @@ describe("TakeoffTargetedReview", () => {
   it("offers both identified removals when the overview carries both failures", async () => {
     const uncovered: TakeoffRuleResult = { rule: "zone_coverage", status: "fail", code: "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN", version: 101,
       acceptable: true, reason: "Tronçon du plan d’ensemble que le plan agrandi (Z2) ne dessine pas.", details: { level: "R+1", uncovered_m: 2, reduction_target: coverageTarget } };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], item(ids.z1, "EF Z1", 5, [duplicate(ids.z2, "Z2"), uncovered]), ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -547,7 +547,7 @@ describe("TakeoffTargetedReview", () => {
   // beforePassiveEffectsOf replays that ordering on every run.
   it("keeps the line clicked as soon as the lines are shown instead of the first line", async () => {
     let load: (value: unknown) => void = () => undefined;
-    vi.mocked(fetchTakeoffJobWithAllItems).mockReturnValue(new Promise((resolve) => { load = resolve; }) as never);
+    vi.mocked(fetchTakeoffReview).mockReturnValue(new Promise((resolve) => { load = resolve; }) as never);
     render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
     const list = screen.getByRole("listbox", { name: "Lignes à trancher" });
 
@@ -739,7 +739,7 @@ describe("TakeoffTargetedReview", () => {
   it("lists the doubts of a vector line beside its level, without repeating its failed rule", async () => {
     const doubtful = { ...ITEMS[1], confidence: 0.5,
       metadata: { vector: { kind: "network" }, confidence: { rule_version: 1, doubts: ["DN_NOT_READ", "SCALE_NOT_CHECKED"] } } };
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [ITEMS[0], doubtful, ITEMS[2]], pagination: { total: 3, offset: 0, limit: 200 } },
     } as never);
@@ -788,7 +788,7 @@ describe("TakeoffTargetedReview", () => {
     // Round 3 of the lot's review: a plan sent item by item showed the table send's blocker (« Incluez au moins une
     // ligne… ») as a warning beside its enabled « Envoyer ce plan au devis ». Its send is another gesture: no table blocker.
     requestActivity.current = activity(true);
-    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({
       job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
       items: { data: [], pagination: { total: 0, offset: 0, limit: 200 } },
     } as never);
@@ -863,7 +863,7 @@ describe("TakeoffTargetedReview", () => {
 
     function serve(context: unknown = CONTEXT) {
       vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, data: context }), { status: 200 })));
-      vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+      vi.mocked(fetchTakeoffReview).mockResolvedValue({
         job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
         items: { data: LINES, pagination: { total: LINES.length, offset: 0, limit: 200 } },
       } as never);
@@ -970,8 +970,8 @@ describe("TakeoffTargetedReview", () => {
       window.history.replaceState(null, "", `/review/targeted?versionId=${VERSION_ID}&line=${missing}`);
       serve();
       const gate = Promise.withResolvers<void>();
-      const load = vi.mocked(fetchTakeoffJobWithAllItems).getMockImplementation()!;
-      vi.mocked(fetchTakeoffJobWithAllItems).mockImplementationOnce(async (...args) => {
+      const load = vi.mocked(fetchTakeoffReview).getMockImplementation()!;
+      vi.mocked(fetchTakeoffReview).mockImplementationOnce(async (...args) => {
         await gate.promise;
         return load(...args);
       });

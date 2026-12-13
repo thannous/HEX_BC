@@ -29,7 +29,7 @@ import {
 } from "@/lib/takeoff/item-send-contracts";
 import { takeoffJobPlanLocationsSchema, takeoffPlanFileLocationSchema, takeoffPlanLocationSaveSchema } from "@/lib/takeoff/plan-location-contracts";
 import { takeoffJobListResponseSchema as sharedTakeoffJobListDataSchema } from "@/lib/takeoff/job-response-contracts";
-import { takeoffJobDetailResponseSchema as sharedTakeoffJobDetailDataSchema } from "@/lib/takeoff/job-response-contracts";
+import { JOB_REVIEW_MEDIA_TYPE, takeoffJobReviewPageSchema, takeoffJobDetailResponseSchema as sharedTakeoffJobDetailDataSchema } from "@/lib/takeoff/job-response-contracts";
 import { takeoffJobActionResponseSchema as sharedTakeoffJobActionDataSchema } from "@/lib/takeoff/job-response-contracts";
 import { takeoffApplyResponseSchema as sharedTakeoffJobApplyDataSchema } from "@/lib/takeoff/apply-response-contracts";
 import { takeoffPreviewConversionResultSchema as sharedTakeoffPreviewConversionDataSchema } from "@/lib/takeoff/apply-response-contracts";
@@ -3367,10 +3367,13 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       takeoffJobItemsOffsetQueryParameter,
     ],
     responses: {
-      "200": jsonResponse(
-        "Detail du job takeoff retourne.",
-        apiTakeoffJobDetailSchemaDefinition
-      ),
+      "200": {
+        description: "Détail complet par défaut. Envoyer le type de revue seul dans Accept pour obtenir les lignes à jour avec la pagination demandée. La page initiale contient le métré, les avertissements, les tableaux, la confiance et les métadonnées du résultat disponible. Les pages suivantes contiennent l’identifiant du métré et les lignes.",
+        contents: [
+          { contentType: "application/json", schema: apiTakeoffJobDetailSchemaDefinition },
+          { contentType: JOB_REVIEW_MEDIA_TYPE, schema: successResponseSchemaDefinition("ApiTakeoffJobReviewPage", takeoffJobReviewPageSchema) },
+        ],
+      },
       ...takeoffJobsErrorResponses,
     },
   },

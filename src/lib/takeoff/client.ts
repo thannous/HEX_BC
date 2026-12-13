@@ -22,7 +22,10 @@ import {
 import { parseTakeoffResponse } from "@/lib/takeoff/response-contracts";
 import { parseTakeoffJobCompareResponse } from "@/lib/takeoff/compare-response-contracts";
 import { parseTakeoffItemBatchPatchResponse } from "@/lib/takeoff/item-response-contracts";
-import { parseTakeoffJobDetailResponse, parseTakeoffJobListResponse, parseTakeoffJobActionResponse } from "@/lib/takeoff/job-response-contracts";
+import {
+  JOB_REVIEW_MEDIA_TYPE, jobReviewResultSchema, parseTakeoffJobActionResponse, parseTakeoffJobDetailResponse,
+  parseTakeoffJobListResponse, parseTakeoffJobReviewPage, type TakeoffJobReview, type TakeoffJobReviewPage,
+} from "@/lib/takeoff/job-response-contracts";
 import { parseSaveTakeoffDpgfManualLinkResponse, parseSaveTakeoffReviewDecisionResponse } from "@/lib/takeoff/review-response-contracts";
 import { parseTakeoffRiskRadarResponse, parseUpdateTakeoffRiskAlertStatusResponse } from "@/lib/takeoff/risk-response-contracts";
 import {
@@ -479,17 +482,51 @@ export async function fetchTakeoffJobWithAllItems(
   options: { signal?: AbortSignal } = {},
   fetchPage: typeof fetchTakeoffJob = fetchTakeoffJob
 ): Promise<TakeoffJobDetailResponse> {
-  const first = await fetchPage(jobId, { signal: options.signal, itemsLimit: TAKEOFF_JOB_ALL_ITEMS_PAGE_SIZE, itemsOffset: 0 });
+  const page = (offset: number) => fetchPage(jobId, { signal: options.signal, itemsLimit: TAKEOFF_JOB_ALL_ITEMS_PAGE_SIZE, itemsOffset: offset });
+  return collectJobItems(await page(0), page);
+}
+
+export async function fetchTakeoffReview(jobId: string, options: { signal?: AbortSignal } = {}): Promise<TakeoffJobReview> {
+  const page = async (offset: number): Promise<TakeoffJobReviewPage> => {
+    const limit = TAKEOFF_JOB_ALL_ITEMS_PAGE_SIZE;
+    const payload = await requestTakeoffJson<unknown>(
+      `/api/takeoff/jobs/${encodeURIComponent(jobId)}?items_limit=${limit}&items_offset=${offset}`,
+      { method: "GET", signal: options.signal, headers: { Accept: JOB_REVIEW_MEDIA_TYPE } },
+      "Impossible de charger la revue du métré.", true
+    );
+    return validateTakeoffResponse(jobId, () => {
+      const expected = { jobId, itemsLimit: limit, itemsOffset: offset };
+      if (isRecord(payload) && "projection" in payload) return parseTakeoffJobReviewPage(payload, expected);
+      // A server from before negotiation sends a full result even for a continuation.
+      const { job, result, items } = parseTakeoffJobDetailResponse(payload, expected);
+      return offset === 0
+        ? { projection: "review", job, result: result && jobReviewResultSchema.parse(result), items }
+        : { projection: "review-items", job_id: job.id, items };
+    });
+  };
+  const first = await page(0);
+  if (first.projection !== "review") throw new Error("Première page du métré manquante.");
+  return collectJobItems({ job: first.job, result: first.result, items: first.items }, page);
+}
+
+async function collectJobItems<T extends Pick<TakeoffJobDetailResponse, "items">>(
+  first: T, page: (offset: number) => Promise<Pick<TakeoffJobDetailResponse, "items">>
+): Promise<T> {
   const items = [...first.items.data];
-  let offset = first.items.pagination.offset + first.items.data.length;
-  while (items.length < first.items.pagination.total) {
-    const next = await fetchPage(jobId, { signal: options.signal, itemsLimit: TAKEOFF_JOB_ALL_ITEMS_PAGE_SIZE, itemsOffset: offset });
-    if (next.items.data.length === 0) break;
-    items.push(...next.items.data);
-    offset += next.items.data.length;
+  const total = first.items.pagination.total;
+  const seen = new Set(items.map(item => item.id.toLowerCase()));
+  // Page zero also carries the warnings. Never combine them with rows from a retry of that page.
+  while (items.length > 0 && items.length < total) {
+    const next = await page(items.length);
+    if (!next.items.data.length || next.items.pagination.total !== total || next.items.pagination.offset !== items.length) break;
+    for (const item of next.items.data) {
+      seen.add(item.id.toLowerCase());
+      items.push(item);
+    }
+    if (seen.size !== items.length) break;
   }
-  if (items.length < first.items.pagination.total) {
-    throw new Error("Lignes du job incomplètes : rechargez la page avant d'appliquer.");
+  if (items.length !== total || seen.size !== total) {
+    throw new Error("Lignes du job incomplètes ou modifiées. Rechargez la page avant d’appliquer.");
   }
   return { ...first, items: { ...first.items, data: items } };
 }

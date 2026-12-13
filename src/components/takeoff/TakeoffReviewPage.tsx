@@ -106,8 +106,7 @@ const LazyValidationReviewPanel = dynamic(
 import {
   fetchTakeoffDpgfSummary,
   fetchAllTakeoffDpgfComparison,
-  fetchTakeoffJob,
-  fetchTakeoffJobWithAllItems,
+  fetchTakeoffReview,
   isTakeoffApiError,
   patchTakeoffItems,
 } from "@/lib/takeoff/client";
@@ -123,7 +122,6 @@ import type {
   TakeoffDpgfComparisonView,
   TakeoffItemBatchPatchResponse,
   TakeoffItemPatchEntry,
-  TakeoffJobItem,
   TakeoffTable,
 } from "@/lib/takeoff/types";
 
@@ -153,7 +151,6 @@ type DpgfFetchMode = "summary" | "detail";
 
 const AUTO_SAVE_DEBOUNCE_MS = 500;
 const POSED_NOTICE = "rounded-card border-border bg-surface p-6";
-const REVIEW_ITEMS_PAGE_SIZE = 200;
 const DPGF_COMPARE_PAGE_SIZE = 200;
 const DEFAULT_COMPARE_THRESHOLD = 0.8;
 const TAKEOFF_ITEM_PATCH_BATCH_MAX = 100;
@@ -348,41 +345,18 @@ export default function TakeoffReviewPage({
         setLoading(true);
         setLoadError(null);
 
-        const firstPage = await fetchTakeoffJob(jobId, {
-          signal: abortController.signal,
-          itemsLimit: REVIEW_ITEMS_PAGE_SIZE,
-          itemsOffset: 0,
-        });
+        const detail = await fetchTakeoffReview(jobId, { signal: abortController.signal });
         if (canceled) return;
+        const allItems = detail.items.data;
+        setJobFileName(detail.job.source_file_name);
+        setJobPlanSetId(detail.job.plan_set_id ?? null);
+        setJobLevel(detail.job.level);
+        setJobStatus(detail.job.status);
+        setJobVersionNumber(detail.job.version_number ?? null);
+        setGlobalConfidence(detail.result?.confidence ?? null);
+        setUnmeasuredQuantities(takeoffUnmeasuredQuantityMessages(detail.result?.warnings));
 
-        const allItems: TakeoffJobItem[] = [...firstPage.items.data];
-        const totalItems = firstPage.items.pagination.total;
-        let nextOffset =
-          firstPage.items.pagination.offset + firstPage.items.data.length;
-
-        while (allItems.length < totalItems) {
-          const page = await fetchTakeoffJob(jobId, {
-            signal: abortController.signal,
-            itemsLimit: REVIEW_ITEMS_PAGE_SIZE,
-            itemsOffset: nextOffset,
-          });
-          if (canceled) return;
-          if (page.items.data.length === 0) {
-            break;
-          }
-          allItems.push(...page.items.data);
-          nextOffset += page.items.data.length;
-        }
-
-        setJobFileName(firstPage.job.source_file_name);
-        setJobPlanSetId(firstPage.job.plan_set_id ?? null);
-        setJobLevel(firstPage.job.level);
-        setJobStatus(firstPage.job.status);
-        setJobVersionNumber(firstPage.job.version_number ?? null);
-        setGlobalConfidence(firstPage.result?.confidence ?? null);
-        setUnmeasuredQuantities(takeoffUnmeasuredQuantityMessages(firstPage.result?.warnings));
-
-        const resultTables = firstPage.result?.tables;
+        const resultTables = detail.result?.tables;
         if (Array.isArray(resultTables)) {
           setTables(resultTables as TakeoffTable[]);
         }
@@ -397,7 +371,7 @@ export default function TakeoffReviewPage({
         );
 
         if (
-          firstPage.job.level === "B" &&
+          detail.job.level === "B" &&
           Array.isArray(resultTables) &&
           resultTables.length > 0 &&
           !viewParam
@@ -564,7 +538,7 @@ export default function TakeoffReviewPage({
       if (fresh && response.rule_states_refresh_required) {
         // Until the whole paginated refresh succeeds, no evaluated partner is displayed as settled.
         setItems((previous) => previous.map((item) => item.rules_evaluated_at ? { ...item, rules_stale: true } : item));
-        void fetchTakeoffJobWithAllItems(jobId).then((detail) => {
+        void fetchTakeoffReview(jobId).then((detail) => {
           if (patchSequence.current.sent !== sequence) return;
           const byId = new Map(detail.items.data.map((item) => [item.id, item]));
           setItems((previous) => previous.map((item) => item._dirty || item._saving || !byId.has(item.id) ? item
@@ -1004,12 +978,12 @@ export default function TakeoffReviewPage({
         editDeductions={canEdit && jobStatus === "completed"} reviewQuery={searchParams.toString()} surfaceLabels={visibleItems}
         calibrationDisabled={hasDirtyOrSaving}
         onCalibrationSaved={canEdit && jobStatus === "completed" ? async () => {
-          const detail = await fetchTakeoffJobWithAllItems(jobId);
+          const detail = await fetchTakeoffReview(jobId);
           const fresh = new Map(detail.items.data.map(item => [item.id, item]));
           setItems(previous => previous.map(item => item._dirty || item._saving ? item : { ...item, ...fresh.get(item.id) }));
         } : undefined}
         onRoomOutlineSaved={canEdit && jobStatus === "completed" ? async () => {
-          const detail = await fetchTakeoffJobWithAllItems(jobId);
+          const detail = await fetchTakeoffReview(jobId);
           setItems((previous) => {
             const byId = new Map(previous.map((item) => [item.id, item]));
             return detail.items.data.map((item) => {

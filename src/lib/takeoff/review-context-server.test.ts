@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSupabaseFake } from "@/lib/takeoff/metre-m3.test-utils";
 
-vi.mock("@/lib/takeoff/job-read-server", () => ({ getTakeoffJobDetails: vi.fn(), getAuthenticatedTakeoffContext: vi.fn() }));
+vi.mock("@/lib/takeoff/job-read-server", () => ({ readTakeoffJobSummary: vi.fn(), getAuthenticatedTakeoffContext: vi.fn() }));
 vi.mock("@/lib/takeoff/dpgf-comparison-context-server", () => ({ loadTakeoffDpgfComparisonContext: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { loadTakeoffDpgfComparisonContext } from "@/lib/takeoff/dpgf-comparison-context-server";
-import { getAuthenticatedTakeoffContext, getTakeoffJobDetails } from "@/lib/takeoff/job-read-server";
+import { getAuthenticatedTakeoffContext, readTakeoffJobSummary } from "@/lib/takeoff/job-read-server";
 import { getTakeoffReviewContext } from "@/lib/takeoff/review-context-server";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
@@ -24,8 +24,8 @@ describe("getTakeoffReviewContext — what changed since a plan was sent", () =>
   let drift: { data: unknown; error: unknown };
 
   function setUp(versionId: string | null, versionStatus = "issued", failDetailScaleRead = false) {
-    vi.mocked(getTakeoffJobDetails).mockResolvedValue({ job: { id: JOB, project_id: PROJECT, estimate_version_id: versionId,
-      status: failDetailScaleRead ? "applied" : undefined } } as never);
+    vi.mocked(readTakeoffJobSummary).mockResolvedValue({ id: JOB, project_id: PROJECT, estimate_version_id: versionId,
+      status: failDetailScaleRead ? "applied" : undefined } as never);
     const member = createSupabaseFake({
       tables: {
         estimate_versions: () => ({ data: { id: VERSION, project_id: PROJECT, status: versionStatus }, error: null }),
@@ -46,6 +46,14 @@ describe("getTakeoffReviewContext — what changed since a plan was sent", () =>
     vi.clearAllMocks();
     driftCalls = [];
     drift = { data: null, error: null };
+  });
+
+  it("never reads comparison details or send history after an inaccessible job", async () => {
+    setUp(VERSION);
+    vi.mocked(readTakeoffJobSummary).mockRejectedValueOnce(new Error("Accès refusé"));
+    await expect(getTakeoffReviewContext(JOB)).rejects.toThrow("Accès refusé");
+    expect(loadTakeoffDpgfComparisonContext).not.toHaveBeenCalled();
+    expect(driftCalls).toEqual([]);
   });
 
   it("reads nothing for a takeoff not sent", async () => {

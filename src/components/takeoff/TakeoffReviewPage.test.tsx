@@ -25,7 +25,7 @@ vi.mock("@/lib/takeoff/page-contributions-client", () => ({
 }));
 vi.mock("@/lib/takeoff/client", async (importActual) => ({
   ...await importActual<typeof import("@/lib/takeoff/client")>(),
-  fetchTakeoffJob: vi.fn(),
+  fetchTakeoffReview: vi.fn(),
   listTakeoffJobs: vi.fn(async () => ({ jobs: [], pagination: { limit: 100, offset: 0, total: 0 } })),
   fetchAllTakeoffDpgfComparison: vi.fn(),
   fetchTakeoffDpgfSummary: vi.fn(() => new Promise(() => undefined)),
@@ -35,7 +35,7 @@ vi.mock("@/lib/takeoff/client", async (importActual) => ({
 }));
 
 import TakeoffReviewPage from "@/components/takeoff/TakeoffReviewPage";
-import { fetchAllTakeoffDpgfComparison, fetchTakeoffDpgfSummary, fetchTakeoffJob, patchTakeoffItems } from "@/lib/takeoff/client";
+import { fetchAllTakeoffDpgfComparison, fetchTakeoffDpgfSummary, fetchTakeoffReview, patchTakeoffItems } from "@/lib/takeoff/client";
 import type { TakeoffDpgfComparisonResponse, TakeoffDpgfComparisonRow, TakeoffJobDetailResponse, TakeoffJobItem } from "@/lib/takeoff/types";
 
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
@@ -99,7 +99,7 @@ afterEach(() => {
 it("does not keep a failed summary when the same review is reused without a destination", async () => {
   navigation.searchParams = new URLSearchParams();
   const included = { ...excludedLine, is_excluded: false, exclusion_reason: null };
-  vi.mocked(fetchTakeoffJob).mockResolvedValue({ ...JOB, items: { data: [included], pagination: { limit: 200, offset: 0, total: 1 } } });
+  vi.mocked(fetchTakeoffReview).mockResolvedValue({ ...JOB, items: { data: [included], pagination: { limit: 200, offset: 0, total: 1 } } });
   vi.mocked(fetchTakeoffDpgfSummary).mockRejectedValueOnce(new Error("indisponible"));
   const review = (version: string | null) => <TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={version} />;
   const { rerender } = render(review(VERSION_ID));
@@ -112,7 +112,7 @@ it("does not keep a failed summary when the same review is reused without a dest
 
 it("reads only counters outside the DPGF tab and discards them when the version changes", async () => {
   navigation.searchParams = new URLSearchParams("reviewMode=production&view=items");
-  vi.mocked(fetchTakeoffJob).mockResolvedValue(JOB);
+  vi.mocked(fetchTakeoffReview).mockResolvedValue(JOB);
   const nextId = "55555555-5555-4555-8555-555555555555";
   const summary = { projection: "summary" as const, view: "all" as const, job_id: JOB_ID, summary: comparison("Mur").summary };
   vi.mocked(fetchTakeoffDpgfSummary)
@@ -136,7 +136,7 @@ it("reads only counters outside the DPGF tab and discards them when the version 
 
 it("does not automatically download every page again when the detail read after a summary fails", async () => {
   navigation.searchParams = new URLSearchParams("reviewMode=production&view=items");
-  vi.mocked(fetchTakeoffJob).mockResolvedValue(JOB);
+  vi.mocked(fetchTakeoffReview).mockResolvedValue(JOB);
   vi.mocked(fetchTakeoffDpgfSummary).mockResolvedValue({
     projection: "summary", job_id: JOB_ID, version_id: VERSION_ID, view: "all", summary: comparison("Mur").summary,
   });
@@ -167,7 +167,7 @@ it("does not automatically download every page again when the detail read after 
 // until the test answers it, in the order where the late one is the refresh's.
 describe("TakeoffReviewPage, refreshing the DPGF comparison (TI-721)", () => {
   it("reads the comparison once and keeps the decision being typed, whatever the order of the answers", async () => {
-    vi.mocked(fetchTakeoffJob).mockResolvedValue(JOB);
+    vi.mocked(fetchTakeoffReview).mockResolvedValue(JOB);
     const reads = heldComparisonReads();
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
     await waitFor(() => expect(reads.count()).toBe(1));
@@ -191,7 +191,7 @@ describe("TakeoffReviewPage, refreshing the DPGF comparison (TI-721)", () => {
 
   it("shows the partial drawing warning on the review page", async () => {
     const message = "Plan fictif.pdf, page 1 — Rendu partiel du classement (annotations du PDF omises). Vérifiez les groupes sur le plan original.";
-    vi.mocked(fetchTakeoffJob).mockResolvedValue({ ...JOB, result: { ...JOB.result!,
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({ ...JOB, result: { ...JOB.result!,
       warnings: [{ code: "RENDU_CLASSEMENT_PARTIEL", severity: "warning", message }] } });
     vi.mocked(fetchAllTakeoffDpgfComparison).mockResolvedValue(comparison("Mur"));
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
@@ -199,7 +199,7 @@ describe("TakeoffReviewPage, refreshing the DPGF comparison (TI-721)", () => {
   });
 
   it("shows the read asked for last, even when an earlier read answers after it", async () => {
-    vi.mocked(fetchTakeoffJob).mockResolvedValue(JOB);
+    vi.mocked(fetchTakeoffReview).mockResolvedValue(JOB);
     const reads = heldComparisonReads({ answersOnceAborted: true });
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
     await waitFor(() => expect(reads.count()).toBe(1));
@@ -234,7 +234,7 @@ describe("TakeoffReviewPage, the plans of the request", () => {
   it("shows them from the first paint, while the job is read, and keeps the same ones once it is", async () => {
     plans.mounts = 0;
     let answer: (job: TakeoffJobDetailResponse) => void = () => undefined;
-    vi.mocked(fetchTakeoffJob).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    vi.mocked(fetchTakeoffReview).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     vi.mocked(fetchAllTakeoffDpgfComparison).mockResolvedValue(comparison("Mur"));
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} plansNav={<PlansOfTheRequest />} />);
 
@@ -251,7 +251,7 @@ describe("TakeoffReviewPage, the plans of the request", () => {
     navigation.searchParams = new URLSearchParams({
       suiviLecture: `job:${JOB_ID}`, suiviFiltres: "view=takeoff&plansAVerifier=1", planLu: fileId,
     });
-    vi.mocked(fetchTakeoffJob).mockResolvedValue(JOB);
+    vi.mocked(fetchTakeoffReview).mockResolvedValue(JOB);
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
     const back = await screen.findByRole("link", { name: "Métrés de l’affaire" });
     expect(back).toHaveAttribute("href", expect.stringContaining("?view=takeoff&plansAVerifier=1&"));
@@ -259,7 +259,7 @@ describe("TakeoffReviewPage, the plans of the request", () => {
   });
 
   it("keeps them above the error when the job cannot be read", async () => {
-    vi.mocked(fetchTakeoffJob).mockRejectedValue(new Error("lecture refusée"));
+    vi.mocked(fetchTakeoffReview).mockRejectedValue(new Error("lecture refusée"));
     render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} plansNav={<PlansOfTheRequest />} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de charger les lignes.");
@@ -275,7 +275,7 @@ describe("TakeoffReviewPage, validating an excluded line", () => {
   it("saves the inclusion alone, then the validation, and shows the line validated", async () => {
     navigation.searchParams = new URLSearchParams("reviewMode=validation");
     const stored = excludedLine;
-    vi.mocked(fetchTakeoffJob).mockResolvedValue({ ...JOB, items: { data: [stored], pagination: { limit: 200, offset: 0, total: 1 } } });
+    vi.mocked(fetchTakeoffReview).mockResolvedValue({ ...JOB, items: { data: [stored], pagination: { limit: 200, offset: 0, total: 1 } } });
     let saved = stored;
     vi.mocked(patchTakeoffItems).mockImplementation(async (_jobId, body) => {
       saved = { ...saved, ...body.items[0].fields, updated_at: `2026-02-25T09:0${vi.mocked(patchTakeoffItems).mock.calls.length}:00.000Z` } as TakeoffJobItem;

@@ -15,7 +15,7 @@ vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ succ
 vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ profile: { tenant_role: "member" }, tenantId: "tenant" }) }));
 vi.mock("@/hooks/useFeatureFlag", () => ({ useFeatureFlag: () => ({ enabled: false, value: null }) }));
 vi.mock("@/lib/takeoff/client", () => ({
-  fetchTakeoffJobWithAllItems: vi.fn(),
+  fetchTakeoffReview: vi.fn(),
   fetchTakeoffDpgfSummary: vi.fn(),
   patchTakeoffItems: vi.fn(),
   applyTakeoffJob: vi.fn(),
@@ -29,7 +29,7 @@ vi.mock("@/lib/takeoff/page-contributions-client", () => ({
 vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({ useTakeoffRequestActivity: () => ({ data: undefined }) }));
 
 import { TakeoffTargetedReview } from "@/components/takeoff/review/TakeoffTargetedReview";
-import { fetchTakeoffDpgfSummary, fetchTakeoffJobWithAllItems, patchTakeoffItems } from "@/lib/takeoff/client";
+import { fetchTakeoffDpgfSummary, fetchTakeoffReview, patchTakeoffItems } from "@/lib/takeoff/client";
 import { fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
@@ -51,7 +51,7 @@ function item(id: string, designation: string, extra: Partial<TakeoffJobItem> = 
 const ITEMS = [item(ids[0], "Réseau fictif A"), item(ids[1], "Réseau fictif B"), item(ids[2], "Réseau fictif C")];
 
 function job(level: "B" | "C", items = ITEMS) {
-  vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+  vi.mocked(fetchTakeoffReview).mockResolvedValue({
     job: { id: JOB_ID, status: "completed", level, source_file_name: "plan-fictif.pdf", plan_set_id: null, version_number: 1 },
     items: { data: items, pagination: { total: items.length, offset: 0, limit: 200 } },
   } as never);

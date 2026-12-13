@@ -21,7 +21,7 @@ vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ succ
 vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => ({ profile: { tenant_role: "member" }, tenantId: "tenant" }) }));
 vi.mock("@/hooks/useFeatureFlag", () => ({ useFeatureFlag: () => ({ enabled: false, value: null }) }));
 vi.mock("@/lib/takeoff/client", () => ({
-  fetchTakeoffJobWithAllItems: vi.fn(),
+  fetchTakeoffReview: vi.fn(),
   fetchTakeoffDpgfSummary: vi.fn(),
   patchTakeoffItems: vi.fn(),
   applyTakeoffJob: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock("@/lib/takeoff/page-contributions-client", () => ({
 vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({ useTakeoffRequestActivity: () => ({ data: undefined }) }));
 
 import { TakeoffTargetedReview } from "@/components/takeoff/review/TakeoffTargetedReview";
-import { fetchTakeoffDpgfSummary, fetchTakeoffJobWithAllItems } from "@/lib/takeoff/client";
+import { fetchTakeoffDpgfSummary, fetchTakeoffReview } from "@/lib/takeoff/client";
 import { fetchTakeoffJobPageContributions } from "@/lib/takeoff/page-contributions-client";
 import type { TakeoffJobItem } from "@/lib/takeoff/types";
 
@@ -51,7 +51,7 @@ const weld: TakeoffJobItem = { id: WELD, designation: "Soudures fictives", quant
   rules_stale: false, rules_evaluated_at: "2026-11-04T10:00:01.000Z" };
 
 beforeEach(() => {
-  vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+  vi.mocked(fetchTakeoffReview).mockResolvedValue({
     job: { id: JOB_ID, status: "completed", level: "C", source_file_name: "plan-fictif.pdf", plan_set_id: null, version_number: 1 },
     items: { data: [weld], pagination: { total: 1, offset: 0, limit: 200 } },
   } as never);
@@ -74,7 +74,7 @@ describe("TakeoffTargetedReview while the reading's frame loads (level C)", () =
     render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" canEdit />);
     // The line is loaded, the reading's frame is not: the decision waits for it, as the lines do.
     await screen.findByText("Chargement de la lecture vectorielle…");
-    await waitFor(() => expect(fetchTakeoffJobWithAllItems).toHaveBeenCalled());
+    await waitFor(() => expect(fetchTakeoffReview).toHaveBeenCalled());
     expect(screen.getByText("Chargement de la décision…")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Corriger l’unité (kg)" })).toBeNull();
 

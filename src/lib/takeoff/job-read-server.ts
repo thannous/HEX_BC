@@ -1,6 +1,7 @@
 import { quantityReductionsSchema } from "@/lib/takeoff/quantity-reductions";
 import { verificationJustificationReadSchema } from "@/lib/takeoff/rules/verification";
 import { TAKEOFF_JOB_STATUSES, TAKEOFF_LEVELS as TAKEOFF_RESPONSE_LEVELS } from "@/lib/takeoff/enums";
+import { jobReviewResultSchema, type TakeoffJobReviewPage } from "@/lib/takeoff/job-response-contracts";
 import { parseTakeoffResponse } from "@/lib/takeoff/response-contracts";
 import "server-only";
 
@@ -529,14 +530,16 @@ export async function getTakeoffJobDetailByIdOrThrow(input: {
   });
 }
 
-async function getTakeoffResultByJobId(input: {
+type ResultProjection<T> = { columns: string; parse: (value: unknown) => T };
+
+async function getTakeoffResultByJobId<T>(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
   tenantId: string;
   jobId: string;
-}): Promise<TakeoffJobResult | null> {
+}, projection: ResultProjection<T>): Promise<T | null> {
   const { data, error } = await input.supabase
     .from("takeoff_results" as never)
-    .select(TAKEOFF_RESULT_SELECT as never)
+    .select(projection.columns as never)
     .eq("tenant_id" as never, input.tenantId as never)
     .eq("job_id" as never, input.jobId as never)
     .order("created_at" as never, { ascending: false })
@@ -558,7 +561,7 @@ async function getTakeoffResultByJobId(input: {
     return null;
   }
 
-  return normalizeTakeoffResultRow(data);
+  return projection.parse(data);
 }
 
 export function readTakeoffApplyItems(input: {
@@ -979,53 +982,45 @@ export async function getTakeoffJobDetails(
   jobId: string,
   input: GetTakeoffJobDetailsQuery
 ): Promise<TakeoffJobDetailResponse> {
-  const { supabase, tenantId, tenantRole, userId } = await getAuthenticatedTakeoffContext();
+  return readJobPage(jobId, input, { columns: TAKEOFF_RESULT_SELECT, parse: normalizeTakeoffResultRow });
+}
+
+// The review uses live items. Its warnings, tables and preparation are read once, on the first page.
+// Neither the original exchange (a second copy of the measurements) nor a failed provider's raw reply is displayed.
+export async function getTakeoffJobReviewPage(jobId: string, input: GetTakeoffJobDetailsQuery): Promise<TakeoffJobReviewPage> {
+  const first = (input.items_offset ?? 0) === 0;
+  const { job, result, items } = await readJobPage(jobId, input, first ? {
+    columns: "confidence,tables,warnings,provider_meta",
+    parse: value => parseWithSchema(jobReviewResultSchema, value, "Résultat du métré invalide en base."),
+  } : null, true);
+  return first ? { projection: "review", job, result, items } : { projection: "review-items", job_id: job.id, items };
+}
+
+function parsedJobId(jobId: string) {
+  return parseWithSchema(takeoffJobIdSchema, jobId, "Identifiant job invalide.");
+}
+
+export async function readTakeoffJobSummary(auth: AuthenticatedTakeoffContext, jobId: string) {
+  const { supabase, tenantId, tenantRole, userId } = auth;
+  const row = await getTakeoffJobDetailByIdOrThrow({ supabase, tenantId, jobId: parsedJobId(jobId) });
+  const viewerOf = await readTakeoffResumeViewers({
+    supabase, tenantId, member: { userId, tenantRole }, projectIds: [row.project_id],
+  });
+  return normalizeTakeoffJobSummaryRow(row, tenantRole, viewerOf(row.project_id));
+}
+
+async function readJobPage<T>(jobId: string, input: GetTakeoffJobDetailsQuery, resultProjection: ResultProjection<T> | null, review = false) {
+  const auth = await getAuthenticatedTakeoffContext();
   const limit = input.items_limit ?? DEFAULT_TAKEOFF_JOB_ITEMS_LIMIT;
   const offset = input.items_offset ?? 0;
-  const normalizedJobId = parseWithSchema(
-    takeoffJobIdSchema,
-    jobId,
-    "Identifiant job invalide."
-  );
-
-  const jobRowRead = getTakeoffJobDetailByIdOrThrow({
-    supabase,
-    tenantId,
-    jobId: normalizedJobId,
-  });
-  // The member's rights on the job's affaire, read beside the result and the lines once the job is known.
-  const viewerRead = jobRowRead.then((row) => readTakeoffResumeViewers({
-    supabase, tenantId, member: { userId, tenantRole }, projectIds: [row.project_id],
-  }));
-  const [jobRow, result, items, viewerOf] = await Promise.all([
-    jobRowRead,
-    getTakeoffResultByJobId({
-      supabase,
-      tenantId,
-      jobId: normalizedJobId,
-    }),
-    listTakeoffItemsByJobId({
-      supabase,
-      tenantId,
-      jobId: normalizedJobId,
-      limit,
-      offset,
-    }),
-    viewerRead,
+  const scope = { supabase: auth.supabase, tenantId: auth.tenantId, jobId: parsedJobId(jobId) };
+  const [job, result, items] = await Promise.all([
+    readTakeoffJobSummary(auth, scope.jobId),
+    resultProjection && getTakeoffResultByJobId(scope, resultProjection),
+    // The review reads the same live rows, order and exact count as the apply guard.
+    listTakeoffItemsByJobId({ ...scope, limit, offset, forApply: review }),
   ]);
-
-  return {
-    job: normalizeTakeoffJobSummaryRow(jobRow, tenantRole, viewerOf(jobRow.project_id)),
-    result,
-    items: {
-      data: items.data,
-      pagination: {
-        limit,
-        offset,
-        total: items.total,
-      },
-    },
-  };
+  return { job, result, items: { data: items.data, pagination: { limit, offset, total: items.total } } };
 }
 
 const MAX_TAKEOFF_JOB_ITEMS_LIMIT = 200;

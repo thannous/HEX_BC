@@ -30,6 +30,8 @@ vi.mock("@/lib/ai/chatgpt-local-store", () => ({
   readChatGptStore: vi.fn(async () => ({ selectedId: "profile-1", profiles: [{ id: "profile-1", accessToken: "fixture", model: "fixture-model" }] })),
 }));
 
+import { GET as readJob } from "@/app/api/takeoff/jobs/[jobId]/route";
+import { JOB_REVIEW_MEDIA_TYPE } from "@/lib/takeoff/job-response-contracts";
 import { assertLocalTakeoffResumeReady } from "@/lib/ai/chatgpt-takeoff";
 import { readChatGptStore } from "@/lib/ai/chatgpt-local-store";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
@@ -296,6 +298,7 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
     jobUpdates: 0,
     projectReads: 0,
     /** Reads of takeoff_items: « head » per-job counts, « rows » line rows. */
+    resultSelects: [] as string[],
     itemSelects: [] as Array<"head" | "rows">,
     groupedCountReads: 0,
   };
@@ -510,7 +513,7 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
     return builder;
   }
 
-  function createTakeoffResultsSelectBuilder() {
+  function createTakeoffResultsSelectBuilder(columns: string) {
     const filters: { tenant_id?: string; job_id?: string } = {};
 
     const builder = {
@@ -535,7 +538,8 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
           return { data: null, error: null };
         }
 
-        return { data: row, error: null };
+        const fields = columns.split(",").map(key => key.trim());
+        return { data: Object.fromEntries(Object.entries(row).filter(([name]) => fields.includes(name))), error: null };
       }),
     };
 
@@ -592,6 +596,10 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
 
   const supabase = {
     __state: state,
+    rpc: vi.fn((name: string, args: { p_tenant_id: string; p_job_id: string }, options: { count: string }) => {
+      if (name !== "read_takeoff_apply_items" || options.count !== "exact") throw new Error("Unexpected RPC " + name);
+      return { select: () => createTakeoffItemsSelectBuilder().eq("tenant_id", args.p_tenant_id).eq("job_id", args.p_job_id) };
+    }),
     from: vi.fn((table: string) => {
       if (table === "takeoff_jobs") {
         return {
@@ -604,7 +612,10 @@ function createSupabaseMock(options: SupabaseMockOptions = {}) {
 
       if (table === "takeoff_results") {
         return {
-          select: vi.fn(() => createTakeoffResultsSelectBuilder()),
+          select: vi.fn((columns: string) => {
+            state.resultSelects.push(columns);
+            return createTakeoffResultsSelectBuilder(columns);
+          }),
         };
       }
 
@@ -718,6 +729,39 @@ describe("takeoff job server helpers (TKF-009)", () => {
     vi.mocked(assertLocalTakeoffResumeReady).mockImplementation(async (_supabase, _tenantId, job) => {
       assertTakeoffJobUsesLocalProvider(job);
     });
+  });
+
+  it("reads just the review fields once while the original job route still returns the complete exchange", async () => {
+    const job = baseJob({ status: "completed" });
+    const result = baseResult({ warnings: ["Mesure provisoire"], tables: [{ rows: [] }], provider_meta: { source: "fixture" } });
+    const items = [baseItem(), baseItem({ id: "90909090-9090-4090-8090-909090909090" })];
+    const supabase = createSupabaseMock({ jobs: [job], results: [result], items });
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({ supabase, userId: USER_ID, tenantId: TENANT_ID, tenantRole: "engineer" } as never);
+    const get = async (offset: number, accept: string = JOB_REVIEW_MEDIA_TYPE) => {
+      const request = new Request(`http://localhost/api/takeoff/jobs/${JOB_ID}?items_limit=1&items_offset=${offset}`, { headers: { Accept: accept } });
+      const response = await readJob(request, { params: Promise.resolve({ jobId: JOB_ID }) });
+      const payload = await response.json();
+      expect(response.status, JSON.stringify(payload)).toBe(200);
+      expect(response.headers.get("Vary")).toBe("Accept");
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(response.headers.get("Content-Type")).toContain(accept === JOB_REVIEW_MEDIA_TYPE ? accept : "application/json");
+      return payload.data;
+    };
+    const first = await get(0);
+    const second = await get(1);
+    expect(supabase.__state.resultSelects).toEqual(["confidence,tables,warnings,provider_meta"]);
+    expect(supabase.rpc).toHaveBeenCalledTimes(2);
+    expect(supabase.rpc).toHaveBeenCalledWith("read_takeoff_apply_items", { p_tenant_id: TENANT_ID, p_job_id: JOB_ID }, { count: "exact" });
+    expect(first.projection).toBe("review");
+    expect(first.result).toEqual({ confidence: result.confidence, warnings: result.warnings, tables: result.tables, provider_meta: result.provider_meta });
+    expect(second).toEqual({ projection: "review-items", job_id: JOB_ID, items: {
+      data: [expect.objectContaining({ id: items[1].id })], pagination: { offset: 1, total: 2, limit: 1 },
+    } });
+    const full = await get(0, `${JOB_REVIEW_MEDIA_TYPE}, application/json`);
+    expect(full.job).toEqual(first.job);
+    expect(full.items).toEqual(first.items);
+    expect(full.result).toMatchObject({ raw_response: result.raw_response, extracted_json: result.extracted_json });
+    expect(full.projection).toBeUndefined();
   });
 
   it("filters jobs by status level and period while keeping status counters scoped by base filters", async () => {
