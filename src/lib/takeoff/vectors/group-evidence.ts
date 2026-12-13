@@ -2,7 +2,7 @@ import { isAirNetwork, NETWORKS, PIPE_NETWORK_CODES, type NetworkCode } from "@/
 import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 import { isGrey, isNearWhite, isPaleColor, lightnessSaturation, PALE, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
-import { boxContains, distanceToSegment, pointsToMetres, SegmentIndex, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { boxContains, distanceToSegment, emptyBox, extendBox, pointsToMetres, SegmentIndex, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade } from "@/lib/takeoff/vectors/legend";
 import { LEADER_REACH_PT, leaderTips } from "@/lib/takeoff/vectors/measure";
@@ -434,9 +434,11 @@ function nearLabels(lines: readonly VectorText[], inLegend: (x: number, y: numbe
   });
   if (!anchors.length) return () => [];
   const cell = 24;
+  const bounds = emptyBox();
   const buckets = new Map<number, typeof anchors>();
   const key = (x: number, y: number) => y * 2097152 + x;
   for (const point of anchors) {
+    extendBox(bounds, point.x, point.y);
     const k = key(Math.floor(point.x / cell), Math.floor(point.y / cell));
     const bucket = buckets.get(k);
     if (bucket) bucket.push(point);
@@ -447,17 +449,21 @@ function nearLabels(lines: readonly VectorText[], inLegend: (x: number, y: numbe
   const compare = (a: Match, b: Match) => a.distance - b.distance || a.order - b.order;
   return (ids: readonly number[]) => {
     const best: Match[] = [];
-    let reach: number = GROUP_EVIDENCE.nearTextReachPt;
+    const radius = GROUP_EVIDENCE.nearTextReachPt;
+    let reach: number = radius;
     const offer = (segment: Segment, point: typeof anchors[number]) => {
       const distance = distanceToSegment(point, segment);
       if (!(distance <= reach)) return;
       const hit = { text: point.text, distance, order: point.order };
       if (best.length === limit && compare(hit, best[limit - 1]) >= 0) return;
       const old = best.findIndex(entry => entry.text === hit.text);
-      if (old >= 0) {
-        if (compare(hit, best[old]) >= 0) return;
-        best[old] = hit;
-      } else best.push(hit);
+      if (old >= 0 && compare(hit, best[old]) >= 0) return;
+      // Near 80 pt, centre + radius and a subtracted distance can round to
+      // opposite sides of a cell edge. Keep the original label-first query
+      // for a potential winner at that boundary, on just this stroke.
+      if (distance >= radius - 1e-6 && !new SegmentIndex([segment], cell).near(point, radius).length) return;
+      if (old >= 0) best[old] = hit;
+      else best.push(hit);
       best.sort(compare);
       if (best.length > limit) best.pop();
       if (best.length === limit) reach = best[limit - 1].distance;
@@ -466,12 +472,17 @@ function nearLabels(lines: readonly VectorText[], inLegend: (x: number, y: numbe
       const segment = at(id);
       const { x0, x1, y0, y1 } = segment;
       // Pad the box for roundoff, then use the exact distance, including the boundary.
-      const left = Math.floor((Math.min(x0, x1) - reach - 1) / cell), right = Math.floor((Math.max(x0, x1) + reach + 1) / cell);
-      const top = Math.floor((Math.min(y0, y1) - reach - 1) / cell), bottom = Math.floor((Math.max(y0, y1) + reach + 1) / cell);
+      const minX = Math.min(x0, x1) - reach - 1, maxX = Math.max(x0, x1) + reach + 1;
+      const minY = Math.min(y0, y1) - reach - 1, maxY = Math.max(y0, y1) + reach + 1;
+      if (maxX < bounds.x0 || minX > bounds.x1 || maxY < bounds.y0 || minY > bounds.y1) continue;
+      const left = Math.floor(minX / cell), right = Math.floor(maxX / cell);
+      const top = Math.floor(minY / cell), bottom = Math.floor(maxY / cell);
       // Bound empty-cell visits even for long, off-sheet diagonals.
       if ((right - left + 1) * (bottom - top + 1) > anchors.length ||
           !Number.isSafeInteger(right) || !Number.isSafeInteger(bottom)) {
-        for (const point of anchors) offer(segment, point);
+        for (const point of anchors) {
+          if (point.x >= minX && point.x <= maxX && point.y >= minY && point.y <= maxY) offer(segment, point);
+        }
         continue;
       }
       for (let x = left; x <= right; x++) for (let y = top; y <= bottom; y++) {

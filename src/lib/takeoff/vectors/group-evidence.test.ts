@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { OpenAiDecisionAnswer } from "@/lib/ai/decisions";
 import { PIPE_NETWORK_CODES } from "@/lib/takeoff/trade-keys";
@@ -15,6 +15,7 @@ import { GROUP_EVIDENCE_IMAGES, planEvidenceImages, planGroupImage, planLegendIm
 import {
   classOfAnswer, horsListeProposal, rejectsModelNetwork, propagateSameColour, readAnswerDistribution, ruleClassOf, type ChainEntry,
 } from "@/lib/takeoff/vectors/group-rules";
+import * as geometry from "@/lib/takeoff/vectors/geometry";
 import { buildPageModel } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
@@ -193,6 +194,37 @@ describe("evidence of the v2 group questions (group-evidence.ts)", () => {
     const labels = [text("QRS-A DN 50", 300, 200), text("QRS-A DN 40", 300, 260), text("EF DN 20", 500, 200), text("EF DN 25", 500, 260), text("WWW DN 32", 700, 200)];
     const { evidence } = evidenceOf(page([...NETWORKS.strokes, line(MAGENTA, 300, 600, 900, 600)], [...NETWORKS.texts, ...labels]));
     expect(evidence.plan_codes).toEqual([{ code: "QRS-A", count: 2, class: null }, { code: "EF", count: 2, class: "EF" }]);
+  });
+
+  it("uses the same 80 pt grid boundary for a rotated note and its rounded neighbour", () => {
+    const { model, reading, selection } = evidenceOf(page([...NETWORKS.strokes, line(MAGENTA, 24, 24, 24, 720)], NETWORKS.texts));
+    const candidates = selection.candidates.filter((candidate) => model.groups[candidate.group].colors.includes(MAGENTA));
+    // The rotated centre is -56.00000000000001. Its search ends just below cell x = 24,
+    // even though subtracting the centre from 24 rounds the distance to exactly 80.
+    const lines = [
+      { str: "Incliné", x: -65.04893080666814, y: 11.21171325885147, width: 32, height: 8, angle: 1.235 },
+      { ...text("Limite", -60, 28), width: 8 },
+    ];
+    const layout = { ...evidenceLayout(model, reading, candidates), lines, inLegend: () => false };
+    const result = buildGroupEvidence(model, reading, candidates, new Set(selection.unclassed), layout);
+    expect(result.candidates[0].texts).toEqual([{ text: "Limite", distance: 80 }]);
+  });
+
+  it("does not compute distances to a small list of remote notes for every stroke", () => {
+    const strokes = Array.from({ length: 200 }, (_, i) => line(MAGENTA, 100, i, 130, i));
+    const { model, reading } = evidenceOf(page(strokes));
+    const { id, visibleLength_pt } = model.groups[0];
+    const candidates = [{ group: 0, alias: "g1", id, visibleLength_pt, share: 1 }];
+    const lines = Array.from({ length: 48 }, (_, i) => text("R" + i, 850, i * 10));
+    const layout = { ...evidenceLayout(model, reading, candidates), lines, inLegend: () => false };
+    const distance = vi.spyOn(geometry, "distanceToSegment");
+    try {
+      const result = buildGroupEvidence(model, reading, candidates, new Set([0]), layout);
+      expect(result.candidates[0].texts).toEqual([]);
+      expect(distance.mock.calls.length).toBe(0);
+    } finally {
+      distance.mockRestore();
+    }
   });
 
   it("keeps the closest eight distinct labels, breaking ties in page order including the 80 pt boundary", () => {
