@@ -1042,13 +1042,14 @@ describe("filling a zone", () => {
     state.pages[0]!.revision += 1;
     fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
     await waitFor(() => expect(state.reads).toBeGreaterThan(1));
-    await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled());
+    // The button is already disabled during the read. Wait for the explanation produced after it finishes.
+    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(`${SAY.stale} ${reason}`));
+    expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
     expect(state.commands).toHaveLength(1);
     expect(state.pages[0]!.traces).toHaveLength(1);
     // The zone still shown, blocked; why said on the card, after the stale sentence in the notice, and announced.
     expect(zone()).toBeInTheDocument();
     expect(card()).toHaveTextContent(reason);
-    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(`${SAY.stale} ${reason}`);
     expect(announced()).toHaveTextContent(`${SAY.stale} ${reason}`);
     expect(announced()).not.toHaveTextContent(SAY.alreadySaved);
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });

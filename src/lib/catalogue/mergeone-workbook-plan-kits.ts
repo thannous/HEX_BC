@@ -3,7 +3,6 @@ import {
   KIT_COLUMNS,
   KIT_LINE_COLUMNS,
   KIT_LINE_TYPES,
-  MERGEONE_SHEETS,
   MERGEONE_WORKBOOK_MAX_KIT_LINES,
   NO,
   YES,
@@ -17,12 +16,12 @@ import {
   type KitLineColumnKey,
   type KitLineCostType,
   type MergeOneColumn,
-  type MergeOneDataSheetKey,
 } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneRawCell, MergeOneRawRow } from "@/lib/catalogue/mergeone-workbook-read";
 import {
   displayCents,
   displayQuantity,
+  sheetPreview,
   type CataloguePlan,
   type MergeOneFieldChange,
   type MergeOnePreviewRow,
@@ -223,20 +222,6 @@ function diff(fields: Array<{ header: string; before: string; after: string }>):
   return fields.filter((field) => field.before !== field.after).map((field) => ({ field: field.header, before: field.before, after: field.after }));
 }
 
-function preview(sheet: MergeOneDataSheetKey, rows: MergeOnePreviewRow[], unchanged: number): MergeOneSheetPreview {
-  return {
-    sheet,
-    name: MERGEONE_SHEETS[sheet],
-    counts: {
-      created: rows.filter((row) => row.status === "create").length,
-      updated: rows.filter((row) => row.status === "update").length,
-      unchanged,
-      errors: rows.filter((row) => row.status === "error").length,
-    },
-    rows,
-  };
-}
-
 const NOT_IN_COMPANY = "Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne.";
 const LINE_TYPE_BY_LABEL = new Map(Object.entries(KIT_LINE_TYPES).map(([costType, label]) => [workbookKey(label), costType as KitLineCostType]));
 const lineTypeLabel = (costType: string) => KIT_LINE_TYPES[costType as KitLineCostType] ?? costType;
@@ -248,9 +233,8 @@ type KitTarget = {
   label: string;
   existing: KitSnapshotKit | null;
   header: { name: string; reference_code: string | null; unit: string; description: string | null };
-  headerChanged: boolean;
-  inError: boolean;
-  sheetRow: number | null;
+  /** Shared with the Kits preview until the composition is validated. Absent for a lines-only import. */
+  kitRow: MergeOnePreviewRow | null;
 };
 
 /** Adds a value to its group, groups and values in the order first met. */
@@ -279,7 +263,6 @@ export function planKitSheets(
   catalogueSnapshot: PlanSnapshot,
   newId: () => string,
 ): KitPlan {
-  const sheets: MergeOneSheetPreview[] = [];
   const kitsById = new Map(snapshot.kits.map((kit) => [kit.id, kit]));
   const kitsByCode = new Map<string, KitSnapshotKit[]>();
   for (const kit of snapshot.kits) {
@@ -292,9 +275,8 @@ export function planKitSheets(
   const targetsByCode = new Map<string, KitTarget>();
 
   // ---- Kits sheet ----------------------------------------------------------------------------------------------
+  const kitRows: MergeOnePreviewRow[] = [];
   if (input.kits) {
-    const rows: MergeOnePreviewRow[] = [];
-    let unchanged = 0;
     const seenNames = new Map<string, number>();
     const seenIds = new Map<string, number>();
     for (const line of input.kits) {
@@ -345,8 +327,8 @@ export function planKitSheets(
         seenNames.set(name, line.row);
       }
       if (code && !existing) {
-        const earlierTarget = targetsByCode.get(workbookKey(code));
-        if (earlierTarget) errors.push(`Le code « ${code} » figure déjà ligne ${earlierTarget.sheetRow}.`);
+        const earlier = targetsByCode.get(workbookKey(code))?.kitRow;
+        if (earlier) errors.push(`Le code « ${code} » figure déjà ligne ${earlier.row}.`);
       }
 
       const header = { name: name ?? "", reference_code: code, unit: unit ?? "", description };
@@ -356,29 +338,25 @@ export function planKitSheets(
         { header: read.header("unit"), before: existing.unit, after: unit ?? "" },
         { header: read.header("description"), before: existing.description ?? "", after: description ?? "" },
       ]) : [];
-      const inError = errors.length > 0;
+      const kitRow: MergeOnePreviewRow = {
+        row: line.row, label, changes, errors, notes: [],
+        status: errors.length ? "error" : !existing ? "create" : changes.length ? "update" : "unchanged",
+      };
+      kitRows.push(kitRow);
       const target: KitTarget = {
         key: existing ? `id:${existing.id}` : `row:${line.row}`,
         id: existing?.id ?? newId(),
         label,
         existing,
         header,
-        headerChanged: changes.length > 0,
-        inError,
-        sheetRow: line.row,
+        kitRow,
       };
       targets.set(target.key, target);
       if (code) targetsByCode.set(workbookKey(code), target);
       if (existing?.reference_code && !targetsByCode.has(workbookKey(existing.reference_code))) {
         targetsByCode.set(workbookKey(existing.reference_code), target);
       }
-
-      if (inError) rows.push({ row: line.row, label, status: "error", changes, errors, notes: [] });
-      else if (!existing) rows.push({ row: line.row, label, status: "create", changes: [], errors: [], notes: [] });
-      else if (changes.length > 0) rows.push({ row: line.row, label, status: "update", changes, errors: [], notes: [] });
-      else unchanged += 1;
     }
-    sheets.push(preview("kits", rows, unchanged));
   }
 
   // ---- Lignes de kit sheet ---------------------------------------------------------------------------------------
@@ -438,12 +416,12 @@ export function planKitSheets(
           else errors.push(`Ouvrage inconnu : « ${kitCode} ». Ajoutez-le dans l’onglet Kits.`);
         } else existingKit = target.existing;
       } else errors.push(`Renseignez « ${read.header("kit_code")} » ou laissez l’ID kit de l’export.`);
-      if (target?.inError) errors.push("L’ouvrage de cette ligne est en erreur dans l’onglet Kits.");
+      if (target?.kitRow?.status === "error") errors.push("L’ouvrage de cette ligne est en erreur dans l’onglet Kits.");
       if (existingKit && !target) {
         target = {
           key: `id:${existingKit.id}`, id: existingKit.id, label: existingKit.reference_code ?? existingKit.name, existing: existingKit,
           header: { name: existingKit.name, reference_code: existingKit.reference_code, unit: existingKit.unit, description: existingKit.description },
-          headerChanged: false, inError: false, sheetRow: null,
+          kitRow: null,
         };
         targets.set(target.key, target);
       }
@@ -596,41 +574,25 @@ export function planKitSheets(
 
   // ---- Compositions ------------------------------------------------------------------------------------------------
   const kits: KitPayload[] = [];
-  const kitRowErrors = (target: KitTarget, message: string, lineRow = 0) => {
-    if (target.sheetRow !== null) {
-      const kitSheet = sheets.find((sheet) => sheet.sheet === "kits");
-      const row = kitSheet?.rows.find((entry) => entry.row === target.sheetRow);
-      if (kitSheet && row) {
-        if (row.status !== "error") {
-          row.status = "error";
-          row.errors = [message];
-        } else row.errors.push(message);
-      } else if (kitSheet) {
-        kitSheet.rows.push({ row: target.sheetRow, label: target.label, status: "error", changes: [], errors: [message], notes: [] });
-        kitSheet.rows.sort((left, right) => left.row - right.row);
-        kitSheet.counts.unchanged -= 1;
-      }
-      if (kitSheet) {
-        kitSheet.counts.errors = kitSheet.rows.filter((entry) => entry.status === "error").length;
-        kitSheet.counts.created = kitSheet.rows.filter((entry) => entry.status === "create").length;
-        kitSheet.counts.updated = kitSheet.rows.filter((entry) => entry.status === "update").length;
-      }
+  const lineCount = lineRows.length;
+  const compositionError = (target: KitTarget, message: string, lineRow = 0) => {
+    if (target.kitRow) {
+      target.kitRow.status = "error";
+      target.kitRow.errors.push(message);
     } else {
       lineRows.push({ row: lineRow, label: target.label, status: "error", changes: [], errors: [message], notes: [] });
-      lineRows.sort((left, right) => left.row - right.row);
     }
   };
 
   for (const target of targets.values()) {
-    if (target.inError) continue;
+    if (target.kitRow?.status === "error" || lineRowsInError.has(target.key)) continue;
     const changes = lineChanges.get(target.key) ?? [];
-    const contentsChanged = changes.length > 0 && !lineRowsInError.has(target.key);
-    if (!target.existing && changes.length === 0 && !lineRowsInError.has(target.key)) {
-      kitRowErrors(target, "Un nouvel ouvrage a besoin d’au moins une ligne dans « Lignes de kit ».");
+    const contentsChanged = changes.length > 0;
+    if (!target.existing && !contentsChanged) {
+      compositionError(target, "Un nouvel ouvrage a besoin d’au moins une ligne dans « Lignes de kit ».");
       continue;
     }
-    if (!contentsChanged && !target.headerChanged && target.existing) continue;
-    if (lineRowsInError.has(target.key)) continue;
+    if (!contentsChanged && target.kitRow?.status !== "update") continue;
 
     const existingItems = target.existing ? itemsByKit.get(target.existing.id) ?? [] : [];
     const members = target.existing ? membersByKit.get(target.existing.id) ?? [] : [];
@@ -648,11 +610,11 @@ export function planKitSheets(
     items.sort((left, right) => left.position - right.position);
     if (contentsChanged) {
       if (items.length > MERGEONE_WORKBOOK_MAX_KIT_LINES) {
-        kitRowErrors(target, `L’ouvrage aurait ${items.length} lignes : ${MERGEONE_WORKBOOK_MAX_KIT_LINES} au plus.`, changes[0]?.row);
+        compositionError(target, `L’ouvrage aurait ${items.length} lignes : ${MERGEONE_WORKBOOK_MAX_KIT_LINES} au plus.`, changes[0]?.row);
         continue;
       }
       if (items.length + members.length === 0) {
-        kitRowErrors(target, "L’ouvrage n’aurait plus aucune ligne : gardez-en au moins une.", changes[0]?.row);
+        compositionError(target, "L’ouvrage n’aurait plus aucune ligne : gardez-en au moins une.", changes[0]?.row);
         continue;
       }
     }
@@ -669,6 +631,14 @@ export function planKitSheets(
     });
   }
 
-  if (input.kitLines) sheets.push(preview("kitLines", lineRows, unchangedLines));
+  const sheets: MergeOneSheetPreview[] = [];
+  if (input.kits) {
+    const visible = kitRows.filter((row) => row.status !== "unchanged");
+    sheets.push(sheetPreview("kits", visible, kitRows.length - visible.length));
+  }
+  if (input.kitLines) {
+    if (lineRows.length > lineCount) lineRows.sort((left, right) => left.row - right.row);
+    sheets.push(sheetPreview("kitLines", lineRows, unchangedLines));
+  }
   return { sheets, kits };
 }

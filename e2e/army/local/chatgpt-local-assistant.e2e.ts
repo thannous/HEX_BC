@@ -477,7 +477,8 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await expect(toggle).toBeVisible(DEV_SERVER_WORK);
     await expect(assistant).toBeHidden();
     await ui.browser.keyboard.press("Control+j");
-    // The cursor lands in the visible composer, whichever conversation the chatbox opens on.
+    // The linked line can arrive after Ctrl+J. It must leave the keyboard in the composer.
+    await expect(screen.getByLabel(`Quantité pour ${line.title}`, { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(browser.locator("#mergeone-assistant textarea:focus")).toHaveCount(1, DEV_SERVER_WORK);
     await ui.browser.keyboard.press("Control+j");
     await expect(assistant).toBeHidden();
@@ -2336,6 +2337,14 @@ if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état
   await expect(assistant.getByTestId("assistant-input")).toBeFocused(DEV_SERVER_WORK);
   await expect(entry).toHaveAttribute("aria-expanded", "true");
   await ui.browser.keyboard.press("Escape");
+  await expect(assistant).toBeHidden();
+  await expect(entry).toBeFocused();
+
+  // The opener can still have the keyboard when the member immediately folds a loading conversation.
+  await entry.click();
+  await expect(entry).toHaveAttribute("aria-expanded", "true");
+  await entry.press("Escape");
+  await expect(entry).toHaveAttribute("aria-expanded", "false");
   await expect(assistant).toBeHidden();
   await expect(entry).toBeFocused();
 

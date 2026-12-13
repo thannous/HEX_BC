@@ -18,15 +18,15 @@ vi.mock("@/hooks/useEstimateEditorHistoryController", () => ({
 }));
 vi.mock("@/hooks/useEstimateEditorState", () => ({ useEstimateEditorState: useEditorState }));
 vi.mock("@/components/estimates/EstimateEditorTable", () => ({
-  EstimateEditorTable({ scrollToItemId }: { scrollToItemId?: string }) {
+  EstimateEditorTable({ scrollToItemId, onScrollToItemHandled }: { scrollToItemId?: string; onScrollToItemHandled?: () => void }) {
     const focus = useContext(EstimateLineFocusContext);
     const lineButton = useRef<HTMLButtonElement>(null);
     useLayoutEffect(() => {
       if (!focus) return;
-      focus.current = (id) => {
+      focus.current = (id, options) => {
         showLineCalled(id);
         if (id !== "line") return false;
-        lineButton.current?.focus();
+        if (options?.focus !== false) lineButton.current?.focus();
         return true;
       };
       return () => { focus.current = null; };
@@ -36,6 +36,7 @@ vi.mock("@/components/estimates/EstimateEditorTable", () => ({
       <>
         <button type="button" ref={lineButton}>Quantité de Calorifuge</button>
         <output aria-label="Cible du défilement">{scrollToItemId}</output>
+        {scrollToItemId && <button type="button" onClick={onScrollToItemHandled}>Défilement terminé</button>}
       </>
     );
   },
@@ -74,6 +75,63 @@ it("focuses a linked line when the grid becomes ready", () => {
   page.rerender(<EstimateEditorPage versionId="version" focusItemId="line" />);
 
   expect(screen.getByRole("button", { name: "Quantité de Calorifuge" })).toHaveFocus();
+  expect(screen.getByRole("status", { name: "Cible du défilement" })).toBeEmptyDOMElement();
+});
+
+function mockAssistant(initiallyOpen = false) {
+  let open = initiallyOpen;
+  let onChange: (() => void) | undefined;
+  assistantDock.mockReturnValue({
+    isOpen: () => open,
+    subscribeOpen(listener: () => void) {
+      onChange = listener;
+      return () => { onChange = undefined; };
+    },
+  });
+  return (next: boolean) => { open = next; onChange?.(); };
+}
+
+it.each([false, true])("reveals a delayed line without leaving the latest message (initially open: %s)", (initiallyOpen) => {
+  let ready = false;
+  const setOpen = mockAssistant(initiallyOpen);
+  useEditorState.mockImplementation(function useTestEditorState() { return useReadyEditor(ready); });
+  const view = (focusItemId: string | null) => <>
+    <textarea aria-label="Message" />
+    <EstimateEditorPage versionId="version" focusItemId={focusItemId} />
+  </>;
+  const page = render(view("line"));
+  const message = screen.getByRole("textbox", { name: "Message" });
+  if (initiallyOpen) setOpen(false);
+  setOpen(true);
+  message.focus();
+  ready = true;
+  page.rerender(view("line"));
+  expect(showLineCalled).toHaveBeenCalledExactlyOnceWith("line");
+  expect(message).toHaveFocus();
+
+  // A new citation clicked with the assistant already open still goes to its line.
+  page.rerender(view(null));
+  page.rerender(view("line"));
+  expect(showLineCalled).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("button", { name: "Quantité de Calorifuge" })).toHaveFocus();
+});
+
+it("keeps the assistant focused if it opened while the compact list was scrolling to the link", () => {
+  const setOpen = mockAssistant();
+  useEditorState.mockImplementation(function useTestEditorState() { return useReadyEditor(); });
+  render(<>
+    <textarea aria-label="Message" />
+    <div data-testid="estimate-mobile-list" data-mobile-view="compact">
+      <button type="button" data-estimate-mobile-item-id="line">Ligne du devis</button>
+    </div>
+    <EstimateEditorPage versionId="version" focusItemId="line" />
+  </>);
+  expect(screen.getByRole("status", { name: "Cible du défilement" })).toHaveTextContent("line");
+  const message = screen.getByRole("textbox", { name: "Message" });
+  setOpen(true);
+  message.focus();
+  act(() => screen.getByRole("button", { name: "Défilement terminé" }).click());
+  expect(message).toHaveFocus();
   expect(screen.getByRole("status", { name: "Cible du défilement" })).toBeEmptyDOMElement();
 });
 

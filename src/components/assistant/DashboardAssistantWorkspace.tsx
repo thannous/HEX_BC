@@ -37,7 +37,7 @@ import { materialReceiptKey, rememberedAttempt } from "./material-draft-receipt"
 import { runTakeoffWorkflow } from "./takeoff-review-state";
 import { runPricingRoundWorkflow } from "./pricing-round-state";
 import {
-  AssistantDockContext, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools,
+  AssistantDockContext, usePageRegistration, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools,
   type RegisteredCountSymbolPage, type RegisteredItemTemplatePage, type RegisteredPricingRound, type RegisteredRoomOutlinePage, type RegisteredPipePage,
   type RegisteredSurfaceDeductionPage, type RegisteredTakeoffReview, type WorkbookStatus,
 } from "./dock-context";
@@ -71,10 +71,11 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   const router = useRouter();
   const settings = useAssistantAiSettings();
   const [open, setOpen] = useState(false);
+  const [focusFrom, setFocusFrom] = useState<Element | null>(null);
   const [visited, setVisited] = useState(false);
   // The workbook's controls take the conversation's place while the import page asks for them.
   const [workbookShown, setWorkbookShown] = useState(false);
-  const [registration, setRegistration] = useState<Registration | null>(null);
+  const [registration, register] = usePageRegistration<Registration>(pathname);
   const [estimateSelection, setSelection] = useState<RegisteredEstimateSelection | null>(null);
   // A WebMCP read can finish after the grid reports a selection, before React renders it.
   const latestEstimateSelection = useRef<RegisteredEstimateSelection | null>(null);
@@ -90,58 +91,20 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
     const current = latestEstimateSelection.current;
     return current?.pathname === pathname && current.selectedForWebMcp ? current : null;
   }, [pathname]);
-  const [estimateTools, setEstimateTools] = useState<RegisteredEstimateTools | null>(null);
-  const registerEstimateTools = useCallback((value: RegisteredEstimateTools) => {
-    setEstimateTools(value);
-    return () => setEstimateTools((current) => current === value ? null : current);
-  }, []);
-  const tools = estimateTools?.pathname === pathname ? estimateTools : null;
-  const [takeoffRegistration, setTakeoffReview] = useState<RegisteredTakeoffReview | null>(null);
-  const registerTakeoffReview = useCallback((value: RegisteredTakeoffReview) => {
-    setTakeoffReview(value);
-    return () => setTakeoffReview((current) => current === value ? null : current);
-  }, []);
-  const takeoffReview = takeoffRegistration?.pathname === pathname ? takeoffRegistration.controller : null;
-  const [pricingRegistration, setPricingRound] = useState<RegisteredPricingRound | null>(null);
-  const registerPricingRound = useCallback((value: RegisteredPricingRound) => {
-    setPricingRound(value);
-    return () => setPricingRound((current) => current === value ? null : current);
-  }, []);
-  const pricingRound = pricingRegistration?.pathname === pathname ? pricingRegistration.controller : null;
-  const [itemTemplateRegistration, setItemTemplatePage] = useState<RegisteredItemTemplatePage | null>(null);
-  const registerItemTemplatePage = useCallback((value: RegisteredItemTemplatePage) => {
-    setItemTemplatePage(value);
-    return () => setItemTemplatePage((current) => current === value ? null : current);
-  }, []);
-  const itemTemplatePage = itemTemplateRegistration?.pathname === pathname ? itemTemplateRegistration : null;
+  const [tools, registerEstimateTools] = usePageRegistration<RegisteredEstimateTools>(pathname);
+  const [takeoffRegistration, registerTakeoffReview] = usePageRegistration<RegisteredTakeoffReview>(pathname);
+  const [pricingRegistration, registerPricingRound] = usePageRegistration<RegisteredPricingRound>(pathname);
+  const [itemTemplatePage, registerItemTemplatePage] = usePageRegistration<RegisteredItemTemplatePage>(pathname);
+  const [pipePage, registerPipePage] = usePageRegistration<RegisteredPipePage>(pathname);
+  const [roomOutlinePage, registerRoomOutlinePage] = usePageRegistration<RegisteredRoomOutlinePage>(pathname);
+  const [surfaceDeductionPage, registerSurfaceDeductionPage] = usePageRegistration<RegisteredSurfaceDeductionPage>(pathname);
+  const [countSymbolPage, registerCountSymbolPage] = usePageRegistration<RegisteredCountSymbolPage>(pathname);
+  const takeoffReview = takeoffRegistration?.controller ?? null;
+  const pricingRound = pricingRegistration?.controller ?? null;
   const itemTemplateEditor = useCallback(() => itemTemplatePage?.editor?.(), [itemTemplatePage]);
-  const [pipeRegistration, setPipePage] = useState<RegisteredPipePage | null>(null);
-  const registerPipePage = useCallback((value: RegisteredPipePage) => {
-    setPipePage(value);
-    return () => setPipePage(current => current === value ? null : current);
-  }, []);
-  const pipePage = pipeRegistration?.pathname === pathname ? pipeRegistration : null;
   const pipeSheet = useCallback(() => pipePage?.sheet, [pipePage]);
-  const [roomOutlineRegistration, setRoomOutlinePage] = useState<RegisteredRoomOutlinePage | null>(null);
-  const registerRoomOutlinePage = useCallback((value: RegisteredRoomOutlinePage) => {
-    setRoomOutlinePage(value);
-    return () => setRoomOutlinePage((current) => current === value ? null : current);
-  }, []);
-  const roomOutlinePage = roomOutlineRegistration?.pathname === pathname ? roomOutlineRegistration : null;
   const roomOutlineSheet = useCallback(() => roomOutlinePage?.sheet(), [roomOutlinePage]);
-  const [surfaceDeductionRegistration, setSurfaceDeductionPage] = useState<RegisteredSurfaceDeductionPage | null>(null);
-  const registerSurfaceDeductionPage = useCallback((value: RegisteredSurfaceDeductionPage) => {
-    setSurfaceDeductionPage(value);
-    return () => setSurfaceDeductionPage((current) => current === value ? null : current);
-  }, []);
-  const surfaceDeductionPage = surfaceDeductionRegistration?.pathname === pathname ? surfaceDeductionRegistration : null;
   const deductionSurface = useCallback(() => surfaceDeductionPage?.surface(), [surfaceDeductionPage]);
-  const [countSymbolRegistration, setCountSymbolPage] = useState<RegisteredCountSymbolPage | null>(null);
-  const registerCountSymbolPage = useCallback((value: RegisteredCountSymbolPage) => {
-    setCountSymbolPage(value);
-    return () => setCountSymbolPage((current) => current === value ? null : current);
-  }, []);
-  const countSymbolPage = countSymbolRegistration?.pathname === pathname ? countSymbolRegistration : null;
   const countSymbolSheet = useCallback(() => countSymbolPage?.sheet(), [countSymbolPage]);
   const isMac = useIsApplePlatform();
   const hydrated = useIsHydrated();
@@ -168,7 +131,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   const [answerWaiting, setAnswerWaiting] = useState(false);
   if (open && answerWaiting) setAnswerWaiting(false);
   const shownOpen = useRef(open);
-  useEffect(() => { shownOpen.current = open; }, [open]);
+  useLayoutEffect(() => { shownOpen.current = open; }, [open]);
   const answered = useCallback(() => { if (!shownOpen.current) setAnswerWaiting(true); }, []);
   // Where the focus goes back when the assistant folds: the control that opened it, the rail's by default.
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -177,7 +140,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   const lastWorkbookUrl = useRef(WORKBOOK_PATH);
 
   const routeContext = useMemo(() => assistantContextForPath(pathname), [pathname]);
-  const registered = registration?.pathname === pathname ? registration.scope : null;
+  const registered = registration?.scope;
   // What the page is about: its registration (the screen and its affaire), else its address. The label narrows it.
   const context: AssistantSessionContext = useMemo(() => registered ? { kind: "project", ...registered } : routeContext,
     [registered, routeContext]);
@@ -398,11 +361,6 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   });
   const showWorkbook = workbookShown && workbookAvailable;
 
-  const register = useCallback((value: Registration) => {
-    setRegistration(value);
-    return () => setRegistration((current) => current === value ? null : current);
-  }, []);
-
   useEffect(() => {
     if (onWorkbook) lastWorkbookUrl.current = window.location.pathname + window.location.search;
   }, [onWorkbook]);
@@ -492,20 +450,30 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
     setOpen(true);
   }
 
-  function collapse() {
+  // A later opening or a move to another field takes priority over the previous close.
+  const closePanel = useCallback((from: Element | null) => {
     setOpen(false);
-    // The control that opened it, else the rail's; whichever is not on screen (the rail in « Plan seul », the status
-    // bar's entry under 64rem) gives way to the other, so the focus never falls to the page.
-    requestAnimationFrame(() => [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true }));
-  }
-
-  /** Puts the cursor in the visible composer once its conversation has rendered. */
-  function focusComposer(frames = 120) {
+    setFocusFrom(null);
     requestAnimationFrame(() => {
+      if (shownOpen.current) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active !== from && !panel.current?.contains(active)) return;
+      // Either the rail or the status bar may be off screen.
+      [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true });
+    });
+  }, []);
+  const collapse = () => closePanel(document.activeElement);
+  // A tool frame can fold the assistant while one of its own controls already has focus.
+  const fold = useCallback(() => closePanel(null), [closePanel]);
+
+  /** A conversation that is already shown (for example after discarding a draft), or the workbook's own field. */
+  function focusComposer() {
+    const from = document.activeElement;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== from && document.activeElement !== document.body) return;
       const field = Array.from(panel.current?.querySelectorAll<HTMLTextAreaElement>("textarea") ?? [])
         .find((element) => !element.disabled && !element.closest("[hidden]"));
       field?.focus({ preventScroll: true });
-      if ((!field || document.activeElement !== field) && frames > 0) focusComposer(frames - 1);
     });
   }
 
@@ -513,7 +481,8 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
   function openAssistant() {
     opener.current = null;
     openPanel();
-    focusComposer();
+    if (open || showWorkbook) focusComposer();
+    else setFocusFrom(document.activeElement);
   }
 
   /** The rail's button and the entry: the focus comes back to the one used, once the assistant folds. */
@@ -541,7 +510,10 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
     if (!canShow) return;
     const unregister = registerAssistantOpener(() => openLatest.current());
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isAssistantShortcut(event) || event.repeat || event.defaultPrevented || event.isComposing || modalDialogOpen()) return;
+      // While the conversation loads, Escape can still land on the button that opened it.
+      const escapeAtOpener = event.key === "Escape" && shownOpen.current && event.target === opener.current;
+      if (!escapeAtOpener && !isAssistantShortcut(event)) return;
+      if (event.repeat || event.defaultPrevented || event.isComposing || modalDialogOpen()) return;
       event.preventDefault();
       toggle.current();
     };
@@ -587,19 +559,6 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
     return () => { openListeners.current.delete(listener); };
   }, []);
   const isOpen = useCallback(() => openNow.current, []);
-  // The frame folds the assistant when the member opens one of its panels: the focus stays on that panel.
-  const foldLatest = useRef(() => undefined as void);
-  foldLatest.current = () => {
-    setOpen(false);
-    // The focus the member gave elsewhere stays there; one left in the hidden panel goes where an ordinary fold sends it.
-    requestAnimationFrame(() => {
-      const focused = document.activeElement;
-      if (focused === null || focused === document.body || panel.current?.contains(focused)) {
-        [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true });
-      }
-    });
-  };
-  const fold = useCallback(() => foldLatest.current(), []);
   const openProposal = useRef<(id: string) => void>(() => undefined);
   openProposal.current = (id: string) => {
     if (canShow && id === versionId && !showWorkbook && !materialCardOpen && !modalDialogOpen()) openPanel();
@@ -710,7 +669,7 @@ function DashboardAssistant({ userId, tenantId, children, webMcp }: { userId: st
             <AssistantInteractionContext.Provider value={interaction}>
               {visited || onHome ? <AssistantConversation business={business} context={context} userId={userId} tenantId={tenantId} pathname={pathname}
                 beforeSend={beforeSend}
-                onHome={onHome} openHome={() => openPanel()}
+                onHome={onHome} openHome={() => openPanel()} focusFrom={focusFrom}
                 workbookSnapshot={onWorkbook && !workbookStatus?.running ? workbookStatus?.snapshot : undefined}
                 onWorkbookExclusion={prepareWorkbookExclusion}
                 onWorkbookReliabilityZero={previewWorkbookReliabilityZero}

@@ -109,8 +109,10 @@ import {
   itemDetailAfterRemoval,
   itemDetailChoiceAddress,
   itemDetailGestureOffer,
+  itemDetailNavigation,
   itemDetailOpeningPage,
   itemDetailPagesOfInterest,
+  itemDetailPosition,
   itemTotalPlanCount,
   type ItemDetailLine,
   type ItemDetailLineRead,
@@ -454,12 +456,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   }
   const names = useMemo(() => ({ ...(context?.names ?? {}), ...(outside?.names ?? {}) }), [context, outside]);
   const planNames = useMemo(() => Object.fromEntries((plans ?? []).map(({ key, name }) => [key, name])), [plans]);
-  const position = queue.position(itemId);
-  const notFoundCount = analysis?.initial.notFoundCount ?? 0;
-  const firstNotFound = (analysis?.initial.page.total ?? 0) - notFoundCount;
-  const firstNotFoundItemId = analysis?.initial.firstNotFoundItemId;
-  const hideItem = Boolean(analysis && position && position.index >= firstNotFound && !showNonFound);
-  const navigationTotal = analysis && !showNonFound ? firstNotFound : position?.total ?? 0;
+  const position = useMemo(() => itemDetailPosition(found?.page.page, found?.index), [found?.page.page, found?.index]);
+  const { index: queueIndex, total: navigationTotal, hidden: hideItem, notFound, listTotal, previous, next: hasNext } = useMemo(
+    () => itemDetailNavigation(position, analysis?.initial, showNonFound), [position, analysis?.initial, showNonFound]);
 
   const original = useMemo<ItemDetailPlanChoice>(() => (line ? chooseItemDetailPlan(line, address) : { kind: "none" }), [line, address]);
   const originalKey = `${itemId}|${choiceKey(original)}`;
@@ -898,11 +897,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // The queue as read so far (`revision` follows its pages), the item outside the filter first.
   const shownLines = revision >= 0 ? [...(outside && outside.line.itemId === itemId && !found ? [outside.line] : []), ...(context?.page.lines ?? [])]
     .map((entry) => fresh[entry.itemId]?.line ?? entry) : [];
-  const nonFound = analysis ? shownLines.filter((entry) => {
-    const current = entry.readings.find(({ planKey, answer }) => planKey === analysis.planKey && answer?.jobId === analysis.jobId)?.answer;
-    return (current?.outcome ?? context?.evidence?.[entry.itemId]?.outcome) === "not_found";
-  }) : [];
-  const visibleLines = shownLines.filter((entry) => !nonFound.includes(entry));
+  // Group by the refreshed answers in one pass. They do not change the order of the frozen queue.
+  const visibleLines: ItemDetailLine[] = [];
+  const nonFound: ItemDetailLine[] = [];
+  for (const entry of shownLines) {
+    const current = analysis && entry.readings.find(({ planKey, answer }) =>
+      planKey === analysis.planKey && answer?.jobId === analysis.jobId)?.answer;
+    if (analysis && (current?.outcome ?? context?.evidence?.[entry.itemId]?.outcome) === "not_found") nonFound.push(entry);
+    else visibleLines.push(entry);
+  }
 
   // The counted marks of the reading shown (lot 5): its answer, the items of the queue by their label, and the items of
   // the same reading a mark may be given to. Only the item's current reading: an earlier one's plan is another sheet, and
@@ -971,10 +974,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const gaps = useMemo(() => readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX).filter.gap === "review",
     [tableQuery]);
   const settled = gaps ? Object.entries(fresh).filter(([id, entry]) => queue.find(id) && !entry?.line?.gap?.requiresReview).length : 0;
-  const queueIndex = position && !hideItem ? position.index : null;
-  const queueTotal = analysis ? navigationTotal : position?.total ?? 0;
-  const toolQueue = useMemo(() => (queueIndex === null ? null : { index: queueIndex, total: queueTotal, gaps, settled }),
-    [queueIndex, queueTotal, gaps, settled]);
+  const toolQueue = useMemo(() => (queueIndex === null ? null : { index: queueIndex, total: navigationTotal, gaps, settled }),
+    [queueIndex, navigationTotal, gaps, settled]);
   const canDecide = canReview && Boolean(onGesture);
   // An entry whose outcome is unknown: the item is named, none of its quantities is, until it is read again.
   const unknownState = unconfirmed[itemId] ? `${UNKNOWN_ITEM_STATE} · ${unconfirmed[itemId] === "reading" ? READING_ITEM_STATE : "Poste à relire"}` : null;
@@ -1200,13 +1201,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       sign: earlier ? null : itemDetailPosteSign(entry, Boolean(analysis) || showPosteDecision) };
   });
   // « N à décider » only when the whole list is read: a count of the pages read so far would mislead.
-  const listTotal = analysis ? navigationTotal : position?.total ?? null;
   const allRead = listTotal !== null && shownLines.length >= listTotal;
   // An old reading can share a poste with its replacement. Its current decision belongs to the new reading.
   const toDecide = allRead ? visibleLines.filter(({ decision, readings }) => decision === "pending" &&
     (!analysis || readings.some(({ planKey, answer }) => planKey === analysis.planKey && answer?.jobId === analysis.jobId))).length : 0;
-  const progress = analysis && !blocked && !hideItem && position
-    ? `Poste ${position.index + 1} sur ${navigationTotal}${allRead ? ` · ${toDecide} à décider` : ""}` : null;
+  const progress = analysis && !blocked && queueIndex !== null
+    ? `Poste ${queueIndex + 1} sur ${navigationTotal}${allRead ? ` · ${toDecide} à décider` : ""}` : null;
+  const steps = { previous, next: hasNext, onStep: (step: -1 | 1) => void move(step) };
   const posteTag = line ? itemDetailTag(line, { showPosteDecision, earlierOutcome: choice.kind === "reading" && !choice.current
     ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : null : undefined }) : null;
   const revisionShown = sentJob && (revisionRead.error || (versions && (versions.length !== 1 || (destination && revisionItem))));
@@ -1314,16 +1315,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       preselection={<PostePreselection lines={visibleLines} itemId={itemId} decision={preselection.decision} onChoose={choosePoste}
         planName={(shownPlan && planNames[shownPlan]) || (choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null)}
         onClear={preselection.clear} onReveal={() => panels.set("postes", true)} />}
-      notFound={analysis ? { count: notFoundCount, open: showNonFound, rows: nonFound.map((entry) => ({ itemId: entry.itemId,
-        label: entry.label, state: "", sign: null, quantity: null })), firstItemId: firstNotFoundItemId,
+      notFound={analysis ? { count: analysis.initial.notFoundCount, open: showNonFound, rows: nonFound.map((entry) => ({ itemId: entry.itemId,
+        label: entry.label, state: "", sign: null, quantity: null })), firstItemId: analysis.initial.firstNotFoundItemId,
       onToggle: (open) => {
         setShowNonFound(open);
-        if (!open && showNonFound && position && position.index >= firstNotFound && analysis.initial.firstFoundItemId) {
+        if (!open && showNonFound && notFound && analysis.initial.firstFoundItemId) {
           openItem(analysis.initial.firstFoundItemId);
         }
       } } : null}
-      steps={analysis ? { hidden: hideItem, previous: Boolean(position && position.index > 0),
-        next: Boolean(position && position.index + 1 < navigationTotal), onStep: (step) => void move(step) } : null} />
+      steps={analysis ? { ...steps, hidden: hideItem } : null} />
   );
   const findingsWindow = useReviewFindingsWindowValue(WINDOW_IDS.findings, panels.control("findings"));
   // An ouvrage repéré of the plan shown turns its page in place.
@@ -1581,8 +1581,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 endRail={windows.main.length || windows.context.length || showItem || addPoste || (analysis && reviewAction)
                   ? <ItemDetailWindowsRail main={windows.main} tools={showItem} context={windows.context}
                     actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />, send: analysis ? reviewAction?.("rail") : null,
-                      steps: blocked || hideItem || !position ? null : { index: position.index, total: navigationTotal,
-                        previous: position.index > 0, next: position.index + 1 < navigationTotal, onStep: (step) => void move(step) } }} /> : null}
+                      steps: blocked || queueIndex === null ? null : { ...steps, index: queueIndex, total: navigationTotal } }} /> : null}
                 onNarrowChange={setNarrow} keepPanels
                 bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}

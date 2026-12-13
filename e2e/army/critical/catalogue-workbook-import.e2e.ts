@@ -6,7 +6,9 @@ import * as XLSX from "xlsx";
 import { expect, type Screen } from "e2e";
 
 import { COSTING_WORKBOOK_SHEET } from "@/lib/catalogue/costing-workbook";
+import { headersOf, KIT_LINE_TYPES, MERGEONE_SHEETS, MERGEONE_WORKBOOK_VERSION } from "@/lib/catalogue/mergeone-workbook-format";
 
+import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readWidthThreshold } from "../stylesheet-threshold-support";
 import type { CostingWorkbookImportReport, CostingWorkbookSupplierReferenceReport } from "@/lib/catalogue/costing-workbook-contract";
 import type { CostingWorkbookSuggestionsRequest } from "@/lib/catalogue/costing-workbook-suggestions-contract";
@@ -90,6 +92,92 @@ async function confirmImport(screen: Screen, scope: Scope, label: string, timeou
   await recap.getByRole("button", label, { exact: true }).tap();
   await expect(recap).toBeHidden();
 }
+
+armyTest(
+  "CAT09 correcting incomplete kits unblocks import and preserves the exact quantities, prices and coefficients",
+  { session: "army", tags: ["critical", "catalogue", "local"], timeout: 90_000 },
+  async ({ app, screen, browser, army }) => {
+    await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "CAT09" });
+    const kits = [1.125, 2.25, 3.75].map((quantity, index) => ({
+      code: `${army.runPrefix}-KIT-${index + 1}`, name: `${army.runPrefix} Ouvrage ${index + 1}`, unit: "u", quantity,
+    }));
+    const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
+    await mkdir(directory, { recursive: true });
+    await app.open("/dashboard/estimates/assemblies");
+    await screen.getByRole("button", "Ouvrir les actions des ouvrages", { exact: true }).tap();
+    await screen.getByRole("menuitem", "Importer depuis Excel", { exact: true }).tap();
+    const dialog = screen.getByRole("dialog", "Importer des ouvrages depuis Excel", { exact: true });
+    const preview = dialog.getByRole("region", "Aperçu de la feuille Kits", { exact: true });
+    const confirm = dialog.getByRole("button", "Confirmer l'import", { exact: true });
+    async function savedKits() {
+      const response = await apiRequest<Envelope<{ assemblies: { id: string; name: string }[] }>>(
+        browser, "GET", `/api/estimates/assemblies?search=${encodeURIComponent(army.runPrefix)}`,
+      );
+      expect(response.status).toBe(200);
+      return response.body.data.assemblies;
+    }
+
+    async function selectWorkbook(count: number) {
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+        ["Classeur fictif"], ["Version du modèle", MERGEONE_WORKBOOK_VERSION],
+      ]), MERGEONE_SHEETS.readme);
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+        headersOf("kits"), ...kits.map(({ code, name, unit }) => ["", code, name, unit]),
+      ]), MERGEONE_SHEETS.kits);
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+        // Reverse the lines to verify the association by kit code.
+        headersOf("kitLines"), ...kits.slice(0, count).reverse().map(({ code, quantity }) => [
+          "", code, 1, KIT_LINE_TYPES.material, "", "Coude", quantity, "u", 1.073456, "", "", 4.5,
+        ]),
+      ]), MERGEONE_SHEETS.kitLines);
+      // The estimator corrects the same file. Selecting it starts the comparison automatically.
+      const file = path.join(directory, "ouvrages.xlsx");
+      await writeFile(file, XLSX.write(book, { type: "buffer", bookType: "xlsx" }));
+      await dialog.getByLabel("2. Sélectionner le fichier XLSX", { exact: true }).setInputFiles(file);
+    }
+
+    await selectWorkbook(1);
+    await expect(preview.getByText("1 créé", { exact: true })).toBeVisible();
+    await expect(preview.getByText("2 en erreur", { exact: true })).toBeVisible();
+    await expect(preview.getByText(/Un nouvel ouvrage a besoin d’au moins une ligne/)).toHaveCount(2);
+    await expect(confirm).toBeDisabled();
+    // The estimator must be able to read the last error above the confirmation bar.
+    const incomplete = [];
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+      await browser.setViewport(viewport);
+      await expect.poll(() => browser.evaluate(() => {
+        const last = document.querySelector('[aria-label="Aperçu de la feuille Kits"] li:last-child');
+        const footer = last?.closest('dialog, [role="dialog"]')?.querySelector('[data-slot="dialog-footer"]');
+        if (!last || !footer) return false;
+        last.scrollIntoView({ block: "end", behavior: "instant" });
+        const row = last.getBoundingClientRect();
+        const bar = footer.getBoundingClientRect();
+        return row.top >= 0 && row.bottom <= bar.top && bar.bottom <= window.innerHeight;
+      })).toBe(true);
+      incomplete.push(await app.screenshot(`cat09-ouvrages-incomplets-${viewport.width}`));
+    }
+    await selectWorkbook(3);
+    await expect(preview.getByText("3 créés", { exact: true })).toBeVisible();
+    await expect(preview.getByText("0 en erreur", { exact: true })).toBeVisible();
+    await expect(confirm).toBeEnabled();
+    expect(await savedKits()).toEqual([]);
+    const corrected = await app.screenshot("cat09-ouvrages-corriges");
+    await confirm.tap();
+    await expect(dialog.getByText(/3 ouvrages créés/)).toBeVisible();
+    const saved = await savedKits();
+    expect(saved.map(kit => kit.name).sort()).toEqual(kits.map(kit => kit.name));
+    for (const { id, name } of saved) {
+      const { quantity } = kits.find(kit => kit.name === name)!;
+      const result = await apiRequest<Envelope<{ assembly: { items: unknown[] } }>>(browser, "GET", `/api/estimates/assemblies/${id}`);
+      expect(result.status).toBe(200);
+      const { items } = result.body.data.assembly;
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ title: "Coude", unit: "u", default_quantity: quantity, unit_cost_ht_cents: 450, k_fo: 1.073456 });
+    }
+    await recordEvidence(army, "catalogue-kit-import", { incomplete, corrected, imported: saved.length });
+  },
+);
 
 armyTest(
   "CAT06 the costing workbook previews row exclusions with the personal API key and imports only the rows the user keeps",

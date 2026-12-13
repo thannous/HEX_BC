@@ -95,13 +95,15 @@ const holdsCard = (anchor: string) => /[^|,+]/.test(anchor);
  * Folded, it opens again on one question.
  */
 export default function AssistantConversation({ business, context, userId, tenantId, visible, covered, pathname, onHome, openHome, workbookSnapshot, beforeSend,
-  onWorkbookExclusion, onWorkbookReliabilityZero, onCollapse, onAnswered, headerActions, docked, narrow }: {
+  onWorkbookExclusion, onWorkbookReliabilityZero, onCollapse, onAnswered, headerActions, docked, narrow, focusFrom }: {
   /** The page's context: its registration, else its address. */
   context: AssistantSessionContext; userId: string; tenantId: string;
   beforeSend?: { projectId: string; versionId: string };
   business?: RefObject<BusinessActionsHandle | null>;
   /** The chatbox is open on a page that has it. */
   visible: boolean;
+  /** The element that held the keyboard when the member asked to open the conversation. */
+  focusFrom?: Element | null;
   /** The workbook's controls take the conversation's place; its header stays. */
   covered: boolean;
   pathname: string;
@@ -244,8 +246,11 @@ export default function AssistantConversation({ business, context, userId, tenan
     };
   }, []);
   useEffect(() => {
-    if (shown) inputRef.current?.focus({ preventScroll: true });
-  }, [shown]);
+    if (!shown) return;
+    const active = document.activeElement;
+    if (focusFrom && active !== focusFrom && active !== document.body) return;
+    inputRef.current?.focus({ preventScroll: true });
+  }, [shown, focusFrom]);
 
   function addVoiceAnswer({ id, text, activities }: VoiceAnswer) {
     messagesStore.update(store, (current) => current.some((message) => message.id === "voice:" + id) ? current

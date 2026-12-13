@@ -129,6 +129,8 @@ const MemoizedEstimateEditorTable = memo(EstimateEditorTable);
 
 const COMPACT_EDITOR_LIST = '[data-testid="estimate-mobile-list"][data-mobile-view="compact"]';
 
+type LineTarget = { versionId: string; itemId: string; focusAtOpening: number | null };
+
 function findEditorRow(itemId: string) {
   const compactList = document.querySelector(COMPACT_EDITOR_LIST);
   return compactList
@@ -219,7 +221,17 @@ export function EstimateEditorPage({
   const gridSelection = useRef<GridSelection | null>(null);
   const lineFocus = useRef<LineFocus | null>(null);
   const linesToPrice = useRef<LinesToPrice | null>(null);
-  const [scrollFocusTarget, setScrollFocusTarget] = useState<{ versionId: string; itemId: string; focus: boolean } | null>(null);
+  // A line can arrive after a link or a virtual scroll. A newer Ctrl+J keeps the keyboard,
+  // even when the assistant was already open at the time of the link.
+  const { isOpen, subscribeOpen } = assistant ?? {};
+  const assistantOpenings = useRef(0);
+  useEffect(() => subscribeOpen?.(() => {
+    if (isOpen?.()) assistantOpenings.current += 1;
+  }), [isOpen, subscribeOpen]);
+  const lineTarget = useCallback((itemId: string, focus = true): LineTarget => ({
+    versionId, itemId, focusAtOpening: focus ? assistantOpenings.current : null,
+  }), [versionId]);
+  const [scrollFocusTarget, setScrollFocusTarget] = useState<LineTarget | null>(null);
   const scrollFocusItemId = scrollFocusTarget?.versionId === versionId ? scrollFocusTarget.itemId : null;
   const editorItems = editorTableProps?.items;
   const isEditorReadOnly = editorTableProps?.isReadOnly ?? false;
@@ -228,30 +240,33 @@ export function EstimateEditorPage({
     // The compact list and read-only grid do not use spreadsheet navigation.
     if (isEditorReadOnly || document.querySelector(COMPACT_EDITOR_LIST)) {
       if (!editorItems?.some((item) => item.id === itemId && item.item_type === "line")) return false;
-      setScrollFocusTarget({ versionId, itemId, focus });
+      setScrollFocusTarget(lineTarget(itemId, focus));
       return true;
     }
     return lineFocus.current?.(itemId, { focus }) ?? false;
-  }, [editorItems, isEditorReadOnly, versionId]);
+  }, [editorItems, isEditorReadOnly, lineTarget]);
   const showLine = useCallback((itemId: string) => showLineWith(itemId, true), [showLineWith]);
   const showRoundLine = useCallback((itemId: string, options?: { focus?: boolean }) => showLineWith(itemId, options?.focus !== false), [showLineWith]);
   const showLinesToPrice = useCallback((options: { focus: boolean }) => linesToPrice.current?.(options), []);
-  const handledLink = useRef<{ versionId: string; itemId: string } | null>(null);
+  const link = useRef<(LineTarget & { handled: boolean }) | null>(null);
   const { scrollToItem } = model.actions;
   useEffect(() => {
     if (!focusItemId) {
-      handledLink.current = null;
+      link.current = null;
       return;
     }
-    if (handledLink.current?.versionId === versionId && handledLink.current.itemId === focusItemId) return;
+    if (link.current?.versionId !== versionId || link.current.itemId !== focusItemId) {
+      link.current = { ...lineTarget(focusItemId), handled: false };
+    }
+    if (link.current.handled) return;
     const target = editorItems?.find((item) => item.id === focusItemId);
     if (!target) return;
 
     if (target.item_type === "section") scrollToItem(target.id);
-    else if (!showLine(target.id)) return;
+    else if (!showLineWith(target.id, link.current.focusAtOpening === assistantOpenings.current)) return;
 
-    handledLink.current = { versionId, itemId: target.id };
-  }, [editorItems, focusItemId, scrollToItem, showLine, versionId]);
+    link.current.handled = true;
+  }, [editorItems, focusItemId, lineTarget, scrollToItem, showLineWith, versionId]);
 
   const afterDialog = useRef<{ versionId: string; itemId: string } | null>(null);
   const isSendDialogOpen = readyMeta?.sendGatingDialogProps.isOpen ?? false;
@@ -297,15 +312,14 @@ export function EstimateEditorPage({
       focusEditorRow(row);
       return;
     }
-    setScrollFocusTarget({ versionId, itemId: historyRecovery.itemId, focus: true });
-  }, [historyRecovery, versionId]);
-  const scrollFocusMovesFocus = scrollFocusTarget?.focus !== false;
+    setScrollFocusTarget(lineTarget(historyRecovery.itemId));
+  }, [historyRecovery, lineTarget]);
   const handleScrollFocus = useCallback(() => {
-    if (!scrollFocusItemId) return;
+    if (!scrollFocusItemId || !scrollFocusTarget) return;
     const row = findEditorRow(scrollFocusItemId);
-    if (row && scrollFocusMovesFocus) focusEditorRow(row);
+    if (row && scrollFocusTarget.focusAtOpening === assistantOpenings.current) focusEditorRow(row);
     setScrollFocusTarget(null);
-  }, [scrollFocusItemId, scrollFocusMovesFocus]);
+  }, [scrollFocusItemId, scrollFocusTarget]);
   const drawerProps = readyMeta?.drawerProps ?? null;
   const v3Grid = readyMeta?.v3Grid ?? null;
   const alertsRegion = useMemo(

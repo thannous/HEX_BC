@@ -57,6 +57,23 @@ describe("tracing a length", () => {
     expect(card()).toHaveTextContent("poser chaque point");
   });
 
+  it("only resumes the points of « Tracer puis choisir » in that same tool", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { children: <Pause /> });
+    const pick = await screen.findByRole("button", { name: "Tracer puis choisir" });
+    const annotate = screen.getByRole("button", { name: "Annoter" });
+    fireEvent.click(pick);
+    tap(100, 100);
+    tap(300, 100);
+    fireEvent.click(annotate);
+    fireEvent.click(pick);
+    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    fireEvent.click(annotate);
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    expect(card()).toHaveTextContent("poser chaque point");
+    expect(state.commands).toEqual([]);
+  });
+
   it("drops suspended points on a page switch even when returning to the original page", async () => {
     const { client } = double({ pages: [page()] });
     const { update } = mount(client, { children: <Pause /> });
@@ -67,6 +84,20 @@ describe("tracing a length", () => {
     update({ page: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
     expect(card()).toHaveTextContent("poser chaque point");
+  });
+
+  it("discards paused vertices if the unit changes while annotating", async () => {
+    const { state, client } = double({ pages: [page()] });
+    const { update } = mount(client, { children: <Pause /> });
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    tap(300, 100);
+    fireEvent.click(screen.getByRole("button", { name: "Annoter" }));
+    update({ target: { ...target, unit: "m²" } });
+    update({ target });
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    expect(card()).toHaveTextContent("poser chaque point");
+    expect(state.commands).toEqual([]);
   });
 
   it("lays a vertex per tap, shows the stroke's value, and saves it at once when ended; the tool stays on", async () => {
