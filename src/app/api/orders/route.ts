@@ -21,7 +21,7 @@ export async function GET(request: Request) {
       date_to: searchParams.get("date_to") ?? undefined,
     });
 
-    return ok(await getOrdersDirectoryData(query));
+    return ok(await getOrdersDirectoryData(query, request.headers.get("x-order-directory-scope")));
   } catch (error) {
     return toErrorResponse(error);
   }

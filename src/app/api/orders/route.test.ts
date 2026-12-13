@@ -5,6 +5,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { GET } from "@/app/api/orders/route";
+import { orderDirectoryScope } from "@/lib/purchase-orders/directory-scope";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -171,6 +172,7 @@ describe("GET /api/orders for a member of two companies", () => {
   }
 
   function twoCompanies(memberships: Row[]) {
+    const ranges: Record<string, [number, number][]> = {};
     const tables: Record<string, Row[]> = {
       tenant_memberships: memberships,
       purchase_orders: [
@@ -210,7 +212,11 @@ describe("GET /api/orders for a member of two companies", () => {
         eq(column: string, value: unknown) { filters.push([column, value]); return builder; },
         order() { return builder; },
         limit() { return builder; },
-        range(start: number, end: number) { window = [start, end]; return builder; },
+        range(start: number, end: number) {
+          window = [start, end];
+          (ranges[table] ??= []).push(window);
+          return builder;
+        },
         then<T>(resolve: (value: { data: Row[] | null; error: null; count: number }) => T) {
           // The membership read also filters on its joined tenant (`tenants.is_active`): every fictive company is active.
           const matching = tables[table].filter((row) => filters.every(([key, value]) =>
@@ -231,7 +237,7 @@ describe("GET /api/orders for a member of two companies", () => {
       from: vi.fn(from),
     };
     vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
-    return { rpc };
+    return { rpc, tables, ranges, from: supabase.from };
   }
 
   const activeFirst = [membership(ACTIVE, true), membership(OTHER, false)];
@@ -263,6 +269,49 @@ describe("GET /api/orders for a member of two companies", () => {
       delivery_sites: [{ id: SITE_ID, name: "Chantier Nord" }],
       totalOrders: 1,
     });
+  });
+
+  it("reads 1,001 suppliers and sites of this company in two pages each, with the last rows sorted", async () => {
+    const { tables, ranges } = twoCompanies(activeFirst);
+    for (const table of ["suppliers", "delivery_sites"]) {
+      for (let i = 1; i <= 1000; i++) {
+        tables[table].push({ id: `${table}-${i}`, tenant_id: ACTIVE, name: i === 1000 ? "Aard" : "Delta" });
+      }
+    }
+
+    const response = await GET(new Request("http://localhost/api/orders?view=lookups"));
+    expect(response.status).toBe(200);
+    const { data } = await response.json();
+    for (const table of ["suppliers", "delivery_sites"]) {
+      expect(data[table]).toHaveLength(1001);
+      expect(data[table][0]).toEqual({ id: `${table}-1000`, name: "Aard" });
+      expect(data[table].map((row: { id: string }) => row.id).sort()).toEqual(
+        tables[table].filter((row) => row.tenant_id === ACTIVE).map((row) => row.id).sort(),
+      );
+      expect(ranges[table]).toEqual([[0, 999], [1000, 1999]]);
+    }
+    expect(data.totalOrders).toBe(1);
+  });
+
+  it.each(["page", "lookups", "export"])("compares the optional directory scope before reading %s", async (view) => {
+    const { from } = twoCompanies(activeFirst);
+    const request = (scope: string) => GET(new Request("http://localhost/api/orders?view=" + view, {
+      headers: { "x-order-directory-scope": scope },
+    }));
+    for (const scope of [
+      orderDirectoryScope({ userId: USER_ID, tenantId: OTHER }),
+      orderDirectoryScope({ userId: "other-member", tenantId: ACTIVE }),
+      "invalid",
+    ]) {
+      const response = await request(scope);
+      expect(response.status).toBe(409);
+      expect((await response.json()).error.message).toMatch(/Rechargez la page/);
+    }
+    expect(from).toHaveBeenCalled();
+    expect(from.mock.calls.every(([table]) => table === "tenant_memberships")).toBe(true);
+    const success = await request(orderDirectoryScope({ userId: USER_ID, tenantId: ACTIVE }));
+    expect(success.status).toBe(200);
+    expect(from).toHaveBeenCalledWith("purchase_orders");
   });
 
   it("exports the active company's selection only (view=export)", async () => {

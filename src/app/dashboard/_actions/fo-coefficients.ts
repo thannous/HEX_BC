@@ -1,11 +1,28 @@
 "use server";
 
 import { z } from "zod";
-import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import {
+  getAuthenticatedTenantContext,
+  getFreshAuthenticatedTenantContext,
+  type AuthenticatedTenantContext,
+} from "@/lib/auth/tenant-context";
 
-export async function readFoCoefficientSettings() {
-  const { supabase, tenantId, userId, isTenantAdmin } =
-    await getAuthenticatedTenantContext();
+type Owner = Pick<AuthenticatedTenantContext, "userId" | "tenantId">;
+
+function checkOwner(current: Owner, expected?: Owner) {
+  if (expected && (expected.userId !== current.userId || expected.tenantId !== current.tenantId)) {
+    throw new Error("Votre compte ou votre entreprise a changé. Rechargez la page.");
+  }
+}
+
+export async function readFoCoefficientSettings(expected?: Owner) {
+  // Keep the live session check performed by the original POST on a page read too.
+  const context = await getFreshAuthenticatedTenantContext();
+  checkOwner(context, expected);
+  return readSettings(context);
+}
+
+async function readSettings({ supabase, tenantId, userId, isTenantAdmin }: AuthenticatedTenantContext) {
   const [types, preferences] = await Promise.all([
     supabase
       .from("supply_types")
@@ -27,6 +44,7 @@ export async function readFoCoefficientSettings() {
     ]),
   );
   return {
+    owner: { userId, tenantId },
     canManageCompany: isTenantAdmin,
     rows: (types.data ?? []).map((row) => ({
       id: row.id,
@@ -50,7 +68,7 @@ export type FoCoefficientChange = z.infer<typeof coefficientChangeSchema>;
  * Saves the cells edited in the K FO table. Every change is checked before the first write; the
  * writes are idempotent, so a request that fails part-way is retried with the same changes.
  */
-export async function saveFoCoefficientSettings(input: FoCoefficientChange[]) {
+export async function saveFoCoefficientSettings(input: FoCoefficientChange[], expected?: Owner) {
   const changes = z.array(coefficientChangeSchema).min(1).max(500).parse(input);
   const keys = new Set(changes.map((c) => `${c.scope}:${c.supplyTypeId}`));
   if (keys.size !== changes.length)
@@ -64,8 +82,9 @@ export async function saveFoCoefficientSettings(input: FoCoefficientChange[]) {
     if (change.scope === "company" && change.coefficient === null)
       throw new Error("La base entreprise doit être renseignée.");
   }
-  const { supabase, tenantId, userId, isTenantAdmin } =
-    await getAuthenticatedTenantContext();
+  const context = await getAuthenticatedTenantContext();
+  checkOwner(context, expected);
+  const { supabase, tenantId, userId, isTenantAdmin } = context;
   const company = changes.filter((c) => c.scope !== "personal");
   const personal = changes.filter((c) => c.scope === "personal");
   if (company.length > 0 && !isTenantAdmin)
@@ -122,5 +141,5 @@ export async function saveFoCoefficientSettings(input: FoCoefficientChange[]) {
     if (result.error)
       throw new Error("Impossible d'enregistrer vos préférences.");
   }
-  return readFoCoefficientSettings();
+  return readSettings(context);
 }

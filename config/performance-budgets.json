@@ -4,8 +4,32 @@
     {
       "name": "orders",
       "manifest": "server/app/dashboard/orders/page_client-reference-manifest.js",
-      "maxRawBytes": 1140000,
-      "maxGzipBytes": 367500
+      "maxRawBytes": 610000,
+      "maxGzipBytes": 215000
+    },
+    {
+      "name": "order-detail",
+      "manifest": "server/app/dashboard/orders/[id]/page_client-reference-manifest.js",
+      "maxRawBytes": 660000,
+      "maxGzipBytes": 232000
+    },
+    {
+      "name": "profile",
+      "manifest": "server/app/dashboard/profile/page_client-reference-manifest.js",
+      "maxRawBytes": 765000,
+      "maxGzipBytes": 265000
+    },
+    {
+      "name": "material-requests",
+      "manifest": "server/app/dashboard/affaires/[projectId]/demandes-materiel/page_client-reference-manifest.js",
+      "maxRawBytes": 696000,
+      "maxGzipBytes": 244000
+    },
+    {
+      "name": "material-request-editor",
+      "manifest": "server/app/dashboard/affaires/[projectId]/demandes-materiel/[requestId]/page_client-reference-manifest.js",
+      "maxRawBytes": 1230000,
+      "maxGzipBytes": 419000
     },
     {
       "name": "products",

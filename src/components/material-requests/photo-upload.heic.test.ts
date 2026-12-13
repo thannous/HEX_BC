@@ -29,7 +29,10 @@ vi.mock("@/lib/material-requests/client", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/supabase/client", () => ({
-  createSupabaseBrowserClient: () => ({ storage: { from: () => ({ uploadToSignedUrl: uploadMock }) } }),
+  createSupabaseBrowserClient: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: "buyer" } } }, error: null }) },
+    storage: { from: () => ({ uploadToSignedUrl: uploadMock }) },
+  }),
 }));
 
 vi.mock("./heic-to-jpeg", async (importOriginal) => ({
@@ -38,7 +41,7 @@ vi.mock("./heic-to-jpeg", async (importOriginal) => ({
 }));
 
 import { HeicConversionError } from "./heic-to-jpeg";
-import { photoUploadStepLabel, uploadMaterialRequestPhotos, type PhotoUploadStep } from "./photo-upload";
+import { photoUploadStepLabel, uploadMaterialRequestPhotos, uploadMaterialRequestQuoteFiles, type PhotoUploadStep } from "./photo-upload";
 
 const jpegOf = (name: string, size: number) =>
   new File([new Uint8Array(size).fill(0xff)], name.replace(/\.[^.]+$/, ".jpg"), { type: "image/jpeg" });
@@ -64,9 +67,48 @@ const upload = (files: File[], signal?: AbortSignal) => {
   const steps: PhotoUploadStep[] = [];
   return {
     steps,
-    result: uploadMaterialRequestPhotos({ projectId: "p", requestId: "r", files, onStep: (step) => steps.push(step), signal }),
+    result: uploadMaterialRequestPhotos({ expectedUserId: "buyer", projectId: "p", requestId: "r", files, onStep: (step) => steps.push(step), signal }),
   };
 };
+
+describe("Loading the storage client on demand", () => {
+  it.each(["request", "quote"])("does not reserve a %s attachment under a different user", async (destination) => {
+    const input = { expectedUserId: "another-user", projectId: "p", requestId: "r", files: [jpegOf("one", 20)] };
+    const result = destination === "request"
+      ? await uploadMaterialRequestPhotos(input)
+      : await uploadMaterialRequestQuoteFiles({ ...input, quoteId: "quote" });
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining("Votre session a changé") });
+    expect(prepareMock).not.toHaveBeenCalled();
+    expect(uploadMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["leave", "hide"])("reserves no rows on %s while loading the client", async (action) => {
+    const leaving = new AbortController();
+    const { result } = upload([jpegOf("one", 20), jpegOf("two", 30)], leaving.signal);
+    if (action === "leave") leaving.abort();
+    else window.dispatchEvent(new Event("pagehide"));
+
+    expect(await result).toMatchObject({ ok: false, abandoned: true });
+    expect(prepareMock).not.toHaveBeenCalled();
+    expect(uploadMock).not.toHaveBeenCalled();
+    expect(completeMock).not.toHaveBeenCalled();
+    expect(discardMock).not.toHaveBeenCalled();
+  });
+
+  it("drops the whole batch once if the page disappears during preparation", async () => {
+    prepareMock.mockImplementationOnce(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+      return { uploads: [1, 2].map((id) => ({ file: { id: String(id), mime_type: "image/jpeg" } })) };
+    });
+    const { result } = upload([jpegOf("one", 20), jpegOf("two", 30)]);
+    expect(await result).toMatchObject({ ok: false, abandoned: true });
+    expect(uploadMock).not.toHaveBeenCalled();
+    expect(completeMock).not.toHaveBeenCalled();
+    expect(discardMock.mock.calls.map(args => args.slice(0, 3))).toEqual([
+      ["p", "r", "1"], ["p", "r", "2"],
+    ]);
+  });
+});
 
 describe("HEIC photos in an upload", () => {
   it("converts a HEIC photo first and announces and sends the JPEG, name, size and type included", async () => {

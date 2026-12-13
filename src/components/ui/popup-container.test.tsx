@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuChoiceItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 // The screens were written for popups that live in <body>. Ways a popup rendered where it is declared misleads
@@ -76,4 +76,33 @@ it("runs the cleanup a content's ref returned when the popup closes", async () =
   view.rerender(<Dialog open={false}><DialogContent ref={ref}><DialogTitle>Importer</DialogTitle></DialogContent></Dialog>);
 
   await waitFor(() => expect(cleanup).toHaveBeenCalled());
+});
+
+it("renders one check mark without adding an empty slot per unchecked menu item", async () => {
+  const user = userEvent.setup();
+  const select = vi.fn();
+  render(
+    <DropdownMenu>
+      <DropdownMenuTrigger>Fournisseurs</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        {Array.from({ length: 10 }, (_, index) => (
+          <DropdownMenuChoiceItem key={index} checked={index === 9} onSelect={() => select(index)}>
+            Atelier {index + 1}
+          </DropdownMenuChoiceItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>,
+  );
+  screen.getByRole("button", { name: "Fournisseurs" }).focus();
+  await user.keyboard("{Enter}");
+  const items = await screen.findAllByRole("menuitem");
+  expect(items).toHaveLength(10);
+  expect(items.filter((item) => item.hasAttribute("aria-current"))).toEqual([items[9]]);
+  expect(items[9].querySelector('svg[aria-hidden="true"]')).toBeInTheDocument();
+  expect(items.filter((item) => item.querySelector("span:empty"))).toHaveLength(0);
+  await waitFor(() => expect(items[0]).toHaveFocus());
+  await user.keyboard("{End}");
+  expect(items[9]).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(select).toHaveBeenCalledExactlyOnceWith(9);
 });

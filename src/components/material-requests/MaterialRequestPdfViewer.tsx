@@ -4,26 +4,85 @@ import { usePlanNavigation, planViewportClass } from "@/components/plan-traces/P
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, LoaderCircle, Minus, Plus } from "lucide-react";
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 
 import { Button } from "@/components/ui/button";
+
+/** One source per private object URL, owned by OriginalFile. Each canvas still has its own page, zoom and render. */
+export function createOriginalPdfSource(url: string) {
+  let shared: {
+    task: PDFDocumentLoadingTask;
+    readers: Map<symbol, PDFPageProxy | undefined>;
+  } | undefined;
+  return function acquire(pdfjs: typeof import("pdfjs-dist")) {
+    if (!shared) {
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+        "pdfjs-dist/build/pdf.worker.min.mjs",
+        import.meta.url,
+      ).toString();
+      const assetRoot = new URL("/assets/pdfjs/", window.location.origin).href;
+      const task = pdfjs.getDocument({
+        url,
+        useSystemFonts: true,
+        cMapUrl: `${assetRoot}cmaps/`,
+        cMapPacked: true,
+        standardFontDataUrl: `${assetRoot}standard_fonts/`,
+        wasmUrl: `${assetRoot}wasm/`,
+        iccUrl: `${assetRoot}iccs/`,
+      });
+      shared = { task, readers: new Map() };
+    }
+    const entry = shared;
+    const id = Symbol();
+    entry.readers.set(id, undefined);
+
+    // Keep a page while either canvas is using it. In particular a long scanned PDF must
+    // not retain every bitmap visited in the enlarged view for the life of the editor.
+    function show(page?: PDFPageProxy) {
+      if (!entry.readers.has(id)) return;
+      const previous = entry.readers.get(id);
+      if (previous === page) return;
+      entry.readers.set(id, page);
+      if (previous && ![...entry.readers.values()].includes(previous)) previous.cleanup();
+    }
+    function invalidate() {
+      if (shared === entry) shared = undefined;
+    }
+    return {
+      promise: entry.task.promise,
+      show,
+      invalidate,
+      release() {
+        show();
+        if (entry.readers.delete(id) && entry.readers.size === 0) {
+          invalidate();
+          void entry.task.destroy().catch(() => undefined);
+        }
+      },
+    };
+  };
+}
 
 /**
  * Renders an untrusted PDF original onto a canvas via pdfjs-dist so that the PDF never runs inside the
  * application's origin (the download route keeps `Content-Disposition: attachment`).
  */
 export function MaterialRequestPdfViewer({
-  url,
+  acquire,
   name,
   downloadUrl,
   className,
 }: Readonly<{
-  url: string;
+  acquire: ReturnType<typeof createOriginalPdfSource>;
   name: string;
   downloadUrl: string;
   className?: string;
 }>) {
-  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const [opened, setOpened] = useState<{
+    pdf: PDFDocumentProxy;
+    reader: ReturnType<typeof acquire>;
+  } | null>(null);
+  const pdf = opened?.pdf;
   const [page, setPage] = useState(1);
   const [renderedZoom, setRenderedZoom] = useState(0);
   const [zoom, setZoom] = useState(1);
@@ -49,8 +108,8 @@ export function MaterialRequestPdfViewer({
 
   useEffect(() => {
     let active = true;
-    let task: PDFDocumentLoadingTask | undefined;
-    setPdf(null);
+    let reader: ReturnType<typeof acquire> | undefined;
+    setOpened(null);
     setPage(1);
     setZoom(1);
     setLoading(true);
@@ -58,24 +117,14 @@ export function MaterialRequestPdfViewer({
     void import("pdfjs-dist")
       .then(async (pdfjs) => {
         if (!active) return;
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-          "pdfjs-dist/build/pdf.worker.min.mjs",
-          import.meta.url,
-        ).toString();
-        const assetRoot = new URL("/assets/pdfjs/", window.location.origin).href;
-        task = pdfjs.getDocument({
-          url,
-          useSystemFonts: true,
-          cMapUrl: `${assetRoot}cmaps/`,
-          cMapPacked: true,
-          standardFontDataUrl: `${assetRoot}standard_fonts/`,
-          wasmUrl: `${assetRoot}wasm/`,
-          iccUrl: `${assetRoot}iccs/`,
-        });
-        const document = await task.promise;
-        if (active) setPdf(document);
+        reader = acquire(pdfjs);
+        const document = await reader.promise;
+        if (active) setOpened({ pdf: document, reader });
       })
       .catch(() => {
+        // A failed load must not poison the next opening. Cleanup can also release this reader.
+        reader?.invalidate();
+        reader?.release();
         if (active) {
           setError("Impossible d’afficher ce PDF ici. Vous pouvez le télécharger pour le consulter.");
           setLoading(false);
@@ -83,21 +132,21 @@ export function MaterialRequestPdfViewer({
       });
     return () => {
       active = false;
-      void task?.destroy().catch(() => undefined);
+      reader?.release();
     };
-  }, [url]);
+  }, [acquire]);
 
   useEffect(() => {
-    if (!pdf || !width || !canvas.current) return;
+    if (!opened || !width || !canvas.current) return;
     const element = canvas.current;
     let active = true;
     let render: RenderTask | undefined;
     setLoading(true);
     setError(null);
-    void pdf
-      .getPage(page)
+    void opened.pdf.getPage(page)
       .then(async (source) => {
         if (!active) return;
+        opened.reader.show(source);
         const base = source.getViewport({ scale: 1 });
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
         const scale = Math.max(0.05, (width - 32) / base.width) * zoom;
@@ -111,7 +160,13 @@ export function MaterialRequestPdfViewer({
         if (active) { setRenderedZoom(zoom); setLoading(false); }
       })
       .catch(() => {
+        // A late getPage rejection is cached too. A cancelled render is expected.
+        if (!active && !render) opened.reader.invalidate();
         if (active) {
+          // PDF.js can cache a failed getPage. A new opening should start a fresh task,
+          // without interrupting the other canvas if it still has a working page.
+          opened.reader.invalidate();
+          opened.reader.show();
           setError("Cette page du PDF n’a pas pu être affichée.");
           setLoading(false);
         }
@@ -120,7 +175,7 @@ export function MaterialRequestPdfViewer({
       active = false;
       render?.cancel();
     };
-  }, [pdf, page, zoom, width]);
+  }, [opened, page, zoom, width]);
 
   return (
     <div className={`flex flex-col overflow-hidden rounded-control border border-border bg-surface-subtle ${className ?? "aspect-square w-full"}`}>

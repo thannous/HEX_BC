@@ -46,7 +46,9 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
 
   return (
     <div className="filter-pill-container">
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(open) => {
+        if (open && config.type === "select") config.onOpen?.();
+      }}>
         <DropdownMenuTrigger
           className={`filter-pill ${hasSelection ? "filter-pill--active" : ""}`}
           aria-label={`Filtrer par ${config.label}${hasSelection ? `, ${selectedValues.length} sélectionné(s)` : ""}`}
@@ -89,21 +91,35 @@ export function FilterPill({ config, value, onChange, onClear }: FilterPillProps
               </DropdownMenuCheckboxItem>
             ))
           ) : (
-            <DropdownMenuGroup aria-label={`Options pour ${config.label}`}>
-              {config.options.map((option) => (
-                <DropdownMenuChoiceItem
-                  key={option.value}
-                  checked={option.value === value}
-                  className="min-h-10"
-                  onSelect={() => onChange(option.value === value ? "" : option.value)}
-                >
-                  {option.label}
-                </DropdownMenuChoiceItem>
-              ))}
-            </DropdownMenuGroup>
+            <SingleChoices config={config} value={value} onChange={onChange} />
           )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
+  );
+}
+
+// The popup mounts its children on open. Keep the work of rendering long lists inside it.
+function SingleChoices({ config, value, onChange }: {
+  config: SelectFilterConfig;
+  value: FilterPillProps["value"];
+  onChange: FilterPillProps["onChange"];
+}) {
+  if (config.options.length === 0 && config.emptyMessage) {
+    return <DropdownMenuItem disabled>{config.emptyMessage}</DropdownMenuItem>;
+  }
+  return (
+    <DropdownMenuGroup aria-label={`Options pour ${config.label}`}>
+      {config.options.map((option) => (
+        <DropdownMenuChoiceItem
+          key={option.value}
+          checked={option.value === value}
+          className="min-h-10"
+          onSelect={() => onChange(option.value === value ? "" : option.value)}
+        >
+          {option.label}
+        </DropdownMenuChoiceItem>
+      ))}
+    </DropdownMenuGroup>
   );
 }

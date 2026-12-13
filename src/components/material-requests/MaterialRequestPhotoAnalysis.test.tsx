@@ -37,14 +37,17 @@ const BASE = `/api/affaires/${PROJECT_ID}/material-requests/${REQUEST_ID}`;
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/components/material-requests/MaterialRequestPdfViewer", () => ({
+  createOriginalPdfSource: vi.fn(() => vi.fn()),
   MaterialRequestPdfViewer: ({ name, downloadUrl }: { name: string; downloadUrl: string }) => (
     <div data-testid="pdf-viewer" data-download={downloadUrl}>
       Aperçu PDF : {name}
     </div>
   ),
 }));
+vi.mock("@/lib/auth/user-context", () => ({ useOptionalUserContext: () => ({ profile: { id: "buyer" } }) }));
 vi.mock("@/lib/supabase/client", () => ({
   createSupabaseBrowserClient: () => ({
+    auth: { getSession: async () => ({ data: { session: { user: { id: "buyer" } } }, error: null }) },
     storage: {
       from: () => ({
         uploadToSignedUrl: vi.fn().mockResolvedValue({ data: { path: "tenant/req/new.pdf" }, error: null }),

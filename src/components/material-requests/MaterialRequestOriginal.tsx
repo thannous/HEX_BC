@@ -44,7 +44,7 @@ import {
 import { ConfirmButton } from "./cells";
 import { checkOriginalSelection } from "./format";
 import { MaterialRequestPastePreview } from "./MaterialRequestPastePreview";
-import { MaterialRequestPdfViewer } from "./MaterialRequestPdfViewer";
+import { createOriginalPdfSource, MaterialRequestPdfViewer } from "./MaterialRequestPdfViewer";
 import { MaterialRequestWorkbookImport } from "./MaterialRequestWorkbookImport";
 import { photoUploadStepLabel, type PhotoUploadStep } from "./photo-upload";
 import type { MaterialRequestEditorApi } from "./useMaterialRequestEditor";
@@ -696,6 +696,10 @@ function OriginalFile({
   const isWorkbook = isMaterialRequestWorkbook(file);
   const isImage = !isPdf && !isWorkbook;
   const photo = usePhotoUrl(projectId, requestId, isWorkbook ? null : file.id);
+  const pdfSource = useMemo(
+    () => isPdf && photo.url ? createOriginalPdfSource(photo.url) : null,
+    [isPdf, photo.url],
+  );
   const downloadUrl = materialRequestFileUrl(projectId, requestId, file.id);
   const alt = `${isPdf ? "PDF" : "Photo"} ${position} de la demande : ${file.file_name}`;
 
@@ -712,8 +716,8 @@ function OriginalFile({
           <p className="min-w-0 break-words text-sm font-medium">{file.file_name}</p>
         </div>
       ) : photo.url ? (
-        isPdf ? (
-          <MaterialRequestPdfViewer url={photo.url} name={file.file_name} downloadUrl={downloadUrl} />
+        pdfSource ? (
+          <MaterialRequestPdfViewer acquire={pdfSource} name={file.file_name} downloadUrl={downloadUrl} />
         ) : (
           <PhotoFrame url={photo.url} alt={alt} rotation={file.rotation} />
         )
@@ -785,8 +789,8 @@ function OriginalFile({
             </DialogDescription>
           </DialogHeader>
           {photo.url ? (
-            isPdf ? (
-              <MaterialRequestPdfViewer url={photo.url} name={file.file_name} downloadUrl={downloadUrl} className="h-[78dvh] w-full" />
+            pdfSource ? (
+              <MaterialRequestPdfViewer acquire={pdfSource} name={file.file_name} downloadUrl={downloadUrl} className="h-[78dvh] w-full" />
             ) : (
               <div className="w-[min(65dvh,100%)]">
                 <PlanViewport label={alt}>
@@ -1017,9 +1021,10 @@ function SourceText({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) 
 }
 
 export function MaterialRequestOriginalDialog({ editor }: Readonly<{ editor: MaterialRequestEditorApi }>) {
-  const [open, setOpen] = useState(false);
+  // Keep the first view and any ongoing edits across closes, without fetching a private file before the first open.
+  const [open, setOpen] = useState<boolean>();
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open === true} onOpenChange={setOpen}>
       <DialogTrigger render={<Button type="button" variant="ghost" size="sm" />}>
         Voir l’original
       </DialogTrigger>
@@ -1030,7 +1035,7 @@ export function MaterialRequestOriginalDialog({ editor }: Readonly<{ editor: Mat
         </DialogHeader>
         <div className={editor.data.files.length ? "grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]" : "grid gap-6"}>
           {open ? <SourceText editor={editor} /> : null}
-          <OriginalFiles editor={editor} onWorkbookImported={() => setOpen(false)} />
+          {open !== undefined ? <OriginalFiles editor={editor} onWorkbookImported={() => setOpen(false)} /> : null}
         </div>
       </DialogContent>
     </Dialog>

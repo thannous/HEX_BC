@@ -22,6 +22,8 @@ export type SelectFilterConfig = {
   label: string;
   placeholder: string;
   options: FilterOption[];
+  onOpen?: () => void;
+  emptyMessage?: string;
 };
 
 export type MultiSelectFilterConfig = {

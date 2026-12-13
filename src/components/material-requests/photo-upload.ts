@@ -11,7 +11,7 @@ import {
   type MaterialRequestFileRejection,
   type MaterialRequestFileUploads,
 } from "@/lib/material-requests/contracts";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { loadActionClient, SESSION_CHANGED } from "@/lib/supabase/action-client";
 
 import { convertHeicToJpeg, isHeicPhoto } from "./heic-to-jpeg";
 
@@ -62,6 +62,7 @@ function rejectionMessage(
 }
 
 type UploadOptions = {
+  expectedUserId: string | undefined;
   projectId: string;
   requestId: string;
   files: readonly File[];
@@ -89,7 +90,7 @@ export function uploadMaterialRequestQuoteFiles({
 }
 
 async function uploadMaterialRequestFiles(
-  { projectId, requestId, files: picked, onStep, signal }: UploadOptions,
+  { expectedUserId, projectId, requestId, files: picked, onStep, signal }: UploadOptions,
   quoteId: string | null,
 ): Promise<PhotoUploadResult> {
   const abandoned: PhotoUploadResult = {
@@ -124,16 +125,28 @@ async function uploadMaterialRequestFiles(
   const total = files.length;
   onStep?.({ step: "preparing", total });
 
+  // A slow chunk must not hold any of the request's limited number of pending files.
+  let hidden = false;
+  const markHidden = () => { hidden = true; };
+  window.addEventListener("pagehide", markHidden);
   let uploads: MaterialRequestFileUploads["uploads"];
+  let storage;
   try {
+    const client = await loadActionClient(expectedUserId);
+    if (hidden || signal?.aborted) return abandoned;
+    if (!client) return { ok: false, message: SESSION_CHANGED };
+    storage = client.storage.from(MATERIAL_REQUESTS_BUCKET);
     const prepared = await prepareMaterialRequestFiles(projectId, requestId, {
       ...(quoteId ? { quote_id: quoteId } : {}),
       files: files.map((file) => ({ name: file.name, mime_type: file.type, byte_size: file.size })),
     });
     uploads = prepared.uploads;
   } catch (error) {
+    if (hidden || signal?.aborted) return abandoned;
     // Refused before anything was sent (HEIC, too many, too large): the server's sentence is shown as is.
     return { ok: false, message: materialRequestErrorMessage(error, "Les pièces n’ont pas pu être préparées.") };
+  } finally {
+    window.removeEventListener("pagehide", markHidden);
   }
 
   const ids = uploads.map((upload) => upload.file.id);
@@ -161,6 +174,7 @@ async function uploadMaterialRequestFiles(
   window.addEventListener("pagehide", onPageHide);
 
   try {
+    if (hidden) return await dropAfterLeaving();
     if (uploads.length !== total) {
       settled = true;
       await discardAll();
@@ -178,10 +192,7 @@ async function uploadMaterialRequestFiles(
       const body = file.type === mimeType ? file : new File([file], file.name, { type: mimeType });
       let failed = false;
       try {
-        // The browser client is one shared instance: asking for it per photo creates nothing new.
-        const { error } = await createSupabaseBrowserClient()
-          .storage.from(MATERIAL_REQUESTS_BUCKET)
-          .uploadToSignedUrl(upload.path, upload.token, body, { contentType: mimeType });
+        const { error } = await storage.uploadToSignedUrl(upload.path, upload.token, body, { contentType: mimeType });
         failed = Boolean(error);
       } catch {
         failed = true;

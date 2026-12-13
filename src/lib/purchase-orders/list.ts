@@ -2,6 +2,7 @@ import { readAllRows } from "@/lib/supabase/read-all";
 import { getAuthenticatedTenantContext, readAuthenticatedUser, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { ApiError, badRequest, conflict, internalError, payloadTooLarge, unauthorized } from "@/lib/http/api-response";
 
+import { orderDirectoryScope } from "@/lib/purchase-orders/directory-scope";
 import type { OrderStatus } from "@/lib/purchase-orders/lifecycle";
 import { purchaseOrderDocumentsSchema, type OrdersListQueryInput } from "@/lib/purchase-orders/schemas";
 import { purchaseOrderWriteError } from "@/lib/purchase-orders/write";
@@ -80,9 +81,12 @@ type CompanyScope = Pick<AuthenticatedTenantContext, "supabase" | "tenantId">;
  * GET /api/suppliers does since #634. Row policies show a member of several companies the orders, suppliers and sites
  * of all of them (#620). A member of a single company sees what they saw before.
  */
-async function activeCompany(): Promise<CompanyScope> {
-  const { supabase, tenantId } = await getAuthenticatedTenantContext();
-  return { supabase, tenantId };
+async function activeCompany(expectedScope?: string | null): Promise<CompanyScope> {
+  const current = await getAuthenticatedTenantContext();
+  if (expectedScope != null && expectedScope !== orderDirectoryScope(current)) {
+    throw conflict("Votre compte ou votre entreprise a changé. Rechargez la page.", undefined, "ORDER_DIRECTORY_CHANGED");
+  }
+  return { supabase: current.supabase, tenantId: current.tenantId };
 }
 // The legacy `count` embed works with db-aggregates-enabled=false. `count()`
 // requires a different server setting; retain this compatible, bounded form.
@@ -150,8 +154,8 @@ export async function listOrdersPage(query: OrdersListQueryInput, scope?: Compan
 async function listOrdersLookups(company = activeCompany()) {
   const { supabase: client, tenantId } = await company;
   const [suppliers, sites, orders] = await Promise.all([
-    readAllRows(() => client.from("suppliers").select("id, name", { count: "exact" }).eq("tenant_id", tenantId)),
-    readAllRows(() => client.from("delivery_sites").select("id, name", { count: "exact" }).eq("tenant_id", tenantId)),
+    readAllRows(() => client.from("suppliers").select("id, name", { count: "exact" }).eq("tenant_id", tenantId), { pageSize: 1000 }),
+    readAllRows(() => client.from("delivery_sites").select("id, name", { count: "exact" }).eq("tenant_id", tenantId), { pageSize: 1000 }),
     client.from("purchase_orders").select("id", { count: "exact", head: true }).eq("tenant_id", tenantId),
   ]);
   for (const result of [suppliers, sites, orders]) if (result.error) throw badRequest(result.error.message);
@@ -202,8 +206,8 @@ export async function listOrderItems(orderIds: string[]): Promise<OrderItemsResp
   return orderItems(await getAuthenticatedClient(), orderIds);
 }
 
-async function exportOrders(query: OrdersListQueryInput) {
-  const company = await activeCompany();
+async function exportOrders(query: OrdersListQueryInput, expectedScope?: string | null) {
+  const company = await activeCompany(expectedScope);
   const { supabase } = company;
   const selection = async () => {
     const result = await readAllRows(() => filteredOrders(company, query, SELECTION_COLUMNS));
@@ -237,10 +241,10 @@ async function exportOrders(query: OrdersListQueryInput) {
   return result;
 }
 
-export async function getOrdersDirectoryData(query: OrdersListQueryInput) {
+export async function getOrdersDirectoryData(query: OrdersListQueryInput, expectedScope?: string | null) {
   if (query.view === "items") return listOrderItems(query.order_id);
-  if (query.view === "lookups") return listOrdersLookups();
-  if (query.view === "export") return exportOrders(query);
-  if (query.view === "page") return listOrdersPage(query);
+  if (query.view === "lookups") return listOrdersLookups(activeCompany(expectedScope));
+  if (query.view === "export") return exportOrders(query, expectedScope);
+  if (query.view === "page") return listOrdersPage(query, await activeCompany(expectedScope));
   return listOrdersLegacy(query);
 }

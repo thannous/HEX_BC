@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
 import {
   createMaterialRequest,
   createMaterialRequestLines,
@@ -61,6 +62,7 @@ export function NewMaterialRequestDialog({
   onTechnicianCreated: (technician: MaterialRequestTechnician) => void;
 }>) {
   const router = useRouter();
+  const expectedUserId = useOptionalUserContext()?.profile?.id;
   const ids = useId();
   const picker = useRef<HTMLInputElement>(null);
   const [technicianId, setTechnicianId] = useState("");
@@ -145,6 +147,7 @@ export function NewMaterialRequestDialog({
     }
     if (files.length > 0) {
       const result = await uploadMaterialRequestPhotos({
+        expectedUserId,
         projectId,
         requestId,
         files,
