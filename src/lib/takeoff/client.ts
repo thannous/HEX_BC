@@ -1,3 +1,4 @@
+import { TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE } from "@/lib/takeoff/limits";
 import { revisionResponseSchema, type RevisionRequest } from "@/lib/takeoff/contribution-revision-contracts";
 import { pageSurfaceBasisResultSchema, type PageSurfaceBasis } from "@/lib/takeoff/page-surface-basis";
 import { redistributionResponseSchema, type RedistributionRequest } from "@/lib/takeoff/item-redistribution-contracts";
@@ -30,6 +31,7 @@ import {
 } from "@/lib/takeoff/price-suggestion-contracts";
 import {
   DPGF_QUANTITIES_MEDIA_TYPE, parseTakeoffDpgfQuantitiesResponse,
+  DPGF_REVIEW_MEDIA_TYPE, parseTakeoffDpgfReviewResponse,
   DPGF_SUMMARY_MEDIA_TYPE, parseTakeoffDpgfComparisonResponse, parseTakeoffDpgfSummaryResponse,
 } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { parseTakeoffLineEvidencePanelResponse } from "@/lib/takeoff/line-evidence-contracts";
@@ -910,7 +912,11 @@ export async function fetchAllTakeoffDpgfComparison(
   options?: { signal?: AbortSignal }
 ): Promise<TakeoffDpgfComparisonResponse> {
   return collectDpgfPages(jobId, query.cursor, cursor =>
-    fetchTakeoffDpgfComparison(jobId, { ...query, cursor }, options)
+    !query.mode && query.page_size === TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE
+      ? readDpgfPage(jobId, { ...query, cursor }, options, payload => parseTakeoffDpgfReviewResponse(payload, {
+          jobId, versionId: query.version_id, view: query.view, cursor,
+        }), DPGF_REVIEW_MEDIA_TYPE)
+      : fetchTakeoffDpgfComparison(jobId, { ...query, cursor }, options)
   );
 }
 

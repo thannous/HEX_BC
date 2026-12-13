@@ -19,7 +19,8 @@ export {
 } from "@/lib/takeoff/evidence-repository";
 
 export async function syncTakeoffLineEvidences(
-  input: TakeoffLineEvidenceSyncInput & { supabase: EvidenceSupabaseClient }
+  input: TakeoffLineEvidenceSyncInput & { supabase: EvidenceSupabaseClient },
+  mode: "synchronize" | "existing" = "synchronize"
 ) {
   const lineIds = [...new Set(input.rows.map((row) => row.line_id))];
   if (lineIds.length === 0) {
@@ -47,6 +48,9 @@ export async function syncTakeoffLineEvidences(
       return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
     });
   }
+  // A speculative page may only reuse a matching snapshot. A fresh request
+  // will reload that page's authoritative decisions before any write.
+  if (mode === "existing") return null;
   await applyTakeoffLineEvidenceSyncPlan({
     supabase: input.supabase,
     tenantId: input.tenantId,

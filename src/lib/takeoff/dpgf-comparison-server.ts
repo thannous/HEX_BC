@@ -1,5 +1,6 @@
 import "server-only";
 
+import { TAKEOFF_DPGF_REVIEW_BYTES, TAKEOFF_DPGF_REVIEW_PAGES } from "@/lib/takeoff/limits";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import type { TakeoffDpgfComparisonQuery } from "@/lib/takeoff/schemas";
 import type { TakeoffDpgfComparisonResponse, TakeoffDpgfComparisonSummary } from "@/lib/takeoff/types";
@@ -16,7 +17,7 @@ import {
   TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE,
 } from "@/lib/takeoff/dpgf-compare";
 import { hydrateTakeoffDpgfComparisonSummary } from "@/lib/takeoff/dpgf-comparison-preparation";
-import { buildSupplierPriceEvidenceByEstimateItemId, rowsWithDecisionNotes, syncAndHydrateTakeoffLineProofs } from "@/lib/takeoff/line-evidence-server";
+import { buildSupplierPriceEvidenceByEstimateItemId, hydrateLineProofPage, rowsWithDecisionNotes, syncAndHydrateTakeoffLineProofs } from "@/lib/takeoff/line-evidence-server";
 
 type HydrationContext = TakeoffDpgfComparisonContext & {
   supplierPriceByEstimateItemId: Awaited<ReturnType<typeof buildSupplierPriceEvidenceByEstimateItemId>>;
@@ -33,11 +34,8 @@ async function addSupplierPriceEvidence(context: TakeoffDpgfComparisonContext): 
   };
 }
 
-async function hydrateComparisonPage(
-  context: HydrationContext,
-  comparison: TakeoffDpgfComparisonResponse
-): Promise<TakeoffDpgfComparisonResponse> {
-  const hydratedRows = await syncAndHydrateTakeoffLineProofs({
+function proofInput(context: HydrationContext, comparison: TakeoffDpgfComparisonResponse) {
+  return {
     supabase: context.supabase,
     tenantId: context.tenantId,
     userId: context.userId,
@@ -47,8 +45,29 @@ async function hydrateComparisonPage(
     rows: comparison.rows,
     evidenceRows: rowsWithDecisionNotes(context, comparison.rows),
     supplierPriceByEstimateItemId: context.supplierPriceByEstimateItemId,
-  });
-  return hydrateTakeoffDpgfComparisonSummary(comparison, hydratedRows);
+  };
+}
+
+async function hydrateComparisonPage(context: HydrationContext, comparison: TakeoffDpgfComparisonResponse) {
+  const rows = await syncAndHydrateTakeoffLineProofs(proofInput(context, comparison));
+  return hydrateTakeoffDpgfComparisonSummary(comparison, rows);
+}
+
+/** Only the first page was explicitly requested. Never write another page's
+ * proofs from a potentially outdated decision, even if its data fits. */
+async function hydrateReview(context: HydrationContext, pages: TakeoffDpgfComparisonResponse[]) {
+  const first = await hydrateLineProofPage(proofInput(context, pages[0]), "synchronize");
+  const ready = [hydrateTakeoffDpgfComparisonSummary(pages[0], first.rows)];
+  // A first visit usually needs new proofs on every page. Do not speculatively
+  // reread those pages when the next request must synchronize them anyway.
+  if (first.synchronized || pages.length === 1) return ready;
+  const rest = await Promise.allSettled(pages.slice(1).map(page => hydrateLineProofPage(proofInput(context, page), "existing")));
+  for (const [index, result] of rest.entries()) {
+    if (result.status === "rejected") throw result.reason;
+    if (!result.value) break;
+    ready.push(hydrateTakeoffDpgfComparisonSummary(pages[index + 1], result.value.rows));
+  }
+  return ready;
 }
 
 export async function fetchDpgfTakeoffComparisonForContext(
@@ -83,27 +102,37 @@ export async function fetchDpgfQuantityBatch(jobId: string, input: TakeoffDpgfCo
   });
 }
 
-export async function fetchAllTakeoffDpgfComparisonRows(input: {
+async function hydratePages(input: {
   context: TakeoffDpgfComparisonContext;
   threshold?: number;
+  review?: TakeoffDpgfComparisonQuery;
 }) {
   // Keep the authorized source snapshot within this request. Reloading all sources
   // for every 200-line page makes the radar quadratic in database reads.
   const context = await addSupplierPriceEvidence(input.context);
   const { jobId, versionId } = context.comparisonInput;
   const pages: TakeoffDpgfComparisonResponse[] = [];
-  let cursor: string | undefined;
+  let cursor = input.review?.cursor ?? undefined;
+  let sourceBytes = 0;
   let response: TakeoffDpgfComparisonResponse | null = null;
-  const seenCursors = new Set<string>();
+  const seenCursors = new Set<string>(cursor ? [cursor] : []);
 
   const page = prepareTakeoffDpgfComparison({
     ...context.comparisonInput,
     pageSize: TAKEOFF_DPGF_COMPARE_MAX_PAGE_SIZE,
-    view: "all",
+    view: input.review?.view ?? "all",
     threshold: input.threshold,
   });
   while (true) {
     response = page(cursor);
+    if (input.review) {
+      // Stop before syncing any page already too large for this response.
+      // The route checks again once persisted proofs and alerts are present.
+      const { rows, summary, pagination, ...shared } = response;
+      if (!pages.length) sourceBytes = Buffer.byteLength(JSON.stringify(shared));
+      sourceBytes += Buffer.byteLength(JSON.stringify({ rows, summary, pagination }));
+      if (pages.length && sourceBytes > TAKEOFF_DPGF_REVIEW_BYTES) break;
+    }
     pages.push(response);
 
     const nextCursor = response.pagination.next_cursor;
@@ -126,6 +155,7 @@ export async function fetchAllTakeoffDpgfComparisonRows(input: {
       });
     }
 
+    if (input.review && pages.length >= TAKEOFF_DPGF_REVIEW_PAGES) break;
     seenCursors.add(nextCursor);
     cursor = nextCursor;
   }
@@ -144,6 +174,8 @@ export async function fetchAllTakeoffDpgfComparisonRows(input: {
     });
   }
 
+  if (input.review) return hydrateReview(context, pages);
+
   // Hydrate disjoint pages with a request-wide bound, keeping each page's SQL
   // batches unchanged. The chunked reader can split one page across queries.
   // Validate every cursor before starting effects, and drain a failed batch
@@ -157,6 +189,19 @@ export async function fetchAllTakeoffDpgfComparisonRows(input: {
       hydratedPages.push(result.value);
     }
   }
+  return hydratedPages;
+}
+
+export async function fetchDpgfReviewPages(jobId: string, query: TakeoffDpgfComparisonQuery) {
+  const context = await loadTakeoffDpgfComparisonContext({ jobId, versionId: query.version_id });
+  return hydratePages({ context, threshold: query.threshold, review: query });
+}
+
+export async function fetchAllTakeoffDpgfComparisonRows(input: {
+  context: TakeoffDpgfComparisonContext;
+  threshold?: number;
+}) {
+  const hydratedPages = await hydratePages(input);
   const lastPage = hydratedPages[hydratedPages.length - 1];
   const rows = hydratedPages.flatMap(page => page.rows);
 

@@ -64,7 +64,7 @@ export function rowsWithDecisionNotes(context: TakeoffDpgfComparisonContext, row
   });
 }
 
-export async function syncAndHydrateTakeoffLineProofs(input: {
+type LineProofInput = {
   supabase: AuthenticatedTakeoffContext["supabase"];
   tenantId: string;
   userId: string | null;
@@ -74,10 +74,18 @@ export async function syncAndHydrateTakeoffLineProofs(input: {
   rows: TakeoffDpgfComparisonResponse["rows"];
   evidenceRows?: TakeoffDpgfComparisonResponse["rows"];
   supplierPriceByEstimateItemId: Map<string, SupplierPriceEvidenceRow>;
-}) {
-  if (input.rows.length === 0) {
-    return input.rows;
-  }
+};
+
+type ProofPage = { rows: TakeoffDpgfComparisonResponse["rows"]; synchronized: boolean };
+
+export async function syncAndHydrateTakeoffLineProofs(input: LineProofInput) {
+  return (await hydrateLineProofPage(input, "synchronize")).rows;
+}
+
+export function hydrateLineProofPage(input: LineProofInput, mode: "synchronize"): Promise<ProofPage>;
+export function hydrateLineProofPage(input: LineProofInput, mode: "existing"): Promise<ProofPage | null>;
+export async function hydrateLineProofPage(input: LineProofInput, mode: "synchronize" | "existing") {
+  if (input.rows.length === 0) return { rows: input.rows, synchronized: false };
 
   const source = input.evidenceRows ?? input.rows;
   const unchanged = await syncTakeoffLineEvidences({
@@ -89,7 +97,8 @@ export async function syncAndHydrateTakeoffLineProofs(input: {
     jobId: input.jobId,
     rows: source,
     supplierPriceByEstimateItemId: input.supplierPriceByEstimateItemId,
-  });
+  }, mode);
+  if (unchanged === null) return null;
 
   const sameLines = source.length === input.rows.length && source.every((row, i) => row.line_id === input.rows[i].line_id);
   const evidenceRows = (sameLines && unchanged) || await listTakeoffLineEvidenceRows({
@@ -108,10 +117,11 @@ export async function syncAndHydrateTakeoffLineProofs(input: {
     else byLine.set(row.estimate_item_id, [row]);
   }
 
-  return input.rows.map(row => {
+  const rows = input.rows.map(row => {
     const proofs = byLine.get(row.line_id);
     return { ...row, proofs: proofs ? mapActiveLineEvidenceRowsToProofs(proofs) : row.proofs };
   });
+  return { rows, synchronized: unchanged === undefined };
 }
 
 export async function refreshTakeoffLineEvidenceSnapshot(input: {

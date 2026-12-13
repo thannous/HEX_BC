@@ -43,6 +43,7 @@ import { saveTakeoffReviewDecisionResponseSchema as sharedTakeoffDpgfReviewDecis
 import { updateTakeoffRiskAlertStatusResponseSchema as sharedTakeoffRiskAlertStatusResponseDataSchema } from "@/lib/takeoff/risk-response-contracts";
 import { estimateCreateResponseSchema, estimateStatusResponseSchema, estimateVersionIdResponseSchema, estimateVerifySealResponseSchema, estimateItemWriteResponseSchema, estimateBulkUpdateResponseSchema, estimateEventsResponseSchema, estimateSettingsResponseSchema, estimatePromoteVariantResponseSchema } from "@/lib/estimates/write-response-contracts";
 import { DPGF_QUANTITIES_MEDIA_TYPE, takeoffDpgfQuantitiesResponseSchema,
+  DPGF_REVIEW_MEDIA_TYPE, takeoffDpgfReviewResponseSchema,
   DPGF_SUMMARY_MEDIA_TYPE, takeoffDpgfComparisonResponseSchema, takeoffDpgfComparisonViewSchema,
   takeoffDpgfReviewDecisionSchema, takeoffDpgfSummaryResponseSchema } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { takeoffLineEvidencePanelResponseSchema } from "@/lib/takeoff/line-evidence-contracts";
@@ -3706,9 +3707,11 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     ],
     responses: {
       "200": {
-        description: "Comparaison complète par défaut. Envoyer le type de résumé seul dans Accept pour les compteurs, ou le type de quantités seul avec mode=lecture et view=all pour les quantités à comparer au devis. Sans page_size, la représentation des quantités regroupe jusqu’à 2 000 lignes par réponse. Avec page_size, elle respecte la limite demandée de 1 à 200 lignes. Une ligne non liée, hors périmètre ou sans quantité retenue calculable renvoie null. Une ligne liée peut conserver les apports antérieurs en l’absence de nouvelle mesure. Chaque page reste validée. Le mode lecture ne synchronise aucune preuve.",
+        description: "Comparaison complète par défaut. Envoyer le type de résumé seul dans Accept pour les compteurs, ou le type de quantités seul avec mode=lecture et view=all pour les quantités à comparer au devis. Sans page_size, la représentation des quantités regroupe jusqu’à 2 000 lignes par réponse. Avec page_size, elle respecte la limite demandée de 1 à 200 lignes. Une ligne non liée, hors périmètre ou sans quantité retenue calculable renvoie null. Une ligne liée peut conserver les apports antérieurs en l’absence de nouvelle mesure. Chaque page reste validée. Le mode lecture ne synchronise aucune preuve. Avec page_size=200 et sans mode, le type de revue seul dans Accept regroupe jusqu’à cinq pages de détail avec les mêmes candidats. Seule la page demandée peut synchroniser ses preuves. Les pages supplémentaires ne sont incluses que si les preuves sont à jour et la réponse regroupée tient dans 3 Mio avant compression. La première page conserve sa taille habituelle. Reprendre au next_cursor de la dernière page tant qu’il est renseigné. Dans les autres cas, la demande de revue renvoie une page complète ordinaire.",
         contents: [
           { contentType: "application/json", schema: apiTakeoffDpgfComparisonSchemaDefinition },
+          { contentType: DPGF_REVIEW_MEDIA_TYPE,
+            schema: successResponseSchemaDefinition("ApiTakeoffDpgfReviewResponse", takeoffDpgfReviewResponseSchema) },
           { contentType: DPGF_QUANTITIES_MEDIA_TYPE,
             schema: successResponseSchemaDefinition("ApiTakeoffDpgfQuantitiesResponse", takeoffDpgfQuantitiesResponseSchema) },
           { contentType: DPGF_SUMMARY_MEDIA_TYPE,

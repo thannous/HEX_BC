@@ -14,6 +14,7 @@ vi.mock("@/lib/takeoff/version-links", () => ({
 }));
 
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { fetchDpgfReviewPages } from "@/lib/takeoff/dpgf-comparison-server";
 import { buildTakeoffDpgfReviewReference } from "@/lib/takeoff/dpgf-compare";
 import { TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { takeoffDpgfComparisonResponseSchema } from "@/lib/takeoff/dpgf-comparison-contracts";
@@ -254,6 +255,7 @@ function createSupabaseMock() {
     estimateItems: StoredEstimateItem[];
     estimateItemSelects: string[];
     evidenceSelects: string[];
+    beforeProofRead?: (ids: string[]) => void;
     dpgfSelects: string[][];
     riskAlerts: Record<string, unknown>[];
     links: StoredLink[];
@@ -698,8 +700,9 @@ function createSupabaseMock() {
             const filters: Record<string, string> = {};
             const inFilters: Record<string, string[]> = {};
             const nullFilters = new Map<string, unknown>();
-            const getRows = () =>
-              state.evidences.filter((evidence) => {
+            const getRows = () => {
+              if (inFilters.estimate_item_id) state.beforeProofRead?.(inFilters.estimate_item_id);
+              return state.evidences.filter((evidence) => {
                 if (filters.tenant_id && evidence.tenant_id !== filters.tenant_id) return false;
                 if (filters.version_id && evidence.version_id !== filters.version_id) return false;
                 if (filters.takeoff_job_id && evidence.takeoff_job_id !== filters.takeoff_job_id) {
@@ -718,6 +721,7 @@ function createSupabaseMock() {
                 }
                 return true;
               }).map(evidence => Object.fromEntries(fields.map(key => [key, evidence[key]])));
+            };
             const builder = buildThenableSelectBuilder(getRows);
             builder.eq.mockImplementation((column: unknown, value: unknown) => {
               filters[String(column)] = String(value);
@@ -1180,6 +1184,112 @@ describe("takeoff DPGF comparison server helpers", () => {
       source_file_name: "annexe.xlsx",
     });
     expect(new Set(mock.state.evidences.map((row) => row.estimate_item_id))).toEqual(new Set([lineId]));
+  });
+
+  it("writes only the requested page and defers the page of a concurrent decision to an authorized reload", async () => {
+    const mock = createSupabaseMock();
+    mock.state.takeoffItems = [];
+    const baseLine = mock.state.estimateItems[0]!;
+    mock.state.estimateItems = Array.from({ length: 801 }, (_, index) => ({
+      ...baseLine, position: index + 1,
+      id: `66666666-6666-4666-8666-${String(index).padStart(12, "0")}`,
+    }));
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      supabase: mock.supabase, tenantId: TENANT_ID, userId: USER_ID, tenantRole: "admin",
+    } as never);
+    const query = { version_id: VERSION_ID, view: "all" as const, page_size: 200 };
+    const cold = await fetchDpgfReviewPages(JOB_ID, query);
+    const firstCount = new Set(mock.state.evidences.map(evidence => evidence.estimate_item_id)).size;
+    const lineId = mock.state.estimateItems[800].id;
+    let cursor = cold[0].pagination.next_cursor;
+    while (cursor) {
+      cursor = (await fetchDpgfTakeoffComparison(JOB_ID, { ...query, cursor })).pagination.next_cursor;
+    }
+    const proof = mock.state.evidences.find(row => row.estimate_item_id === lineId)!;
+    const recent = { ...proof, id: "99999999-9999-4999-8999-999999999999", fingerprint: "newer-note",
+      evidence_type: "comment" as const, evidence_kind: "hypothesis" as const, note: "Nouvelle justification",
+      source_record_table: "takeoff_dpgf_review_decisions", source_record_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+    mock.state.beforeProofRead = ids => {
+      if (!ids.includes(lineId)) return;
+      mock.state.beforeProofRead = undefined;
+      // A second operator saved the decision and its proof after this request loaded its sources.
+      mock.state.evidences.push(recent);
+      mock.state.reviewDecisions.push({
+        id: recent.source_record_id, tenant_id: TENANT_ID, version_id: VERSION_ID, takeoff_job_id: JOB_ID,
+        estimate_item_id: lineId, review_reference: "dpgf xlsx row 12", line_label: baseLine.title, line_position: 801,
+        source_file_name: "dpgf.xlsx", source_page: 12, carried_over_from_version_id: null, carried_over_at: null,
+        decision: "manual_fix", reason: recent.note, decided_at: "2026-03-06T10:10:00.000Z",
+        updated_at: "2026-03-06T10:10:00.000Z", decided_by: USER_ID,
+      });
+    };
+    const warm = await fetchDpgfReviewPages(JOB_ID, query);
+    expect(mock.state.evidences.find(row => row.id === recent.id)?.invalidated_at).toBeNull();
+    expect(warm).toHaveLength(4);
+    expect(warm.at(-1)?.pagination.next_cursor).toBeTruthy();
+    expect(cold).toHaveLength(1);
+    expect(firstCount).toBe(200);
+  });
+
+  it("shares reads across five exception pages and resumes beyond the limit", async () => {
+    const mock = createSupabaseMock();
+    mock.state.takeoffItems = [];
+    const baseLine = mock.state.estimateItems[0]!;
+    mock.state.estimateItems = Array.from({ length: 1001 }, (_, index) => ({
+      ...baseLine,
+      id: `55555555-5555-4555-8555-${String(index).padStart(12, "0")}`,
+      position: index + 1,
+      title: `Ligne ${index + 1}`,
+      quantity: 1,
+      unit_price_ht_cents: 1000,
+      pricing_status: "priced",
+    }));
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      supabase: mock.supabase,
+      tenantId: TENANT_ID,
+      userId: USER_ID,
+      tenantRole: "admin",
+    } as never);
+
+    const query = { version_id: VERSION_ID, view: "exceptions_only" as const, page_size: 200, threshold: 0.81 };
+    let next: string | null = null;
+    do {
+      const current = await fetchDpgfTakeoffComparison(JOB_ID, { ...query, cursor: next ?? undefined });
+      next = current.pagination.next_cursor;
+    } while (next);
+    vi.clearAllMocks();
+    const first = await fetchDpgfReviewPages(JOB_ID, query);
+    expect(first.map(page => page.rows.length)).toEqual([200, 200, 200, 200, 200]);
+    expect(first.every(page => page.threshold === 0.81 && page.view === "exceptions_only")).toBe(true);
+    expect(listAccessibleTakeoffJobsForVersion).toHaveBeenCalledOnce();
+    expect(mock.rpcMock.mock.calls.filter(([name]) => name === "read_takeoff_apply_items")).toHaveLength(1);
+    const cursor = first.at(-1)!.pagination.next_cursor!;
+    expect(cursor).toBeTruthy();
+    const last = await fetchDpgfReviewPages(JOB_ID, { ...query, cursor });
+    expect(last).toHaveLength(1);
+    expect(last[0].pagination.next_cursor).toBeNull();
+    expect([...first, ...last].flatMap(page => page.rows.map(row => row.line_id)))
+      .toEqual(mock.state.estimateItems.map(line => line.id));
+  });
+
+  it("stops before writing the proofs of a page whose descriptions alone exceed the review budget", async () => {
+    const mock = createSupabaseMock();
+    mock.state.takeoffItems = [];
+    const baseLine = mock.state.estimateItems[0]!;
+    mock.state.estimateItems = Array.from({ length: 400 }, (_, index) => ({
+      ...baseLine,
+      id: `66666666-6666-4666-8666-${String(index).padStart(12, "0")}`,
+      position: index + 1,
+      title: `Poste ${index + 1}`,
+      description: index < 200 ? "Court" : "é".repeat(9000),
+    }));
+    vi.mocked(getAuthenticatedContext).mockResolvedValue({
+      supabase: mock.supabase, tenantId: TENANT_ID, userId: USER_ID, tenantRole: "admin",
+    } as never);
+    const pages = await fetchDpgfReviewPages(JOB_ID, { version_id: VERSION_ID, view: "all", page_size: 200 });
+    expect(pages).toHaveLength(1);
+    expect(pages[0].pagination.next_cursor).toBeTruthy();
+    expect(new Set(mock.state.evidences.map(evidence => evidence.estimate_item_id)))
+      .toEqual(new Set(mock.state.estimateItems.slice(0, 200).map(line => line.id)));
   });
 
   it("loads comparison sources once while preserving risk and evidence past the 200-line pages", async () => {

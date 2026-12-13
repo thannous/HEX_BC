@@ -199,6 +199,63 @@ describe("takeoff client mapping rules wrappers", () => {
     vi.useRealTimers();
   });
 
+  function reviewPacket() {
+    const { rows, summary, pagination, ...shared } = DPGF_COMPARE_PAGE_1;
+    const template = DPGF_COMPARE_PAGE_2.rows[0];
+    const make = (i: number) => {
+      const id = "77777777-7777-4777-8777-" + String(i).padStart(12, "0");
+      return { ...template, line_id: id, dpgf: { ...template.dpgf, estimate_item_id: id } };
+    };
+    const counts = { ...summary, total_lines: 201 };
+    const first = { ...pagination, total: 201, page_size: 200, next_cursor: "cursor-2" };
+    return {
+      ...shared, projection: "review", pages: [
+        { rows: [...rows, ...Array.from({ length: 199 }, (_, i) => make(i))], summary: counts, pagination: first },
+        { rows: [make(200)], summary: { ...counts, lines_without_proof: 1 }, pagination: { ...first, next_cursor: null } },
+      ],
+    };
+  }
+
+  it("accepts consecutive review pages or resumes on a single-page server", async () => {
+    const { pages, projection, ...shared } = reviewPacket();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: { ...shared, projection, pages } }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: { ...shared, projection, pages: [pages[0]] } }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: { ...shared, ...pages[1] } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const read = () => fetchAllTakeoffDpgfComparison(JOB_ID, { version_id: shared.version_id, page_size: 200 });
+    const combined = { ...shared, ...pages[1], rows: [...pages[0].rows, ...pages[1].rows] };
+    expect(await read()).toEqual(combined);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(await read()).toEqual(combined);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2][0]).toContain("cursor=cursor-2");
+    for (const [, options] of fetchMock.mock.calls) {
+      expect(options.headers.Accept).toBe("application/vnd.mergeone.dpgf-review+json");
+    }
+  });
+
+  it("rejects malformed or incomplete review sections before exposing any rows", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const fixture = reviewPacket();
+    const [first, last] = fixture.pages;
+    const bad = [
+      { projection: "unknown" }, { pages: [] }, { pages: [last] }, { manual_link_candidates: [] },
+      { pages: [first, { ...last, rows: [first.rows[1]] }] },
+      { pages: [first, { ...last, pagination: { ...last.pagination, total: 202 } }] },
+      { pages: [{ ...first, pagination: { ...first.pagination, next_cursor: null } }, last] },
+      { pages: [first, { ...last, pagination: first.pagination }] },
+      { pages: [{ ...first, rows: first.rows.slice(1) }, last] },
+    ];
+    for (const patch of bad) {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, data: { ...fixture, ...patch } }));
+      await expect(fetchAllTakeoffDpgfComparison(JOB_ID, { version_id: fixture.version_id, page_size: 200 }))
+        .rejects.toMatchObject({ status: 502, code: "TAKEOFF_INVALID_RESPONSE", retryable: false });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(bad.length);
+  });
+
   it("fetches and merges all DPGF comparison pages via next_cursor", async () => {
     const fetchMock = vi
       .fn()

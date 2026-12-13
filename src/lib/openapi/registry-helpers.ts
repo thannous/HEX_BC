@@ -13,6 +13,7 @@ export type OpenApiContentType =
   | "application/json"
   | "application/vnd.mergeone.dpgf-summary+json"
   | "application/vnd.mergeone.dpgf-quantities+json"
+  | "application/vnd.mergeone.dpgf-review+json"
   | "multipart/form-data"
   | "text/csv"
   | "application/pdf"

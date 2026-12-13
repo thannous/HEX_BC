@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DPGF_QUANTITIES_MEDIA_TYPE, DPGF_SUMMARY_MEDIA_TYPE, projectDpgfSummary } from "@/lib/takeoff/dpgf-comparison-contracts";
+import { DPGF_REVIEW_MEDIA_TYPE, DPGF_QUANTITIES_MEDIA_TYPE, DPGF_SUMMARY_MEDIA_TYPE, projectDpgfSummary } from "@/lib/takeoff/dpgf-comparison-contracts";
 import { comparisonFixture, decisionFixture, JOB_ID, LINE_ID, VERSION_ID } from "@/lib/takeoff/read-contracts.test-fixtures";
-import { buildDpgfQuantityBatch } from "@/lib/takeoff/dpgf-compare";
-import { fetchDpgfTakeoffComparison, fetchDpgfQuantityBatch } from "@/lib/takeoff/dpgf-comparison-server";
+import { buildDpgfQuantityBatch, prepareTakeoffDpgfComparison } from "@/lib/takeoff/dpgf-compare";
+import { fetchDpgfTakeoffComparison, fetchDpgfQuantityBatch, fetchDpgfReviewPages } from "@/lib/takeoff/dpgf-comparison-server";
 import { fetchTakeoffActiveRiskAlerts } from "@/lib/takeoff/risk-radar-server";
 import { GET } from "./route";
 
 vi.mock("@/lib/takeoff/dpgf-comparison-server", () => ({
   fetchDpgfTakeoffComparison: vi.fn(),
   fetchDpgfQuantityBatch: vi.fn(),
+  fetchDpgfReviewPages: vi.fn(),
 }));
 vi.mock("@/lib/takeoff/risk-radar-server", () => ({ fetchTakeoffActiveRiskAlerts: vi.fn() }));
 
@@ -103,6 +104,75 @@ describe("DPGF comparison representations", () => {
     expect(fetchTakeoffActiveRiskAlerts).not.toHaveBeenCalled();
     expect(fetchDpgfQuantityBatch).not.toHaveBeenCalled();
   });
+
+  function reviewPages() {
+    const dpgfLines = Array.from({ length: 401 }, (_, index) => ({
+      estimate_item_id: "c3333333-3333-4333-8333-" + String(index).padStart(12, "0"),
+      title: "Vanne", description: null, quantity: 3, unit: "u", position: index,
+      source_page: null, source_file_name: "DPGF.xlsx",
+    }));
+    const page = prepareTakeoffDpgfComparison({
+      jobId: JOB_ID, versionId: VERSION_ID, dpgfLines, takeoffLines: [], pageSize: 200,
+    });
+    const first = page();
+    const second = page(first.pagination.next_cursor);
+    return [first, second, page(second.pagination.next_cursor)];
+  }
+
+  it("keeps all review rows and page boundaries with a single set of candidates", async () => {
+    const pages = reviewPages();
+    vi.mocked(fetchDpgfReviewPages).mockResolvedValue(pages);
+    const response = await request(DPGF_REVIEW_MEDIA_TYPE, "", "&page_size=200");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Vary")).toBe("Accept");
+    expect(response.headers.get("Content-Type")).toBe(DPGF_REVIEW_MEDIA_TYPE);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    const { data } = await response.json();
+    expect(data.projection).toBe("review");
+    expect(data.manual_link_candidates).toEqual(pages[0].manual_link_candidates);
+    expect(data.pages).toEqual(pages.map(({ rows, summary, pagination }) => ({ rows, summary, pagination })));
+    expect(fetchTakeoffActiveRiskAlerts).toHaveBeenCalledOnce();
+    expect(fetchDpgfTakeoffComparison).not.toHaveBeenCalled();
+  });
+
+  it("does not finish an alert error while proof synchronization is still running", async () => {
+    let completed = false;
+    vi.mocked(fetchDpgfReviewPages).mockImplementation(async () => {
+      // A failed alert settles in the current turn. Proofs finish in the next one.
+      await new Promise(resolve => setImmediate(resolve));
+      completed = true;
+      return reviewPages();
+    });
+    vi.mocked(fetchTakeoffActiveRiskAlerts).mockRejectedValueOnce(new Error("alert read failed"));
+    const response = await request(DPGF_REVIEW_MEDIA_TYPE, "", "&page_size=200");
+    expect(response.status).toBeGreaterThanOrEqual(500);
+    expect(completed).toBe(true);
+  });
+
+  it("preserves the next cursor before a large UTF-8 section", async () => {
+    const pages = reviewPages();
+    pages[1].rows[0].dpgf.description = "é".repeat(1_600_000);
+    vi.mocked(fetchDpgfReviewPages).mockResolvedValue(pages);
+    const { data } = await (await request(DPGF_REVIEW_MEDIA_TYPE, "", "&page_size=200")).json();
+    expect(data.pages).toHaveLength(1);
+    expect(data.pages[0].pagination.next_cursor).toBe(pages[0].pagination.next_cursor);
+  });
+
+  it("rejects malformed rows beyond the first section", async () => {
+    const pages = reviewPages();
+    pages[1].rows[0].line_id = "invalid";
+    vi.mocked(fetchDpgfReviewPages).mockResolvedValue(pages);
+    const response = await request(DPGF_REVIEW_MEDIA_TYPE, "", "&page_size=200");
+    expect(response.status).toBeGreaterThanOrEqual(500);
+  });
+
+  it.each([["", ""], ["", "&page_size=1"], ["&mode=lecture", "&page_size=200"]])(
+    "keeps the original single-page semantics for %s %s", async (mode, size) => {
+      const response = await request(DPGF_REVIEW_MEDIA_TYPE, mode, size);
+      expect(response.headers.get("Content-Type")).toContain("application/json");
+      expect(await response.json()).toEqual({ ok: true, data: comparisonFixture() });
+      expect(fetchDpgfReviewPages).not.toHaveBeenCalled();
+    });
 
   it("only sends counters and identity for an explicit summary request", async () => {
     const response = await request(DPGF_SUMMARY_MEDIA_TYPE);
