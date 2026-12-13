@@ -17,11 +17,15 @@ const { getDocument, documents } = vi.hoisted(() => ({
   documents: new Map<string, { pages: number; rotated?: Set<number>; held?: boolean; size?: { width: number; height: number };
     /** The document is read once this settles (a large plan still downloading). */
     opened?: Promise<void>;
+    closing?: Promise<void>;
     /** pdf.js cannot read the bytes: the loading task's promise rejects. */
     broken?: boolean }>(),
 }));
-vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
+vi.mock("pdfjs-dist", () => ({
+  getDocument, GlobalWorkerOptions: {}, PDFWorker: class { destroy = vi.fn(); },
+}));
 
+import { createPlanPdfPair, openPlanPage } from "@/lib/takeoff/plan-pdf-client";
 import { PdfPagePreviews } from "@/components/takeoff/review/pdf-page-previews";
 import { usePdfPage, type PdfPageSource, type PdfPageState } from "@/components/takeoff/review/usePdfPage";
 import { PDF_MAX_CANVAS_PIXELS, PDF_TOUCH_MAX_CANVAS_PIXELS } from "@/lib/takeoff/pdf-page-geometry";
@@ -78,7 +82,7 @@ function stubPdfjs() {
       })),
       destroy: () => {
         destroyed.push(url);
-        return Promise.resolve();
+        return document.closing ?? Promise.resolve();
       },
     };
   });
@@ -162,6 +166,81 @@ async function wait(ms: number) {
 }
 
 describe("usePdfPage", () => {
+  it("keeps a small comparison pair's worker until both document transports close", async () => {
+    const closing = Promise.withResolvers<void>();
+    documents.set("old.pdf", { pages: 1, closing: closing.promise });
+    documents.set("new.pdf", { pages: 1 });
+    stubPdfjs();
+    const pair = createPlanPdfPair();
+    const source = (key: string): PdfPageSource => ({
+      key, url: async () => ({ url: key, bytes: 65536 }), renderText: "outlines", pair,
+    });
+    const first = render(<StrictMode><Reader source={source("old.pdf")} page={1} scale={1} /></StrictMode>);
+    const next = render(<Reader source={source("new.pdf")} page={1} scale={1} />);
+    await waitFor(() => expect(renders).toHaveLength(2));
+    const [a, b] = getDocument.mock.calls.map(([options]) => options);
+    expect(a.url).not.toBe(b.url);
+    expect(a.worker).toBeDefined();
+    expect(b.worker).toBe(a.worker);
+    first.unmount();
+    next.unmount();
+    await left();
+    expect(destroyed.sort()).toEqual(["new.pdf", "old.pdf"]);
+    expect(a.worker.destroy).not.toHaveBeenCalled();
+    closing.resolve();
+    await waitFor(() => expect(a.worker.destroy).toHaveBeenCalledOnce());
+  });
+
+  it("keeps workers separate across pairs and for large, unknown or screen documents", async () => {
+    const pair = createPlanPdfPair();
+    stubPdfjs();
+    for (const [key, bytes] of [["a", 16], ["b", 16], ["large", 65537], ["unknown", null], ["screen", 10]] as const) {
+      documents.set(key, { pages: 1 });
+      render(<Reader page={1} scale={1} source={{
+        key, url: async () => ({ url: key, bytes }), renderText: key === "screen" ? "screen" : "outlines",
+        pair: key === "b" ? createPlanPdfPair() : pair,
+      }} />);
+    }
+    await waitFor(() => expect(renders).toHaveLength(5));
+    const workers = new Map(getDocument.mock.calls.map(([{ url, worker }]) => [url, worker]));
+    expect(workers.get("a")).toBeDefined();
+    expect(workers.get("b")).toBeDefined();
+    expect(workers.get("a")).not.toBe(workers.get("b"));
+    for (const key of ["large", "unknown", "screen"]) expect(workers.get(key)).toBeUndefined();
+  });
+
+  it("handles a late worker rejection when opening throws before the worker is ready", async () => {
+    const ready = Promise.withResolvers<void>();
+    const observed = vi.spyOn(ready.promise, "catch");
+    const failure = new TypeError("Invalid address");
+    getDocument.mockImplementationOnce(({ worker }) => {
+      worker.promise = ready.promise;
+      throw failure;
+    });
+    await expect(openPlanPage({ url: "https://[", bytes: 42 }, "outlines", createPlanPdfPair())).rejects.toBe(failure);
+    expect(getDocument.mock.calls[0][0].worker.destroy).toHaveBeenCalledOnce();
+    expect(observed).toHaveBeenCalledOnce();
+    ready.reject(new Error("Worker was destroyed"));
+    await left();
+  });
+
+  it("releases a failed document and reopens without a destroyed worker", async () => {
+    const pair = createPlanPdfPair();
+    documents.set("broken", { pages: 1, broken: true });
+    documents.set("ok", { pages: 1 });
+    stubPdfjs();
+    const source = (key: string): PdfPageSource => ({
+      key, url: async () => ({ url: key, bytes: 100 }), pair, renderText: "outlines",
+    });
+    const first = render(<Reader source={source("broken")} page={1} scale={1} />);
+    await waitFor(() => expect(destroyed).toEqual(["broken"]));
+    const worker = getDocument.mock.calls[0][0].worker;
+    expect(worker.destroy).toHaveBeenCalledOnce();
+    first.rerender(<Reader source={source("ok")} page={1} scale={1} />);
+    await waitFor(() => expect(renders).toHaveLength(1));
+    expect(getDocument.mock.calls[1][0].worker).not.toBe(worker);
+  });
+
   it("shares the opening PDF only for that copy until the last text reading finishes", async () => {
     const gate = Promise.withResolvers<void>();
     documents.set("plans.pdf", { pages: 2, opened: gate.promise });

@@ -18,7 +18,7 @@ import {
 import { PdfDetailTiles } from "./pdf-detail-tiles";
 import { PdfPagePreviews, type PdfPreviewScale } from "./pdf-page-previews";
 import { pdfDetailCovers, preparePdfDetail, recordedOperationBounds, type PdfDetail } from "./pdf-visible-detail";
-import { openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
+import { openPlanPage, type createPlanPdfPair, type PlanPdfLocation } from "@/lib/takeoff/plan-pdf-client";
 
 export type { PdfPageFailure } from "@/lib/takeoff/pdf-page-geometry";
 
@@ -46,7 +46,8 @@ export type PdfPageSource = {
   /** Use the PDF glyph shapes for pixel comparisons, including pages rendered ahead. */
   renderText?: "screen" | "outlines";
   /** The address of the bytes, asked when the document is loaded; null when there is none to show. */
-  url: () => Promise<string | null>;
+  url: () => Promise<PlanPdfLocation | null>;
+  pair?: ReturnType<typeof createPlanPdfPair>;
 };
 
 /** What pdf.js reads of the page shown: its view box (CropBox), its own rotation and its UserUnit. */
@@ -84,9 +85,10 @@ export type PdfPageState = {
 
 type LoadedDocument = { key: string; document: PDFDocumentProxy; previews: PdfPagePreviews };
 type LoadedPage = { key: string; number: number; page: PDFPageProxy; size: PdfPageSize; geometry: PdfPageGeometry | null };
-type KeptDocument = { key: string; task: PDFDocumentLoadingTask; loaded: LoadedDocument; users: number };
+type PageTask = Awaited<ReturnType<typeof openPlanPage>>;
+type KeptDocument = { key: string; task: PageTask; loaded: LoadedDocument; users: number };
 /** A document being loaded for a key: what asked it may leave and come back (no source between two requests). */
-type Opening = { cancelled: Promise<void>; cancel: () => void; key: string; task: PDFDocumentLoadingTask | null; abandoned: boolean; done: Promise<LoadedDocument | null> };
+type Opening = { cancelled: Promise<void>; cancel: () => void; key: string; task: PageTask | null; abandoned: boolean; done: Promise<LoadedDocument | null> };
 /** The frame and the canvases the reader worked with after the last render, as the page had them. */
 type Bound = { frame: HTMLElement | null; observer: ResizeObserver | null; tile: HTMLCanvasElement | null;
   spareTile: HTMLCanvasElement | null; canvas: HTMLCanvasElement | null; spare: HTMLCanvasElement | null };
@@ -163,6 +165,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
   turnScale?: PdfPreviewScale;
 }): PdfPageState {
   const renderText = source?.renderText ?? "screen";
+  const pair = source?.pair;
   const key = source ? `${renderText}:${source.key}` : null;
   // The latest way to the bytes of this key: read when its document is loaded, never a reason to load again.
   const resolver = useRef(source?.url);
@@ -255,7 +258,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     if (!mounted.current || entry?.key !== expected) return null;
     entry.users++;
     let returned = false;
-    return { task: entry.task, release() {
+    return { task: entry.task.pdf, release() {
       if (!returned) dropUser(entry);
       returned = true;
     } };
@@ -316,7 +319,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       started.done = (async () => {
         const url = await (resolver.current?.() ?? Promise.resolve(null));
         if (!url || started.abandoned) return null;
-        const task = await openPlanPdf(url, renderText);
+        const task = await openPlanPage(url, renderText, pair);
         if (started.abandoned) {
           void task.destroy().catch(() => undefined);
           return null;
@@ -324,7 +327,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
         started.task = task;
         let document: PDFDocumentProxy;
         try {
-          document = await task.promise;
+          document = await task.pdf.promise;
         } catch (error) {
           // A load that failed is let go here: nothing else holds its task once the load is settled.
           stopTask(started);
@@ -357,7 +360,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       // A load still under way goes on while no other key is asked (`pendingLoad`); this request no longer answers.
       active = false;
     };
-  }, [key, renderText, setPageFailure, setRendering]);
+  }, [key, pair, renderText, setPageFailure, setRendering]);
 
   useEffect(() => {
     setShown(null);

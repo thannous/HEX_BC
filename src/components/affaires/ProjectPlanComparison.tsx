@@ -24,10 +24,10 @@ function comparisonPdf(file: ComparisonFile): ComparisonPdf {
     async resolveUrl() {
       const response = await fetch(url, { cache: "no-store" });
       if (!response.ok) throw new Error("Plan indisponible.");
-      const result = await response.json() as { data?: { plan_file?: { download_url?: string | null } } };
+      const result = await response.json() as { data?: { plan_file?: { download_url?: string | null; file_size_bytes?: number | null } } };
       const signed = result.data?.plan_file?.download_url;
       if (!signed) throw new Error("Plan indisponible.");
-      return signed;
+      return { url: signed, bytes: result.data?.plan_file?.file_size_bytes ?? null };
     },
   };
 }
