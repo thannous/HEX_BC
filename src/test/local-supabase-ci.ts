@@ -300,13 +300,16 @@ export async function findAvailablePort(
   throw new Error("No non-ephemeral Supabase port is available");
 }
 
-/** The migrations, pgTAP tests and large-estimate fixture an application or database run needs. */
-function prepareProjectInputs(sourceDirectory: string, targetDirectory: string, rootDirectory: string, environment: SupabaseEnvironment) {
+/** Full database jobs own pgTAP and its workbook. A prepared PR stack
+ * delegates both to rls-matrix but always migrates and verifies its schema. */
+export function prepareProjectInputs(sourceDirectory: string, targetDirectory: string, rootDirectory: string,
+  environment: SupabaseEnvironment, applicationOnly = false) {
   fs.cpSync(
     path.join(sourceDirectory, "migrations"),
     path.join(targetDirectory, "migrations"),
     { recursive: true }
   );
+  if (applicationOnly) return;
   // pg_prove reads its options in the database test directory of this private copy.
   const testsDirectory = path.join(targetDirectory, "tests");
   const databaseDirectory = path.join(testsDirectory, "database");
@@ -386,7 +389,7 @@ async function prepareIsolatedProject(additionalReservedPorts: ReadonlySet<numbe
     const targetDirectory = path.join(rootDirectory, "supabase");
     fs.mkdirSync(targetDirectory, { recursive: true });
     if (options.bare) fs.mkdirSync(path.join(targetDirectory, "migrations"));
-    else prepareProjectInputs(sourceDirectory, targetDirectory, rootDirectory, environment);
+    else prepareProjectInputs(sourceDirectory, targetDirectory, rootDirectory, environment, options.applicationOnly);
 
     const { config, ports } = await prepareNativeStackConfig(sourceDirectory, projectId, additionalReservedPorts, options.preferredApiPort);
     fs.writeFileSync(path.join(targetDirectory, "config.toml"), options.applicationOnly ? applicationStackConfig(config) : config, "utf8");

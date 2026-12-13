@@ -10,6 +10,7 @@ import {
   applicationStackConfig,
   describeSafeFailure,
   parseLocalSupabaseStatus,
+  prepareProjectInputs,
   runLocalSupabaseCi,
   withBareLocalStack,
   SafeDiagnosticError,
@@ -120,6 +121,27 @@ function createDependencies(options: {
 }
 
 describe("local Supabase CI", () => {
+  it("copies every migration but prepares SQL test data only for database jobs", () => {
+    const source = path.join(process.cwd(), "supabase");
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "army-project-inputs-"));
+    try {
+      for (const applicationOnly of [true, false]) {
+        const root = path.join(directory, applicationOnly ? "application" : "database");
+        const target = path.join(root, "supabase");
+        fs.mkdirSync(target, { recursive: true });
+        prepareProjectInputs(source, target, root, {}, applicationOnly);
+        const names = fs.readdirSync(path.join(source, "migrations")).sort();
+        expect(fs.readdirSync(path.join(target, "migrations")).sort()).toEqual(names);
+        expect(fs.existsSync(path.join(target, "tests"))).toBe(!applicationOnly);
+        if (!applicationOnly) {
+          expect(fs.readFileSync(path.join(target, "tests/fixtures/large-v3-workbook.sql"), "utf8"))
+            .toContain("workbook fixture:");
+          expect(fs.existsSync(path.join(target, "tests/database/.proverc"))).toBe(true);
+        }
+      }
+    } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+  }, 30_000);
+
   it("only switches off Studio and its log viewer in the temporary application config", () => {
     const source = fs.readFileSync(path.join(process.cwd(), "supabase/config.toml"), "utf8");
     const expected = source.replace("[studio]\nenabled = true", "[studio]\nenabled = false")
