@@ -96,6 +96,17 @@ describe("reprise de devis", () => {
       .toEqual(["hors gaine", "avec raccords", "en gaine", "avec isolation"]);
   });
 
+  it.each(["", "–"])("requires a decision for an option with zero quantity and an empty total %s", async total => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    [...table.slice(0, 3), ["A03", "Raccord optionnel", "u", "0", "18,00", total]].forEach((row, i) =>
+      row.forEach((value, j) => { if (value) page.drawText(value, { x: [35, 95, 305, 355, 410, 496][j], y: 740 - i * 22, size: 9 }); }));
+    const result = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf"));
+    expect(result.rows[2]).toMatchObject({ price: "", unquantified: true });
+    expect(reviewQuoteScope(result.mentions, result.rows.slice(0, 2), []).pending)
+      .toMatchObject([{ text: "Raccord optionnel", option: true }]);
+  });
+
   it("preserves exclusions in a fallback table, after totals and on a continuation without prices", () => {
     const mentions: import("./accepted-quote").QuoteMention[] = [];
     readPositionedQuotePages([[{ cells: ["Désignation","U","Qté","P.U."], bounds: null },

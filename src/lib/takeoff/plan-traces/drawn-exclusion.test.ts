@@ -20,6 +20,14 @@ it("keeps the third row of the legend separate from a real branch", () => {
   expect(reason(line(440,91,478))).toBeNull();
 });
 
+it("reads the continuation of a legend on a sheet turned through 90 degrees", () => {
+  const reason = drawnExclusion(strokes, [title("LÉGENDE",500,38), title("ECS",456,40), title("EF",473,40)]
+    .map(t => ({ ...t, angle: Math.PI / 2 })));
+  const vertical = (x: number) => ({ style: strokes.styles[0], points: [{ x, y: 62 }, { x, y: 100 }] });
+  expect(reason(vertical(459))).toBe("Légende");
+  expect(reason(vertical(388))).toBeNull();
+});
+
 it("requires the two ticks, while keeping a dimensioned pipe with its own label", () => {
   const number = title("4,00", 253, 108);
   const cote = line(149, 110, 377);

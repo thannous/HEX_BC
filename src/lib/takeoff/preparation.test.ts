@@ -283,6 +283,19 @@ describe("takeoff preparation business admission", () => {
     expect(resolveDeducedPlanVersions(draft).sources.map(s => s.active)).toEqual([true,false]);
   });
 
+  it("keeps a recognised schematic over an unknown copy and cannot hide two indices behind a third copy", () => {
+    const a = { ...countingPreparation().sources[0], document_id: "a", document_name: "Plan1.pdf", revision: null,
+      drawing_view: { kind: "autre" as const }, content_hash: "a".repeat(64) };
+    const b = { ...a, document_id: "b", document_name: "Synoptique EF.pdf", drawing_view: undefined };
+    const draft = buildDeducedTakeoffPreparation({ sources: [a, b], planSetId: "set-a" });
+    expect(resolveDeducedPlanVersions(draft).sources.map(s => s.active)).toEqual([false, true]);
+    draft.sources[1].revision = "01";
+    draft.sources.push({ ...b, document_id: "c", revision: "02" });
+    const conflict = resolveDeducedPlanVersions(draft);
+    expect(conflict.sources.every(s => s.active)).toBe(true);
+    expect(evaluateTakeoffPreparation(conflict).blockers.some(b => b.code === "source_revision_conflict")).toBe(true);
+  });
+
   it("keeps a confirmed scale on the retained copy and blocks incompatible scales", () => {
     const hash = "a".repeat(64);
     const a = { ...countingPreparation().sources[0], document_id: "a", content_hash: hash };

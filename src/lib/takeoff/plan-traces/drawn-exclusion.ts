@@ -1,6 +1,6 @@
 import type { DrawnStrokes, DrawnStrokeStyle } from "./drawn-strokes";
 import type { VectorText } from "../vectors/extraction";
-import { boxContains, distanceToSegment, SegmentIndex, type Box, type Point, type Segment } from "../vectors/geometry";
+import { boxContains, distanceToSegment, SegmentIndex, textFrame, type Box, type Point, type Segment } from "../vectors/geometry";
 import { sampleHeading } from "../vectors/sample-heading";
 import { findCotes, parseCote } from "../vectors/scale";
 import { networkOfLegendText, normalizeToken, parsePipeLabel } from "../vectors/vocabulary";
@@ -62,13 +62,20 @@ export function drawnExclusion(strokes: DrawnStrokes, texts: readonly VectorText
 function exclusionOf(strokes: DrawnStrokes, texts: readonly VectorText[]): ExclusionReader {
   const heading = sampleHeading(texts);
   const frames = titledFrames(strokes, texts);
-  const codes = texts.filter(t => t.height > 0 && networkOfLegendText(t.str)).sort((a,b) => a.y - b.y);
-  const samples = new Set<typeof codes[number]>();
-  // Continue a headed column down successive rows of network codes, never a fixed strip across the sheet.
+  const codes = texts.filter(t => t.height > 0 && networkOfLegendText(t.str)).map(t => {
+    const axes = textFrame(t.angle);
+    return { ...t, axes, baseline: axes.up(t.x, t.y) };
+  }).sort((a, b) => b.baseline - a.baseline);
+  const samples: typeof codes = [];
+  // Follow a headed column in the writing direction of the sheet, including rotated PDFs.
   for (const code of codes) {
-    if (heading(code) || [...samples].some(prev => Math.abs(prev.x - code.x) < code.height &&
-      code.y - prev.y > 0.6 * code.height && code.y - prev.y < 4 * code.height)) samples.add(code);
-    if (samples.size >= 256) break;
+    if (heading(code) || samples.some(prev => {
+      const dx = prev.x - code.x, dy = prev.y - code.y;
+      const gap = code.axes.up(dx, dy);
+      return Math.cos(prev.angle - code.angle) > 0.99 && Math.abs(code.axes.along(dx, dy)) < code.height &&
+        gap > 0.6 * code.height && gap < 4 * code.height;
+    })) samples.push(code);
+    if (samples.length >= 256) break;
   }
   const dimensions: Segment[] = [];
   // Reuse the scale reader's two ticks + centred number. Only geometry is used here, never its computed scale.
@@ -91,8 +98,11 @@ function exclusionOf(strokes: DrawnStrokes, texts: readonly VectorText[]): Exclu
     const title = heading(points[0]);
     if (title && points.every(point => heading(point) === title)) return label(title.str);
     for (const code of samples) {
-      if (points.every(p => Math.abs(p.y - code.y + code.height / 2) <= code.height &&
-        p.x >= code.x - 25 * code.height && p.x <= code.x + code.width + 25 * code.height)) return "Légende";
+      if (points.every(p => {
+        const along = code.axes.along(p.x - code.x, p.y - code.y);
+        return Math.abs(code.axes.up(p.x - code.x, p.y - code.y) - code.height / 2) <= code.height &&
+          along >= -25 * code.height && along <= code.width + 25 * code.height;
+      })) return "Légende";
     }
     const frame = frames.find(f => points.every(p => boxContains(f.box, p)));
     if (frame) return frame.reason;

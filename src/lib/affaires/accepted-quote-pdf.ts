@@ -81,8 +81,10 @@ function readRow(line: PdfLine, heading: Heading, source: string, joinedTitle?: 
     row: unit ? row : { ...row, reviewNote: "Unité absente ou illisible. Renseignez-la d’après le PDF." },
     balanced: true,
   };
-  if (printedTotal === 0 && (!quantityText || nonQuantity.test(fold(quantityText)) || zeroQuantity.test(quantityText))) {
-    return { row: { ...row, unquantified: true, reviewNote: UNQUANTIFIED_QUOTE_NOTE }, balanced: false };
+  if (unquantifiedPdfItem(quantityText, title) || (printedTotal === 0 && !quantityText)) {
+    const reviewNote = printedTotal === 0 ? UNQUANTIFIED_QUOTE_NOTE
+      : UNQUANTIFIED_QUOTE_NOTE + " Montant absent ou incohérent, vérifiez le prix sur le PDF.";
+    return { row: { ...row, price: printedTotal === 0 ? price : "", unquantified: true, reviewNote }, balanced: false };
   }
   return { row: { ...row, price: "", reviewNote: printedTotal === null
     ? "Montant de ligne illisible ou absent. Vérifiez le prix sur le PDF."

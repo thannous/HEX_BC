@@ -1,4 +1,5 @@
 import { drawingLabels, drawingPurpose, isSupportingView } from "./drawing-view";
+import { planIndexLabel } from "./plan-index-label";
 import { formatPageSelection } from "./page-selection";
 import { scaleSummary } from "./sheet-zones";
 import type { TakeoffPreparationSource as Source } from "./preparation";
@@ -11,6 +12,15 @@ function scales(source: Source) {
   return source.sheet_scales?.sha256 === source.content_hash ? source.sheet_scales.pages : [];
 }
 
+function knownRole(source: Source, page: number) {
+  const role = drawingPurpose(source, page);
+  return role === "autre" ? undefined : role;
+}
+
+function indexOfPlan(source: Source) {
+  return (source.revision ?? source.plan_identity?.revision ?? planIndexLabel(source.document_name)?.index)?.trim().toUpperCase();
+}
+
 // Deterministic order, also used when validating an unsorted draft. A choice tied to another file never migrates.
 export function compareCopies(a: Source, b: Source, calibrationId?: string | null) {
   return Number(b.document_id === calibrationId) - Number(a.document_id === calibrationId)
@@ -18,7 +28,7 @@ export function compareCopies(a: Source, b: Source, calibrationId?: string | nul
     || Number(!!b.drawing_view?.scaleSheets) - Number(!!a.drawing_view?.scaleSheets)
     || scales(b).length - scales(a).length
     || (b.drawing_view?.pages?.length ?? 0) - (a.drawing_view?.pages?.length ?? 0)
-    || Number(!!drawingPurpose(b, 1)) - Number(!!drawingPurpose(a, 1))
+    || Number(!!knownRole(b, 1)) - Number(!!knownRole(a, 1))
     || a.document_id.localeCompare(b.document_id);
 }
 
@@ -29,7 +39,7 @@ function widensSelection(a: Source, b: Source) {
 }
 
 export function incompatibleCopies(a: Source, b: Source, calibrationId?: string | null) {
-  if (a.revision && b.revision && a.revision.trim().toUpperCase() !== b.revision.trim().toUpperCase()) return true;
+  if (indexOfPlan(a) !== indexOfPlan(b)) return true;
   if (widensSelection(a, b) || widensSelection(b, a)) return true;
   const [kept, other] = compareCopies(a, b, calibrationId) <= 0 ? [a, b] : [b, a];
   const frames = other.drawing_view?.scaleSheets;
@@ -44,8 +54,8 @@ export function incompatibleCopies(a: Source, b: Source, calibrationId?: string 
   const pages = new Set([1, ...a.pages, ...b.pages, ...left?.pages?.map(p => p.page) ?? [], ...right?.pages?.map(p => p.page) ?? [],
     ...a.page_triage?.pages.map(p => p.page) ?? [], ...b.page_triage?.pages.map(p => p.page) ?? []]);
   for (const page of pages) {
-    const first = drawingPurpose(a, page), second = drawingPurpose(b, page);
-    if (first && second && first !== "autre" && second !== "autre" && first !== second) return true;
+    const role = knownRole(other, page);
+    if (role && role !== knownRole(kept, page)) return true;
   }
   return false;
 }
