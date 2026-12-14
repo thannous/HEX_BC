@@ -30,11 +30,11 @@ const ROW_TONES: Partial<Record<ModelCheckRow["status"], string>> = {
 };
 
 function byLevel(rows: readonly ModelCheckRow[]) {
-  const levels: Array<{ key: string; label: string; rows: ModelCheckRow[] }> = [];
-  for (const row of rows) {
+  const levels: Array<{ key: string; label: string; remaining: number; rows: ModelCheckRow[] }> = [];
+  for (const [index, row] of rows.entries()) {
     const last = levels.at(-1);
     if (last?.key === row.levelKey) last.rows.push(row);
-    else levels.push({ key: row.levelKey, label: row.levelLabel, rows: [row] });
+    else levels.push({ key: row.levelKey, label: row.levelLabel, remaining: rows.length - index, rows: [row] });
   }
   return levels;
 }
@@ -68,15 +68,20 @@ const ComparisonRow = memo(function ComparisonRow({ row }: { row: ModelCheckRow 
   );
 });
 
-const LevelRows = memo(function LevelRows({ rows, grouped }: Pick<Props, "rows"> & { grouped: boolean }) {
+const LevelRows = memo(function LevelRows({
+  rows, grouped, remaining,
+}: Pick<Props, "rows"> & { grouped: boolean; remaining: number }) {
   const renderRow = (row: ModelCheckRow) => <ComparisonRow key={row.id} row={row} />;
   if (!grouped) return rows.map(renderRow);
   const groups = [];
   for (let offset = 0; offset < rows.length; offset += GROUP_ROWS) {
     const group = rows.slice(offset, offset + GROUP_ROWS);
+    // Keep at least 64 rows laid out at the end, even across one-row levels.
+    const atEnd = remaining - offset - group.length < 2 * GROUP_ROWS;
     groups.push(
       <tbody
         key={offset}
+        data-table-end={atEnd ? "" : undefined}
         role="rowgroup"
         className={cn(styles.batch, "divide-y divide-border-subtle")}
         style={{ "--rows": group.length } as React.CSSProperties}
@@ -114,7 +119,7 @@ export function ModelCheckTable({ rows, notes, onNoteChange }: Props) {
     return (
       <Fragment key={level.key}>
         {grouped ? <tbody role="rowgroup" data-group-heading="">{heading}</tbody> : heading}
-        <LevelRows rows={level.rows} grouped={grouped} />
+        <LevelRows rows={level.rows} grouped={grouped} remaining={level.remaining} />
       </Fragment>
     );
   });

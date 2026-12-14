@@ -67,8 +67,15 @@ it("keeps all quantities, a focused note and the last partial group in a large c
   expect(disconnect).toHaveBeenCalledOnce();
   expect(observed.slice(3).map((group) => group.rows.length)).toEqual([1, 1, 1]);
   expect(observed.slice(3).every((group) => group.rows[0].hasAttribute("data-status"))).toBe(true);
+  // Keep the last screen ready even if the table ends with several tiny levels.
+  const shortTail = rows.map((row, i) => ({ ...row, levelKey: i < 254 ? "all" : String(i) }));
+  view.rerender(<ModelCheckTable rows={shortTail} notes={{}} onNoteChange={onNoteChange} />);
+  const atEnd = element.querySelectorAll("tbody[data-table-end] tr[data-status]");
+  expect(atEnd.length).toBeGreaterThanOrEqual(64);
+  expect(atEnd.length).toBeLessThan(96);
+  expect(atEnd[atEnd.length - 1].textContent).toContain("Tube 256");
   view.rerender(<ModelCheckTable rows={rows.slice(0, 3)} notes={{}} onNoteChange={onNoteChange} />);
-  expect(disconnect).toHaveBeenCalledTimes(2);
+  expect(disconnect).toHaveBeenCalledTimes(3);
   expect(element.style.getPropertyValue("--observed-row-size")).toBe("");
   expect(element.tBodies).toHaveLength(1);
 });

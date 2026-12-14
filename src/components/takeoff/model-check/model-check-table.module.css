@@ -11,7 +11,7 @@
       display: block;
     }
 
-    .longTable > .batch:nth-child(n + 4 of .batch) {
+    .longTable > .batch:nth-child(n + 4 of .batch):not([data-table-end]) {
       content-visibility: auto;
       contain-intrinsic-block-size: auto calc(
         var(--rows) * var(--observed-row-size, (1.25rem + 2 * var(--density-cell-py) + 1px)) - 1px

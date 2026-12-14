@@ -186,7 +186,8 @@
         min-inline-size: calc(22rem + var(--price-width) + var(--total-width));
       }
 
-      .estimateLines tbody:nth-of-type(n + 4) {
+      /* Leave the last rows ready when jumping straight to the end of the quote. */
+      .estimateLines tbody:nth-of-type(n + 4):nth-last-of-type(n + 4) {
         content-visibility: auto;
         contain-intrinsic-block-size: auto calc(var(--lines) * var(--observed-row-size, var(--row-size)) - var(--last-border, 0px));
       }
