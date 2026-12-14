@@ -1,6 +1,7 @@
 import * as bits from "./count-marks-symbol-bits";
 import {
-  collapseSymbolOccurrences, prepareCompleteSymbols, type ExcludedOrigins, type SymbolOccurrence,
+  collapseSymbolOccurrences, prepareCompleteSymbols, removeWeakerCrops,
+  type ExcludedOrigins, type SymbolOccurrence,
 } from "./count-marks-symbol-occurrences";
 import type { Box } from "./vectors/geometry";
 
@@ -195,6 +196,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   let limited = false;
   let searched = false;
   const exact: typeof hits = [];
+  const supported = new Set<typeof hits[number]>();
   const exclusions: ExcludedOrigins[] = [];
   const withNoise: Pixel[] = [];
   let noiseTruncated = false;
@@ -236,6 +238,13 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     const noiseAllowance = rotated ? 0 : Math.max(Math.floor(dark / 10), pipe);
     const minWhite = pattern.ink.length - dark - noiseAllowance;
     const dense = !rotated && dark > pattern.ink.length / 2 && minWhite > 0;
+    // Two disjoint groups of three ink samples let a sparse pattern
+    // lose one pixel without failing both groups. An edge row can
+    // disappear entirely only when it holds a single pixel.
+    const tolerateLoss = !rotated && dark <= pattern.ink.length / 2;
+    const firstRequired = !tolerateLoss || Math.floor(foreground[1] / page.width) === firstRow;
+    const lastRequired = !tolerateLoss || Math.floor(foreground[dark - 2] / page.width) === lastRow;
+    const spare = foreground[Math.floor(dark / 3)];
     // Rotated copies must match every pixel. A single white probe
     // can discard a dense window without a vertical sum.
     const blank = rotated ? pattern.ink.indexOf(0) : -1;
@@ -272,7 +281,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
         line(y - 1, -1);
         line(y + pattern.height - 1, 1);
       }
-      if (!rowInk[y + firstRow] || !rowInk[y + lastRow]) continue;
+      if ((!rowInk[y + firstRow] && firstRequired) || (!rowInk[y + lastRow] && lastRequired)) continue;
       for (let left = 0; left <= maxX; left += WINDOW) {
         if (dense) {
           let count = 0;
@@ -283,25 +292,36 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
         const row = y * page.width + left;
         let candidates = readBits(original, row + probes[0]) & readBits(original, row + probes[1])
           & readBits(original, row + probes[2]) & 0xffffff;
-        if (!candidates) continue;
-        candidates &= readBits(original, row + probes[3]) & readBits(original, row + probes[4]);
-        if (white >= 0) candidates &= ~readBits(original, row + white);
-        for (let i = 5; i < probes.length && candidates; i++) candidates &= readBits(original, row + probes[i]);
+        if (tolerateLoss) {
+          candidates |= readBits(original, row + probes[3]) & readBits(original, row + probes[4])
+            & readBits(original, row + spare) & 0xffffff;
+        } else {
+          if (!candidates) continue;
+          candidates &= readBits(original, row + probes[3]) & readBits(original, row + probes[4]);
+          if (white >= 0) candidates &= ~readBits(original, row + white);
+          for (let i = 5; i < probes.length && candidates; i++) candidates &= readBits(original, row + probes[i]);
+        }
         if (!candidates) continue;
         check: while (candidates) {
           const x = left + 31 - Math.clz32(candidates & -candidates);
           candidates &= candidates - 1;
           if (x > maxX) break;
           const base = y * page.width + x;
-          // Every foreground pixel must match. A stray stroke on
-          // white is a candidate for normal scoring, never a proof.
-          let extra = 0;
+          // Either extra ink or a single missing pixel on a sparse
+          // symbol can seed normal scoring. Neither proves a match.
+          let extra = 0, missing = 0;
           for (const { start, expected, mask } of windows) {
             const word = readBits(original, base + start) & mask;
             if (word === expected) continue;
-            if (rotated || (word & expected) !== expected) continue check;
-            extra += countBits(word ^ expected);
-            if (extra > noiseAllowance) continue check;
+            if (rotated) continue check;
+            if ((word & expected) !== expected) {
+              if (!tolerateLoss || missing || extra || countBits(word ^ expected) !== 1) continue check;
+              missing++;
+            } else {
+              if (missing) continue check;
+              extra += countBits(word ^ expected);
+              if (extra > noiseAllowance) continue check;
+            }
           }
           const centre = { x: x + pattern.width / 2, y: y + pattern.height / 2 };
           if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) {
@@ -310,13 +330,13 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
               exclusions.push(excluded);
             }
             const origins = excluded.rows[y] ??= new Uint32Array(2 * Math.ceil(page.width / 32));
-            origins[2 * (x >>> 5) + Number(extra > 0)] |= 1 << (x & 31);
+            origins[2 * (x >>> 5) + Number(extra + missing > 0)] |= 1 << (x & 31);
             continue;
           }
           if (overBudget()) { limited = true; return; }
           // Keep the budget available for perfect copies anywhere on
           // the page, even after filling the secondary list.
-          if (extra) {
+          if (extra || missing) {
             if (withNoise.length < MAX_TENTATIVE_HITS) withNoise.push({ x, y });
             else noiseTruncated = true;
             continue;
@@ -356,6 +376,8 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     // offsets overlap. A strict deficit cannot be recovered later.
     const minimum = (score: number) => pattern.width === page.width ? 0 : Math.floor((score - 0.34) * 100 * dark);
     const seedScore = minimum(seeded), fullScore = minimum(kept);
+    const scaled = pattern.width !== Math.round(options.scale * symbol.width) ||
+      pattern.height !== Math.round(options.scale * symbol.height);
     const inspect = (x: number, y: number, kind: "grid" | "anchor" | "refined" | "score" = "refined"): number => {
       const probed = kind === "grid";
       if (x < 0 || y < 0 || x > maxX || y > maxY) return 0;
@@ -393,7 +415,14 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       if (kind !== "anchor" && !options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) return 0;
       if (confidence >= kept) {
         const output = kind === "anchor" ? anchored : hits;
-        output.push({ ...centre, box: { x0: x, y0: y, x1: x + pattern.width, y1: y + pattern.height }, confidence, method });
+        const hit = { ...centre, box: { x0: x, y0: y, x1: x + pattern.width, y1: y + pattern.height }, confidence, method };
+        output.push(hit);
+        // Only a confident match at the requested size with at least
+        // 85% agreement on both ink and background can rule out a crop.
+        if (!anchors && !scaled && kind !== "anchor" && confidence >= DRAWING_MIN_CONFIDENCE &&
+          shifted <= dark * 0.15 && ink - dark + shifted <= (pattern.ink.length - dark) * 0.15) {
+          supported.add(hit);
+        }
       }
       return confidence;
     };
@@ -416,6 +445,22 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       withNoise.length = 0;
       // Resolve full-size matches before spending time on the coarse grid.
       verified();
+      // At other scales, a low grid score can hide an exact match one
+      // pixel away. Only check neighbours aligned on five ink samples
+      // and require full pixel agreement before scoring.
+      const checkCopy = (x: number, y: number) => {
+        if (x > maxX || y > maxY) return;
+        const base = y * page.width + x;
+        for (let i = 0; i < packed.length; i += 2) {
+          if ((readBits(original, base + packed[i]) & packed[i + 1]) !== packed[i + 1]) return;
+        }
+        if (countInk(x, y, pattern.width, pattern.height) === dark) inspect(x, y);
+      };
+      const aligned = (base: number) => {
+        return readBits(original, base + probes[0]) & readBits(original, base + probes[4])
+          & readBits(original, base + probes[8]) & readBits(original, base + probes[2])
+          & readBits(original, base + probes[6]);
+      };
       const probeY = probes.map(start => Math.floor(start / page.width));
       for (let y = 0; y <= maxY; y += 2) {
         if (overBudget()) { limited = true; break; }
@@ -424,11 +469,20 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
         if (present < 8) continue;
         for (let left = 0; left <= maxX; left += WINDOW) {
           let candidates = probeCandidates(tolerant, y * page.width + left, probes);
+          if (!candidates) continue;
+          const upper = scaled ? aligned(y * page.width + left) : 0;
+          const lower = scaled && y < maxY ? aligned((y + 1) * page.width + left) : 0;
           // Visit surviving positions left to right, preserving the order of tied matches.
           while (candidates) {
             const x = left + 31 - Math.clz32(candidates & -candidates);
             candidates &= candidates - 1;
-            if (inspect(x, y, "grid") < seeded) continue;
+            if (inspect(x, y, "grid") < seeded) {
+              const pos = 1 << (x - left);
+              if (upper & (pos << 1)) checkCopy(x + 1, y);
+              if (lower & pos) checkCopy(x, y + 1);
+              if (lower & (pos << 1)) checkCopy(x + 1, y + 1);
+              continue;
+            }
             inspect(x + 1, y);
             inspect(x, y + 1);
             inspect(x + 1, y + 1);
@@ -498,6 +552,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       if (!expired()) occurrences = updated;
     }
   }
+  occurrences = removeWeakerCrops(occurrences, supported, countInk, expired);
   return { searched, occurrences: occurrences.slice(0, options.maxHits),
     limited: limited || keypointsTruncated || noiseTruncated || occurrences.length > options.maxHits || expired() };
 }

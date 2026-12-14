@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { indexRasterPage } from "./count-marks-symbol-bits";
-import { prepareCompleteSymbols, type ExcludedOrigins } from "./count-marks-symbol-occurrences";
+import { prepareCompleteSymbols, removeWeakerCrops, type ExcludedOrigins } from "./count-marks-symbol-occurrences";
 
 describe("choosing between complete symbol alignments", () => {
   it("stops rescoring dense hatching without accepting the undecided candidate", () => {
@@ -46,6 +46,25 @@ describe("choosing between complete symbol alignments", () => {
     expect(select()).toEqual(exact);
     ink[5 * width + 15] = 1;
     expect(select()).toEqual([...exact, crossing]);
+  });
+
+  it("only removes a smaller, clearly weaker crop supported by both ink and area", () => {
+    const width = 50, height = 10, ink = new Uint8Array(width * height);
+    const hit = (x0: number, x1: number, confidence: number) => ({
+      box: { x0, y0: 0, x1, y1: height }, x: (x0 + x1) / 2, y: 5, confidence,
+    });
+    const main = hit(0, 20, 0.96);
+    const crop = hit(3, 18, 0.93), close = hit(3, 18, 0.955);
+    const neighbour = hit(18, 28, 0.89), full = hit(2, 22, 0.88);
+    const independent = hit(12, 22, 0.90);
+    for (let y = 0; y < height; y++) {
+      for (const x of [0, 4, 13, 20, 21, 28]) ink[y * width + x] = 1;
+    }
+    const { countInk } = indexRasterPage({ width, height, ink });
+    const hits = [main, crop, close, neighbour, full, independent];
+    const supported = new Set([main]);
+    expect(removeWeakerCrops(hits, supported, countInk, () => false)).toEqual([main, close, neighbour, full, independent]);
+    expect(removeWeakerCrops(hits, supported, countInk, () => true)).toEqual(hits);
   });
 
   it("keeps the original order of unrelated copies even if one cuts a pipe", () => {

@@ -24,7 +24,7 @@ export function collapseSymbolOccurrences<T extends SymbolOccurrence>(hits: T[])
 
 // An excluded copy must not reappear as an approximation shifted just
 // across a boundary. Two bits per origin on affected rows only, one
-// for exact copies and the other for copies with extra ink. Neither
+// for exact copies and the other for noisy copies. Neither
 // takes a place in the page's result or candidate budget.
 export type ExcludedOrigins = {
   width: number; height: number; rows: Array<Uint32Array | undefined>;
@@ -140,4 +140,32 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     const remaining = stopped || expired() ? [] : found.filter(hit => !covered(hit, "approximate"));
     return collapseSymbolOccurrences(confirmed.concat(remaining));
   };
+}
+
+/** A damaged scan may yield both a good, full-size match and a weaker
+ * crop. Only discard a smaller box if at least four fifths of both its
+ * area and ink belong to a more confident full-size match. */
+export function removeWeakerCrops<T extends SymbolOccurrence>(hits: T[], supported: Set<T>,
+  countInk: ReturnType<typeof indexRasterPage>["countInk"], expired: () => boolean) {
+  if (!supported.size || expired()) return hits;
+  const full = hits.filter(hit => supported.has(hit));
+  if (!full.length) return hits;
+  const kept: T[] = [];
+  let work = 0;
+  next: for (const hit of hits) {
+    if (!supported.has(hit) && hit.confidence < 1) {
+      const b = hit.box, area = boxArea(b);
+      for (const match of full) {
+        if (work++ % 32 === 0 && expired()) return hits;
+        const a = match.box;
+        if (hit.confidence > match.confidence - 0.01 || area >= boxArea(a)) continue;
+        const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
+        const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
+        if (w <= 0 || h <= 0 || w * h < area * 0.8) continue;
+        if (countInk(x, y, w, h) >= 0.8 * countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)) continue next;
+      }
+    }
+    kept.push(hit);
+  }
+  return kept;
 }

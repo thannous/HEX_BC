@@ -292,6 +292,47 @@ describe("symbol searches on a binary page", () => {
     expect(result.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(positions);
   });
 
+  it.each([0, 1])("counts a faint copy once after losing a stripe pixel, offset %i", dx => {
+    const width = 124, height = 78, ink = new Uint8Array(width * height);
+    const positions = [[0, 0], [44 + dx, 34], [80, 40]];
+    for (const [left, top] of positions) {
+      for (let y = top; y < top + 10; y++) {
+        for (const x of [0, 4, 8, 12, 13]) ink[y * width + left + x] = 1;
+      }
+    }
+    ink[39 * width + 52 + dx] = 0;
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 15 / width, y1: 11 / height })!;
+    const matches = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences).toHaveLength(3);
+    expect(matches.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(expect.arrayContaining(positions));
+    const faint = matches.occurrences.find(hit => hit.box.x0 === 44 + dx)!;
+    expect(faint.confidence).toBeLessThan(1);
+    expect(faint.box.x1).toBe(58 + dx);
+  });
+
+  it("finds the smaller neighbour at an odd offset even if the grid seed scores too low", () => {
+    const width = 153, height = 98, ink = new Uint8Array(width * height);
+    const frame = (left: number, top: number, w: number, h: number) => {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (!x || x === w - 1 || !y || y === h - 1 || (w === 24 && x === 10 && y > 4 && y < 12)) {
+          ink[(top + y) * width + left + x] = 1;
+        }
+      }
+    };
+    frame(0, 0, 24, 18);
+    frame(36, 39, 24, 18);
+    // Scaling to 68% drops the thin central stroke.
+    frame(63, 37, 16, 12);
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 25 / width, y1: 19 / height })!;
+    const matches = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences).toHaveLength(3);
+    expect(matches.occurrences.map(hit => hit.box)).toContainEqual({ x0: 63, y0: 37, x1: 79, y1: 49 });
+  });
+
   it("prefers the full six rows to a five-row crop at the same confidence", () => {
     const width = 40, height = 15, ink = new Uint8Array(width * height);
     for (const x of [0, 20, 35]) for (let row = 5; row < 11; row++) ink.set([1, 0, 0, 1, 1], row * width + x);
