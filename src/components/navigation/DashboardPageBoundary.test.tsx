@@ -40,7 +40,7 @@ async function begin({ source, href = estimate, target = href, history = false, 
         <button onClick={() => startTransition(() => setStarted(true))}>Changer de page</button>
         <DashboardPageBoundary dashboard="Accueil" estimate="Chargement">
           {started && large ? (
-            <InitialEstimateBoundary><Screen href={href} pending={promise} /></InitialEstimateBoundary>
+            <InitialEstimateBoundary stream><Screen href={href} pending={promise} /></InitialEstimateBoundary>
           ) : (
             <Screen href={href} pending={started ? promise : null} />
           )}
@@ -74,7 +74,7 @@ it.each([
     render(
       <Suspense fallback="Réponse initiale">
         <DashboardPageBoundary dashboard="Accueil" estimate="Chargement">
-          {large ? <InitialEstimateBoundary>{pending}</InitialEstimateBoundary> : pending}
+          <InitialEstimateBoundary stream={large}>{pending}</InitialEstimateBoundary>
         </DashboardPageBoundary>
       </Suspense>
     );
@@ -83,6 +83,23 @@ it.each([
   await act(async () => resolve("Prêt"));
   expect(screen.getByText("Prêt")).toBeVisible();
   expect(screen.queryByText(placeholder)).toBeNull();
+});
+
+it.each([false, true])("preserves draft input across a refresh that changes streaming (initially %s)", (stream) => {
+  address.value = estimate;
+  const tree = (pending: boolean) => (
+    <DashboardPageBoundary dashboard="Accueil" estimate="Chargement">
+      <InitialEstimateBoundary stream={pending}>
+        <input aria-label="Objet" />
+      </InitialEstimateBoundary>
+    </DashboardPageBoundary>
+  );
+  const { rerender } = render(tree(stream));
+  const field = screen.getByLabelText("Objet");
+  fireEvent.change(field, { target: { value: "Offre révisée" } });
+  rerender(tree(!stream));
+  expect(screen.getByLabelText("Objet")).toBe(field);
+  expect(field).toHaveValue("Offre révisée");
 });
 
 it("keeps the hub visible even when the estimate would stream on a direct visit", async () => {

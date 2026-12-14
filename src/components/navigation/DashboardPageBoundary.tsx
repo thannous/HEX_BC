@@ -32,9 +32,12 @@ const InitialEstimate = createContext<ReactNode>(null);
 
 // The first HTML response has no previous page to keep on screen. Only a
 // large or slow estimate needs a separate shell. Transitions keep their outer boundary.
-export function InitialEstimateBoundary({ children }: { children: ReactNode }) {
+export function InitialEstimateBoundary({ children, stream }: { children: ReactNode; stream: boolean }) {
   const fallback = useContext(InitialEstimate);
-  return fallback ? <Suspense fallback={fallback}>{children}</Suspense> : children;
+  // A refresh can cross the time threshold. Changing the tree then would
+  // remount the delivery form and discard an unsent message.
+  const [firstStream] = useState(stream);
+  return fallback && firstStream ? <Suspense fallback={fallback}>{children}</Suspense> : children;
 }
 
 type Page = { pathname: string; key: number; opening: string | null; direct?: boolean };

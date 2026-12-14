@@ -180,6 +180,7 @@ describe("first response for a direct estimate", () => {
       expect(response).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
       expect(findElement(response, InitialEstimateBoundary)?.props.children).toBeInstanceOf(Promise);
+      expect(findElement(response, InitialEstimateBoundary)?.props.stream).toBe(true);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -195,6 +196,7 @@ describe("first response for a direct estimate", () => {
       const response = await page();
       expect(response.type).toBe(InitialEstimateBoundary);
       expect(response.key).toBeNull();
+      expect(findElement(response, InitialEstimateBoundary)?.props.stream).toBe(revision === 10000);
       const content = await findElement(response, InitialEstimateBoundary)?.props.children;
       expect(findElement(content, EstimateDocument)?.props.totalHtCents).toBe(SENT_ESTIMATE_LIVE_HT_CENTS);
     }

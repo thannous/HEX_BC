@@ -413,7 +413,7 @@ export default async function EstimateDetailPage({ params, searchParams }: Detai
       new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 200); }),
     ]);
     // A refresh may take the other path. Keep the root and the draft email state mounted.
-    return <InitialEstimateBoundary>{initial ?? detail}</InitialEstimateBoundary>;
+    return <InitialEstimateBoundary stream={!initial}>{initial ?? detail}</InitialEstimateBoundary>;
   } finally {
     clearTimeout(timer);
   }
