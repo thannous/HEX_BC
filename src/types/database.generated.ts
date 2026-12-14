@@ -8773,6 +8773,11 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"read_estimate_version_item_blocks":
+{ Args: { "p_tenant_id": string,"p_version_id": string }; Returns: {
+              "columns": Json,"n": number,"part": number,"total": number
+            }[]
+                           },
 "read_estimate_version_items":
 { Args: { "p_tenant_id": string,"p_version_id": string }; Returns: {
               "aid": string | null,

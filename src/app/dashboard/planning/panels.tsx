@@ -23,6 +23,7 @@ import {
   tickAction,
   summarize,
 } from "./model";
+import type { Finding } from "./findings";
 import styles from "./planning.module.css";
 
 type TicketProps = { week: Week; openTicket: (t: Ticket) => void };
@@ -44,10 +45,18 @@ function ExportButton({ week, kind }: { week: Week; kind: "paie" | "regie" }) {
 
 export function Review({
   week,
+  found,
   openDay,
   openTicket,
-}: TicketProps & { openDay: (p: Person, day: number) => void }) {
+}: TicketProps & { found: Finding[]; openDay: (p: Person, day: number, plan?: boolean) => void }) {
   const pending = issues(week);
+  // A missing statement is already listed with the statements to complete.
+  const groups = new Map<string, Finding[]>();
+  for (const f of found) {
+    if (!f.plan && f.kind === "unassigned" && f.person.shifts[f.day].pending) continue;
+    const key = f.person.id + ":" + f.day;
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
   return (
     <div className={styles.stack}>
       <section className={styles.panel}>
@@ -103,9 +112,41 @@ export function Review({
         })}
       </section>
       <section className={styles.panel}>
-        <h2 className="typo-h3">Écarts de disponibilité du scénario</h2>
-        <p>Malik Benali · jeudi, 3 h d’absence. Noé a repris le créneau de l’après-midi.</p>
-        <p>Maxime Aubry · mercredi, intervention annulée. Les 7 h sont exclues du bon.</p>
+        <h2 className="typo-h3">Chevauchements et heures non affectées</h2>
+        <small>
+          Hypothèses de l’aperçu · journée de 8 h à 12 h puis de 13 h à 16 h, absence partielle placée en fin de
+          journée.
+        </small>
+        {!groups.size && <p className={styles.good}>Aucun chevauchement ni heure non affectée dans le planning.</p>}
+        {[...groups.values()].map((notes) => {
+          const { person, day } = notes[0];
+          const s = person.shifts[day];
+          const title = person.name + " · " + days[day];
+          return (
+            <div key={person.id + day} className={styles.row}>
+              <div>
+                <strong>{title} décembre</strong>
+                {notes.map((note) => (
+                  <p key={note.text}>{note.text}</p>
+                ))}
+                <small>
+                  {person.supplier ? "Régie · " : ""}
+                  {person.team} · Prévu {notation(s.plan) || "aucun créneau"}
+                  {s.absence > 0 && " · Absence " + h(s.absence)}
+                </small>
+              </div>
+              {!person.supplier && s.present > 0 && (
+                <Button
+                  variant="outline"
+                  aria-label={(notes[0].plan ? "Corriger le planning · " : "Imputer les heures · ") + title}
+                  onClick={() => openDay(person, day, notes[0].plan)}
+                >
+                  {notes[0].plan ? "Corriger le planning" : "Imputer les heures"}
+                </Button>
+              )}
+            </div>
+          );
+        })}
       </section>
     </div>
   );

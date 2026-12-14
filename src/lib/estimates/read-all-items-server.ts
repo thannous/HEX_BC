@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { readEstimateItemBlocks } from "./read-item-blocks-server";
 import {
   foPriceOriginSchema,
   SITE_COST_DOCUMENT_MAX,
@@ -212,13 +213,14 @@ type CachedItemsRead = {
   unreadableOfferChoiceIds: readonly string[];
 };
 
-async function loadAllEstimateItemsOnce(
-  supabase: Supabase,
-  tenantId: string,
-  versionId: string
-): Promise<CachedItemsRead> {
+async function loadAllEstimateItemsOnce(input: ItemsScope & { revision?: ReadRevision }): Promise<CachedItemsRead> {
   const unreadable = new Set<string>();
-  const items = await readItemPages({ supabase, tenantId, versionId, unreadableOfferChoiceIds: unreadable });
+  // Creation and bulk copies increment the revision once per item. This is a
+  // size hint only: both readers check their own exact counts, even after edits.
+  const packed = (input.revision?.content_revision ?? 0) >= PAGE_SIZE
+    ? await readEstimateItemBlocks(input, item => checkedItem(item, unreadable))
+    : null;
+  const items = packed ?? await readItemPages({ ...input, unreadableOfferChoiceIds: unreadable });
   return { items, unreadableOfferChoiceIds: [...unreadable] };
 }
 
@@ -280,7 +282,7 @@ export async function readLoadedEstimateOutline(
 export async function readAllEstimateItems(input: ItemsScope & UnreadableOfferChoices & { revision?: ReadRevision }): Promise<Item[]> {
   let cached: CachedItemsRead;
   if (input.fresh || scopedSupabaseReadClient()) {
-    cached = await loadAllEstimateItemsOnce(input.supabase, input.tenantId, input.versionId);
+    cached = await loadAllEstimateItemsOnce(input);
   } else {
     const requestCache = getRequestEstimateItemsCache();
     const clientKey = input.supabase as object;
@@ -295,7 +297,7 @@ export async function readAllEstimateItems(input: ItemsScope & UnreadableOfferCh
     if (entry && entry.content_revision === content_revision && entry.updated_at === updated_at) {
       cached = await entry.pending;
     } else {
-      const pending = loadAllEstimateItemsOnce(input.supabase, input.tenantId, input.versionId);
+      const pending = loadAllEstimateItemsOnce(input);
       const next: ItemRead = { content_revision, updated_at, pending };
       byScope.set(key, next);
       try {
@@ -402,6 +404,20 @@ export function readEstimateGatingTree(input: ItemsScope & UnreadableOfferChoice
 
 type CheckedFields = "fo_price_origin" | "status_reason" | "offer_choice";
 
+function checkedItem<Row extends { id: string } & Record<CheckedFields, unknown>>(
+  item: Row, unreadable?: Set<string>
+): Omit<Row, CheckedFields> & Pick<Item, CheckedFields> {
+  // A future offer choice must never silently pass the send gate.
+  const offerChoice = safeParseOfferChoiceFast(item.offer_choice);
+  if (!offerChoice.success) unreadable?.add(item.id);
+  return {
+    ...item,
+    fo_price_origin: parseFoPriceOriginFast(item.fo_price_origin),
+    status_reason: parseStatusReasonFast(item.status_reason),
+    offer_choice: offerChoice.success ? offerChoice.data : null,
+  };
+}
+
 async function readCheckedPages<Row extends { id: string } & Record<CheckedFields, unknown>>(
   input: UnreadableOfferChoices,
   requestedSize: number,
@@ -434,16 +450,7 @@ async function readCheckedPages<Row extends { id: string } & Record<CheckedField
           throw internalError("La lecture des lignes est incohérente. Rechargez le chiffrage.");
         }
         ids.add(item.id);
-        // An unreadable choice (another kind, a later application) is no reserve: the send gate keeps a « Non chiffrée »
-        // line to classify, and blocks any other line that carries one (offer_choice_unreadable).
-        const offerChoice = safeParseOfferChoiceFast(item.offer_choice);
-        if (!offerChoice.success) input.unreadableOfferChoiceIds?.add(item.id);
-        items.push({
-          ...item,
-          fo_price_origin: parseFoPriceOriginFast(item.fo_price_origin),
-          status_reason: parseStatusReasonFast(item.status_reason),
-          offer_choice: offerChoice.success ? offerChoice.data : null,
-        });
+        items.push(checkedItem(item, input.unreadableOfferChoiceIds));
       }
       if (items.length > count || batch.length > pageSize) {
         throw internalError("La lecture des lignes est incohérente. Rechargez le chiffrage.");
