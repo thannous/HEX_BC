@@ -292,6 +292,24 @@ describe("readRetainedItemPage", () => {
     expect(tail).toMatchObject({ list: { itemCount: 1001 }, offset: 1000, rows: [{ itemId: itemId(1000) }] });
   });
 
+  it.each([8, 1500])("returns all %i ordinary postes in order with a single access and count", async (count) => {
+    sectionRows = Array.from({ length: count }, (_, i) => tableRow(i, {
+      readings: [], entry: {
+        item_id: itemId(i), quantity: i + 1, unit: "u", category: "site_survey", included: true, actor_id: MEMBER, revision: 1,
+        entered_at: "2026-11-22T09:00:00Z",
+      },
+    }));
+    tableRows = sectionRows;
+    const page = retainedItemPageSchema.parse(await readRetainedItemPage(PROJECT, 0));
+    expect(page.rows.map((row) => [row.itemId, "quantities" in row && row.quantities[0]?.quantity]))
+      .toEqual(sectionRows.map((row, i) => [row.item_id, i + 1]));
+    expect(requireAffaireAccess).toHaveBeenCalledTimes(1);
+    expect(calls.filter(({ name }) => name === "count_takeoff_item_table")).toHaveLength(1);
+    expect(calls.filter(({ name }) => name === "read_takeoff_item_table").map(({ args }) => args.p_offset))
+      .toEqual(count === 8 ? [0] : [0, 1000]);
+    expect(enrichedIds).toEqual(sectionRows.map((row) => row.item_id));
+  });
+
   it("shares the list and facets for two batches, without exceeding either bound", async () => {
     sectionRows = Array.from({ length: 2001 }, (_, i) => tableRow(i, { readings: [] }));
     tableRows = sectionRows;

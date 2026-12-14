@@ -189,6 +189,7 @@ test("POSTE-RETENIR06 compare la mesure retenue à la maquette au seuil exact et
   await screen.getByRole("button", "Comparer à la maquette", { exact: true }).first().click();
   const dialog = screen.getByRole("dialog", "Comparer à la maquette", { exact: true });
   await expect(dialog).toBeVisible();
+  const start = await browser.evaluate(() => performance.now());
   await browser.locator('input[type="file"][accept=".csv,text/csv"]').setInputFiles(file);
   await expect(dialog.getByText(/1 poste mesuré sans quantité retenue/)).toBeVisible();
   await screen.getByLabel("Regroupement", { exact: true }).selectOption({ value: "all" });
@@ -202,6 +203,13 @@ test("POSTE-RETENIR06 compare la mesure retenue à la maquette au seuil exact et
   await expect(gap).toBeVisible();
   const saved = await browser.waitForDownload(() => screen.getByRole("button", "Exporter en CSV", { exact: true }).click());
   const csv = await readFile(await resolveDownload(saved), "utf8");
+  const reads = await browser.evaluate(({ start, projectId }) => performance.getEntriesByType("resource")
+    .filter((entry) => entry.startTime >= start)
+    .map((entry) => new URL(entry.name))
+    .filter((url) => url.pathname === `/api/affaires/${projectId}/takeoff/items`)
+    .map(({ searchParams }) => [searchParams.get("retainedByLevel"), searchParams.get("offset")]),
+  { start, projectId: seeded.projectId });
+  expect(reads).toEqual([["1", "0"]]);
   expect(csv.split("\r\n").slice(1)).toEqual([
     "Tous niveaux;Tube EF · Ø 20;m;11;10;1;10;Écart au-delà du seuil;Tube EF Ø20;trame 12", "",
   ]);
