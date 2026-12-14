@@ -11,7 +11,21 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { type Person, type Site, type changeShift, days, keys, sites, parse, notation, h, hours } from "./model";
+import {
+  type Person,
+  type Site,
+  type changeShift,
+  available,
+  days,
+  keys,
+  sites,
+  parse,
+  planKey,
+  planProblem,
+  notation,
+  h,
+} from "./model";
+import { between, capacity, clock, inspect, starts } from "./slots";
 
 export type Change = Parameters<typeof changeShift>[3];
 
@@ -30,18 +44,26 @@ export function ShiftDialog({
 }) {
   const shift = person.shifts[day];
   const existing = plan ? shift.plan : shift.parts;
-  const expected = plan ? hours(shift.plan) : shift.present;
+  const expected = plan ? available(shift) : shift.present;
   const [rows, setRows] = useState(() =>
     (existing.length ? existing : shift.plan).map((p) => ({
       site: p.site,
       value: String(p.hours).replace(".", ","),
+      // An empty start places the slot right after the previous one.
+      from: plan && p.from !== undefined ? String(p.from) : "",
     })),
   );
-  const parts = rows.every((p) => /^\d+(?:[.,]\d{1,2})?$/.test(p.value.trim()))
-    ? parse(rows.map((p) => p.value.trim() + p.site).join(" "), expected)
+  const typed = rows.every((p) => /^\d+(?:[.,]\d{1,2})?$/.test(p.value.trim()))
+    ? parse(rows.map((p) => p.value.trim() + p.site).join(" "), plan ? capacity : expected, plan)
     : "Saisissez une durée numérique par affaire.";
+  const timed =
+    typeof typed === "string" ? typed : typed.map((p, i) => (rows[i].from ? { ...p, from: Number(rows[i].from) } : p));
+  // A planned day is refused while two slots, or a slot and the absence, share an hour.
+  const parts = (plan && typeof timed !== "string" && planProblem(timed, shift.absence)) || timed;
+  const free = plan && typeof parts !== "string" ? inspect(parts, shift.absence).free : [];
+  const key = plan ? planKey : notation;
   const canEdit = !person.supplier && expected > 0;
-  const changed = Array.isArray(parts) && notation(parts) !== notation(existing);
+  const changed = Array.isArray(parts) && key(parts) !== key(existing);
   const validate = !plan && existing.length > 0 && shift.pending && !changed;
   const next = keys.find((k) => !rows.some((r) => r.site === k));
   return (
@@ -81,9 +103,10 @@ export function ShiftDialog({
                   : "Répartition du temps travaillé, pauses exclues."}
             </p>
             {rows.map((row, i) => (
-              <div className="flex items-center gap-2" key={i}>
+              <div className={"flex items-center gap-2" + (plan ? " flex-wrap sm:flex-nowrap" : "")} key={i}>
                 <NativeSelect
                   aria-label={"Affaire " + (i + 1)}
+                  wrapperClassName={plan ? "sm:w-auto sm:flex-1" : undefined}
                   value={row.site}
                   onChange={(e) =>
                     setRows(rows.map((item, k) => (k === i ? { ...item, site: e.target.value as Site } : item)))
@@ -95,6 +118,23 @@ export function ShiftDialog({
                     </option>
                   ))}
                 </NativeSelect>
+                {plan && (
+                  <NativeSelect
+                    aria-label={"Début " + (i + 1)}
+                    wrapperClassName="flex-1 sm:w-32 sm:flex-none"
+                    value={row.from}
+                    onChange={(e) =>
+                      setRows(rows.map((item, k) => (k === i ? { ...item, from: e.target.value } : item)))
+                    }
+                  >
+                    <option value="">{i ? "À la suite" : "Dès 8 h"}</option>
+                    {starts.map((start) => (
+                      <option key={start} value={start}>
+                        {clock(start)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
                 <Input
                   aria-label={"Heures " + (i + 1)}
                   className="w-20"
@@ -120,18 +160,25 @@ export function ShiftDialog({
               <Button
                 variant="outline"
                 disabled={!next}
-                onClick={() => next && setRows([...rows, { site: next, value: "" }])}
+                onClick={() => next && setRows([...rows, { site: next, value: "", from: "" }])}
               >
                 <Plus />
                 Autre affaire
               </Button>
-              <strong>Total attendu · {h(expected)}</strong>
+              <strong>
+                {plan ? "Temps disponible" : "Total attendu"} · {h(expected)}
+              </strong>
             </div>
             {typeof parts === "string" && (
               <p role="alert" className="text-danger">
                 {parts}
               </p>
             )}
+            {free.map((gap) => (
+              <p key={gap.from}>
+                Aucun créneau prévu {between(gap)} ({h(gap.to - gap.from)}). Ce temps reste non affecté.
+              </p>
+            ))}
             {person.id === "M042" && day === 2 && <p>Pause de 12 h à 13 h exclue du total.</p>}
             {person.id === "M042" && day === 3 && (
               <p>Noé reprend les 3 h de l’après-midi à l’École des Pins dans le scénario initial.</p>
