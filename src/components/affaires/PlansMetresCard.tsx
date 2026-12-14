@@ -10,7 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { formatFileSize } from "@/components/takeoff/PlanFileCard";
 import { takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
-import { fetchTakeoffActivityCenter } from "@/lib/takeoff/client";
+import { fetchTakeoffActivityCenter } from "@/lib/takeoff/activity-client";
 import {
   buildTakeoffContinuitySnapshot,
   type TakeoffContinuitySnapshot,

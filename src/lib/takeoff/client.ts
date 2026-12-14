@@ -91,8 +91,11 @@ import {
   isTakeoffApiError,
   TAKEOFF_READ_REQUEST_TIMEOUT_MS,
   TAKEOFF_WRITE_REQUEST_TIMEOUT_MS,
+  requestTakeoffJson,
 } from "@/lib/takeoff/client-http";
-import { isRecord, toNonEmptyString } from "@/lib/value-guards";
+import { isRecord } from "@/lib/value-guards";
+
+export { fetchTakeoffActivityCenter, reconcileProjectPlanDossier } from "@/lib/takeoff/activity-client";
 
 export {
   TakeoffApiError,
@@ -158,233 +161,11 @@ export type UpdateTakeoffRiskAlertStatusInput =
 export type UpdateTakeoffRiskAlertStatusResponse =
   SharedUpdateTakeoffRiskAlertStatusResponse;
 
-type TakeoffApiErrorMetadata = {
-  retryable?: boolean;
-  jobId?: string;
-  level?: TakeoffLevel | string;
-};
-
-function toErrorMessage(payload: unknown, fallbackMessage: string): string {
-  if (isRecord(payload)) {
-    if (isRecord(payload.error)) {
-      const nested = toNonEmptyString(payload.error.message);
-      if (nested) return nested;
-    }
-
-    const rootMessage = toNonEmptyString(payload.message);
-    if (rootMessage) return rootMessage;
-  }
-
-  return fallbackMessage;
-}
-
-function extractErrorCode(payload: unknown): string | null {
-  if (!isRecord(payload)) return null;
-
-  if (isRecord(payload.error)) {
-    return toNonEmptyString(payload.error.code);
-  }
-
-  return toNonEmptyString(payload.code);
-}
-
-function extractErrorDetails(payload: unknown): unknown {
-  if (!isRecord(payload)) return null;
-
-  if (isRecord(payload.error)) {
-    if (Object.prototype.hasOwnProperty.call(payload.error, "details")) {
-      return payload.error.details;
-    }
-  }
-
-  if (Object.prototype.hasOwnProperty.call(payload, "details")) {
-    return payload.details;
-  }
-
-  return null;
-}
-
-function extractErrorRetryable(payload: unknown): boolean {
-  if (!isRecord(payload)) return false;
-
-  if (isRecord(payload.error) && typeof payload.error.retryable === "boolean") {
-    return payload.error.retryable;
-  }
-
-  const details = extractErrorDetails(payload);
-  if (isRecord(details) && typeof details.retryable === "boolean") {
-    return details.retryable;
-  }
-
-  return false;
-}
-
-function extractErrorJobId(payload: unknown): string | undefined {
-  if (!isRecord(payload)) return undefined;
-
-  if (isRecord(payload.error)) {
-    const nested = toNonEmptyString(payload.error.jobId);
-    if (nested) return nested;
-  }
-
-  const details = extractErrorDetails(payload);
-  if (isRecord(details)) {
-    const detailsJobId = toNonEmptyString(details.jobId);
-    if (detailsJobId) return detailsJobId;
-
-    const detailsSnakeJobId = toNonEmptyString(details.job_id);
-    if (detailsSnakeJobId) return detailsSnakeJobId;
-  }
-
-  return undefined;
-}
-
-function extractErrorLevel(payload: unknown): TakeoffLevel | string | undefined {
-  if (!isRecord(payload)) return undefined;
-
-  if (isRecord(payload.error)) {
-    const nested = toNonEmptyString(payload.error.level);
-    if (nested) return nested;
-  }
-
-  const details = extractErrorDetails(payload);
-  if (isRecord(details)) {
-    const detailsLevel = toNonEmptyString(details.level);
-    if (detailsLevel) return detailsLevel;
-  }
-
-  return undefined;
-}
-
-function buildErrorMetadata(payload: unknown): TakeoffApiErrorMetadata {
-  return {
-    retryable: extractErrorRetryable(payload),
-    jobId: extractErrorJobId(payload),
-    level: extractErrorLevel(payload),
-  };
-}
-
-function unwrapSuccessfulEnvelopePayload(
-  payload: unknown,
-  fallbackMessage: string
-): unknown {
-  if (!isRecord(payload)) return payload;
-
-  if (
-    Object.prototype.hasOwnProperty.call(payload, "ok") &&
-    payload.ok === false
-  ) {
-    throw new TakeoffApiError(
-      toErrorMessage(payload, fallbackMessage),
-      200,
-      extractErrorDetails(payload),
-      extractErrorCode(payload),
-      buildErrorMetadata(payload)
-    );
-  }
-
-  if (Object.prototype.hasOwnProperty.call(payload, "data")) {
-    return payload.data;
-  }
-
-  return payload;
-}
-
-function unwrapValidatedTakeoffEnvelope(payload: unknown): unknown {
-  if (!isRecord(payload) || payload.ok !== true
-    || !Object.prototype.hasOwnProperty.call(payload, "data")
-    || Object.prototype.hasOwnProperty.call(payload, "error")) {
-    throw new TakeoffApiError(
-      "La réponse du serveur est invalide. Relisez les données avant toute nouvelle action.",
-      502, null, "TAKEOFF_INVALID_RESPONSE", { retryable: false }
-    );
-  }
-  return payload.data;
-}
-
 function normalizeProgress(value: number) {
   if (!Number.isFinite(value)) return 0;
   if (value <= 0) return 0;
   if (value >= 100) return 100;
   return Math.round(value);
-}
-
-async function readJsonPayload(response: Response): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-async function requestTakeoffJson<T>(
-  path: string,
-  init: RequestInit,
-  fallbackMessage: string,
-  strictEnvelope = false
-): Promise<T> {
-  const method = (init.method ?? "GET").toUpperCase();
-  const timeoutMs =
-    method === "GET"
-      ? TAKEOFF_READ_REQUEST_TIMEOUT_MS
-      : TAKEOFF_WRITE_REQUEST_TIMEOUT_MS;
-  const controller = new AbortController();
-  const callerSignal = init.signal;
-  let timedOut = false;
-
-  const abortFromCaller = () => {
-    controller.abort(callerSignal?.reason);
-  };
-
-  if (callerSignal?.aborted) {
-    abortFromCaller();
-  } else {
-    callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
-  }
-
-  const timeout = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
-
-  let response: Response;
-  let payload: unknown;
-  try {
-    response = await fetch(path, {
-      credentials: "same-origin",
-      ...init,
-      signal: controller.signal,
-    });
-    payload = await readJsonPayload(response);
-  } catch (error) {
-    if (timedOut) {
-      throw new TakeoffApiError(
-        "Le chargement prend trop de temps. Vérifiez votre connexion puis réessayez.",
-        408,
-        { path, timeout_ms: timeoutMs },
-        "TAKEOFF_REQUEST_TIMEOUT",
-        { retryable: true }
-      );
-    }
-
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-    callerSignal?.removeEventListener("abort", abortFromCaller);
-  }
-
-  if (!response.ok) {
-    throw new TakeoffApiError(
-      toErrorMessage(payload, fallbackMessage),
-      response.status,
-      extractErrorDetails(payload),
-      extractErrorCode(payload),
-      buildErrorMetadata(payload)
-    );
-  }
-
-  return (strictEnvelope ? unwrapValidatedTakeoffEnvelope(payload)
-    : unwrapSuccessfulEnvelopePayload(payload, fallbackMessage)) as T;
 }
 
 export async function fetchTakeoffMappingRules(): Promise<TakeoffMappingRule[]> {
@@ -788,15 +569,6 @@ export async function reconcilePlanSetDossier(setId: string): Promise<void> {
     { method: "POST" },
     "Impossible d'actualiser les pièces manquantes de l'affaire."
   );
-}
-
-export async function reconcileProjectPlanDossier(projectId: string): Promise<boolean> {
-  const response = await requestTakeoffJson<{ changed: boolean }>(
-    `/api/affaires/${encodeURIComponent(projectId)}/intake/reconcile-plans`,
-    { method: "POST" },
-    "Impossible d'actualiser les pièces manquantes de l'affaire."
-  );
-  return response.changed;
 }
 
 export async function deletePlanFile(
@@ -1215,44 +987,6 @@ export function uploadFileToSignedUrl(
       );
     }
   });
-}
-
-/* ─── Activity Center API (V3-007) ─── */
-
-export async function fetchTakeoffActivityCenter(
-  projectId: string,
-  filters: {
-    versionId?: string | null;
-    lot?: string | null;
-    planSetId?: string | null;
-    status?: string | null;
-    level?: string | null;
-    period?: string | null;
-    jobId?: string | null;
-    limit?: number;
-    offset?: number;
-    completionsOffset?: number;
-    view?: "tracking";
-  }
-): Promise<TakeoffActivityCenterResponse> {
-  const params = new URLSearchParams();
-  params.set("project_id", projectId);
-  if (filters.versionId) params.set("versionId", filters.versionId);
-  if (filters.lot) params.set("lot", filters.lot);
-  if (filters.planSetId) params.set("planSetId", filters.planSetId);
-  if (filters.status) params.set("status", filters.status);
-  if (filters.level) params.set("level", filters.level);
-  if (filters.period) params.set("period", filters.period);
-  if (filters.jobId) params.set("jobId", filters.jobId);
-  if (filters.limit != null) params.set("limit", String(filters.limit));
-  if (filters.offset != null) params.set("offset", String(filters.offset));
-  if (filters.completionsOffset) params.set("completionsOffset", String(filters.completionsOffset));
-  if (filters.view) params.set("view", filters.view);
-  return requestTakeoffJson<TakeoffActivityCenterResponse>(
-    `/api/takeoff/activity-center?${params.toString()}`,
-    { method: "GET" },
-    "Impossible de charger le centre d'activité métrés."
-  );
 }
 
 export async function requestItemRedistribution(jobId: string, payload: RedistributionRequest, signal?: AbortSignal) {
