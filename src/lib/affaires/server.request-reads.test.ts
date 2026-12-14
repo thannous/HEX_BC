@@ -155,18 +155,34 @@ describe("affaire hub reads asked once", () => {
 
   it("falls back when the last page arrives after the independent version check began", async () => {
     const current = version(AFFAIRE, 2);
-    const { requests } = affaireApi({ versions: [current] });
+    // Hold the response body of the fresh SELECT. The load completes while that SELECT is in flight.
+    const response = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+    let reads = 0;
+    const { requests } = affaireApi({
+      readVersions: url => {
+        if (url.searchParams.get("order")?.startsWith("version_number.desc") && ++reads === 2) {
+          return new Response(new ReadableStream<Uint8Array>({
+            start(controller) { response.resolve(controller); },
+          }), { headers: { "content-type": "application/json", "content-range": "0-0/1" } });
+        }
+        return [current];
+      },
+    });
     await runInRequestScope(async () => {
       const { supabase, tenantId } = await getAuthenticatedContext();
       const before = await fetchAffaireHubCurrentVersion(AFFAIRE);
-      const { promise: after, resolve } = Promise.withResolvers<Awaited<ReturnType<typeof fetchAffaireHubCurrentVersionAfterApproval>>>();
+      const after = fetchAffaireHubCurrentVersionAfterApproval(AFFAIRE, current.id);
+      const controller = await response.promise;
       const both = Promise.all([
         fetchAffaireHubCoreData(AFFAIRE, after),
         fetchAffaireRegisterScopeOptions({ projectId: AFFAIRE, versionId: current.id, check: { before, after } }),
       ]);
-      const checked = await fetchAffaireHubCurrentVersionAfterApproval(AFFAIRE, current.id);
-      await readAllEstimateItems({ supabase, tenantId, versionId: current.id, revision: current });
-      resolve(checked);
+      try {
+        await readAllEstimateItems({ supabase, tenantId, versionId: current.id, revision: current });
+      } finally {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify([current])));
+        controller.close();
+      }
       const [{ summary }, options] = await both;
       expect([summary.lineCount, options.lines.length]).toEqual([2, 2]);
       expect(requests.filter(r => r.table === "rpc/read_estimate_version_items")).toHaveLength(3);
