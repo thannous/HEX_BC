@@ -346,7 +346,8 @@ async function expectLargeDownloads(ui: Ui, army: ArmyState, projectId: string, 
     await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
     const rect = last.getBoundingClientRect();
     return {
-      visible: rect.top >= 0 && rect.bottom <= innerHeight,
+      visible: rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight
+        && getComputedStyle(last).visibility === "visible",
       titles: Array.from(table.rows).slice(1).map((row) => row.cells[0].textContent),
     };
   });
