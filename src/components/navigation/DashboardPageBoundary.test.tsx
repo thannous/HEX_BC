@@ -63,6 +63,7 @@ it.each([
   [estimate, false, "Réponse initiale"],
   [estimate, true, "Chargement"],
   [`${estimate}/edit`, false, "Réponse initiale"],
+  [`${estimate}/edit`, true, "Chargement"],
   [`${estimate}/print`, false, "Chargement"],
   ["/dashboard/estimates/new", false, "Chargement"],
   [hub, false, "Accueil"],
@@ -111,6 +112,13 @@ it("keeps the hub visible even when the estimate would stream on a direct visit"
 
 it.each(["tab=versions", "view=overview&tab=versions", "view=estimate"])("keeps the hub visible when its %s link opens a version", async (view) => {
   const finish = await begin({ source: `${hub}?${view}` });
+  expect(screen.getByText("Consulter")).toBeVisible();
+  expect(screen.queryByText("Chargement")).toBeNull();
+  await finish();
+});
+
+it("keeps the previous detail visible when a slow editor would stream on a direct visit", async () => {
+  const finish = await begin({ source: estimate, href: `${estimate}/edit`, large: true });
   expect(screen.getByText("Consulter")).toBeVisible();
   expect(screen.queryByText("Chargement")).toBeNull();
   await finish();

@@ -5,7 +5,7 @@ import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { notFound } from "next/navigation";
 import { GitCompareArrowsIcon, PencilIcon, PrinterIcon } from "lucide-react";
 
-import { InitialEstimateBoundary } from "@/components/navigation/DashboardPageBoundary";
+import { renderInitialEstimate } from "./initial-estimate";
 import { readApprovalVersionAccess } from "@/lib/estimates/request-version-access";
 import { EstimateDocument } from "@/components/EstimateDocument";
 import { PageHeader } from "@/components/layout/page-header";
@@ -404,20 +404,7 @@ export default async function EstimateDetailPage({ params, searchParams }: Detai
   // is a hint for choosing the placeholder, never a source of displayed data.
   const access = readApprovalVersionAccess(versionId);
   const detail = renderDetail(versionId, searchParams);
-  // A small but slow quote must still show progress. Race the actual render,
-  // so even a failed or stale hint cannot delay, replace or authorize it.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const initial = await Promise.race([
-      detail,
-      access.then(({ version }) => (version.content_revision ?? 0) >= 3000 ? null : detail, () => detail),
-      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 200); }),
-    ]);
-    // A refresh may take the other path. Keep the root and the draft email state mounted.
-    return <InitialEstimateBoundary stream={!initial}>{initial ?? detail}</InitialEstimateBoundary>;
-  } finally {
-    clearTimeout(timer);
-  }
+  return renderInitialEstimate(detail, access.then(({ version }) => (version.content_revision ?? 0) >= 3000));
 }
 
 async function renderDetail(versionId: string, searchParams: DetailParams["searchParams"]) {

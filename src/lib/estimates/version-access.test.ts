@@ -1,4 +1,4 @@
-import { Children, isValidElement } from "react";
+import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import EditEstimateRoutePage from "@/app/dashboard/estimates/[versionId]/edit/page";
 import { EstimateEditorPage } from "@/components/estimates/editor/EstimateEditorPage";
 import { onTestFinished, beforeEach, describe, expect, it, vi } from "vitest";
@@ -413,6 +413,7 @@ it.each([
   onTestFinished(() => { vi.unstubAllEnvs(); });
   signIn(person, false);
   const page = await EditEstimateRoutePage({ params: Promise.resolve({ versionId: VERSION_ID }) });
-  const editor = Children.toArray(page.props.children).find(child => isValidElement(child) && child.type === EstimateEditorPage);
+  const content = await page.props.children as ReactElement<{ children: ReactNode }>;
+  const editor = Children.toArray(content.props.children).find(child => isValidElement(child) && child.type === EstimateEditorPage);
   expect(isValidElement<{ canReadSendControl: boolean }>(editor) && editor.props.canReadSendControl).toBe(allowed);
 });

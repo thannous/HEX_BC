@@ -50,7 +50,7 @@ export function InitialEstimateBoundary({ children, stream }: { children: ReactN
   return fallback && firstStream ? <Suspense fallback={fallback}>{children}</Suspense> : children;
 }
 
-type Page = { pathname: string; key: number; opening: string | null; direct?: boolean };
+type Page = { pathname: string; key: number; opening: string | null; initialPath?: string };
 
 export function DashboardPageBoundary({ children, dashboard, estimate }: {
   children: ReactNode;
@@ -61,7 +61,7 @@ export function DashboardPageBoundary({ children, dashboard, estimate }: {
   const [page, setPage] = useState<Page>(() => ({
     pathname, key: 0, opening: null,
     // The editor renders its own accessible skeleton until the first read.
-    direct: isEstimateDetail(pathname) || isEstimateEditor(pathname),
+    initialPath: isEstimateDetail(pathname) || isEstimateEditor(pathname) ? pathname : undefined,
   }));
   const expectPage = useCallback((opening: string | null) => {
     setPage(current => current.opening === opening ? current : { ...current, opening });
@@ -86,13 +86,16 @@ export function DashboardPageBoundary({ children, dashboard, estimate }: {
     // Always retire the editor on exit once its save guard has run.
     const newScreen = inEstimates || page.pathname.split("/")[2] !== pathname.split("/")[2];
     const reset = newScreen && page.opening !== pathname;
-    setPage({ pathname, key: page.key + (reset ? 1 : 0), opening: null, direct: !reset && page.direct });
+    setPage({
+      pathname, key: page.key + (reset ? 1 : 0), opening: null,
+      initialPath: reset ? undefined : page.initialPath,
+    });
   }
 
   return (
     <Opening value={track}>
-      {page.direct ? (
-        <InitialEstimate value={estimate}>{children}</InitialEstimate>
+      {page.initialPath ? (
+        <InitialEstimate value={page.initialPath === pathname ? estimate : null}>{children}</InitialEstimate>
       ) : (
         <Suspense key={page.key} fallback={inEstimates ? estimate : dashboard}>
           {children}

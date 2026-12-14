@@ -1,3 +1,5 @@
+import { renderInitialEstimate } from "../initial-estimate";
+
 import { isAssistantEnabled } from "@/lib/assistant/model";
 import { readEditorVersionAccess } from "@/lib/estimates/request-version-access";
 import { EstimateEditorAgentBridge } from "@/components/estimates/editor/EstimateEditorAgentBridge";
@@ -34,7 +36,11 @@ async function readEngineUnavailableVersion(versionId: string) {
   }
 }
 
-export default async function EditEstimateRoutePage({
+export default function EditEstimateRoutePage(props: Readonly<EditEstimateRoutePageProps>) {
+  return renderInitialEstimate(renderEditor(props));
+}
+
+async function renderEditor({
   params,
   searchParams,
 }: Readonly<EditEstimateRoutePageProps>) {
