@@ -257,11 +257,26 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       foreground[dark >> 2], foreground[(dark * 3) >> 2]];
     const firstRow = Math.floor(probes[0] / page.width);
     const lastRow = Math.floor(probes[1] / page.width);
-    // White anchors reject solid areas of a dark scan as cheaply as
-    // black anchors reject empty rows. Both values are part of the proof.
-    const empty = (i: number) => i < 0 ? -1 : Math.floor(i / pattern.width) * page.width + i % pattern.width;
-    const firstWhite = empty(pattern.ink.indexOf(0)), lastWhite = empty(pattern.ink.lastIndexOf(0));
-    const invert = firstWhite >= 0 && dark > pattern.ink.length / 2;
+    const noiseAllowance = Math.floor(dark / 10);
+    const minWhite = pattern.ink.length - dark - noiseAllowance;
+    const dense = dark > pattern.ink.length / 2 && minWhite > 0;
+    // A dark scan can pass every foreground probe. Count the white
+    // pixels in a block covering all WINDOW possible starts, allowing
+    // the noise anywhere. Rounding the edges out can only add white.
+    const stride = Math.ceil(page.width / WINDOW);
+    const span = Math.ceil((pattern.width + WINDOW - 1) / WINDOW);
+    const whites = new Uint16Array(stride);
+    const line = (y: number, sign: number) => {
+      for (let i = 0; i < stride; i++) {
+        const word = readBits(original, y * page.width + i * WINDOW);
+        whites[i] += sign * countBits(~word & 0xffffff);
+      }
+    };
+    if (dense) {
+      for (let y = 0; y < pattern.height; y++) line(y, 1);
+      const count = Math.min(dark, 40);
+      for (let i = 0; i < count; i++) probes.push(foreground[Math.floor((i + 0.5) * dark / count)]);
+    }
     const bitsOfPattern = bits.packInk(pattern.ink);
     const windows: { start: number; expected: number; mask: number }[] = [];
     for (let row = 0; row < pattern.height; row++) {
@@ -273,14 +288,22 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     }
     for (let y = 0; y <= maxY; y++) {
       if (overBudget()) { limited = true; break; }
+      if (dense && y) {
+        line(y - 1, -1);
+        line(y + pattern.height - 1, 1);
+      }
       if (!rowInk[y + firstRow] || !rowInk[y + lastRow]) continue;
       for (let left = 0; left <= maxX; left += WINDOW) {
+        if (dense) {
+          let count = 0;
+          const start = left / WINDOW, end = Math.min(stride, start + span);
+          for (let i = start; i < end; i++) count += whites[i];
+          if (count < minWhite) continue;
+        }
         const row = y * page.width + left;
-        let candidates = invert
-          ? ~(readBits(original, row + firstWhite) | readBits(original, row + lastWhite)) & 0xffffff
-          : readBits(original, row + probes[0]) & 0xffffff;
+        let candidates = readBits(original, row + probes[0]) & 0xffffff;
+        for (let i = 1; i < probes.length && candidates; i++) candidates &= readBits(original, row + probes[i]);
         if (!candidates) continue;
-        for (let i = invert ? 0 : 1; i < probes.length && candidates; i++) candidates &= readBits(original, row + probes[i]);
         check: while (candidates) {
           const x = left + 31 - Math.clz32(candidates & -candidates);
           candidates &= candidates - 1;
@@ -294,7 +317,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
             if (word === expected) continue;
             if ((word & expected) !== expected) continue check;
             extra += countBits(word ^ expected);
-            if (extra * 10 > dark) continue check;
+            if (extra > noiseAllowance) continue check;
           }
           const centre = { x: x + pattern.width / 2, y: y + pattern.height / 2 };
           if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) continue;

@@ -114,11 +114,11 @@ describe("symbol searches on a binary page", () => {
     expect(result.occurrences.map(hit => hit.box)).toEqual([30, 50].map(y0 => ({ x0: 1, y0, x1: 72, y1: y0 + 5 })));
   });
 
-  it("reserves the page budget for included copies even on a noisy page", () => {
+  it.each([0, 1, 4])("reserves the page budget for included copies with a stray pixel on row %i", (row) => {
     const width = 600, height = 600, ink = new Uint8Array(width * height);
     function paint(x: number, y: number, noise: boolean) {
       for (let i = 0; i < 5; i++) ink.set([1, 0, 1, 0, 1], (y + i) * width + x);
-      if (noise) ink[(y + 1) * width + x + 1] = 1;
+      if (noise) ink[(y + row) * width + x + (row === 4 ? 3 : 1)] = 1;
     }
     for (let i = 0; i < 50; i++) for (let j = 0; j < 36; j++) paint(1 + 10 * i, 1 + 10 * j, true);
     for (const x of [2, 12, 22]) paint(x, 450, false);
