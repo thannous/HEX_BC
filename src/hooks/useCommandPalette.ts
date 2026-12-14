@@ -336,6 +336,15 @@ export function useCommandPalette() {
       if (item.action) {
         item.action();
       } else if (item.href) {
+        // A same-page router push does not fire hashchange. Use the existing
+        // trigger when the hub is already here, otherwise follow its deep link.
+        if (item.id === "action-assign-affaire") {
+          const trigger = document.querySelector<HTMLButtonElement>("button#affectation");
+          if (trigger && !trigger.closest("[hidden]")) {
+            if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
+            return;
+          }
+        }
         router.push(item.href);
       }
     },

@@ -311,9 +311,10 @@ export function DceReview({
   undo,
   submit,
 }: Props) {
-  const [reader, setReader] = useState<{ items: PresentedRow[]; position: number } | null>(null);
-  // The sheet is portalled outside the hidden review when history returns to the overview.
-  if (!active && reader) setReader(null);
+  const [reader, setReader] = useState<{ items: PresentedRow[]; position: number; draft: Decision | null } | null>(null);
+  // Hide the portalled sheet on history navigation. Reopen it only when a
+  // decision still needs confirmation, on the same piece and in the same list.
+  if (!active && reader && !reader.draft) setReader(null);
   const url = endpoint(project) + "?id=" + id + "&index=";
   const [filter, setFilter] = useState<Decision | "all" | "plans" | "books">(stats.review ? "review" : "all");
   const [search, setSearch] = useState("");
@@ -365,7 +366,7 @@ export function DceReview({
     const items = Array.from(groups.values())
       .flat()
       .filter((item) => previewKind(item.name));
-    setReader({ items, position: items.indexOf(row) });
+    setReader({ items, position: items.indexOf(row), draft: null });
   }
   const actionable = relevant.filter((row) => checked.has(row.index) && usable(row.file)).length;
   function change(indices: Set<number>, state: Decision) {
@@ -559,7 +560,9 @@ export function DceReview({
         <DcePreview
           inventory={rows}
           items={reader.items}
-          initial={reader.position}
+          position={reader.position}
+          draft={reader.draft}
+          update={(position, draft) => setReader({ items: reader.items, position, draft })}
           url={url}
           values={values}
           decide={(i, value) => change(new Set([i]), value)}

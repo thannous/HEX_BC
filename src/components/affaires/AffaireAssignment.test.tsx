@@ -8,7 +8,7 @@ import { RiskPortfolioDashboard } from "@/components/direction/RiskPortfolioDash
 import type { DirectionPortfolioCard } from "@/lib/direction/server";
 
 const { user, read, assign, refresh } = vi.hoisted(() => ({
-  user: { tenant_role: "admin", full_name: "Jean Fictif" }, read: vi.fn(), assign: vi.fn(), refresh: vi.fn(),
+  user: { id: "admin-1", tenant_role: "admin", full_name: "Jean Fictif" }, read: vi.fn(), assign: vi.fn(), refresh: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/lib/auth/user-context", () => ({ useOptionalUserContext: () => ({ profile: user }) }));
@@ -31,10 +31,52 @@ beforeEach(() => {
 });
 
 describe("transmission d’une affaire", () => {
+  it("explains all four profiles without offering an implicit transfer", async () => {
+    const actor = userEvent.setup();
+    render(<AffaireAssignment projectId="p1" />);
+    const toggle = await screen.findByRole("button", { name: /Chargé d’affaires.*Emma Fictive/ });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Affecter le chiffrage" })).toBeNull();
+    toggle.focus();
+    await actor.keyboard("{Enter}");
+    const table = within(await screen.findByRole("table", { name: "Accès à cette affaire par profil" }));
+    expect(table.getAllByRole("columnheader").map(cell => cell.textContent))
+      .toEqual(["Profil", "Ouvrir", "Modifier la fiche", "Affecter le chiffrage"]);
+    expect(table.getAllByRole("rowheader")).toHaveLength(4);
+    for (const [name, values] of [
+      [/Administrateur/, ["Oui", "Oui", "Oui"]],
+      [/Directeur/, ["Oui", "Non", "Non"]],
+      [/Ingénieur.*Si responsable/, ["Oui", "Oui", "Non"]],
+      [/Lecteur/, ["Non", "Non", "Non"]],
+    ] as const) {
+      expect(within(table.getByRole("row", { name })).getAllByRole("cell").map(cell => cell.textContent)).toEqual(values);
+    }
+    await actor.keyboard("{Escape}");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(assign).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the assignment shortcut and reveals the full account only in the options for an email fallback", async () => {
+    const old = window.location.href;
+    try {
+      window.history.replaceState(null, "", "#affectation");
+      read.mockResolvedValueOnce({ ...assignment, current: { label: "admin@example.test", userId: "admin-1", role: "admin" } });
+      render(<AffaireAssignment projectId="p1" />);
+      expect(await screen.findByRole("button", { name: /Chargé d’affaires.*Vous/ })).toHaveAttribute("id", "affectation");
+      expect(await screen.findByText(/admin@example.test/)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Affecter le chiffrage" })).toBeVisible();
+      expect(assign).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, "", old);
+    }
+  });
+
   it("explains the change of access and only transfers after explicit confirmation", async () => {
     const actor = userEvent.setup();
     render(<AffaireAssignment projectId="p1" />);
     expect(await screen.findByText("Emma Fictive")).toBeVisible();
+    await actor.click(screen.getByRole("button", { name: /Chargé d’affaires/ }));
     await actor.click(screen.getByRole("button", { name: "Affecter le chiffrage" }));
     const dialog = within(await screen.findByRole("alertdialog"));
     const confirm = dialog.getByRole("button", { name: "Confirmer l’affectation" });
@@ -52,6 +94,7 @@ describe("transmission d’une affaire", () => {
     const actor = userEvent.setup();
     assign.mockResolvedValue({ ok: false, message: "Taux de main-d’œuvre à vérifier" });
     render(<AffaireAssignment projectId="p1" />);
+    await actor.click(screen.getByRole("button", { name: /Chargé d’affaires/ }));
     await actor.click(screen.getByRole("button", { name: "Affecter le chiffrage" }));
     await actor.selectOptions(await screen.findByLabelText("Nouveau responsable"), "engineer-2");
     await actor.click(screen.getByRole("button", { name: "Confirmer l’affectation" }));
@@ -60,17 +103,31 @@ describe("transmission d’une affaire", () => {
     expect(screen.getByRole("button", { name: "Confirmer l’affectation" })).toBeDisabled();
   });
 
+  it("keeps a former engineer's read-only owner exception after a change to viewer", async () => {
+    user.tenant_role = "viewer";
+    render(<AffaireAssignment projectId="p1" />);
+    await userEvent.click(screen.getByRole("button", { name: /Chargé d’affaires/ }));
+    const viewer = await screen.findByRole("row", { name: /Lecteur.*Si responsable/ });
+    expect(within(viewer).getAllByRole("cell").map(cell => cell.textContent)).toEqual(["Oui", "Non", "Non"]);
+    expect(screen.queryByRole("button", { name: "Affecter le chiffrage" })).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("never shows an assignment action to a director", async () => {
     user.tenant_role = "director";
     render(<AffaireAssignment projectId="p1" />);
     expect(await screen.findByText("Emma Fictive")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /Chargé d’affaires/ }));
+    expect(await screen.findByRole("table")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Affecter le chiffrage" })).toBeNull();
   });
 
-  it("describes empty assignments to an engineer without reading the team roster", () => {
+  it("describes empty assignments to an engineer without reading the team roster", async () => {
     user.tenant_role = "engineer";
     render(<><AffairesEmptyState emptyVariant="no-data" /><AffaireAssignment projectId="p1" /></>);
     expect(screen.getByText("Aucune affaire ne vous est affectée")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /Chargé d’affaires.*Jean Fictif/ }));
+    expect(await screen.findByRole("table")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Affecter le chiffrage" })).toBeNull();
     expect(read).not.toHaveBeenCalled();
   });

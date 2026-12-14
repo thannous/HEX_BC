@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, Maximize, Minimize, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, Maximize, Minimize, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { labels, type Decision } from "@/lib/affaires/dce-triage";
@@ -24,7 +24,9 @@ const DceCadPreview = dynamic(() => import("./DceCadPreview"), {
 export default function DcePreview({
   inventory,
   items,
-  initial,
+  position,
+  draft,
+  update,
   url,
   values,
   decide,
@@ -32,13 +34,16 @@ export default function DcePreview({
 }: {
   inventory: PresentedRow[];
   items: PresentedRow[];
-  initial: number;
+  position: number;
+  draft: Decision | null;
+  update: (position: number, draft: Decision | null) => void;
   url: string;
   values: Decision[];
   decide: (index: number, value: Decision) => void;
   close: () => void;
 }) {
-  const [position, setPosition] = useState(initial);
+  const [checked, setChecked] = useState(() => new Map<number, Decision>());
+  const [destination, setDestination] = useState<number | "close" | null>(null);
   const [compare, setCompare] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -48,9 +53,29 @@ export default function DcePreview({
   const source = url + row.index;
   const kind = previewKind(row.name);
   const advice = inventory[row.index]?.advice;
-  function navigate(next: number) {
+  // The homonymous PDF is a consultation aid. Only the original being
+  // classified owns the draft, even while the PDF is on screen.
+  const current = values[selected.index];
+  const choice = draft ?? current;
+  const dirty = choice !== current;
+  const confirmed = !dirty && checked.get(selected.index) === current;
+  function leave(next: number | "close") {
+    setDestination(null);
     setCompare(false);
-    setPosition(next);
+    if (next === "close") close();
+    else update(next, null);
+  }
+  function navigate(next: number | "close") {
+    if (!dirty) return leave(next);
+    setCompare(false);
+    setDestination(next);
+  }
+  function validate() {
+    if (choice === "keep" && !usable(selected.file)) return;
+    if (dirty) decide(selected.index, choice);
+    setChecked(previous => new Map(previous).set(selected.index, choice));
+    if (destination !== null) return leave(destination);
+    update(position, null);
   }
   const fullLabel = expanded ? "Quitter le plein écran" : "Plein écran";
   useEffect(() => {
@@ -74,7 +99,7 @@ export default function DcePreview({
     <Sheet
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open) navigate("close");
       }}
     >
       <SheetContent
@@ -140,7 +165,7 @@ export default function DcePreview({
               {expanded ? <Minimize /> : <Maximize />}
               <span className="hidden md:inline">{fullLabel}</span>
             </Button>
-            <Button type="button" variant="ghost" size="sm" aria-label="Fermer l’aperçu" onClick={close}>
+            <Button type="button" variant="ghost" size="sm" aria-label="Fermer l’aperçu" onClick={() => navigate("close")}>
               <X />
             </Button>
           </div>
@@ -176,7 +201,7 @@ export default function DcePreview({
             <OfficeView url={source} tables={row.study?.kind === "excel" ? row.study.tables : undefined} />
           )}
         </div>
-        <div className="max-h-[30dvh] shrink-0 space-y-2 overflow-auto border-t border-border p-4">
+        <div key={source + "-notes"} className="max-h-[22dvh] space-y-2 overflow-auto border-t border-border px-4 py-2">
           <div className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
             <strong className="text-foreground">Pièce {row.index + 1}</strong>
             <span>
@@ -207,24 +232,55 @@ export default function DcePreview({
           )}
           {compare ? (
             <p className="text-sm">Vérifiez que l’indice du PDF correspond à celui du DWG.</p>
-          ) : (
-            <div role="group" aria-label="Décision pour cette pièce" className="flex flex-wrap gap-2">
+          ) : null}
+        </div>
+        {!compare && <div className="max-h-[45dvh] shrink-0 space-y-2 overflow-auto border-t border-border px-2 py-2 sm:px-4">
+          {destination !== null && <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span role="alert">Choix non validé pour la pièce {selected.index + 1}.</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => leave(destination)}>
+              {destination === "close" ? "Fermer sans valider" : "Passer sans valider"}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setDestination(null)}>Rester</Button>
+          </div>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="group" aria-label="Décision pour cette pièce" className="flex flex-wrap gap-1">
               {decisions.map((d) => (
                 <Button
                   key={d}
                   type="button"
                   size="sm"
-                  variant={values[row.index] === d ? "primary" : "outline"}
-                  aria-pressed={values[row.index] === d}
+                  variant={choice === d ? "secondary" : "outline"}
+                  aria-pressed={choice === d}
                   disabled={d === "keep" && !usable(row.file)}
-                  onClick={() => decide(row.index, d)}
+                  onClick={() => {
+                    update(position, d === current ? null : d);
+                    setDestination(null);
+                  }}
                 >
                   {labels[d]}
                 </Button>
               ))}
             </div>
-          )}
-        </div>
+            <div className="ml-auto flex items-center gap-1">
+              {dirty && destination === null && <span role="status" className="mr-1 text-xs text-muted-foreground">À valider</span>}
+              <Button type="button" size="icon-sm" variant="outline" aria-label="Fichier précédent"
+                title="Fichier précédent" disabled={position === 0} onClick={() => navigate(position - 1)}>
+                <ChevronLeft aria-hidden />
+              </Button>
+              <Button type="button" size="sm" variant={confirmed ? "success" : "primary"}
+                disabled={confirmed || (!dirty && choice === "review") || (choice === "keep" && !usable(selected.file))}
+                onClick={validate}>
+                <Check aria-hidden />
+                <span aria-live="polite">{confirmed ? "Validé" : destination === "close" ? "Valider et fermer"
+                  : destination !== null ? "Valider et passer" : "Valider"}</span>
+              </Button>
+              <Button type="button" size="icon-sm" variant="outline" aria-label="Fichier suivant"
+                title="Fichier suivant" disabled={position + 1 === items.length} onClick={() => navigate(position + 1)}>
+                <ChevronRight aria-hidden />
+              </Button>
+            </div>
+          </div>
+        </div>}
       </SheetContent>
     </Sheet>
   );

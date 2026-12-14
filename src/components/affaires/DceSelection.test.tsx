@@ -223,6 +223,85 @@ describe("Dossier de consultation", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it("only commits explicit preview decisions, including when moving through a filtered list", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const files = ["Plan A.pdf", "Note.pdf", "Plan B.pdf"].map((path, i) => ({
+      path, size: 60 * 1024 ** 2, parts: [String(i).repeat(64)],
+    }));
+    const source: Dossier = {
+      ...dossier, files, signals: files.map(f => identify(f.path)),
+      choice: { lots: [lot], decisions: ["review", "review", "review"],
+        operation: "a", receipt: "r", done: [], finished: true },
+    };
+    render(<DceSelection project="demo" dossier={source} view="dossier" submit={submit} disabled={false} navigate={vi.fn()} />);
+    await user.type(screen.getByRole("searchbox"), "Plan");
+    await user.click(button(/Aperçu de.*Plan A/));
+    const dialog = within(await screen.findByRole("dialog"));
+    const action = (name: string) => dialog.getByRole("button", { name });
+    expect(action("Fichier précédent")).toBeDisabled();
+    expect(action("Retenir")).toBeDisabled();
+    expect(action("Valider")).toBeDisabled();
+    await user.click(action("Écarter"));
+    await user.click(action("Fichier suivant"));
+    expect(dialog.getByRole("alert")).toHaveTextContent("Choix non validé");
+    await user.click(action("Passer sans valider"));
+    expect(dialog.getByText("Plan B.pdf")).toBeVisible();
+    expect(action("Fichier suivant")).toBeDisabled();
+    await user.click(action("Fichier précédent"));
+    expect(action("À vérifier")).toHaveAttribute("aria-pressed", "true");
+    await user.click(action("En référence"));
+    await user.click(action("Valider"));
+    expect(action("Validé")).toBeDisabled();
+    await user.click(action("Fichier suivant"));
+    await user.click(action("Écarter"));
+    await user.click(action("Pièce précédente"));
+    await user.click(action("Valider et passer"));
+    expect(dialog.getByText("Plan A.pdf")).toBeVisible();
+    expect(action("Validé")).toBeDisabled();
+    expect(action("En référence")).toHaveAttribute("aria-pressed", "true");
+    await user.click(action("Écarter"));
+    await user.click(action("Fermer l’aperçu"));
+    await user.click(action("Fermer sans valider"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("searchbox")).toHaveValue("Plan");
+    expect(button("En référence (1)")).toBeVisible();
+    expect(button("À vérifier (1)")).toBeVisible();
+    expect(button("Écartées (1)")).toBeVisible();
+    await user.click(button("Annuler le dernier tri"));
+    expect(button("À vérifier (2)")).toBeVisible();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("resumes a pending decision on the right piece after a return via the overview", async () => {
+    const user = userEvent.setup();
+    const files = ["Plan A.pdf", "Plan B.pdf"].map((path, i) => ({
+      path, size: 60 * 1024 ** 2, parts: [String(i).repeat(64)],
+    }));
+    const source: Dossier = {
+      ...dossier, files, signals: files.map(f => identify(f.path)),
+      choice: { lots: [lot], decisions: ["review", "review"],
+        operation: "a", receipt: "r", done: [], finished: true },
+    };
+    const props = { project: "demo", dossier: source, submit: vi.fn(), disabled: false, navigate: vi.fn() };
+    const { rerender } = render(<DceSelection {...props} view="dossier" />);
+    await user.click(button(/Aperçu de.*Plan A/));
+    const reader = within(await screen.findByRole("dialog"));
+    await user.click(reader.getByRole("button", { name: "Fichier suivant" }));
+    await user.click(reader.getByRole("button", { name: "En référence" }));
+    rerender(<DceSelection {...props} view="overview" />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(<DceSelection {...props} view="dossier" />);
+    const reopened = within(await screen.findByRole("dialog"));
+    expect(reopened.getByText("Plan B.pdf")).toBeVisible();
+    expect(reopened.getByText("À valider")).toBeVisible();
+    await user.click(reopened.getByRole("button", { name: "Fermer l’aperçu" }));
+    await user.click(reopened.getByRole("button", { name: "Valider et fermer" }));
+    expect(button("En référence (1)")).toBeVisible();
+    expect(screen.getByRole("combobox", { name: /Plan A/ })).toHaveValue("review");
+    expect(props.submit).not.toHaveBeenCalled();
+  });
+
   it("limits large previews and closes the sheet on history navigation without losing the filter", async () => {
     const user = userEvent.setup();
     const large = ["Plan A.pdf", "Plan B.png"].map((path, i) => ({
