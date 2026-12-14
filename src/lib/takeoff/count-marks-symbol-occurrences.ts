@@ -57,6 +57,7 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
   exclusions: ExcludedOrigins[] = []) {
   if (!exact.length && !anchored.length && !exclusions.length) return (found: T[]) => found;
   const preferred: T[] = [];
+  let confirmedExact = 0;
   let work = 0, stopped = false;
   function interrupted() {
     if (!stopped && work++ % 32 === 0) stopped = expired();
@@ -84,7 +85,7 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     const b = hit.box;
     const clipped = rank !== "approximate" && clipsLine(b);
     let partial: Box | undefined, previous = 0;
-    const covers = (a: Box) => {
+    const covers = (a: Box, perfect: boolean) => {
       if (b.x0 >= a.x0 && b.y0 >= a.y0 && b.x1 <= a.x1 && b.y1 <= a.y1) return true;
       const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
       const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
@@ -94,14 +95,17 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       // A smaller-scale crop may fit almost entirely within the full
       // symbol even when it doesn't occupy half of its area.
       const small = w * h < minArea && w * h * 3 < 2 * boxArea(b);
-      if (rank !== "approximate" && w * h < minArea) return false;
+      // A faint alignment may borrow all its ink from two separate
+      // exact copies, even if it is only missing one central pixel.
+      const fragment = rank === "approximate" || (rank === "noisy" && perfect);
+      if (!fragment && w * h < minArea) return false;
       // Downsampling can erase whole stripes. A crop can also span
       // the gap between two copies. For small overlaps require every
       // dark pixel to belong to one or two disjoint full copies.
       const shared = countInk(x, y, w, h);
       const total = countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
       if (shared >= (small ? 1 : fraction) * total) return true;
-      if (rank !== "approximate") return false;
+      if (!fragment) return false;
       if (partial && shared + previous === total &&
         (a.x0 >= partial.x1 || a.x1 <= partial.x0 || a.y0 >= partial.y1 || a.y1 <= partial.y0)) return true;
       if (shared > previous) { partial = a; previous = shared; }
@@ -110,13 +114,14 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     // Another alignment of the full symbol can contain a smaller
     // crop even when that alignment wasn't the best one.
     const blockers = rank === "approximate" ? complete : preferred;
-    if (blockers.some(other => covers(other.box))) return true;
+    // Preferred candidates start with the accepted exact copies.
+    if (blockers.some((other, i) => covers(other.box, rank === "noisy" && i < confirmedExact))) return true;
     if (!exclusions.length || (rank === "exact" && !clipped)) return false;
     // Use the same priority across the selection boundary. An equally
     // good match outside the selection cannot veto an admitted copy.
     return exclusions.some(excluded => nearExcluded(excluded, b, (other, noisy) => {
       if (interrupted()) return true;
-      if (!covers(other)) return false;
+      if (!covers(other, !noisy)) return false;
       if (rank === "approximate") return true;
       if (rank === "exact" && noisy) return false;
       if (rank === "noisy" && !noisy) return true;
@@ -131,6 +136,7 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
   // continuous line. Like a noisy match, that alignment can land in
   // the gap between adjacent copies.
   for (const hit of byFit(exact)) if (!covered(hit, "exact")) preferred.push(hit);
+  confirmedExact = preferred.length;
   for (const hit of byFit(anchored)) if (!covered(hit, "noisy")) preferred.push(hit);
   // Retain scan order for unrelated, equally good matches at the result cap.
   const selected = new Set(preferred);

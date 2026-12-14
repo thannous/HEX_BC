@@ -333,6 +333,57 @@ describe("symbol searches on a binary page", () => {
     expect(matches.occurrences.map(hit => hit.box)).toContainEqual({ x0: 63, y0: 37, x1: 79, y1: 49 });
   });
 
+  it.each([{ omit: [] }, { omit: [34] }, { omit: [0, 34, 68] }])("rejects a faint bridge with $omit omitted", ({ omit }) => {
+    const width = 89, height = 11, ink = new Uint8Array(width * height);
+    const origins = [0, 34, 68];
+    for (const left of origins) {
+      for (const x of [0, 3, 17, 20]) {
+        for (const y of [1, 5, 9]) ink[y * width + left + x] = 1;
+      }
+      ink[5 * width + left + 10] = 1;
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 22 / width, y1: 1 })!;
+    const matches = matchRasterSymbol(page, symbol, {
+      ...options, eligible: ({ x }) => !omit.includes(Math.round(x * width - 10.5)),
+    });
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences.map(hit => hit.box.x0)).toEqual(origins.filter(x => !omit.includes(x)));
+  });
+
+  it.each([[171, 67], [171, 0], [0, 67]])("finds isolated dots on a smaller copy at (%i, %i)", (left, top) => {
+    const width = 240, height = 120, ink = new Uint8Array(width * height);
+    for (const [x0, y0] of [[26, 0], [48, 32], [96, 64]]) {
+      for (const x of [0, 7, 15, 22]) for (const y of [0, 6, 12, 16]) {
+        for (const dy of [0, 1]) {
+          const start = (y0 + y + dy) * width + x0 + x;
+          ink.fill(1, start, start + 2);
+        }
+      }
+    }
+    // The 2×2 blocks become isolated dots at 68%. They need not
+    // touch any of the grid's probes, even after cardinal dilation.
+    for (const x of [0, 5, 10, 15]) for (const y of [0, 4, 8, 11]) ink[(top + y) * width + left + x] = 1;
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 25 / width, y0: 0, x1: 51 / width, y1: 19 / height })!;
+    const matches = matchRasterSymbol(page, symbol, options);
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences).toHaveLength(4);
+    expect(matches.occurrences.map(hit => hit.box)).toContainEqual({ x0: left, y0: top, x1: left + 16, y1: top + 12 });
+  });
+
+  it("does not mistake a straight pipe for a striped symbol after downsampling", () => {
+    const width = 117, height = 49, ink = new Uint8Array(width * height);
+    for (let y = 0; y < 17; y++) {
+      for (const x of [0, 3, 6, 7, 25]) ink[y * width + x] = 1;
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 9 / width, y1: 18 / height })!;
+    const matches = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences.map(hit => hit.box)).toEqual([{ x0: 0, y0: 0, x1: 8, y1: 17 }]);
+  });
+
   it("prefers the full six rows to a five-row crop at the same confidence", () => {
     const width = 40, height = 15, ink = new Uint8Array(width * height);
     for (const x of [0, 20, 35]) for (let row = 5; row < 11; row++) ink.set([1, 0, 0, 1, 1], row * width + x);

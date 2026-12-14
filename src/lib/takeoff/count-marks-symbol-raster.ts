@@ -378,6 +378,12 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     const seedScore = minimum(seeded), fullScore = minimum(kept);
     const scaled = pattern.width !== Math.round(options.scale * symbol.width) ||
       pattern.height !== Math.round(options.scale * symbol.height);
+    // After resampling, a striped template can turn into a single
+    // horizontal or vertical line. That could match any pipe.
+    const firstRow = Math.floor(foreground[0] / page.width);
+    const lastRow = Math.floor(foreground[dark - 1] / page.width);
+    if (scaled && !anchors && (firstRow === lastRow ||
+      foreground.every(i => i % page.width === foreground[0] % page.width))) return;
     const inspect = (x: number, y: number, kind: "grid" | "anchor" | "refined" | "score" = "refined"): number => {
       const probed = kind === "grid";
       if (x < 0 || y < 0 || x > maxX || y > maxY) return 0;
@@ -446,8 +452,9 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       // Resolve full-size matches before spending time on the coarse grid.
       verified();
       // At other scales, a low grid score can hide an exact match one
-      // pixel away. Only check neighbours aligned on five ink samples
-      // and require full pixel agreement before scoring.
+      // pixel away. Test the original ink independently of the
+      // tolerant grid, which cannot see isolated diagonal dots.
+      // Score those extra neighbours only after pixel agreement.
       const checkCopy = (x: number, y: number) => {
         if (x > maxX || y > maxY) return;
         const base = y * page.width + x;
@@ -456,28 +463,37 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
         }
         if (countInk(x, y, pattern.width, pattern.height) === dark) inspect(x, y);
       };
+      const blank = pattern.ink.indexOf(0);
+      const white = blank < 0 ? -1 : Math.floor(blank / pattern.width) * page.width + blank % pattern.width;
       const aligned = (base: number) => {
-        return readBits(original, base + probes[0]) & readBits(original, base + probes[4])
-          & readBits(original, base + probes[8]) & readBits(original, base + probes[2])
-          & readBits(original, base + probes[6]);
+        let mask = readBits(original, base + foreground[0]) & readBits(original, base + foreground[dark - 1]);
+        if (white >= 0) mask &= ~readBits(original, base + white);
+        if (mask) mask &= readBits(original, base + probes[4]) & readBits(original, base + probes[2]) &
+          readBits(original, base + probes[6]);
+        return mask;
       };
       const probeY = probes.map(start => Math.floor(start / page.width));
       for (let y = 0; y <= maxY; y += 2) {
         if (overBudget()) { limited = true; break; }
         let present = 0;
         for (const dy of probeY) present += rowInk[y + dy];
-        if (present < 8) continue;
+        const above = scaled && rowInk[y + firstRow] && rowInk[y + lastRow];
+        const below = scaled && y < maxY && rowInk[y + 1 + firstRow] && rowInk[y + 1 + lastRow];
+        if (present < 8 && !above && !below) continue;
         for (let left = 0; left <= maxX; left += WINDOW) {
-          let candidates = probeCandidates(tolerant, y * page.width + left, probes);
-          if (!candidates) continue;
-          const upper = scaled ? aligned(y * page.width + left) : 0;
-          const lower = scaled && y < maxY ? aligned((y + 1) * page.width + left) : 0;
-          // Visit surviving positions left to right, preserving the order of tied matches.
+          const base = y * page.width + left;
+          const seeds = present >= 8 ? probeCandidates(tolerant, base, probes) : 0;
+          const upper = above ? aligned(base) : 0;
+          const lower = below ? aligned(base + page.width) : 0;
+          // Bit 2i represents the top-left pixel of a 2×2 cell.
+          // Move odd columns left and include the lower even column.
+          const neighbours = ((upper | lower) >>> 1) | lower;
+          let candidates = seeds | (neighbours & 0x555555);
           while (candidates) {
-            const x = left + 31 - Math.clz32(candidates & -candidates);
+            const pos = candidates & -candidates;
+            const x = left + 31 - Math.clz32(pos);
             candidates &= candidates - 1;
-            if (inspect(x, y, "grid") < seeded) {
-              const pos = 1 << (x - left);
+            if (!(seeds & pos) || inspect(x, y, "grid") < seeded) {
               if (upper & (pos << 1)) checkCopy(x + 1, y);
               if (lower & pos) checkCopy(x, y + 1);
               if (lower & (pos << 1)) checkCopy(x + 1, y + 1);
