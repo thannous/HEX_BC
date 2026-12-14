@@ -63,11 +63,17 @@ describe("bounded scenario sharding of isolated PR journey files", () => {
     expect(result.shards.every(shard => shard.files.includes(LOGIN_SETUP))).toBe(true);
     const files = result.shards.flatMap(shard => shard.files.filter(name => name !== LOGIN_SETUP && name !== worker));
     expect(files.sort()).toEqual(business.filter(name => name !== worker).sort());
-    const mixed = plan.shards.find(s => s.files.includes(business[1]) && s.files.includes(business[3]))!;
+    // The pre-split bin contains the heavy dispatch and location journeys.
+    // Keep each separate, without moving any scenario out of its pilot file.
+    const mixed = plan.shards.find(s => s.files.includes(business[0]) && s.files.includes(business[1]))!;
     expect(mixed).toBeDefined();
-    expect(result.shards.some(s => s.files.includes(business[1]) && s.files.includes(business[3]))).toBe(false);
+    for (const file of [business[0], business[1]]) {
+      expect(result.shards.find(s => s.files.includes(file))?.files).toEqual([LOGIN_SETUP, file].sort());
+    }
     expect(Math.max(...result.shards.map(s => s.seconds))).toBeLessThan(mixed.seconds);
     const groups = result.shards.filter(s => s.files.includes(worker));
+    expect(groups).toHaveLength(2);
+    expect(Math.max(...groups.map(group => group.seconds))).toBeLessThan(65);
     expect(groups.flatMap(s => s.scenarios).sort()).toEqual(Object.keys(scenarioDurations(worker)!).sort());
     expect(groups.every(s => s.files.length === 2)).toBe(true);
     expect(planSelectedScenarios({ ...selection, takeoffShards: result }, revision, durations, sha256).takeoffShards).toBe(result);
