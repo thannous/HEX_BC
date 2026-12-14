@@ -46,7 +46,7 @@ export function QuoteScopeReview({ projectId, documentId, fileName, rows, scope,
   const [offset, setOffset] = useState(0);
   const review = mentions.filter(m => pending.has(m.source) || choices[m.source]);
   const start = Math.min(offset, Math.max(0, review.length - 1));
-  return <section aria-label="Périmètre commercial" className="grid gap-3 rounded-card border p-3 text-sm">
+  return <section aria-label="Périmètre commercial" className="grid gap-2 rounded-card border p-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       {mentions.length > 0 && <strong className={pending.size ? "text-warning" : "text-success"}>
         {pending.size ? `${pending.size} mention(s) à rapprocher avant validation` : "Mentions du PDF rapprochées"}

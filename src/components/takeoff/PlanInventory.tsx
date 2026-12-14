@@ -37,7 +37,7 @@ export function PlanInventory({ projectId, sets, version }: {
         </option>)}
       </NativeSelect>
     </label>;
-  return <section id="plans-par-contenu" className="grid min-w-0 gap-3 p-4 text-sm">
+  return <section id="plans-par-contenu" className="grid min-w-0 gap-2 p-4 text-sm">
     <h3 className="font-semibold">Plans par contenu · {groups.length}</h3>
     {unverified > 0 && <p className="text-warning">{unverified} fichier(s) à vérifier. Les copies non vérifiées restent séparées.</p>}
     <ul className="max-h-80 divide-y overflow-auto">
