@@ -354,7 +354,10 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
           const wanted = pages.slice(pages.indexOf(page)).filter((number) =>
             withinSeal(number) && (!selected || selected.has(number)) && !seen.has(plan.sha256 + ":" + number))
             .slice(0, SYMBOL_SEARCH_LIMITS.pages - pagesStarted + 1);
-          const found = bytes ? await pageFrames(thread, bytes, wanted, signal, deadline, true).catch(() => []) : [];
+          // A single selected page of the original bytes was already measured at open.
+          const sourceOnly = plan === first.plan && bytes === sourceBytes && wanted.length === 1 && wanted[0] === sourceFrame.page;
+          const found = sourceOnly ? [sourceFrame]
+            : bytes ? await pageFrames(thread, bytes, wanted, signal, deadline, true).catch(() => []) : [];
           if (signal.aborted) throw conflict(INTERRUPTED);
           frames = new Map(found.map((frame) => [frame.page, frame.geometry]));
         }

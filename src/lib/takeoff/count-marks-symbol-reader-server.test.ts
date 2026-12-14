@@ -69,6 +69,25 @@ describe("makeSymbolReader on a drawn page", () => {
     expect(pictureEdges()).toEqual([4800, 1600, 1600]);
   }, 30_000);
 
+  it("uses the last page's sample when its turn arrives, exactly once", async () => {
+    const { example } = await pumpExample();
+    const doc = await PDFDocument.load(sheet.bytes);
+    const [copy] = await doc.copyPages(doc, [0]);
+    doc.addPage(copy);
+    const bytes = await doc.save();
+    const last = doc.getPageCount();
+    const [first, source] = await countMarkPageFrames(bytes, [1, last]);
+    vi.mocked(renderPdfPages).mockResolvedValueOnce(timeout);
+    const search = await makeSymbolReader({ bytes, ...source }, example, performance.now() + 20_000);
+    const target = { bytes, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
+    await search!({ ...target, ...first }, []);
+    const found = await search!({ ...target, ...source }, []);
+    expect(found.marks.length).toBeGreaterThan(0);
+    expect(vi.mocked(renderPdfPages).mock.calls.map(([, options]) => options.pages)).toEqual([[last], [last], [1]]);
+    expect(await search!({ ...target, ...source }, [])).toEqual(found);
+    expect(pictureEdges()).toEqual([4800, 1600, 1600, 1600]);
+  }, 30_000);
+
   it.each(["bytes", "rotation", "crop", "abort"] as const)("releases the first picture on a different target or stop (%s)", async (change) => {
     vi.mocked(renderPdfPages).mockResolvedValueOnce(timeout);
     const { source, example } = await pumpExample();

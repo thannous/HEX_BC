@@ -59,6 +59,7 @@ let sourcePages: number[];
 type Saved = { data: null; error: { message: string } };
 let save: ReturnType<typeof vi.fn<(args: unknown) => Saved>>;
 let order: string[];
+const frames = vi.fn(async (_op: string, args: { pages: number[] }) => args.pages.map((page) => ({ page, geometry })));
 const close = vi.fn(async () => { order.push("close"); });
 const release = vi.fn(() => { order.push("release"); });
 
@@ -96,7 +97,7 @@ beforeEach(() => {
   vi.mocked(readPreparationRecord).mockResolvedValue(null);
   vi.mocked(readPlanRevisionSelection).mockResolvedValue((() => []) as never);
   vi.mocked(readAttestedTakeoffPlan).mockResolvedValue(new Uint8Array([37, 80, 68, 70]).buffer);
-  const thread = { call: vi.fn(async (_op: string, args: { pages: number[] }) => args.pages.map((page) => ({ page, geometry }))) };
+  const thread = { call: frames };
   vi.mocked(takeSymbolSearchThread).mockReturnValue({ thread, release } as never);
   vi.mocked(openSymbolReader).mockResolvedValue({ search: vi.fn(async () => ({ status: "vector", marks: [] })), close } as never);
 });
@@ -110,6 +111,8 @@ describe("a symbol search's source document", () => {
     copyCheck.resolve({ data: [{ current_copy: true }], error: null });
     await expect(searchCountSymbols(M3_PROJECT_ID, command(), new AbortController().signal)).rejects.toThrow();
     expect(vi.mocked(openSymbolReader).mock.calls[0]?.[1]).toMatchObject({ multiplePages: multiple });
+    // A one-page source already has its geometry. A separate plan always needs its own frames.
+    expect(frames.mock.calls.map(([, args]) => args.pages)).toEqual(multiple ? [[1], [1, 2], [1]] : [[1], [1]]);
     expect(save).toHaveBeenCalledOnce();
     expect(order.slice(0, 2)).toEqual(["close", "release"]);
   });

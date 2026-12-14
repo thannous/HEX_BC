@@ -156,8 +156,8 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
   // The example and the sheet searched are rendered at the same size: finer only when both are drawn.
   const drawnEdge = drawnRenderEdge(example, source.geometry);
   const samples = new Map<number, ReturnType<typeof cropRasterSymbol>>();
-  // When the source is itself the first sheet, its packed pixels are
-  // already the search target. Keep them only until the first search starts.
+  // The source is searched in page order. Hold at most one packed
+  // mask until its page, the end of the document or cancellation.
   let initial: { edge: number; raster: ReturnType<typeof symbolBitmap> } | undefined;
   let opening = true;
   /**
@@ -188,8 +188,11 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       target.geometry.rotation === source.geometry.rotation && target.geometry.user_unit === source.geometry.user_unit &&
       target.geometry.view_box.every((n, i) => n === source.geometry.view_box[i]);
     const ready = samePage ? initial : undefined;
-    initial = undefined;
-    if (pageStop?.aborted() || pageStop?.signal.aborted || performance.now() >= deadline) return { status: "limit", marks: [] };
+    if (pageStop?.aborted() || pageStop?.signal.aborted || performance.now() >= deadline) {
+      initial = undefined;
+      return { status: "limit", marks: [] };
+    }
+    if (source.bytes !== target.bytes || target.page >= source.page) initial = undefined;
     const pageDeadline = Math.min(deadline, performance.now() + PAGE_TIMEOUT_MS);
     const { page: vector, drawn } = samePage ? { page: sourceVector, drawn: sourceDrawn }
       : await vectorPageRead(target, pageDeadline, SYMBOL_PAGE_LIMITS, pageStop?.signal, extract);
@@ -223,7 +226,6 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       : RENDER_EDGE;
     let template = sample;
     let edge = edgeFor(template, sampled);
-    if (pageStop?.signal.aborted || performance.now() >= pageDeadline) return { status: "limit", marks: [] };
     if (pageStop?.aborted() || pageStop?.signal.aborted || performance.now() >= pageDeadline) return { status: "limit", marks: [] };
     let raster = template && (ready?.edge === edge ? ready.raster
       : await rasterPage(target, pageDeadline, { edge, signal: pageStop?.signal }));
