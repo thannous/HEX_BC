@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { aiCeiling, DEFAULT_AI_CEILINGS } from "@/lib/ai/request-ceilings";
 import { ApiKeySecret } from "@/lib/ai/access/api-key-secret";
 import { writeAiAccessFile } from "@/lib/ai/access/api-key-store";
 import { createOpenAiApiKeyAccess } from "@/lib/ai/access/openai-api";
@@ -203,7 +204,7 @@ async function question(text = "De combien la V4 dépasse-t-elle la V3 ?", turn 
   }, { timeout: 2_000 });
 }
 
-async function personalKey(payload: Record<string, unknown> = start) {
+async function personalKey(payload: Record<string, unknown> = start, assistantMessage = DEFAULT_AI_CEILINGS.assistantMessage) {
   const secret = ApiKeySecret.parseOpenAi(`sk-proj-${randomBytes(30).toString("base64url")}`);
   const now = new Date();
   await writeAiAccessFile(mocks.directory, owner, {
@@ -222,6 +223,7 @@ async function personalKey(payload: Record<string, unknown> = start) {
   }));
   mocks.access.mockResolvedValue({
     source: "personal_api_key", connectionVersion: 1, connectionId, preferences: { model, reasoningEffort: "high" },
+    ceilingNanoUsd: aiCeiling("assistantMessage", { ceilings: { ...DEFAULT_AI_CEILINGS, assistantMessage } }),
   });
   return open({ ...payload, aiSettings: { ...settings, source: "personal_api_key", connectionId } });
 }
@@ -556,8 +558,16 @@ it("starts with the largest draft on top of the offer and history the start had 
   expect(past.status).toBe(413);
 });
 
+it("admits a response over the legacy limit when the new default covers it", async () => {
+  expect((await personalKey()).response.status).toBe(201);
+  count = () => 90_000;
+  expect(await question()).toMatchObject({ content: "L’écart est de 2 140 euros HT." });
+  expect(sent.map(({ path }) => path)).toEqual(["/v1/live/sessions", "/v1/responses/input_tokens", "/v1/responses"]);
+});
+
+// A personal limit of €0.47 keeps the original $0.50 boundary after conversion.
 it("counts the first personal-key answer and each continuation, then stops before the next call cannot fit", async () => {
-  const { body, response } = await personalKey();
+  const { body, response } = await personalKey(start, 47);
   expect(response.status).toBe(201);
   expect(body.data.source).toBe("personal_api_key");
   expect(mocks.plan).not.toHaveBeenCalled();
@@ -577,7 +587,7 @@ it("counts the first personal-key answer and each continuation, then stops befor
 });
 
 it("declines an expensive first key call without dispatching any text generation", async () => {
-  expect((await personalKey()).response.status).toBe(201);
+  expect((await personalKey(start, 47)).response.status).toBe(201);
   count = () => 90_000;
   expect(await question()).toMatchObject({ content: expect.stringContaining("plafond") });
   expect(sent.map(({ path }) => path)).toEqual(["/v1/live/sessions", "/v1/responses/input_tokens"]);
