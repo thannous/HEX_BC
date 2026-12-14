@@ -53,7 +53,7 @@ export const dossierProposalSchema = z.object({
 export type DossierItemProposal = z.infer<typeof dossierProposalSchema>;
 
 export const dossierItemProposalRequestSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("generate"), planSetId: uuid }).strict(),
+  z.object({ kind: z.literal("generate"), planSetId: uuid, offerId: uuid.optional() }).strict(),
   z.object({ kind: z.literal("accept"), proposal: dossierProposalSchema, signature: sha256,
     intentKey: uuid, retained: z.array(sha256).min(1).max(MAX_DOSSIER_ITEMS) }).strict(),
 ]);

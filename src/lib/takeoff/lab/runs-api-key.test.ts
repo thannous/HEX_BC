@@ -118,7 +118,14 @@ beforeEach(async () => {
   key = `sk-proj-${randomBytes(30).toString("base64url")}`;
   const { openAiApiKeyAccess } = await import("@/lib/ai/access/openai-api");
   const saved = await openAiApiKeyAccess().save(ACCESS.owner, { key });
-  shown = saved.outcome === "saved" && saved.state.status === "saved" ? saved.state.connection.connectionId : "";
+  if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Missing test key");
+  const { DEFAULT_AI_CEILINGS } = await import("@/lib/ai/request-ceilings");
+  // Retain the $1 boundary cases with a personal €0.93 lab ceiling.
+  const profile = await openAiApiKeyAccess().saveCeilings(ACCESS.owner, {
+    offerId: saved.state.connection.offerId!,
+    ceilings: { ...DEFAULT_AI_CEILINGS, lab: 93 },
+  });
+  shown = profile.status === "saved" ? profile.connection.offerId! : "";
   provider.sent = [];
 });
 
@@ -250,7 +257,7 @@ describe("lab extraction on the member's API key", () => {
     provider.sent = [];
     keychain.reads = 0;
     await expect(essai([terra()])).rejects.toMatchObject({ status: 409, code: "AI_KEY_PAGE_STALE",
-      message: "La clé API a changé depuis l’ouverture de cette page. Rechargez la page pour lancer avec la clé en service." });
+      message: "La clé API ou les plafonds ont changé depuis l’ouverture de cette page. Rechargez la page avant de continuer." });
     expect([provider.sent.length, keychain.reads]).toEqual([0, 0]);
   });
 

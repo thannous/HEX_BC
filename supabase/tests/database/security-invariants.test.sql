@@ -19,14 +19,15 @@ with required_service_role_privileges(privilege_name) as (
 -- The personal-template recorder exposes a single project-scoped operation
 -- to the service role. Direct access to the private definitions is revoked.
 -- A confirmed external quote is append-only, even for the application server.
+-- Finance exposes a single checked write to the server, no direct table access.
 select is(
   has_table_privilege('service_role', relation.oid, required.privilege_name),
   case when relation.relname='affaire_accepted_quotes' then required.privilege_name in ('SELECT', 'INSERT')
     when relation.relname='takeoff_item_vertical_send_parts' then required.privilege_name='SELECT'
-    else relation.relname <> 'takeoff_personal_item_templates' end,
+    else relation.relname not in ('takeoff_personal_item_templates', 'finance_plans') end,
   format(
     'service_role %s %s on public.%I',
-    case when relation.relname='takeoff_personal_item_templates'
+    case when relation.relname in ('takeoff_personal_item_templates', 'finance_plans')
       or (relation.relname='affaire_accepted_quotes' and required.privilege_name in ('UPDATE','DELETE'))
       or (relation.relname='takeoff_item_vertical_send_parts' and required.privilege_name<>'SELECT') then 'does not receive' else 'keeps' end,
     required.privilege_name,
@@ -132,6 +133,7 @@ from expected_buckets as expected;
 -- public table, because several relations are intentionally server-only.
 with expected_authenticated_grants(table_name, privilege_name) as (
   values
+    ('finance_plans', 'SELECT'),
     ('estimate_projects', 'SELECT'),
     ('estimate_projects', 'INSERT'),
     ('estimate_projects', 'UPDATE'),

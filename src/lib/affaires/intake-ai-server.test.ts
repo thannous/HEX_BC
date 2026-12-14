@@ -41,7 +41,7 @@ const batch: IntakeAiBatch = {
 };
 const options = { schema: z.object({ answer: z.string() }), prompt: "Pièce fictive", beforeSend: vi.fn() };
 const originalPlan = { profileId: "original-plan", authorizationId: "original-grant" };
-const planBatch: IntakeAiBatch = { ...batch, selection: { source: "chatgpt_plan", preferences, transcription, connection: originalPlan } };
+const planBatch: IntakeAiBatch = { ...batch, ceiling_nano_usd: 0, remaining_nano_usd: 0, selection: { source: "chatgpt_plan", preferences, transcription, connection: originalPlan } };
 const renewedPlan = { ...originalPlan, authorizationId: "new-grant" };
 const offeredModel = { id: preferences.model, reasoningEfforts: ["medium", "high"] };
 
@@ -51,7 +51,7 @@ describe("recorded intake requests", () => {
   it("validates and pins the request's model, effort and key identity at the action boundary", async () => {
     const choice = { source: "personal_api_key", expectedConnectionId: key.id, model: preferences.model, effort: preferences.reasoningEffort } as const;
     resolveRequest.mockResolvedValue({ ok: true, source: choice.source, connection: key, preferences });
-    expect(await resolveIntakeAiSelection(owner, choice)).toEqual(batch.selection);
+    expect(await resolveIntakeAiSelection(owner, choice)).toEqual({ ...batch.selection, ceilingNanoUsd: 5_410_000_000 });
     expect(resolveRequest).toHaveBeenCalledExactlyOnceWith(owner, { allowedSources: ["chatgpt_plan", "personal_api_key"] }, choice);
     resolveRequest.mockResolvedValue({ ok: false, message: "Clé remplacée." });
     await expect(resolveIntakeAiSelection(owner, choice)).rejects.toThrow("Clé remplacée.");

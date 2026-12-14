@@ -7,6 +7,12 @@ import { createSignatureAuditCache } from "./audit-signature-cache.mjs";
 
 // Four attempts in all: after an unreadable registry answer the audit waits 15 s,
 // then 30 s, then 60 s, so a registry that never answers adds at most 105 s.
+//
+// In CI the audit always asks the registry. When all four attempts end without a
+// readable answer, a receipt of the same lockfile verified on main less than 24 h
+// ago lets the job pass with a warning (TI-791). A verdict from the registry, such
+// as an invalid signature, never reads the receipt: it fails at once and withdraws
+// it, for every later run when the verdict falls on a push to main.
 export const RETRY_WAITS_MS = [15_000, 30_000, 60_000];
 
 const NPM_ERROR_CODE = /^npm error code (\S+?)\r?$/mu;
@@ -45,10 +51,11 @@ export function parseSignatureAuditArgs(argv) {
  *   writeOut?: (text: string) => void;
  *   cache?: {
  *     canRead?: boolean;
+ *     coversRegistryOutage?: boolean;
  *     invalidateOnFailure?: boolean;
- *     read?: () => { verifiedAt: string } | null;
- *     write?: () => void;
- *     clear?: () => void;
+ *     read?: () => { verifiedAt: string; runId?: unknown } | null;
+ *     write?: () => boolean | void;
+ *     clear?: (failure?: { registryAnswered?: boolean }) => void;
  *   } | null;
  * }} options
  */
@@ -89,10 +96,30 @@ export async function runSignatureAudit({
   }
   const exitCode = result.status ?? 1;
   if (exitCode === 0) {
-    cache?.write?.();
-  } else if (cache?.invalidateOnFailure) {
-    cache.clear?.();
+    const previous = cache?.coversRegistryOutage ? cache.read?.() : null;
+    const written = cache?.write?.();
+    if (cache?.coversRegistryOutage && written) {
+      writeOut(
+        "Signature audit verified with the registry; receipt written for this lockfile " +
+          `(previous receipt: ${previous?.verifiedAt ?? "none"}).\n`,
+      );
+    }
+    return 0;
   }
+  // Only the registry's silence can be covered: the receipt is read after the last
+  // attempt, and stays as it is so that it still expires 24 h after its verification.
+  const outage = registryFailureCode(result);
+  const receipt = outage && cache?.coversRegistryOutage ? cache.read?.() : null;
+  if (receipt) {
+    const source = /^\d{1,20}$/u.test(String(receipt.runId ?? "")) ? `, run ${receipt.runId}` : "";
+    const verdict =
+      `Signature audit got no readable registry answer in ${attempts} attempts (${outage}); ` +
+      `accepted on the receipt of this lockfile verified with the registry at ${receipt.verifiedAt}${source}.`;
+    writeError(`${verdict} The receipt is not renewed.\n`);
+    writeOut(`::warning title=npm signature audit::${verdict}\n`);
+    return 0;
+  }
+  if (cache?.invalidateOnFailure) cache.clear?.({ registryAnswered: !outage });
   return exitCode;
 }
 

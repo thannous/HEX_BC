@@ -115,7 +115,7 @@ describe("« Proposer depuis les plans » follows the source of « Mon profil »
     const result = await (await requestFrom(await fictionalCctp("pdf")))();
     expect(result).toMatchObject({ kind: "proposal", proposal: { items: [{ label: "Tube PVC" }] } });
     expect(resolveAiRequest).toHaveBeenCalledWith(expect.anything(),
-      { allowedSources: ["chatgpt_plan", "personal_api_key"], sourcePolicy: "profile" });
+      { allowedSources: ["chatgpt_plan", "personal_api_key"], sourcePolicy: "profile" }, { expectedConnectionId: undefined });
     expect(callStructuredAi).toHaveBeenCalledWith(expect.objectContaining({ files: expect.any(Array) }), undefined, PREFERENCES);
     expect(callApiKeyStructured).not.toHaveBeenCalled();
   });
@@ -125,7 +125,7 @@ describe("« Proposer depuis les plans » follows the source of « Mon profil »
     const result = await (await requestFrom(await fictionalCctp("pdf"), KEY))();
     expect(result).toMatchObject({ kind: "proposal", proposal: { items: [{ label: "Tube PVC" }] } });
     expect(callApiKeyStructured).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tenantId: TENANT }), expect.objectContaining({
-      preferences: PREFERENCES, connection: KEY.connection, ceilingNanoUsd: 1_000_000_000,
+      preferences: PREFERENCES, connection: KEY.connection, ceilingNanoUsd: 5_410_000_000,
       files: [expect.objectContaining({ mimeType: "application/pdf" }), expect.objectContaining({ mimeType: "text/plain" })],
     }));
     expect(callStructuredAi).not.toHaveBeenCalled();

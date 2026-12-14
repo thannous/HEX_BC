@@ -246,7 +246,7 @@ describe("EstimateExplanationPanel", () => {
     expect(await screen.findByLabelText("Source d’IA")).toHaveValue("personal_api_key");
     expect(screen.getByLabelText("Modèle")).toHaveValue(MODEL.id);
     expect(screen.getByLabelText("Effort de raisonnement")).toHaveValue("low");
-    expect(screen.getByText(/0,10.*par explication/)).toBeInTheDocument();
+    expect(screen.getByText(/5,00 € \(5,41 \$ US\).*par explication/)).toBeInTheDocument();
     expect(generateEstimateLineExplanation).not.toHaveBeenCalled();
 
     const user = userEvent.setup();

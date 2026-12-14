@@ -53,6 +53,20 @@ beforeEach(() => {
 });
 
 describe("AI request resolver", () => {
+  it("requires a fresh offer on the personal key even without a source selector, then returns the durable key identity", async () => {
+    const key = savedKey();
+    if (key.status !== "saved") throw new Error("Missing test key");
+    const offerId = "current-offer";
+    access.state.mockResolvedValue({ ...key, connection: { ...key.connection, offerId } });
+    const policy = { ...POLICY, sourcePolicy: "profile" } as const;
+    expect((await readAiRequestOptions(OWNER, policy)).options.personal_api_key).toMatchObject({ connection: { id: offerId } });
+    for (const expectedConnectionId of [undefined, "expired-offer", key.connection.connectionId]) {
+      expect(await resolveAiRequest(OWNER, policy, { expectedConnectionId })).toMatchObject({ ok: false, reason: "connection_changed" });
+    }
+    expect(await resolveAiRequest(OWNER, policy, { expectedConnectionId: offerId }))
+      .toMatchObject({ ok: true, connection: { id: key.connection.connectionId, offerId } });
+  });
+
   it("loads only cached plan options and keeps the saved default payer for a read-only screen", async () => {
     access.state.mockResolvedValue(savedKey({ apiReasoningEffort: "medium" }));
     vi.mocked(readCachedLocalChatGptModelOptions).mockResolvedValue({ models: [MODEL], preferences: PLAN_DEFAULT });
@@ -167,7 +181,7 @@ describe("AI request resolver", () => {
       source: "personal_api_key", expectedConnectionId: "ancienne-connexion", model: "modele-de-l-ancienne-cle",
     })).toEqual({
       ok: false, reason: "connection_changed",
-      message: "La clé ou les modèles disponibles ont changé. Rechargez la demande pour reprendre.",
+      message: "La clé, les plafonds ou les modèles disponibles ont changé. Rechargez la demande pour reprendre.",
     });
     expect(await resolveAiRequest(OWNER, POLICY, {
       source: "personal_api_key", expectedConnectionId: "connexion-fictive",

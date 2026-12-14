@@ -1,3 +1,4 @@
+import { aiCeilingsSchema } from "@/lib/ai/request-ceilings";
 import { z } from "zod";
 
 import { AI_BILLING_SOURCES } from "@/lib/ai/access/contracts";
@@ -119,6 +120,7 @@ const priceExplanationSourceOptionSchema = z.discriminatedUnion("available", [
     available: z.literal(true),
     message: z.string(),
     models: z.array(priceExplanationModelSchema),
+    ceilings: aiCeilingsSchema.optional(),
     preferences: chatGptPreferencesSchema,
   }),
   z.object({ available: z.literal(false), message: z.string() }),

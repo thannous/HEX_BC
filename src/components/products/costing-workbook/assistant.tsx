@@ -8,7 +8,7 @@ import { AiRequestSettings } from "@/components/ai/AiRequestSettings";
 import { effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { Button } from "@/components/ui/button";
 import { supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import { fetchSuggestionProviders } from "@/lib/catalogue/costing-workbook-suggestions-client";
 import type {
@@ -30,7 +30,7 @@ export type WorkbookAssistant = {
   sources: CostingWorkbookSuggestionProvidersResponse | "loading" | "error" | null;
   provider: AiRequestSettingsValue["source"];
   selection?: AiRequestSettingsValue;
-  requestOptions: Pick<CostingWorkbookSuggestionsRequest, "provider" | "model" | "reasoning_effort">;
+  requestOptions: Pick<CostingWorkbookSuggestionsRequest, "provider" | "model" | "reasoning_effort" | "offerId">;
   settingsLocked: boolean;
   lockSettings: () => (() => void) | null;
   chooseSettings: (selection: AiRequestSettingsValue) => void;
@@ -99,7 +99,9 @@ export function useWorkbookAssistantState(): WorkbookAssistant {
     } else setSelection(next);
   }
 
-  const requestOptions = provider ? { provider, ...(preferences && { model: preferences.model, reasoning_effort: preferences.reasoningEffort }) } : {};
+  const requestOptions = provider ? { provider,
+    ...(provider === "personal_api_key" && { offerId: loaded?.providers.personal_api_key.offerId }),
+    ...(preferences && { model: preferences.model, reasoning_effort: preferences.reasoningEffort }) } : {};
   return { sources, provider, selection: loaded ? current : undefined, requestOptions, settingsLocked, lockSettings, chooseSettings, loadProviders };
 }
 
@@ -128,7 +130,7 @@ export function AssistantProviderSelect() {
         label: <><SparklesIcon className="size-3.5" aria-hidden="true" /> Propositions</>,
         rulesOnlyLabel: "Règles seules, sans IA",
       }}
-      keyCeiling={{ nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.shortQuestion }} />
+      keyCeiling={{ nanoUsd: aiCeiling("shortQuestion", sources.providers.personal_api_key) }} />
   );
 }
 

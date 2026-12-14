@@ -181,6 +181,14 @@ describe("structured preparation assistance", () => {
     expect(callStructuredAi).not.toHaveBeenCalled();
   });
 
+  it("never switches a confirmed key request to a newly selected subscription", async () => {
+    vi.mocked(readAiRequestDefaultSource).mockResolvedValue("chatgpt_plan");
+    const result = await generateTakeoffPreparationAssistance({ ...input(), offerId: "old-offer" });
+    expect(result.status).toBe("unavailable");
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(keyAccess.prepare).not.toHaveBeenCalled();
+  });
+
   it("writes with the member's own key, its model and its effort, when Mon profil chooses the key", async () => {
     vi.mocked(readAiRequestDefaultSource).mockResolvedValue("personal_api_key");
     vi.mocked(resolveAiRequest).mockResolvedValue({ ok: true, source: "personal_api_key",
@@ -225,7 +233,7 @@ describe("structured preparation assistance", () => {
       refused: false, schemaError: null });
     const exceeded = await generateTakeoffPreparationAssistance(input());
     expect(exceeded).toMatchObject({ status: "failed", proposals: [], questions: [],
-      message: `OpenAI a annoncé ${formatUsdCeiling(ceiling + 1_000_000_000)} pour cette assistance, au-delà de son plafond de ${formatUsdCeiling(ceiling)} : ses propositions ne sont pas reprises. Vérifiez votre consommation OpenAI. Vos données sont conservées ; continuez manuellement.` });
+      message: `OpenAI a annoncé ${formatUsdCeiling(ceiling + 1_000_000_000)} pour cette assistance, au-delà de son plafond : ses propositions ne sont pas reprises. Vérifiez votre consommation OpenAI. Vos données sont conservées ; continuez manuellement.` });
     expect(exceeded.provenance).toMatchObject({ model: null, token_count: null });
 
     keyAccess.execute.mockResolvedValue({ data: generated, model: "fixture-key-model", usage: { total: 42 }, costNanoUsd: null, refused: false, schemaError: null });

@@ -25,6 +25,7 @@ describe("Nomenclature de l’entreprise", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simuler janvier prochain" }));
     expect(screen.getByText("ABCDE-DEV-2701-1")).toBeVisible();
     expect(screen.getByText("ABCDE-COM-2701-1")).toBeVisible();
+    expect(screen.getByText("ABCDE-FAC-2701-1")).toBeVisible();
   });
 
   it("proposes a free alternative and limits new codes across all three categories", () => {
@@ -59,8 +60,11 @@ describe("Nomenclature de l’entreprise", () => {
     ]} />);
     expect(screen.getByText("XYZ-COM-2612-10_ORION_TUBEX.pdf")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Avenant/ })).not.toBeInTheDocument();
-    for (const name of ["Facture", "Situation de travaux", "Avoir", "Bon de livraison"]) {
-      expect(screen.getByRole("button", { name })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Bon de livraison" })).toBeDisabled();
+    for (const code of ["SIT", "FAC", "AVO"]) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(code) }));
+      expect(screen.getByText("XYZ-" + code + "-2612-1")).toBeVisible();
+      expect(screen.getByText(/Aperçu du numéro de suivi interne/)).toBeVisible();
     }
     fireEvent.change(screen.getByLabelText("Code entreprise"), { target: { value: "acm" } });
     fireEvent.click(screen.getByRole("button", { name: /^Devis/ }));

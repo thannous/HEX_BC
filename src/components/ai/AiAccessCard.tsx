@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { AiSpendingLimits } from "@/components/ai/AiSpendingLimits";
 import { AiAnalysisPreferencesCard } from "@/components/ai/AiAnalysisPreferencesCard";
 import { useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { ApiKeyAccessEntry } from "@/components/ai/ApiKeyAccessEntry";
@@ -38,6 +39,11 @@ export function AiAccessCard() {
             <AiAnalysisPreferencesCard keyState={keyState} chatgpt={chatgpt ?? null} onKeyStateChange={setKeyState} onChatGptChange={setChatGpt} />
           </div>
         ) : null}
+        {keyState && keyState.status !== "unavailable" && (
+          <div className="py-6">
+            <AiSpendingLimits key={keyState.status === "saved" ? keyState.connection.connectionId : "empty"} state={keyState} onSaved={setKeyState} />
+          </div>
+        )}
         <div className="pb-6">
           <ChatGptConnectionCard onOptionsChange={setChatGpt} selectedModel={chatgpt?.preferences?.model} />
         </div>

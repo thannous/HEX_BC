@@ -26,7 +26,8 @@ import { resolveDeducedPlanVersions, restorePlanSetOptions } from "@/lib/takeoff
 import { describeTakeoffRelaunchChoice } from "@/lib/takeoff/launch-request";
 import type { RelaunchPlanChoice, RelaunchPlanState } from "@/lib/takeoff/relaunch-plan-choice-server";
 import { describeTakeoffRequestUnitState } from "@/lib/takeoff/request-activity";
-import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
+import { formatAiCeiling } from "@/lib/ai/request-ceilings";
+import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "./TakeoffPaymentFields";
 import { TakeoffReasonText } from "./TakeoffReasonText";
 import { TakeoffPreparationHandAnalysis } from "./TakeoffPreparationHandAnalysis";
@@ -535,7 +536,11 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
         Relire la liste des postes
       </Button>
     </AlertDescription></Alert>;
-    const payer = !launchDisabled && (briefConfirmation ? briefPayer : <p>{keyPayment ? "Avec votre clé API OpenAI" : "Avec votre forfait ChatGPT"}</p>);
+    const keyLimit = keyPayment && !stale && payment.choice?.expectedMaxCostCents;
+    const payer = !launchDisabled && (briefConfirmation ? briefPayer : <p>
+      {keyPayment ? "Avec votre clé API OpenAI" : "Avec votre forfait ChatGPT"}
+      {keyLimit && <span className="block font-medium text-foreground">Plafond de {formatAiCeiling(keyLimit * TAKEOFF_NANO_USD_PER_CENT)}</span>}
+    </p>);
     const recovery = launchDisabled ? launchRecovery : null;
     // Keep an explicit choice visible while changing the source or model before launch.
     const paymentAtLaunch = Boolean(paymentShown && !briefConfirmation &&

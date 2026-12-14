@@ -889,6 +889,7 @@ describe("TakeoffPreparationPanel as a page, paying with the member's API key", 
     fireEvent.click(step("Vérifier et lancer"));
     const launchBar = within(await screen.findByRole("region", { name: "Lancement" }));
     expect(await launchBar.findByText(/Plafond pour cette demande avec votre clé API OpenAI/)).toBeVisible();
+    expect(launchBar.getByText("Plafond de 23,11 € (25,00 $ US)")).toBeVisible();
     expect(advanced()).not.toHaveAttribute("open");
     expect(launchBar.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
   });

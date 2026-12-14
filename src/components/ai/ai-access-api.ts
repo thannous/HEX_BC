@@ -7,6 +7,8 @@ import type {
 // The browser side of « Mon profil › Clé API ». The key is sent once, in the
 // body of a same-origin PUT; no response, URL, cookie or storage carries it back.
 
+import type { AiCeilings } from "@/lib/ai/request-ceilings";
+
 const ROOT = "/api/ai-access/api-key";
 
 export class AiAccessApiError extends Error {
@@ -30,6 +32,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const aiAccessApi = {
   state: () => request<ApiKeyAccessState>(""),
   refreshModels: () => request<ApiKeyAccessState>("", { method: "PATCH" }),
+  saveCeilings: (ceilings: AiCeilings, offerId: string) => request<ApiKeyAccessState>("", {
+    method: "PATCH", body: JSON.stringify({ ceilings, offerId }),
+  }),
   saveAnalysisPreferences: (preferences: AiAnalysisPreferences, connectionId: string | null) => request<ApiKeyAccessState>("", {
     method: "PATCH", body: JSON.stringify({ ...preferences, connectionId }),
   }),

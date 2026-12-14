@@ -39,9 +39,9 @@ describe("relecture du texte d’une demande de matériel", () => {
   it("reads on the member's key, imposed by the profile, within a short question's ceiling, and never on the plan", async () => {
     vi.mocked(resolveAiRequest).mockResolvedValue(KEY as never);
     await expect(suggestMaterialRequestText({ projectId: PROJECT, texts })).resolves.toMatchObject({ ok: true });
-    expect(resolveAiRequest).toHaveBeenCalledWith(context, { allowedSources: ["chatgpt_plan", "personal_api_key"], sourcePolicy: "profile" });
+    expect(resolveAiRequest).toHaveBeenCalledWith(context, { allowedSources: ["chatgpt_plan", "personal_api_key"], sourcePolicy: "profile" }, { expectedConnectionId: undefined });
     expect(callApiKeyStructured).toHaveBeenCalledExactlyOnceWith(context, expect.objectContaining({
-      preferences: PREFERENCES, connection: KEY.connection, ceilingNanoUsd: 100_000_000,
+      preferences: PREFERENCES, connection: KEY.connection, ceilingNanoUsd: 5_410_000_000,
     }));
     expect(callStructuredAi).not.toHaveBeenCalled();
   });

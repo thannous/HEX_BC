@@ -1,5 +1,6 @@
 "use client";
 
+import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
 import { useId, useRef, useState } from "react";
 import { assistTakeoffPreparationAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ export function BriefDocumentFraming({ projectId, draft, sources, save, disabled
   disabled: boolean;
   onChange: (draft: TakeoffPreparation) => void;
 }) {
+  const offer = useProfileKeyCeiling("generationOrDocument");
   const hint = useId();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [notice, setNotice] = useState("");
@@ -58,7 +60,7 @@ export function BriefDocumentFraming({ projectId, draft, sources, save, disabled
       const basis = previewBasis();
       const expectedRevision = await save();
       const answer = unwrapTakeoffActionResult(await assistTakeoffPreparationAction({
-        projectId, expectedRevision, briefReview: { documentIds: ids, sourceFingerprint, briefUpdatedAt, instruction },
+        projectId, expectedRevision, ...(offer && { offerId: offer.offerId }), briefReview: { documentIds: ids, sourceFingerprint, briefUpdatedAt, instruction },
       }));
       if (answer.document_roles && answer.status === "available") setPreview({ answer, basis, choices: {} });
       else setNotice(answer.message);
@@ -71,6 +73,7 @@ export function BriefDocumentFraming({ projectId, draft, sources, save, disabled
   }
 
   return <div className="mt-2 grid min-w-0 gap-2 border-t border-border pt-2">
+    {offer && <p className="text-sm text-muted-foreground">{offer.notice}</p>}
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button type="button" size="sm" variant="outline" aria-describedby={hint}
         disabled={disabled || busy || Boolean(hold)} onClick={propose}>

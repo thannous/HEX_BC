@@ -6,7 +6,7 @@ import { ReasoningEffortSelect } from "@/components/ai/ReasoningEffortSelect";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { supportsReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import {
   AI_REQUEST_PROFILE_UNREADABLE, AI_REQUEST_SOURCE_LABELS, aiRequestKeyCeilingMessage, defaultAiRequestSettings,
@@ -29,7 +29,7 @@ type Props = Readonly<{
   keepUnofferedEffort?: boolean;
   /** Show a selected model that is absent from the source's catalogue as an unavailable option. */
   keepUnofferedModel?: boolean;
-  keyCeiling?: { nanoUsd: number; message?: (ceiling: string) => string };
+  keyCeiling?: { nanoUsd: number; multiplier?: number; message?: (ceiling: string) => string };
   messageId?: string;
 }>;
 
@@ -51,7 +51,7 @@ export function AiRequestSettings({
   const defaultMessage = defaultSource === null ? AI_REQUEST_PROFILE_UNREADABLE
     : !defaultOption?.available ? `Source par défaut indisponible : ${defaultOption?.message ?? "Choisissez une source disponible."}` : null;
   const ceiling = keyCeiling && source === "personal_api_key" && option?.available
-    ? formatUsdCeiling(keyCeiling.nanoUsd) : null;
+    ? formatAiCeiling(keyCeiling.nanoUsd, keyCeiling.multiplier) : null;
   const message = ceiling
     ? (keyCeiling?.message ?? aiRequestKeyCeilingMessage)(ceiling)
     : option?.message ?? defaultMessage;

@@ -44,7 +44,7 @@ describe("GeneratedOuvrageSourceForm", () => {
     const effort = screen.getByLabelText("Effort de raisonnement");
     expect(readGeneratedOuvrageAiOptions).toHaveBeenCalledWith(VERSION_ID);
     expect(source).toHaveValue("personal_api_key");
-    expect(source).toHaveAccessibleDescription(/1,00 \$ US au plus par demande/);
+    expect(source).toHaveAccessibleDescription(/5,00 € \(5,41 \$ US\) au plus par demande/);
     expect(model).toHaveValue("key-default");
     expect(effort).toHaveValue("medium");
     expect(onGenerate).not.toHaveBeenCalled();

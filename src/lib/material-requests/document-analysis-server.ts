@@ -1,4 +1,5 @@
 import "server-only";
+import { aiCeiling, type CeilingSource } from "@/lib/ai/request-ceilings";
 
 import type { z } from "zod";
 
@@ -35,7 +36,7 @@ const REQUEST_POLICY = {
   usage: "photos", allowedSources: ["chatgpt_plan", "personal_api_key"], sourcePolicy: "profile",
 } as const;
 
-type AnalysisModelOptions = { preferences: ChatGptPreferences | null } & (
+type AnalysisModelOptions = CeilingSource & { preferences: ChatGptPreferences | null } & (
   | { billingSource: "chatgpt_plan"; models: ChatGptAvailableModel[]; connectionId: null }
   | { billingSource: "personal_api_key"; models: ApiKeyOfferedModel[]; connectionId: string | null }
 );
@@ -52,7 +53,7 @@ export async function readPhotoAnalysisModelOptions(
   if (!option?.ok) throw new Error(option?.message);
   if (billingSource === "personal_api_key") {
     if (!option.connection) throw new Error(AI_REQUEST_KEY_MISSING);
-    return { billingSource, models: option.models, connectionId: option.connection.id, preferences: option.preferences };
+    return { billingSource, models: option.models, ...(option.connection.ceilings && { ceilings: option.connection.ceilings }), connectionId: option.connection.id, preferences: option.preferences };
   }
   return { billingSource, models: option.models, connectionId: null, preferences: option.preferences };
 }
@@ -123,20 +124,20 @@ export async function prepareMaterialRequestDocumentAnalysis(
   }
 
   return async <T>({
-    prompt, schema, file, promptVersion, ceiling, signal,
+    prompt, schema, file, promptVersion, signal,
   }: {
     prompt: string;
     schema: z.ZodType<T>;
     file: ApiKeyStructuredFile;
     promptVersion: string;
-    ceiling: number;
     signal?: AbortSignal;
   }): Promise<{ data: T; model: string }> => {
     signal?.throwIfAborted();
     if (selection.connection) {
+      const ceiling = aiCeiling("generationOrDocument", selection.connection);
       const api = openAiApiKeyAccess();
       const prepared = await api.prepare(context, {
-        ...selection.preferences, expectedVersion: selection.connection.version, prompt, schema,
+        ...selection.preferences, expectedVersion: selection.connection.version, expectedConnectionId: selection.connection.id, prompt, schema,
         files: [file], allotmentNanoUsd: ceiling, outputCap: 32_000, minOutputTokens: 4_096, signal,
       });
       const answer = await api.execute<T>(context, prepared, { timeoutMs: MATERIAL_REQUEST_PHOTO_ANALYSIS_TIMEOUT_MS, signal });

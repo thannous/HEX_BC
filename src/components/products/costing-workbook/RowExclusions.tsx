@@ -16,9 +16,8 @@ import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { CHATGPT_REASONING_EFFORT_LABELS, chatGptReasoningEffortSchema } from "@/lib/ai/chatgpt-model-preferences";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { AI_REQUEST_SOURCE_LABELS } from "@/lib/ai/request-settings";
 import type { CostingWorkbookColumnInspection } from "@/lib/catalogue/costing-workbook";
 import { workbookCellText, workbookCellValue } from "@/lib/catalogue/costing-workbook-edits";
@@ -130,7 +129,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
     : undefined;
   const activeEffort = chatGptReasoningEffortSchema.safeParse(requestOptions.reasoning_effort).data;
   const sourceLabel = provider ? AI_REQUEST_SOURCE_LABELS[provider] : null;
-  const keyConnectionId = provider === "personal_api_key" ? sharedAi?.options?.keyConnectionId : null;
+  const keyConnectionId = provider === "personal_api_key" ? apiKey?.offerId : null;
   const payerReady = !sharedAi || provider !== "personal_api_key" || Boolean(keyConnectionId && !sharedAi.pending);
   const canAnalyse = visible && !disabled && !settingsLocked && !loading && criterion.trim().length > 0 && total > 0
     && (useReliabilityFilter || (sourceOptions !== null && provider !== null && payerReady));
@@ -276,7 +275,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
   }, [visible, workbookActive]);
 
   const longAnalysis = !useReliabilityFilter && requests.length > LONG_ANALYSIS_REQUESTS;
-  const ceiling = provider === "personal_api_key" ? formatUsdCeiling(requests.length * AI_REQUEST_CEILINGS_NANO_USD.shortQuestion) : null;
+  const ceiling = provider === "personal_api_key" ? formatAiCeiling(aiCeiling("shortQuestion", apiKey), requests.length) : null;
   function submit() {
     if (!canAnalyse || pending.current) return;
     if (longAnalysis) {
@@ -347,7 +346,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
                 }} scopeChoices={sourceOptions ? {
                   sources: sourceOptions.providers, defaultSource: sourceOptions.defaultProvider,
                   choice: settings, onChange: chooseSettings, allowRulesOnly: true,
-                } : undefined} keyCeiling={AI_REQUEST_CEILINGS_NANO_USD.shortQuestion} />
+                } : undefined} keyCeiling={aiCeiling("shortQuestion", apiKey)} />
               ) : <Popover>
                 <PopoverTrigger render={<Button type="button" aria-label="Réglages IA" variant="ghost" size="sm"
                   className="h-auto max-w-full rounded-full px-2 py-2 text-left text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) aria-expanded:bg-(--workbook-composer-control) aria-expanded:text-(--workbook-composer-text)"

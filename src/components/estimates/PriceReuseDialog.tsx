@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import {
   arbitrateEstimatePriceReuse,
@@ -224,6 +224,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
         const chunk = requested.slice(start, start + batchSize);
         const result = await arbitrateEstimatePriceReuse(targetVersionId, {
           reference_version_id: preview.reference.version_id, reference_updated_at: preview.reference.updated_at,
+          ...(onKey && { offerId: preview.arbiters.personal_api_key.offerId }),
           provider, line_ids: chunk.map((line) => line.line_id),
           ...(preferences && { model: preferences.model, reasoning_effort: preferences.reasoningEffort }),
         });
@@ -350,7 +351,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                         setKeyProgress(undefined);
                         setAiStatus(null);
                       }}
-                      keyCeiling={{ nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.shortQuestion }} />
+                      keyCeiling={{ nanoUsd: aiCeiling("shortQuestion", aiSources.personal_api_key) }} />
                     <div className="mt-6 flex flex-wrap gap-2">
                       <Button type="button" variant="outline" size="md" onClick={() => void arbitrate()}
                         disabled={!aiSettings.source || isBusy || toArbitrate.length === 0}>

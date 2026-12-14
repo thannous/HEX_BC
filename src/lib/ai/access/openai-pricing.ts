@@ -81,12 +81,11 @@ export const OPENAI_LIVE_PRICING = {
 /** Message framing and the request's own overhead. */
 const REQUEST_OVERHEAD_TOKENS = 1_000;
 
-/** 1,00 $ US per lab essai (all its key configurations together). */
-export const LAB_API_KEY_CEILING_NANO_USD = 1_000_000_000;
 /** Below this output budget an extraction cannot hold a useful answer (reasoning included): the call is refused. */
 export const LAB_MIN_USEFUL_OUTPUT_TOKENS = 8_000;
 /** The model test of « Mon profil »: a minimal answer, no document. */
 export const MODEL_TEST_MAX_OUTPUT_TOKENS = 1_024;
+/** Technical bound for the fixed, document-free diagnostic. Personal limits can be stricter. */
 export const MODEL_TEST_CEILING_NANO_USD = 100_000_000;
 /** The serialized text-only input and schema (checked before sending in openai-api.ts). */
 export const MODEL_TEST_INPUT_BYTES_MAX = 1_000;

@@ -529,15 +529,29 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(keyEntry.getByText(/petit appel facturable sur votre compte API OpenAI, au plus 0,02 \$ US, sans aucun document client/)).toBeVisible();
     await keyEntry.getByRole("button", "Tester le modèle", { exact: true }).click();
     await expect(keyEntry.getByText(/^Modèle testé le .* : gpt-6\.1-terra a répondu\. Coût estimé : moins de 0,01 \$ US\.$/)).toBeVisible();
-    const state = await apiRequest<{ data: unknown }>(browser, "GET", "/api/ai-access/api-key");
+    const state = await apiRequest<{ data: { connection: { offerId: string } } }>(browser, "GET", "/api/ai-access/api-key");
     expect(state.body.data).toMatchObject({ status: "saved", connection: { provider: "openai", suffix, verification: "models_listed", version: 1,
       lastTest: { model: "gpt-6.1-terra" }, lastUsedAt: null } });
     for (const [model, price] of [["gpt-6.3-astra", "0,09"], ["gpt-6.2-astra", "0,09"], ["gpt-6.2-sol", "0,03"]]) {
       await testModel.selectOption({ value: model });
-      await expect(keyEntry.getByText(`Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${price} $ US, sans aucun document client.`, { exact: true })).toBeVisible();
+      await expect(keyEntry.getByText(`Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${price} $ US, sans aucun document client. Plafond de question courte de 5,00 € (5,41 $ US).`, { exact: true })).toBeVisible();
       await keyEntry.getByRole("button", "Tester le modèle", { exact: true }).click();
       await expect(keyEntry.getByText(`: ${model} a répondu.`, { exact: false })).toBeVisible();
     }
+    const labLimit = screen.getByLabel("Essai du laboratoire", { exact: true });
+    const saveLimits = screen.getByRole("button", "Enregistrer les plafonds", { exact: true });
+    await expect(labLimit).toHaveValue("5,00");
+    await expect(screen.getByLabel("Lot de pièces", { exact: true })).toHaveValue("5,00");
+    await labLimit.fill("0");
+    await expect(saveLimits).toBeDisabled();
+    await labLimit.fill("2,50");
+    await expect(screen.getByText("Soit 2,70 $ US", { exact: true })).toBeVisible();
+    await saveLimits.click();
+    await expect(screen.getByText("Plafonds enregistrés.", { exact: true })).toBeVisible();
+    await browser.reload();
+    await expect(labLimit).toHaveValue("2,50");
+    await expect(screen.getByLabel("Message de l’assistant", { exact: true })).toHaveValue("5,00");
+    await labLimit.scrollIntoView();
     const profileScreenshot = await app.screenshot("lab05-profile-key-saved-1440");
 
     // The lab, ChatGPT disconnected: drawing it reaches neither the Keychain nor OpenAI; the source is picked explicitly.
@@ -560,8 +574,8 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     // Keep the historical Terra billing and redaction checks on an explicit selection.
     await config.getByLabel("Modèle").selectOption({ value: "gpt-6.1-terra" });
     await config.getByLabel("Effort").selectOption({ value: "medium" });
-    await expect(screen.getByRole("status", "Plafond de la clé API")).toHaveText("Clé API OpenAI · facturé sur votre compte · plafond 1,00 $ US. "
-      + "OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond.");
+    await expect(screen.getByRole("status", "Plafond de la clé API")).toHaveText("Clé API OpenAI · Plafond de l’essai 2,50 € (2,70 $ US)");
+    const offerScreenshot = await app.screenshot("lab05-plafond-avant-envoi-1440");
     const launched = await launchLabRun(browser, () => screen.getByRole("button", "Lancer · 1 configuration").click());
     expect(launched.status).toBe(201);
     expect(heldHistory.reproduced()).toBe(true);
@@ -584,17 +598,17 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     expect(run.configs[0]).toMatchObject({ provider: "api_key", api_provider: "openai", model: "gpt-6.1-terra", reasoning_effort: "medium", status: "ok",
       error_code: null, usage: { input: 2_400, output: 180, reasoning: 120, total: 2_700 },
       billing: { source: "personal_api_key", provider: "openai", place: "local", currency: "USD", model_used: "gpt-6.1-terra-2026-10-01",
-        service_tier: "default", cost_nano_usd: 2_000 * 1_000 + 400 * 50 + 300 * 5_000, ceiling_nano_usd: 1_000_000_000, allotment_nano_usd: 1_000_000_000,
+        service_tier: "default", cost_nano_usd: 2_000 * 1_000 + 400 * 50 + 300 * 5_000, ceiling_nano_usd: 2_700_000_000, allotment_nano_usd: 2_700_000_000,
         input_tokens_counted: 40_000, max_output_tokens: 32_000, bound_nano_usd: 40_000 * 2_500 + 32_000 * 5_000, connection_version: 1,
         usage: { input: 2_400, cached_input: 400, cache_write: 0, output: 300, reasoning: 120, total: 2_700 } },
       score: { precision: 1, recall: 1, matched: 2 } });
 
-    // A page that showed another key (its identity unknown to this member's record) is refused before the Keychain or OpenAI is reached.
+    // The previous ceiling on this same key is refused before the Keychain or OpenAI is reached.
     const session = await sessionCookies(member.email);
     const beforeStale = (await readTransport()).length;
     const stale = await rawRequest({ method: "POST", path: "/api/admin/takeoff/lab/runs", host: `127.0.0.1:${port}`, cookie: session.header, origin,
       body: { documentId: DOCUMENT, campaign: "cle-api-perimee", taskId: "extraction-niveau-c", crop: null, prompt: run.prompt.text, image: null,
-        configs: [{ provider: "api_key", apiProvider: "openai", model: "gpt-6.1-terra", reasoningEffort: "medium", connectionId: randomUUID() }] } });
+        configs: [{ provider: "api_key", apiProvider: "openai", model: "gpt-6.1-terra", reasoningEffort: "medium", connectionId: state.body.data.connection.offerId }] } });
     expect([stale.status, JSON.parse(stale.body).error?.code]).toEqual([409, "AI_KEY_PAGE_STALE"]);
     expect((await readTransport()).slice(beforeStale)).toEqual([]);
 
@@ -630,6 +644,11 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await app.open(`${origin}/dashboard/profile`);
     await expect(keyEntry.getByText(masked, { exact: true })).toBeVisible();
     await expect(keyEntry.getByText("Jamais", { exact: true })).toHaveCount(0);
+    await expect(labLimit).toHaveValue("2,50");
+    await screen.getByRole("button", "Rétablir 5 € partout").click();
+    await expect(labLimit).toHaveValue("5,00");
+    await saveLimits.click();
+    await expect(screen.getByText("Plafonds enregistrés.", { exact: true })).toBeVisible();
     // Explicitly choosing this key in the profile starts a new preference at Astra 6.3 / high.
     // The test-model selector above must not have changed the default or started a generation.
     const defaults = accessCard.getByRole("region", "Réglages IA par défaut", { exact: true });
@@ -663,6 +682,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     const panel = screen.getByRole("region", "Assistant MergeOne", { exact: true });
     await panel.getByTestId("assistant-input").fill("LAB05 Quelle page est ouverte ?");
     await expect(panel.getByTestId("assistant-send")).toBeEnabled();
+    await expect(panel.getByText("Clé API · 5,00 € (5,41 $ US) au plus par message", { exact: true })).toBeVisible();
     await panel.getByTestId("assistant-send").click();
     await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Vous êtes sur l’accueil de MergeOne.", { timeout: 60_000 });
     expect((await readTransport()).slice(transportStart + sent.length)).toEqual([
@@ -688,7 +708,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     const anonymous = await rawRequest({ method: "GET", path: "/api/ai-access/api-key", host: `127.0.0.1:${port}` });
     expect(anonymous.status).toBe(401);
     await writeFile(path.join(artifacts, "lab05-evidence.json"), JSON.stringify({ runId: run.id, echoRunId: echoRun.id, suffix,
-      keySha256: createHash("sha256").update(key).digest("hex"), transport: sent.length, screenshots: { profileScreenshot, labScreenshot } }, null, 2));
+      keySha256: createHash("sha256").update(key).digest("hex"), transport: sent.length, screenshots: { profileScreenshot, offerScreenshot, labScreenshot } }, null, 2));
   } finally {
     heldHistory?.release();
     // The sentinel: the key is in no stored file, transport entry, evidence, result file of this journey written so far,

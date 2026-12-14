@@ -111,6 +111,25 @@ function access(fetch: OpenAiApiKeyDeps["fetch"], keychain = memoryKeychain(), o
   return { service, keychain };
 }
 
+it("keeps the active key with a changed offer and refuses a diagnostic above the personal limit", async () => {
+  const { DEFAULT_AI_CEILINGS } = await import("@/lib/ai/request-ceilings");
+  const provider = fakeOpenAi(usual("OK"));
+  const { service, keychain } = access(provider.fetch);
+  const saved = await service.save(OWNER, { key: fictionalKey() });
+  if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Missing key");
+  const { connectionId, offerId } = saved.state.connection;
+  const previousReads = keychain.state.reads;
+  const ceilings = { ...DEFAULT_AI_CEILINGS, shortQuestion: 1 };
+  const changed = await service.saveCeilings(OWNER, { offerId: offerId!, ceilings });
+  if (changed.status !== "saved") throw new Error("Missing key");
+  expect(changed.connection.connectionId).toBe(connectionId);
+  expect(changed.connection.offerId).not.toBe(offerId);
+  expect((await access(provider.fetch, keychain).service.state(OWNER))).toEqual(changed);
+  expect(keychain.state.reads).toBe(previousReads);
+  await expect(service.test(OWNER, "gpt-6.3-astra")).rejects.toMatchObject({ code: "AI_KEY_CEILING" });
+  expect(provider.sent).toHaveLength(1);
+});
+
 async function storedFiles() {
   const names = await readdir(directory).catch(() => []);
   return Promise.all(names.filter((name) => name.endsWith(".json")).map((name) => readFile(path.join(directory, name), "utf8")));
@@ -152,7 +171,7 @@ describe("streamed assistant requests with a personal key", () => {
     if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Expected a saved key");
     vi.spyOn(openAiApi, "openAiApiKeyAccess").mockReturnValue(service);
     return createAssistantModel({ owner: OWNER, instructions: "Lire le devis.", access: {
-      source: "personal_api_key", connectionVersion: saved.state.connection.version, connectionId: saved.state.connection.connectionId, preferences,
+      source: "personal_api_key", ceilingNanoUsd: 500_000_000, connectionVersion: saved.state.connection.version, connectionId: saved.state.connection.connectionId, preferences,
     }, tools });
   }
 
@@ -435,7 +454,7 @@ describe("add and verify a key", () => {
       const error = await failure(service.save(OWNER, { key: fictionalKey() }));
       expect([error.code, error.message]).toEqual(["AI_KEY_REFUSED", "OpenAI a refusé cette clé. Remplacez-la dans Mon profil pour poursuivre."]);
       expect(keychain.items.size).toBe(0);
-      expect(await service.state(OWNER)).toEqual({ status: "empty", placeLabel: "Sur ce Mac" });
+      expect(await service.state(OWNER)).toEqual({ status: "empty", offerId: expect.any(String), placeLabel: "Sur ce Mac" });
     }
   });
 
@@ -581,7 +600,7 @@ describe("replace and remove", () => {
     await service.save(OWNER, { key });
     const remove = keychain.store.remove;
     keychain.store.remove = async () => { throw new SecretStoreError("locked"); };
-    expect(await service.remove(OWNER)).toEqual({ status: "empty", placeLabel: "Sur ce Mac",
+    expect(await service.remove(OWNER)).toEqual({ status: "empty", offerId: expect.any(String), placeLabel: "Sur ce Mac",
       notice: "Clé retirée de MergeOne : aucun nouvel appel ne l’utilisera. Son élément du Trousseau sera supprimé à la prochaine ouverture du Trousseau." });
     expect(await metadata()).toMatchObject({ connections: {}, retired: [{ version: 1 }] });
     expect(keysIn(keychain)).toEqual([[itemName(1), key]]);
@@ -611,7 +630,7 @@ describe("replace and remove", () => {
     const error = await failure(saving);
     expect([error.code, error.message]).toEqual(["AI_KEY_CHANGED_DURING_SAVE",
       "La clé a été remplacée ou retirée pendant la vérification de la nouvelle : rien n’a été enregistré. Rechargez la page et recommencez."]);
-    expect(await service.state(OWNER)).toEqual({ status: "empty", placeLabel: "Sur ce Mac" });
+    expect(await service.state(OWNER)).toEqual({ status: "empty", offerId: expect.any(String), placeLabel: "Sur ce Mac" });
     expect(keychain.items.size).toBe(0);
   });
 
@@ -641,7 +660,7 @@ describe("replace and remove", () => {
     await writeFile(record, "{ not a record");
     const { service } = access(fakeOpenAi(() => listed()).fetch);
     const notice = "Le descriptif local de la clé était illisible : aucune clé n’est considérée comme enregistrée. Enregistrez-la de nouveau.";
-    expect(await service.state(OWNER)).toEqual({ status: "empty", placeLabel: "Sur ce Mac", notice });
+    expect(await service.state(OWNER)).toEqual({ status: "empty", offerId: expect.any(String), placeLabel: "Sur ce Mac", notice });
     const { service: withoutKeychain } = access(fakeOpenAi(() => listed()).fetch, undefined, { secretStore: () => null });
     expect(await withoutKeychain.state(OWNER)).toMatchObject({ status: "unavailable", notice });
     expect(await service.remove(OWNER)).toMatchObject({ status: "empty" });
@@ -672,7 +691,7 @@ describe("replace and remove", () => {
     const replaced = await service.save(OWNER, { key: second });
     expect(replaced).toMatchObject({ state: { connection: { suffix: second.slice(-4), version: 2, lastTest: null } } });
     expect(keysIn(keychain)).toEqual([[itemName(2), second]]);
-    expect(await service.remove(OWNER)).toEqual({ status: "empty", placeLabel: "Sur ce Mac" });
+    expect(await service.remove(OWNER)).toEqual({ status: "empty", offerId: expect.any(String), placeLabel: "Sur ce Mac" });
     expect(keychain.items.size).toBe(0);
     const sent = openai.sent.length;
     expect((await failure(service.test(OWNER, "gpt-6.1-terra"))).code).toBe("AI_KEY_MISSING");

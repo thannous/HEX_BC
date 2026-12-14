@@ -65,7 +65,7 @@ export async function loadAssistantAiOptions(expected?: { userId: string; tenant
       const option = options[source];
       if (!option) continue;
       sources[source] = option.ok
-        ? { available: true, message: option.message, models: option.models, preferences: option.preferences }
+        ? { available: true, message: option.message, models: option.models, ...(option.connection?.ceilings && { ceilings: option.connection.ceilings }), preferences: option.preferences }
         : { available: false, message: option.message };
     }
     const key = options.personal_api_key;

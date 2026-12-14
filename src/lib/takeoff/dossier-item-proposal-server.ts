@@ -6,7 +6,7 @@ import { PDFDocument } from "pdf-lib";
 
 import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { callApiKeyStructured } from "@/lib/ai/api-key-structured-call";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
@@ -45,7 +45,6 @@ const stale = () => conflict("Le dossier ou la liste des postes a changé. Recha
 // « Proposer depuis les plans » follows the profile's source, never the other one.
 const PROPOSAL_POLICY = { allowedSources: ["chatgpt_plan", "personal_api_key"], sourcePolicy: "profile" } as const;
 // Up to 40 plan pages and the CCTP's prescriptions in one generation: a document-sized request.
-const PROPOSAL_KEY_CEILING_NANO_USD = AI_REQUEST_CEILINGS_NANO_USD.generationOrDocument;
 type PlanPage = Pick<DossierItemProposal["items"][number]["evidence"][number], "documentId" | "name" | "page">;
 
 export function projectDossierPostes(items: DossierModelItem[], planPages: PlanPage[]): DossierItemProposal["items"] {
@@ -193,9 +192,9 @@ async function readDossier(context: AuthenticatedTenantContext, projectId: strin
     omittedCctp: offeredCctp.filter(({ document_id }) => omittedCctp.has(document_id)).map(({ document_name }) => document_name).slice(0, 20) };
 }
 
-async function generateProposal(context: AuthenticatedTenantContext, projectId: string, planSetId: string, expectedRevision: number) {
+async function generateProposal(context: AuthenticatedTenantContext, projectId: string, planSetId: string, expectedRevision: number, offerId?: string) {
   // The source, model and effort of « Mon profil », imposed: a refusal (no key, no model, source unavailable) says why.
-  const selection = await resolveAiRequest(context, PROPOSAL_POLICY);
+  const selection = await resolveAiRequest(context, PROPOSAL_POLICY, { expectedConnectionId: offerId });
   if (!selection.ok) throw unprocessableEntity(selection.message);
   const { files, planPages, toldCctp, ...dossier } = await readDossier(context, projectId, planSetId, true);
   const options = {
@@ -217,7 +216,7 @@ async function generateProposal(context: AuthenticatedTenantContext, projectId: 
     const generated = selection.connection
       ? await callApiKeyStructured(context, {
         ...options, preferences: selection.preferences, connection: selection.connection,
-        ceilingNanoUsd: PROPOSAL_KEY_CEILING_NANO_USD, outputCap: 32_000, minOutputTokens: 4_096,
+        ceilingNanoUsd: aiCeiling("generationOrDocument", selection.connection), outputCap: 32_000, minOutputTokens: 4_096,
       })
       : await callStructuredAi(options, undefined, selection.preferences);
     items = projectDossierPostes(generated.data.items, planPages);
@@ -259,7 +258,7 @@ export async function prepareDossierItemList(rawProjectId: string, request: unkn
     throw conflict("Une DPGF exploitable fournit la liste des postes. Rechargez la liste des postes de l’affaire.");
   }
   const revision = stored?.row.revision ?? 0;
-  if (input.kind === "generate") return generateProposal(context, projectId, input.planSetId, revision);
+  if (input.kind === "generate") return generateProposal(context, projectId, input.planSetId, revision, input.offerId);
   const expectedRevision = input.proposal.expectedRevision;
   if (expectedRevision !== revision) {
     const receipt = await recordedByIntent(service, scope, input.intentKey, gestureSha256!);

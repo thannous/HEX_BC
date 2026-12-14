@@ -40,6 +40,7 @@ type Props = {
   confirmLabel?: string;
   onCancel: () => void;
   suggest?: Suggest;
+  suggestionNotice?: string;
 };
 
 function rowOf(line: MaterialRequestLineInput, id: number): Row {
@@ -58,7 +59,7 @@ export function MaterialRequestPastePreview({ text, ...props }: Props) {
 }
 
 function PasteReview({
-  parsed, limit, busy, onCancel, onConfirm, canConfirm = true, confirmLabel, suggest,
+  parsed, limit, busy, onCancel, onConfirm, canConfirm = true, confirmLabel, suggest, suggestionNotice,
 }: Omit<Props, "text"> & { parsed: MaterialRequestLineInput[] }) {
   const labelId = useId();
   const nextId = useRef(parsed.length);
@@ -214,6 +215,7 @@ function PasteReview({
           );
         })}
       </ol>
+      {suggest && candidates.length > 0 && suggestionNotice && <p className="text-sm text-muted-foreground">{suggestionNotice}</p>}
       {note ? <p role="status" className="text-xs text-muted-foreground">{note}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" loading={busy}
