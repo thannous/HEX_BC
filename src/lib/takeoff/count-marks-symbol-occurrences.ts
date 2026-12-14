@@ -1,0 +1,127 @@
+import type { indexRasterPage, RasterPage } from "./count-marks-symbol-bits";
+import { boxArea, type Box } from "./vectors/geometry";
+
+export type SymbolOccurrence = { box: Box; x: number; y: number; confidence: number };
+
+export function collapseSymbolOccurrences<T extends SymbolOccurrence>(hits: T[]) {
+  const found: T[] = [];
+  for (const hit of hits.sort((a, b) => b.confidence - a.confidence)) {
+    const { box } = hit;
+    const spans = (value: Box) => Math.min(value.x1 - value.x0, value.y1 - value.y0);
+    if (found.some((other) => {
+      const overlapX = Math.min(box.x1, other.box.x1) - Math.max(box.x0, other.box.x0);
+      if (overlapX <= 0) return false;
+      const overlapY = Math.min(box.y1, other.box.y1) - Math.max(box.y0, other.box.y0);
+      if (overlapY <= 0) return false;
+      const area = Math.min(boxArea(box), boxArea(other.box));
+      return area > 0 && overlapX * overlapY >= area * 0.55
+        && Math.hypot(hit.x - other.x, hit.y - other.y) <= 0.42 * Math.min(spans(box), spans(other.box));
+    })) continue;
+    found.push(hit);
+  }
+  return found;
+}
+
+// An excluded copy must not reappear as an approximation shifted just
+// across a boundary. Two bits per origin on affected rows only, one
+// for exact copies and the other for copies with extra ink. Neither
+// takes a place in the page's result or candidate budget.
+export type ExcludedOrigins = {
+  width: number; height: number; rows: Array<Uint32Array | undefined>;
+  score?: (x: number, y: number) => number;
+};
+
+function nearExcluded({ rows, width, height }: ExcludedOrigins, b: Box, suppress: (box: Box, noisy: boolean) => boolean) {
+  const firstWord = Math.max(0, b.x0 - width + 1) >>> 5;
+  for (let y = Math.max(0, b.y0 - height + 1); y < b.y1 && y < rows.length; y++) {
+    const row = rows[y];
+    if (!row) continue;
+    for (let k = firstWord; k * 32 < b.x1; k++) {
+      const perfect = row[2 * k];
+      let mask = perfect | row[2 * k + 1];
+      while (mask) {
+        const bit = mask & -mask;
+        const x = k * 32 + 31 - Math.clz32(bit);
+        if (suppress({ x0: x, y0: y, x1: x + width, y1: y + height }, !(perfect & bit))) return true;
+        mask &= mask - 1;
+      }
+    }
+  }
+  return false;
+}
+
+// Only a full-size, pixel-checked copy can absorb a shifted match or a
+// smaller crop. Unrelated approximations retain their usual distance test.
+export function preferCompleteSymbols<T extends SymbolOccurrence>(found: T[], exact: T[], anchored: T[],
+  countInk: ReturnType<typeof indexRasterPage>["countInk"], page: Pick<RasterPage, "width" | "height">, expired: () => boolean,
+  excluded?: ExcludedOrigins) {
+  if (!exact.length && !anchored.length && !excluded) return found;
+  const preferred: T[] = [];
+  let work = 0, stopped = false;
+  function interrupted() {
+    if (!stopped && work++ % 32 === 0) stopped = expired();
+    return stopped;
+  }
+  const complete = exact.concat(anchored);
+  // In a repeating symbol the last stripe can coincide with a pipe
+  // running beyond both ends of a side. For the same pixel score,
+  // prefer an alignment that doesn't cut that line out of the page.
+  function clipsLine({ x0, y0, x1, y1 }: Box) {
+    const w = x1 - x0 + 2, h = y1 - y0 + 2;
+    return (y0 > 0 && y1 < page.height &&
+      (countInk(x0, y0 - 1, 1, h) === h || countInk(x1 - 1, y0 - 1, 1, h) === h)) ||
+      (x0 > 0 && x1 < page.width &&
+      (countInk(x0 - 1, y0, w, 1) === w || countInk(x0 - 1, y1 - 1, w, 1) === w));
+  }
+  function byFit(candidates: T[]) {
+    if (candidates.length < 2) return candidates;
+    return candidates.map(hit => ({ hit, cut: Number(clipsLine(hit.box)) }))
+      .sort((a, b) => b.hit.confidence - a.hit.confidence || a.cut - b.cut)
+      .map(entry => entry.hit);
+  }
+  function covered(hit: T, rank: "exact" | "noisy" | "approximate") {
+    if (interrupted()) return true;
+    const b = hit.box;
+    const clipped = rank !== "approximate" && clipsLine(b);
+    const covers = (a: Box) => {
+      if (b.x0 >= a.x0 && b.y0 >= a.y0 && b.x1 <= a.x1 && b.y1 <= a.y1) return true;
+      const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
+      const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
+      if (w <= 0 || h <= 0) return false;
+      const fraction = rank !== "exact" || (clipped && !clipsLine(a)) ? 0.45 : 0.9;
+      const minArea = fraction * Math.max(boxArea(a), boxArea(b));
+      // A smaller-scale crop may fit almost entirely within the full
+      // symbol even when it doesn't occupy half of its area.
+      if (w * h < minArea && (rank !== "approximate" || w * h * 3 < 2 * boxArea(b))) return false;
+      return countInk(x, y, w, h) >= fraction * countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    };
+    // Another alignment of the full symbol can contain a smaller
+    // crop even when that alignment wasn't the best one.
+    const blockers = rank === "approximate" ? complete : preferred;
+    if (blockers.some(other => covers(other.box))) return true;
+    if (!excluded || (rank === "exact" && !clipped)) return false;
+    // Use the same priority across the selection boundary. An equally
+    // good match outside the selection cannot veto an admitted copy.
+    return nearExcluded(excluded, b, (other, noisy) => {
+      if (interrupted()) return true;
+      if (!covers(other)) return false;
+      if (rank === "approximate") return true;
+      if (rank === "exact" && noisy) return false;
+      if (rank === "noisy" && !noisy) return true;
+      const betterFit = clipped && !clipsLine(other);
+      // The scoring pass can't exceed one unless padded offsets overlap.
+      if (!betterFit && hit.confidence >= 1 && excluded.width < page.width) return false;
+      const score = noisy ? excluded.score?.(other.x0, other.y0) ?? 0 : 1;
+      return score > hit.confidence || (score === hit.confidence && betterFit);
+    });
+  }
+  // Exact matches need almost complete overlap unless one cuts a
+  // continuous line. Like a noisy match, that alignment can land in
+  // the gap between adjacent copies.
+  for (const hit of byFit(exact)) if (!covered(hit, "exact")) preferred.push(hit);
+  for (const hit of byFit(anchored)) if (!covered(hit, "noisy")) preferred.push(hit);
+  // Retain scan order for unrelated, equally good matches at the result cap.
+  const selected = new Set(preferred);
+  const remaining = found.filter(hit => !covered(hit, "approximate"));
+  return collapseSymbolOccurrences(complete.filter(hit => selected.has(hit)).concat(remaining));
+}

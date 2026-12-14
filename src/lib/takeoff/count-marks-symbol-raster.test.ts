@@ -156,21 +156,70 @@ describe("symbol searches on a binary page", () => {
     expect(full.occurrences.map(hit => hit.box)).toContainEqual({ x0: 22, y0: 450, x1: 27, y1: 455 });
   });
 
-  it("keeps a better noisy copy when a shifted, lower-scoring match is excluded", () => {
+  it.each([
+    { step: 5, through: true }, { step: 5, through: false }, { step: 4, through: true },
+  ])("keeps the better noisy copy on either side of an exclusion ($step, $through)", ({ step, through }) => {
     const width = 300, height = 72, ink = new Uint8Array(width * height);
     for (const top of [11, 31, 51]) {
       for (let y = top; y < top + 5; y++) {
-        for (let i = 0; i < 18; i++) ink[y * width + 1 + 5 * i] = 1;
+        for (let i = 0; i < 18; i++) ink[y * width + 1 + step * i] = 1;
       }
     }
-    for (let y = 25; y <= 41; y++) ink[y * width + 91] = 1;
-    ink[33 * width + 7] = ink[33 * width + 89] = 1;
+    const last = 1 + step * 18;
+    for (let y = through ? 25 : 31; y <= (through ? 41 : 35); y++) ink[y * width + last] = 1;
+    ink[33 * width + 2 + step] = 1;
+    if (step === 5) ink[33 * width + last - 2] = 1;
+    else for (let y = 31; y <= 35; y++) ink[y * width + last - 2] = ink[y * width + last - 1] = 1;
     const page = { width, height, ink };
     const symbol = cropRasterSymbol(page, { x0: 0, x1: 0.32, y0: 9 / height, y1: 17 / height })!;
-    const result = matchRasterSymbol(page, symbol, { ...options, eligible: p => p.x < 46 / width });
-    expect(result.limited).toBe(false);
-    expect(result.occurrences).toHaveLength(3);
-    expect(result.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(expect.arrayContaining([[1, 11], [1, 31], [1, 51]]));
+    const boundary = (1 + 9 * step) / width;
+    const inside = matchRasterSymbol(page, symbol, { ...options, eligible: p => p.x < boundary });
+    expect(inside.limited).toBe(false);
+    expect(inside.occurrences).toHaveLength(3);
+    expect(inside.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(expect.arrayContaining([[1, 11], [1, 31], [1, 51]]));
+    const outside = matchRasterSymbol(page, symbol, { ...options, eligible: p => p.x > boundary });
+    expect(outside.limited).toBe(false);
+    expect(outside.occurrences).toEqual([]);
+  });
+
+  it.each([
+    { n: 18, depth: 5, noise: false }, { n: 18, depth: 5, noise: true },
+    { n: 7, depth: 5, noise: false }, { n: 7, depth: 15, noise: false },
+  ])("keeps the repeating symbol off a pipe ($n stripes, height $depth, noise $noise)", ({ n, depth, noise }) => {
+    const width = 140, height = 72, ink = new Uint8Array(width * height);
+    for (const top of [11, 31, 51]) {
+      for (let y = top; y < top + depth; y++) {
+        for (let i = 0; i < n; i++) ink[y * width + 10 + 5 * i] = 1;
+      }
+    }
+    // Both positions fit the same pixels. Only x=5 cuts out a segment of the pipe.
+    for (let y = 29; y <= 32 + depth; y++) ink[y * width + 5] = 1;
+    if (noise) ink[33 * width + 16] = 1;
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, x1: 1, y0: 9 / height, y1: (12 + depth) / height })!;
+    const found = matchRasterSymbol(page, symbol, options);
+    expect(found.occurrences).toHaveLength(3);
+    expect(found.occurrences.map(hit => hit.box.x0)).toEqual([10, 10, 10]);
+    const boundary = (8 + symbol.width / 2) / width;
+    const shifted = matchRasterSymbol(page, symbol, { ...options, eligible: p => p.x < boundary });
+    expect(shifted.occurrences).toEqual([]);
+    // Without a continuation there is no evidence to reject the admitted alignment.
+    ink[30 * width + 5] = ink[(31 + depth) * width + 5] = 0;
+    const tied = matchRasterSymbol(page, symbol, { ...options, eligible: p => p.x < boundary });
+    expect(tied.occurrences.map(hit => hit.box)).toEqual([{ x0: 5, y0: 31, x1: 5 + symbol.width, y1: 31 + depth }]);
+  });
+
+  it("does not count a small crop again at the edge of a full scan symbol", () => {
+    const width = 300, height = 72, ink = new Uint8Array(width * height);
+    for (const top of [10, 30, 50]) {
+      for (let y = top; y < top + 15; y++) {
+        for (let i = 0; i < 4; i++) ink[y * width + 298 - 3 * i] = 1;
+      }
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0.9, x1: 1, y0: 9 / height, y1: 26 / height })!;
+    const result = matchRasterSymbol(page, symbol, { ...options, drawing: false, eligible: p => p.x > 295 / width });
+    expect(result.occurrences).toEqual([]);
   });
 
   it("prefers the full six rows to a five-row crop at the same confidence", () => {
