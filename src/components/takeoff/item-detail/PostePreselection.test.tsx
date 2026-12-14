@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HandMeasuresContext, type HandMeasuresContextValue } from "@/components/takeoff/hand-measures/handMeasuresContext";
@@ -113,7 +113,8 @@ describe("PostePreselection", () => {
   });
 
   it("chooses the preselected poste with O, never while typing in a field", async () => {
-    const { onChoose } = show(hand({ polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100) }));
+    // The label read is asynchronous. Let React attach the shortcut before sending each key once.
+    const { onChoose } = await act(async () => show(hand({ polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100) })));
     await screen.findByTestId("poste-preselectionne");
     const field = document.createElement("input");
     document.body.append(field);
@@ -121,6 +122,7 @@ describe("PostePreselection", () => {
     expect(onChoose).not.toHaveBeenCalled();
     field.remove();
     fireEvent.keyDown(document.body, { key: "o" });
+    expect(onChoose).toHaveBeenCalledTimes(1);
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ itemId: "p-eu100" }));
   });
 
@@ -162,7 +164,7 @@ describe("PostePreselection", () => {
     const supply = line("p-egd", "Tube acier EG-D DN50", "ml", ["CVC"]);
     const back = line("p-egr", "Tube acier EG-R DN50", "ml", ["CVC"]);
     for (const list of [[supply, back], [back, supply]]) {
-      const { onChoose } = showLabel("EG-D / EG-R DN50", list);
+      const { onChoose } = await act(async () => showLabel("EG-D / EG-R DN50", list));
       const group = await screen.findByRole("region", { name: "Postes compatibles" });
       await waitFor(() => expect(within(group).getAllByRole("button")).toHaveLength(2));
       expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
@@ -172,8 +174,8 @@ describe("PostePreselection", () => {
       cleanup();
     }
     // A landscape plan: « 12/14 » beside an edging run proposes the copper tube without preselecting it.
-    const { onChoose } = showLabel("12/14", [line("p-bordure", "Bordure béton", "ml", ["Espaces verts"]),
-      line("p-cu14", "Tube cuivre EF 12/14", "ml")]);
+    const { onChoose } = await act(async () => showLabel("12/14", [line("p-bordure", "Bordure béton", "ml", ["Espaces verts"]),
+      line("p-cu14", "Tube cuivre EF 12/14", "ml")]));
     const group = await screen.findByRole("region", { name: "Postes compatibles" });
     await waitFor(() => expect(within(group).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tube cuivre EF 12/1412/14 · ml"]));
     expect(screen.queryByTestId("poste-preselectionne")).toBeNull();

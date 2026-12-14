@@ -90,7 +90,8 @@ describe("AddManualPosteButton & AddManualPosteDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ajouter un poste manuel" }));
 
     const labelInput = await screen.findByLabelText("Désignation du poste");
-    expect(labelInput).toHaveFocus();
+    // The form is mounted before the effect transfers focus from the dialog.
+    await waitFor(() => expect(labelInput).toHaveFocus());
 
     const sectionSelect = screen.getByLabelText("Section");
     expect(within(sectionSelect).getAllByRole("option")).toHaveLength(2);
