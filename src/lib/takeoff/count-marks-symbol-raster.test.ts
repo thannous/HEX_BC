@@ -65,6 +65,38 @@ describe("symbol searches on a binary page", () => {
     expect(result.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(expect.arrayContaining(wanted));
   });
 
+  it.each([
+    { gap: 20, exclude: "none", dust: false },
+    { gap: 20, exclude: "left", dust: true },
+    { gap: 20, exclude: "right", dust: true },
+    { gap: 14, exclude: "none", dust: true },
+  ])("keeps overlapping complete frames with a gap of $gap, excluding $exclude", ({ gap, exclude, dust }) => {
+    const width = 160, height = 90, ink = new Uint8Array(width * height);
+    const positions = [[0, 0], [60, 40], [60 + gap, 40]];
+    for (const [left, top] of positions) {
+      for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
+        if (x === 0 || x === 39 || y === 0 || y === 23) ink[(top + y) * width + left + x] = 1;
+      }
+    }
+    // Each frame adds a vertical stroke inside its neighbour. A
+    // stray pixel in the left frame can also break the score tie.
+    if (dust) ink[43 * width + 63] = 1;
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 41 / width, y1: 25 / height })!;
+    const matches = matchRasterSymbol(page, symbol, {
+      ...options, eligible: ({ x }) => {
+        if (x * width < 60 || exclude === "none") return true;
+        return exclude === "left" ? x * width > 80 + gap / 2 : x * width < 80 + gap / 2;
+      },
+    });
+    const wanted = positions.filter((_, i) => !(i === 1 && exclude === "left" || i === 2 && exclude === "right"));
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences).toHaveLength(wanted.length);
+    for (const [x0, y0] of wanted) {
+      expect(matches.occurrences.map(hit => hit.box)).toContainEqual({ x0, y0, x1: x0 + 40, y1: y0 + 24 });
+    }
+  });
+
   it("finds the complete frame crossed by one horizontal line without using rotation fallback", () => {
     const positions = [[0, 0], [70, 0], [0, 97], [53, 53]];
     const { page, symbol } = sheet(128, 128, positions, true);

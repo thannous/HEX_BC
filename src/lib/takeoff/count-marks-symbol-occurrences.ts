@@ -54,7 +54,7 @@ function nearExcluded({ rows, width, height }: ExcludedOrigins, b: Box, suppress
 // smaller crop. Unrelated approximations retain their usual distance test.
 export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], anchored: T[],
   countInk: ReturnType<typeof indexRasterPage>["countInk"], page: Pick<RasterPage, "width" | "height">, expired: () => boolean,
-  exclusions: ExcludedOrigins[] = []) {
+  exclusions: ExcludedOrigins[] = [], template?: { width: number; height: number; ink: Uint8Array }) {
   if (!exact.length && !anchored.length && !exclusions.length) return (found: T[]) => found;
   const preferred: T[] = [];
   let confirmedExact = 0;
@@ -80,12 +80,42 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       .sort((a, b) => b.hit.confidence - a.hit.confidence || a.cut - b.cut)
       .map(entry => entry.hit);
   }
+  // Each noisy copy may lack one pixel. If each placement needs
+  // at least two pixels of its own inside their shared rectangle,
+  // both patterns are present. Repeated stripes align instead.
+  const shifts = new Map<number, boolean>();
+  function distinct(a: Box, b: Box) {
+    if (!template) return false;
+    const { width, height, ink } = template;
+    const dx = a.x0 - b.x0, dy = a.y0 - b.y0;
+    // Only overlapping placements reach this point, so |dx| < width.
+    const key = dy * 2 * width + dx;
+    const cached = shifts.get(key);
+    if (cached !== undefined) return cached;
+    let left = 0, right = 0;
+    const shift = dy * width + dx;
+    const endX = Math.min(width, width - dx), endY = Math.min(height, height - dy);
+    for (let y = Math.max(0, -dy); y < endY; y++) {
+      for (let x = Math.max(0, -dx); x < endX; x++) {
+        const i = y * width + x;
+        if (ink[i] === ink[i + shift]) continue;
+        if (ink[i]) left++;
+        else right++;
+        if (left > 1 && right > 1) {
+          shifts.set(key, true);
+          return true;
+        }
+      }
+    }
+    shifts.set(key, false);
+    return false;
+  }
   function covered(hit: T, rank: "exact" | "noisy" | "approximate") {
     if (interrupted()) return true;
     const b = hit.box;
     const clipped = rank !== "approximate" && clipsLine(b);
     let partial: Box | undefined, previous = 0;
-    const covers = (a: Box, stronger: boolean) => {
+    const covers = (a: Box, stronger: boolean, noisy = false) => {
       if (b.x0 >= a.x0 && b.y0 >= a.y0 && b.x1 <= a.x1 && b.y1 <= a.y1) return true;
       const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
       const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
@@ -104,7 +134,9 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       // dark pixel to belong to one or two disjoint full copies.
       const shared = countInk(x, y, w, h);
       const total = countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-      if (shared >= (small ? 1 : fraction) * total) return true;
+      if (shared >= (small ? 1 : fraction) * total) {
+        return !(rank === "noisy" && noisy && distinct(a, b));
+      }
       if (!fragment) return false;
       if (partial && shared + previous === total &&
         (a.x0 >= partial.x1 || a.x1 <= partial.x0 || a.y0 >= partial.y1 || a.y1 <= partial.y0)) return true;
@@ -115,7 +147,10 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     // crop even when that alignment wasn't the best one.
     const blockers = rank === "approximate" ? complete : preferred;
     // Preferred candidates start with the accepted exact copies.
-    if (blockers.some((other, i) => covers(other.box, i < confirmedExact || other.confidence > hit.confidence))) return true;
+    if (blockers.some((other, i) => {
+      const perfect = i < confirmedExact;
+      return covers(other.box, perfect || other.confidence > hit.confidence, !perfect);
+    })) return true;
     if (!exclusions.length || (rank === "exact" && !clipped)) return false;
     // Use the same priority across the selection boundary. An equally
     // good match outside the selection cannot veto an admitted copy.
@@ -129,8 +164,8 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       if (!betterFit && hit.confidence >= 1 && excluded.width < page.width) return false;
       const score = noisy ? excluded.score?.(other.x0, other.y0) ?? 0 : 1;
       // Only a stronger neighbour can contribute ink to a fragment.
-      if (score > hit.confidence) return covers(other, true);
-      return score === hit.confidence && betterFit && covers(other, false);
+      if (score > hit.confidence) return covers(other, true, noisy);
+      return score === hit.confidence && betterFit && covers(other, false, noisy);
     }));
   }
   // Exact matches need almost complete overlap unless one cuts a

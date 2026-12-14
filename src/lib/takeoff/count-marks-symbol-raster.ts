@@ -210,9 +210,10 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   let noiseTruncated = false;
   let keypointsTruncated = false;
   const anchored: typeof hits = [];
+  let requested: Bitmap | undefined;
   let combine: ((found: typeof hits) => typeof hits) | undefined;
   function verified() {
-    return combine ??= prepareCompleteSymbols(exact, anchored, countInk, page, expired, exclusions);
+    return combine ??= prepareCompleteSymbols(exact, anchored, countInk, page, expired, exclusions, requested);
   }
 
   function expired() {
@@ -526,7 +527,10 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   for (const scale of SCALES) {
     const pattern = turn(symbol, options.scale * scale, 0);
     // Keep exact copies separate until rotations have been considered.
-    if (pattern && scale === 1) exactCopies(pattern);
+    if (pattern && scale === 1) {
+      requested = pattern;
+      exactCopies(pattern);
+    }
     if (pattern && !limited) scan(pattern);
     if (limited) break;
   }
@@ -576,7 +580,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       for (let i = size; i < exact.length; i++) {
         if (points.has(key(exact[i].box))) exact[i].method = "symbol_keypoints";
       }
-      const combineTurns = prepareCompleteSymbols(exact, anchored, countInk, page, expired, exclusions);
+      const combineTurns = prepareCompleteSymbols(exact, anchored, countInk, page, expired, exclusions, requested);
       const updated = combineTurns(sorted);
       if (!expired()) occurrences = updated;
     }
