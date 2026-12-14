@@ -509,6 +509,18 @@ describe("useEstimateEditorStatusController route generations", () => {
 });
 
 describe("useEstimateEditorStatusController gating preload", () => {
+  it("only hints at the confirmed lines during preload, never during send or confirmation", async () => {
+    const document = new EstimateEditorDocument({ actorId: "actor-a", tenantId: "tenant-a", versionId: "version-1" });
+    document.acceptItems([{ id: "stored", item_type: "line" } as never]);
+    const harness = renderController(defaultProps({ document, preloadGating: true }));
+    await waitFor(() => expect(harness.result.current.meta.assistantSendBlockers).toEqual({ count: 0 }));
+    expect(clientMocks.fetchEstimateSendGating.mock.calls[0][2]).toBe(document.getSnapshot().confirmedItems);
+    await act(async () => { await harness.result.current.actions.requestSend(); });
+    await act(async () => { await harness.result.current.actions.confirmSend(); });
+    expect(clientMocks.fetchEstimateSendGating.mock.calls.slice(1)).toEqual([["version-1"], ["version-1"]]);
+    expect(clientMocks.updateEstimateStatus).toHaveBeenCalledOnce();
+  });
+
 
   it("ignores a preload completing after the active route changes", async () => {
     const firstPreload = createDeferred<EstimateSendGatingResponse>();

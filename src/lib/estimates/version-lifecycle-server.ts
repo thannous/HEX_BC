@@ -3,7 +3,8 @@ import "server-only";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
 import { ApiError, badRequest, conflict, mapSupabaseError, notFound } from "@/lib/http/api-response";
-import { evaluateEstimateSendBlockers, evaluateEstimateSendGating } from "@/lib/estimates/gating";
+import { evaluateEstimateSendBlockers, evaluateEstimateSendGating, evaluateEstimateSendPreview } from "@/lib/estimates/gating";
+import { packGatingLines } from "@/lib/estimates/send-gating-lines";
 import { normalizeEstimateDraftLockSessionId } from "@/lib/estimates/lock-session";
 import { loadVerifiedOfferDocument } from "@/lib/estimates/offer-document";
 import type { DocumentProof1 } from "@/lib/estimates/offer-contract";
@@ -63,6 +64,19 @@ export async function getEstimateSendGating(versionId: string, options?: { rerea
   return {
     gating: { ...gating, versionUpdatedAt: revision.updated_at, draft: revision.status === "draft" },
   };
+}
+
+export async function getEditorSendGating(versionId: string, lineSet: string) {
+  const input = await readSendContext(versionId);
+  const { gating, items } = await evaluateEstimateSendPreview(input);
+  const revision = await currentSendRevision(input);
+  if (revision.status !== input.version.status || revision.updated_at !== input.version.updated_at ||
+      revision.content_revision !== input.version.content_revision) {
+    throw conflict("Le devis a été modifié pendant le contrôle. Rechargez la page.");
+  }
+  return packGatingLines(versionId, items, lineSet, {
+    ...gating, versionUpdatedAt: revision.updated_at, draft: revision.status === "draft",
+  });
 }
 
 export async function getEstimateSendBlockers(versionId: string, options?: { page: true }) {

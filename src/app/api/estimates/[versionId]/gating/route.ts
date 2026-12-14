@@ -1,5 +1,7 @@
 import { ok, toErrorResponse } from "@/lib/http/api-response";
-import { getEstimateSendBlockers, getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
+import { GATING_LINES_HEADER } from "@/lib/estimates/send-gating-lines";
+import { withPrivateNoStore } from "@/lib/http/response";
+import { getEditorSendGating, getEstimateSendBlockers, getEstimateSendGating } from "@/lib/estimates/version-lifecycle-server";
 import { uuidRouteParam } from "@/lib/http/request";
 
 export async function GET(
@@ -8,11 +10,16 @@ export async function GET(
 ) {
   try {
     const versionId = await uuidRouteParam(params, "versionId");
-    const data = new URL(request.url).searchParams.get("view") === "blockers"
-      ? await getEstimateSendBlockers(versionId)
+    const view = new URL(request.url).searchParams.get("view");
+    if (view === "blockers") return withPrivateNoStore(ok(await getEstimateSendBlockers(versionId)));
+    const lineSet = request.headers.get(GATING_LINES_HEADER);
+    const data = lineSet && /^[a-f0-9]{64}$/.test(lineSet)
+      ? await getEditorSendGating(versionId, lineSet)
       : await getEstimateSendGating(versionId, { rereadRevision: true });
-    return ok(data);
+    const response = withPrivateNoStore(ok(data));
+    response.headers.append("Vary", GATING_LINES_HEADER);
+    return response;
   } catch (error) {
-    return toErrorResponse(error);
+    return withPrivateNoStore(toErrorResponse(error));
   }
 }

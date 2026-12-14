@@ -1,3 +1,4 @@
+import { GATING_LINES_HEADER, gatingLines, unpackGatingLines, type GatingLine } from "@/lib/estimates/send-gating-lines";
 import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import { estimateSendBlockersSchema, type DisplaySendBlocker } from "@/lib/estimates/send-blocker-display";
 import { displaySendBlockers, sendControlLineIds } from "@/lib/estimates/send-blockers";
@@ -144,17 +145,29 @@ export async function updateEstimateStatus(
 }
 
 export async function fetchEstimateSendGating(
-  versionId: string, signal?: AbortSignal
+  versionId: string, signal?: AbortSignal, confirmedItems?: readonly GatingLine[]
 ): Promise<EstimateSendGatingResponse> {
+  const lines = confirmedItems && await gatingLines(versionId, confirmedItems);
   const payload = await requestJson<unknown>(
     `/api/estimates/${versionId}/gating`,
     {
       method: "GET", signal,
+      ...(lines && { headers: { [GATING_LINES_HEADER]: lines.digest } }),
     },
     "Impossible de vérifier les préconditions d'envoi."
   );
 
   const root = getRootPayload(payload);
+  if (isRecord(root) && ("byLine" in root || "lineSet" in root)) {
+    if (!lines) throw new Error("Impossible de lire les préconditions d'envoi.");
+    const full = unpackGatingLines(root, lines);
+    const parsed = full && parseEstimateSendGatingResponse(full);
+    if (full && parsed && typeof parsed.versionUpdatedAt === "string" && typeof parsed.draft === "boolean" &&
+        parsed.blockingFlags.length === full.blockingFlags.length &&
+        parsed.warningFlags.length === full.warningFlags.length) return parsed;
+    // A malformed compact response cannot clear an alert. Ask for the ordinary format once.
+    return fetchEstimateSendGating(versionId, signal);
+  }
   const parsed = parseEstimateSendGatingResponse(
     isRecord(root) && root.gating !== undefined ? root.gating : root
   );

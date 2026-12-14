@@ -416,7 +416,10 @@ export function useEstimateEditorStatusController({
     if (!activeVersionId || !preloadRequestKey) return;
 
     let active = true;
-    void fetchEstimateSendGating(activeVersionId)
+    const read = document
+      ? fetchEstimateSendGating(activeVersionId, undefined, document.getSnapshot().confirmedItems)
+      : fetchEstimateSendGating(activeVersionId);
+    void read
       .then((result) => {
         const currentVersion = getVersionSnapshot();
         if (
@@ -462,6 +465,7 @@ export function useEstimateEditorStatusController({
     activeVersionStatus,
     activeVersionUpdatedAt,
     controllerScopeKey,
+    document,
     getVersionSnapshot,
     isDocumentScopeCurrent,
     preloadRequestKey,

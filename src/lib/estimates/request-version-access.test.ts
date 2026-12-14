@@ -1,3 +1,4 @@
+import { createHash, webcrypto } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,12 +13,13 @@ vi.mock("@/lib/auth/tenant-context", async (importOriginal) => ({
 vi.mock("@/lib/estimates/gating", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/estimates/gating")>()),
   evaluateEstimateSendGating: vi.fn(),
+  evaluateEstimateSendPreview: vi.fn(),
   evaluateEstimateSendBlockers: vi.fn(),
 }));
 
 import { GET as getGatingRoute } from "@/app/api/estimates/[versionId]/gating/route";
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { evaluateEstimateSendBlockers, evaluateEstimateSendGating } from "@/lib/estimates/gating";
+import { evaluateEstimateSendBlockers, evaluateEstimateSendGating, evaluateEstimateSendPreview } from "@/lib/estimates/gating";
 import { loadApprovalSummaryItems } from "@/lib/estimates/approval-summary-server";
 import { readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { readApprovalVersionAccess, readEditorVersionAccess, recordVersionWrite } from "@/lib/estimates/request-version-access";
@@ -168,11 +170,75 @@ describe("estimate items shared between approvals and the displayed revision", (
 });
 
 describe("GET estimate send gating version access", () => {
-  function request(query = "") {
-    return getGatingRoute(new Request(`https://example.test/api/estimates/${VERSION_ID}/gating${query}`), {
+  function request(query = "", digest?: string) {
+    return getGatingRoute(new Request(`https://example.test/api/estimates/${VERSION_ID}/gating${query}`, {
+      headers: digest ? { "X-Estimate-Line-Set": digest } : undefined,
+    }), {
       params: Promise.resolve({ versionId: VERSION_ID }),
     });
   }
+
+  it.each([
+    { content_revision: 5 }, { status: "sent" }, { updated_at: "2026-03-01T10:00:00.123456Z" },
+  ])("rejects a preview computed across a concurrent change %o", async change => {
+    const row = version(VERSION_ID);
+    const { client } = createInMemoryRestApi({ estimate_versions: [row] });
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+    } as never);
+    vi.mocked(evaluateEstimateSendPreview).mockImplementationOnce(async () => {
+      Object.assign(row, change);
+      return {
+        items: [], gating: { canSend: true, checkedAt: row.updated_at, stalePriceDays: 30, blockingFlags: [], warningFlags: [] },
+      };
+    });
+    const response = await request("", "a".repeat(64));
+    expect(response.status).toBe(409);
+    expect(await response.text()).not.toContain("canSend");
+  });
+
+  it("ignores an invalid line set and keeps ordinary reads private", async () => {
+    finishLineApi();
+    const response = await request("", "a".repeat(65));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(evaluateEstimateSendPreview).not.toHaveBeenCalled();
+    expect(evaluateEstimateSendGating).toHaveBeenCalledOnce();
+    expect((await response.json()).data.gating.draft).toBe(true);
+  });
+
+  it("only packs flags from the same authorized snapshot and rechecks the revision", async () => {
+    const { requests } = finishLineApi();
+    const ids = Array.from({ length: 133 }, (_, i) => "77777777-7777-4777-8777-" + String(i).padStart(12, "0"));
+    const items = ids.map(id => ({ id, item_type: "line" }));
+    const digest = createHash("sha256").update(JSON.stringify([VERSION_ID, ids])).digest("hex");
+    const flag = { key: "missing_price", severity: "blocking", label: "Prix", description: "À corriger", count: ids.length };
+    const gating = {
+      canSend: false, checkedAt: version(VERSION_ID).updated_at, stalePriceDays: 30,
+      blockingFlags: [{ ...flag, item_ids: ids }], warningFlags: [],
+    };
+    vi.mocked(evaluateEstimateSendPreview).mockResolvedValue({ items: items.reverse(), gating } as never);
+    vi.stubGlobal("crypto", webcrypto);
+    try {
+      const response = await request("", digest);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Vary")).toContain("X-Estimate-Line-Set");
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({ ok: true, data: { lineSet: digest, byLine: {
+        ...gating, versionUpdatedAt: version(VERSION_ID).updated_at, draft: true,
+        blockingFlags: [{ ...flag, lineMask: "f".repeat(33) + "1" }],
+      } } });
+      expect(requests.map(r => r.table)).toEqual(["estimate_versions", "estimate_versions"]);
+      expect(requests.at(-1)?.url.searchParams.get("select")).toBe("updated_at,status,content_revision");
+      expect(evaluateEstimateSendPreview).toHaveBeenCalledWith(expect.objectContaining({
+        version: expect.objectContaining({ id: VERSION_ID }), tenantId: TENANT_ID,
+      }));
+      const stale = await request("", "0".repeat(64));
+      expect((await stale.json()).data).toEqual({ gating: { ...gating, draft: true, versionUpdatedAt: version(VERSION_ID).updated_at } });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it.each(["engineer", "admin"] as const)("reads the draft panel for a permitted %s and keeps the revision check", async tenantRole => {
     const row = version(VERSION_ID);
@@ -257,6 +323,8 @@ describe("GET estimate send gating version access", () => {
     const response = await request();
     expect(response.status).toBe(404);
     expect((await request("?view=blockers")).status).toBe(404);
+    expect((await request("", "a".repeat(64))).status).toBe(404);
+    expect(evaluateEstimateSendPreview).not.toHaveBeenCalled();
     expect(evaluateEstimateSendBlockers).not.toHaveBeenCalled();
     await expect(response.json()).resolves.toEqual({
       ok: false, error: { code: "NOT_FOUND", message: "Version de chiffrage introuvable." },
