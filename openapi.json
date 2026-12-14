@@ -18116,8 +18116,8 @@
         "tags": [
           "Estimate Diagnostics"
         ],
-        "summary": "Verifier le gating d'envoi",
-        "description": "Retourne les prérequis d’envoi. Sur la page d’un brouillon, la vue blockers limite chaque alerte aux trois premières lignes à corriger et au nombre restant, dans l’ordre du devis.",
+        "summary": "Vérifier les conditions d’envoi",
+        "description": "Retourne les prérequis d’envoi. Sur la page d’un brouillon, la vue blockers limite chaque alerte aux trois premières lignes à corriger et au nombre restant, dans l’ordre du devis. Hors de cette vue, si l’empreinte correspond, byLine peut remplacer les listes item_ids par lineMask. Chaque chiffre hexadécimal couvre quatre lignes triées, du bit faible au bit fort. Sans correspondance, gating reste complet.",
         "parameters": [
           {
             "name": "versionId",
@@ -18136,11 +18136,20 @@
             "schema": {
               "$ref": "#/components/schemas/EstimateGatingView"
             }
+          },
+          {
+            "name": "X-Estimate-Line-Set",
+            "in": "header",
+            "description": "SHA-256 hexadécimal minuscule de JSON.stringify([versionId, ids]) encodé en UTF-8. Les ids sont les UUID des lignes confirmées hors sections, triés dans l’ordre lexicographique.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstimateLineSet"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Etat de gating retourne.",
+            "description": "Conditions d’envoi du devis.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18190,7 +18199,7 @@
             }
           },
           "409": {
-            "description": "Conflit metier ou de concurrence.",
+            "description": "Le devis a changé pendant le contrôle du brouillon.",
             "content": {
               "application/json": {
                 "schema": {
@@ -99647,6 +99656,10 @@
         "type": "string",
         "const": "blockers"
       },
+      "EstimateLineSet": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
       "ApiEstimateGatingResponse": {
         "type": "object",
         "properties": {
@@ -99678,6 +99691,16 @@
                           "properties": {
                             "key": {
                               "type": "string"
+                            },
+                            "category": {
+                              "type": "string",
+                              "enum": [
+                                "documents",
+                                "register",
+                                "estimate_quality",
+                                "pdf",
+                                "approvals"
+                              ]
                             },
                             "severity": {
                               "type": "string",
@@ -99731,6 +99754,16 @@
                           "properties": {
                             "key": {
                               "type": "string"
+                            },
+                            "category": {
+                              "type": "string",
+                              "enum": [
+                                "documents",
+                                "register",
+                                "estimate_quality",
+                                "pdf",
+                                "approvals"
+                              ]
                             },
                             "severity": {
                               "type": "string",
@@ -99917,6 +99950,298 @@
                   "versionUpdatedAt",
                   "checkedAt",
                   "blockers"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "lineSet": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "byLine": {
+                    "type": "object",
+                    "properties": {
+                      "draft": {
+                        "type": "boolean"
+                      },
+                      "versionUpdatedAt": {
+                        "type": "string"
+                      },
+                      "canSend": {
+                        "type": "boolean"
+                      },
+                      "blockingFlags": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "category": {
+                                  "type": "string",
+                                  "enum": [
+                                    "documents",
+                                    "register",
+                                    "estimate_quality",
+                                    "pdf",
+                                    "approvals"
+                                  ]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "blocking",
+                                    "warning"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "item_ids": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  }
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "details": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {}
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "severity",
+                                "count",
+                                "item_ids",
+                                "label",
+                                "description"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "category": {
+                                  "type": "string",
+                                  "enum": [
+                                    "documents",
+                                    "register",
+                                    "estimate_quality",
+                                    "pdf",
+                                    "approvals"
+                                  ]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "blocking",
+                                    "warning"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "details": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {}
+                                },
+                                "lineMask": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]+$"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "severity",
+                                "count",
+                                "label",
+                                "description",
+                                "lineMask"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "warningFlags": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "category": {
+                                  "type": "string",
+                                  "enum": [
+                                    "documents",
+                                    "register",
+                                    "estimate_quality",
+                                    "pdf",
+                                    "approvals"
+                                  ]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "blocking",
+                                    "warning"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "item_ids": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  }
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "details": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {}
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "severity",
+                                "count",
+                                "item_ids",
+                                "label",
+                                "description"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "category": {
+                                  "type": "string",
+                                  "enum": [
+                                    "documents",
+                                    "register",
+                                    "estimate_quality",
+                                    "pdf",
+                                    "approvals"
+                                  ]
+                                },
+                                "severity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "blocking",
+                                    "warning"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "details": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {}
+                                },
+                                "lineMask": {
+                                  "type": "string",
+                                  "pattern": "^[0-9a-f]+$"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "severity",
+                                "count",
+                                "label",
+                                "description",
+                                "lineMask"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "stalePriceDays": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "checkedAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "draft",
+                      "versionUpdatedAt",
+                      "canSend",
+                      "blockingFlags",
+                      "warningFlags",
+                      "stalePriceDays",
+                      "checkedAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "lineSet",
+                  "byLine"
                 ],
                 "additionalProperties": false
               }
