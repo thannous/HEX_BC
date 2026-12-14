@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { zipSync } from "fflate";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { cmyk, PDFDocument, StandardFonts } from "pdf-lib";
 import * as XLSX from "xlsx";
 
 import { buildAffaireIntakeStoragePath } from "@/lib/affaires/intake";
@@ -62,7 +62,14 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   }
   const source = path.join(directory, "Lot 01.01");
   const plan = await PDFDocument.create();
-  plan.addPage().drawText("Plan fictif");
+  const firstSheet = plan.addPage();
+  firstSheet.drawText("Plan fictif");
+  // Exercise PDF.js colour conversion in the worker, also when the dossier
+  // reopens the same page in the preview.
+  firstSheet.drawRectangle({
+    x: firstSheet.getWidth() / 2 - 60, y: firstSheet.getHeight() / 2 - 60,
+    width: 120, height: 120, color: cmyk(0, 1, 0, 0),
+  });
   plan.addPage().drawText("Suite");
   await mkdir(path.join(source, "Plans généraux"));
   await mkdir(path.join(source, "Détails"));
@@ -87,6 +94,14 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await expect(page.getByRole("button",{name:/2\. Détails et coupes/})).toBeVisible();
   await page.getByRole("button",{name:"Commencer la lecture",exact:true}).click();
   await expect(page.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
+  const magentaPatch = () => page.browser.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[aria-label="Dessin.pdf — page 1"]');
+    const pixel = canvas?.getContext("2d")?.getImageData(canvas.width >>> 1, canvas.height >>> 1, 1, 1).data;
+    // Magenta is [234, 2, 140] with the installed ICC profile. The fallback
+    // without that profile or the conversion module produces [251, 49, 153].
+    return !!pixel && pixel[0] > 210 && pixel[1] < 23 && pixel[2] > 110 && pixel[2] < 165 && pixel[3] === 255;
+  });
+  await expect.poll(magentaPatch).toBe(true);
   await page.getByRole("button",{name:"Pièce suivante",exact:true}).click();
   await expect(page.getByRole("img",{name:"Plan Dessin.dwg"})).toBeVisible({timeout:60_000});
   await page.getByRole("button",{name:"Fermer l’aperçu",exact:true}).click();
@@ -126,6 +141,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await close();
   const pdf=await preview("Dessin.pdf");
   await expect(pdf.getByRole("img",{name:/Dessin.pdf.*page 1/})).toBeVisible({timeout:30000});
+  await expect.poll(magentaPatch).toBe(true);
   await pdf.getByRole("button",{name:"Page PDF suivante"}).click();
   await expect(pdf.getByRole("img",{name:/Dessin.pdf.*page 2/})).toBeVisible();
   await pdf.getByRole("button",{name:"Plein écran",exact:true}).click();
