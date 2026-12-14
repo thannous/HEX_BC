@@ -472,13 +472,14 @@ export async function listEstimateVersionVariants(
 
   const baseVersionId = version.parent_version_id ?? version.id;
 
-  const { data: versionsData, error: versionsError } = await supabase
+  const { data: versionsData, error: versionsError } = await readAllRows(() => supabase
     .from("estimate_versions")
     .select(
-      "id, project_id, version_number, status, title, currency, total_ht_cents, total_tax_cents, total_ttc_cents, updated_at, parent_version_id, variant_label"
+      "id, project_id, version_number, status, title, currency, total_ht_cents, total_tax_cents, total_ttc_cents, updated_at, parent_version_id, variant_label",
+      { count: "exact" }
     )
     .eq("tenant_id", tenantId)
-    .eq("project_id", version.project_id);
+    .eq("project_id", version.project_id), { pageSize: 1000 });
 
   if (versionsError) {
     throw mapSupabaseError(
@@ -533,30 +534,33 @@ export async function listEstimateVersionVariants(
 
   const rows = [baseRow, ...descendantRows];
 
-  const lineCountByVersionId = new Map<string, number>();
-  const versionIds = rows.map((row) => row.id);
-
-  if (versionIds.length > 0) {
-    const { data: lineItemsData, error: lineItemsError } = await readAllRowsInChunks(versionIds, (pageIds) => supabase
-      .from("estimate_items")
-      .select("version_id, id", { count: "exact" })
+  // Count only the visible family. Project-wide embedding would also walk every
+  // unrelated historical version when opening a single quote.
+  const { data: counts, error } = await readAllRowsInChunks(
+    rows.map((row) => row.id),
+    (ids) => supabase
+      .from("estimate_versions")
+      .select("id, lines:estimate_items!estimate_items_version_id_fkey(count)", { count: "exact" })
       .eq("tenant_id", tenantId)
-      .eq("item_type", "line")
-      .in("version_id", pageIds));
+      .eq("project_id", version.project_id)
+      .in("id", ids)
+      .eq("lines.tenant_id", tenantId)
+      .eq("lines.item_type", "line")
+  );
+  if (error) {
+    throw mapSupabaseError(error, "Impossible de charger le nombre de lignes des variantes.");
+  }
 
-    if (lineItemsError) {
-      throw mapSupabaseError(
-        lineItemsError,
-        "Impossible de charger le nombre de lignes des variantes."
-      );
-    }
+  const lineCountByVersionId = new Map((counts ?? []).map(({ id, lines }) => [
+    id, lines?.length === 1 ? lines[0].count : undefined,
+  ]));
 
-    for (const row of (lineItemsData ?? []) as Array<{ version_id: string }>) {
-      lineCountByVersionId.set(
-        row.version_id,
-        (lineCountByVersionId.get(row.version_id) ?? 0) + 1
-      );
+  function lineCountFor(versionId: string) {
+    const count = lineCountByVersionId.get(versionId);
+    if (count == null || !Number.isSafeInteger(count) || count < 0) {
+      throw new Error("Lecture incomplète du nombre de lignes des variantes.");
     }
+    return count;
   }
 
   const items = rows
@@ -570,7 +574,7 @@ export async function listEstimateVersionVariants(
       total_ht_cents: row.total_ht_cents ?? 0,
       total_tax_cents: row.total_tax_cents ?? 0,
       total_ttc_cents: row.total_ttc_cents ?? 0,
-      line_count: lineCountByVersionId.get(row.id) ?? 0,
+      line_count: lineCountFor(row.id),
       updated_at: row.updated_at,
       parent_version_id: row.parent_version_id ?? null,
       variant_label: toNonEmptyString(row.variant_label) ?? null,

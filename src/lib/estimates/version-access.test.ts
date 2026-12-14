@@ -154,6 +154,10 @@ function versionRow(isArchived: boolean): Row {
     approval_summary: null,
     approval_evaluated_at: null,
     estimate_projects: projectRow(isArchived),
+    // The test transport matches embedded filters on their flat names.
+    "lines.tenant_id": TENANT_ID,
+    "lines.item_type": "line",
+    lines: [{ count: 1 }],
   };
 }
 

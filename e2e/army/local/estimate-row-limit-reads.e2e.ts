@@ -199,11 +199,17 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
     const variantId = variant.version_id;
     expect(variantId).toMatch(UUID);
     ownEstimate(army, { projectId, versionId: variantId });
+    const empty = await createdData(await apiRequest<Envelope<Variant>>(browser, "POST", `/api/estimates/${baseId}/variants`, {}));
+    expect(empty.version_id).toMatch(UUID);
+    ownEstimate(army, { projectId, versionId: empty.version_id });
     const { ms: seedMs } = await timed(async () => {
       await seedSections(owner.tenantId, baseId, `${army.runPrefix} base`, [600]);
       await seedSections(owner.tenantId, variantId, `${army.runPrefix} variante`, [500]);
     });
-    const sql = { base: (await versionTruth(baseId)).lines, variant: (await versionTruth(variantId)).lines };
+    const sql = {
+      base: (await versionTruth(baseId)).lines, variant: (await versionTruth(variantId)).lines,
+      empty: (await versionTruth(empty.version_id)).lines,
+    };
     // The comparison table of the summary page, as the user reads it: label and line count of each row.
     const { ms: pageMs } = await timed(() => app.open(`/dashboard/estimates/${baseId}`));
     const table = await browser.evaluate(async () => {
@@ -219,10 +225,10 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
       ]);
     });
     const observed = { sql, table };
-    await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, elapsedMs: { seed: seedMs, page: pageMs }, observed });
+    await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, emptyVariantId: empty.version_id, elapsedMs: { seed: seedMs, page: pageMs }, observed });
     expect(observed).toEqual({
-      sql: { base: 600, variant: 500 },
-      table: [["Version 1", "600"], ["Variante A · V2", "500"]],
+      sql: { base: 600, variant: 500, empty: 0 },
+      table: [["Version 1", "600"], ["Variante A · V2", "500"], ["Variante B · V3", "0"]],
     });
   });
 

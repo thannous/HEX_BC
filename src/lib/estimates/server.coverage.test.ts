@@ -679,10 +679,11 @@ describe("estimate server coverage additions", () => {
     });
     const lineItemsBuilder = chainResult({
       data: [
-        { version_id: "variant-a" },
-        { version_id: "variant-a" },
-        { version_id: "variant-c" },
-        { version_id: "variant-d" },
+        { id: "variant-d", lines: [{ count: 1 }] },
+        { id: "base-version", lines: [{ count: 9990 }] },
+        { id: "variant-a", lines: [{ count: 2 }] },
+        { id: "variant-b", lines: [{ count: 0 }] },
+        { id: "variant-c", lines: [{ count: 1 }] },
       ],
       error: null,
     });
@@ -702,13 +703,11 @@ describe("estimate server coverage additions", () => {
                 return versionAccessBuilder;
               }
 
+              if (columns.includes("lines:estimate_items!estimate_items_version_id_fkey(count)")) {
+                return lineItemsBuilder;
+              }
               return variantsBuilder;
             }),
-          };
-        }
-        if (table === "estimate_items") {
-          return {
-            select: vi.fn(() => lineItemsBuilder),
           };
         }
         throw new Error(`Unexpected table: ${table}`);
@@ -731,6 +730,19 @@ describe("estimate server coverage additions", () => {
     expect(result.items.find((item) => item.id === "variant-c")?.line_count).toBe(1);
     expect(result.items.find((item) => item.id === "variant-d")?.line_count).toBe(1);
     expect(result.items.some((item) => item.id === "other-variant")).toBe(false);
+    expect(result.items.map((row) => row.line_count)).toEqual([9990, 2, 0, 1, 1]);
+    expect(lineItemsBuilder.in).toHaveBeenCalledWith("id", expect.arrayContaining(result.items.map(row => row.id)));
+    expect(lineItemsBuilder.in.mock.calls[0][1]).toHaveLength(5);
+    expect(lineItemsBuilder.eq.mock.calls).toEqual([
+      ["tenant_id", TENANT_ID], ["project_id", PROJECT_ID],
+      ["lines.tenant_id", TENANT_ID], ["lines.item_type", "line"],
+    ]);
+
+    // A missing version or a malformed aggregate must not appear as a zero.
+    lineItemsBuilder.data[0].lines = [];
+    await expect(listEstimateVersionVariants("variant-b")).rejects.toThrow("Lecture incomplète");
+    lineItemsBuilder.data.shift();
+    await expect(listEstimateVersionVariants("variant-b")).rejects.toThrow("Lecture incomplète");
   });
 
   it("orders variant labels by generated sequence index", async () => {
@@ -810,7 +822,7 @@ describe("estimate server coverage additions", () => {
       error: null,
     });
     const lineItemsBuilder = chainResult({
-      data: [],
+      data: variantsBuilder.data.map(({ id }) => ({ id, lines: [{ count: 0 }] })),
       error: null,
     });
 
@@ -829,13 +841,11 @@ describe("estimate server coverage additions", () => {
                 return versionAccessBuilder;
               }
 
+              if (columns.includes("lines:estimate_items!estimate_items_version_id_fkey(count)")) {
+                return lineItemsBuilder;
+              }
               return variantsBuilder;
             }),
-          };
-        }
-        if (table === "estimate_items") {
-          return {
-            select: vi.fn(() => lineItemsBuilder),
           };
         }
         throw new Error(`Unexpected table: ${table}`);
