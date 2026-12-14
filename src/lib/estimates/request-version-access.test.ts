@@ -65,6 +65,7 @@ function finishLineApi(options: { storedUpdatedAt?: string } = {}) {
     supabase: api.client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
   } as never);
   vi.mocked(evaluateEstimateSendGating).mockResolvedValue({ blockingFlags: [], warningFlags: [] } as never);
+  vi.mocked(evaluateEstimateSendPreview).mockResolvedValue({ items: [], gating: { blockingFlags: [], warningFlags: [] } } as never);
   /** The version access reads (the version with its affaire embedded), per version id and column list. */
   const accessReads = () => api.requests
     .filter((request) => request.table === "estimate_versions" &&
@@ -198,13 +199,22 @@ describe("GET estimate send gating version access", () => {
   });
 
   it("ignores an invalid line set and keeps ordinary reads private", async () => {
-    finishLineApi();
+    const row = version(VERSION_ID);
+    const { client } = createInMemoryRestApi({ estimate_versions: [row] });
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+    } as never);
+    // A save during the control: the read by line set would answer 409, the ordinary read reports the new revision.
+    vi.mocked(evaluateEstimateSendPreview).mockImplementationOnce(async () => {
+      Object.assign(row, { updated_at: "2026-03-01T10:00:00.123456Z" });
+      return { items: [], gating: { canSend: true, checkedAt: row.updated_at, stalePriceDays: 30, blockingFlags: [], warningFlags: [] } };
+    });
     const response = await request("", "a".repeat(65));
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(evaluateEstimateSendPreview).not.toHaveBeenCalled();
-    expect(evaluateEstimateSendGating).toHaveBeenCalledOnce();
-    expect((await response.json()).data.gating.draft).toBe(true);
+    expect(evaluateEstimateSendPreview).toHaveBeenCalledOnce();
+    expect(evaluateEstimateSendGating).not.toHaveBeenCalled();
+    expect((await response.json()).data.gating).toMatchObject({ draft: true, versionUpdatedAt: row.updated_at });
   });
 
   it("only packs flags from the same authorized snapshot and rechecks the revision", async () => {
@@ -292,15 +302,16 @@ describe("GET estimate send gating version access", () => {
     vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
       supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
     } as never);
-    vi.mocked(evaluateEstimateSendGating).mockImplementationOnce(async () => {
+    vi.mocked(evaluateEstimateSendPreview).mockImplementationOnce(async () => {
       Object.assign(row, { status: "sent", updated_at: "2026-03-01T10:00:00.123456Z" });
-      return { canSend: true, checkedAt: row.updated_at, stalePriceDays: 30, blockingFlags: [], warningFlags: [] };
+      return { items: [], gating: { canSend: true, checkedAt: row.updated_at, stalePriceDays: 30, blockingFlags: [], warningFlags: [] } };
     });
 
     const response = await request();
     expect(response.status).toBe(200);
-    expect(vi.mocked(evaluateEstimateSendGating).mock.calls[0][0]).toMatchObject({
-      preview: true, tenantId: TENANT_ID, version: { id: VERSION_ID },
+    expect(vi.mocked(evaluateEstimateSendGating)).not.toHaveBeenCalled();
+    expect(vi.mocked(evaluateEstimateSendPreview).mock.calls[0][0]).toMatchObject({
+      tenantId: TENANT_ID, version: { id: VERSION_ID },
     });
     expect(await response.json()).toMatchObject({ data: { gating: { versionUpdatedAt: row.updated_at, draft: false } } });
     const reread = requests.at(-1)!;
@@ -369,7 +380,7 @@ describe("the finish line's version access in one server request", () => {
       listEstimateItemRows(VERSION_ID),
     ]));
 
-    expect(vi.mocked(evaluateEstimateSendGating).mock.calls[0][0].preview).not.toBe(true);
+    expect(vi.mocked(evaluateEstimateSendPreview)).not.toHaveBeenCalled();
     expect(reading.gating).toMatchObject({ draft: true, versionUpdatedAt: version(VERSION_ID).updated_at });
     expect(accessReads()).toEqual([{ id: `eq.${VERSION_ID}`, columns: "editor" }]);
     expect(vi.mocked(evaluateEstimateSendGating).mock.calls[0][0]).toMatchObject({

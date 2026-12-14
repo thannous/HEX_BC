@@ -17,8 +17,8 @@ import type { TakeoffActivityCenterJobRow, TakeoffActivityCenterResponse } from 
 // The real SWR hook: only the transports and the page's neighbours are replaced.
 const fetchTakeoffActivityCenter = vi.hoisted(() => vi.fn());
 const fetchTakeoffRequestActivity = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/takeoff/activity-client", () => ({ fetchTakeoffActivityCenter }));
 vi.mock("@/lib/takeoff/client", () => ({
-  fetchTakeoffActivityCenter,
   isTakeoffApiError: () => false,
   cancelTakeoffJob: vi.fn(),
   resubmitTakeoffJob: vi.fn(),

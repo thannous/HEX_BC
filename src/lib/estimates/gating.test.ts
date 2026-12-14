@@ -40,6 +40,7 @@ import {
   evaluateEstimateSendGating,
   evaluateEstimateSendBlockers,
   evaluateEstimateSendGatingWithItems,
+  evaluateEstimateSendPreview,
 } from "@/lib/estimates/gating";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
 import {
@@ -919,7 +920,7 @@ describe("estimate send gating", () => {
       // Exercise the real price review with only the fields returned by the HTTP preview.
       const { rpc, requests } = previewReader(items);
       vi.mocked(readImposedPuLines).mockImplementationOnce(actual.readImposedPuLines);
-      const preview = await evaluateEstimateSendGating({ ...input, preview: true, supabase: { ...supabase, rpc } as never });
+      const { gating: preview } = await evaluateEstimateSendPreview({ ...input, supabase: { ...supabase, rpc } as never });
       expect(requests[0].searchParams.get("select")?.split(",")).toContain("imposed_pu_ht_cents");
       expect(preview).toEqual({ ...result, checkedAt: expect.any(String) });
       expect(result.blockingFlags.map((flag) => flag.key)).not.toEqual(expect.arrayContaining(["imposed_pu_below_computed"]));
@@ -1308,13 +1309,13 @@ describe("estimate send gating", () => {
         },
         project: { id: "55555555-5555-4555-8555-555555555555", client_name: "Client A", notes: null },
       };
-      const preview = await evaluateEstimateSendGating({ ...input, preview: true });
+      const { gating: preview } = await evaluateEstimateSendPreview(input);
       expect(preview).toEqual({ ...full, checkedAt: expect.any(String) });
       expect(requests).toHaveLength(1);
       expect(requests[0].searchParams.get("select")?.split(",")).toContain("takeoff_provision:source_metadata->takeoff_provision");
       // A projection must neither seed the cache of whole lines nor be used for a legacy discount, even zero.
-      await evaluateEstimateSendGating({
-        ...input, preview: true, version: { ...input.version, calc_engine_version: 1, discount_amount_cents: 0 },
+      await evaluateEstimateSendPreview({
+        ...input, version: { ...input.version, calc_engine_version: 1, discount_amount_cents: 0 },
       });
       expect(requests).toHaveLength(2);
       expect(requests[1].searchParams.has("select")).toBe(false);

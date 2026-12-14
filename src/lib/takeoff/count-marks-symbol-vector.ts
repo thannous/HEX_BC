@@ -2,7 +2,7 @@ import { legendSymbolPaths } from "./bench/count-pins/legend";
 import { installationRegions } from "./bench/count-pins/propose";
 import { copyLikelihood, referenceScale, sizeRatio, withSizeDoubt, type SymbolDoubt } from "./bench/count-pins/symbol-doubts";
 import { indexSymbolPage, type SetAsideCopy } from "./bench/count-pins/symbols";
-import { collapseSymbolOccurrences } from "./count-marks-symbol-raster";
+import { collapseSymbolOccurrences } from "./count-marks-symbol-occurrences";
 import type { VectorPageExtraction } from "./vectors/extraction";
 import type { Box, Point } from "./vectors/geometry";
 import { readLegend } from "./vectors/legend";

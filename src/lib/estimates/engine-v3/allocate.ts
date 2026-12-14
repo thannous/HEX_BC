@@ -422,30 +422,6 @@ function allocateCore(
   return parts;
 }
 
-/**
- * Variante interne lorsque les clés sont déjà garanties uniques et les poids >= 0
- * (lignes déjà validées par `normalizeEstimateV3Input`).
- */
-export function allocateExactTrusted(
-  amount: bigint,
-  keys: readonly string[],
-  weights: readonly bigint[]
-): bigint[] {
-  if (amount < ZERO) throw new Error("ESTIMATE_V3_ALLOCATION_NEGATIVE_AMOUNT");
-  const count = keys.length;
-  if (amount === ZERO) return new Array<bigint>(count).fill(ZERO);
-  if (count === 0) throw new Error("ESTIMATE_V3_ALLOCATION_WITHOUT_ENTRY");
-  let total = ZERO;
-  let maxWeight = ZERO;
-  for (let i = 0; i < count; i += 1) {
-    const w = weights[i];
-    if (w < ZERO) throw new Error("ESTIMATE_V3_ALLOCATION_NEGATIVE_WEIGHT");
-    total += w;
-    if (w > maxWeight) maxWeight = w;
-  }
-  return allocateCore(amount, keys, weights, total, maxWeight);
-}
-
 export function allocateExact(amount: bigint, entries: readonly AllocationEntry[]): bigint[] {
   if (amount < ZERO) throw new Error("ESTIMATE_V3_ALLOCATION_NEGATIVE_AMOUNT");
   const count = entries.length;

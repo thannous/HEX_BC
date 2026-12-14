@@ -1038,9 +1038,8 @@ export async function evaluateEstimateSendBlockers(input: EvaluateEstimateSendGa
 }
 
 export async function evaluateEstimateSendGating(
-  input: EvaluateEstimateSendGatingInput & { preview?: boolean }
+  input: EvaluateEstimateSendGatingInput
 ): Promise<EstimateSendGatingResult> {
-  if (input.preview) return (await evaluateEstimateSendPreview(input)).gating;
   const sources = await loadSendGatingSources(input, readAllEstimateItems);
   return evaluateSendGating(input, sources);
 }
