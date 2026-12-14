@@ -27,8 +27,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => searchParams,
 }));
 
+vi.mock("@/lib/takeoff/activity-client", () => ({ fetchTakeoffActivityCenter: vi.fn() }));
 vi.mock("@/lib/takeoff/client", () => ({
-  fetchTakeoffActivityCenter: vi.fn(),
   isTakeoffApiError: () => false,
   cancelTakeoffJob: vi.fn(),
   resubmitTakeoffJob: vi.fn(),

@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { readEstimateItemBlocks } from "./read-item-blocks-server";
+import { byPositionThenId, readEstimateItemBlocks } from "./read-item-blocks-server";
 import {
   foPriceOriginSchema,
   SITE_COST_DOCUMENT_MAX,
@@ -240,6 +240,16 @@ function estimateItemsCacheKey(tenantId: string, versionId: string) {
   return `${tenantId}:${versionId}`;
 }
 
+function cachedItemsRead(input: ItemsScope) {
+  return getRequestEstimateItemsCache().get(input.supabase)?.get(estimateItemsCacheKey(input.tenantId, input.versionId));
+}
+
+const VERSION_IDENTITY_KEYS = ["id", "tenant_id", "project_id", "status", "updated_at", "content_revision"] as const;
+
+function versionChanged(a: Pick<Version, typeof VERSION_IDENTITY_KEYS[number]>, b: Pick<Version, typeof VERSION_IDENTITY_KEYS[number]>) {
+  return VERSION_IDENTITY_KEYS.some((key) => a[key] !== b[key]);
+}
+
 function invalidateEstimateItemsReadCache(supabase: Supabase, tenantId: string, versionId: string) {
   getRequestEstimateItemsCache().get(supabase as object)?.delete(estimateItemsCacheKey(tenantId, versionId));
 }
@@ -248,8 +258,7 @@ function invalidateEstimateItemsReadCache(supabase: Supabase, tenantId: string, 
  * A failed approval can leave some item pages in flight. */
 export function loadedEstimateItemsReceipt(input: ItemsScope): symbol | null {
   if (scopedSupabaseReadClient()) return null;
-  const key = estimateItemsCacheKey(input.tenantId, input.versionId);
-  return getRequestEstimateItemsCache().get(input.supabase)?.get(key)?.loaded?.receipt ?? null;
+  return cachedItemsRead(input)?.loaded?.receipt ?? null;
 }
 
 /** After the caller's own access check. Never initiate or join a full read here:
@@ -264,13 +273,9 @@ export async function readLoadedEstimateOutline(
     !Number.isSafeInteger(before.content_revision) || !before.updated_at) return null;
   const checked = await check.after;
   if (!checked?.receipt) return null;
-  const after = checked.version;
-  if (after.tenant_id !== before.tenant_id || after.project_id !== before.project_id ||
-    after.id !== before.id || after.status !== before.status || after.updated_at !== before.updated_at ||
-    after.content_revision !== before.content_revision) return null;
+  if (versionChanged(checked.version, before)) return null;
 
-  const key = estimateItemsCacheKey(input.tenantId, input.versionId);
-  const entry = getRequestEstimateItemsCache().get(input.supabase)?.get(key);
+  const entry = cachedItemsRead(input);
   if (entry?.loaded?.receipt !== checked.receipt || entry.content_revision !== before.content_revision ||
     entry.updated_at !== before.updated_at) return null;
   // Same position/id order as the register. Keep price and provenance out of the outline.
@@ -343,7 +348,7 @@ export async function readEstimateItemSubtrees(input: ItemsScope & { ids: readon
   }
   // A selected sub-section is read before its parent's other children: restore the order of a full read (position,
   // then id), which the copies keep for each parent's children (merge mode renumbers its lines in that order).
-  return items.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return items.sort(byPositionThenId);
 }
 
 async function readItemsWhereIn(input: ItemsScope, column: "id" | "parent_id", values: readonly string[]) {
@@ -478,8 +483,7 @@ export async function assertEstimateVersionUnchanged(input: {
     .single();
   if (error) throw mapSupabaseError(error, "Impossible de vérifier la version du chiffrage.");
   if (!data) throw notFound("Version de chiffrage introuvable.");
-  const keys = ["id", "tenant_id", "project_id", "status", "updated_at", "content_revision"] as const;
-  if (keys.some((key) => data[key] !== input.version[key])) {
+  if (versionChanged(data, input.version)) {
     invalidateEstimateItemsReadCache(input.supabase, input.version.tenant_id, input.version.id);
     throw conflict(ESTIMATE_VERSION_CONFLICT_MESSAGE, undefined, "VERSION_CONFLICT");
   }

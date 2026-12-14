@@ -69,7 +69,7 @@ export const PRICING_STATUSES: ReadonlySet<string> = new Set<EstimateV3PricingSt
  * Valide un UUID 36 caractères et le normalise en minuscules sans RegExp ni allocation
  * lorsque l'entrée est déjà en minuscules (99,9 % des cas).
  */
-export function normalizeLowerUuid(raw: string): string | null {
+function normalizeLowerUuid(raw: string): string | null {
   if (raw.length !== 36) return null;
   if (
     raw.charCodeAt(8) !== 45 ||

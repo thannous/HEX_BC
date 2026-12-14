@@ -5,8 +5,6 @@ import {
 } from "./count-marks-symbol-occurrences";
 import type { Box } from "./vectors/geometry";
 
-export { collapseSymbolOccurrences, type SymbolOccurrence };
-
 // Resolve the helpers once: in CommonJS workers, reading a live import
 // inside every pixel window can otherwise invoke millions of getters.
 const { countBits, indexRasterPage, patternWindows, probeCandidates, readBits, WINDOW } = bits;
@@ -221,7 +219,12 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     limited = true;
     return true;
   }
-  const overBudget = () => expired() || hits.length + exact.length + anchored.length >= MAX_TENTATIVE_HITS;
+  /** Either limit ends the match as `limited`. */
+  function overBudget() {
+    if (!expired() && hits.length + exact.length + anchored.length < MAX_TENTATIVE_HITS) return false;
+    limited = true;
+    return true;
+  }
 
   // A stride-two scan can miss a perfect copy if no neighbour earns
   // refinement. Search the requested scale first, before approximate
@@ -285,7 +288,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       }
     }
     for (let y = 0; y <= maxY; y++) {
-      if (overBudget()) { limited = true; break; }
+      if (overBudget()) break;
       if (dense && y) {
         line(y - 1, -1);
         line(y + pattern.height - 1, 1);
@@ -342,7 +345,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
             origins[2 * (x >>> 5) + Number(extra + missing > 0)] |= 1 << (x & 31);
             continue;
           }
-          if (overBudget()) { limited = true; return; }
+          if (overBudget()) return;
           // Keep the budget available for perfect copies anywhere on
           // the page, even after filling the secondary list.
           if (extra || missing) {
@@ -439,8 +442,9 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     };
 
     if (anchors) {
-      for (const [i, point] of anchors.points.entries()) {
-        if (i % 64 === 0 && overBudget()) { limited = true; break; }
+      for (let i = 0; i < anchors.points.length; i++) {
+        if (i % 64 === 0 && overBudget()) break;
+        const point = anchors.points[i];
         inspect(point.x - anchors.reference.x, point.y - anchors.reference.y);
       }
     } else {
@@ -450,7 +454,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       // noisy candidate. The excluded positions still cost two bits.
       if (exclusions.length && withNoise.length) exclusions[0].score = (x, y) => inspect(x, y, "score");
       for (const { x, y } of withNoise) {
-        if (overBudget()) { limited = true; return; }
+        if (overBudget()) return;
         inspect(x, y, "anchor");
       }
       withNoise.length = 0;
@@ -485,7 +489,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       const refined = new Int32Array((maxX >> 1) + 1);
       const probeY = probes.map(start => Math.floor(start / page.width));
       for (let y = 0; y <= maxY; y += 2) {
-        if (overBudget()) { limited = true; break; }
+        if (overBudget()) break;
         let present = 0;
         for (const dy of probeY) present += rowInk[y + dy];
         let nextX = 0;
@@ -544,9 +548,13 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
         if (limited) break;
         const pattern = turn(symbol, options.scale * scale, degrees * Math.PI / 180);
         if (!pattern) continue;
-        const reference = keypoints(pattern, MAX_PATTERN_EDGE * MAX_PATTERN_EDGE, options.deadline).points
-          .sort((a, b) => Math.hypot(a.x - pattern.width / 2, a.y - pattern.height / 2)
-            - Math.hypot(b.x - pattern.width / 2, b.y - pattern.height / 2))[0];
+        // The first of the points nearest to the centre.
+        let reference: Pixel | undefined;
+        let nearest = Infinity;
+        for (const point of keypoints(pattern, MAX_PATTERN_EDGE * MAX_PATTERN_EDGE, options.deadline).points) {
+          const distance = Math.hypot(point.x - pattern.width / 2, point.y - pattern.height / 2);
+          if (distance < nearest) { nearest = distance; reference = point; }
+        }
         if (reference) scan(pattern, { points: interested.points, reference });
       }
     }

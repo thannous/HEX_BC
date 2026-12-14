@@ -55,40 +55,43 @@ async function currentSendRevision({ supabase, tenantId, version }: Awaited<Retu
   return data;
 }
 
-export async function getEstimateSendGating(versionId: string, options?: { rereadRevision: boolean }) {
-  const input = await readSendContext(versionId);
-  const gating = await evaluateEstimateSendGating({
-    ...input, ...(options?.rereadRevision ? { preview: true } : {}),
-  });
-  const revision = options?.rereadRevision ? await currentSendRevision(input) : input.version;
-  return {
-    gating: { ...gating, versionUpdatedAt: revision.updated_at, draft: revision.status === "draft" },
-  };
-}
-
-export async function getEditorSendGating(versionId: string, lineSet: string) {
-  const input = await readSendContext(versionId);
-  const { gating, items } = await evaluateEstimateSendPreview(input);
+/** The revision read after a control, refused when the version moved while it ran. */
+async function unchangedSendRevision(input: Awaited<ReturnType<typeof readSendContext>>) {
   const revision = await currentSendRevision(input);
   if (revision.status !== input.version.status || revision.updated_at !== input.version.updated_at ||
       revision.content_revision !== input.version.content_revision) {
     throw conflict("Le devis a été modifié pendant le contrôle. Rechargez la page.");
   }
-  return packGatingLines(versionId, items, lineSet, {
-    ...gating, versionUpdatedAt: revision.updated_at, draft: revision.status === "draft",
-  });
+  return revision;
+}
+
+function sendRevisionToken(revision: { updated_at: string; status: string }) {
+  return { versionUpdatedAt: revision.updated_at, draft: revision.status === "draft" };
+}
+
+export async function getEstimateSendGating(versionId: string, options?: { rereadRevision: boolean }) {
+  const input = await readSendContext(versionId);
+  const gating = options?.rereadRevision
+    ? (await evaluateEstimateSendPreview(input)).gating
+    : await evaluateEstimateSendGating(input);
+  const revision = options?.rereadRevision ? await currentSendRevision(input) : input.version;
+  return { gating: { ...gating, ...sendRevisionToken(revision) } };
+}
+
+export async function getEditorSendGating(versionId: string, lineSet: string) {
+  const input = await readSendContext(versionId);
+  const { gating, items } = await evaluateEstimateSendPreview(input);
+  const revision = await unchangedSendRevision(input);
+  return packGatingLines(versionId, items, lineSet, { ...gating, ...sendRevisionToken(revision) });
 }
 
 export async function getEstimateSendBlockers(versionId: string, options?: { page: true }) {
   const input = await readSendContext(versionId, true);
+  // Only a draft goes further, so the comparison below also refuses a version sent meanwhile.
   assertDraftStatus(input.version.status);
   const display = await evaluateEstimateSendBlockers(input, options);
-  const revision = await currentSendRevision(input);
-  if (revision.status !== "draft" || revision.updated_at !== input.version.updated_at ||
-      revision.content_revision !== input.version.content_revision) {
-    throw conflict("Le devis a été modifié pendant le contrôle. Rechargez la page.");
-  }
-  return { ...display, versionId, versionUpdatedAt: revision.updated_at, draft: revision.status === "draft" };
+  const revision = await unchangedSendRevision(input);
+  return { ...display, versionId, ...sendRevisionToken(revision) };
 }
 
 export async function freezeEstimateDocumentForSend(

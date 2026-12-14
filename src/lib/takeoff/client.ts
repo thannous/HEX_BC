@@ -95,8 +95,6 @@ import {
 } from "@/lib/takeoff/client-http";
 import { isRecord } from "@/lib/value-guards";
 
-export { fetchTakeoffActivityCenter, reconcileProjectPlanDossier } from "@/lib/takeoff/activity-client";
-
 export {
   TakeoffApiError,
   isTakeoffApiError,

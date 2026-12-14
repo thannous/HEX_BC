@@ -599,7 +599,25 @@ export function computeEstimateV3SettingsPreview(input: Parameters<typeof buildE
 export function createEstimateV3SettingsPreviewCalculator(): (
   input: Parameters<typeof buildEstimateV3PreviewInput>[0]
 ) => EstimateV3SettingsPreview {
-  let runBreakdown = createEstimateV3IncrementalBreakdownRunner();
+  let run = createPreviewRun();
+  return (input) => {
+    try {
+      return { breakdown: run(input), error: null };
+    } catch (error) {
+      // La projection peut échouer après le tri, avant le remplacement des
+      // colonnes. Libérer les deux caches, y compris les lignes supprimées.
+      run = createPreviewRun();
+      return {
+        breakdown: null,
+        error: error instanceof Error ? error.message : "Aperçu du moteur de calcul 3 indisponible.",
+      };
+    }
+  };
+}
+
+/** Les deux caches d'un document : l'ordre trié des lignes et les entrées du moteur. Lève en cas d'échec. */
+function createPreviewRun() {
+  const runBreakdown = createEstimateV3IncrementalBreakdownRunner();
   let prevRawLength = -1;
   let prevRawIds: string[] = [];
   let prevRawPositions: number[] = [];
@@ -607,88 +625,71 @@ export function createEstimateV3SettingsPreviewCalculator(): (
   let prevSortedRawIndexes: number[] = [];
   let cachedByRawIndex: (EstimateV3ItemInput | undefined)[] = [];
 
-  return (input) => {
-    try {
-      const rates = previewLaborRates(input.laborRoles);
+  return (input: Parameters<typeof buildEstimateV3PreviewInput>[0]) => {
+    const rates = previewLaborRates(input.laborRoles);
 
-      const rawLines = input.lines;
-      const rawLength = rawLines.length;
-      let orderUnchanged = rawLength === prevRawLength;
-      if (orderUnchanged) {
-        for (let i = 0; i < rawLength; i += 1) {
-          const line = rawLines[i];
-          if (
-            line.id !== prevRawIds[i] ||
-            (line.position ?? 0) !== prevRawPositions[i] ||
-            line.item_type !== prevRawTypes[i]
-          ) {
-            orderUnchanged = false;
-            break;
-          }
+    const rawLines = input.lines;
+    const rawLength = rawLines.length;
+    let orderUnchanged = rawLength === prevRawLength;
+    if (orderUnchanged) {
+      for (let i = 0; i < rawLength; i += 1) {
+        const line = rawLines[i];
+        if (
+          line.id !== prevRawIds[i] ||
+          (line.position ?? 0) !== prevRawPositions[i] ||
+          line.item_type !== prevRawTypes[i]
+        ) {
+          orderUnchanged = false;
+          break;
         }
       }
-
-      if (!orderUnchanged) {
-        prevRawLength = rawLength;
-        prevRawIds = new Array<string>(rawLength);
-        prevRawPositions = new Array<number>(rawLength);
-        prevRawTypes = new Array<string>(rawLength);
-        const eligibleIndexes: number[] = [];
-        for (let i = 0; i < rawLength; i += 1) {
-          const line = rawLines[i];
-          prevRawIds[i] = line.id;
-          prevRawPositions[i] = line.position ?? 0;
-          prevRawTypes[i] = line.item_type;
-          if (line.item_type === "line" && isValidUuid(line.id)) {
-            eligibleIndexes.push(i);
-          }
-        }
-        eligibleIndexes.sort((leftIndex, rightIndex) => {
-          const posDiff = prevRawPositions[leftIndex] - prevRawPositions[rightIndex];
-          if (posDiff !== 0) return posDiff;
-          return prevRawIds[leftIndex].localeCompare(prevRawIds[rightIndex]);
-        });
-        prevSortedRawIndexes = eligibleIndexes;
-      }
-
-      const defaultTaxRateBp = input.draft.tax_rate_bp;
-      const sortedCount = prevSortedRawIndexes.length;
-      const items = new Array<EstimateV3ItemInput>(sortedCount);
-
-      // Une modification de position peut déplacer beaucoup de lignes dans le
-      // tri sans changer leurs entrées. Conserver les emplacements du tableau source.
-      const next = orderUnchanged ? cachedByRawIndex : new Array<EstimateV3ItemInput | undefined>(rawLength);
-      for (let i = 0; i < sortedCount; i += 1) {
-        const index = prevSortedRawIndexes[i];
-        const line = rawLines[index];
-        const prevItem = cachedByRawIndex[index];
-        items[i] =
-          prevItem && matchesCachedPreviewItem(line, prevItem, rates, defaultTaxRateBp)
-            ? prevItem
-            : toPreviewV3ItemInput(line, rates, defaultTaxRateBp);
-        next[index] = items[i];
-      }
-      cachedByRawIndex = next;
-
-      const breakdown = runBreakdown({
-        params: buildV3PreviewParams(input.draft, input.laborSplitEnabled),
-        items,
-      });
-      return { breakdown, error: null };
-    } catch (error) {
-      // La projection peut échouer après le tri, avant le remplacement des
-      // colonnes. Libérer les deux caches, y compris les lignes supprimées.
-      prevRawLength = -1;
-      prevRawIds = [];
-      prevRawPositions = [];
-      prevRawTypes = [];
-      prevSortedRawIndexes = [];
-      cachedByRawIndex = [];
-      runBreakdown = createEstimateV3IncrementalBreakdownRunner();
-      return {
-        breakdown: null,
-        error: error instanceof Error ? error.message : "Aperçu du moteur de calcul 3 indisponible.",
-      };
     }
+
+    if (!orderUnchanged) {
+      prevRawLength = rawLength;
+      prevRawIds = new Array<string>(rawLength);
+      prevRawPositions = new Array<number>(rawLength);
+      prevRawTypes = new Array<string>(rawLength);
+      const eligibleIndexes: number[] = [];
+      for (let i = 0; i < rawLength; i += 1) {
+        const line = rawLines[i];
+        prevRawIds[i] = line.id;
+        prevRawPositions[i] = line.position ?? 0;
+        prevRawTypes[i] = line.item_type;
+        if (line.item_type === "line" && isValidUuid(line.id)) {
+          eligibleIndexes.push(i);
+        }
+      }
+      eligibleIndexes.sort((leftIndex, rightIndex) => {
+        const posDiff = prevRawPositions[leftIndex] - prevRawPositions[rightIndex];
+        if (posDiff !== 0) return posDiff;
+        return prevRawIds[leftIndex].localeCompare(prevRawIds[rightIndex]);
+      });
+      prevSortedRawIndexes = eligibleIndexes;
+    }
+
+    const defaultTaxRateBp = input.draft.tax_rate_bp;
+    const sortedCount = prevSortedRawIndexes.length;
+    const items = new Array<EstimateV3ItemInput>(sortedCount);
+
+    // Une modification de position peut déplacer beaucoup de lignes dans le
+    // tri sans changer leurs entrées. Conserver les emplacements du tableau source.
+    const next = orderUnchanged ? cachedByRawIndex : new Array<EstimateV3ItemInput | undefined>(rawLength);
+    for (let i = 0; i < sortedCount; i += 1) {
+      const index = prevSortedRawIndexes[i];
+      const line = rawLines[index];
+      const prevItem = cachedByRawIndex[index];
+      items[i] =
+        prevItem && matchesCachedPreviewItem(line, prevItem, rates, defaultTaxRateBp)
+          ? prevItem
+          : toPreviewV3ItemInput(line, rates, defaultTaxRateBp);
+      next[index] = items[i];
+    }
+    cachedByRawIndex = next;
+
+    return runBreakdown({
+      params: buildV3PreviewParams(input.draft, input.laborSplitEnabled),
+      items,
+    });
   };
 }

@@ -101,6 +101,11 @@ function checkedColumns(value: unknown, length: number): Columns {
   return value as Columns;
 }
 
+/** The order of a full read: position, then id in byte order (never a locale collation). */
+export function byPositionThenId(a: Pick<Item, "position" | "id">, b: Pick<Item, "position" | "id">) {
+  return a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
 /** One authorized statement, before applying exactly the same price, status and
  * offer-choice validation as a paged read. A null result requests that paged read. */
 export async function readEstimateItemBlocks<T extends Pick<Item, "position" | "id">>(
@@ -142,5 +147,5 @@ export async function readEstimateItemBlocks<T extends Pick<Item, "position" | "
     }
   }
   if (items.length !== total) return incomplete();
-  return items.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return items.sort(byPositionThenId);
 }

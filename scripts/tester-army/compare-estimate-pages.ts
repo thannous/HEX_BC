@@ -13,9 +13,9 @@ import { z } from "zod";
 const usage = "node scripts/tester-army/compare-estimate-pages.ts --before before-1.json [before-2.json …] --after after-1.json [after-2.json …] [--json]";
 
 /** Below this many repeat visits a percentile says nothing a median does not. */
-export const MINIMUM_REPEAT_VISITS = 5;
+const MINIMUM_REPEAT_VISITS = 5;
 /** From this many visits on, the 95th percentile is no longer the slowest visit of the series. */
-export const P95_DISTINCT_FROM_MAXIMUM = 20;
+const P95_DISTINCT_FROM_MAXIMUM = 20;
 
 const text = z.string().trim().min(1);
 const figure = z.number().nonnegative();
@@ -36,10 +36,10 @@ const report = z.object({
   userAgent: text,
   visits: z.array(visit).min(1),
 });
-export type EstimatePagesReport = z.infer<typeof report>;
+type EstimatePagesReport = z.infer<typeof report>;
 type Visit = z.infer<typeof visit>;
 
-export const ESTIMATE_PAGE_METRICS = [
+const ESTIMATE_PAGE_METRICS = [
   { key: "opening.ttfbMs", label: "First byte", unit: "ms", read: (v: Visit) => v.opening.ttfbMs },
   { key: "opening.fcpMs", label: "First paint", unit: "ms", read: (v: Visit) => v.opening.fcpMs },
   { key: "opening.lcpMs", label: "Largest paint", unit: "ms", read: (v: Visit) => v.opening.lcpMs },
@@ -51,8 +51,8 @@ export const ESTIMATE_PAGE_METRICS = [
   { key: "network.transferBytes", label: "Transferred", unit: "bytes", read: (v: Visit) => v.network.transferBytes },
 ] as const;
 
-export type SeriesSummary = { count: number; median: number; p95: number };
-export type Reading = "stable" | "slower or heavier" | "faster or lighter";
+type SeriesSummary = { count: number; median: number; p95: number };
+type Reading = "stable" | "slower or heavier" | "faster or lighter";
 
 /** Median (mean of the two middle values of an even series) and nearest-rank 95th percentile. */
 export function summarize(values: readonly number[]): SeriesSummary {
@@ -97,12 +97,10 @@ export function compareEstimatePages(input: { before: readonly unknown[]; after:
     throw new Error("Incompatible measurements: the fixture, environment, viewport and browser must be the same on both sides.");
   }
   // The first visit of a page in a run opens it on a cold server and compiler cache: it is listed, never pooled.
-  const repeats = (reports: readonly EstimatePagesReport[], page: Visit["page"]) =>
-    reports.flatMap((entry) => entry.visits.filter((v) => v.page === page && v.visit > 0));
-  const firsts = (reports: readonly EstimatePagesReport[], page: Visit["page"]) =>
-    reports.flatMap((entry) => entry.visits.filter((v) => v.page === page && v.visit === 0));
+  const visitsOf = (reports: readonly EstimatePagesReport[], page: Visit["page"], first: boolean) =>
+    reports.flatMap((entry) => entry.visits.filter((v) => v.page === page && (v.visit === 0) === first));
   const pages = (["detail", "edit", "print"] as const).map((page) => {
-    const sides = { before: repeats(before, page), after: repeats(after, page) };
+    const sides = { before: visitsOf(before, page, false), after: visitsOf(after, page, false) };
     for (const [side, visits] of Object.entries(sides)) {
       if (visits.length < MINIMUM_REPEAT_VISITS) {
         throw new Error(`Too few repeat visits of ${page} ${side}: ${visits.length}, at least ${MINIMUM_REPEAT_VISITS}.`);
@@ -118,7 +116,7 @@ export function compareEstimatePages(input: { before: readonly unknown[]; after:
       };
     });
     const firstVisits = (visits: readonly Visit[]) => visits.map((v) => ({ lcpMs: v.opening.lcpMs, contentMs: v.opening.contentMs }));
-    return { page, metrics, firstVisits: { before: firstVisits(firsts(before, page)), after: firstVisits(firsts(after, page)) } };
+    return { page, metrics, firstVisits: { before: firstVisits(visitsOf(before, page, true)), after: firstVisits(visitsOf(after, page, true)) } };
   });
   return { context, reports: { before: before.length, after: after.length }, pages };
 }

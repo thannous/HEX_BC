@@ -5,7 +5,7 @@
  * négative (D13 ne définit le demi supérieur que pour des valeurs positives). Aucune opération
  * flottante sur un montant : les nombres JS sont lus par leur écriture la plus courte (`String`).
  */
-import { amountOverflow, invalidInput } from "@/lib/estimates/engine-v3/errors";
+import { invalidInput } from "@/lib/estimates/engine-v3/errors";
 
 export type Decimal = { readonly units: bigint; readonly scale: number };
 
@@ -140,12 +140,6 @@ export function formatScaled(units: bigint, scale: number): string {
   if (scale === 0) return units.toString();
   const digits = units.toString().padStart(scale + 1, "0");
   return `${digits.slice(0, digits.length - scale)}.${digits.slice(digits.length - scale)}`;
-}
-
-/** Centimes vérifiés : au-delà de 2 147 483 647, `ESTIMATE_AMOUNT_OVERFLOW`. */
-export function toCents(value: bigint, field: string): number {
-  if (value > INT32_MAX) throw amountOverflow(field);
-  return Number(value);
 }
 
 /** Grammaire d'un nombre JSON et de `String(n)` d'un nombre JS fini : signe et exposant permis. */

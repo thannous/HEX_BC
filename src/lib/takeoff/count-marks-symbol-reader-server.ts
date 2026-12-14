@@ -188,7 +188,8 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       target.geometry.rotation === source.geometry.rotation && target.geometry.user_unit === source.geometry.user_unit &&
       target.geometry.view_box.every((n, i) => n === source.geometry.view_box[i]);
     const ready = samePage ? initial : undefined;
-    if (pageStop?.aborted() || pageStop?.signal.aborted || performance.now() >= deadline) {
+    const stopped = (limit: number) => pageStop?.aborted() || pageStop?.signal.aborted || performance.now() >= limit;
+    if (stopped(deadline)) {
       initial = undefined;
       return { status: "limit", marks: [] };
     }
@@ -226,11 +227,11 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       : RENDER_EDGE;
     let template = sample;
     let edge = edgeFor(template, sampled);
-    if (pageStop?.aborted() || pageStop?.signal.aborted || performance.now() >= pageDeadline) return { status: "limit", marks: [] };
+    if (stopped(pageDeadline)) return { status: "limit", marks: [] };
     let raster = template && (ready?.edge === edge ? ready.raster
       : await rasterPage(target, pageDeadline, { edge, signal: pageStop?.signal }));
     // The sheet searched cannot be made finer: both at the usual size.
-    if (template && !raster && edge !== RENDER_EDGE && !pageStop?.aborted() && !pageStop?.signal.aborted && performance.now() < pageDeadline) {
+    if (template && !raster && edge !== RENDER_EDGE && !stopped(pageDeadline)) {
       template = (await rasterSample(RENDER_EDGE, pageDeadline, pageStop?.signal)).sample;
       edge = RENDER_EDGE;
       raster = template && await rasterPage(target, pageDeadline, { edge, signal: pageStop?.signal });

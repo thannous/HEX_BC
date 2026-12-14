@@ -14,8 +14,9 @@ import type { TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 // SWR reads, the real reading card; only the transports and the page's neighbours are replaced. Fictional requests.
 const fetchTakeoffActivityCenter = vi.hoisted(() => vi.fn());
 const fetchTakeoffRequestActivity = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/takeoff/activity-client", () => ({ fetchTakeoffActivityCenter }));
 vi.mock("@/lib/takeoff/client", () => ({
-  fetchTakeoffActivityCenter, isTakeoffApiError: () => false, cancelTakeoffJob: vi.fn(), resubmitTakeoffJob: vi.fn(),
+  isTakeoffApiError: () => false, cancelTakeoffJob: vi.fn(), resubmitTakeoffJob: vi.fn(),
 }));
 vi.mock("@/lib/takeoff/request-activity-client", () => ({ fetchTakeoffRequestActivity }));
 vi.mock("@/lib/takeoff/client-http", async (importActual) => ({

@@ -112,13 +112,7 @@ function toHours(value: string | null): number | null {
   return Number.isFinite(hours) ? hours : null;
 }
 
-/**
- * Lignes affichées : PU publié (nul pour une ligne non chiffrée), net, TVA et TTC de ligne, parts
- * FO/MO nettes et heures dérivées, tels que le moteur les rend. Les colonnes gardent leur sens
- * historique (D7) : le net de ligne reste dans `line_total_ht_cents` (les sections et le pied de la
- * grille somment des nets, Σ = HT) ; le brut affiché au PT vient de l'aperçu. Ces lignes ne sont
- * qu'affichées : l'état de l'éditeur et les écritures gardent les saisies.
- */
+/** One projection per open document: unchanged lines keep the object displayed last time. */
 export function createEstimateV3Projection() {
   let previous: { items: EditorEstimateItem[]; displayed: EditorEstimateItem[] } | undefined;
   return (items: EditorEstimateItem[], index: EstimateV3LineIndex) => {
@@ -128,10 +122,17 @@ export function createEstimateV3Projection() {
   };
 }
 
-export function applyEstimateV3PreviewToItems(
+/**
+ * Lignes affichées : PU publié (nul pour une ligne non chiffrée), net, TVA et TTC de ligne, parts
+ * FO/MO nettes et heures dérivées, tels que le moteur les rend. Les colonnes gardent leur sens
+ * historique (D7) : le net de ligne reste dans `line_total_ht_cents` (les sections et le pied de la
+ * grille somment des nets, Σ = HT) ; le brut affiché au PT vient de l'aperçu. Ces lignes ne sont
+ * qu'affichées : l'état de l'éditeur et les écritures gardent les saisies.
+ */
+function applyEstimateV3PreviewToItems(
   items: EditorEstimateItem[],
   index: EstimateV3LineIndex,
-  previous?: { items: EditorEstimateItem[]; displayed: EditorEstimateItem[] }
+  previous: { items: EditorEstimateItem[]; displayed: EditorEstimateItem[] } | undefined
 ): EditorEstimateItem[] {
   if (index.size === 0) return items;
   let projectedItems = items;

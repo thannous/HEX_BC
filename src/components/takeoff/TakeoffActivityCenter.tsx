@@ -6,11 +6,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { ArrowRight, SlidersHorizontalIcon } from "lucide-react";
 
-import {
-  fetchTakeoffActivityCenter,
-  isTakeoffApiError,
-  type TakeoffActivityCenterResponse,
-} from "@/lib/takeoff/client";
+import { fetchTakeoffActivityCenter } from "@/lib/takeoff/activity-client";
+import { isTakeoffApiError, type TakeoffActivityCenterResponse } from "@/lib/takeoff/client";
 import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-shared";
 import { TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";

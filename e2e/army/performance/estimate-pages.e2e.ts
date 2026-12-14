@@ -29,6 +29,7 @@ const PAGES = [
 ] as const;
 
 type Recorder = { contentMs: number | null; pendingFetches: number; longTasks: Array<{ startMs: number; durationMs: number }> };
+type RecorderWindow = typeof window & { __armyEstimatePages?: Recorder };
 type Fixture = {
   corpus: string; runPrefix: string; projectId: string; versionId: string; expectedItems: number;
   expectedTotals: number[]; workbook: { sha256: string };
@@ -56,7 +57,7 @@ armyTest(
       const page = pages.find(({ pathname }) => location.pathname === pathname);
       if (!page) return;
       const recorder: Recorder = { contentMs: null, pendingFetches: 0, longTasks: [] };
-      (window as typeof window & { __armyEstimatePages?: Recorder }).__armyEstimatePages = recorder;
+      (window as RecorderWindow).__armyEstimatePages = recorder;
       performance.setResourceTimingBufferSize(2_000);
       // Resource Timing lists a request only once it has ended: the fetches still in flight are counted here, so a
       // slow read is never left out of a visit. A response's body still being read ends as a new timeline entry.
@@ -87,14 +88,14 @@ armyTest(
         await app.open(base + suffix);
         await expect(browser).toHaveURL(base + suffix);
         await expect.poll(() => browser.evaluate(() =>
-          (window as typeof window & { __armyEstimatePages?: Recorder }).__armyEstimatePages?.contentMs ?? null), { timeout: 60_000 }).not.toBeNull();
+          (window as RecorderWindow).__armyEstimatePages?.contentMs ?? null), { timeout: 60_000 }).not.toBeNull();
         // The editor is open once its draft lock is held and its lines can be typed in.
         if (page === "edit") await waitForDraftLease({ app, browser, screen });
         await expect.poll(async () => (await measure(browser)).lcpMs, { timeout: 15_000 }).toBeTruthy();
         // Settled: no fetch is in flight, and no request has ended and no long task has been reported for a second
         // (fifteen at most). Both pages the server renders still load deferred fragments and hydrate after their load.
         await browser.evaluate(async () => {
-          const recorder = (window as typeof window & { __armyEstimatePages?: Recorder }).__armyEstimatePages!;
+          const recorder = (window as RecorderWindow).__armyEstimatePages!;
           const deadline = performance.now() + 15_000;
           let seen = "";
           let quietSince = performance.now();
@@ -110,7 +111,7 @@ armyTest(
         });
         const loading = await measure(browser);
         const opened = await browser.evaluate(() => {
-          const recorder = (window as typeof window & { __armyEstimatePages?: Recorder }).__armyEstimatePages!;
+          const recorder = (window as RecorderWindow).__armyEstimatePages!;
           const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
           const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
           const durations = recorder.longTasks.map((task) => task.durationMs);
