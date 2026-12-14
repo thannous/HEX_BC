@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "note": "Partition des parcours TesterArmy en jobs parallèles (docs/testing/tester-army-ci.md, « Jobs parallèles »), lue par select-journeys.ts. seconds : durée mesurée de chaque fichier (somme de ses tests), voir measured pour les campagnes et la méthode de mesure les plus récentes ; elle ne sert qu'à équilibrer les shards, jamais à choisir les parcours. Un fichier absent compte defaultSeconds. Un fichier n'est jamais coupé entre deux shards. aloneInShard : fichiers qui activent un réglage global de la base de leur shard le temps d'un parcours ; là où un shard tourne à plusieurs workers, chacun a son shard. workers : celui de chaque shard, contrôlé par l'agrégation. takeoff : les parcours du métré qu'une PR atteint (job army-takeoff de e2e-army-critical.yml), exécutés par la suite full à 1 worker, où ils sont qualifiés. secondsPerShard : charge de parcours mesurée qu'un job porte avant qu'un autre vaille sa pile et son build. partialSecondsPerShard fixe cette charge pour une sélection partielle de PR.",
   "measured": [
+    "14/12/2026 — Pile locale jetable, hors démarrage. FIN01 (finance-access : accès à Finance des quatre profils, exemple sans sauvegarde, enregistrement refusé après abaissement du profil) prend 7,97 s (campagne critical locale 2026-12-14T14-15-35-776Z-critical, 1 worker), arrondi à 8 s jusqu’à une mesure en CI.",
     "14/12/2026 — Sept fichiers de métré, moyenne des sommes des durées Chromium par fichier en première tentative, arrondie à la seconde. PR #1430, #1434 et #1437, exécutions 49169757942, 49176797945 et 49180930109. Les 13 cas du cycle de vie sont aussi pondérés séparément pour les groupes isolés.",
     "13/12/2026 — Durées Takeoff de la première tentative de la PR #1379, exécution 48992915222. Sommes par fichier arrondies à la seconde supérieure. La sélection des réseaux IFC est désormais mesurée séparément des imports CAO.",
     "13/12/2026 — Pile locale jetable, hors démarrage. TI834 (poste-consultation) prend 6,31 s et TI834B (engine-v3-consultation) 3,29 s avant séparation des scénarios.",
@@ -154,6 +155,7 @@
     "e2e/army/critical/editable-ouvrage.e2e.ts": 12,
     "e2e/army/critical/editor-idle-requests.e2e.ts": 11,
     "e2e/army/critical/estimate-integrity.e2e.ts": 115,
+    "e2e/army/critical/finance-access.e2e.ts": 8,
     "e2e/army/critical/hub-launch-metre.e2e.ts": 122,
     "e2e/army/critical/hub-plans-card.e2e.ts": 39,
     "e2e/army/critical/hub-takeoff-auto-propose.e2e.ts": 26,
