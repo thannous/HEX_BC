@@ -78,7 +78,10 @@ async function prepareAffaire(fixtures: Parameters<typeof hydratedUi>[0], label:
 
 type PaymentSurface = ReturnType<Parameters<typeof hydratedUi>[0]["screen"]["getByRole"]>;
 
-async function showOverride(surface: PaymentSurface, scope = "cette demande") {
+const defaultLimit = { label: "5,00 € (5,41 $ US)", nanoUsd: "5410000000", usd: 5.41 };
+const companyLimit = { label: "23,11 € (25,00 $ US)", nanoUsd: "25000000000", usd: 25 };
+
+async function showOverride(surface: PaymentSurface, scope = "cette demande", limit = defaultLimit) {
   const source = surface.getByRole("combobox", "Source IA", { exact: true });
   // On the page, the AI settings sit among its closed advanced settings: opened until they show, while the page settles.
   if (await surface.getByText("Réglages avancés", { exact: true }).count() > 0) {
@@ -93,17 +96,17 @@ async function showOverride(surface: PaymentSurface, scope = "cette demande") {
   await expect(source).toHaveValue("personal_api_key", DEV_SERVER_WORK);
   await expect(model).toHaveValue(defaultSettings.apiModel);
   await expect(effort).toHaveValue(defaultSettings.apiReasoningEffort);
-  await expect(surface.getByText(new RegExp(`Plafond pour ${scope} avec votre clé API OpenAI.*25.*US`))).toBeVisible();
+  await expect(surface.getByText("Plafond pour " + scope + " avec votre clé API OpenAI : " + limit.label + ".", { exact: true })).toBeVisible();
   await model.selectOption({ value: "gpt-6.2-sol" });
   await effort.selectOption({ value: "high" });
 }
 
-async function assertSealedPayingChoice(projectId: string) {
+async function assertSealedPayingChoice(projectId: string, limit = defaultLimit) {
   if (!/^[0-9a-f-]{36}$/u.test(projectId)) throw new Error("Invalid fixture affaire.");
   // The mandate seals the model, the effort and the dollar ceiling shown, and no token ceiling.
   expect(await querySql(`select distinct settings->>'model', settings->>'reasoningEffort', settings->>'maxNanoUsd',
     coalesce(settings->>'maxTokens', 'aucun plafond de jetons')
-    from private.takeoff_api_mandates where project_id = '${projectId}';`)).toEqual(["gpt-6.2-sol|high|25000000000|aucun plafond de jetons"]);
+    from private.takeoff_api_mandates where project_id = '${projectId}';`)).toEqual(["gpt-6.2-sol|high|" + limit.nanoUsd + "|aucun plafond de jetons"]);
 }
 
 async function providerReads() {
@@ -133,6 +136,7 @@ describe("Paid takeoff request settings", () => {
     expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
     await launch.scrollIntoView();
+    await expect(dialog.getByText("Plafond de " + defaultLimit.label, { exact: true })).toBeVisible();
     const screenshot = await app.screenshot("paidmetre01-lancement-375");
     const before = (await providerReads()).length;
 
@@ -144,7 +148,7 @@ describe("Paid takeoff request settings", () => {
     expect((await providerReads()).slice(before)).toMatchObject([{ model: "gpt-6.2-sol", reasoningEffort: "high" }]);
     await assertSealedPayingChoice(ids.projectId);
     expect((await readProfile(ui.browser)).analysisPreferences).toMatchObject(defaultSettings);
-    await recordEvidence(army, "paidmetre01-lancement", { screenshot, observed: { width: 375, ceilingUsd: 25, unchangedProfile: true } });
+    await recordEvidence(army, "paidmetre01-lancement", { screenshot, observed: { width: 375, ceilingUsd: defaultLimit.usd, unchangedProfile: true } });
   });
 
   test("PAIDMETRE02 the brief confirms the payer notice for the specifically selected key settings", options, async ({ app, screen, browser }) => {
@@ -161,7 +165,7 @@ describe("Paid takeoff request settings", () => {
       await dialog.getByRole("checkbox", /Plan plomberie fictif/).check();
       await showOverride(dialog);
       await openPreparationStep(dialog, "Vérifier et lancer");
-      await expect(dialog.getByText(/Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de 25/)).toBeVisible();
+      await expect(dialog.getByText("Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de " + defaultLimit.label + ".")).toBeVisible();
       const screenshot = await app.screenshot("paidmetre02-brief");
 
       await validateTakeoffPreparation(dialog);
@@ -171,7 +175,7 @@ describe("Paid takeoff request settings", () => {
         { timeout: 120_000 }).toEqual([["closed", owner.userId, "confirmation", "success"]]);
       await assertSealedPayingChoice(ids.projectId);
       expect((await readOwnedBrief(ids.projectId))?.status).toBe("confirme");
-      await recordEvidence(army, "paidmetre02-brief", { screenshot, observed: { ceilingUsd: 25, plans: 1 } });
+      await recordEvidence(army, "paidmetre02-brief", { screenshot, observed: { ceilingUsd: defaultLimit.usd, plans: 1 } });
     } finally {
       await deactivateOwnedPlanDispatch();
     }
@@ -203,7 +207,7 @@ describe("Paid takeoff request settings", () => {
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.outcome]),
         { timeout: 120_000 }).toEqual([["closed", owner.userId, "success"]]);
       await assertSealedPayingChoice(ids.projectId);
-      await recordEvidence(army, "paidmetre03-prise-en-charge", { screenshot, observed: { ceilingUsd: 25, plans: 1 } });
+      await recordEvidence(army, "paidmetre03-prise-en-charge", { screenshot, observed: { ceilingUsd: defaultLimit.usd, plans: 1 } });
     } finally {
       await deactivateOwnedPlanDispatch();
     }
@@ -249,7 +253,7 @@ describe("Paid takeoff request settings", () => {
       await assertSealedPayingChoice(ids.projectId);
       expect((await readOwnedLaunchRequests(ids.projectId))[1].outcome).toBe("success");
       expect((await readOwnedLaunchRequests(ids.projectId))[1].manifest_plans).toEqual((await readOwnedLaunchRequests(ids.projectId))[0].manifest_plans);
-      await recordEvidence(army, "paidmetre04-relance", { screenshot, observed: { ceilingUsd: 25, plans: 1 } });
+      await recordEvidence(army, "paidmetre04-relance", { screenshot, observed: { ceilingUsd: defaultLimit.usd, plans: 1 } });
     } finally {
       await writeDecisionsControl(local.decisionsControl, {});
       if (subscription) await rm(subscription, { force: true });
@@ -287,11 +291,17 @@ describe("Paid takeoff request settings", () => {
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
       await writeDecisionsControl(local.decisionsControl, {});
       await saveProfileKey(ui);
+      // A member's €25 is $27.05. The company still caps both the launch and the new measure at $25.
+      const ceiling = ui.screen.getByLabel("Métré", { exact: true });
+      await expect(ceiling).toHaveValue("5,00");
+      await ceiling.fill("25,00");
+      await ui.screen.getByRole("button", "Enregistrer les plafonds", { exact: true }).click();
+      await expect(ui.screen.getByText("Plafonds enregistrés.", { exact: true })).toBeVisible();
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
       await ui.screen.getByRole("row").filter({hasText: PLAN_NAME}).getByRole("button", "Relancer ce plan", { exact: true }).click();
       const relaunch = ui.screen.getByRole("dialog", "Relancer ce plan", { exact: true });
       await expect(relaunch.getByLabel(/Plan plomberie fictif/)).toBeVisible(DEV_SERVER_WORK);
-      await showOverride(relaunch);
+      await showOverride(relaunch, "cette demande", companyLimit);
       await relaunch.getByRole("button", "Confirmer la lecture", { exact: true }).click();
       await expect(relaunch).toBeHidden(DEV_SERVER_WORK);
       const outcomes = async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.outcome]);
@@ -327,11 +337,12 @@ describe("Paid takeoff request settings", () => {
       await beforeReload.getByRole("button", "Annuler", { exact: true }).click();
       await ui.browser.reload();
       const dialog = await openRemeasure();
-      await expect(dialog.getByText(/Plafond pour cette demande avec votre clé API OpenAI.*25.*US/)).toBeVisible();
+      await expect(dialog.getByText("Plafond pour cette demande avec votre clé API OpenAI : " + companyLimit.label + ".", { exact: true })).toBeVisible();
       await expect(dialog.getByText(/à votre nom et avec votre clé API OpenAI/)).toBeVisible();
       // The request's bound is the key's dollar ceiling: no token budget is announced for it.
       const reading = ui.screen.getByTestId("poste-remeasure-reading");
-      await expect(reading).toContainText(/Plafond de cette demande : 25,00.\$.US \(\d+ appels payants\)/, DEV_SERVER_WORK);
+      await expect(reading).toContainText("Plafond de cette demande : " + companyLimit.label, DEV_SERVER_WORK);
+      await expect(reading).toContainText(/\(\d+ appels payants\)/);
       await expect(reading).not.toContainText(/jeton|Budget réservé/);
       const confirm = dialog.getByRole("button", "Confirmer la demande avec ma clé API", { exact: true });
       await expect(confirm).toBeEnabled(DEV_SERVER_WORK);
@@ -345,7 +356,7 @@ describe("Paid takeoff request settings", () => {
       expect((await outcomes())[2]).toEqual(["closed", owner.userId, "success"]);
       // Read once, for the item asked alone, with the model and effort recalled in the dialog.
       expect((await providerReads()).slice(before)).toMatchObject([{ model: "gpt-6.2-sol", reasoningEffort: "high", askedItems: 1 }]);
-      await assertSealedPayingChoice(ids.projectId);
+      await assertSealedPayingChoice(ids.projectId, companyLimit);
       expect(await querySql(`select r.mandate_selection ->> 'source' || '|' || jsonb_array_length(r.manifest #> '{order,list,asked_item_ids}')
         from public.takeoff_launch_requests r where r.project_id = '${ids.projectId}' order by r.created_at desc limit 1;`)).toEqual(["personal_api_key|1"]);
       await ui.browser.reload();
@@ -361,7 +372,7 @@ describe("Paid takeoff request settings", () => {
       await expect(adoption).toBeHidden();
       await expect(row).toContainText("Mesuré", DEV_SERVER_WORK);
       expect((await readProfile(ui.browser)).analysisPreferences).toMatchObject(defaultSettings);
-      await recordEvidence(army, "paidmetre05-remesure", { screenshot, observed: { ceilingUsd: 25, items: 1, unchangedProfile: true, settingsRestoredAfterReload: true } });
+      await recordEvidence(army, "paidmetre05-remesure", { screenshot, observed: { ceilingUsd: companyLimit.usd, items: 1, unchangedProfile: true, settingsRestoredAfterReload: true } });
     } finally {
       await writeDecisionsControl(local.decisionsControl, {});
       if (subscription) await rm(subscription, { force: true });
@@ -424,7 +435,7 @@ describe("Paid takeoff request settings", () => {
       await expect.poll(requests, { timeout: 120_000 }).toEqual([["closed", null, owner.userId, "success"]]);
       expect((await providerReads()).slice(before)).toMatchObject([{ model: "gpt-6.2-sol", reasoningEffort: "high" }]);
       await assertSealedPayingChoice(ids.projectId);
-      await recordEvidence(army, "paidmetre06-reprise", { screenshot, observed: { width: 375, buttonWidth: widths!.button, ceilingUsd: 25, plans: 1 } });
+      await recordEvidence(army, "paidmetre06-reprise", { screenshot, observed: { width: 375, buttonWidth: widths!.button, ceilingUsd: defaultLimit.usd, plans: 1 } });
     } finally {
       await deactivateOwnedPlanDispatch();
     }
