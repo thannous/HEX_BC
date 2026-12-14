@@ -1,6 +1,10 @@
 name: Prepare the independent TesterArmy caches
 description: Restore separate exact dependencies and services, optionally the incremental compiler cache.
 inputs:
+  depth:
+    description: Optional public Git checkout depth to complete during restoration
+    required: false
+    default: ''
   modules:
     description: Dependency input digest
     required: true
@@ -12,6 +16,8 @@ inputs:
     required: false
     default: ''
 outputs:
+  expanded:
+    description: This public checkout was fully materialized and verified
   modules:
     description: Exact node_modules cache restored
   services:

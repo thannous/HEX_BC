@@ -76,8 +76,8 @@ describe("independent PR caches", () => {
           writeFileSync(file, ${JSON.stringify(receipt(compiler.key, "unrelated"))});
         }
       `);
-      await parallel(action, requests(env), { ...env, GITHUB_OUTPUT: output });
-      expect(read(output)).toBe("modules=true\n");
+      const hits = await parallel(action, requests(env), { ...env, GITHUB_OUTPUT: output });
+      expect(hits).toEqual(["modules=true"]);
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
@@ -93,7 +93,12 @@ describe("independent PR caches", () => {
         expect(parallelStep).toContain("hashFiles('package-lock.json', 'src/test/supabase-cli.ts')");
         expect(parallelStep.includes("compiler:")).toBe(job.includes("id: warm_stack"));
         if (parallelStep.includes("compiler:")) {
-          expect(parallelStep).toContain("steps.need.outputs.build == 'true'");
+          expect(parallelStep).toContain("steps.prefetch_files.outputs.restore == 'true'");
+          expect(job).toContain("node scripts/ci-pr-qualification.mjs || echo");
+          expect(job.indexOf("id: prefetch_files")).toBeLessThan(job.indexOf("id: parallel_cache"));
+          expect(job).toContain("if: github.event_name == 'pull_request' && steps.qualified.outputs.source == ''");
+          expect(job.indexOf("Complete fallback checkout")).toBeLessThan(job.indexOf("Check for a production consumer"));
+          expect(job.indexOf("Check for a production consumer")).toBeLessThan(job.indexOf("Restore node_modules cache"));
           expect(parallelStep).toContain("hashFiles('package-lock.json', 'next.config.ts')");
           expect(job).toContain("steps.parallel_cache.outputs.compiler != 'true'");
         }

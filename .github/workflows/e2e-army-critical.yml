@@ -61,6 +61,18 @@ permissions:
 # is not carried over (select-journeys.ts --runtime, aggregate-shards.ts --ledger).
 env:
   ARMY_RUNTIME: runner=${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
+  ARMY_PUBLIC_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.repository.private == false && github.server_url == 'https://github.com' }}
+  ARMY_INPUT_PATHS: |
+    /.nvmrc
+    /.npmrc
+    /package-lock.json
+    /package.json
+    /tools/
+    /src/test/supabase-cli.ts
+    /next.config.ts
+    /.github/actions/restore-army-inputs/
+    /scripts/tester-army/prepared-node.sh
+    /scripts/ci-pr-qualification.mjs
 
 concurrency:
   group: army-critical-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && 'main-push' || github.run_id }}
@@ -324,7 +336,12 @@ jobs:
           (
             curl --fail --silent --location --proto '=https' --connect-timeout 3 --max-time 12 \
               'https://github.com/actions/node-versions/releases/download/26.12.1-39618969937/node-26.12.1-linux-x64.tar.gz' \
-              -o "$work/partial" && mv "$work/partial" "$work/release.tar.gz"
+              -o "$work/release.tar.gz" || exit 0
+            cd "$work" || exit 0
+            expected=78014adc1cd831841572f1c308e148bf4251a9c22edcc963e7193bfca5dfdf74
+            printf '%s  release.tar.gz\n' "$expected" | sha256sum -c - || exit 0
+            mkdir staging && tar -xzf release.tar.gz -C staging &&
+              printf '%s\n' "$expected" > staging/.verified && mv staging runtime
           ) </dev/null >/dev/null 2>&1 &
       - name: Checkout the pull request merge
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -720,13 +737,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
-      - *verify-node
-      - name: Setup Node.js
-        if: steps.fast_node.outputs.ready != 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && env.ARMY_INPUT_PATHS || '' }}
       - name: Avoid rebuilding an already qualified draft
         id: qualified
         # A public read here avoids granting Actions access to the build job.
@@ -736,21 +748,48 @@ jobs:
           CALLER: e2e-army-critical.yml
         run: |
           if git diff --quiet --no-ext-diff HEAD^1 HEAD -- .github scripts/ci-pr-qualification.mjs scripts/ci-main-proof.mjs; then
-            node scripts/ci-pr-qualification.mjs
+            node scripts/ci-pr-qualification.mjs || echo 'No draft proof. Building normally.'
           fi
-      - name: Check for a production consumer on this merge
-        id: need
+      # This hint only controls speculative downloads. Determine actual
+      # build demand on the full checkout even when the hint is absent.
+      - name: Prefetch only for likely production changes
+        id: prefetch_files
         if: github.event_name == 'pull_request' && steps.qualified.outputs.source == ''
-        env: *scope-inputs
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts build
+        run: |
+          if git diff --no-renames --no-ext-diff --quiet HEAD^1 HEAD -- src/app src/components src/lib src/hooks \
+            scripts/tester-army e2e/army supabase/migrations next.config.ts package-lock.json \
+            ':(exclude,glob)**/*.test.*' ':(exclude,glob)**/*.test-utils.*' ':(exclude,glob)**/*.d.ts' ':(exclude,glob)**/*.md'; then
+            exit 0
+          elif [[ $? == 1 ]]; then
+            echo "restore=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Restore independent application caches
         id: parallel_cache
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && runner.os == 'Linux' && runner.arch == 'X64' && steps.need.outputs.build == 'true'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && runner.os == 'Linux' && runner.arch == 'X64' && steps.prefetch_files.outputs.restore == 'true'
         uses: ./.github/actions/restore-army-inputs
         with:
           modules: ${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
           services: ${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
           compiler: ${{ hashFiles('package-lock.json', 'next.config.ts') }}
+          depth: ${{ env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && '2' || '' }}
+      - name: Complete fallback checkout before using the restored inputs
+        if: env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && steps.parallel_cache.outputs.expanded != 'true' && steps.qualified.outputs.source == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - *verify-node
+      - name: Setup Node.js
+        if: steps.fast_node.outputs.ready != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Check for a production consumer on this merge
+        id: need
+        if: github.event_name == 'pull_request' && steps.qualified.outputs.source == ''
+        env: *scope-inputs
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/pr-first-shard.ts build
       - name: Restore node_modules cache
         if: (github.event_name != 'pull_request' || steps.need.outputs.build == 'true') && steps.parallel_cache.outputs.modules != 'true'
         id: node_modules_cache
@@ -946,6 +985,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && env.ARMY_INPUT_PATHS || '' }}
       - name: Restore independent application caches
         id: parallel_cache
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && runner.os == 'Linux' && runner.arch == 'X64'
@@ -953,6 +994,12 @@ jobs:
         with:
           modules: ${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
           services: ${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
+          depth: ${{ env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && '1' || '' }}
+      - name: Complete fallback checkout before using the restored inputs
+        if: env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && steps.parallel_cache.outputs.expanded != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Restore node_modules cache
         if: steps.parallel_cache.outputs.modules != 'true'
         id: node_modules_cache
@@ -1248,6 +1295,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && env.ARMY_INPUT_PATHS || '' }}
       - name: Restore independent application caches
         id: parallel_cache
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && runner.os == 'Linux' && runner.arch == 'X64'
@@ -1255,6 +1304,12 @@ jobs:
         with:
           modules: ${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
           services: ${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
+          depth: ${{ env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && '1' || '' }}
+      - name: Complete fallback checkout before using the restored inputs
+        if: env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && steps.parallel_cache.outputs.expanded != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Restore node_modules cache
         if: steps.parallel_cache.outputs.modules != 'true'
         id: node_modules_cache

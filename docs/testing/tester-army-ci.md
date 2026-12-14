@@ -16,10 +16,9 @@ Chercher `PR build refused`.
 `Verified main advance` confirme le parent testé si `main` a avancé.
 Sans archive vérifiée, le groupe recompile.
 
-Node exige SHA-256 et `.nvmrc`, sinon repli sur `setup-node`.
-En PR, dépendances, services sans Studio ni Analytics et Turbopack se
-restaurent en parallèle avec repli. OpenAPI et Next précèdent performance,
-PDF et Word.
+Node vérifié (SHA-256, `.nvmrc`) ou `setup-node`. En PR, checkout public,
+modules, services hors Studio et Analytics et Turbopack en parallèle,
+avec repli complet. OpenAPI et Next avant performance, PDF et Word.
 
 Calc attend la qualification et le plan de `Army PR scope`.
 `parallelCases` indique deux navigateurs. Preuves et vérificateur arrivent

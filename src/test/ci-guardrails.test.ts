@@ -361,6 +361,8 @@ describe("CI and local quality guardrails", () => {
       expect(stepNamed(workflow, "Verify the release against the digest")).toContain("prepared-node.sh || echo");
       expect(step).toContain(`github.com/actions/node-versions/releases/download/${version}-`);
       expect(step).toContain(`/node-${version}-linux-x64.tar.gz`);
+      expect(step).toContain(`expected=${install.match(/^digest=([a-f0-9]{64})$/mu)?.[1]}`);
+      expect(step.indexOf("sha256sum -c -")).toBeLessThan(step.indexOf("tar -xzf"));
       return step;
     });
     for (const step of downloads.slice(1)) expect(step).toBe(downloads[0]);
@@ -390,9 +392,26 @@ describe("CI and local quality guardrails", () => {
       const digest = createHash("sha256").update(fs.readFileSync(path.join(dir, "release.tar.gz"))).digest("hex");
       const pinned = installer.replace(/^digest=[a-f0-9]{64}$/mu, `digest=${digest}`);
       expect(run(installer)).toEqual(["", ""]);
+      const launch = runScript(stepNamed(read(ARMY_WORKFLOWS[0].file), "Fetch the pinned Linux Node release"));
+      const prefetch = (source: string) => {
+        // Exercise the real asynchronous extraction with a local archive.
+        const script = portableSha256 + 'curl() { cp "$PWD/release.tar.gz" "$work/release.tar.gz"; }\n'
+          + source + '\nwait\ncat "$GITHUB_OUTPUT"';
+        const result = spawnSync("bash", ["-c", script], {
+          cwd: dir, env: { ...env, RUNNER_TEMP: dir, GITHUB_OUTPUT: path.join(dir, "prefetch") }, encoding: "utf8",
+        });
+        expect(result.status, result.stderr).toBe(0);
+        return result.stdout.trim().split("directory=").at(-1)!.trim();
+      };
+      expect(fs.existsSync(path.join(prefetch(launch), "runtime"))).toBe(false);
+      env.NODE_RELEASE = prefetch(launch.replace(/expected=[a-f0-9]{64}/u, `expected=${digest}`));
       expect(run(pinned, "0.0.0")).toEqual(["", ""]);
-      expect(fs.existsSync(path.join(dir, "runtime"))).toBe(false);
-      expect(run(pinned)).toEqual(["ready=true", path.join(dir, "runtime/bin")]);
+      expect(run(installer)).toEqual(["", ""]);
+      const runtime = path.join(env.NODE_RELEASE, "runtime");
+      fs.renameSync(runtime, path.join(env.NODE_RELEASE, "staging"));
+      expect(run(pinned)).toEqual(["", ""]);
+      fs.renameSync(path.join(env.NODE_RELEASE, "staging"), runtime);
+      expect(run(pinned)).toEqual(["ready=true", path.join(runtime, "bin")]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
