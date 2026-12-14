@@ -8,12 +8,27 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { ARMY_PR_BUILD_API_PORT, armyBuildStackOptions } from "../../scripts/tester-army/application-environment";
 import { armyBuildEnvironment, buildOutputEvidence, runBuildRecipe } from "../../scripts/tester-army/build-local.mjs";
 import {
   calcV3NeedsProductionBuild, decidePrebuiltReuse, installPrebuiltOutput, PREBUILT_SCHEMA, prebuiltRefusalWarning,
   packagePrebuiltBuild, readPrebuiltCandidate, removeInstalledOutput, verifyInstalledOutput, type PrebuiltCandidate,
 } from "../../scripts/tester-army/prebuilt-build";
 import { buildCommands } from "../../scripts/tester-army/local-recipe-common.mjs";
+
+describe("public origin of the Army producer", () => {
+  it("warms the PR origin on main, without changing its services or forcing a backend", () => {
+    const main = { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+    expect(armyBuildStackOptions(main)).toEqual({ preferredApiPort: ARMY_PR_BUILD_API_PORT });
+    expect(armyBuildStackOptions({ GITHUB_EVENT_NAME: "pull_request" })).toEqual({
+      preferredApiPort: ARMY_PR_BUILD_API_PORT, applicationOnly: true,
+    });
+    for (const other of [{}, { ...main, GITHUB_REF: "refs/heads/another" },
+      { ...main, GITHUB_EVENT_NAME: "workflow_dispatch" }, { ...main, GITHUB_EVENT_NAME: "merge_group" }]) {
+      expect(armyBuildStackOptions(other)).toEqual({});
+    }
+  });
+});
 
 // One army-build job per Army workflow run builds the production application; each shard reuses that build only when it
 // is provably the build of its own checkout for its own backend (docs/testing/tester-army-ci.md, "Pile, confidentialité et

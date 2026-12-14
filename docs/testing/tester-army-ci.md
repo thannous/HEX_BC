@@ -2,7 +2,7 @@
 
 ## PR en échec
 
-Garder le run initial et les deux SHA. Diagnostiquer avant relance.
+Garder le run et les deux SHA. Diagnostiquer avant relance.
 
 - Corriger le diff et pousser.
 - Incident ou succès ailleurs au même SHA, joindre la preuve puis lancer
@@ -21,16 +21,16 @@ Turbopack en parallèle pour Qualité et Army. Army y joint le checkout
 public et les services hors Studio et Analytics. Repli complet.
 OpenAPI et Next avant performance, PDF et Word.
 
-Calc attend la qualification et le plan de `Army PR scope`.
-`parallelCases` indique deux navigateurs. Preuves et vérificateur arrivent
-ensemble, sinon réinstallation de Node et collecte séparée.
+Calc attend le plan et la qualification. `parallelCases` indique deux
+navigateurs. Critical + Takeoff, 8+6 ou 7+7 (le plus court part en dernier).
+Preuves et vérificateur arrivent ensemble, sinon reprise séparée.
 
 ## Preuves partagées
 
 Garder **toute la phase**. Si `critical` ou `full` réussit, `archiveCopies`
 compte les fichiers partagés. Vérifier chaque SHA-256 dans `runs/<date>/`
 ou, si absent, à la racine de la phase.
-Les lots en échec et les archives sources restent complets.
+Conserver les échecs et les archives sources en entier.
 
 ## Matrice RLS
 
