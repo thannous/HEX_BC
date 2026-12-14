@@ -2,7 +2,7 @@ import { dpgfColumnRole, isDpgfHeading } from "@/lib/imports/dpgf-column-role";
 import { parseWorkbookMatrixWithTimeout } from "@/lib/imports/parser";
 import { detectTabularPdfTablesFromLayout, extractTabularPdfSource, positionedTabularPdfPages } from "@/lib/imports/tabular-pdf-extraction";
 import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, type QuoteInput, type QuoteMention } from "./accepted-quote";
-import { readPositionedQuotePages } from "./accepted-quote-pdf";
+import { readPositionedQuotePages, unquantifiedPdfItem, UNQUANTIFIED_QUOTE_NOTE } from "./accepted-quote-pdf";
 
 const cell = (value: unknown) => String(value ?? "").trim();
 function findColumns(headers: string[]) {
@@ -34,6 +34,12 @@ export async function extractQuote(file: File) {
     const unit = cell(values[columns.unit]);
     if ((!quantity && !price && !unit) || (!unit && !quantity && /^(?:sous[- ]?total|total|tva|net à payer)\b/i.test(title))) return;
     const row = { title, unit, quantity, price, source };
+    if (pdf && title && unquantifiedPdfItem(quantity, title)) {
+      mentions.push({ source, text: title, attachedTo: source, option: true });
+      keep({ ...row, unquantified: true, reviewNote: UNQUANTIFIED_QUOTE_NOTE,
+        ...(pdf.uncertain ? { quantity: "", unit: "", price: "" } : {}) });
+      return;
+    }
     if (pdf?.uncertain) {
       keep({ ...row, unit: "", quantity: "", price: "", reviewNote: "Colonnes à vérifier sur le PDF." });
       return;

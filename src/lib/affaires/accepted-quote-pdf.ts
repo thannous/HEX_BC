@@ -19,7 +19,11 @@ const nonQuantity = /^(?:[-–—]|pm|p\.?m\.?|pour memoire)$/u;
 const closing = /^(?:sous[- ]?tot(?:al|aux)|tot(?:al|aux)|montant ht|remise globale|t\.?v\.?a|net a payer|acompte|recapitulatif|conditions de (?:vente|reglement))(?:[^a-z]|$)/u;
 const optional = /\b(?:options?|optionnel(?:le)?s?|variantes?|tranches?|alternatives?)\b/u;
 const commitment = /\b(?:hors|sans(?! engagement\b)|sauf|exclu(?:s|e|es)?|exclusions?|non compris|compris|inclu(?:s|se|ses)|raccords?|isolation|gaines?|fourniture|pose)\b/u;
-const UNQUANTIFIED_QUOTE_NOTE = "Quantité absente ou nulle sur le PDF. Vérifiez si ce poste fait partie de la vente.";
+export const UNQUANTIFIED_QUOTE_NOTE = "Quantité absente ou nulle sur le PDF. Vérifiez si ce poste fait partie de la vente.";
+
+export function unquantifiedPdfItem(quantity: string, title: string) {
+  return zeroQuantity.test(quantity) || nonQuantity.test(fold(quantity)) || (!quantity && optional.test(fold(title)));
+}
 
 function readHeading({ cells, bounds }: PdfLine): Heading | null {
   if (!bounds || bounds.length !== cells.length ||

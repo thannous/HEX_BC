@@ -111,6 +111,19 @@ describe("reprise de devis", () => {
     expect(reviewQuoteScope([mention],lines,[]).pending).toEqual([]);
   });
 
+  it("demande un motif pour retirer une option à quantité nulle même sans colonne de total", async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([595, 842]);
+    [["N", "Désignation", "Unité", "Qté", "PU HT"], ["01", "Tube neuf", "m", "20", "12"],
+      ["02", "Option isolation", "u", "0", "18"], ["03", "Vanne", "u", "2", "21"]].forEach((row, i) =>
+      row.forEach((value, j) => page.drawText(value, { x: [24, 58, 300, 360, 430][j], y: 765 - i * 22, size: 9 })));
+    const result = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf", { type: "application/pdf" }));
+    const option = result.rows.find(row => row.title === "Option isolation");
+    expect(option?.unquantified).toBe(true);
+    expect(reviewQuoteScope(result.mentions, result.rows.filter(row => row !== option), []).pending)
+      .toMatchObject([{ text: "Option isolation", attachedTo: option?.source, option: true }]);
+  });
+
   it("retrouve les postes après une coupure et sur une page sans en-tête, avec des colonnes vides", async () => {
     const pdf = await PDFDocument.create();
     const write = (page: ReturnType<typeof pdf.addPage>, row: number, cells: string[]) => cells.forEach((value, i) => {
