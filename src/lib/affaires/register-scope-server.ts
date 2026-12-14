@@ -57,14 +57,14 @@ export async function fetchAffaireRegisterScopeOptions(input: {
   }
 
   const versionId = input.versionId;
+  // Evaluate the caller’s item policy once per page, including when a large
+  // import has outgrown the planner’s statistics. readAllRows appends the id tie-breaker.
   const { data, error } = await readAllRows(() => context.supabase
-    .from("estimate_items")
-    .select("id, title, item_type, parent_id, position", { count: "exact" })
-    .eq("tenant_id", context.tenantId)
-    .eq("version_id", versionId)
+    .rpc("read_estimate_version_items", { p_tenant_id: context.tenantId, p_version_id: versionId },
+      { count: "exact", get: true })
+    .select("id, title, item_type, parent_id, position")
     .in("item_type", ["section", "line"])
-    .order("position", { ascending: true })
-    .order("id", { ascending: true }), { concurrency: 4 });
+    .order("position", { ascending: true }), { concurrency: 4 });
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de charger les scopes du registre.");

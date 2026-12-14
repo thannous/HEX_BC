@@ -959,17 +959,22 @@ async function buildDraftSummary(input: {
       versionId: input.version.id,
     }),
     (async () => {
-      const { count, error } = await input.context.supabase
+      // Only the summary asks about presence. The write guard still needs the exact count.
+      const { data, error } = await input.context.supabase
         .from("estimate_items")
-        .select("id", { head: true, count: "exact" })
+        .select("id")
         .eq("tenant_id", input.context.tenantId)
-        .eq("version_id", input.version.id);
+        .eq("version_id", input.version.id)
+        .limit(1);
 
       if (error) {
         throw mapSupabaseError(error, "Impossible de vérifier le contenu de la version.");
       }
 
-      return (count ?? 0) === 0;
+      if (!Array.isArray(data)) {
+        throw internalError("Impossible de vérifier le contenu de la version.");
+      }
+      return data.length === 0;
     })(),
   ]);
 
