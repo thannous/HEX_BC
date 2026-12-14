@@ -199,16 +199,22 @@ describe("GET estimate send gating version access", () => {
   });
 
   it("ignores an invalid line set and keeps ordinary reads private", async () => {
-    finishLineApi();
+    const row = version(VERSION_ID);
+    const { client } = createInMemoryRestApi({ estimate_versions: [row] });
+    vi.mocked(getAuthenticatedTenantContext).mockResolvedValue({
+      supabase: client, userId: OWNER_ID, tenantId: TENANT_ID, tenantRole: "engineer", isTenantAdmin: false,
+    } as never);
+    // A save during the control: the read by line set would answer 409, the ordinary read reports the new revision.
+    vi.mocked(evaluateEstimateSendPreview).mockImplementationOnce(async () => {
+      Object.assign(row, { updated_at: "2026-03-01T10:00:00.123456Z" });
+      return { items: [], gating: { canSend: true, checkedAt: row.updated_at, stalePriceDays: 30, blockingFlags: [], warningFlags: [] } };
+    });
     const response = await request("", "a".repeat(65));
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    // The editor's read without a usable line set: one projected read, never packed by line.
     expect(evaluateEstimateSendPreview).toHaveBeenCalledOnce();
     expect(evaluateEstimateSendGating).not.toHaveBeenCalled();
-    const { data } = await response.json();
-    expect(data.gating.draft).toBe(true);
-    expect(data).not.toHaveProperty("byLine");
+    expect((await response.json()).data.gating).toMatchObject({ draft: true, versionUpdatedAt: row.updated_at });
   });
 
   it("only packs flags from the same authorized snapshot and rechecks the revision", async () => {

@@ -173,7 +173,7 @@ function snapshotInput(item: EstimateV3ItemInput): EstimateV3ItemInput {
     pricing_status: item.pricing_status,
     tax_rate_bp: item.tax_rate_bp,
     unit_code: item.unit_code,
-  // Un champ ajouté au contrat doit rejoindre cette copie et la comparaison ci-dessous.
+  // Un champ ajouté au contrat doit rejoindre cette copie (et, s'il change un montant, la comparaison ci-dessous).
   } satisfies Record<keyof EstimateV3ItemInput, unknown>;
 }
 
