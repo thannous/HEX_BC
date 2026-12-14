@@ -2943,6 +2943,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"finance_plans": {
+                  Row: {
+                    "document_numbers": NonNullable<Json>,"plan": NonNullable<Json>,"revision": string,"tenant_id": string,"updated_at": string,"updated_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "document_numbers"?: NonNullable<Json>,"plan": NonNullable<Json>,"revision"?: string,"tenant_id": string,"updated_at"?: string,"updated_by": string
+                  }
+                  Update: {
+                    "document_numbers"?: NonNullable<Json>,"plan"?: NonNullable<Json>,"revision"?: string,"tenant_id"?: string,"updated_at"?: string,"updated_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "finance_plans_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: true
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"google_drive_connections": {
                   Row: {
                     "created_at": string,"display_name": string,"email": string,"google_account_id": string,"grant_version": string,"id": string,"status": string,"tenant_id": string,"updated_at": string,"user_id": string,"write_enabled": boolean
@@ -9407,6 +9427,11 @@ isOneToOne: false
                            },
 "save_estimate_settings_atomic":
 { Args: { "p_actor_user_id": string,"p_draft_lock_session_id": string,"p_expected_content_revision": number,"p_expected_dependencies": Json,"p_expected_updated_at": string,"p_line_projections": Json,"p_settings_patch": Json,"p_tenant_id": string,"p_totals": Json,"p_version_id": string }; Returns: Json
+                           },
+"save_finance_plan":
+{ Args: { "p_actor": string,"p_expected"?: string,"p_plan": Json,"p_tenant": string }; Returns: {
+              "saved_at": string,"saved_revision": string
+            }[]
                            },
 "save_google_drive_connection":
 { Args: { "p_display_name": string,"p_email": string,"p_google_account_id": string,"p_refresh_token_ciphertext": string,"p_tenant_id": string,"p_user_id": string }; Returns: string
