@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { unpackEditorItems } from "./editor-item-columns";
+import { parseEditorItemColumns } from "./editor-item-columns";
 import { lineTruthSchema } from "./editor-line-truth-schema";
 import { foPriceOriginSchema } from "@/lib/estimates/fo-price-origin";
 import { selectedReferencePriceSchema } from "./reference-quantity";
@@ -143,7 +143,7 @@ export const estimateVersionZeroSummarySchema = z.object({
   }).nullable(),
 });
 
-export const estimateEditorResponseSchema = z.object({
+const editorResponse = z.object({
   version: estimateEditorVersionSchema,
   items: z.array(estimateEditorItemSchema),
   categories: z.array(estimateEditorCategorySchema),
@@ -154,7 +154,9 @@ export const estimateEditorResponseSchema = z.object({
   version_zero_summary: estimateVersionZeroSummarySchema.nullable().optional(),
   is_labor_split_enabled: z.boolean().nullable().optional(),
   allowed_tax_rates_bp: z.array(z.number().int().min(0).max(10_000)).min(1).optional(),
-}).passthrough().superRefine((data, context) => {
+}).passthrough();
+
+function checkEditorScope(data: z.output<typeof editorResponse>, context: z.RefinementCtx) {
   const { version } = data;
   const ids = new Set<string>();
   data.items.forEach((item, index) => {
@@ -182,8 +184,9 @@ export const estimateEditorResponseSchema = z.object({
   )) {
     context.addIssue({ code: "custom", path: ["version_zero_summary"], message: "Résumé V0 étranger au devis." });
   }
-});
+}
 
+export const estimateEditorResponseSchema = editorResponse.superRefine(checkEditorScope);
 export type EstimateEditorResponse = z.infer<typeof estimateEditorResponseSchema>;
 export type EstimateEditorData = ReturnType<typeof toEstimateEditorData>;
 export type VersionZeroDraftSummary = z.infer<typeof estimateVersionZeroSummarySchema>;
@@ -198,8 +201,21 @@ function toEstimateEditorData(data: EstimateEditorResponse) {
   };
 }
 
+const negotiatedEditorSchema = editorResponse.extend({
+  items: z.transform((value, context) => {
+    const rows = parseEditorItemColumns(value, estimateEditorItemSchema);
+    if (rows) return rows;
+    context.issues.push({ code: "custom", input: value, message: invalidReadMessage });
+    return z.NEVER;
+  }),
+}).superRefine(checkEditorScope);
+
 export function parseEstimateEditorResponse(payload: unknown, versionId: string): EstimateEditorResponse {
-  const result = estimateEditorResponseSchema.safeParse(payload);
+  return readResponse(payload, versionId, false);
+}
+
+function readResponse(payload: unknown, versionId: string, negotiated: boolean): EstimateEditorResponse {
+  const result = (negotiated ? negotiatedEditorSchema : estimateEditorResponseSchema).safeParse(payload);
   if (!result.success || result.data.version.id !== versionId) {
     throw new Error(invalidReadMessage);
   }
@@ -219,13 +235,14 @@ export function parseEstimateEditorData(payload: unknown, versionId: string): Es
   const root = readRecord(envelope.data === undefined ? envelope : envelope.data);
   const version = readRecord(root.version ?? root.estimateVersion ?? root.estimate);
   const projectName = root.projectName ?? root.project_name ?? version.projectName ?? version.project_name;
-  const data = parseEstimateEditorResponse({
+  const items = root.items ?? root.estimateItems ?? root.estimate_items;
+  const data = readResponse({
     ...root,
     version: {
       ...version,
       estimate_projects: version.estimate_projects ?? (typeof projectName === "string" ? { name: projectName } : null),
     },
-    items: unpackEditorItems(root.items ?? root.estimateItems ?? root.estimate_items, estimateEditorItemSchema),
+    items,
     categories: root.categories ?? root.estimateCategories ?? root.estimate_categories,
     supply_types: root.supply_types ?? root.supplyTypes ?? root.supplyTypesList,
     labor_roles: root.labor_roles ?? root.laborRoles ?? root.roles,
@@ -233,6 +250,6 @@ export function parseEstimateEditorData(payload: unknown, versionId: string): Es
     suggestion_rules: root.suggestion_rules ?? root.suggestionRules ?? root.rules,
     version_zero_summary: root.version_zero_summary ?? root.versionZeroSummary,
     allowed_tax_rates_bp: root.allowed_tax_rates_bp ?? root.allowedTaxRatesBp,
-  }, versionId);
+  }, versionId, !Array.isArray(items));
   return toEstimateEditorData(data);
 }

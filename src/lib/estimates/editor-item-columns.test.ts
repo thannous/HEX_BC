@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEstimateEditorResponseFixture } from "@/test/fixtures/estimate-editor-response";
 import { estimateEditorItemSchema, parseEstimateEditorData } from "./editor-read-contracts";
-import { acceptsEditorColumns, EDITOR_COLUMNS_MEDIA_TYPE, packEditorItems, unpackEditorItems } from "./editor-item-columns";
+import { acceptsEditorColumns, EDITOR_COLUMNS_MEDIA_TYPE, packEditorItems, parseEditorItemColumns } from "./editor-item-columns";
 
 function sample(n = 128) {
   const snapshot = createEstimateEditorResponseFixture();
@@ -37,7 +37,7 @@ describe("compact editor items", () => {
     expect(encoded.fields.unused).toBeUndefined();
     expect(encoded.fields.id).toEqual(items.map((item) => item.id));
     const wire = JSON.parse(JSON.stringify(encoded));
-    expect(JSON.stringify(unpackEditorItems(wire, estimateEditorItemSchema))).toBe(JSON.stringify(items));
+    expect(parseEditorItemColumns(wire, estimateEditorItemSchema)).toEqual(items.map((item) => estimateEditorItemSchema.parse(item)));
     const version = data.version.id;
     expect(parseEstimateEditorData({ data: { ...data, items: wire } }, version))
       .toEqual(parseEstimateEditorData({ ...data, items: JSON.parse(JSON.stringify(items)) }, version));
@@ -54,19 +54,19 @@ describe("compact editor items", () => {
     };
     const items = data.items.map((row, i) => ({ ...row, line_truth: i === 0 ? null : truth }));
     const encoded = packEditorItems(items)!;
-    expect(encoded.truths).toEqual([null, truth]);
+    expect(encoded.dictionaries?.line_truth).toEqual([null, truth]);
     expect(encoded.fields.line_truth).toEqual([0, ...Array(127).fill(1)]);
     const packet = JSON.parse(JSON.stringify(encoded));
     const decoded = parseEstimateEditorData({ ...data, items: packet }, data.version.id);
     expect(decoded).toEqual(parseEstimateEditorData({ ...data, items }, data.version.id));
     decoded.items[1].line_truth!.qtyStatus.label = "Modifiée";
     expect(decoded.items[2].line_truth!.qtyStatus.label).toBe("À confirmer");
-    expect(packet.truths[1].qtyStatus.label).toBe("À confirmer");
+    expect(packet.dictionaries.line_truth[1].qtyStatus.label).toBe("À confirmer");
 
     const invalid = [
-      { ...packet, truths: [null] }, { ...packet, truths: [null, { ...truth, needsReview: "non" }] },
-      { ...packet, truths: Array(65).fill(truth) }, { ...packet, truths: [] },
-      { ...packet, truths: [null, { ...truth, source: { ...truth.source, label: "x".repeat(1025) } }] },
+      ...[[null], [null, { ...truth, needsReview: "non" }], Array(65).fill(truth), [],
+        [null, { ...truth, source: { ...truth.source, label: "x".repeat(1025) } }],
+      ].map((line_truth) => ({ ...packet, dictionaries: { line_truth } })),
       ...[-1, 0.5, "1", null].map((index) => ({
         ...packet, fields: { ...packet.fields, line_truth: [...packet.fields.line_truth.slice(0, -1), index] },
       })),
@@ -77,8 +77,52 @@ describe("compact editor items", () => {
     }
     const varied = items.map((item, i) => ({ ...item, line_truth: { ...truth, source: { ...truth.source, label: String(i) } } }));
     const full = packEditorItems(varied)!;
-    expect(full.truths).toBeUndefined();
+    expect(full.dictionaries?.line_truth).toBeUndefined();
     expect(full.fields.line_truth).toEqual(varied.map((item) => item.line_truth));
+  });
+
+  it("uses only declared dictionaries, validates their values and checks even the last index", () => {
+    const data = sample();
+    const dates = ["2026-03-08T01:23:00Z", "2026-03-08T01:23:00.001Z"];
+    const items = data.items.map((row, i) => ({
+      ...row, created_at: dates[i % 2], parent_id: i % 2 ? data.items[0].id : null,
+    }));
+    const encoded = packEditorItems(items)!;
+    expect(encoded.dictionaries?.created_at).toEqual(dates);
+    expect(encoded.dictionaries?.parent_id).toEqual([null, items[0].id]);
+    const parse = (input: unknown) => parseEstimateEditorData({ ...data, items: input }, data.version.id);
+    expect(parse(encoded)).toEqual(parse(items));
+    const withTables = (patch: Record<string, unknown>) => ({ ...encoded, dictionaries: { ...encoded.dictionaries, ...patch } });
+    const withFields = (patch: Record<string, unknown>) => ({ ...encoded, fields: { ...encoded.fields, ...patch } });
+    for (const bad of [
+      withTables({ created_at: [dates[0], "invalid"] }), withTables({ created_at: [dates[0], null] }),
+      withTables({ id: [items[0].id] }), withTables({ created_at: [] }), withTables({ parent_id: [null, "unknown"] }),
+      withTables({ source_metadata: ["x"] }), withTables({ pricing_status: ["not_an_item"] }),
+      withTables({ created_at: Array(193).fill(dates[0]) }), withFields({ created_at: 0 }),
+      ...[-1, 2, 0.1, null, "0"].map((n) => withFields({ created_at: [...Array(127).fill(0), n] })),
+    ]) expect(() => parse(bad)).toThrow("Les données du chiffrage sont invalides");
+  });
+
+  it("enforces the same schema and transformations on every field of a later row", () => {
+    const data = sample();
+    // Any new cross-field validation belongs on the full response, where it
+    // also runs for the compact transport. All item fields here are independent.
+    expect(estimateEditorItemSchema.def.checks ?? []).toHaveLength(0);
+    const parse = (items: unknown) => parseEstimateEditorData({ ...data, items }, data.version.id);
+    const base = estimateEditorItemSchema.parse(data.items[0]);
+    for (const key of Object.keys(estimateEditorItemSchema.shape)) {
+      const items = data.items.map((row, i) => ({
+        ...base, ...row, [key]: i === 127 ? { invalid: key } : (row as Record<string, unknown>)[key] ?? base[key] ?? null,
+      }));
+      const packet = packEditorItems(items)!;
+      expect(packet, key).not.toBeNull();
+      const ordinary = estimateEditorItemSchema.safeParse(items[127]);
+      if (ordinary.success && estimateEditorItemSchema.safeParse(items[0]).success) {
+        expect(parse(packet).items[127], key).toEqual(ordinary.data);
+      } else {
+        expect(() => parse(packet), key).toThrow("Les données du chiffrage sont invalides");
+      }
+    }
   });
 
   it("bounds the number of cells, shares only small scalars and leaves heterogeneous rows alone", () => {
@@ -96,10 +140,10 @@ describe("compact editor items", () => {
 
   it("rejects a short invalid packet without allocating one incomplete row per ID", () => {
     const packet = { layout: "columns-v1", count: 10_000, fields: { id: Array(10_000).fill(null) } };
-    expect(unpackEditorItems(packet, estimateEditorItemSchema)).toBe(packet);
+    expect(parseEditorItemColumns(packet, estimateEditorItemSchema)).toBeNull();
     const valid = packEditorItems(sample().items)!;
     const broken = { ...valid, fields: { ...valid.fields, id: [...(valid.fields.id as string[]).slice(0, -1), null] } };
-    expect(unpackEditorItems(broken, estimateEditorItemSchema)).toBe(broken);
+    expect(parseEditorItemColumns(broken, estimateEditorItemSchema)).toBeNull();
   });
 
   it("fails closed on malformed columns and still rejects foreign or duplicate rows", () => {

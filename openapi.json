@@ -16499,7 +16499,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Lignes complètes par défaut. L’éditeur peut accepter aussi le format columns-v1. Chaque champ de items.fields est une valeur commune ou un tableau de items.count valeurs dans l’ordre des lignes. Si items.truths est présent, fields.line_truth contient les indices de ce tableau à partir de zéro. Les petites listes et les listes hétérogènes restent en JSON ordinaire.",
+            "description": "Lignes complètes par défaut. L’éditeur peut accepter aussi le format columns-v1. Chaque champ de items.fields est une valeur commune ou un tableau de items.count valeurs dans l’ordre des lignes. Lorsqu’un champ figure dans items.dictionaries, son tableau dans items.fields contient les indices du dictionnaire correspondant à partir de zéro. Les petites listes et les listes hétérogènes restent en JSON ordinaire.",
             "content": {
               "application/json": {
                 "schema": {
@@ -91481,129 +91481,231 @@
                     "minimum": 128,
                     "maximum": 10000
                   },
-                  "truths": {
-                    "minItems": 1,
-                    "maxItems": 64,
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "source": {
-                              "type": "object",
-                              "properties": {
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "manual",
-                                    "dpgf",
-                                    "plan",
-                                    "brief",
-                                    "cctp",
-                                    "assembly",
-                                    "mixed",
-                                    "unknown"
-                                  ]
-                                },
-                                "label": {
-                                  "type": "string"
-                                },
-                                "detail": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "kind",
-                                "label",
-                                "detail"
-                              ],
-                              "additionalProperties": false
+                  "dictionaries": {
+                    "type": "object",
+                    "properties": {
+                      "created_at": {
+                        "minItems": 1,
+                        "maxItems": 192,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 256
                             },
-                            "qtyStatus": {
-                              "type": "object",
-                              "properties": {
-                                "code": {
-                                  "type": "string",
-                                  "enum": [
-                                    "imported_unverified",
-                                    "measured",
-                                    "assumed",
-                                    "provisional",
-                                    "to_confirm",
-                                    "missing",
-                                    "internal_provision",
-                                    "hypothesis"
-                                  ]
-                                },
-                                "label": {
-                                  "type": "string"
-                                },
-                                "detail": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "code",
-                                "label",
-                                "detail"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "confidence": {
-                              "type": "object",
-                              "properties": {
-                                "label": {
-                                  "type": "string",
-                                  "enum": [
-                                    "faible",
-                                    "moyenne",
-                                    "forte"
-                                  ]
-                                },
-                                "score": {
-                                  "type": [
-                                    "number",
-                                    "null"
-                                  ]
-                                },
-                                "detail": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "label",
-                                "score",
-                                "detail"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "needsReview": {
-                              "type": "boolean"
+                            {
+                              "type": "null"
                             }
-                          },
-                          "required": [
-                            "source",
-                            "qtyStatus",
-                            "confidence",
-                            "needsReview"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "null"
+                          ]
                         }
-                      ]
-                    }
+                      },
+                      "updated_at": {
+                        "minItems": 1,
+                        "maxItems": 192,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "parent_id": {
+                        "minItems": 1,
+                        "maxItems": 192,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "line_nature": {
+                        "minItems": 1,
+                        "maxItems": 192,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "labor_role_id": {
+                        "minItems": 1,
+                        "maxItems": 192,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "pricing_status": {
+                        "minItems": 1,
+                        "maxItems": 192,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "line_truth": {
+                        "minItems": 1,
+                        "maxItems": 64,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "manual",
+                                        "dpgf",
+                                        "plan",
+                                        "brief",
+                                        "cctp",
+                                        "assembly",
+                                        "mixed",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "detail": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "label",
+                                    "detail"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "qtyStatus": {
+                                  "type": "object",
+                                  "properties": {
+                                    "code": {
+                                      "type": "string",
+                                      "enum": [
+                                        "imported_unverified",
+                                        "measured",
+                                        "assumed",
+                                        "provisional",
+                                        "to_confirm",
+                                        "missing",
+                                        "internal_provision",
+                                        "hypothesis"
+                                      ]
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "detail": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "code",
+                                    "label",
+                                    "detail"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "confidence": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string",
+                                      "enum": [
+                                        "faible",
+                                        "moyenne",
+                                        "forte"
+                                      ]
+                                    },
+                                    "score": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "detail": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "score",
+                                    "detail"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "needsReview": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "qtyStatus",
+                                "confidence",
+                                "needsReview"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   },
                   "fields": {
                     "type": "object",

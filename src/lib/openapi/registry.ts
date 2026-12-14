@@ -4196,7 +4196,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     parameters: [versionIdPathParameter],
     responses: {
       "200": {
-        description: "Lignes complètes par défaut. L’éditeur peut accepter aussi le format columns-v1. Chaque champ de items.fields est une valeur commune ou un tableau de items.count valeurs dans l’ordre des lignes. Si items.truths est présent, fields.line_truth contient les indices de ce tableau à partir de zéro. Les petites listes et les listes hétérogènes restent en JSON ordinaire.",
+        description: "Lignes complètes par défaut. L’éditeur peut accepter aussi le format columns-v1. Chaque champ de items.fields est une valeur commune ou un tableau de items.count valeurs dans l’ordre des lignes. Lorsqu’un champ figure dans items.dictionaries, son tableau dans items.fields contient les indices du dictionnaire correspondant à partir de zéro. Les petites listes et les listes hétérogènes restent en JSON ordinaire.",
         contents: [
           { contentType: "application/json", schema: apiEstimateVersionDetailsSchemaDefinition },
           { contentType: EDITOR_COLUMNS_MEDIA_TYPE, schema: successResponseSchemaDefinition(
