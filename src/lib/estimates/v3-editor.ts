@@ -95,7 +95,10 @@ export function isEstimateV3PricingStatus(value: unknown): value is EstimateLine
 
 /** Index des lignes calculées par le moteur pur (aperçu de `useEstimateV3Settings`). */
 export function indexEstimateV3Lines(breakdown: EstimateV3Breakdown | null | undefined): EstimateV3LineIndex {
-  return breakdown ? new Map(breakdown.lines.map((line) => [line.id, line])) : EMPTY_LINES;
+  if (!breakdown) return EMPTY_LINES;
+  const index = new Map<string, EstimateV3LineResult>();
+  for (const line of breakdown.lines) index.set(line.id, line);
+  return index;
 }
 
 /** Ligne calculée d'un élément de la grille, ou nulle (section, ligne en cours de création). */
@@ -121,10 +124,11 @@ export function applyEstimateV3PreviewToItems(
   index: EstimateV3LineIndex
 ): EditorEstimateItem[] {
   if (index.size === 0) return items;
-  let hasChanges = false;
-  const projectedItems = items.map((item) => {
+  let projectedItems = items;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
     const line = findEstimateV3Line(index, item.id);
-    if (!line) return item;
+    if (!line) continue;
     const hMo = toHours(line.h_mo);
     const hMoAtelier = toHours(line.h_mo_atelier);
     const hMoChantier = toHours(line.h_mo_chantier);
@@ -134,9 +138,9 @@ export function applyEstimateV3PreviewToItems(
       item.line_tax_cents === line.line_tax_cents && item.line_total_ttc_cents === line.line_total_ttc_cents &&
       item.snapshot_fo_ht_cents === line.snapshot_fo_ht_cents && item.snapshot_mo_ht_cents === line.snapshot_mo_ht_cents &&
       item.snapshot_mo_atelier_ht_cents === line.snapshot_mo_atelier_ht_cents && item.snapshot_mo_chantier_ht_cents === line.snapshot_mo_chantier_ht_cents &&
-      item.h_mo === hMo && item.h_mo_atelier === hMoAtelier && item.h_mo_chantier === hMoChantier) return item;
-    hasChanges = true;
-    return {
+      item.h_mo === hMo && item.h_mo_atelier === hMoAtelier && item.h_mo_chantier === hMoChantier) continue;
+    if (projectedItems === items) projectedItems = items.slice();
+    projectedItems[i] = {
       ...item,
       pu_ht_cents: line.pu_ht_cents,
       line_total_ht_cents: line.line_total_ht_cents,
@@ -150,8 +154,8 @@ export function applyEstimateV3PreviewToItems(
       h_mo_atelier: hMoAtelier,
       h_mo_chantier: hMoChantier,
     } as EditorEstimateItem;
-  });
-  return hasChanges ? projectedItems : items;
+  }
+  return projectedItems;
 }
 
 function withoutDerivedKeys(payload: EstimateItemUpdatePayload): EstimateItemUpdatePayload {

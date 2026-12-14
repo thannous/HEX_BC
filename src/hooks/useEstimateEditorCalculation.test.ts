@@ -8,6 +8,7 @@ import {
 import { computeAllSectionTotals } from "@/lib/estimate-calculations";
 import type { EditorEstimateItem } from "@/lib/estimates/editor-items";
 import type { EstimateSettingsState } from "@/lib/estimates/editor-settings-state";
+import { computeEstimateV3Breakdown } from "@/lib/estimates/engine-v3";
 
 afterEach(cleanup);
 
@@ -75,6 +76,48 @@ function makeItem(partial: Partial<EditorEstimateItem>): EditorEstimateItem {
 }
 
 describe("useEstimateEditorCalculation", () => {
+  it("shares the V3 index across metadata changes and clears it on a failed preview", () => {
+    const item = makeItem({ id: "10000000-0000-4000-8000-000000000001" });
+    const items = [item];
+    const rates = new Map<string, number>();
+    const settings = makeSettings();
+    const preview = (quantity: number) => computeEstimateV3Breakdown({
+      params: {
+        sale_coefficient_fo: 1, sale_coefficient_mo: 1, discount_amount_cents: null, discount_bp: 0,
+        rounding_mode: "none", rounding_step_cents: 1, reverse_charge: false, labor_split_enabled: false,
+      },
+      items: [{
+        id: item.id, item_type: "line", parent_id: null, quantity, unit_price_ht_cents: 1000,
+        k_fo: 1, k_mo: 1, k_mo_atelier: null, k_mo_chantier: null, h_mo_majoration: 1,
+        h_mo_per_unit: 0, h_mo_atelier_per_unit: null, h_mo_chantier_per_unit: null,
+        labor_rate_cents: null, labor_rate_atelier_cents: null, labor_rate_chantier_cents: null,
+        pricing_status: "priced", tax_rate_bp: 2000, unit_code: "u",
+      }],
+    });
+    const first = preview(2);
+    type Props = { title: string; breakdown: typeof first | null };
+    const initialProps: Props = { title: "Initial", breakdown: first };
+    const { result, rerender } = renderHook(({ title, breakdown }: Props) =>
+      useEstimateEditorCalculation({
+        items, settings: { ...settings, title }, savedSettings: settings, version: null,
+        calcEngineVersion: 1, isReadOnly: false, isLaborSplitEnabled: false,
+        laborRateById: rates, laborRateAtelierById: rates, laborRateChantierById: rates, v3Breakdown: breakdown,
+      }), { initialProps });
+    const { v3Lines, editorDisplayItems } = result.current;
+    expect(v3Lines.get(item.id)).toBe(first.lines[0]);
+    expect(editorDisplayItems[0].line_total_ht_cents).toBe(2000);
+    rerender({ ...initialProps, title: "Révisé" });
+    expect(result.current.v3Lines).toBe(v3Lines);
+    expect(result.current.editorDisplayItems).toBe(editorDisplayItems);
+    rerender({ ...initialProps, breakdown: preview(3) });
+    expect(result.current.v3Lines.get(item.id)?.line_total_ht_cents).toBe(3000);
+    expect(result.current.editorDisplayItems[0].line_total_ht_cents).toBe(3000);
+    rerender({ ...initialProps, breakdown: null });
+    expect(result.current.v3Lines.size).toBe(0);
+    expect(result.current.editorDisplayItems).toBe(items);
+    expect(result.current.totals).toBeNull();
+  });
+
   it("keeps totals, editorDisplayItems and persistedTotals stable across metadata-only settings edits and populates the section totals cache", () => {
     const items: EditorEstimateItem[] = [
       makeItem({ id: "sec-1", item_type: "section", parent_id: null, position: 0 }),
