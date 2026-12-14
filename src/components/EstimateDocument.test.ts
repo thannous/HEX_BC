@@ -6,7 +6,8 @@ import {
   EstimateDocument,
   type EstimateDocumentProps,
 } from "@/components/EstimateDocument";
-import { prepareDocumentTable } from "@/components/estimate-document/EstimateDocumentTableRows";
+import { EstimateDocumentRows } from "@/components/estimate-document/EstimateDocumentRows";
+import { documentColumns, prepareDocumentTable, type DocumentRowText } from "@/components/estimate-document/EstimateDocumentTableRows";
 import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3DraftSummary";
 import { ESTIMATE_PDF_PRESETS } from "@/lib/estimates/pdf-layout";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
@@ -394,6 +395,28 @@ describe("Tableaux de lecture et d’impression", () => {
     expect(serialized).toContain(formatCurrency(2000, "EUR"));
     expect(serialized).not.toContain('"' + formatCurrency(500, "EUR") + '"');
     expect(serialized.length).toBeLessThan(512);
+  });
+
+  it("partage le retrait des lignes et conserve les changements de niveau dans chaque groupe", () => {
+    const rows: DocumentRowText[] = Array.from({ length: 34 }, (_, index) => ({
+      kind: "line", depth: index < 32 ? 2 : 1, title: `Ligne <${index}>`, prices: ["1,00 €"],
+      quantity: "1", unit: "m", total: "1,00 €",
+    }));
+    rows[1] = { kind: "section", depth: 0, number: "1", title: "Lot", prices: ["-"], total: null };
+    rows[2].depth = 0;
+    rows[33].depth = 3;
+    const table = (grouped: boolean) => renderToStaticMarkup(createElement(EstimateDocumentRows, {
+      rows: documentColumns(rows), density: "compact", grouped,
+    }));
+    const grouped = table(true);
+    expect(grouped.match(/--line-inset:\d+px/g)).toEqual([
+      "--line-inset:32px", "--line-inset:0px", "--line-inset:16px", "--line-inset:48px",
+    ]);
+    expect(grouped.match(/data-document-section=/g)).toHaveLength(1);
+    expect(grouped.match(/role="row"/g)).toHaveLength(34);
+    expect(grouped.match(/role="cell"/g)).toHaveLength(34 * 5);
+    expect(grouped).toContain("Ligne &lt;33&gt;");
+    expect(grouped.replace(/<[^>]*>/g, "")).toEqual(table(false).replace(/<[^>]*>/g, ""));
   });
 
   it.each([255, 256, 257])("garde les %i lignes dans l’ordre et la copie imprimable en un seul groupe", (count) => {
