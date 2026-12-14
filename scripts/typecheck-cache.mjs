@@ -9,8 +9,6 @@ import { ciTypecheckContext, publishTypecheckProof, QUALITY_WORKFLOW_PATH, readM
 
 const SCHEMA = 1;
 const NATIVE_VERSION = "7.0.2";
-const CONFIG_ARGS = ["-p", "tsconfig.json", "--noEmit"];
-const RECEIPT = ".next/cache/typecheck/verified-inputs.json";
 
 function programFile(path, actual = realpathSync.native(path)) {
   // On macOS and Windows the manifest can use different case from --listFiles.
@@ -112,7 +110,10 @@ function saveReceipt(path, digest) {
 }
 
 /** Reuse a successful whole-program typecheck only for identical compiler inputs. */
-export async function typecheckWithCache({ tsc, manifest, env }) {
+export async function typecheckWithCache({ tsc, manifest, env, extraArgs = [], nextBuild = false }) {
+  const configArgs = ["-p", "tsconfig.json", "--noEmit", ...extraArgs];
+  // Building and running the ordinary check in turn must not evict each other's proof.
+  const receiptPath = nextBuild ? ".next/cache/typecheck/verified-build-inputs.json" : ".next/cache/typecheck/verified-inputs.json";
   const inCI = env.MERGEONE_TYPECHECK_CI === "1";
   const ci = inCI ? ciTypecheckContext(env) : null;
   if (inCI && !ci) return null;
@@ -143,14 +144,14 @@ export async function typecheckWithCache({ tsc, manifest, env }) {
           current.compilerOptions?.noCheck) {
         throw new Error("Unrecognized TypeScript project configuration");
       }
-      const parsed = spawnSync(process.execPath, [tsc, ...CONFIG_ARGS, "--incremental", "false", "--showConfig"], {
+      const parsed = spawnSync(process.execPath, [tsc, ...configArgs, "--incremental", "false", "--showConfig"], {
         encoding: "utf8", env, maxBuffer: 8 * 1024 * 1024,
       });
       if (parsed.status !== 0 || !parsed.stdout) throw new Error("Unavailable compiler configuration");
       // This file is used only to describe inputs and starts absent each time.
       rmSync(pending, { force: true });
       const described = spawnSync(process.execPath, [
-        tsc, ...CONFIG_ARGS, "--incremental", "--noCheck", "--tsBuildInfoFile", pending,
+        tsc, ...configArgs, "--incremental", "--noCheck", "--tsBuildInfoFile", pending,
       ], { env });
       if (described.status !== 0) throw new Error("Unavailable compiler inputs");
       return identifyProgram(pending, compiler, parsed.stdout, toolchain, ci?.runnerImage);
@@ -162,13 +163,13 @@ export async function typecheckWithCache({ tsc, manifest, env }) {
       return 0;
     }
     if (!ci) {
-      const receipt = readReceipt(RECEIPT);
+      const receipt = readReceipt(receiptPath);
       if (receipt?.schema === SCHEMA && receipt.digest === inputs.digest && typeof receipt.verifiedAt === "string") {
         console.log(`Typecheck reused for identical compiler inputs (verified ${receipt.verifiedAt}).`);
         return 0;
       }
     }
-    const result = spawnSync(process.execPath, [tsc, ...CONFIG_ARGS, "--incremental", "false", "--listFiles"], {
+    const result = spawnSync(process.execPath, [tsc, ...configArgs, "--incremental", "false", "--listFiles"], {
       encoding: "utf8", stdio: ["inherit", "pipe", "inherit"], env, maxBuffer: 8 * 1024 * 1024,
     });
     if (result.error) throw result.error;
@@ -188,7 +189,7 @@ export async function typecheckWithCache({ tsc, manifest, env }) {
         const actualPathsMatch = JSON.stringify(listed.map((file) => programFile(file)).sort()) === JSON.stringify(verified.sourcePaths);
         if (actualPathsMatch && verified.digest === inputs.digest && verified.revision === inputs.revision) {
           if (ci) publishTypecheckProof(ci, verified.digest);
-          else saveReceipt(RECEIPT, verified.digest);
+          else saveReceipt(receiptPath, verified.digest);
         }
       } catch {
         // A missing receipt leaves the next check fresh.

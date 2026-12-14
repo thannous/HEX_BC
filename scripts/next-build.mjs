@@ -1,24 +1,39 @@
 // Shared launcher for production `next build` via npm run build:compile
 // (local builds, Vercel and the Quality Gate). It runs `next build <args>` with
 // the current Node, without a shell, from the repository root, so the command
-// is the same on Windows, macOS, Linux, CI and Vercel. Its environment comes
-// from withNextBuildHeap(): NODE_OPTIONS is the only channel that gives Next's
-// TypeScript CLI child (tsc) a heap limit; next-build-env.mjs explains why.
+// is the same on Windows, macOS, Linux, CI and Vercel. Ordinary local builds
+// check the generated routes with the project's native compiler after Next
+// finishes. Other launchers keep their own build and typecheck contracts.
 //
 // The build starts as soon as this file runs. Other scripts import the helpers
 // from next-build-env.mjs, never this file.
 import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { isLocalProductionBuild, NEXT_BUILD_HEAP_MB, oldSpaceLimitMib, withNextBuildHeap } from "./next-build-env.mjs";
+import { isLocalProductionBuild, NEXT_BUILD_HEAP_MB, oldSpaceLimitMib, shouldUseNativeBuildCheck, withNextBuildHeap } from "./next-build-env.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const relayedSignals = ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"];
 const args = process.argv.slice(2);
 const nextCli = createRequire(import.meta.url).resolve("next/dist/bin/next");
+
+// An opt-in in .env.production.local can select a different output directory
+// or tsconfig. Check the same settings Next will see, then leave both children
+// their original environment. Next loads its own files at build time.
+let nativeCheck = false;
+if (shouldUseNativeBuildCheck(process.env, args)) {
+  const { loadEnvConfig, resetEnv } = createRequire(import.meta.url)("@next/env");
+  try {
+    nativeCheck = shouldUseNativeBuildCheck(loadEnvConfig(repositoryRoot).combinedEnv, args);
+  } finally {
+    resetEnv();
+  }
+}
 
 const callerLimit = oldSpaceLimitMib(process.env.NODE_OPTIONS);
 const environment = withNextBuildHeap(process.env);
@@ -48,36 +63,59 @@ if (isLocalProductionBuild(process.env, args)) {
   }
 }
 
-const child = spawn(process.execPath, [nextCli, "build", ...args], {
-  cwd: repositoryRoot,
-  env: environment,
-  stdio: "inherit",
-});
-// A terminal already delivers Ctrl+C to the child (POSIX process group,
-// shared Windows console). Relaying matters for a signal sent to this process
-// alone, such as a CI timeout; Windows has no such signal and child.kill()
-// there would terminate the build abruptly, so the launcher only waits.
-const relay = (signal) => {
-  if (process.platform !== "win32") child.kill(signal);
-};
-const release = () => {
-  for (const signal of relayedSignals) process.off(signal, relay);
-  place?.release();
-};
-for (const signal of relayedSignals) process.on(signal, relay);
-child.on("error", (error) => {
-  release();
-  console.error(`[next-build] cannot start next build: ${error.message}`);
-  process.exitCode = 1;
-});
-child.on("exit", (code, signal) => {
-  release();
-  if (signal === null) {
-    process.exitCode = code ?? 1;
-    return;
+// Next releases its own lock on exit. A second build in this checkout can
+// replace the output while our compiler is reading it. Never approve that race.
+function generatedOutput() {
+  const dist = path.join(repositoryRoot, ".next");
+  const validator = path.join(dist, "types", "validator.ts");
+  if (!existsSync(validator)) throw new Error("Next.js did not generate the route validator.");
+  return [path.join(dist, "BUILD_ID"), validator].map((file) => {
+    const { dev, ino, ctimeNs, size } = statSync(file, { bigint: true });
+    return `${dev}:${ino}:${ctimeNs}:${size}`;
+  }).join("/");
+}
+
+async function runNode(argv, env, compiler = false) {
+  // The compiler wrapper starts a native executable. Give this step its own
+  // POSIX process group so cancellation reaches it even during a blocking call.
+  const detached = compiler && process.platform !== "win32";
+  const child = spawn(process.execPath, argv, { cwd: repositoryRoot, env, stdio: "inherit", detached });
+  function relay(signal) {
+    // Windows shares the console and already delivers Ctrl+C to the child.
+    if (process.platform === "win32" || !child.pid) return;
+    if (!detached) return child.kill(signal);
+    try {
+      process.kill(-child.pid, signal);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
   }
-  // Same status as a shell would report; a relayed signal is re-raised so
-  // the caller sees this launcher end the way the build did.
-  process.exitCode = 128 + (os.constants.signals[signal] ?? 0);
-  if (process.platform !== "win32" && relayedSignals.includes(signal)) process.kill(process.pid, signal);
-});
+  for (const signal of relayedSignals) process.on(signal, relay);
+  try {
+    return await once(child, "exit");
+  } finally {
+    for (const signal of relayedSignals) process.off(signal, relay);
+  }
+}
+
+let result;
+try {
+  if (nativeCheck) environment.MERGEONE_SKIP_BUILD_TYPECHECK = "1";
+  result = await runNode([nextCli, "build", ...args], environment);
+  if (nativeCheck && result[0] === 0 && !result[1]) {
+    const compiled = generatedOutput();
+    console.log("[next-build] Checking generated routes and project types with TypeScript native.");
+    result = await runNode(["scripts/typecheck.mjs", "--next-build"], process.env, true);
+    if (result[0] === 0 && compiled !== generatedOutput()) {
+      throw new Error("The generated Next.js output changed during type checking. Run the build again.");
+    }
+  }
+} catch (error) {
+  console.error(`[next-build] ${error.message}`);
+  result = [1, null];
+} finally {
+  place?.release();
+}
+const [code, signal] = result;
+process.exitCode = signal ? 128 + (os.constants.signals[signal] ?? 0) : code ?? 1;
+if (process.platform !== "win32" && relayedSignals.includes(signal)) process.kill(process.pid, signal);

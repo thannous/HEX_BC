@@ -27,6 +27,130 @@ function withTypecheckFixtures(run: (root: string, dependency: string) => void) 
   }
 }
 
+it("bounds checker memory on large local hosts and respects CI, custom flags and process limits", () => {
+  withTypecheckFixtures((root) => {
+    const fake = join(root, "node_modules/typescript-native");
+    mkdirSync(join(fake, "lib"), { recursive: true });
+    writeFileSync(join(fake, "package.json"), "{}");
+    writeFileSync(join(fake, "lib/tsc.js"),
+      'console.log(JSON.stringify({ args: process.argv.slice(2), procs: process.env.GOMAXPROCS }));');
+    writeFileSync(join(root, "capacity.mjs"), `
+      import os from "node:os";
+      import { syncBuiltinESMExports } from "node:module";
+      os.availableParallelism = () => Number(process.env.CAPACITY);
+      syncBuiltinESMExports();
+    `);
+    const run = (env = {}, args: string[] = []) => {
+      const result = spawnSync(process.execPath, ["--import", "./capacity.mjs", "scripts/typecheck.mjs", ...args], {
+        cwd: root, encoding: "utf8", env: {
+          CAPACITY: "12", NODE_ENV: "production", NODE_OPTIONS: "--no-warnings",
+          PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env,
+        },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const ordinary = ["-p", "tsconfig.json", "--noEmit"];
+    const check = ["--incremental", "false"];
+    const defaults = [...ordinary, ...check];
+    expect(run()).toEqual({ procs: "6", args: [...ordinary, "--checkers", "2", ...check] });
+    expect(run({ GOMAXPROCS: "" })).toEqual(run());
+    expect(run({ CAPACITY: "3" })).toEqual({ procs: "3", args: defaults });
+    expect(run({ GOMAXPROCS: "7" })).toEqual({ procs: "7", args: defaults });
+    expect(run({ CI: "1" })).toEqual({ procs: "4", args: defaults });
+    expect(run({ VERCEL: "1" })).toEqual({ procs: "4", args: defaults });
+    expect(run({}, ["--checkers", "3"])).toEqual({ procs: "4", args: [...ordinary, "--checkers", "3", ...check] });
+  });
+});
+
+it("checks generated Next routes before releasing the local build place and rejects changed types", () => {
+  withTypecheckFixtures((root) => {
+    for (const name of ["typecheck-cache", "typecheck-ci", "next-build", "next-build-env"]) {
+      copyFileSync(`scripts/${name}.mjs`, join(root, "scripts", name + ".mjs"));
+    }
+    mkdirSync(join(root, "src/test"), { recursive: true });
+    mkdirSync(join(root, "node_modules/next/dist/bin"), { recursive: true });
+    writeFileSync(join(root, "src/test/native-stack-guard.ts"), `
+      export function acquireBuildPlace() {
+        console.log("place acquired");
+        return { release() { console.log("place released"); } };
+      }
+    `);
+    writeFileSync(join(root, "tsconfig.json"), JSON.stringify({
+      compilerOptions: { module: "NodeNext", strict: true, types: [], lib: ["ES2022"] },
+      include: ["index.ts", ".next/types/**/*.ts"],
+    }));
+    // Only the Next compilation is simulated. The real launcher and compiler
+    // must see the generated validator and recheck it whenever it changes.
+    writeFileSync(join(root, "node_modules/next/dist/bin/next.js"), `
+      const fs = require("node:fs");
+      console.log("compile " + (process.env.MERGEONE_SKIP_BUILD_TYPECHECK ?? "default"));
+      if (process.env.FAIL_BUILD) process.exit(23);
+      if (process.env.NO_VALIDATOR) process.exit(0);
+      fs.mkdirSync(".next/types", { recursive: true });
+      fs.writeFileSync(".next/BUILD_ID", "build");
+      fs.writeFileSync(".next/types/validator.ts", "export const valid: boolean = " +
+        (process.env.BAD_ROUTE ? "123" : "true") + ";");
+    `);
+    const build = (env: Record<string, string | undefined> = {}, args = ["--turbopack"]) => {
+      const result = spawnSync(process.execPath, ["scripts/next-build.mjs", ...args], {
+        cwd: root, encoding: "utf8", timeout: 15_000, env: {
+          NODE_ENV: "production", PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TMPDIR: process.env.TMPDIR,
+          TEMP: process.env.TEMP, TMP: process.env.TMP, ...env,
+        },
+      });
+      if (result.error) throw result.error;
+      return { status: result.status, output: result.stdout + result.stderr };
+    };
+    const absent = build({ NO_VALIDATOR: "1" });
+    expect(absent.status, absent.output).not.toBe(0);
+    expect(absent.output).toContain("did not generate the route validator");
+    const first = build();
+    expect(first.status, first.output).toBe(0);
+    expect(first.output).toMatch(/place acquired[\s\S]*compile 1[\s\S]*Checking generated routes[\s\S]*place released/);
+    const ordinary = spawnSync(process.execPath, ["scripts/typecheck.mjs"], {
+      cwd: root, encoding: "utf8", env: { ...process.env, CI: "", MERGEONE_TYPECHECK_CI: "", NODE_OPTIONS: "", NODE_PATH: "" },
+    });
+    expect(ordinary.status, ordinary.stdout + ordinary.stderr).toBe(0);
+    expect(ordinary.stdout).not.toContain("Typecheck reused");
+    const again = build();
+    expect(again.status, again.output).toBe(0);
+    expect(again.output).toContain("Typecheck reused for identical compiler inputs");
+    const bad = build({ BAD_ROUTE: "1" });
+    expect(bad.status, bad.output).not.toBe(0);
+    expect(bad.output).toMatch(/validator\.ts.*TS2322[\s\S]*place released/);
+    const interrupted = build({ FAIL_BUILD: "1" });
+    expect(interrupted.status).toBe(23);
+    expect(interrupted.output).not.toContain("Checking generated routes");
+    expect(interrupted.output).toContain("place released");
+    for (const env of [{ CI: "1" }, { VERCEL: "1" }, { NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME: "1" }, { E2E_ARMY: "1" }]) {
+      const external = build(env);
+      expect(external.status, external.output).toBe(0);
+      expect(external.output).toContain("compile default");
+      expect(external.output).not.toContain("Checking generated routes");
+    }
+    for (const value of ["0", "1"]) {
+      const explicit = build({ MERGEONE_SKIP_BUILD_TYPECHECK: value });
+      expect(explicit.output).toContain("compile " + value);
+      expect(explicit.output).not.toContain("Checking generated routes");
+    }
+    for (const args of [["--help"], ["--turbopack", "--experimental-build-mode", "compile"]]) {
+      expect(build({}, args).output).toContain("compile default");
+    }
+    // Simulate a competing build replacing each output during the check.
+    for (const file of ["BUILD_ID", "types/validator.ts"]) {
+      writeFileSync(join(root, "scripts/typecheck.mjs"),
+        `import { writeFileSync } from "node:fs"; writeFileSync(".next/${file}", "replacement");`);
+      const race = build();
+      expect(race.status, race.output).not.toBe(0);
+      expect(race.output).toContain("changed during type checking");
+      expect(race.output).toContain("place released");
+    }
+    writeFileSync(join(root, ".env.production.local"), "NEXT_PUBLIC_MERGEONE_LOCAL_RUNTIME=1\n");
+    expect(build().output).toContain("compile default");
+  });
+}, 60_000);
+
 it("reuses a verified typecheck through a documentation edit and rejects changed types", () => {
   withTypecheckFixtures((root, dependency) => {
     const manifest = createRequire(import.meta.url).resolve("typescript-native/package.json");
