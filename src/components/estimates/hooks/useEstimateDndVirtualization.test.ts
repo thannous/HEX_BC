@@ -85,9 +85,6 @@ describe("useEstimateDndVirtualization", () => {
           ["section-a", 0],
           ["section-b", 0],
         ]),
-        mergedUnitDrafts: {},
-        mergedSupplyTypeDrafts: {},
-        qualityFlagsByItemId: {},
         suggestionsByItemId: new Map(),
         tableCardRef,
       })
@@ -127,9 +124,6 @@ describe("useEstimateDndVirtualization", () => {
           ["section-a", 0],
           ["section-b", 0],
         ]),
-        mergedUnitDrafts: {},
-        mergedSupplyTypeDrafts: {},
-        qualityFlagsByItemId: {},
         suggestionsByItemId: new Map(),
         tableCardRef,
       })
@@ -192,9 +186,6 @@ describe("useEstimateDndVirtualization", () => {
           ["section-source", 0],
           ["line-source", 1],
         ]),
-        mergedUnitDrafts: {},
-        mergedSupplyTypeDrafts: {},
-        qualityFlagsByItemId: {},
         suggestionsByItemId: new Map(),
         tableCardRef,
       })
@@ -265,9 +256,6 @@ describe("useEstimateDndVirtualization", () => {
           ["chapter-source", 0],
           ["line-source", 1],
         ]),
-        mergedUnitDrafts: {},
-        mergedSupplyTypeDrafts: {},
-        qualityFlagsByItemId: {},
         suggestionsByItemId: new Map(),
         tableCardRef,
       })
@@ -312,9 +300,6 @@ describe("useEstimateDndVirtualization", () => {
       hasVisibleRows: true,
       getVisibleItems,
       depthMap,
-      mergedUnitDrafts: {},
-      mergedSupplyTypeDrafts: {},
-      qualityFlagsByItemId: {},
       suggestionsByItemId: new Map(),
       virtualization: { enabled: true },
       tableCardRef,
@@ -382,9 +367,6 @@ describe("useEstimateDndVirtualization", () => {
           ["line-1", 1],
           ["line-2", 1],
         ]),
-        mergedUnitDrafts: {},
-        mergedSupplyTypeDrafts: {},
-        qualityFlagsByItemId: {},
         suggestionsByItemId: new Map(),
         virtualization: { enabled: true },
         tableCardRef,
@@ -397,6 +379,12 @@ describe("useEstimateDndVirtualization", () => {
       { initialProps: { currentLines: [line1, line2] } }
     );
 
+    // The full index only describes structure. The renderer reads cell values on demand.
+    const indexedLine = result.current.flattenedRows[1];
+    expect(indexedLine).toMatchObject({ kind: "item", item: line1, depth: 1 });
+    expect(indexedLine).not.toHaveProperty("unitValue");
+    expect(indexedLine).not.toHaveProperty("supplyTypeValue");
+    expect(indexedLine).not.toHaveProperty("qualityFlags");
     const initialIds = result.current.virtualizedSortableIds;
     expect(initialIds).toEqual(["section-a", "line-1", "line-2"]);
 

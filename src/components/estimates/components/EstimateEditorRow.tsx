@@ -204,6 +204,19 @@ function areSectionTotalsEqual(
   return true;
 }
 
+// A financial preview can project new objects for every line. Compare only
+// mounted rows and include every field, including optional editor metadata.
+function sameRowItem(previous: EstimateItem, next: EstimateItem) {
+  if (previous === next) return true;
+  if (previous.id !== next.id) return false;
+  const keys = Object.keys(previous) as (keyof EstimateItem)[];
+  if (keys.length !== Object.keys(next).length) return false;
+  for (const key of keys) {
+    if (!Object.hasOwn(next, key) || !Object.is(previous[key], next[key])) return false;
+  }
+  return true;
+}
+
 function areEstimateEditorRowPropsEqual(
   previous: EstimateEditorRowProps,
   next: EstimateEditorRowProps
@@ -212,7 +225,7 @@ function areEstimateEditorRowPropsEqual(
     previous.projectId === next.projectId &&
     previous.versionId === next.versionId &&
     previous.estimateCurrency === next.estimateCurrency &&
-    previous.item === next.item &&
+    sameRowItem(previous.item, next.item) &&
     previous.itemNumber === next.itemNumber &&
     previous.depth === next.depth &&
     previous.unitValue === next.unitValue &&

@@ -84,19 +84,21 @@ export function useEstimateVisibility({
     return buildItemsByParentMap(items);
   }, [items, itemsByParent, reorderSourceItems]);
 
-  const depthMap = useMemo(() => {
-    const depth = new Map<string, number>();
+  const { depthMap, bulkMoveDestinations } = useMemo(() => {
+    const depthMap = new Map<string, number>();
+    const bulkMoveDestinations: BulkMoveDestination[] = [{ id: null, label: "Racine" }];
     function walk(parentId: string | null, level: number) {
-      const list = itemsByParent.get(getParentKey(parentId)) ?? [];
-      list.forEach((item) => {
-        depth.set(item.id, level);
-        if (item.item_type === "section") {
-          walk(item.id, level + 1);
-        }
-      });
+      const list = itemsByParent.get(getParentKey(parentId)) ?? EMPTY_ITEMS;
+      for (const item of list) {
+        depthMap.set(item.id, level);
+        if (item.item_type !== "section") continue;
+        const prefix = level > 0 ? `${"  ".repeat(level)}- ` : "";
+        bulkMoveDestinations.push({ id: item.id, label: `${prefix}${item.title || "Sans titre"}` });
+        walk(item.id, level + 1);
+      }
     }
     walk(null, 0);
-    return depth;
+    return { depthMap, bulkMoveDestinations };
   }, [itemsByParent]);
 
   const itemById = useMemo(() => {
@@ -105,36 +107,17 @@ export function useEstimateVisibility({
     return map;
   }, [reorderSourceItems]);
 
-  const bulkMoveDestinations = useMemo(() => {
-    const destinations: BulkMoveDestination[] = [{ id: null, label: "Racine" }];
-
-    function walk(parentId: string | null, depth: number) {
-      const children = itemsByParent.get(getParentKey(parentId)) ?? [];
-      children.forEach((child) => {
-        if (child.item_type !== "section") return;
-        const prefix = depth > 0 ? `${"  ".repeat(depth)}- ` : "";
-        destinations.push({
-          id: child.id,
-          label: `${prefix}${child.title || "Sans titre"}`,
-        });
-        walk(child.id, depth + 1);
-      });
+  const { visibleLineIds, visibleLineIdList } = useMemo(() => {
+    const visibleLineIds = new Set<string>();
+    const visibleLineIdList: string[] = [];
+    for (const item of items) {
+      if (item.item_type !== "line") continue;
+      if (qualityFilter !== "all_lines" &&
+        !matchesQualityFilter(qualityFlagsByItemId[item.id] ?? [], qualityFilter, item)) continue;
+      visibleLineIds.add(item.id);
+      visibleLineIdList.push(item.id);
     }
-
-    walk(null, 0);
-    return destinations;
-  }, [itemsByParent]);
-
-  const visibleLineIds = useMemo(() => {
-    const visible = new Set<string>();
-    items.forEach((item) => {
-      if (item.item_type !== "line") return;
-      const qualityFlags = qualityFlagsByItemId[item.id] ?? [];
-      if (matchesQualityFilter(qualityFlags, qualityFilter, item)) {
-        visible.add(item.id);
-      }
-    });
-    return visible;
+    return { visibleLineIds, visibleLineIdList };
   }, [items, qualityFilter, qualityFlagsByItemId]);
 
   const visibleSectionIds = useMemo(() => {
@@ -221,27 +204,6 @@ export function useEstimateVisibility({
 
   const hasVisibleRows = getVisibleItems(null).length > 0;
 
-  const visibleLineIdList = useMemo(() => {
-    return items
-      .filter((item) => item.item_type === "line" && visibleLineIds.has(item.id))
-      .map((item) => item.id);
-  }, [items, visibleLineIds]);
-
-  const visibleItemsInOrder = useMemo(() => {
-    const ordered: EstimateItem[] = [];
-    const walk = (parentId: string | null) => {
-      const list = getVisibleItems(parentId);
-      list.forEach((item) => {
-        ordered.push(item);
-        if (item.item_type === "section") {
-          walk(item.id);
-        }
-      });
-    };
-    walk(null);
-    return ordered;
-  }, [getVisibleItems]);
-
   return {
     itemsByParent,
     depthMap,
@@ -255,6 +217,5 @@ export function useEstimateVisibility({
     getVisibleItems,
     hasVisibleRows,
     visibleLineIdList,
-    visibleItemsInOrder,
   };
 }

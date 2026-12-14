@@ -54,7 +54,7 @@ import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggest
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
 import { resolveSuggestedKfo } from "@/lib/estimates/bulk-suggest";
 import { ESTIMATE_V3_LINE_TO_SECTION_NOTICE, ESTIMATE_V3_SECTION_TO_LINE_NOTICE, resolveEstimateArticleSheetUnit, resolveEstimateRuleUnitPatch, resolveEstimateV3ArticleAssociation, resolveEstimateV3MobileLineMeta } from "@/lib/estimates/v3-editor";
-import { useEstimateV3IsActive, useEstimateV3UnitDrafts } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import type { EstimateTypeOption } from "@/lib/estimates/type-search";
 import type { EstimateOutlierFlagKey } from "@/lib/estimates/outlier-detection";
 import type { MultiSelectItemInteraction } from "@/hooks/useMultiSelect";
@@ -138,7 +138,12 @@ import {
   type TreeConnectorMeta,
 } from "@/lib/estimates/tree-connectors";
 import { getParentKey } from "@/lib/estimates/editor-item-tree";
-import { getEstimateEditorItemClientKey, isPendingCreateEstimateItem as isPendingCreateItem } from "@/lib/estimates/editor-items";
+import {
+  getEstimateEditorItemClientKey,
+  isPendingCreateEstimateItem as isPendingCreateItem,
+  readEstimateEditorDraft,
+  readEstimateEditorUnit,
+} from "@/lib/estimates/editor-items";
 import type { Database } from "@/types/database";
 import { resolveApiErrorMessage } from "@/components/estimates/components/estimate-editor-row/shared";
 
@@ -637,13 +642,6 @@ export function EstimateEditorTable({
     () => normalizeQuickFilterTerm(searchTerm),
     [searchTerm]
   );
-  const itemByClientKey = useMemo(
-    () =>
-      new Map(
-        items.map((item) => [getEstimateEditorItemClientKey(item), item]),
-      ),
-    [items],
-  );
   const resolvedMaxSectionDepth = useMemo(
     () => clampMaxSectionDepth(maxSectionDepth, DEFAULT_MAX_SECTION_DEPTH),
     [maxSectionDepth]
@@ -681,6 +679,13 @@ export function EstimateEditorTable({
     items, quickFilteredItems, itemById, getVisibleItems, scrollToItemId, revealScrollTarget,
     qualityFilter, onQualityFilterChange, onSearchChange: setSearchTerm,
   });
+  const itemByClientKey = useMemo(() => {
+    if (items.every((item) => getEstimateEditorItemClientKey(item) === item.id)) return itemById;
+    const byKey = new Map<string, EstimateItem>();
+    for (const item of items) byKey.set(getEstimateEditorItemClientKey(item), item);
+    return byKey;
+  }, [items, itemById]);
+
   const mobileEditorItem = mobileEditorItemId
     ? items.find(
         (item) => item.id === mobileEditorItemId && item.item_type === "line",
@@ -948,33 +953,6 @@ export function EstimateEditorTable({
     return map;
   }, [laborRoles]);
 
-  // A draft typed while a new line still had its temporary id stays under that id, its client key: the
-  // created line takes it back instead of its stored value (the creation answers after a version re-read).
-  const mergedUnitDrafts = useMemo(() => {
-    const next = { ...unitDrafts };
-    items.forEach((item) => {
-      if (item.item_type !== "line") return;
-      if (next[item.id] === undefined) {
-        next[item.id] = unitDrafts[getEstimateEditorItemClientKey(item)] ?? item.description ?? "";
-      }
-    });
-    return next;
-  }, [items, unitDrafts]);
-
-  const clipboardUnitDrafts = useEstimateV3UnitDrafts(items, mergedUnitDrafts);
-
-  const mergedSupplyTypeDrafts = useMemo(() => {
-    const next = { ...supplyTypeDrafts };
-    items.forEach((item) => {
-      if (item.item_type !== "line") return;
-      if (next[item.id] !== undefined) return;
-      next[item.id] = supplyTypeDrafts[getEstimateEditorItemClientKey(item)] ?? (item.supply_type_id
-        ? (supplyTypeById.get(item.supply_type_id)?.name ?? "")
-        : "");
-    });
-    return next;
-  }, [items, supplyTypeById, supplyTypeDrafts]);
-
   const {
     feedbackPendingByItemId,
     selectedSuggestionByItemId,
@@ -1027,19 +1005,22 @@ export function EstimateEditorTable({
       onTrackSuggestionCorrections,
     });
 
-  const mergedUnitDraftsRef = useLatestRef(mergedUnitDrafts);
+  const itemByIdRef = useLatestRef(itemById);
+  const unitDraftsRef = useLatestRef(unitDrafts);
 
   const handleUnitCommit = useCallback(
     (itemId: string) => {
       if (isReadOnly) return;
-      const value = (mergedUnitDraftsRef.current[itemId] ?? "").trim();
+      const item = itemByIdRef.current.get(itemId);
+      if (!item || item.item_type !== "line") return;
+      const value = readEstimateEditorUnit(item, unitDraftsRef.current).trim();
       patchItemWithSuggestionTracking(
         itemId,
         { description: value || null },
         { persist: true }
       );
     },
-    [isReadOnly, mergedUnitDraftsRef, patchItemWithSuggestionTracking]
+    [isReadOnly, itemByIdRef, unitDraftsRef, patchItemWithSuggestionTracking]
   );
 
   const {
@@ -1087,7 +1068,6 @@ export function EstimateEditorTable({
   }, [selectedLineCount]);
 
   const itemsRef = useLatestRef(items);
-  const itemByIdRef = useLatestRef(itemById);
   const selectedLineIdListRef = useLatestRef(selectedLineIdList);
   const isItemConversionPendingRef = useLatestRef(isItemConversionPending);
   const handleLineSelectionInteractionRef = useLatestRef(handleLineSelectionInteraction);
@@ -1142,7 +1122,7 @@ export function EstimateEditorTable({
     items,
     selectedLineIdList,
     hasSelectedLines,
-    mergedUnitDrafts: clipboardUnitDrafts,
+    unitDrafts,
     supplyTypeById,
     v3LaborRoles: isV3Grid ? laborRoles : null,
     onPasteRows,
@@ -1224,7 +1204,9 @@ export function EstimateEditorTable({
         return;
       }
       const designation = suggestion.product_designation.trim();
-      const lineUnit = (mergedUnitDrafts[articleSheet.itemId] ?? "").trim();
+      const line = itemById.get(articleSheet.itemId);
+      if (!line || line.item_type !== "line") return;
+      const lineUnit = readEstimateEditorUnit(line, unitDrafts).trim();
       // 2.9: a converted offer keeps a line in bars at the bar price; any other line takes the
       // estimate unit of the offer and its converted price.
       const linePrice = alternativePriceForLineUnit(suggestion, lineUnit);
@@ -1249,7 +1231,7 @@ export function EstimateEditorTable({
       );
       setArticleSheet(null);
     },
-    [articleSheet, isReadOnly, isV3Grid, itemById, mergedUnitDrafts, patchItemWithSuggestionTracking]
+    [articleSheet, isReadOnly, isV3Grid, itemById, unitDrafts, patchItemWithSuggestionTracking]
   );
 
   const handleDetachArticle = useCallback(() => {
@@ -1679,9 +1661,6 @@ export function EstimateEditorTable({
     hasVisibleRows: hasVisibleRowsForRender,
     getVisibleItems: getVisibleItemsForRender,
     depthMap,
-    mergedUnitDrafts,
-    mergedSupplyTypeDrafts,
-    qualityFlagsByItemId,
     suggestionsByItemId,
     virtualization,
     tableCardRef,
@@ -1775,7 +1754,7 @@ export function EstimateEditorTable({
     currency,
     supplyTypes,
     laborRoles,
-    legacyUnitByItemId: mergedUnitDrafts,
+    legacyUnitByItemId: unitDrafts,
     rows: spreadsheetNavigationRows,
     getItem: getGridItem,
     hasSelectedLines,
@@ -1920,12 +1899,14 @@ export function EstimateEditorTable({
     (
       item: EstimateItem,
       depth: number,
-      unitValue: string,
-      supplyTypeValue: string,
-      qualityFlags: EstimateQualityFlagKey[],
       sectionTotals: SectionTotals | null,
       treeConnectorMeta?: TreeConnectorMeta
     ) => {
+      // Only mounted rows need cell values. Keep the virtual list independent of drafts.
+      const supplyTypeValue = item.item_type === "line"
+        ? readEstimateEditorDraft(item, supplyTypeDrafts) ??
+          (item.supply_type_id ? supplyTypeById.get(item.supply_type_id)?.name : undefined)
+        : undefined;
       const bestSupplierPriceId = bestSupplierPriceIdByItemId[item.id] ?? null;
       const hasSupplierComparisonMismatch =
         bestSupplierPriceId !== null &&
@@ -1959,9 +1940,9 @@ export function EstimateEditorTable({
           item={item}
           itemNumber={itemNumberById[item.id] ?? null}
           depth={depth}
-          unitValue={unitValue}
-          supplyTypeValue={supplyTypeValue}
-          qualityFlags={qualityFlags}
+          unitValue={readEstimateEditorUnit(item, unitDrafts)}
+          supplyTypeValue={supplyTypeValue ?? ""}
+          qualityFlags={qualityFlagsByItemId[item.id] ?? EMPTY_QUALITY_FLAGS}
           detectedOutlierFlags={detectedOutlierFlagsByItemId[item.id] ?? EMPTY_OUTLIER_FLAGS}
           dismissedOutlierFlags={dismissedOutlierFlagsByItemId[item.id] ?? EMPTY_OUTLIER_FLAGS}
           supplyTypeById={supplyTypeById}
@@ -2016,6 +1997,9 @@ export function EstimateEditorTable({
       laborRoles,
       outlierActionPendingByItemId,
       normalizedSearchTerm,
+      qualityFlagsByItemId,
+      unitDrafts,
+      supplyTypeDrafts,
       supplyTypeById,
       supplyTypeOptions,
       currency,
@@ -2038,9 +2022,6 @@ export function EstimateEditorTable({
       return renderSortableRow(
         row.item,
         row.depth,
-        row.unitValue,
-        row.supplyTypeValue,
-        row.qualityFlags,
         row.item.item_type === "section" ? getSectionTotals(row.item.id) : null,
         row.treeConnectorMeta
       );
@@ -2081,9 +2062,6 @@ export function EstimateEditorTable({
                 {renderSortableRow(
                   item,
                   rowDepth,
-                  mergedUnitDrafts[item.id] ?? "",
-                  mergedSupplyTypeDrafts[item.id] ?? "",
-                  qualityFlagsByItemId[item.id] ?? EMPTY_QUALITY_FLAGS,
                   item.item_type === "section"
                     ? getSectionTotals(item.id)
                     : null,
@@ -2169,7 +2147,7 @@ export function EstimateEditorTable({
           item,
           depth,
           itemNumber: itemNumberById[item.id] ?? null,
-          ...(isV3Grid ? resolveEstimateV3MobileLineMeta(item) : { unitValue: mergedUnitDrafts[item.id] ?? "" }), // 2.6b : v3
+          ...(isV3Grid ? resolveEstimateV3MobileLineMeta(item) : { unitValue: readEstimateEditorUnit(item, unitDrafts) }), // 2.6b : v3
           qualityFlags: qualityFlagsByItemId[item.id] ?? EMPTY_QUALITY_FLAGS,
           sectionTotalCents:
             item.item_type === "section"
@@ -2198,7 +2176,7 @@ export function EstimateEditorTable({
       isMobileViewport,
       isV3Grid,
       itemNumberById,
-      mergedUnitDrafts,
+      unitDrafts,
       qualityFlagsByItemId,
       resolvedMaxSectionDepth,
       sectionLevelById,
@@ -2445,7 +2423,7 @@ export function EstimateEditorTable({
               item={mobileEditorItem}
               itemNumber={itemNumberById[mobileEditorItem.id] ?? null}
               estimateCurrency={currency}
-              unitValue={mergedUnitDrafts[mobileEditorItem.id] ?? ""}
+              unitValue={readEstimateEditorUnit(mobileEditorItem, unitDrafts)}
               supplyTypes={supplyTypes}
               laborRoles={laborRoles}
               isReadOnly={isReadOnly}
@@ -2536,7 +2514,7 @@ export function EstimateEditorTable({
           versionId={versionId}
           lineTitle={activeArticleItem.title}
           lineQuantity={activeArticleItem.quantity}
-          {...resolveEstimateArticleSheetUnit(isV3Grid, activeArticleItem, mergedUnitDrafts[activeArticleItem.id])}
+          {...resolveEstimateArticleSheetUnit(isV3Grid, activeArticleItem, readEstimateEditorUnit(activeArticleItem, unitDrafts))}
           productId={activeArticleItem.product_id ?? null}
           supplyTypeById={supplyTypeById}
           currency={currency}

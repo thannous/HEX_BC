@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import userEvent from "@testing-library/user-event";
 import { registerEstimateEditorMutations } from "@/lib/estimates/editor-mutations";
@@ -10,6 +10,34 @@ import { PastePreviewDialog } from "../PastePreviewDialog";
 import { PasteProposalContext, type PasteSession, type PasteProposal } from "./proposal-context";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+it("copie les unités des lignes sélectionnées dans leur ordre, même après attribution d’un identifiant", async () => {
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+  const old = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    const line = {
+      id: "stored", _clientKey: "tmp:a", item_type: "line", title: "Boîte", description: "ml",
+      unit_code: "u", pricing_status: "priced", quantity: 1, k_fo: 1, k_mo: 1,
+    } as EstimateItem & { _clientKey: string };
+    const { result, rerender } = renderHook((v3: boolean) => useEstimateClipboard({
+      isReadOnly: true, tableCardRef: { current: null }, insertionAnchorItemIdRef: { current: null },
+      itemNumberById: {}, items: [line, { ...line, id: "b", _clientKey: "b", pricing_status: "out_of_scope" }],
+      selectedLineIdList: ["b", "stored"], hasSelectedLines: true, unitDrafts: { "tmp:a": "m2" },
+      supplyTypeById: new Map(), v3LaborRoles: v3 ? [] : null, onPasteRows: vi.fn(),
+    }), { initialProps: false });
+    await result.current.copySelectedRowsToClipboard();
+    rerender(true);
+    await result.current.copySelectedRowsToClipboard();
+    const units = writeText.mock.calls.map(([text]) =>
+      text.trimEnd().split(/\r?\n/).slice(1).map((row) => row.split("\t")[2])
+    );
+    expect(units).toEqual([["ml", "m2"], ["Hors lot", "u"]]);
+  } finally {
+    if (old) Object.defineProperty(navigator, "clipboard", old);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
 
 it("abandonne la proposition de collage ou insère les lignes confirmées sous la section choisie", async () => {
   const user = userEvent.setup();
@@ -26,7 +54,7 @@ it("abandonne la proposition de collage ou insère les lignes confirmées sous l
     const clipboard = useEstimateClipboard({
       isReadOnly: readOnly, tableCardRef: { current: null }, insertionAnchorItemIdRef: { current: null },
       itemNumberById: { section: "02.1", autre: "01.1" },
-      items: [{ id: "autre", item_type: "section", title: "Plomberie" } as EstimateItem, { id: "section", item_type: "section", title: "Plomberie" } as EstimateItem], selectedLineIdList: [], hasSelectedLines: false, mergedUnitDrafts: {},
+      items: [{ id: "autre", item_type: "section", title: "Plomberie" } as EstimateItem, { id: "section", item_type: "section", title: "Plomberie" } as EstimateItem], selectedLineIdList: [], hasSelectedLines: false, unitDrafts: {},
       supplyTypeById: new Map(), onPasteRows: save,
     });
     return clipboard.isPastePreviewOpen && <PastePreviewDialog isOpen
@@ -86,7 +114,7 @@ it.each(["interruption", "refus"])("annule avant le POST et laisse intact l’ap
   function Grid() {
     const clipboard = useEstimateClipboard({
       isReadOnly: false, tableCardRef: { current: null }, insertionAnchorItemIdRef: { current: null },
-      itemNumberById: {}, items: [], selectedLineIdList: [], hasSelectedLines: false, mergedUnitDrafts: {}, supplyTypeById: new Map(),
+      itemNumberById: {}, items: [], selectedLineIdList: [], hasSelectedLines: false, unitDrafts: {}, supplyTypeById: new Map(),
       onPasteRows: async input => {
         try {
           await batchEstimateOperations(version, token, input.rows.map(row => ({ op: "create", data: { version_id: version, item_type: "line", position: 1, title: row.designation!, quantity: row.quantity } })),
