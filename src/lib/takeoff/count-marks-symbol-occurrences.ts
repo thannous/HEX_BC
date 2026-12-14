@@ -3,7 +3,7 @@ import { boxArea, type Box } from "./vectors/geometry";
 
 export type SymbolOccurrence = { box: Box; x: number; y: number; confidence: number };
 
-export function collapseSymbolOccurrences<T extends SymbolOccurrence>(hits: T[]) {
+export function collapseSymbolOccurrences<T extends SymbolOccurrence>(hits: T[], separate?: (a: T, b: T) => boolean) {
   const found: T[] = [];
   for (const hit of hits.sort((a, b) => b.confidence - a.confidence)) {
     const { box } = hit;
@@ -15,7 +15,8 @@ export function collapseSymbolOccurrences<T extends SymbolOccurrence>(hits: T[])
       if (overlapY <= 0) return false;
       const area = Math.min(boxArea(box), boxArea(other.box));
       return area > 0 && overlapX * overlapY >= area * 0.55
-        && Math.hypot(hit.x - other.x, hit.y - other.y) <= 0.42 * Math.min(spans(box), spans(other.box));
+        && Math.hypot(hit.x - other.x, hit.y - other.y) <= 0.42 * Math.min(spans(box), spans(other.box))
+        && !separate?.(hit, other);
     })) continue;
     found.push(hit);
   }
@@ -88,6 +89,8 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     if (!template) return false;
     const { width, height, ink } = template;
     const dx = a.x0 - b.x0, dy = a.y0 - b.y0;
+    // A thick printed stroke can provide two adjacent pixel alignments.
+    if (Math.max(Math.abs(dx), Math.abs(dy)) <= 1) return false;
     // Only overlapping placements reach this point, so |dx| < width.
     const key = dy * 2 * width + dx;
     const cached = shifts.get(key);
@@ -110,16 +113,41 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     shifts.set(key, false);
     return false;
   }
+  // A third placement can borrow a different bar from each of two
+  // stronger grids. Compare the actual pattern, not the area of their
+  // boxes: two overlapping frames can still have independent strokes.
+  function borrowed(b: Box, sources: Box[]) {
+    if (!template || sources.length < 2) return false;
+    const { ink, width, height } = template;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!ink[y * width + x]) continue;
+        const px = x + b.x0, py = y + b.y0;
+        let explained = false;
+        for (const a of sources) {
+          if (interrupted()) return true;
+          if (px >= a.x0 && py >= a.y0 && px < a.x1 && py < a.y1 && ink[(py - a.y0) * width + px - a.x0]) {
+            explained = true;
+            break;
+          }
+        }
+        if (!explained) return false;
+      }
+    }
+    return true;
+  }
   function covered(hit: T, rank: "exact" | "noisy" | "approximate") {
     if (interrupted()) return true;
     const b = hit.box;
     const clipped = rank !== "approximate" && clipsLine(b);
     let partial: Box | undefined, previous = 0;
+    let sources: Box[] | undefined;
     const covers = (a: Box, stronger: boolean, noisy = false) => {
       if (b.x0 >= a.x0 && b.y0 >= a.y0 && b.x1 <= a.x1 && b.y1 <= a.y1) return true;
       const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
       const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
       if (w <= 0 || h <= 0) return false;
+      if (rank === "noisy" && stronger && noisy) (sources ??= []).push(a);
       const fraction = rank !== "exact" || (clipped && !clipsLine(a)) ? 0.45 : 0.9;
       const minArea = fraction * Math.max(boxArea(a), boxArea(b));
       // A smaller-scale crop may fit almost entirely within the full
@@ -151,10 +179,10 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       const perfect = i < confirmedExact;
       return covers(other.box, perfect || other.confidence > hit.confidence, !perfect);
     })) return true;
-    if (!exclusions.length || (rank === "exact" && !clipped)) return false;
+    if (rank === "exact" && !clipped) return false;
     // Use the same priority across the selection boundary. An equally
     // good match outside the selection cannot veto an admitted copy.
-    return exclusions.some(excluded => nearExcluded(excluded, b, (other, noisy) => {
+    const blocked = exclusions.some(excluded => nearExcluded(excluded, b, (other, noisy) => {
       if (interrupted()) return true;
       if (rank === "approximate") return covers(other, true);
       if (rank === "exact" && noisy) return false;
@@ -167,6 +195,7 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       if (score > hit.confidence) return covers(other, true, noisy);
       return score === hit.confidence && betterFit && covers(other, false, noisy);
     }));
+    return blocked || (sources !== undefined && borrowed(b, sources));
   }
   // Exact matches need almost complete overlap unless one cuts a
   // continuous line. Like a noisy match, that alignment can land in
@@ -177,10 +206,12 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
   // Retain scan order for unrelated, equally good matches at the result cap.
   const selected = new Set(preferred);
   const confirmed = complete.filter(hit => selected.has(hit));
+  const noisy = new Set(preferred.slice(confirmedExact));
   // Once verified, the copies survive a timeout in any later pass.
   return (found: T[]) => {
     const remaining = stopped || expired() ? [] : found.filter(hit => !covered(hit, "approximate"));
-    return collapseSymbolOccurrences(confirmed.concat(remaining));
+    return collapseSymbolOccurrences(confirmed.concat(remaining),
+      (a, b) => noisy.has(a) && noisy.has(b) && distinct(a.box, b.box));
   };
 }
 

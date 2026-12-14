@@ -1,7 +1,7 @@
 import { symbolSeedPaths } from "./bench/count-pins/legend";
 import { presentQuestions, QUESTIONS_PRESENTED } from "./bench/count-pins/symbol-doubts";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
-import { collapseSymbolOccurrences, cropRasterSymbol, matchRasterSymbol, type RasterSymbol } from "./count-marks-symbol-raster";
+import { cropRasterSymbol, matchRasterSymbol, type RasterSymbol } from "./count-marks-symbol-raster";
 import { symbolPatternOrNull, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
 import type { IdenticalSymbolOccurrence, IdenticalSymbolsStatus } from "./identical-symbols-contracts";
 import { IDENTICAL_SYMBOLS_LIMITS } from "./identical-symbols-contracts";
@@ -353,7 +353,9 @@ export function identicalRasterSymbols(raster: Parameters<typeof cropRasterSymbo
   const result = matchRasterSymbol(raster, template, { scale: 1, deadline, maxHits: IDENTICAL_SYMBOLS_LIMITS.occurrences, aborted, drawing,
     eligible: (centre) => centre.x >= 0 && centre.x <= 1 && centre.y >= 0 && centre.y <= 1 });
   if (!result.searched) return { status: result.limited ? "limited" : "unreadable", example: null, occurrences: [] };
-  const occurrences = collapseSymbolOccurrences(result.occurrences).map((hit) => ({
+  // The matcher has already grouped alignments using the strokes of
+  // the template. Distance alone would merge distinct nearby frames.
+  const occurrences = result.occurrences.map((hit) => ({
     box: normalised(hit.box, raster.width, raster.height),
     legend: !onInstallation({ x: hit.x / raster.width, y: hit.y / raster.height }),
   }));

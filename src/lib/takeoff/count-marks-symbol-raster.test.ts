@@ -66,6 +66,7 @@ describe("symbol searches on a binary page", () => {
   });
 
   it.each([
+    { gap: 10, exclude: "none", dust: false },
     { gap: 20, exclude: "none", dust: false },
     { gap: 20, exclude: "left", dust: true },
     { gap: 20, exclude: "right", dust: true },
@@ -95,6 +96,25 @@ describe("symbol searches on a binary page", () => {
     for (const [x0, y0] of wanted) {
       expect(matches.occurrences.map(hit => hit.box)).toContainEqual({ x0, y0, x1: x0 + 40, y1: y0 + 24 });
     }
+  });
+
+  it.each(["none", "left", "right"])("rejects a third grid assembled from two stronger grids, excluding %s", exclude => {
+    const width = 160, height = 90, ink = new Uint8Array(width * height);
+    // A placement at x=66 has its own bars relative to either copy
+    // alone. The grids at x=60 and x=75 together supply all its ink.
+    for (const [left, top] of [[0, 0], [60, 40], [75, 40]]) {
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 25; x++) {
+        if (y === 0 || y === 7 || [0, 6, 9, 12, 15, 18, 24].includes(x)) ink[(top + y) * width + left + x] = 1;
+      }
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 26 / width, y1: 9 / height })!;
+    const matches = matchRasterSymbol(page, symbol, {
+      ...options, eligible: ({ x }) => x * width < 60 || exclude === "none" || (exclude === "left" ? x * width > 80 : x * width < 80),
+    });
+    const wanted = exclude === "left" ? [0, 75] : exclude === "right" ? [0, 60] : [0, 60, 75];
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences.map(hit => hit.box.x0).sort((a, b) => a - b)).toEqual(wanted);
   });
 
   it("finds the complete frame crossed by one horizontal line without using rotation fallback", () => {
