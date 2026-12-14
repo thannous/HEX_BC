@@ -1564,6 +1564,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     },
     follow: {
       shown: followShown, value: followValue, room, tappedAt: followTool.tappedAt,
+      inspect: points => { if (size) shownFrame?.centre(halfwayAlong(points, size).point); },
+      measure: valueOf,
       take: () => void take(followShown?.polylines ?? []),
       nextCandidate: followTool.nextCandidate, toggleAxis: followTool.toggleAxis, nextPath: followTool.nextPath,
       sameStyle: () => void followTool.sameStyle().then((refusal) => {

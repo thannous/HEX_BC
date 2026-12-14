@@ -195,6 +195,8 @@ export type HandMeasuresContextValue = {
     toggleAxis: () => void;
     nextPath: () => void;
     sameStyle: () => void;
+    inspect: (points: PlanTracePoint[]) => void;
+    measure: (points: PlanTracePoint[]) => PlanTraceValue | null;
     back: () => void;
     clear: () => void;
   };

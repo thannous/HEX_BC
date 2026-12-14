@@ -232,6 +232,7 @@ function instruction(hand: HandMeasuresContextValue, tip: HandTip, uiText: Trans
     const shown = follow.shown;
     if (!shown) return uiText(SAY.followHelp);
     if (shown.reading) return uiText(shown.kind === "style" ? "Lecture des traits de ce style…" : "Recherche du chemin…");
+    if (!shown.polylines.length && shown.exceptions.length) return uiText("Sélection hors mesure");
     const counted = { index: shown.candidate + 1, count: shown.candidates };
     const what = shown.kind === "style" ? uiFill(shown.polylines.length > 1 ? uiText("{count} traits de ce style") : uiText("{count} trait de ce style"),
       { count: shown.polylines.length })
@@ -363,6 +364,19 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       ) : null}
       {shown && !shown.reading ? (
         <>
+          {shown.exceptions.length > 0 && (
+            <div className="max-h-32 basis-full overflow-auto" aria-label="Éléments hors mesure" role="group">
+              {shown.exceptions.map(({ points, reason, included, toggle }, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-1 text-xs">
+                  <span>{uiText(reason)} · {valueWords(follow.measure(points), uiText) ?? "—"} · {included ? "Inclus" : "Hors total"}</span>
+                  <Button size="sm" variant="ghost" className={touch} onClick={() => follow.inspect(points)}>Voir</Button>
+                  <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={toggle}>
+                    {included ? "Exclure" : "Réintégrer"}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
           <Button size="sm" className={touch} disabled={busy || !shown.polylines.length} onClick={follow.take}>{takeLabel}</Button>
           {shown.kind !== "style" && shown.kind !== "path" && shown.candidates > 1 ? (
             <Button size="sm" variant="outline" className={touch} onClick={follow.nextCandidate}>Trait suivant</Button>

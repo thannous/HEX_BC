@@ -1,3 +1,5 @@
+import type { VectorText } from "../vectors/extraction";
+import { drawnExclusion } from "./drawn-exclusion";
 import type { LabelBlock } from "../vectors/labels";
 import { createAxisReader, type DrawnAxis } from "@/lib/takeoff/plan-traces/drawn-axis";
 import { createPathFinder, type DrawnPathOptions, type DrawnPathResult } from "@/lib/takeoff/plan-traces/drawn-path";
@@ -28,6 +30,7 @@ import type { PlanPagePoint } from "@/lib/takeoff/plan-traces/geometry";
 
 export type DrawnSelectionIndex = DrawnRunIndex & {
   labels?: readonly LabelBlock[];
+  exclusion?: ReturnType<typeof drawnExclusion>;
   candidates(point: PlanPagePoint, tolerance: number): DrawnRun[];
   snap(point: PlanPagePoint, tolerance: number, options?: { styleIndex?: number }): DrawnSnap | null;
   path(from: PlanPagePoint, to: PlanPagePoint, tolerance: number, options?: DrawnPathOptions): DrawnPathResult;
@@ -41,14 +44,15 @@ export function isDrawnAxis(selection: DrawnAxis | DrawnRun | null | undefined):
   return Boolean(selection && "axis" in selection && selection.axis === true);
 }
 
-export function createDrawnSelectionIndex(strokes: DrawnStrokes, labels?: readonly LabelBlock[]): DrawnSelectionIndex {
+export function createDrawnSelectionIndex(strokes: DrawnStrokes, labels?: readonly LabelBlock[], texts?: readonly VectorText[]): DrawnSelectionIndex {
   const core = createDrawnRunCore(strokes, labels);
-  const context: SelectionContext = { core, strokes };
+  const exclusion = drawnExclusion(strokes, texts ?? []);
+  const context: SelectionContext = { core, strokes, exclusion };
   const snapper = createSnapper(context);
   const path = createPathFinder(context, snapper.snapOnRun);
   const axes = createAxisReader(context);
   return {
-    ...core.index, ...(labels?.length && { labels }),
+    ...core.index, exclusion, ...(labels?.length && { labels }),
     candidates: snapper.candidates,
     snap: snapper.snap,
     path,

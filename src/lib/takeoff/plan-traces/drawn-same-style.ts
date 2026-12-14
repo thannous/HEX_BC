@@ -26,6 +26,7 @@ export type DrawnSameStyleResult =
     status: "selected"; styleIndex: number; style: DrawnStrokeStyle; runs: DrawnRun[]; length: number;
     /** Runs of the pen left out, too detailed to be followed (DRAWN_SELECTION_REFUSALS.tooDetailedLeftOutOne / Many). */
     tooDetailed: number;
+    excluded?: DrawnRun[];
   }
   | { status: "too_many"; refusal: string; limit: number }
   | { status: "incomplete"; refusal: string };
@@ -127,7 +128,14 @@ export function* walkSameStyle(context: SelectionContext, seed: DrawnRun, maxRun
   const [first, ...others] = runs;
   others.sort((a, b) => b.length - a.length || (a.segments[0] ?? 0) - (b.segments[0] ?? 0));
   const ordered = [first, ...others].filter((run) => !run.unfit);
-  return { status: "selected", styleIndex: style, style: strokes.styles[style], runs: ordered, length: ordered.reduce((sum, run) => sum + run.length, 0),
+  const excluded: DrawnRun[] = [];
+  const included = ordered.filter(run => {
+    if (!context.exclusion?.(run)) return true;
+    excluded.push(run);
+    return false;
+  });
+  return { status: "selected", styleIndex: style, style: strokes.styles[style], runs: included,
+    length: included.reduce((sum, run) => sum + run.length, 0), ...(excluded.length && { excluded }),
     tooDetailed: runs.length - ordered.length };
 }
 
