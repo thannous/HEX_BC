@@ -79,3 +79,24 @@
     .grouped td:is(:nth-child(2), :nth-child(n + 4)) { white-space: nowrap; }
   }
 }
+
+.table tbody tr:not([data-document-section]) {
+  background-color: var(--color-white);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.table tbody tr:not([data-document-section]) td:first-child {
+  color: var(--slate-800);
+  font-weight: var(--font-weight-medium);
+}
+.table tbody tr:not([data-document-section]) td:first-child > div { padding-left: var(--line-inset, 0px); }
+.table tbody tr:not([data-document-section]) td:nth-child(2) { font-weight: var(--font-weight-semibold); }
+
+@media print {
+  .table tbody tr:not([data-document-section]) {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .table tbody tr:not([data-document-section]) td:first-child { color: var(--slate-900); }
+}

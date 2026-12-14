@@ -12,7 +12,14 @@ import { ApiError } from "@/lib/http/api-response";
  */
 export async function readApprovalSummaryForPage(versionId: string) {
   try {
-    return await getEstimateApprovalSummary(versionId);
+    const summary = await getEstimateApprovalSummary(versionId);
+    if (summary.permissions.canDecide) return summary;
+    // Only the decision composer reads these options. Keep the full summary
+    // intact for other readers, without sending a second copy of every line.
+    return {
+      ...summary,
+      commentTargets: { ...summary.commentTargets, lots: [], lines: [] },
+    };
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) redirect("/login");
     return null;
