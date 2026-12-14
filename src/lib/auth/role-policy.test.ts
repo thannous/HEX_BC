@@ -53,6 +53,24 @@ describe("Permissions des affaires", () => {
     await expect(readRolePolicy(client({ revision: 4, roles: {} }), "atelier")).rejects.toThrow();
   });
 
+  it("uses the current membership snapshot without a second request or a fallback on corruption", async () => {
+    const supabase = client(null, "42501");
+    const member = {
+      user_id: "member", tenant_id: "atelier", role: "admin" as const, id: "membership",
+      is_default: true, created_at: "", updated_at: "",
+    };
+    const roles = structuredClone(DEFAULT_ROLES);
+    roles.admin.assign = false;
+    const embedded = { ...member, affaire_role_policy: { revision: 3, roles } };
+    expect(await readRolePolicy(supabase, "atelier", embedded)).toMatchObject({ revision: 3, roles });
+    expect(await readRolePolicy(supabase, "atelier", { ...member, affaire_role_policy: null }))
+      .toMatchObject({ revision: 0, installed: true });
+    await expect(readRolePolicy(supabase, "atelier", { ...member, affaire_role_policy: {} })).rejects.toThrow();
+    expect(supabase.rpc).not.toHaveBeenCalled();
+    await expect(readRolePolicy(supabase, "another", embedded)).rejects.toThrow();
+    expect(supabase.rpc).toHaveBeenCalledWith("read_role_policy", { p_tenant_id: "another" });
+  });
+
   it("reads a revoked right with the authenticated organisation and role", async () => {
     const roles = structuredClone(DEFAULT_ROLES);
     roles.engineer.send = false;

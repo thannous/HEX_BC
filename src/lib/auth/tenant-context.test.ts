@@ -88,6 +88,7 @@ describe("authenticated tenant context", () => {
     const result = await readActiveTenantMembership(supabase as never, USER_ID);
 
     expect(result.membership?.tenant_id).toBe(TENANT_ID);
+    expect(select).toHaveBeenCalledWith(expect.stringContaining("affaire_role_policy"));
     expect(select).toHaveBeenCalledWith(
       expect.stringContaining("tenants!inner(is_active, name)")
     );
@@ -104,6 +105,25 @@ describe("authenticated tenant context", () => {
       ascending: true,
     });
     expect(membershipBuilder.limit).toHaveBeenCalledWith(1);
+  });
+
+  it("uses the legacy membership query only when the policy field is missing", async () => {
+    const { supabase, membershipBuilder, select } = createSupabaseMock();
+    membershipBuilder.limit.mockResolvedValueOnce({
+      data: null, error: { code: "42703", message: "column tenant_memberships.affaire_role_policy does not exist" },
+    });
+    const result = await readActiveTenantMembership(supabase as never, USER_ID);
+    expect(result.membership?.tenant_id).toBe(TENANT_ID);
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(select).toHaveBeenNthCalledWith(2, expect.not.stringContaining("affaire_role_policy"));
+  });
+
+  it("never retries a refused membership without its policy", async () => {
+    const { supabase, select } = createSupabaseMock({
+      membership: null, membershipError: { code: "42501", message: "affaire_role_policy", details: null, hint: null },
+    });
+    expect((await readActiveTenantMembership(supabase as never, USER_ID)).error?.code).toBe("42501");
+    expect(select).toHaveBeenCalledOnce();
   });
 
   it("returns the active tenant, role, and membership from one strict boundary", async () => {

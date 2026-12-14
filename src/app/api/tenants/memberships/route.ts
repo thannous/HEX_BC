@@ -21,7 +21,10 @@ import { parseJsonBody } from "@/lib/http/request";
 type Supabase = ServerSupabaseClient;
 type TenantRole = Database["public"]["Enums"]["tenant_role"];
 type TenantRow = Database["public"]["Tables"]["tenants"]["Row"];
-type TenantMembershipRow = Database["public"]["Tables"]["tenant_memberships"]["Row"];
+type TenantMembershipRow = Pick<
+  Database["public"]["Tables"]["tenant_memberships"]["Row"],
+  "id" | "tenant_id" | "user_id" | "role" | "is_default" | "created_at" | "updated_at"
+>;
 type ProfileRow = Pick<
   Database["public"]["Tables"]["profiles"]["Row"],
   "id" | "full_name" | "work_email" | "job_title"
