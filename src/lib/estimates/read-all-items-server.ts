@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { isLikelyLargeEstimate } from "./large-estimate-hint";
 import { byPositionThenId, readEstimateItemBlocks } from "./read-item-blocks-server";
 import {
   foPriceOriginSchema,
@@ -215,9 +216,8 @@ type CachedItemsRead = {
 
 async function loadAllEstimateItemsOnce(input: ItemsScope & { revision?: ReadRevision }): Promise<CachedItemsRead> {
   const unreadable = new Set<string>();
-  // Creation and bulk copies increment the revision once per item. This is a
-  // size hint only: both readers check their own exact counts, even after edits.
-  const packed = (input.revision?.content_revision ?? 0) >= PAGE_SIZE
+  // A size hint only: both readers check their own exact counts, even after edits.
+  const packed = isLikelyLargeEstimate(input.revision)
     ? await readEstimateItemBlocks(input, item => checkedItem(item, unreadable))
     : null;
   const items = packed ?? await readItemPages({ ...input, unreadableOfferChoiceIds: unreadable });

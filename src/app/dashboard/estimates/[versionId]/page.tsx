@@ -53,6 +53,7 @@ import { listEstimateApprovalDecisionJournal } from "@/lib/estimates/approval-de
 import { readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-page";
 import type { getEstimateApprovalSummary } from "@/lib/estimates/approval-summary-server";
 import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
+import { isLikelyLargeEstimate } from "@/lib/estimates/large-estimate-hint";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
 import { canAccessOwnerResource } from "@/lib/estimates/server-context";
@@ -404,7 +405,7 @@ export default async function EstimateDetailPage({ params, searchParams }: Detai
   // is a hint for choosing the placeholder, never a source of displayed data.
   const access = readApprovalVersionAccess(versionId);
   const detail = renderDetail(versionId, searchParams);
-  return renderInitialEstimate(detail, access.then(({ version }) => (version.content_revision ?? 0) >= 3000));
+  return renderInitialEstimate(detail, access.then(({ version }) => isLikelyLargeEstimate(version)));
 }
 
 async function renderDetail(versionId: string, searchParams: DetailParams["searchParams"]) {
