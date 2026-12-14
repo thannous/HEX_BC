@@ -1218,15 +1218,20 @@ describe("TesterArmy critical workflow wiring", () => {
   it("runs the takeoff journeys a change reaches in parallel shard jobs, at one worker, skipping only an explicit none", () => {
     const workflow = read(".github/workflows/e2e-army-critical.yml");
     const jobs = jobBlocks(workflow);
-    expect(Object.keys(jobs)).toEqual(["proof", "calc-pr", "calc-pr-result", "army-pr-scope", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-critical-pr-first", "army-takeoff-shard", "army-takeoff-pr-first", "army-critical-independent", "army-critical-shared", "army-takeoff"]);
+    expect(Object.keys(jobs)).toEqual(["proof", "calc-pr", "calc-pr-result", "army-pr-scope", "army-select", "army-build", "army-critical-shard", "army-critical-pr-shard", "army-critical-pr-first", "army-takeoff-shard", "army-takeoff-pr-shard", "army-takeoff-pr-first", "army-critical-independent", "army-critical-shared", "army-takeoff"]);
     const shard = jobs["army-takeoff-shard"];
     // Same decision as the critical shards: army-select's, read once, never recomputed; army-build's result never skips it.
     expect(shard).toMatch(/^ {4}needs: \[army-select, army-build\]$/mu);
     expect(shard).not.toMatch(/scripts\/tester-army\/select-journeys\.ts/u);
     // An empty or missing output runs the journeys (an empty matrix then fails, never passes).
-    expect(shard).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) && needs\.army-select\.result == 'success' && needs\.army-select\.outputs\.full_only_mode != 'none' && \(github\.event_name != 'pull_request' \|\| needs\.army-select\.outputs\.takeoff_remaining != '\[\]'\) \}\}$/mu);
+    expect(shard).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) && needs\.army-select\.result == 'success' && needs\.army-select\.outputs\.full_only_mode != 'none' && github\.event_name != 'pull_request' \}\}$/mu);
     expect(shard).not.toMatch(/full_only_mode == /u);
-    expect(shard).toContain("\n        include: ${{ fromJSON(github.event_name == 'pull_request' && needs.army-select.outputs.takeoff_remaining || needs.army-select.outputs.takeoff_shards) }}\n");
+    expect(shard).toContain("\n        include: ${{ fromJSON(needs.army-select.outputs.takeoff_shards) }}\n");
+    const remaining = jobs["army-takeoff-pr-shard"];
+    expect(remaining).toContain("needs: [army-select]");
+    expect(remaining).toContain("steps: *takeoff-shard-steps");
+    expect(remaining).not.toContain("E2E_ARMY_WORKERS");
+    expect(remaining).toContain("include: ${{ fromJSON(needs.army-select.outputs.takeoff_remaining) }}");
     expect(shard).not.toMatch(/uses: actions\/cache\/save@/u);
     const run = steps(shard).find((step) => step.trimStart().startsWith("Run native database and TesterArmy takeoff journeys"));
     expect(run).toBeDefined();

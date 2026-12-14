@@ -146,10 +146,10 @@ export const AGGREGATE_JOBS: Record<AggregateSuite, { plan: string; units: strin
   full: { plan: "army-full-plan", units: "army-full-shard", development: "army-full-development" },
   "calc-v3": { plan: "army-calc-v3-plan", units: "army-calc-v3-group" },
 };
-/** The workflow jobs that run the shards proving critical and takeoff journeys (a pull request's critical shards apart). */
+/** The standalone, remaining PR and prepared PR jobs that produce shard evidence. */
 export const SHARD_JOBS: Record<"critical" | "takeoff", readonly string[]> = {
   critical: ["army-critical-shard", "army-critical-pr-shard", "army-critical-pr-first"],
-  takeoff: ["army-takeoff-shard", "army-takeoff-pr-first"],
+  takeoff: ["army-takeoff-shard", "army-takeoff-pr-shard", "army-takeoff-pr-first"],
 };
 
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
@@ -574,7 +574,7 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
     if (plan?.workers != null && manifest.workers !== plan.workers) broken(`${where} ran ${String(manifest.workers)} workers, planned ${plan.workers}.`);
     const first = firstJob(input);
     if (first && unit.shard) {
-      const producer = unit.shard.shard <= preparedCount(input) ? first : (input.suite === "critical" ? "army-critical-pr-shard" : "army-takeoff-shard");
+      const producer = unit.shard.shard <= preparedCount(input) ? first : `army-${input.suite}-pr-shard`;
       if (result.runner?.job !== producer || !input.run || result.runner.runId !== input.run.id ||
           !Number.isSafeInteger(result.runner.runAttempt) || Number(result.runner.runAttempt) < 1 || Number(result.runner.runAttempt) > input.run.attempt) {
         broken(`${where} does not identify its expected producer ${producer} in this workflow run.`);

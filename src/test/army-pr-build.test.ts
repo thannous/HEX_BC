@@ -1,6 +1,9 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { confirmBase, mergeBase, verifiedBuild, waitForBuild } from "../../scripts/tester-army/pr-build.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { confirmBase, mergeBase, packArchive, verifiedBuild, waitForBuild } from "../../scripts/tester-army/pr-build.mjs";
 
 const input = { repository: "owner/repo", head: "a".repeat(40), base: "b".repeat(40), tree: "c".repeat(40),
   sha256: "d".repeat(64), branch: "candidate", pr: 20, run: 42, attempt: 2 };
@@ -14,6 +17,42 @@ const caller = { run: 42, attempt: 2, workflowRef: "owner/repo/.github/workflows
 const verify = (params = input, workflow: unknown = run, jobs = [job], current = { ...caller, run: 44, attempt: 1 }, total = jobs.length) =>
   verifiedBuild(params, (route: string) =>
     Promise.resolve(route === "actions/runs/42/attempts/2" ? workflow : route === "actions/runs/42/attempts/2/jobs?per_page=100" ? { jobs, total_count: total } : {}), current);
+
+describe("transport of the attested PR archive", () => {
+  function roundTrip(failCompression: boolean) {
+    const dir = mkdtempSync(join(tmpdir(), "army build "));
+    try {
+      const source = join(dir, "production"), archive = join(dir, "build.tar");
+      const restored = join(dir, "extracted");
+      mkdirSync(source);
+      mkdirSync(restored);
+      const data = Buffer.from([0, 1, 2, 255]);
+      writeFileSync(join(source, "chunk.js"), data);
+      writeFileSync(join(source, ".metadata"), "manifest");
+      if (failCompression) {
+        writeFileSync(join(dir, "zstd"), "#!/bin/sh\nprintf partial\nexit 1\n", { mode: 0o755 });
+        vi.stubEnv("PATH", dir + delimiter + process.env.PATH);
+      }
+      packArchive(source, archive);
+      vi.unstubAllEnvs();
+      execFileSync("tar", ["-xf", archive, "-C", restored]);
+      expect(readFileSync(join(restored, "chunk.js"))).toEqual(data);
+      expect(readFileSync(join(restored, ".metadata"), "utf8")).toBe("manifest");
+      return readFileSync(archive).subarray(0, 4).toString("hex");
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it.skipIf(!process.env.GITHUB_ACTIONS && spawnSync("zstd", ["--version"]).status !== 0)(
+    "stores a zstd archive readable by the unchanged tar consumer", () => {
+      expect(roundTrip(false)).toBe("28b52ffd");
+    });
+  it("replaces partial compressed output with a complete raw tar if zstd fails", () => {
+    expect(roundTrip(true)).not.toBe("28b52ffd");
+  });
+});
 
 describe("tested merge base for shared PR builds", () => {
   const announced = "e".repeat(40);

@@ -2,7 +2,7 @@
 
 ## PR en échec
 
-Garder le run et les deux SHA. Diagnostiquer avant relance.
+Conserver le run et les SHA. Diagnostiquer avant relance.
 
 - Corriger le diff et pousser.
 - Incident ou succès ailleurs au même SHA, joindre la preuve puis lancer
@@ -14,11 +14,11 @@ Garder le run et les deux SHA. Diagnostiquer avant relance.
 
 Chercher `PR build refused`.
 `Verified main advance` confirme le parent testé si `main` a avancé.
-Sans archive vérifiée, le groupe recompile.
+Tar avec ou sans zstd. Sans preuve, le groupe recompile.
 
-Node vérifié (SHA-256, `.nvmrc`) ou `setup-node`. En PR, modules et
-Turbopack en parallèle pour Qualité et Army. Army y joint le checkout
-public et les services hors Studio et Analytics. Repli complet.
+Node vérifié (SHA-256, `.nvmrc`) ou `setup-node`. En PR, Qualité et Army
+chargent modules et Turbopack en parallèle. Army y joint les sources et
+les services hors Studio et Analytics. Repli complet.
 OpenAPI et Next avant performance, PDF et Word.
 
 Calc attend le plan et la qualification. `parallelCases` indique deux
