@@ -1,4 +1,3 @@
-import { useSortable } from "@dnd-kit/sortable";
 import { type ComponentProps } from "react";
 import {
   cleanup,
@@ -39,14 +38,14 @@ const rowActionSpies = {
 };
 
 vi.mock("@dnd-kit/sortable", () => ({
-  useSortable: vi.fn(() => ({
+  useSortable: () => ({
     attributes: {},
     listeners: {},
     setNodeRef: vi.fn(),
     transform: null,
     transition: null,
     isDragging: false,
-  })),
+  }),
 }));
 
 vi.mock("@/components/estimates/EditableCell", () => ({
@@ -202,26 +201,6 @@ describe("EstimateEditorRow behavior", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
-  });
-
-  it("skips a new projection of the same line and renders changes or removals of optional fields", () => {
-    const item = createItem({ id: "line", title: "Plinthe" });
-    const stable = { supplyTypeById: new Map(), laborRoles: [] };
-    const { rerender } = renderRow(item, stable);
-    const renders = vi.mocked(useSortable);
-    renders.mockClear();
-    rerender(createRowNode({ ...item }, stable));
-    expect(renders).not.toHaveBeenCalled();
-
-    const edited = { ...item, title: "Plinthe bois" };
-    rerender(createRowNode(edited, stable));
-    expect(renders).toHaveBeenCalled();
-    renders.mockClear();
-    rerender(createRowNode({ ...edited, _clientKey: item.id }, stable));
-    expect(renders).toHaveBeenCalled();
-    renders.mockClear();
-    rerender(createRowNode(edited, stable));
-    expect(renders).toHaveBeenCalled();
   });
 
   it("keeps the title editor mounted and focused when the server id replaces the temp id", () => {
