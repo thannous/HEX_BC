@@ -1,5 +1,6 @@
 import { expect } from "e2e";
 
+import { waitForHydration } from "./hydration-support";
 import { apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence } from "./fixtures";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "loading-feedback"], timeout: 120_000 };
@@ -142,4 +143,74 @@ armyTest("LOAD03 closed action menus keep feedback through failure, retry and na
   ownEstimate(army, { projectId: estimate.projectId, versionId });
   expect((await readEstimate(browser, versionId)).version.project_id).toBe(estimate.projectId);
   await recordEvidence(army, "action-pending-recovery", { estimate, duplicatedVersionId: versionId, failedAttemptRecovered: true });
+});
+
+armyTest("LOAD04 opening a version from an affaire keeps one progress indicator and restores history", options, async ({ app, browser, screen, army }) => {
+  await app.open("/dashboard/affaires");
+  const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
+    project: { name: `${army.runPrefix}-open-version` },
+    version: { title: "Affichage de la version", expected_calc_engine_version: 3, date_devis: "2026-11-09", validite_jours: 30 },
+  });
+  expect([created.status, created.body.ok]).toEqual([201, true]);
+  const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
+  ownEstimate(army, estimate);
+  const from = `/dashboard/affaires/${estimate.projectId}?tab=versions`;
+  const target = `/dashboard/estimates/${estimate.versionId}`;
+  await app.open("/dashboard/affaires");
+  await waitForHydration(browser);
+  await screen.getByRole("rowheader", `${army.runPrefix}-open-version`, { exact: true }).getByRole("link").click();
+  await screen.getByRole("tab", /^Versions/).click();
+  await expect(browser).toHaveURL(from);
+  const link = screen.getByRole("table", "Versions du devis", { exact: true })
+    .getByRole("link", /Affichage de la version/);
+  await expect(link).toHaveAttribute("href", target);
+  const gate = requestGate();
+  let started = false;
+  const pattern = `**${target}?**`;
+  await browser.route(pattern, async (route) => {
+    if (route.request.method === "GET" && new URL(route.request.url).pathname === target) {
+      started = true;
+      await gate.pending;
+    }
+    await route.fallback();
+  });
+  // A second loading screen can flash between the two assertions after the
+  // request is released. Observe the actual fallback instead of timing a frame.
+  await browser.evaluate(() => {
+    const main = document.querySelector("main")!;
+    const observer = new MutationObserver(() => {
+      if (main.querySelector('[aria-busy="true"] .sr-only')?.textContent === "Chargement du chiffrage…") {
+        main.dataset.estimateLoading = "seen";
+      }
+      if (main.querySelector('[data-testid="estimate-v3-draft-summary"]')) observer.disconnect();
+    });
+    observer.observe(main, { childList: true, subtree: true });
+    return true;
+  });
+  const progress = screen.getByText("Chargement en cours…", { exact: true });
+  try {
+    await link.click();
+    await expect.poll(() => started).toBe(true);
+    await expect(progress).toBeVisible();
+    await expect(link).toBeVisible();
+    await expect(browser).toHaveURL(from);
+  } finally {
+    gate.release();
+  }
+  await expect(browser).toHaveURL(target);
+  const summary = screen.getByTestId("estimate-v3-draft-summary");
+  await expect(summary).toBeVisible();
+  await expect(progress).toHaveCount(0);
+  await expect.poll(() => browser.evaluate(() => document.activeElement?.id ?? null)).toBe("dashboard-main-content");
+  expect(await browser.evaluate(() => document.querySelector<HTMLElement>("main")?.dataset.estimateLoading ?? null)).toBeNull();
+  await browser.unroute(pattern);
+  await browser.back();
+  await expect(browser).toHaveURL(from);
+  await expect(link).toBeVisible();
+  await browser.forward();
+  await expect(browser).toHaveURL(target);
+  await expect(summary).toBeVisible();
+  await expect(link).toHaveCount(0);
+  await expect(progress).toHaveCount(0);
+  await recordEvidence(army, "estimate-link-and-history", { estimate, completed: true, historyRestored: true });
 });

@@ -51,7 +51,8 @@
     { "entry": "src/components/performance/WebVitalsReporterLoader.tsx", "package": "zod" },
     { "entry": "src/components/performance/WebVitalsReporter.tsx", "package": "zod" },
     { "entry": "src/app/dashboard/error.tsx", "package": "zod" },
-    { "entry": "src/app/dashboard/loading.tsx", "package": "zod" },
+    { "entry": "src/components/navigation/DashboardPageBoundary.tsx", "package": "zod" },
+    { "entry": "src/app/dashboard/DashboardLoading.tsx", "package": "zod" },
     { "entry": "src/app/dashboard/not-found.tsx", "package": "zod" }
   ]
 }

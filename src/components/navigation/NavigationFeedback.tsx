@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useEstimateOpening } from "./DashboardPageBoundary";
 import { Spinner } from "@/components/ui/spinner";
 
 type FeedbackAction = () => void | Promise<void>;
@@ -85,6 +86,7 @@ export function NavigationLink({
   ...props
 }: ComponentProps<typeof Link>) {
   const feedback = useContext(NavigationFeedbackContext);
+  const trackOpening = useEstimateOpening();
 
   return (
     <Link
@@ -105,6 +107,7 @@ export function NavigationLink({
         if (target.pathname === window.location.pathname && target.search === window.location.search) return;
 
         event.preventDefault();
+        trackOpening?.(target);
         feedback.router[replace ? "replace" : "push"](href, { scroll });
       }}
     />

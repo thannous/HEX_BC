@@ -346,7 +346,8 @@
         "src/app/not-found.tsx",
         "src/styles/**",
         "src/instrumentation.ts",
-        "src/app/dashboard/{layout,error,loading,not-found}.tsx",
+        "src/app/dashboard/{layout,error,DashboardLoading,not-found}.tsx",
+        "src/components/navigation/{DashboardPageBoundary,NavigationFeedback}.tsx",
         "src/app/dashboard/[...unknown]/**"
       ],
       "journeys": [
@@ -574,9 +575,9 @@
     },
     {
       "id": "estimates-boundaries",
-      "note": "error/loading des devis enveloppent assistant, éditeur et impression.",
+      "note": "La gestion des erreurs des devis couvre l’assistant, l’éditeur et l’impression.",
       "paths": [
-        "src/app/dashboard/estimates/{error,loading}.tsx"
+        "src/app/dashboard/estimates/error.tsx"
       ],
       "journeys": [
         "@editor",
