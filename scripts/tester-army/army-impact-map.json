@@ -1510,6 +1510,7 @@
         "src/lib/takeoff/count-marks-symbol-reader-server.ts",
         "src/lib/takeoff/count-marks-symbol-vector.ts",
         "src/lib/takeoff/count-marks-symbol-raster.ts",
+        "src/lib/takeoff/count-marks-symbol-bits.ts",
         "src/components/takeoff/item-detail/ItemDetailWorkspaceParts.tsx",
         "src/components/takeoff/count-marks/CountSymbolSearch.tsx",
         "src/lib/takeoff/symbol-doubt-words.ts",
