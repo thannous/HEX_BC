@@ -52,6 +52,7 @@ const second = "c506d80b-91a5-44c0-9e63-0327ca5d2703";
 const third = "0044dc58-3784-4077-8f50-6366b32c684a";
 const choice = { source: "personal_api_key", expectedConnectionId: "fictive", model: "gpt-6.2-sol", effort: "high" } as const;
 const selection = { source: choice.source, connection: { id: choice.expectedConnectionId, version: 4 },
+  transcription: { model: "gpt-6.3-astra", reasoningEffort: "high" },
   preferences: { model: choice.model, reasoningEffort: choice.effort } } as const;
 const batch = { id: batchId, launch_id: null, project_id: projectId, payer_id: userId, tenant_id: tenantId,
   budget_stop_message: null, finished_at: null, selection, ceiling_nano_usd: 2_000_000_000, remaining_nano_usd: 2_000_000_000 } as const;
@@ -200,7 +201,7 @@ it("keeps the second scan reserved and transcribes it when the first reading tak
       const [, page, file] = /page (\d+) de la pièce « ([^»]+) »/.exec(options.prompt)!;
       sends(file, Number(page));
       await pages[Number(page) - 1].promise;
-      return { data: { texte: "Page fictive" }, receipt: { source: "personal_api_key", model: "gpt-6.1-terra", reasoningEffort: "high" } };
+      return { data: { texte: "Page fictive" }, receipt: { source: "personal_api_key", model: "gpt-6.3-astra", reasoningEffort: "high" } };
     });
     vi.mocked(createIntakeAiRunner).mockReturnValue({ source: "personal_api_key", run } as never);
     await retryAffaireDocumentAnalysis({ projectId, documentIds, choice });
@@ -259,7 +260,7 @@ it("clears both concurrent reading reservations and skips the brief when the bat
     sent();
     admitted.resolve();
     await finishPage.promise;
-    return { data: { texte: "Lecture fictive admise" }, receipt: { source: "personal_api_key", model: "gpt-6.1-terra", reasoningEffort: "high" } };
+    return { data: { texte: "Lecture fictive admise" }, receipt: { source: "personal_api_key", model: "gpt-6.3-astra", reasoningEffort: "high" } };
   });
   vi.mocked(createIntakeAiRunner).mockReturnValue({ source: "personal_api_key", run } as never);
   await retryAffaireDocumentAnalysis({ projectId, documentIds, choice });

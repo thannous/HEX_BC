@@ -337,7 +337,7 @@ test("INTOCR01 a recovered launch reads an image and a scanned PDF on the member
       return result.data;
     };
     // The readings of this affaire's pieces only: the account's other journeys leave theirs (a scanned sample plan that
-    // the fixture's account cannot read with Terra outside this journey).
+    // the fixture's account cannot read with GPT-6.3 Astra outside this journey).
     const transcriptions = async () => {
       const result = await client.from("affaire_intake_document_transcriptions")
         .select("document_id,status,pages,pages_needed,pages_skipped,model,reasoning_effort,prompt_version,error_code,source_sha256")
@@ -353,11 +353,11 @@ test("INTOCR01 a recovered launch reads an image and a scanned PDF on the member
     const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
     expect(rows.find((row) => row.document_id === image.id)).toEqual({ document_id: image.id, status: "completed",
       pages: [{ page: 1, text: "BON DE LIVRAISON ARMY\nTube cuivre DN20 | 12 m\nRéf. [illisible]", illegible: 1 }],
-      pages_needed: 1, pages_skipped: 0, model: "gpt-6.1-terra", reasoning_effort: "high", prompt_version: "intake-transcription-v1",
+      pages_needed: 1, pages_skipped: 0, model: "gpt-6.3-astra", reasoning_effort: "high", prompt_version: "intake-transcription-v1",
       error_code: null, source_sha256: sha(await readFile(imagePath)) });
     expect(rows.find((row) => row.document_id === pdf.id)).toEqual({ document_id: pdf.id, status: "completed",
       pages: [{ page: 2, text: "Article 7 (page scannée) : vanne d'isolement DN20 | 4 u", illegible: 0 }],
-      pages_needed: 1, pages_skipped: 0, model: "gpt-6.1-terra", reasoning_effort: "high", prompt_version: "intake-transcription-v1",
+      pages_needed: 1, pages_skipped: 0, model: "gpt-6.3-astra", reasoning_effort: "high", prompt_version: "intake-transcription-v1",
       error_code: null, source_sha256: sha(await readFile(pdfPath)) });
 
     // Two readings reached the plan: the image whole at a high detail, and the scanned page 2 alone; never page 1.
@@ -368,8 +368,8 @@ test("INTOCR01 a recovered launch reads an image and a scanned PDF on the member
     const sent = launchCalls.filter(entry => entry.task === "transcription");
     expect(sent.map(({ inputKind, detail, page, model, reasoningEffort }) => ({ inputKind, detail, page, model, reasoningEffort }))
       .sort((left, right) => String(left.inputKind).localeCompare(String(right.inputKind)))).toEqual([
-      { inputKind: "image", detail: "high", page: null, model: "gpt-6.1-terra", reasoningEffort: "high" },
-      { inputKind: "pdf", detail: undefined, page: "2", model: "gpt-6.1-terra", reasoningEffort: "high" },
+      { inputKind: "image", detail: "high", page: null, model: "gpt-6.3-astra", reasoningEffort: "high" },
+      { inputKind: "pdf", detail: undefined, page: "2", model: "gpt-6.3-astra", reasoningEffort: "high" },
     ]);
     expect((await readTransport()).filter((entry) => entry.provider === "forbidden")).toEqual([]);
 
@@ -413,7 +413,7 @@ test("INTOCR01 a recovered launch reads an image and a scanned PDF on the member
     expect((await readTransport()).slice(before).filter(entry => entry.task === "transcription")).toHaveLength(2);
 
     await recordEvidence(army, "intake-transcription", { ids, imageId: image.id, pdfId: pdf.id, transcribedPages: { image: [1], pdf: [2] },
-      model: "gpt-6.1-terra", reasoningEffort: "high", providerRequests: sent.length, provider: "chatgpt-fixture", screenshot,
+      model: "gpt-6.3-astra", reasoningEffort: "high", providerRequests: sent.length, provider: "chatgpt-fixture", screenshot,
       boundary: "Owned ephemeral backend, fictional PNG and PDF, simulated ChatGPT transport; no client document or live inference." });
   } finally {
     await setDecisionsControl({});
@@ -538,7 +538,7 @@ for (const unavailableAt of ["classification", "transcription", "lease expiry"] 
 
 // A reading stopped by a failure is read again by « Relancer l’analyse », after its response; a reading already done is
 // kept. The assistant then gets the text with the image it reads, labelled as unverified, and cites the piece's page.
-// Terra is not listed when the piece arrives (the reading stops on MODEL_UNAVAILABLE), then listed for the retry.
+// GPT-6.3 Astra is not listed when the piece arrives (the reading stops on MODEL_UNAVAILABLE), then listed for the retry.
 test("INTOCR03 a historical Drive reconnection during an individual transcription sends the page only on the caller’s plan", {
   tags: ["critical", "local", "chatgpt", "intake"], session: "army", timeout: 240_000,
 }, async ({ app, screen, browser }) => {
@@ -646,14 +646,14 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
       if (result.error) throw new Error(`Owned intake lot read failed: ${result.error.code}`);
       return result.data.status;
     };
-    // At launch the plan does not list Terra: the reading stops, recorded on its row, and the lot ends.
+    // At launch the plan does not list GPT-6.3 Astra: the reading stops, recorded on its row, and the lot ends.
     await expect.poll(async () => (await transcription())?.status ?? null, { timeout: 120_000 }).toBe("failed");
     expect(await transcription()).toMatchObject({ status: "failed", pages: [], error_code: "MODEL_UNAVAILABLE", source_sha256: sha });
     await expect.poll(lotStatus, { timeout: 60_000 }).toMatch(/^(ready|partial_failure)$/);
     const { id: documentId } = await piece();
     const readingsAtArrival = await readings();
 
-    // Terra is listed, but its answer is held: the analysis answers first, then the reading follows it.
+    // GPT-6.3 Astra is listed, but its answer is held: the analysis answers first, then the reading follows it.
     await setDecisionsControl({ transcriptionModel: true, holdTranscription: true });
     // The dossier's document desk, where each piece's analysis is retried.
     const desk = `/dashboard/affaires/${ids.projectId}?intakeDocument=${documentId}#intake`;
@@ -675,11 +675,11 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
     await shown.getByText("Transcription automatique", { exact: true }).click();
     await expect(shown.getByText(/Tube cuivre DN20 \| 12 m/)).toBeVisible();
     const read = await transcription();
-    expect(read).toMatchObject({ status: "completed", error_code: null, model: "gpt-6.1-terra", source_sha256: sha, pages_needed: 1,
+    expect(read).toMatchObject({ status: "completed", error_code: null, model: "gpt-6.3-astra", source_sha256: sha, pages_needed: 1,
       pages: [{ page: 1, text: "BON DE LIVRAISON ARMY\nTube cuivre DN20 | 12 m\nRéf. [illisible]", illegible: 1 }] });
     const sent = (await readTransport()).filter((entry) => entry.task === "transcription").slice(readingsAtArrival);
     expect(sent.map(({ inputKind, model, reasoningEffort }) => ({ inputKind, model, reasoningEffort })))
-      .toEqual([{ inputKind: "image", model: "gpt-6.1-terra", reasoningEffort: "high" }]);
+      .toEqual([{ inputKind: "image", model: "gpt-6.3-astra", reasoningEffort: "high" }]);
     const events = await client.from("affaire_intake_events").select("id").eq("document_id", documentId).eq("reason", "Analyse relancée manuellement.");
     expect(events.error).toBeNull();
     expect(events.data).toHaveLength(1);

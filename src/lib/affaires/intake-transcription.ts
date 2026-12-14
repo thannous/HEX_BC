@@ -1,16 +1,17 @@
 import { API_KEY_ERROR_CODES, apiKeyErrorMessage } from "@/lib/ai/access/api-key-errors";
+import { DEFAULT_CHATGPT_MODEL } from "@/lib/ai/chatgpt-model-preferences";
 import { INTAKE_PROFILE_KEY_ERROR, INTAKE_PROFILE_KEY_NEEDS_LAUNCH } from "@/lib/affaires/intake-ai-settings";
 import { z } from "zod";
 
 /**
  * Automatic transcription of a dossier piece at arrival: the text a vision
- * model reads in an image or in the scanned pages of a PDF, on the ChatGPT plan
- * of the member who added the piece. It is never verified: the piece stays the
- * source, and the text says « [illisible] » where the model could not read.
+ * model reads in an image or in the scanned pages of a PDF, on the selected
+ * source. The original document remains authoritative. The text says
+ * « [illisible] » where the model could not read.
  */
 
-/** The model and effort chosen for this reading (owner decision, 2026-11-15): Terra, at a high effort. */
-export const INTAKE_TRANSCRIPTION_MODEL = "gpt-6.1-terra";
+/** Transcription uses its own effort even when classification uses a different model. */
+export const INTAKE_TRANSCRIPTION_MODEL = DEFAULT_CHATGPT_MODEL;
 export const INTAKE_TRANSCRIPTION_REASONING_EFFORT = "high";
 export const INTAKE_TRANSCRIPTION_PROMPT_VERSION = "intake-transcription-v1";
 /** Scanned pages read per piece; the others are counted as left out. */
@@ -106,7 +107,7 @@ export function intakeTranscriptionFailureMessage(code: string | null) {
   switch (code) {
     case "AI_KEY_CEILING": return "La transcription a atteint le plafond du lot de 2,00 $ US.";
     case "AI_KEY_MODEL_NOT_OFFERED":
-    case "MODEL_UNAVAILABLE": return "La source utilisée pour la lecture ne propose pas GPT‑6.1 Terra avec un effort élevé.";
+    case "MODEL_UNAVAILABLE": return "Pour relancer la transcription, choisissez une source qui propose GPT‑6.3 Astra avec un effort élevé.";
     case "AI_QUOTA": return "La limite du forfait ChatGPT a été atteinte pendant la lecture.";
     case "AI_RATE_LIMIT": return "ChatGPT a limité les demandes pendant la lecture.";
     case "AI_AUTH_REQUIRED": case "AI_NOT_CONFIGURED": return "La connexion ChatGPT utilisée pour la lecture doit être reconnectée.";

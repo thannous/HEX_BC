@@ -109,7 +109,7 @@ function planStop(error: unknown): LocalGroupsStop | null {
 }
 
 /**
- * The local plan of `owner` with the measured model and effort, checked once (LocalGroupsStop when it cannot start),
+ * The local plan of `owner` with the configured model and effort, checked once (LocalGroupsStop when it cannot start),
  * pinned to `selection` (the job's profile) or else to the profile selected now.
  */
 export async function localGroupsCall(owner: ChatGptOwner, selection?: LocalGroupsSelection, useProfile = false): Promise<LocalGroupsCall> {
