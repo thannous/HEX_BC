@@ -4,7 +4,7 @@
 // free ports outside the host ephemeral range and never the developers' long-running stack
 // (45585, 33485) nor the Army app (3107), `supabase start --runtime native`, `db reset`, the
 // migration inventory checked, then `stop` and `stack destroy` in finally. The owned database is
-// reached as `postgres` through the native psql of the runtime. Linux (WSL) only.
+// reached as `postgres` through the native psql of the runtime. The shared host check also supports Apple silicon.
 //
 // upgrade-check.ts keeps its own copy of these steps: it is a 2.0 proof whose bytes the lot
 // replays unchanged; factoring both onto this module is left to a later sub-lot.
@@ -19,9 +19,8 @@ import path from "node:path";
 import {
   assertNativeRuntimeHost,
   currentNativeRuntimeHost,
-  enableNativeStack,
-  findAvailablePort,
   parseLocalSupabaseStatus,
+  prepareNativeStackConfig,
 } from "../../src/test/local-supabase-ci";
 import {
   acquireNativeStackSlot,
@@ -43,8 +42,6 @@ import {
 } from "../../src/test/supabase-migrations";
 import { redactOutput } from "../tester-army/local-recipe-common.mjs";
 
-// Same defaults as src/test/local-supabase-ci.ts: every one is replaced.
-const CONFIGURED_PORTS = [54320, 54321, 54322, 54323, 54324, 54327, 54329, 8083];
 // The developers' long-running stack (API, database) and the default Army app.
 export const NEVER_ALLOCATED_PORTS = [45585, 33485, 3107];
 const PSQL_TIMEOUT_MS = 10 * 60_000;
@@ -59,15 +56,6 @@ export type OwnedStack = {
 };
 
 export type OwnedStackCleanup = { stop: string; destroy: string; workdirRemoved: boolean };
-
-function hostEphemeralPortRanges(): number[][] {
-  if (process.platform !== "linux") {
-    throw new Error("Host ephemeral port ranges require the supported native runtime host (Linux, WSL)");
-  }
-  const value = fs.readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim();
-  if (!/^\d+\s+\d+$/.test(value)) throw new Error("Invalid host ephemeral port range");
-  return [value.split(/\s+/).map(Number)];
-}
 
 function removeOwnedProject(rootDirectory: string, prefix: string) {
   const resolvedRoot = path.resolve(rootDirectory);
@@ -87,26 +75,9 @@ async function prepareOwnedProject(prefix: string) {
     fs.cpSync(path.join(sourceDirectory, "migrations"), path.join(rootDirectory, "supabase", "migrations"), {
       recursive: true,
     });
-    const reservedPorts = new Set([...CONFIGURED_PORTS, ...NEVER_ALLOCATED_PORTS]);
-    const ephemeralRanges = hostEphemeralPortRanges();
-    const ports: Record<string, number> = {};
-    let config = fs.readFileSync(path.join(sourceDirectory, "config.toml"), "utf8");
-    config = config.replace(/^project_id\s*=.*$/m, `project_id = "${projectId}"`);
-    for (const configuredPort of CONFIGURED_PORTS) {
-      const isolatedPort = await findAvailablePort(reservedPorts, ephemeralRanges);
-      reservedPorts.add(isolatedPort);
-      ports[String(configuredPort)] = isolatedPort;
-      config = config.replace(new RegExp(`\\b${configuredPort}\\b`, "g"), String(isolatedPort));
-    }
-    config = enableNativeStack(config);
-    if (!new RegExp(`^project_id\\s*=\\s*"${projectId}"\\r?$`, "m").test(config)) {
-      throw new Error("Could not isolate the Supabase project ID");
-    }
-    for (const [configuredPort, isolatedPort] of Object.entries(ports)) {
-      if (new RegExp(`\\b${configuredPort}\\b`).test(config) || !new RegExp(`\\b${isolatedPort}\\b`).test(config)) {
-        throw new Error(`Could not isolate Supabase port configured at ${configuredPort}`);
-      }
-    }
+    const { config, ports } = await prepareNativeStackConfig(
+      sourceDirectory, projectId, new Set(NEVER_ALLOCATED_PORTS)
+    );
     fs.writeFileSync(path.join(rootDirectory, "supabase", "config.toml"), config, "utf8");
     return { projectId, rootDirectory, ports };
   } catch (error) {
@@ -140,15 +111,10 @@ export async function withOwnedNativeStack<T>(
   options: { prefix: string; psqlLog: string; log: (message: string) => void },
   run: (stack: OwnedStack) => Promise<T> | T
 ): Promise<{ result?: T; error?: unknown; cleanup: OwnedStackCleanup; cleanupErrors: string[] }> {
-  if (process.platform !== "linux") {
-    throw new Error(
-      "The owned stack uses the Supabase native runtime, which does not run on Windows: run it inside WSL (Ubuntu 22.04 or later) from a Linux checkout, one native-stack run at a time."
-    );
-  }
+  assertNativeRuntimeHost(currentNativeRuntimeHost());
   assertNoRemoteSupabaseEnvironment(process.env);
   const inventory = inspectSupabaseMigrations();
   if (inventory.errors.length > 0) throw new Error(inventory.errors.join("\n"));
-  assertNativeRuntimeHost(currentNativeRuntimeHost());
   const supabase = (args: string[]) => runSupabaseCli(args, { capture: true, environment: process.env });
   const cliVersion = supabase(["--version"]).trim().split(/\r?\n/, 1)[0];
   if (cliVersion !== PINNED_SUPABASE_CLI_VERSION) {
