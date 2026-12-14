@@ -77,6 +77,45 @@ insert into vi_actor values
   ('the platform admin, outside the tenant', '29300000-0000-4000-8000-000000000007', true, 41),
   ('a request without a user', null, false, 0);
 
+-- Expand each column independently, and compare every field of every row
+-- with the caller's own SELECT. NULL, nested JSON and partial blocks count.
+create function pg_temp.vi_blocks_match(p_actor uuid, p_platform_admin boolean, p_tenant uuid, p_version uuid,
+  p_role text default 'authenticated') returns boolean language plpgsql as $$
+declare
+  expected jsonb;
+  actual jsonb;
+  complete boolean;
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_actor, 'role', p_role, 'app_metadata',
+    case when p_platform_admin then '{"role":"admin"}'::jsonb else '{}'::jsonb end)::text, true);
+  perform set_config('role', p_role, true);
+  select coalesce(jsonb_agg(to_jsonb(item) order by item.id), '[]'::jsonb) into expected
+  from public.estimate_items item where item.tenant_id = p_tenant and item.version_id = p_version;
+  with blocks as materialized (
+    select * from public.read_estimate_version_item_blocks(p_tenant, p_version)
+  ), expanded as (
+    select b.part, i, jsonb_object_agg(k, v -> (case when jsonb_array_length(v) = 1 then 0 else i end)) as item
+    from blocks b
+    cross join lateral generate_series(0, b.n - 1) i
+    cross join lateral jsonb_each(b.columns::jsonb) as col(k, v)
+    group by b.part, i
+  )
+  select coalesce(jsonb_agg(item order by (item ->> 'id')::uuid), '[]'::jsonb),
+    not exists (select from blocks where total <> jsonb_array_length(expected) or part < 0 or n not between 1 and 200)
+  into actual, complete from expanded;
+  perform set_config('role', 'none', true);
+  perform set_config('request.jwt.claims', '', true);
+  return complete and expected = actual;
+end
+$$;
+
+select ok(pg_temp.vi_blocks_match(actor, platform_admin, current_setting('test.tenant_id')::uuid,
+    '29300000-0000-4000-8000-000000000111'), label || ': all visible fields survive packing') from vi_actor;
+select ok(pg_temp.vi_blocks_match(actor, platform_admin, current_setting('test.other_tenant_id')::uuid,
+    '29300000-0000-4000-8000-000000000111'), label || ': a mismatched tenant exposes no block') from vi_actor;
+select ok(pg_temp.vi_blocks_match(actor, platform_admin, current_setting('test.tenant_id')::uuid,
+    '29300000-0000-4000-8000-000000000113'), label || ': the project of a different tenant stays protected') from vi_actor;
+
 -- Equivalence with the policy, for every role, and the rows it shows.
 select is(pg_temp.vi_ids(actor, platform_admin, current_setting('test.tenant_id')::uuid,
     '29300000-0000-4000-8000-000000000111', true),
@@ -127,6 +166,8 @@ from vi_actor;
 select is(cardinality(pg_temp.vi_ids('29300000-0000-4000-8000-000000000001', false,
     current_setting('test.tenant_id')::uuid, '29300000-0000-4000-8000-000000000111', true)), 0,
   'the owner reads no item of an inactive tenant');
+select ok(pg_temp.vi_blocks_match(actor, platform_admin, current_setting('test.tenant_id')::uuid,
+    '29300000-0000-4000-8000-000000000111'), label || ': no block from an inactive tenant') from vi_actor;
 update public.tenants set is_active = true where id = current_setting('test.tenant_id')::uuid;
 
 -- The service role bypasses RLS on the table: every item of the version, none under another tenant.
@@ -140,6 +181,29 @@ select is(cardinality(pg_temp.vi_ids(null, false, current_setting('test.tenant_i
 select is(pg_temp.vi_ids(null, false, current_setting('test.other_tenant_id')::uuid,
     '29300000-0000-4000-8000-000000000111', true, 'service_role'), '{}'::uuid[],
   'the service role reads no item when the version is named under another tenant');
+
+select ok(pg_temp.vi_blocks_match(null, false, current_setting('test.tenant_id')::uuid,
+    '29300000-0000-4000-8000-000000000111', 'service_role'), 'all fields survive a service read');
+
+-- Include ties on position, a last short block, nested nulls and punctuation.
+select pg_temp.cp29_version('29300000-0000-4000-8000-000000000114', 405, '29300000-0000-4000-8000-000000000001',
+  '29300000-0000-4000-8000-000000000314') is not null as long_version_created;
+update public.estimate_items set source_metadata = '{"nested":[null,{"empty":null}],"text":"2 × 4,75 €"}'::jsonb
+where version_id = '29300000-0000-4000-8000-000000000114' and position = 2;
+select ok(pg_temp.vi_blocks_match('29300000-0000-4000-8000-000000000001', false,
+    current_setting('test.tenant_id')::uuid, '29300000-0000-4000-8000-000000000114'),
+  'multiple blocks preserve every supplier, amount, nullable field and origin');
+-- JSON escaping doubles the quotes, despite the small compressed values.
+update public.estimate_items set title = repeat('"', 21000)
+where version_id = '29300000-0000-4000-8000-000000000114' and item_type = 'line';
+set local role service_role;
+select is((select array_agg(b.part) from public.read_estimate_version_item_blocks(
+    current_setting('test.tenant_id')::uuid, '29300000-0000-4000-8000-000000000114') b),
+  array[-1], 'a large escaped response returns a single fallback marker, never a partial list');
+reset role;
+
+select ok(not has_function_privilege('anon', 'public.read_estimate_version_item_blocks(uuid,uuid)', 'execute'),
+  'the anonymous role cannot request packed rows');
 
 -- Grants and definition.
 select ok(has_function_privilege('authenticated', 'public.read_estimate_version_items(uuid,uuid)', 'execute')
