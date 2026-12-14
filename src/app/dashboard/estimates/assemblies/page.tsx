@@ -295,7 +295,7 @@ export default function EstimateAssembliesPage() {
       <div className={reading.page}>
 
       <div className="flex flex-col gap-4 empty:hidden">
-        {actionError ? <Alert variant="danger">{actionError}</Alert> : null}
+        {actionError && !isModalOpen ? <Alert variant="danger">{actionError}</Alert> : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
         {loadError ? <Alert variant="danger">{loadError.message}</Alert> : null}
       </div>
@@ -337,6 +337,7 @@ export default function EstimateAssembliesPage() {
         ) : (
           <AssemblyLibraryTable
             assemblies={assemblies}
+            supplyTypes={supplyTypes}
             laborRoles={laborRoles}
             refreshedAssemblies={refreshedAssemblies}
             busyAssemblyId={busyAssemblyId}
@@ -359,6 +360,7 @@ export default function EstimateAssembliesPage() {
           supplyTypes={supplyTypes}
           availableAssemblies={availableAssemblies}
           onClose={closeModal}
+          error={actionError}
           onSubmit={handleSubmitModal}
         />
       ) : null}

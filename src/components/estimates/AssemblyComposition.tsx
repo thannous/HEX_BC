@@ -1,0 +1,255 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, ChartNoAxesColumn, ChevronDown, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { KFO_HELP } from "@/lib/estimates/unified-kfo";
+import { cn } from "@/lib/utils";
+import { AssemblyIllustration } from "./AssemblyIllustration";
+import { formatDraftCost, readLineQuantity, type AssemblyDraftItem } from "./assembly-editor-draft";
+import { formatHours, type AssemblyCostPreview, type CostGroup } from "./assembly-cost-preview";
+import style from "./assembly-composition.module.css";
+
+type StripProps = {
+  items: AssemblyDraftItem[];
+  index: number;
+  disabled: boolean;
+  canAdd: boolean;
+  select: (index: number) => void;
+  move: (offset: number) => void;
+  addArticles: () => void;
+};
+
+export function AssemblyStrip({ items, index, disabled, canAdd, select, move, addArticles }: StripProps) {
+  const item = items[index];
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const area = strip.current;
+    const button = area?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if (!area || !button) return;
+    area.scrollLeft +=
+      button.getBoundingClientRect().left -
+      area.getBoundingClientRect().left -
+      (area.clientWidth - button.clientWidth) / 2;
+  }, [index, items.length]);
+  return (
+    <section className={style.strip} aria-label="Composition illustrée">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
+        <h3 className="font-semibold">
+          Composition <span className="ml-1 rounded bg-muted px-2 py-1 font-mono text-xs">{items.length}</span>
+        </h3>
+        <Button type="button" variant="outline" size="sm" onClick={addArticles} disabled={disabled || !canAdd}>
+          <Plus aria-hidden="true" />
+          Ajouter plusieurs articles
+        </Button>
+      </div>
+      {item ? (
+        <>
+          <div className={style.stripRail} ref={strip}>
+            {items.map((part, i) => (
+              <Button
+                variant="ghost"
+                key={part.key}
+                type="button"
+                className={cn("h-auto p-0 font-normal text-foreground", style.piece)}
+                aria-pressed={i === index}
+                aria-label={`Repère ${i + 1} · ${part.title || "Nouvelle ligne"}`}
+                title={part.title}
+                onClick={() => select(i)}
+              >
+                <span>{i + 1}</span>
+                <AssemblyIllustration
+                  type={part.costType}
+                  title={part.title}
+                  className={cn("size-auto", style.drawing)}
+                />
+                <span className="block w-full truncate font-mono text-xs">
+                  {part.linkedArticle?.reference || part.title || "À définir"}
+                  <span className={style.stripQuantity}>
+                    {" "}
+                    · {QUANTITY_FORMAT.format(readLineQuantity(part))} {part.unit}
+                  </span>
+                </span>
+              </Button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 border-t border-border px-4 py-1">
+            <span className="min-w-0 grow truncate text-xs" aria-live="polite">
+              <span className="mr-2 font-mono text-muted-foreground">Repère {index + 1}</span>
+              <strong>{item.title || "Nouvelle ligne"}</strong>
+            </span>
+            <span className="hidden text-xs text-muted-foreground sm:inline">Déplacer</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label="Déplacer le composant vers la gauche"
+              disabled={disabled || index === 0}
+              onClick={() => move(-1)}
+            >
+              <ArrowLeft aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label="Déplacer le composant vers la droite"
+              disabled={disabled || index === items.length - 1}
+              onClick={() => move(1)}
+            >
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="m-auto p-4 text-muted-foreground">Ajoutez des articles ou un sous-ouvrage.</p>
+      )}
+    </section>
+  );
+}
+
+function amount(cents: number, incomplete: boolean) {
+  if (!incomplete) return formatDraftCost(cents);
+  return cents === 0 ? "À compléter" : formatDraftCost(cents) + " (partiel)";
+}
+
+function Groups({
+  groups,
+  label,
+  showHours = false,
+}: {
+  groups: Map<string, CostGroup>;
+  label: string;
+  showHours?: boolean;
+}) {
+  return (
+    <div>
+      <h4 className={cn("mb-2 font-medium", showHours ? "text-warning" : "text-info")}>{label}</h4>
+      <dl className="divide-y divide-border">
+        {[...groups].map(([key, row]) => (
+          <div key={key} className="flex flex-wrap justify-between gap-2 py-1 tabular-nums">
+            <dt className="min-w-0 wrap-anywhere">{row.label}</dt>
+            <dd className="ml-auto">
+              {showHours && <span className="mr-2 text-muted-foreground">{formatHours(row.hours)}</span>}
+              {amount(row.amount, row.incomplete)}
+            </dd>
+          </div>
+        ))}
+        {!groups.size && (
+          <div>
+            <dt>Aucune ligne</dt>
+          </div>
+        )}
+      </dl>
+    </div>
+  );
+}
+
+type SummaryProps = {
+  costs: AssemblyCostPreview;
+  total: number;
+  hours: number;
+  members: number;
+  membersCost: number;
+  unit: string;
+  missingPrices: number;
+  children: React.ReactNode;
+};
+
+export function AssemblyComposition({
+  costs,
+  total,
+  hours,
+  members,
+  membersCost,
+  unit,
+  missingPrices,
+  children,
+}: SummaryProps) {
+  const [detail, setDetail] = useState(false);
+  const id = useId();
+  const missingTrades = costs.lines.filter((line) => line.missingRate).length;
+  const incompleteFO = costs.lines.some((line) => line.missingPrice);
+  const automatic = costs.lines.some((line) => line.automatic);
+  return (
+    <>
+      <div className={style.overview}>
+        {children}
+        <section className={style.summary} aria-label="Chiffrage de l’ouvrage">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <dl>
+              <dt className={style.eyebrow}>Coût direct estimé</dt>
+              <dd className={style.total}>{amount(total, incompleteFO || missingTrades > 0)}</dd>
+            </dl>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-info"
+              aria-expanded={detail}
+              aria-controls={id}
+              onClick={() => setDetail(!detail)}
+            >
+              <ChartNoAxesColumn aria-hidden="true" />
+              Ventilation
+              <ChevronDown className={detail ? "rotate-180" : ""} aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="mb-2 text-xs text-muted-foreground">HT pour 1 {unit || "unité"} · avant marge</div>
+          <dl className={style.figures}>
+            <div className="text-info">
+              <dt>Fournitures</dt>
+              <dd>{amount(costs.supplies, incompleteFO)}</dd>
+            </div>
+            <div className="text-warning">
+              <dt>Pose</dt>
+              <dd>{amount(costs.labor, missingTrades > 0)}</dd>
+            </div>
+            <div>
+              <dt>{members ? "Heures directes" : "Heures avec K MO"}</dt>
+              <dd>{formatHours(costs.adjustedHours)}</dd>
+            </div>
+          </dl>
+          <div className="mt-4 space-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
+            {!!members && <p>Sous-ouvrages inclus · {formatDraftCost(membersCost)}</p>}
+            <p>Heures-personne de référence · {formatHours(hours)}</p>
+            {missingPrices > 0 && (
+              <p className="font-medium text-warning">
+                {missingPrices} {missingPrices > 1 ? "lignes" : "ligne"} sans prix de référence
+              </p>
+            )}
+            {missingTrades > 0 && (
+              <p className="font-medium text-warning">
+                Métier à préciser sur {missingTrades} {missingTrades > 1 ? "lignes" : "ligne"} avant insertion.
+              </p>
+            )}
+            {automatic && <p>K FO automatique recalculé à l’insertion au devis.</p>}
+          </div>
+        </section>
+      </div>
+      <section id={id} hidden={!detail} className="rounded-card border border-border bg-surface p-4 text-sm">
+        <h3 className="font-semibold">Ventilation pour une unité d’ouvrage</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Estimation selon les valeurs des lignes. Le budget d’achat de l’affaire reprend les fournitures du devis
+          accepté.
+        </p>
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <Groups groups={costs.purchases} label="Fournitures par famille" />
+          <Groups groups={costs.trades} label="Pose par métier · heures avec K MO" showHours />
+        </div>
+        {members > 0 && (
+          <p className="mt-2">Sous-ouvrages · {formatDraftCost(membersCost)} inclus au total, sans ventilation.</p>
+        )}
+        <div className="mt-4 grid gap-2 border-t border-border pt-2 text-xs leading-relaxed text-muted-foreground md:grid-cols-2 md:gap-4">
+          <p>
+            {KFO_HELP} Dans un devis à calcul automatique, le K FO peut changer selon la famille, le transport et
+            les préférences.
+          </p>
+          <p>
+            Le K MO adapte les heures de référence à la difficulté de pose. Le métier fixe le coût horaire de la
+            ligne. Les chutes et le port n’ajoutent aucune heure.
+          </p>
+        </div>
+      </section>
+    </>
+  );
+}

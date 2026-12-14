@@ -7,51 +7,46 @@ import { fetchApi } from "@/components/catalogue/api";
 import type { CatalogueItem } from "@/components/catalogue/types";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { formatEUR, quantityAmountCents } from "@/lib/money";
-import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
+import { quantityAmountCents } from "@/lib/money";
+import { AssemblyComposition, AssemblyStrip } from "./AssemblyComposition";
+import { AssemblyCostRow } from "./AssemblyCostRow";
+import { assemblyCostPreview } from "./assembly-cost-preview";
+import style from "./assembly-composition.module.css";
 import { cn } from "@/lib/utils";
-import {
-  AssemblyArticlesPicker,
-  AssemblyCatalogueInput,
-  toCatalogueRecoveryQuery,
-} from "@/components/estimates/AssemblyCatalogueSearch";
+import { AssemblyArticlesPicker, toCatalogueRecoveryQuery } from "@/components/estimates/AssemblyCatalogueSearch";
 import {
   createEmptyItem,
   draftCost,
   formatDraftCost,
-  formatHourlyRate,
   isBlankItem,
   linkToArticle,
-  linkToCatalogueItem,
   MAX_ASSEMBLY_LINES,
   metadataRecord,
   readFiniteNumber,
   readLineQuantity,
-  roundedArticleHoursNote,
   toArticleLine,
   toCountedLine,
   toDraftItems,
   toDraftMembers,
   toLinkedArticle,
-  UNLINKED,
-  withoutLineHoursPerUnit,
-  type AssemblyCostType,
   type AssemblyDraftItem,
   type AssemblyDraftMember,
   type AssemblyEditorArticle,
   type AssemblyEditorInput,
 } from "@/components/estimates/assembly-editor-draft";
-import {
-  countLinesWithoutReferencePrice,
-  isArticleToChooseLine,
-  laborHoursForQuantity,
-  withLineHoursPerUnit,
-  type AssemblyLinkedArticle,
-} from "@/lib/estimates/assembly-article-link";
+import { countLinesWithoutReferencePrice, withLineHoursPerUnit } from "@/lib/estimates/assembly-article-link";
 import type {
   EstimateAssemblyDetail,
   EstimateAssemblyLaborRole,
@@ -75,70 +70,6 @@ type AssemblyEditorDialogProps = {
   onSubmit: (input: AssemblyEditorInput) => Promise<void> | void;
 };
 
-const COST_TYPE_OPTIONS: Array<{ value: AssemblyCostType; label: string }> = [
-  { value: "material", label: "Fourniture" },
-  { value: "labor", label: "Main-d’œuvre" },
-  { value: "equipment", label: "Matériel" },
-  { value: "subcontract", label: "Sous-traitance" },
-];
-
-/** Compact grid cells: borderless table look from `lg`, stacked fields below. */
-const CELL_INPUT_CLASS =
-  "px-2 lg:h-10 lg:rounded-none lg:border-0 lg:focus-visible:ring-2 lg:focus-visible:ring-inset lg:focus-visible:ring-primary";
-const CELL_SELECT_CLASS = `${CELL_INPUT_CLASS} pr-8`;
-const CELL_NUMBER_CLASS = `${CELL_INPUT_CLASS} text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`;
-const FO_TINT_CLASS = "border-info-border bg-info-subtle focus-visible:border-info";
-const MO_TINT_CLASS = "border-warning-border bg-warning-subtle focus-visible:border-warning";
-const FO_HEADER_CLASS = "bg-info-light text-info";
-const MO_HEADER_CLASS = "bg-warning-light text-warning";
-
-function CellLabel({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
-  return (
-    <FieldLabel className="mb-1 text-xs lg:sr-only" htmlFor={htmlFor}>
-      {children}
-    </FieldLabel>
-  );
-}
-
-/** Under a linked line's designation: its article, « Prix de référence » or « Sans prix de référence », « Délier ». */
-function LinkedArticleNote({
-  article,
-  lineNumber,
-  disabled,
-  onUnlink,
-}: {
-  article: AssemblyLinkedArticle | null;
-  lineNumber: number;
-  disabled: boolean;
-  onUnlink: () => void;
-}) {
-  const missing = article !== null && !article.has_reference_price;
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pb-1 text-xs text-muted-foreground">
-      <span className="font-mono">{article?.reference ?? "Article lié"}</span>
-      {missing ? (
-        <span className="font-medium text-warning">Sans prix de référence</span>
-      ) : (
-        <span>
-          Prix de référence
-          {article ? ` ${formatEUR(article.unit_price_cents)}` : ""}
-        </span>
-      )}
-      {article && !article.is_active ? <span>Article archivé</span> : null}
-      <Button
-        variant="link"
-        size="xs"
-        className="text-xs"
-        onClick={onUnlink}
-        disabled={disabled}
-        aria-label={`Délier l’article de la ligne ${lineNumber}`}
-      >
-        Délier
-      </Button>
-    </div>
-  );
-}
-
 export function AssemblyEditorDialog({
   isSubmitting,
   initialValue,
@@ -152,24 +83,21 @@ export function AssemblyEditorDialog({
 }: AssemblyEditorDialogProps) {
   const isEditMode = Boolean(initialValue);
   const [name, setName] = useState(() => initialValue?.name ?? "");
-  const [description, setDescription] = useState(
-    () => initialValue?.description ?? ""
-  );
-  const [referenceCode, setReferenceCode] = useState(
-    () => initialValue?.referenceCode ?? ""
-  );
-  const [assemblyUnit, setAssemblyUnit] = useState(
-    () => initialValue?.unit ?? ""
-  );
+  const [description, setDescription] = useState(() => initialValue?.description ?? "");
+  const [referenceCode, setReferenceCode] = useState(() => initialValue?.referenceCode ?? "");
+  const [assemblyUnit, setAssemblyUnit] = useState(() => initialValue?.unit ?? "");
   const [items, setItems] = useState<AssemblyDraftItem[]>(() =>
     !initialValue && initialArticles && initialArticles.length > 0
       ? initialArticles.map((article, index) => toArticleLine(article, index + 1, { laborRoles, supplyTypes }))
-      : toDraftItems(initialValue)
+      : toDraftItems(initialValue),
+  );
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selectedIndex = Math.max(
+    0,
+    items.findIndex((item) => item.key === selectedKey),
   );
   const [isArticlesPickerOpen, setIsArticlesPickerOpen] = useState(false);
-  const [members, setMembers] = useState<AssemblyDraftMember[]>(() =>
-    toDraftMembers(initialValue)
-  );
+  const [members, setMembers] = useState<AssemblyDraftMember[]>(() => toDraftMembers(initialValue));
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -177,13 +105,13 @@ export function AssemblyEditorDialog({
 
     const initialItems = toDraftItems(initialValue);
     const candidates = initialItems
-      .map((item, index) => ({ index, item }))
+      .map((item) => ({ item }))
       .filter(
         ({ item }) =>
           item.costType !== "labor" &&
           !item.productId &&
           readFiniteNumber(item.unitCostEuros, 0) === 0 &&
-          item.title.trim().length >= 2
+          item.title.trim().length >= 2,
       );
     if (candidates.length === 0) return;
 
@@ -191,7 +119,7 @@ export function AssemblyEditorDialog({
     let cancelled = false;
 
     void Promise.all(
-      candidates.map(async ({ index, item }) => {
+      candidates.map(async ({ item }) => {
         const searchParams = new URLSearchParams({
           search: toCatalogueRecoveryQuery(item.title),
           limit: "8",
@@ -199,37 +127,31 @@ export function AssemblyEditorDialog({
         });
 
         try {
-          const payload = await fetchApi<{ items: CatalogueItem[] }>(
-            `/api/catalogue?${searchParams.toString()}`,
-            { signal: abortController.signal }
-          );
+          const payload = await fetchApi<{ items: CatalogueItem[] }>(`/api/catalogue?${searchParams.toString()}`, {
+            signal: abortController.signal,
+          });
           const exactMatch = (payload.items ?? []).find(
             (suggestion) =>
-              suggestion.designation.trim().toLocaleLowerCase("fr") ===
-              item.title.trim().toLocaleLowerCase("fr")
+              suggestion.designation.trim().toLocaleLowerCase("fr") === item.title.trim().toLocaleLowerCase("fr"),
           );
-          if (
-            !exactMatch ||
-            typeof exactMatch.unit_price_cents !== "number" ||
-            exactMatch.unit_price_cents <= 0
-          ) {
+          if (!exactMatch || typeof exactMatch.unit_price_cents !== "number" || exactMatch.unit_price_cents <= 0) {
             return null;
           }
-          return { index, item, catalogueItem: exactMatch };
+          return { item, catalogueItem: exactMatch };
         } catch {
           return null;
         }
-      })
+      }),
     ).then((recoveries) => {
       if (cancelled) return;
       setItems((previous) =>
-        previous.map((item, index) => {
-          const recovery = recoveries.find((entry) => entry?.index === index);
+        previous.map((item) => {
+          const recovery = recoveries.find((entry) => entry?.item.key === item.key);
           if (
             !recovery ||
+            item.costType === "labor" ||
             item.productId ||
-            item.title.trim().toLocaleLowerCase("fr") !==
-              recovery.item.title.trim().toLocaleLowerCase("fr") ||
+            item.title.trim().toLocaleLowerCase("fr") !== recovery.item.title.trim().toLocaleLowerCase("fr") ||
             readFiniteNumber(item.unitCostEuros, 0) !== 0
           ) {
             return item;
@@ -241,7 +163,7 @@ export function AssemblyEditorDialog({
             title: item.title,
             unit: item.unit || recovery.catalogueItem.unit?.trim() || "",
           };
-        })
+        }),
       );
     });
 
@@ -254,10 +176,7 @@ export function AssemblyEditorDialog({
   const modalTitle = isEditMode ? "Modifier l'ouvrage" : "Nouvel ouvrage";
   const linesWithoutReferencePrice = countLinesWithoutReferencePrice(items.map(toCountedLine));
   const assemblyMetricsById = useMemo(() => {
-    const metrics = new Map<
-      string,
-      { directCostCents: number; laborHours: number }
-    >();
+    const metrics = new Map<string, { directCostCents: number; laborHours: number }>();
 
     availableAssemblies.forEach((assembly) => {
       metrics.set(assembly.id, {
@@ -277,76 +196,74 @@ export function AssemblyEditorDialog({
     return metrics;
   }, [availableAssemblies, initialValue]);
 
-  const lineCosts = useMemo(() => {
-    const rates = new Map(laborRoles.map((role) => [role.id, role.hourly_rate_cents]));
-    return items.map((item) => draftCost(() => computeAssemblyMetrics([{
-      default_quantity: readFiniteNumber(item.defaultQuantity, 0),
-      unit_cost_ht_cents: Math.round(readFiniteNumber(item.unitCostEuros, 0) * 100),
-      cost_type: item.costType,
-      h_mo: readFiniteNumber(item.laborHours, 0),
-      k_fo: readFiniteNumber(item.kFo, 1),
-      k_mo: readFiniteNumber(item.kMo, 1),
-      labor_role_id: item.laborRoleId || null,
-    }], rates).directCostCents));
-  }, [items, laborRoles]);
-  const memberCosts = members.map((member) => draftCost(() => quantityAmountCents(
-    Math.max(readFiniteNumber(member.quantity, 0), 0),
-    assemblyMetricsById.get(member.childAssemblyId)?.directCostCents ?? 0
-  )));
-  const directCostCents = [...lineCosts, ...memberCosts].reduce((total, cost) => total + cost, 0);
+  const costs = useMemo(
+    () => assemblyCostPreview(items, laborRoles, supplyTypes),
+    [items, laborRoles, supplyTypes],
+  );
+  const memberCosts = members.map((member) =>
+    draftCost(() =>
+      quantityAmountCents(
+        Math.max(readFiniteNumber(member.quantity, 0), 0),
+        assemblyMetricsById.get(member.childAssemblyId)?.directCostCents ?? 0,
+      ),
+    ),
+  );
+  const membersCost = memberCosts.reduce((total, cost) => total + cost, 0);
+  const directCostCents = costs.total + membersCost;
   const laborHours = useMemo(
     () =>
-      items.reduce(
-        (total, item) =>
-          total + Math.max(readFiniteNumber(item.laborHours, 0), 0),
-        0
-      ) +
+      items.reduce((total, item) => total + Math.max(readFiniteNumber(item.laborHours, 0), 0), 0) +
       members.reduce((total, member) => {
         const quantity = Math.max(readFiniteNumber(member.quantity, 0), 0);
-        return (
-          total +
-          quantity *
-            (assemblyMetricsById.get(member.childAssemblyId)?.laborHours ?? 0)
-        );
+        return total + quantity * (assemblyMetricsById.get(member.childAssemblyId)?.laborHours ?? 0);
       }, 0),
-    [assemblyMetricsById, items, members]
+    [assemblyMetricsById, items, members],
   );
 
   function updateItem(index: number, patch: Partial<AssemblyDraftItem>) {
     setItems((previous) =>
-      previous.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, ...patch } : item
-      )
+      previous.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)),
     );
   }
 
-  function updateCostType(index: number, costType: AssemblyCostType) {
-    // A labour line carries an hourly rate, never an article price: it is unlinked.
-    updateItem(index, costType === "labor" ? { costType, ...UNLINKED } : { costType });
+  function selectItem(index: number) {
+    setSelectedKey(items[index].key);
+    document.getElementById("assembly-item-" + index)?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  function moveItem(offset: number) {
+    const target = selectedIndex + offset;
+    if (target < 0 || target >= items.length || isSubmitting) return;
+    setSelectedKey(items[selectedIndex].key);
+    setItems((previous) => {
+      const next = [...previous];
+      [next[selectedIndex], next[target]] = [next[target], next[selectedIndex]];
+      return next;
+    });
   }
 
   function addItem() {
-    setItems((previous) => [
-      ...previous,
-      createEmptyItem(previous.length + 1),
-    ]);
+    const next = createEmptyItem(items.length + 1);
+    setSelectedKey(next.key);
+    setItems((previous) => [...previous, next]);
+    requestAnimationFrame(() =>
+      document.getElementById("assembly-item-" + items.length + "-title-input")?.focus(),
+    );
   }
 
   function addArticles(articles: ReadonlyArray<AssemblyEditorArticle>) {
-    setItems((previous) => {
-      const kept = previous.filter((item) => !isBlankItem(item));
-      return [
-        ...kept,
-        ...articles.map((article, index) => toArticleLine(article, kept.length + index + 1, { laborRoles, supplyTypes })),
-      ];
-    });
+    const kept = items.filter((item) => !isBlankItem(item));
+    const added = articles.map((article, index) =>
+      toArticleLine(article, kept.length + index + 1, { laborRoles, supplyTypes }),
+    );
+    setSelectedKey(added[0]?.key ?? null);
+    setItems([...kept, ...added]);
     setIsArticlesPickerOpen(false);
   }
 
   function removeItem(index: number) {
-    setItems((previous) =>
-      previous.filter((_, itemIndex) => itemIndex !== index)
-    );
+    if (index === selectedIndex) setSelectedKey((items[index + 1] ?? items[index - 1])?.key ?? null);
+    setItems((previous) => previous.filter((_, itemIndex) => itemIndex !== index));
   }
 
   function addMember() {
@@ -362,18 +279,13 @@ export function AssemblyEditorDialog({
 
   function updateMember(index: number, patch: Partial<AssemblyDraftMember>) {
     setMembers((previous) =>
-      previous.map((member, memberIndex) =>
-        memberIndex === index ? { ...member, ...patch } : member
-      )
+      previous.map((member, memberIndex) => (memberIndex === index ? { ...member, ...patch } : member)),
     );
   }
 
   function removeMember(index: number) {
-    setMembers((previous) =>
-      previous.filter((_, memberIndex) => memberIndex !== index)
-    );
+    setMembers((previous) => previous.filter((_, memberIndex) => memberIndex !== index));
   }
-
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -389,15 +301,11 @@ export function AssemblyEditorDialog({
       return;
     }
     if (members.length > 20) {
-      setValidationError(
-        "L'ouvrage ne peut pas contenir plus de 20 sous-ouvrages."
-      );
+      setValidationError("L'ouvrage ne peut pas contenir plus de 20 sous-ouvrages.");
       return;
     }
     if (items.length + members.length === 0) {
-      setValidationError(
-        "L'ouvrage doit contenir au moins une ligne ou un sous-ouvrage."
-      );
+      setValidationError("L'ouvrage doit contenir au moins une ligne ou un sous-ouvrage.");
       return;
     }
 
@@ -407,12 +315,9 @@ export function AssemblyEditorDialog({
       const item = items[index];
       const title = item.title.trim();
       if (!title) {
-        setValidationError(
-          `La désignation de la ligne ${index + 1} est obligatoire.`
-        );
+        setValidationError(`La désignation de la ligne ${index + 1} est obligatoire.`);
         return;
       }
-
 
       payloadItems.push({
         title,
@@ -421,23 +326,19 @@ export function AssemblyEditorDialog({
         kMo: Math.max(readFiniteNumber(item.kMo, 1), 0),
         laborRoleId: item.laborRoleId.trim() || null,
         supplyTypeId: item.supplyTypeId.trim() || null,
-        defaultQuantity: item.defaultQuantity.trim()
-          ? Math.max(readFiniteNumber(item.defaultQuantity, 1), 0)
-          : null,
+        defaultQuantity: readLineQuantity(item),
         laborHours: Math.max(readFiniteNumber(item.laborHours, 0), 0),
         position: index + 1,
         costType: item.costType,
-        unitCostHtCents: Math.round(
-          Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100
-        ),
-        yieldValue: item.yieldValue.trim()
-          ? Math.max(readFiniteNumber(item.yieldValue, 0), 0)
-          : null,
+        unitCostHtCents: Math.round(Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100),
+        ...(item.lossCoeffBp ? { lossCoeffBp: item.lossCoeffBp } : {}),
+        yieldValue: item.yieldValue.trim() ? Math.max(readFiniteNumber(item.yieldValue, 0), 0) : null,
         yieldUnit: item.yieldUnit.trim() || null,
         // Hours from the article's hours per unit: the line keeps them, which its hours may only round.
-        sourceMetadata: item.productId !== null && item.laborHoursPerUnit !== null
-          ? withLineHoursPerUnit(metadataRecord(item.sourceMetadata), item.laborHoursPerUnit)
-          : item.sourceMetadata,
+        sourceMetadata:
+          item.productId !== null && item.laborHoursPerUnit !== null
+            ? withLineHoursPerUnit(metadataRecord(item.sourceMetadata), item.laborHoursPerUnit)
+            : item.sourceMetadata,
         productId: item.productId,
       });
     }
@@ -448,9 +349,7 @@ export function AssemblyEditorDialog({
     for (let index = 0; index < members.length; index += 1) {
       const member = members[index];
       if (!member.childAssemblyId) {
-        setValidationError(
-          `Sélectionnez le sous-ouvrage de la ligne ${index + 1}.`
-        );
+        setValidationError(`Sélectionnez le sous-ouvrage de la ligne ${index + 1}.`);
         return;
       }
       if (selectedAssemblyIds.has(member.childAssemblyId)) {
@@ -464,7 +363,6 @@ export function AssemblyEditorDialog({
         position: items.length + index + 1,
       });
     }
-
 
     setValidationError(null);
     await onSubmit({
@@ -485,406 +383,91 @@ export function AssemblyEditorDialog({
         if (!open && !isSubmitting) onClose();
       }}
     >
-      <DialogContent size="full" className="gap-0 overflow-hidden p-0 sm:max-w-6xl sm:p-0">
-        <DialogHeader className="shrink-0 border-b border-border px-card py-section-y pr-(--reserve-dialog-close)">
-          <DialogTitle>{modalTitle}</DialogTitle>
-          <DialogDescription>
-            Définissez les composants, leurs coûts et le temps de main-d’œuvre.
-          </DialogDescription>
+      <DialogContent
+        size="full"
+        className="gap-0 overflow-hidden p-0 sm:max-w-[min(94rem,calc(100vw-2rem))] sm:p-0"
+      >
+        <DialogHeader className="shrink-0 gap-1 border-b border-border px-card py-2 pr-(--reserve-dialog-close)">
+          <DialogTitle className="sr-only">{modalTitle}</DialogTitle>
+          <DialogDescription className="text-xs">Référentiel　›　Ouvrages　›　Composition</DialogDescription>
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <h2 className={cn("min-w-0 truncate", style.heading)}>{name || modalTitle}</h2>
+            <span className="text-xs font-medium text-info">Modèle d’ouvrage</span>
+            {referenceCode && (
+              <span className="truncate font-mono text-xs text-muted-foreground">{referenceCode}</span>
+            )}
+          </div>
         </DialogHeader>
 
         <form
           id="assembly-editor-form"
-          className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-4 sm:p-6"
+          className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto bg-background p-2 sm:p-4"
           onSubmit={handleSubmit}
         >
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <div className="grid gap-2 md:col-span-2">
-              <FieldLabel htmlFor="assembly-name">Nom de l&apos;ouvrage *</FieldLabel>
-              <Input
-                id="assembly-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                required
-              />
-            </div>
-            <div className="grid gap-2">
-              <FieldLabel htmlFor="assembly-reference-code">Code / référence</FieldLabel>
-              <Input
-                id="assembly-reference-code"
-                value={referenceCode}
-                onChange={(event) => setReferenceCode(event.target.value)}
-                placeholder="Ex. MAC-CLOI-048"
-              />
-            </div>
-            <div className="grid gap-2">
-              <FieldLabel htmlFor="assembly-unit">Unité de l&apos;ouvrage</FieldLabel>
-              <Input
-                id="assembly-unit"
-                value={assemblyUnit}
-                onChange={(event) => setAssemblyUnit(event.target.value)}
-                placeholder="u, ml, m²…"
-              />
-            </div>
-            <div className="grid gap-2 md:col-span-2 xl:col-span-4">
-              <FieldLabel htmlFor="assembly-description">Description</FieldLabel>
-              <Input
-                id="assembly-description"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="Optionnel"
-              />
-            </div>
-          </div>
-
-          <dl className="grid gap-2 rounded-control border border-border bg-surface-subtle px-4 py-2 sm:grid-cols-3">
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Coût direct estimé
-              </dt>
-              <dd className="text-base font-semibold tabular-nums text-foreground">
-                {formatDraftCost(directCostCents)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Temps MO total
-              </dt>
-              <dd className="text-base font-semibold tabular-nums text-foreground">
-                {new Intl.NumberFormat("fr-FR", {
-                  maximumFractionDigits: 2,
-                }).format(laborHours)} h
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Contenu
-              </dt>
-              <dd className="text-base font-semibold text-foreground">
-                {items.length} ligne(s) · {members.length} sous-ouvrage(s)
-              </dd>
-              {linesWithoutReferencePrice > 0 ? (
-                <dd className="text-sm font-medium text-warning">
-                  {linesWithoutReferencePrice} {linesWithoutReferencePrice > 1 ? "lignes" : "ligne"} sans prix de référence
-                </dd>
-              ) : null}
-            </div>
-          </dl>
-
-          <div
-            data-testid="assembly-items-grid"
-            className="relative overflow-x-auto rounded-control border border-border bg-surface"
-            role="region"
-            aria-label="Lignes de l’ouvrage"
-            tabIndex={0}
+          <Disclosure
+            label="Identité de l’ouvrage"
+            defaultOpen={!initialValue?.name.trim()}
+            folds={!!name.trim()}
+            className="rounded-control border border-border bg-surface px-4"
           >
-            <div
-              data-testid="assembly-items-header"
-              className="hidden min-w-[1100px] grid-cols-[minmax(240px,1fr)_90px_52px_72px_82px_96px_64px_72px_112px_64px_90px_64px] items-stretch gap-0 bg-surface-subtle p-0 text-micro font-semibold uppercase tracking-wide text-muted-foreground lg:grid lg:[&>span]:flex lg:[&>span]:h-10 lg:[&>span]:items-center lg:[&>span]:border-r lg:[&>span]:border-border lg:[&>span]:px-2 lg:[&>span:last-child]:border-r-0"
-            >
-              <span>Désignation</span>
-              <span>Type</span>
-              <span>Unité</span>
-              <span>Qté</span>
-              <span className={FO_HEADER_CLASS}>PR FO</span>
-              <span className={FO_HEADER_CLASS}>Famille FO</span>
-              <span className={FO_HEADER_CLASS}>K FO</span>
-              <span className={MO_HEADER_CLASS}>H MO</span>
-              <span className={MO_HEADER_CLASS}>Rôle MO</span>
-              <span className={MO_HEADER_CLASS}>K MO</span>
-              <span>Total ligne</span>
-              <span aria-hidden="true" />
+            <div className="my-2 grid gap-4 md:grid-cols-2 xl:grid-cols-6">
+              <div className="grid gap-2 md:col-span-2">
+                <FieldLabel htmlFor="assembly-name">Nom de l&apos;ouvrage *</FieldLabel>
+                <Input
+                  id="assembly-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <FieldLabel htmlFor="assembly-reference-code">Code / référence</FieldLabel>
+                <Input
+                  id="assembly-reference-code"
+                  value={referenceCode}
+                  onChange={(event) => setReferenceCode(event.target.value)}
+                  placeholder="Ex. MAC-CLOI-048"
+                />
+              </div>
+              <div className="grid gap-2">
+                <FieldLabel htmlFor="assembly-unit">Unité de l&apos;ouvrage</FieldLabel>
+                <Input
+                  id="assembly-unit"
+                  value={assemblyUnit}
+                  onChange={(event) => setAssemblyUnit(event.target.value)}
+                  placeholder="u, ml, m²…"
+                />
+              </div>
+              <div className="grid gap-2 md:col-span-2">
+                <FieldLabel htmlFor="assembly-description">Description</FieldLabel>
+                <Input
+                  id="assembly-description"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  placeholder="Optionnel"
+                />
+              </div>
             </div>
-
-            <div className="divide-y divide-border">
-              {items.map((item, index) => {
-                const rowPrefix = `assembly-item-${index}`;
-                const isLabor = item.costType === "labor";
-                return (
-                  <section
-                    key={item.key}
-                    data-testid="assembly-item-row"
-                    className="grid gap-4 bg-surface p-4 sm:grid-cols-2 lg:min-w-[1100px] lg:grid-cols-[minmax(240px,1fr)_90px_52px_72px_82px_96px_64px_72px_112px_64px_90px_64px] lg:items-stretch lg:gap-0 lg:p-0 lg:[&>div]:min-w-0 lg:[&>div]:border-r lg:[&>div]:border-border"
-                    aria-labelledby={`${rowPrefix}-title`}
-                  >
-                    <h3
-                      id={`${rowPrefix}-title`}
-                      className="col-span-full text-sm font-semibold text-foreground lg:sr-only"
-                    >
-                      Ligne {index + 1}
-                    </h3>
-
-                    <div className="sm:col-span-2 lg:col-span-1">
-                      <CellLabel htmlFor={`${rowPrefix}-title-input`}>Désignation *</CellLabel>
-                      <AssemblyCatalogueInput
-                        id={`${rowPrefix}-title-input`}
-                        className={CELL_INPUT_CLASS}
-                        value={item.title}
-                        searchEnabled={!isLabor}
-                        onChange={(title) => updateItem(index, { title })}
-                        onSelect={(suggestion) =>
-                          updateItem(index, linkToCatalogueItem(item, suggestion, { laborRoles, supplyTypes }))
-                        }
-                      />
-                      {item.productId ? (
-                        <LinkedArticleNote
-                          article={item.linkedArticle}
-                          lineNumber={index + 1}
-                          disabled={isSubmitting}
-                          onUnlink={() => updateItem(index, UNLINKED)}
-                        />
-                      ) : null}
-                      {isArticleToChooseLine(toCountedLine(item)) ? (
-                        <p className="px-2 pb-1 text-xs font-medium text-warning">
-                          Article à choisir : liez la ligne à un article du catalogue ou saisissez son coût.
-                        </p>
-                      ) : null}
-                      {roundedArticleHoursNote(item) ? (
-                        <p className="px-2 pb-1 text-xs font-medium text-warning">{roundedArticleHoursNote(item)}</p>
-                      ) : null}
-                      {item.articleRoleNotTaken && item.laborRoleId === "" ? (
-                        <p className="px-2 pb-1 text-xs font-medium text-warning">
-                          Rôle de main-d’œuvre de l’article non repris : il n’est pas dans votre liste. Choisissez un rôle.
-                        </p>
-                      ) : null}
-                    </div>
-
-                    <div>
-                      <CellLabel htmlFor={`${rowPrefix}-cost-type`}>Type de coût</CellLabel>
-                      <NativeSelect
-                        id={`${rowPrefix}-cost-type`}
-                        size="sm"
-                        className={CELL_SELECT_CLASS}
-                        value={item.costType}
-                        onChange={(event) =>
-                          updateCostType(index, event.target.value as AssemblyCostType)
-                        }
-                      >
-                        {COST_TYPE_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </div>
-
-                    <div>
-                      <CellLabel htmlFor={`${rowPrefix}-unit`}>Unité</CellLabel>
-                      <Input
-                        id={`${rowPrefix}-unit`}
-                        size="sm"
-                        className={CELL_INPUT_CLASS}
-                        value={item.unit}
-                        onChange={(event) =>
-                          updateItem(index, { unit: event.target.value })
-                        }
-                        placeholder="u"
-                      />
-                    </div>
-
-                    <div>
-                      <CellLabel htmlFor={`${rowPrefix}-quantity`}>Quantité par défaut</CellLabel>
-                      <Input
-                        id={`${rowPrefix}-quantity`}
-                        size="sm"
-                        className={CELL_NUMBER_CLASS}
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={item.defaultQuantity}
-                        onChange={(event) => {
-                          const defaultQuantity = event.target.value;
-                          // Hours copied from the article follow the quantity until they are typed.
-                          updateItem(
-                            index,
-                            item.laborHoursPerUnit === null
-                              ? { defaultQuantity }
-                              : {
-                                  defaultQuantity,
-                                  laborHours: String(
-                                    laborHoursForQuantity(item.laborHoursPerUnit, readLineQuantity({ defaultQuantity })).hours
-                                  ),
-                                }
-                          );
-                        }}
-                      />
-                    </div>
-
-                    <div>
-                      {item.productId ? (
-                        <>
-                          <CellLabel htmlFor={`${rowPrefix}-unit-cost`}>Prix de référence</CellLabel>
-                          <output
-                            id={`${rowPrefix}-unit-cost`}
-                            aria-label={`Prix de référence de la ligne ${index + 1}`}
-                            className={cn(
-                              "flex h-9 items-center justify-end whitespace-nowrap rounded-control px-2 text-right text-sm tabular-nums ring-1 ring-inset ring-info-border lg:h-10 lg:rounded-none lg:ring-0",
-                              FO_TINT_CLASS,
-                              item.linkedArticle && !item.linkedArticle.has_reference_price && "text-warning"
-                            )}
-                          >
-                            {item.linkedArticle && !item.linkedArticle.has_reference_price
-                              ? "Sans prix"
-                              : formatEUR(Math.round(readFiniteNumber(item.unitCostEuros, 0) * 100))}
-                          </output>
-                        </>
-                      ) : (
-                        <>
-                          <CellLabel htmlFor={`${rowPrefix}-unit-cost`}>Prix de revient FO (€)</CellLabel>
-                          <Input
-                            id={`${rowPrefix}-unit-cost`}
-                            size="sm"
-                            className={cn(CELL_NUMBER_CLASS, FO_TINT_CLASS)}
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={item.unitCostEuros}
-                            onChange={(event) =>
-                              updateItem(index, { unitCostEuros: event.target.value })
-                            }
-                          />
-                        </>
-                      )}
-                    </div>
-
-                    <div>
-                      <CellLabel htmlFor={`${rowPrefix}-supply-type`}>Famille FO</CellLabel>
-                      <NativeSelect
-                        id={`${rowPrefix}-supply-type`}
-                        size="sm"
-                        className={cn(CELL_SELECT_CLASS, FO_TINT_CLASS)}
-                        value={item.supplyTypeId}
-                        onChange={(event) =>
-                          updateItem(index, { supplyTypeId: event.target.value })
-                        }
-                      >
-                        <option value="">Aucune famille</option>
-                        {supplyTypes.map((type) => (
-                          <option key={type.id} value={type.id}>
-                            {type.name}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </div>
-                    <div>
-                      <CellLabel htmlFor={`${rowPrefix}-k-fo`}>Coefficient FO</CellLabel>
-                      <Input
-                        id={`${rowPrefix}-k-fo`}
-                        size="sm"
-                        className={cn(CELL_NUMBER_CLASS, FO_TINT_CLASS)}
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={item.kFo}
-                        onChange={(event) =>
-                          updateItem(index, {
-                            kFo: event.target.value,
-                            sourceMetadata: { ...metadataRecord(item.sourceMetadata), k_fo_manual: event.target.value !== "" },
-                          })
-                        }
-                      />
-                    </div>
-
-                    <div>
-                      <CellLabel htmlFor={`${rowPrefix}-labor-hours`}>Temps MO (h)</CellLabel>
-                      <Input
-                        id={`${rowPrefix}-labor-hours`}
-                        size="sm"
-                        className={cn(CELL_NUMBER_CLASS, MO_TINT_CLASS)}
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={item.laborHours}
-                        onChange={(event) =>
-                          updateItem(index, {
-                            laborHours: event.target.value,
-                            laborHoursPerUnit: null,
-                            // Typed hours: the hours per unit they came from are no longer the line's.
-                            sourceMetadata: withoutLineHoursPerUnit(item.sourceMetadata),
-                          })
-                        }
-                      />
-                    </div>
-
-                    <div>
-                      <CellLabel htmlFor={`${rowPrefix}-labor-role`}>Rôle de main-d’œuvre</CellLabel>
-                      <NativeSelect
-                        id={`${rowPrefix}-labor-role`}
-                        size="sm"
-                        className={cn(CELL_SELECT_CLASS, MO_TINT_CLASS)}
-                        value={item.laborRoleId}
-                        onChange={(event) =>
-                          updateItem(index, { laborRoleId: event.target.value })
-                        }
-                      >
-                        <option value="">Aucun rôle</option>
-                        {laborRoles.map((role) => (
-                          <option key={role.id} value={role.id}>
-                            {role.name} — {formatHourlyRate(role.hourly_rate_cents)}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </div>
-
-                    <div>
-                      <CellLabel htmlFor={`${rowPrefix}-k-mo`}>Coefficient MO</CellLabel>
-                      <Input
-                        id={`${rowPrefix}-k-mo`}
-                        size="sm"
-                        className={cn(CELL_NUMBER_CLASS, MO_TINT_CLASS)}
-                        type="number"
-                        min={0}
-                        step="any"
-                        value={item.kMo}
-                        onChange={(event) =>
-                          updateItem(index, { kMo: event.target.value })
-                        }
-                      />
-                    </div>
-
-                    <div>
-                      <span className="mb-1 block text-xs font-medium text-foreground-secondary lg:sr-only">
-                        Coût direct de la ligne
-                      </span>
-                      <output className="flex h-9 items-center justify-end whitespace-nowrap rounded-control bg-surface-subtle px-2 text-right text-sm font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border lg:h-10 lg:rounded-none lg:ring-0">
-                        {formatDraftCost(lineCosts[index])}
-                      </output>
-                    </div>
-                    <Button
-                      variant="danger"
-                      className="h-9 px-2 text-xs lg:h-10 lg:rounded-none lg:border-0 lg:px-1"
-                      onClick={() => removeItem(index)}
-                      disabled={isSubmitting}
-                      aria-label={`Retirer la ligne ${index + 1}`}
-                    >
-                      Retirer
-                    </Button>
-                  </section>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              leftIcon={<PlusIcon aria-hidden="true" />}
-              onClick={addItem}
-              disabled={isSubmitting || items.length >= MAX_ASSEMBLY_LINES}
-            >
-              Ajouter une ligne
-            </Button>
-            {isArticlesPickerOpen ? null : (
-              <Button
-                variant="outline"
-                leftIcon={<PlusIcon aria-hidden="true" />}
-                onClick={() => setIsArticlesPickerOpen(true)}
-                disabled={isSubmitting || items.filter((item) => !isBlankItem(item)).length >= MAX_ASSEMBLY_LINES}
-              >
-                Ajouter plusieurs articles
-              </Button>
-            )}
-          </div>
+          </Disclosure>
+          <AssemblyComposition
+            costs={costs}
+            total={directCostCents}
+            hours={laborHours}
+            members={members.length}
+            membersCost={membersCost}
+            unit={assemblyUnit}
+            missingPrices={linesWithoutReferencePrice}
+          >
+            <AssemblyStrip
+              items={items}
+              index={selectedIndex}
+              disabled={isSubmitting || isArticlesPickerOpen}
+              select={selectItem}
+              move={moveItem}
+              addArticles={() => setIsArticlesPickerOpen(true)}
+              canAdd={items.filter((item) => !isBlankItem(item)).length < MAX_ASSEMBLY_LINES}
+            />
+          </AssemblyComposition>
 
           {isArticlesPickerOpen ? (
             <AssemblyArticlesPicker
@@ -895,12 +478,58 @@ export function AssemblyEditorDialog({
             />
           ) : null}
 
-          <section className="rounded-control border border-border bg-surface-subtle p-4">
+          <div
+            data-testid="assembly-items-grid"
+            className={style.grid}
+            role="region"
+            aria-label="Lignes de l’ouvrage"
+          >
+            <div data-testid="assembly-items-header" className={style.head} aria-hidden="true">
+              <span>Article · référence</span>
+              <span>Qté · unité</span>
+              <span className="text-info">Prix HT · famille</span>
+              <span className="text-info">Fournitures</span>
+              <span>Métier · taux</span>
+              <span className="text-warning">H de réf.</span>
+              <span className="text-warning">Pose totale</span>
+              <span>Coût HT</span>
+            </div>
+            {items.map((item, index) => (
+              <AssemblyCostRow
+                key={item.key}
+                item={item}
+                index={index}
+                selected={index === selectedIndex}
+                cost={costs.lines[index]}
+                total={directCostCents}
+                laborRoles={laborRoles}
+                supplyTypes={supplyTypes}
+                disabled={isSubmitting}
+                remove={() => removeItem(index)}
+                select={() => setSelectedKey(item.key)}
+                update={(patch) => updateItem(index, patch)}
+              />
+            ))}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2">
+              <Button
+                type="button"
+                variant="ghost"
+                leftIcon={<PlusIcon aria-hidden="true" />}
+                onClick={addItem}
+                disabled={isSubmitting || items.length >= MAX_ASSEMBLY_LINES}
+              >
+                Ajouter une ligne
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                K FO · pertes et transport　 K MO · difficulté de pose
+              </span>
+            </div>
+          </div>
+
+          <section className="rounded-control border border-border bg-surface p-4">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h3 className="text-sm font-semibold text-foreground">
-                  Sous-ouvrages
-                </h3>
+                <h3 className="text-sm font-semibold text-foreground">Sous-ouvrages</h3>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Références vivantes dans la bibliothèque d&apos;ouvrages, limitées à deux niveaux.
                 </p>
@@ -917,30 +546,24 @@ export function AssemblyEditorDialog({
 
             {members.length === 0 ? (
               <p className="rounded-control border border-dashed border-border-strong bg-surface px-4 py-4 text-sm text-muted-foreground">
-                Aucun sous-ouvrage. Vous pouvez composer cet ouvrage à partir
-                d&apos;ouvrages existants de la bibliothèque.
+                Aucun sous-ouvrage. Vous pouvez composer cet ouvrage à partir d&apos;ouvrages existants de la
+                bibliothèque.
               </p>
             ) : (
               <div className="grid gap-2">
                 {members.map((member, index) => {
                   const storedChild = initialValue?.members?.find(
-                    (candidate) =>
-                      candidate.child_assembly_id === member.childAssemblyId
+                    (candidate) => candidate.child_assembly_id === member.childAssemblyId,
                   )?.child_assembly;
                   const hasStoredChoice =
-                    storedChild &&
-                    !availableAssemblies.some(
-                      (candidate) => candidate.id === storedChild.id
-                    );
+                    storedChild && !availableAssemblies.some((candidate) => candidate.id === storedChild.id);
                   return (
                     <div
                       key={member.key}
                       className="grid gap-2 rounded-control border border-border bg-surface p-4 md:grid-cols-[minmax(240px,1fr)_120px_140px_auto] md:items-end"
                     >
                       <div className="grid gap-2">
-                        <FieldLabel htmlFor={`assembly-member-${index}`}>
-                          Ouvrage réutilisable
-                        </FieldLabel>
+                        <FieldLabel htmlFor={`assembly-member-${index}`}>Ouvrage réutilisable</FieldLabel>
                         <NativeSelect
                           id={`assembly-member-${index}`}
                           value={member.childAssemblyId}
@@ -952,23 +575,16 @@ export function AssemblyEditorDialog({
                           required
                         >
                           <option value="">Sélectionner un ouvrage</option>
-                          {hasStoredChoice ? (
-                            <option value={storedChild.id}>
-                              {storedChild.name}
-                            </option>
-                          ) : null}
+                          {hasStoredChoice ? <option value={storedChild.id}>{storedChild.name}</option> : null}
                           {availableAssemblies
-                            .filter(
-                              (candidate) => candidate.id !== initialValue?.id
-                            )
+                            .filter((candidate) => candidate.id !== initialValue?.id)
                             .map((candidate) => (
                               <option
                                 key={candidate.id}
                                 value={candidate.id}
                                 disabled={members.some(
                                   (selected, selectedIndex) =>
-                                    selectedIndex !== index &&
-                                    selected.childAssemblyId === candidate.id
+                                    selectedIndex !== index && selected.childAssemblyId === candidate.id,
                                 )}
                               >
                                 {candidate.referenceCode
@@ -979,9 +595,7 @@ export function AssemblyEditorDialog({
                         </NativeSelect>
                       </div>
                       <div className="grid gap-2">
-                        <FieldLabel htmlFor={`assembly-member-quantity-${index}`}>
-                          Quantité
-                        </FieldLabel>
+                        <FieldLabel htmlFor={`assembly-member-quantity-${index}`}>Quantité</FieldLabel>
                         <Input
                           id={`assembly-member-quantity-${index}`}
                           className="text-right tabular-nums"
@@ -1018,11 +632,17 @@ export function AssemblyEditorDialog({
               </div>
             )}
           </section>
-
-          {validationError || error ? <Alert variant="danger">{validationError ?? error}</Alert> : null}
         </form>
 
-        <DialogFooter className="mt-0 shrink-0 border-t border-border px-card py-section-y">
+        <DialogFooter className="mt-0 shrink-0 flex-row flex-wrap justify-end border-t border-border px-card py-2">
+          {validationError || error ? (
+            <Alert
+              className="mr-auto max-h-[20dvh] w-full overflow-y-auto sm:w-auto sm:max-w-[55%]"
+              variant="danger"
+            >
+              {validationError ?? error}
+            </Alert>
+          ) : null}
           <Button variant="outline" size="lg" onClick={onClose} disabled={isSubmitting}>
             Annuler
           </Button>
