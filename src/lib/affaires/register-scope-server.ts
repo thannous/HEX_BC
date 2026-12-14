@@ -1,3 +1,4 @@
+import { readLoadedEstimateOutline, type EstimateOutlineCheck } from "@/lib/estimates/read-all-items-server";
 import { readAllRows } from "@/lib/supabase/read-all";
 
 import { requireAffaireAccess, type AffaireAccessProject } from "@/lib/affaires/access-server";
@@ -46,6 +47,7 @@ function normalizeEstimateItemScopeRow(row: unknown): EstimateItemScopeRow | nul
 export async function fetchAffaireRegisterScopeOptions(input: {
   projectId: string;
   versionId?: string | null;
+  check?: EstimateOutlineCheck;
 }): Promise<AffaireRegisterScopeOptions> {
   const { context } = await requireAffaireAccess(input.projectId, "read", REGISTER_ACCESS);
 
@@ -57,9 +59,12 @@ export async function fetchAffaireRegisterScopeOptions(input: {
   }
 
   const versionId = input.versionId;
+  const outline = input.check ? await readLoadedEstimateOutline({
+    supabase: context.supabase, tenantId: context.tenantId, projectId: input.projectId, versionId,
+  }, input.check) : null;
   // Evaluate the caller’s item policy once per page, including when a large
   // import has outgrown the planner’s statistics. readAllRows appends the id tie-breaker.
-  const { data, error } = await readAllRows(() => context.supabase
+  const { data, error } = outline ? { data: outline, error: null } : await readAllRows(() => context.supabase
     .rpc("read_estimate_version_items", { p_tenant_id: context.tenantId, p_version_id: versionId },
       { count: "exact", get: true })
     .select("id, title, item_type, parent_id, position")
@@ -70,7 +75,7 @@ export async function fetchAffaireRegisterScopeOptions(input: {
     throw mapSupabaseError(error, "Impossible de charger les scopes du registre.");
   }
 
-  const rows = ((data ?? []) as unknown[])
+  const rows = (data ?? [])
     .map((row) => normalizeEstimateItemScopeRow(row))
     .filter((row): row is EstimateItemScopeRow => row !== null);
   const numberingById = computeEstimateItemNumbering(
