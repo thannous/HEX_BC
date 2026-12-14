@@ -484,6 +484,8 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
     { y: 698, cells: ["Tube retour", "", "24", "m", "50,00", "1 200,00"] },
     { y: 686, cells: ["en gaine"] },
     { y: 674, cells: ["avec isolation"] },
+    { y: 649, cells: ["Raccord optionnel", "", "0", "u", "18,00", "0,00"] },
+    { y: 578, cells: ["Total HT", "", "", "", "", "2 280,00"] },
   ];
   quoteRows.forEach(({ y, cells }) => cells.forEach((value, j) => {
     if (value) page.drawText(value, { x: [20, 230, 315, 355, 410, 496][j], y, size: 9 });
@@ -510,6 +512,11 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   const accepted = screen.getByLabel(/Je confirme que le client/);
   await expect(accepted).toBeDisabled();
   await screen.getByLabel("Remise globale HT").fill("10");
+  await screen.getByRole("button", /Écarter les 1 postes/).click();
+  await expect(accepted).toBeDisabled();
+  await screen.getByLabel(/^Rapprocher P\./).selectOption({ label: "Hors prestation vendue" });
+  await expect(accepted).toBeDisabled();
+  await screen.getByLabel(/^Motif pour P\./).fill("Option non vendue");
   await accepted.check();
   await screen.getByRole("button", "Figer la référence").click();
   await expect(screen.getByText(/Référence figée/)).toBeVisible();

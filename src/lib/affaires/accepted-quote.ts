@@ -11,7 +11,24 @@ const line = z.strictObject({
   priceCents: cents,
   source: z.string().trim().min(1).max(120),
 });
-export const frozenQuoteLines = z.array(line.extend({ id: z.uuid() })).min(1).max(MAX_QUOTE_LINES);
+export type QuoteMention = {
+  source: string;
+  text: string;
+  // Only an exact, retained source line can discharge an automatically joined mention.
+  attachedTo?: string;
+  option?: boolean;
+};
+const decision = z.strictObject({
+  source: z.string().trim().min(1).max(120),
+  target: z.int().nonnegative().max(MAX_QUOTE_LINES - 1).nullable(),
+  reason: z.string().trim().min(3).max(200).optional(),
+});
+export type QuoteDecision = z.infer<typeof decision>;
+export const frozenQuoteLines = z.array(line.extend({
+  id: z.uuid(),
+  // Historical references have no decisions. Keep manual decisions next to the immutable sale.
+  scopeReview: z.array(decision.extend({ text: z.string() })).optional(),
+})).min(1).max(MAX_QUOTE_LINES);
 export type QuoteLine = z.infer<typeof line>;
 export type QuoteInput = Pick<QuoteLine, "title" | "source" | "unit"> & {
   quantity: string;
@@ -19,6 +36,30 @@ export type QuoteInput = Pick<QuoteLine, "title" | "source" | "unit"> & {
   reviewNote?: string;
   unquantified?: true;
 };
+
+export function reviewQuoteScope(mentions: QuoteMention[], lines: Pick<QuoteLine, "source" | "title">[], decisions: QuoteDecision[]) {
+  const sources = new Map(lines.map((item, index) => [item.source, index]));
+  const duplicated = new Set(lines.filter((l, i) => sources.get(l.source) !== i).map(l => l.source));
+  const choices = new Map(decisions.map(item => [item.source, item]));
+  const pending: QuoteMention[] = [];
+  const reviewed: (QuoteDecision & { text: string })[] = [];
+  for (const mention of mentions) {
+    const choice = choices.get(mention.source);
+    const target = choice ? choice.target : mention.attachedTo ? sources.get(mention.attachedTo) : undefined;
+    const original = mention.attachedTo ? sources.get(mention.attachedTo) : undefined;
+    if (mention.option && (duplicated.has(mention.attachedTo ?? "") ||
+      (target === null ? original !== undefined : target !== original))) {
+      pending.push(mention);
+      continue;
+    }
+    const matches = target != null && lines[target] && (" " + lines[target].title.trim() + " ").includes(" " + mention.text + " ");
+    const stillAttached = original !== undefined && (" " + lines[original].title.trim() + " ").includes(" " + mention.text + " ");
+    if ((matches && (!stillAttached || target === original)) || (!stillAttached && target === null && choice?.reason?.trim() && choice.reason.trim().length >= 3)) {
+      if (choice) reviewed.push({ ...choice, text: mention.text });
+    } else pending.push(mention);
+  }
+  return { pending, reviewed };
+}
 
 export function quoteAmount(item: QuoteLine) {
   const result = roundCentsByParsedFactor(item.priceCents, parseDecimalFactor(item.quantity));
@@ -43,6 +84,7 @@ export const confirmationSchema = z.strictObject({
   totalCents: cents.positive(),
   discountCents: cents,
   lines: z.array(line).min(1).max(MAX_QUOTE_LINES),
+  decisions: z.array(decision).max(MAX_QUOTE_LINES * 4).optional(),
 }).refine(value => quoteTotal(value.lines) === value.totalCents + value.discountCents);
 
 // Accept French groups of three separated by spaces. Reject extra digits

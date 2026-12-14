@@ -1,6 +1,6 @@
 import { dpgfColumnRole, isDpgfHeading, type DpgfColumnRole } from "@/lib/imports/dpgf-column-role";
 import { readHeadedRows, type CellBounds, type HeadedLine } from "@/lib/imports/tabular-pdf-headed-table";
-import { parseQuoteLine, quoteAmount, quoteCents, type QuoteInput } from "./accepted-quote";
+import { parseQuoteLine, quoteAmount, quoteCents, type QuoteInput, type QuoteMention } from "./accepted-quote";
 
 type PdfLine = { cells: string[]; bounds: CellBounds[] | null };
 type Heading = {
@@ -17,6 +17,8 @@ const numericQuantity = /^\d+(?:[.,]\d+)?$/u;
 const zeroQuantity = /^0+(?:[.,]0+)?$/u;
 const nonQuantity = /^(?:[-–—]|pm|p\.?m\.?|pour memoire)$/u;
 const closing = /^(?:sous[- ]?tot(?:al|aux)|tot(?:al|aux)|montant ht|remise globale|t\.?v\.?a|net a payer|acompte|recapitulatif|conditions de (?:vente|reglement))(?:[^a-z]|$)/u;
+const optional = /\b(?:options?|optionnel(?:le)?s?|variantes?|tranches?|alternatives?)\b/u;
+const commitment = /\b(?:hors|sans(?! engagement\b)|sauf|exclu(?:s|e|es)?|exclusions?|non compris|compris|inclu(?:s|se|ses)|raccords?|isolation|gaines?|fourniture|pose)\b/u;
 const UNQUANTIFIED_QUOTE_NOTE = "Quantité absente ou nulle sur le PDF. Vérifiez si ce poste fait partie de la vente.";
 
 function readHeading({ cells, bounds }: PdfLine): Heading | null {
@@ -121,8 +123,63 @@ function joinedTitles(lines: PdfLine[], heading: Heading) {
   return titles;
 }
 
+function collectMentions(body: PdfLine[], found: { index: number; row: QuoteInput; span?: { from: number; to: number } }[],
+  heading: Heading, top: number, page: string, mentions: QuoteMention[]) {
+  const positions = new Map(found.map(item => [item.index, item]));
+  const joined = new Map<number, QuoteInput>();
+  for (const { span, row } of found) {
+    if (span) for (let i = span.from; i <= span.to; i++) joined.set(i, row);
+  }
+  const left = heading.positions[heading.columns.description][0];
+  const right = heading.positions[heading.columns.description + 1][0];
+  const owners = new Map<QuoteMention, QuoteInput>();
+  let last: { row: QuoteInput; start: number } | undefined;
+  for (const [i, line] of body.entries()) {
+    const source = `${page} · ligne ${top + i + 1}`;
+    const current = positions.get(i);
+    if (current) {
+      last = { row: current.row, start: i };
+      if (current.row.unquantified) mentions.push({ source, text: current.row.title, attachedTo: current.row.source, option: true });
+      if (heading.comment >= 0) {
+        const [from, to] = heading.positions[heading.comment];
+        const text = line.cells.filter((_, n) => {
+          const bounds = line.bounds?.[n];
+          return bounds && Math.abs(bounds[0] - from) <= Math.max(4, (to - from) / 2);
+        }).join(" ").trim();
+        if (text && /\p{L}/u.test(text) && !/^offert(?:e|s|es)?$/u.test(fold(text))) {
+          mentions.push({ source: source + " · commentaire", text });
+        }
+      }
+      continue;
+    }
+    const text = line.cells.join(" ").trim();
+    if (closing.test(fold(text))) { last = undefined; continue; }
+    if (!text || !/\p{L}/u.test(text)) { last = undefined; continue; }
+    const existing = joined.get(i);
+    const mention: QuoteMention = { source, text };
+    if (optional.test(fold(text))) {
+      // The generic reader may have appended an option. It is not part of the sale until resolved.
+      if (existing?.title.includes(text)) existing.title = existing.title.replace(text, "").replace(/\s+/gu, " ").trim();
+      last = undefined;
+    } else if (existing?.title.includes(text)) {
+      owners.set(mention, existing);
+    } else if (last && last.row.title && !last.row.unquantified && line.cells.length === 1 && line.bounds?.length === 1 &&
+      Math.abs(line.bounds[0][0] - left) <= 5 && line.bounds[0][1] < right &&
+      /^(?:avec|hors|sans|en|y compris|dont|comprenant|sauf|non compris|incluant)\s+\p{Ll}/u.test(text) &&
+      last.row.title.length + 1 + text.length <= 400) {
+      last.row.title += " " + text;
+      last.row.source = `${page} · lignes ${top + last.start + 1} à ${top + i + 1}`;
+      owners.set(mention, last.row);
+    } else {
+      last = undefined;
+    }
+    mentions.push(mention);
+  }
+  for (const [mention, row] of owners) mention.attachedTo = row.source;
+}
+
 /** Reuse a previous heading on a continuation only when the printed columns and multiple line totals agree. */
-export function readPositionedQuotePages(pages: PdfLine[][]) {
+export function readPositionedQuotePages(pages: PdfLine[][], mentions: QuoteMention[] = []) {
   const result = new Map<number, QuoteInput[]>();
   let prior: Heading | null = null;
   for (const [pageIndex, lines] of pages.entries()) {
@@ -147,8 +204,10 @@ export function readPositionedQuotePages(pages: PdfLine[][]) {
         if (joined && read.row.title === joined.title) {
           read.row.source = `${page} · lignes ${top + joined.from + 1} à ${top + joined.to + 1}`;
         }
-        return [read];
+        return [{ ...read, index, span: joined && read.row.title === joined.title ? joined : undefined }];
       });
+      // A printed total only checks numbers. Reconcile text independently of the layout reader's whitespace votes.
+      if (found.length) collectMentions(body, found, heading, top, page, mentions);
       if (section.start < 0 && found.filter(line => line.balanced).length < 2) {
         const balanced = found.some(line => line.balanced);
         if (balanced) rows.push(...found.map(({ row }) => ({
@@ -162,6 +221,16 @@ export function readPositionedQuotePages(pages: PdfLine[][]) {
       rows.push(...found.map(line => line.row));
     }
     if (rows.length) result.set(pageIndex + 1, rows);
+  }
+  // Conditions can also be printed after totals, on a separate page or in a table without a total column.
+  const covered = new Set(mentions.map(m => m.source));
+  for (const [pageIndex, lines] of pages.entries()) {
+    for (const [i, line] of lines.entries()) {
+      if (line.cells.length !== 1) continue;
+      const text = line.cells[0].trim();
+      const source = `P. ${pageIndex + 1} · ligne ${i + 1}`;
+      if (!covered.has(source) && (commitment.test(fold(text)) || optional.test(fold(text)))) mentions.push({ source, text });
+    }
   }
   return result;
 }

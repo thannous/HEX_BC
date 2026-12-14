@@ -1,7 +1,7 @@
 import { dpgfColumnRole, isDpgfHeading } from "@/lib/imports/dpgf-column-role";
 import { parseWorkbookMatrixWithTimeout } from "@/lib/imports/parser";
 import { detectTabularPdfTablesFromLayout, extractTabularPdfSource, positionedTabularPdfPages } from "@/lib/imports/tabular-pdf-extraction";
-import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, type QuoteInput } from "./accepted-quote";
+import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, type QuoteInput, type QuoteMention } from "./accepted-quote";
 import { readPositionedQuotePages } from "./accepted-quote-pdf";
 
 const cell = (value: unknown) => String(value ?? "").trim();
@@ -20,6 +20,7 @@ function findColumns(headers: string[]) {
 
 export async function extractQuote(file: File) {
   const rows: QuoteInput[] = [];
+  const mentions: QuoteMention[] = [];
   let ignored = 0;
   let scope = "Tableaux du PDF";
   function keep(row: QuoteInput) {
@@ -49,7 +50,9 @@ export async function extractQuote(file: File) {
   }
   if (/\.pdf$/i.test(file.name)) {
     const layout = await extractTabularPdfSource(file);
-    const positioned = readPositionedQuotePages(positionedTabularPdfPages(layout));
+    const pages = typeof layout === "string" ? layout.split("\f").map(page => page.split("\n").map(text =>
+      ({ cells: text.trim().split(/\s{2,}/u), bounds: null }))) : positionedTabularPdfPages(layout);
+    const positioned = readPositionedQuotePages(pages, mentions);
     const tables = new Map<number, ReturnType<typeof detectTabularPdfTablesFromLayout>>();
     for (const table of detectTabularPdfTablesFromLayout(layout)) {
       const page = tables.get(table.source_page) ?? [];
@@ -81,5 +84,5 @@ export async function extractQuote(file: File) {
       else if (columns) add(columns, values, `${sheetName} · ligne ${(sheetFirstRow ?? 1) + index}`);
     }
   }
-  return { rows, scope, ignored };
+  return { rows, scope, ignored, mentions };
 }

@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 import { canWriteAffaireItemList, requireAffaireAccess, type AffaireAccess } from "./access-server";
-import { confirmationSchema, frozenQuoteLines, quoteTotal } from "./accepted-quote";
+import { confirmationSchema, frozenQuoteLines, quoteTotal, reviewQuoteScope } from "./accepted-quote";
 import { extractQuote } from "./accepted-quote-extraction";
 import { AFFAIRE_INTAKE_BUCKET, AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES, isAffaireIntakeStorageKey } from "./intake";
 import { readLinkedDriveDocument } from "./google-drive/content";
@@ -81,10 +81,19 @@ export async function confirmQuote(projectId: string, documentId: string, input:
   if (sha256 !== payload.sha256 || updatedAt !== payload.updatedAt) {
     throw conflict("Le devis a changé. Rouvrez la pièce pour vérifier la nouvelle version.");
   }
+  // Re-read the same hashed document. A stale browser or a stripped payload cannot silently drop a clause.
+  const source = /\.pdf$/i.test(file.name) ? await extractQuote(file).catch(() => {
+    throw conflict("Le contrôle du texte du PDF a échoué. Conservez vos corrections et réessayez.");
+  }) : null;
+  const { pending, reviewed } = reviewQuoteScope(source?.mentions ?? [], payload.lines, payload.decisions ?? []);
+  if (pending.length || reviewed.length !== (payload.decisions?.length ?? 0)) {
+    throw badRequest("Rapprochez chaque précision du PDF avant de figer la référence.");
+  }
   const { error } = await createServiceRoleClient().from("affaire_accepted_quotes").insert({
     project_id: access.project.id, tenant_id: access.context.tenantId, confirmed_by: access.context.userId,
     file_name: file.name, sha256, document_id: documentId, document_updated_at: updatedAt,
-    total_ht_cents: payload.totalCents, currency: payload.currency, lines: payload.lines.map(item => ({ ...item, id: randomUUID() })),
+    total_ht_cents: payload.totalCents, currency: payload.currency, lines: payload.lines.map((item, i) => ({ ...item, id: randomUUID(),
+      ...(i === 0 && reviewed.length ? { scopeReview: reviewed } : {}) })),
   });
   if (error?.code === "23505") throw conflict("Ce devis a déjà été repris. Rechargez la page pour consulter la référence.");
   if (error?.code === "23514") throw conflict("La pièce ou vos droits ont changé. Rouvrez le dossier.");
