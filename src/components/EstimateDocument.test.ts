@@ -6,7 +6,7 @@ import {
   EstimateDocument,
   type EstimateDocumentProps,
 } from "@/components/EstimateDocument";
-import { EstimateDocumentTableRows } from "@/components/estimate-document/EstimateDocumentTableRows";
+import { prepareDocumentTable } from "@/components/estimate-document/EstimateDocumentTableRows";
 import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3DraftSummary";
 import { ESTIMATE_PDF_PRESETS } from "@/lib/estimates/pdf-layout";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
@@ -361,7 +361,7 @@ describe("Tableaux de lecture et d’impression", () => {
     } as const;
     const formats = vi.spyOn(Intl, "NumberFormat");
     try {
-      const html = renderToStaticMarkup(createElement(EstimateDocumentTableRows, props));
+      const html = renderToStaticMarkup(prepareDocumentTable(props).body);
       expect(html.match(/<tr /g)).toHaveLength(rows.length);
       expect(html).toContain("Tube &lt;EF&gt; 159");
       expect(html).toContain("1,235");
@@ -378,7 +378,7 @@ describe("Tableaux de lecture et d’impression", () => {
       id: "identifiant-interne", source_metadata: { annexe: "hors-document" },
       quantity: 4, pu_ht_cents: 500, line_total_ht_cents: 2000, title: "Essais",
     });
-    const result = EstimateDocumentTableRows({
+    const result = prepareDocumentTable({
       rows: [{ item: kit, depth: 0 }, { item: child, depth: 1 }, { item: line, depth: 0 }],
       layout: { ...ESTIMATE_PDF_PRESETS.client_detailed, priceMode: "total_only", showSectionSubtotals: false, showNumbering: false },
       numberingById: { kit: "invisible" }, lineUnitPriceHtById: {}, lineSplitsById: {},
@@ -388,12 +388,42 @@ describe("Tableaux de lecture et d’impression", () => {
       },
       currency: "EUR",
     });
-    const serialized = JSON.stringify(result.props);
+    const serialized = JSON.stringify(result.body.props);
     expect(serialized).not.toMatch(/interne|hors-document|invisible|tenant_id|pu_ht_cents/);
     expect(serialized).toContain(formatCurrency(3500, "EUR"));
     expect(serialized).toContain(formatCurrency(2000, "EUR"));
     expect(serialized).not.toContain('"' + formatCurrency(500, "EUR") + '"');
     expect(serialized.length).toBeLessThan(512);
+  });
+
+  it.each([255, 256, 257])("garde les %i lignes dans l’ordre et la copie imprimable en un seul groupe", (count) => {
+    const items = Array.from({ length: count }, (_, index) => createEstimateItem({
+      position: index + 1,
+      title: `Élément #${index}`,
+      unit_price_ht_cents: index === count - 1 ? 2_147_483_647 : 0,
+      pu_ht_cents: index === count - 1 ? 2_147_483_647 : 0,
+      line_total_ht_cents: index === count - 1 ? 2_147_483_647 : 0,
+      line_total_ttc_cents: index === count - 1 ? 2_147_483_647 : 0,
+      tax_rate_bp: 0,
+    }));
+    const preview = renderEstimateDocument(items);
+    const screen = renderEstimateDocument(items, { deferOffscreenRows: true });
+    const readTable = (html: string) => html.split('aria-label="Lignes du devis"')[1].split("</table>")[0];
+    const printed = readTable(preview);
+    const opened = readTable(screen);
+    expect(printed.match(/<tbody/g)).toHaveLength(1);
+    expect(printed).not.toContain("--lines:");
+    expect(opened.match(/<tbody/g)).toHaveLength(count < 256 ? 1 : Math.ceil(count / 32));
+    expect(opened.match(/<thead/g)).toHaveLength(1);
+    expect(opened.match(/Élément #\d+/g)).toEqual(items.map(item => item.title));
+    expect(opened.match(/<td[^>]*>[^<]*<\/td>/g)).toEqual(printed.match(/<td[^>]*>[^<]*<\/td>/g));
+    expect(opened).toContain(formatCurrency(2_147_483_647, "EUR"));
+    if (count < 256) {
+      expect(screen).toEqual(preview);
+    } else {
+      expect(opened).toContain(`--lines:${count % 32 || 32}`);
+      expect(opened).toContain(`--price-length:${formatCurrency(2_147_483_647, "EUR").length}`);
+    }
   });
 
   it.each([255, 257])("livre les %i lignes v3 en HTML, sans répéter les en-têtes", (count) => {

@@ -704,6 +704,7 @@ export default async function EstimateDetailPage({
       <div className={reading.detailColumns}>
         <div className="min-w-0">
           <EstimateDocument
+            deferOffscreenRows
             calculationVersion={version}
             calcEngineVersion={calcEngineVersion}
             preserveStoredSnapshot={preserveStoredSnapshot}

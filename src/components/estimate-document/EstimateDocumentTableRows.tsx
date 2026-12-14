@@ -94,6 +94,38 @@ export function estimateDocumentRowText({
   return result;
 }
 
-export function EstimateDocumentTableRows(props: EstimateDocumentTableRowsProps) {
-  return <EstimateDocumentRows rows={estimateDocumentRowText(props)} density={props.layout.density} />;
+// Once groups render independently, an off-screen price must never change
+// the width of a visible column. Use only the formatted, visible strings.
+function documentWidths(lines: readonly DocumentRowText[]): React.CSSProperties {
+  let price = 0;
+  let total = 0;
+  let quantity = 0;
+  let unit = 0;
+  let depth = 0;
+  for (const row of lines) {
+    for (const amount of row.prices) price = Math.max(price, amount?.length ?? 0);
+    total = Math.max(total, row.total?.length ?? 0);
+    depth = Math.max(depth, row.depth);
+    if (row.kind === "line") {
+      quantity = Math.max(quantity, row.quantity.length);
+      unit = Math.max(unit, row.unit.length);
+    }
+  }
+  return {
+    "--amount-columns": lines[0]?.prices.length ?? 0,
+    "--price-length": price,
+    "--total-length": total,
+    "--quantity-length": quantity,
+    "--unit-length": Math.min(unit, 10),
+    "--indent": depth * 16 + "px",
+  } as React.CSSProperties;
+}
+
+export function prepareDocumentTable(props: EstimateDocumentTableRowsProps, deferOffscreenRows = false) {
+  const rows = estimateDocumentRowText(props);
+  const grouped = deferOffscreenRows && rows.length >= 256;
+  return {
+    style: grouped ? documentWidths(rows) : undefined,
+    body: <EstimateDocumentRows rows={rows} density={props.layout.density} grouped={grouped} />,
+  };
 }

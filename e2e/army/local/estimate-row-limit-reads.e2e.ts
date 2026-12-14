@@ -224,6 +224,25 @@ armyTest("LR01 the variant comparison of a v1 and its variant holding 1 100 line
         (row as HTMLTableRowElement).cells[2]?.textContent?.trim() ?? null,
       ]);
     });
+    const documentLines = await browser.evaluate(async (label) => {
+      const area = document.querySelector<HTMLElement>('main [aria-label="Lignes du devis"][role="region"]');
+      const rows = Array.from(area?.querySelectorAll<HTMLTableRowElement>("tbody tr") ?? [])
+        .filter(row => row.cells[0]?.textContent?.includes(label));
+      const last = rows.at(-1);
+      if (!area || !last) throw new Error("Missing estimate document rows.");
+      area.focus({ preventScroll: true });
+      last.scrollIntoView({ block: "center" });
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const bounds = last.getBoundingClientRect();
+      return {
+        count: rows.length, last: last.cells[0].textContent?.trim(), focused: document.activeElement === area,
+        visible: bounds.height > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight,
+        readable: Array.from(last.cells).every(cell => cell.scrollWidth <= cell.clientWidth + 1),
+      };
+    }, `${army.runPrefix} base 1 ligne `);
+    expect(documentLines).toEqual({
+      count: 600, last: `${army.runPrefix} base 1 ligne 600`, visible: true, readable: true, focused: true,
+    });
     const observed = { sql, table };
     await recordEvidence(army, "lr01-variant-line-counts", { projectId, baseId, variantId, emptyVariantId: empty.version_id, elapsedMs: { seed: seedMs, page: pageMs }, observed });
     expect(observed).toEqual({
