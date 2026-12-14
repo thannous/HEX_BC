@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { accepted, issues, changeShift, advance, type Week, type Ticket, type Person } from "./model";
+import { findings } from "./findings";
 import { WeekGrid } from "./WeekGrid";
 import { ShiftDialog } from "./ShiftDialog";
 import { Review, Tickets, Payroll, Finance } from "./panels";
@@ -39,6 +40,7 @@ export function PlanningPreview({ initialWeek }: { initialWeek: Week }) {
   const ticket = week.tickets.find((t) => t.ref === ticketId)!;
   const selected = week.people.find((p) => p.id === edit?.id);
   const count = issues(week).length + week.tickets.filter((t) => !accepted(t)).length;
+  const found = findings(week);
   function openTicket(t: Ticket) {
     setTicketId(t.ref);
     setView("tickets");
@@ -105,6 +107,8 @@ export function PlanningPreview({ initialWeek }: { initialWeek: Week }) {
           <WeekGrid
             key={resetKey}
             week={week}
+            found={found}
+            review={() => setView("review")}
             openDay={openDay}
             openTicket={openTicket}
             count={count}
@@ -112,7 +116,7 @@ export function PlanningPreview({ initialWeek }: { initialWeek: Week }) {
           />
         </TabsContent>
         <TabsContent value="review">
-          <Review week={week} openTicket={openTicket} openDay={openDay} />
+          <Review week={week} found={found} openTicket={openTicket} openDay={openDay} />
         </TabsContent>
         <TabsContent value="tickets">
           <Tickets

@@ -298,7 +298,16 @@ armyTest("UX31 planning preview keeps the tab strip stable and separates payroll
   await browser.evaluate(async () => { await document.fonts.ready; return true; });
   const initial = await top();
   await expect(browser.locator("main tbody tr th[scope=row]")).toHaveCount(50);
-  await tabs.getByRole("tab", /^Contrôle\s*3$/).click();
+  await button("7 h non affectées").click();
+  const overlap = screen.getByText("Clinique du Parc et La Verrière se chevauchent de 11 h à 12 h (1 h).", { exact: true });
+  await expect(overlap).toBeVisible();
+  await expect(screen.getByText("École des Pins et l’absence se chevauchent de 13 h à 16 h (3 h).", { exact: true })).toBeVisible();
+  await button("Corriger le planning · Robin Faure · Mar. 8").click();
+  await expect(button("Modifier le planning")).toBeDisabled();
+  await browser.locator('select[aria-label="Début 2"]').selectOption({ value: "13" });
+  await button("Modifier le planning").click();
+  await expect(overlap).toHaveCount(0);
+  await expect(tabs.getByRole("tab", /^Contrôle\s*3$/)).toBeVisible();
   await button("Compléter").click();
   await button("Transmettre au contrôle").click();
   await button("Contrôler").click();

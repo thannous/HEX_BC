@@ -1,3 +1,5 @@
+import { between, capacity, inspect, layout } from "./slots";
+
 // Fictional completed work packages only. Hours are exact quarter-hour multiples.
 export const sites = {
   R: { name: "Les Roches", code: "A-241", budget: 84 },
@@ -11,7 +13,8 @@ export const sites = {
 export type Site = keyof typeof sites;
 export const keys = Object.keys(sites) as Site[];
 export const days = ["Lun. 7", "Mar. 8", "Mer. 9", "Jeu. 10", "Ven. 11"];
-export type Part = { site: Site; hours: number };
+// `from` is the clock time a planned slot starts at. Without it the slot follows the previous one.
+export type Part = { site: Site; hours: number; from?: number };
 export type Shift = {
   plan: Part[];
   present: number;
@@ -42,7 +45,8 @@ export const euro = (n: number) => fr.format(n) + " €";
 export const total = <T>(a: T[], pick: (x: T) => number) => a.reduce((z, x) => z + pick(x), 0);
 export const hours = (parts: Part[]) => total(parts, (p) => p.hours);
 export const notation = (parts: Part[]) => parts.map((p) => fr.format(p.hours) + p.site).join(" ");
-export function parse(text: string, expected: number): Part[] | string {
+/** `atMost` reads a plan, which may leave hours free. A statement accounts for every hour of presence. */
+export function parse(text: string, expected: number, atMost = false): Part[] | string {
   const parts: Part[] = [];
   for (const word of text
     .trim()
@@ -56,7 +60,30 @@ export function parse(text: string, expected: number): Part[] | string {
     if (parts.some((p) => p.site === site)) return "Regroupez les heures du même site.";
     parts.push({ site, hours: duration });
   }
+  if (atMost) return hours(parts) <= expected ? parts : "Planifiez au plus " + h(expected) + " par jour.";
   return hours(parts) === expected ? parts : "Répartissez exactement " + h(expected) + " de présence nette.";
+}
+
+export const available = (shift: Shift) => capacity - shift.absence;
+export const planKey = (parts: Part[]) =>
+  layout(parts)
+    .map((slot) => slot.from + slot.site + slot.to)
+    .join(" ");
+type Overlap = ReturnType<typeof inspect<Site>>["overlaps"][number];
+export const overlapText = (o: Overlap) =>
+  sites[o.a].name +
+  " et " +
+  (o.b ? sites[o.b].name : "l’absence") +
+  " se chevauchent " +
+  between(o) +
+  " (" +
+  h(o.to - o.from) +
+  ").";
+/** Why a plan cannot be kept as it is, or null. Free hours are explained elsewhere and never block. */
+export function planProblem(parts: Part[], absence: number) {
+  const { outside, overlaps } = inspect(parts, absence);
+  if (outside) return "Placez chaque créneau entre 8 h et 16 h, pause de 12 h à 13 h exclue.";
+  return overlaps.length ? overlapText(overlaps[0]) : null;
 }
 
 export function changeShift(
@@ -78,8 +105,7 @@ export function changeShift(
                 return s.pending && hours(s.parts) === s.present
                   ? { ...s, pending: false, approved: s.parts }
                   : s;
-              if (action.kind === "plan")
-                return hours(action.parts) === hours(s.plan) ? { ...s, plan: action.parts } : s;
+              if (action.kind === "plan") return planProblem(action.parts, s.absence) ? s : { ...s, plan: action.parts };
               // Keep the previous validated allocation in Finance until approval replaces it.
               if (hours(action.parts) !== s.present || notation(action.parts) === notation(s.parts)) return s;
               return { ...s, parts: action.parts, pending: true };

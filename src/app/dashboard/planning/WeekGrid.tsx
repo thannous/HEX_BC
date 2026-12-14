@@ -13,6 +13,7 @@ import {
   h,
   notation,
   parse,
+  planProblem,
   summarize,
   accepted,
   tickLabels,
@@ -21,12 +22,16 @@ import {
   type Ticket,
   type Shift,
 } from "./model";
+import { dayFindings, findingsSummary, type Finding } from "./findings";
 import type { Change } from "./ShiftDialog";
+import { capacity } from "./slots";
 import styles from "./planning.module.css";
 
 type Props = {
   week: Week;
+  found: Finding[];
   count: number;
+  review: () => void;
   openDay: (p: Person, day: number, plan: boolean) => void;
   openTicket: (t: Ticket) => void;
   update: (p: Person, day: number, action: Change) => void;
@@ -67,10 +72,11 @@ function Entry({
       }}
       onBlur={() => {
         if (draft === value) return;
-        const parts = parse(draft, plan ? hours(shift.plan) : shift.present);
+        const parts = parse(draft, plan ? capacity : shift.present, plan);
+        const problem = typeof parts === "string" ? parts : plan ? planProblem(parts, shift.absence) : null;
         setDraft(value);
-        if (typeof parts === "string") {
-          error(label + " · " + parts);
+        if (typeof parts === "string" || problem) {
+          error(label + " · " + problem);
           return;
         }
         error("");
@@ -84,6 +90,7 @@ function DayCell({
   p,
   i,
   plan,
+  found,
   compact,
   openDay,
   update,
@@ -92,6 +99,7 @@ function DayCell({
   p: Person;
   i: number;
   plan: boolean;
+  found: Finding[];
   compact: boolean;
   openDay: Props["openDay"];
   update: Props["update"];
@@ -99,7 +107,8 @@ function DayCell({
 }) {
   const s = p.shifts[i],
     parts = plan ? s.plan : s.parts;
-  const absent = plan ? Math.max(0, 7 - hours(parts)) : s.absence;
+  const absent = s.absence;
+  const notes = dayFindings(found, p, i, plan);
   const label = p.name + " · " + days[i];
   const text =
     !plan && !s.present && p.supplier
@@ -109,11 +118,12 @@ function DayCell({
           ? "Abs."
           : "À saisir"
         : notation(parts) + (absent ? " + " + absent + "A" : "");
+  const explained = label + " · " + text + notes.map((note) => " · " + note.text).join("");
   return (
     <div
       className={styles.slot}
       data-site={parts[0]?.site}
-      data-alert={(!plan && (s.pending || (p.supplier && !s.present))) || undefined}
+      data-alert={notes.length > 0 || (!plan && (s.pending || (p.supplier && !s.present))) || undefined}
       data-absence={!!absent || undefined}
     >
       {!compact && !p.supplier && s.present > 0 && (
@@ -133,8 +143,8 @@ function DayCell({
         variant="ghost"
         type="button"
         className={styles.open}
-        aria-label={label + " · " + text}
-        title={label + " · " + text}
+        aria-label={explained}
+        title={explained}
         onClick={() => openDay(p, i, plan)}
       >
         <span>{text}</span>
@@ -144,7 +154,7 @@ function DayCell({
   );
 }
 
-export function WeekGrid({ week, count, openDay, openTicket, update }: Props) {
+export function WeekGrid({ week, found, count, review, openDay, openTicket, update }: Props) {
   const [mode, setMode] = useState("Vue 50");
   const [plan, setPlan] = useState(false);
   const [filter, setFilter] = useState("Tous");
@@ -167,6 +177,8 @@ export function WeekGrid({ week, count, openDay, openTicket, update }: Props) {
   });
   const teams = Array.from(new Set(matches.map((p) => p.team)));
   const totals = summarize(matches);
+  const shown = new Set(matches.map((p) => p.id));
+  const alerts = findingsSummary(found.filter((f) => f.plan === plan && shown.has(f.person.id)));
   const showDay = (s: Shift) => hours(plan ? s.plan : s.parts);
   const groups =
     compact && teams.length > 1
@@ -260,6 +272,7 @@ export function WeekGrid({ week, count, openDay, openTicket, update }: Props) {
                       i={i}
                       compact={compact}
                       plan={plan}
+                      found={found}
                       openDay={openDay}
                       update={update}
                       error={setError}
@@ -360,8 +373,10 @@ export function WeekGrid({ week, count, openDay, openTicket, update }: Props) {
         <span>
           Dont régie <b>{h(summarize(matches.filter((p) => p.supplier)).allocated)}</b>
         </span>
-        {totals.allocated !== totals.present && (
-          <strong className={styles.warn}>{h(totals.present - totals.allocated)} à saisir</strong>
+        {alerts && (
+          <Button variant="link" className={styles.warn} onClick={review}>
+            {alerts}
+          </Button>
         )}
       </div>
       {site && <p>Personnes affectées au site sélectionné · toutes leurs heures sont affichées.</p>}

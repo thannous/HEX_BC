@@ -32,9 +32,11 @@ const defaults: Site[] = ["R", "P", "C", "V", "Q", "L", "C", "V"];
 function shift(code: string, absence = 0, plan = code, missing = false): Shift {
   function split(value: string): Part[] {
     const parts: Part[] = [];
+    // « 3V@11 » plans three hours at site V from 11 h, whatever the previous slot.
     for (const token of value.split(" ")) {
       if (!token) continue;
-      parts.push({ hours: Number(token[0]), site: token[1] as Site });
+      const [slot, from] = token.split("@");
+      parts.push({ hours: Number(slot[0]), site: slot[1] as Site, ...(from ? { from: Number(from) } : {}) });
     }
     return parts;
   }
@@ -72,6 +74,8 @@ export function previewWeek(): Week {
   noe.shifts[1] = shift("7R");
   noe.shifts[3] = shift("7P", 0, "4P 3D");
   noe.shifts[4] = shift("7D");
+  // Two site managers booked the same hour: the plan overlaps and leaves the end of the day free.
+  people[15].shifts[1] = shift("7C", 0, "4C 3V@11");
   people[18].shifts[1] = shift("", 7);
   people[25].shifts[4] = shift("7D");
   people[33].shifts = Array.from({ length: 5 }, () => shift("", 7));
