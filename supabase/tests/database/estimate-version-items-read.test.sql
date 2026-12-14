@@ -205,6 +205,15 @@ reset role;
 select ok(not has_function_privilege('anon', 'public.read_estimate_version_item_blocks(uuid,uuid)', 'execute'),
   'the anonymous role cannot request packed rows');
 
+-- An organisation can withdraw the owner's read scope. Both paths must agree.
+insert into private.tenant_role_revisions (tenant_id, revision, actor_id, roles)
+values (current_setting('test.tenant_id')::uuid, 1, '29300000-0000-4000-8000-000000000002',
+  '{"engineer":{"open":"none"}}'::jsonb);
+select is(pg_temp.vi_ids('29300000-0000-4000-8000-000000000001', false,
+    current_setting('test.tenant_id')::uuid, '29300000-0000-4000-8000-000000000111', fast),
+  '{}'::uuid[], case when fast then 'optimized reader' else 'direct policy' end || ' respects the restricted owner')
+from (values (true), (false)) paths(fast);
+
 -- Grants and definition.
 select ok(has_function_privilege('authenticated', 'public.read_estimate_version_items(uuid,uuid)', 'execute')
   and has_function_privilege('service_role', 'public.read_estimate_version_items(uuid,uuid)', 'execute')
@@ -227,6 +236,7 @@ select is(
     'estimate_items | Users can view estimate items | PERMISSIVE | SELECT | {authenticated} | (EXISTS ( SELECT 1 FROM (estimate_versions v JOIN estimate_projects p ON ((p.id = v.project_id))) WHERE ((v.id = estimate_items.version_id) AND (v.tenant_id = estimate_items.tenant_id) AND ( SELECT is_tenant_member(v.tenant_id) AS is_tenant_member) AND ((p.user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT has_tenant_role(v.tenant_id, ARRAY[''admin''::tenant_role, ''director''::tenant_role]) AS has_tenant_role)))))',
     'estimate_projects | Tenant directors can view estimate projects | PERMISSIVE | SELECT | {authenticated} | (( SELECT is_tenant_member(estimate_projects.tenant_id) AS is_tenant_member) AND ( SELECT has_tenant_role(estimate_projects.tenant_id, ARRAY[''director''::tenant_role]) AS has_tenant_role))',
     'estimate_projects | Users can manage estimate projects | PERMISSIVE | ALL | {authenticated} | (( SELECT is_tenant_member(estimate_projects.tenant_id) AS is_tenant_member) AND ((user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT has_tenant_role(estimate_projects.tenant_id, ARRAY[''admin''::tenant_role]) AS has_tenant_role)))',
+    'estimate_projects | role_policy_scope | RESTRICTIVE | ALL | {authenticated} | private.affaire_in_scope(tenant_id, user_id)',
     'estimate_versions | Tenant directors can view estimate versions | PERMISSIVE | SELECT | {authenticated} | (EXISTS ( SELECT 1 FROM estimate_projects p WHERE ((p.id = estimate_versions.project_id) AND (p.tenant_id = estimate_versions.tenant_id) AND ( SELECT is_tenant_member(p.tenant_id) AS is_tenant_member) AND ( SELECT has_tenant_role(p.tenant_id, ARRAY[''director''::tenant_role]) AS has_tenant_role))))',
     'estimate_versions | Users can manage estimate versions | PERMISSIVE | ALL | {authenticated} | (EXISTS ( SELECT 1 FROM estimate_projects p WHERE ((p.id = estimate_versions.project_id) AND (p.tenant_id = estimate_versions.tenant_id) AND ( SELECT is_tenant_member(p.tenant_id) AS is_tenant_member) AND ((p.user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT has_tenant_role(p.tenant_id, ARRAY[''admin''::tenant_role]) AS has_tenant_role)))))',
     'estimate_versions | estimate_version_supported_engine | RESTRICTIVE | ALL | {authenticated} | (calc_engine_version = ANY (ARRAY[1, 3]))'),

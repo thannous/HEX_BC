@@ -33,6 +33,10 @@ function supabaseWith(document: Record<string, unknown> | null) {
   };
   return {
     storage, documents,
+    rpc: async (name: string) => {
+      expect(name).toBe("read_role_policy");
+      return { data: null, error: null };
+    },
     from: vi.fn((table: string) => {
       if (table === "estimate_projects") return projects;
       if (table === "affaire_intake_documents") return documents;

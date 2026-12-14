@@ -207,6 +207,15 @@ select is(pg_temp.ra_ids(null, false, current_setting('test.other_tenant_id')::u
     '29300000-0000-4000-8000-000000000111', '29300000-0000-4000-8000-000000000501', true, 'service_role'),
   '{}'::uuid[], 'the service role reads no alert when the job and version are named under another tenant');
 
+-- An organisation can withdraw the owner's read scope. Both paths must agree.
+insert into private.tenant_role_revisions (tenant_id, revision, actor_id, roles)
+values (current_setting('test.tenant_id')::uuid, 1, '29300000-0000-4000-8000-000000000002',
+  '{"engineer":{"open":"none"}}'::jsonb);
+select is(pg_temp.ra_ids('29300000-0000-4000-8000-000000000001', false,
+    current_setting('test.tenant_id')::uuid, '29300000-0000-4000-8000-000000000111', '29300000-0000-4000-8000-000000000501', fast),
+  '{}'::uuid[], case when fast then 'optimized reader' else 'direct policy' end || ' respects the restricted owner')
+from (values (true), (false)) paths(fast);
+
 -- Grants and definition.
 select ok(has_function_privilege('authenticated', 'public.read_takeoff_risk_alerts(uuid,uuid,uuid)', 'execute')
   and has_function_privilege('service_role', 'public.read_takeoff_risk_alerts(uuid,uuid,uuid)', 'execute')
@@ -230,6 +239,7 @@ select is(
   concat_ws(E'\n',
     'estimate_projects | Tenant directors can view estimate projects | PERMISSIVE | SELECT | {authenticated} | (( SELECT is_tenant_member(estimate_projects.tenant_id) AS is_tenant_member) AND ( SELECT has_tenant_role(estimate_projects.tenant_id, ARRAY[''director''::tenant_role]) AS has_tenant_role))',
     'estimate_projects | Users can manage estimate projects | PERMISSIVE | ALL | {authenticated} | (( SELECT is_tenant_member(estimate_projects.tenant_id) AS is_tenant_member) AND ((user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT has_tenant_role(estimate_projects.tenant_id, ARRAY[''admin''::tenant_role]) AS has_tenant_role)))',
+    'estimate_projects | role_policy_scope | RESTRICTIVE | ALL | {authenticated} | private.affaire_in_scope(tenant_id, user_id)',
     'estimate_risk_alerts | Current tenant can select estimate risk alerts | PERMISSIVE | SELECT | {authenticated} | ((tenant_id = ( SELECT current_tenant_id() AS current_tenant_id)) AND (EXISTS ( SELECT 1 FROM (takeoff_jobs tj JOIN estimate_versions target ON ((target.id = estimate_risk_alerts.version_id))) WHERE ((tj.id = estimate_risk_alerts.takeoff_job_id) AND (tj.tenant_id = estimate_risk_alerts.tenant_id) AND (target.project_id = estimate_risk_alerts.project_id) AND ((tj.estimate_version_id = estimate_risk_alerts.version_id) OR (EXISTS ( SELECT 1 FROM takeoff_version_links tvl WHERE ((tvl.tenant_id = estimate_risk_alerts.tenant_id) AND (tvl.target_version_id = estimate_risk_alerts.version_id) AND (tvl.takeoff_job_id = estimate_risk_alerts.takeoff_job_id))))) AND ( SELECT can_access_takeoff_estimate_version(estimate_risk_alerts.version_id, estimate_risk_alerts.tenant_id) AS can_access_takeoff_estimate_version) AND ( SELECT can_access_takeoff_estimate_version(tj.estimate_version_id, estimate_risk_alerts.tenant_id) AS can_access_takeoff_estimate_version)))))',
     'estimate_versions | Tenant directors can view estimate versions | PERMISSIVE | SELECT | {authenticated} | (EXISTS ( SELECT 1 FROM estimate_projects p WHERE ((p.id = estimate_versions.project_id) AND (p.tenant_id = estimate_versions.tenant_id) AND ( SELECT is_tenant_member(p.tenant_id) AS is_tenant_member) AND ( SELECT has_tenant_role(p.tenant_id, ARRAY[''director''::tenant_role]) AS has_tenant_role))))',
     'estimate_versions | Users can manage estimate versions | PERMISSIVE | ALL | {authenticated} | (EXISTS ( SELECT 1 FROM estimate_projects p WHERE ((p.id = estimate_versions.project_id) AND (p.tenant_id = estimate_versions.tenant_id) AND ( SELECT is_tenant_member(p.tenant_id) AS is_tenant_member) AND ((p.user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT has_tenant_role(p.tenant_id, ARRAY[''admin''::tenant_role]) AS has_tenant_role)))))',

@@ -991,6 +991,40 @@ it("distinguishes an interrupted addition from a newer draft and rejects stale t
   expect(write).not.toHaveBeenCalled();
 });
 
+it("rechecks the triage after reconstructing the file and before publishing the final receipt", async () => {
+  const { id } = await begin();
+  await dceAction("p", { action: "part", id, index: 0, part: 0 }, file);
+  const selection = { lots: ["Lot 23"], decisions: ["keep", "reference"] };
+  const { receipt } = await dceAction("p", {
+    action: "approve", id, selection, operation: randomUUID(),
+  }) as { receipt: string };
+  const change = (revision: number, decision: string) => dceAction("p", {
+    action: "draft", id, receipt, revision,
+    selection: { ...selection, decisions: [decision, "reference"], confirmed: [0] },
+  });
+  const copy = () => dceAction("p", { action: "copy", id, receipt, index: 0 });
+  vi.mocked(releaseInterruptedAndFindDuplicateIntakeDocument).mockImplementationOnce(async () => {
+    await change(0, "skip");
+    return null;
+  });
+  await expect(copy()).rejects.toThrow(/tri a changé/);
+  expect(createAffaireIntakeUpload).not.toHaveBeenCalled();
+  expect([...objects.keys()].some(path => path.includes("/copies/"))).toBe(false);
+
+  await change(1, "keep");
+  active.add("doc");
+  vi.mocked(releaseInterruptedAndFindDuplicateIntakeDocument)
+    .mockResolvedValueOnce({ documentId: "doc", message: "duplicate" });
+  await copy();
+  uploadObject.mockImplementationOnce(async (path, bytes) => {
+    expect(path).toContain("/revisions/");
+    await change(2, "skip");
+    return putObject(path, bytes);
+  });
+  await expect(dceAction("p", { action: "finish", id, receipt })).rejects.toThrow(/tri a changé/);
+  expect([...objects.keys()].some(path => path.includes("/applied/"))).toBe(false);
+});
+
 it("binds bytes to company, project, owner and position and requires explicit approval", async () => {
   const { id } = await begin();
   const part = { action: "part", id, index: 0, part: 0 };

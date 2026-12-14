@@ -26,6 +26,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await waitForHydration(page.browser);
   await page.getByRole("button",{name:"Dossier ou ZIP · 2 Gio"}).click();
   const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),"Lot 18_Ventilation/plan.txt":Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original"),
+    "Lot 18_Ventilation/Copie.txt":Buffer.from("Alimentations sanitaires"),
     "Lot 12_Plumbing/PLB-DET-019_Planning-general_Rev02.txt":Buffer.from("Planification des travaux")});
   await page.getByLabel("Archive du dossier").setInputFiles({name:"dossier.zip",mimeType:"application/zip",buffer:Buffer.from(zip)});
   await page.getByRole("checkbox",{name:/Lot 18 · Ventilation/}).uncheck();
@@ -34,6 +35,10 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:"Vue d’ensemble",exact:true}).click();
   await expect(page.getByText("1 pièce à vérifier",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Vérifier les pièces",exact:true}).click();
+  await page.getByRole("button",{name:"Écartées (1)",exact:true}).click();
+  await expect(page.getByText(/^Écartée \(doublon exact\) · pièce \d+$/)).toBeVisible();
+  await expect(page.getByRole("combobox",{name:/Décision pour .*Copie.txt/})).toHaveValue("skip");
+  await page.getByRole("button",{name:"À vérifier (1)",exact:true}).click();
   const search = page.getByRole("searchbox",{name:"Rechercher une pièce"});
   await search.fill("PLB-DET-019");
   await expect(page.getByText("Planning general",{exact:true})).toBeVisible();
@@ -52,7 +57,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
   await page.getByRole("button",{name:/Ouvrir le dépôt/}).click();
   await page.getByRole("button", { name: "Revoir les lots" }).click();
-  await page.getByRole("button", { name: "Originaux 4" }).click();
+  await page.getByRole("button", { name: "Originaux 5" }).click();
   await expect(page.getByRole("link",{name:/maquette.nwd/})).toBeVisible();
   const directory = path.resolve(".e2e/army/critical/artifacts/dossier-complet", page.army.runPrefix);
   for (const lot of ["Lot 01.01", "Lot 01.02"]) {

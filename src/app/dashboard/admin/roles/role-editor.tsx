@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { CheckIcon, LockKeyholeIcon, RotateCcwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -13,17 +14,16 @@ import {
 import type { PolicyHistory } from "@/lib/auth/role-policy-server";
 import { saveRoles } from "./actions";
 
-const labelCell = "sticky left-0 z-10 bg-surface px-4 py-3 text-left font-medium";
+const labelCell = "sticky left-0 z-10 bg-surface px-4 py-2 text-left font-medium";
 const scopeRows = [["open", "Ouvrir les fiches"], ["edit", "Modifier la fiche"]] as const;
 
 function History({ entries }: { entries: PolicyHistory }) {
   if (!entries.length) return null;
-  return <details className="text-sm">
-    <summary className="cursor-pointer text-muted-foreground">Historique des modifications</summary>
+  return <Disclosure className="text-sm" label="Historique des modifications">
     <ol className="divide-y divide-border">
       {entries.slice(0, 10).map((entry, index) => {
         const previous = entries[index + 1]?.roles ?? DEFAULT_ROLES;
-        return <li key={entry.revision} className="py-3">
+        return <li key={entry.revision} className="py-2">
           <div className="font-medium">{entry.by} · {new Date(entry.at).toLocaleString("fr-FR", {
             dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Paris",
           })}</div>
@@ -33,7 +33,7 @@ function History({ entries }: { entries: PolicyHistory }) {
         </li>;
       })}
     </ol>
-  </details>;
+  </Disclosure>;
 }
 
 export function RoleEditor({ tenantId, policy, history }: {
@@ -73,11 +73,11 @@ export function RoleEditor({ tenantId, policy, history }: {
   }
 
   return <div className="space-y-4">
-    {!policy.installed && <p role="status" className="rounded-control bg-secondary px-4 py-3 text-sm">
+    {!policy.installed && <p role="status" className="rounded-control bg-secondary px-4 py-2 text-sm">
       Aperçu des réglages. Vous pouvez examiner vos changements. L’enregistrement sera disponible après la mise à jour de la base.
     </p>}
     <section className="rounded-card border border-border bg-surface shadow-card">
-      <label className="block border-b border-border p-3 text-sm font-medium md:hidden">
+      <label className="block border-b border-border p-4 text-sm font-medium md:hidden">
         Profil à modifier
         <NativeSelect wrapperClassName="mt-1" value={mobileRole} onChange={(e) => setMobileRole(e.target.value as Role)}>
           {ROLES.map((role) => <option key={role} value={role}>
@@ -94,7 +94,7 @@ export function RoleEditor({ tenantId, policy, history }: {
               {ROLES.map((role) => <th key={role} scope="col" className={column(role) + " px-2 py-4 text-left"}>
                 <label className="block">
                   {draft[role].name !== DEFAULT_ROLES[role].name &&
-                    <span className="mb-1.5 block text-xs font-normal text-muted-foreground">{DEFAULT_ROLES[role].name}</span>}
+                    <span className="mb-1 block text-xs font-normal text-muted-foreground">{DEFAULT_ROLES[role].name}</span>}
                   <Input value={draft[role].name} maxLength={80} disabled={pending}
                     aria-label={"Nom du profil " + DEFAULT_ROLES[role].name}
                     onChange={(e) => patch(role, { name: e.target.value })}
@@ -142,22 +142,21 @@ export function RoleEditor({ tenantId, policy, history }: {
           </tbody>
         </table>
       </div>
-      <div className="space-y-1 border-t border-border bg-surface-subtle px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+      <div className="space-y-1 border-t border-border bg-surface-subtle px-4 py-2 text-xs leading-relaxed text-muted-foreground">
         <p>« Mes affaires » désigne les fiches dont le membre est responsable. Les dépôts comprennent le tri des originaux.</p>
-        <details>
-          <summary className="cursor-pointer">Que signifient les cadenas et les limites d’accès ?</summary>
+        <Disclosure label="Que signifient les cadenas et les limites d’accès ?">
           <p className="mt-2">Les cadenas indiquent les actions réservées à certains profils. Le droit d’ouvrir une fiche concerne le registre des affaires. Les accès propres aux métrés, aux achats et aux coûts restent distincts.</p>
           <p>L’affectation permet de changer le responsable. Seul le profil administrateur gère ces réglages, même après un changement de nom.</p>
-        </details>
+        </Disclosure>
       </div>
       {confirm && <div role="status" className="border-t border-border p-4 text-sm">
         <h2 className="font-semibold">{policy.installed ? "Confirmer les changements pour toute l’organisation" : "Aperçu des changements"}</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5">
+        <ul className="mt-2 list-disc space-y-1 pl-6">
           {diff.map((line) => <li key={line}>{line}</li>)}
         </ul>
       </div>}
-      {(error || issue) && <p className="px-4 pt-3 text-sm text-destructive" role="alert">{error || issue}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3">
+      {(error || issue) && <p className="px-4 pt-4 text-sm text-destructive" role="alert">{error || issue}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-4">
         <Button size="sm" variant="ghost" disabled={pending || !changes(draft, DEFAULT_ROLES).length}
           onClick={() => change(DEFAULT_ROLES)}><RotateCcwIcon /> Rétablir les valeurs par défaut</Button>
         <div className="flex flex-wrap items-center gap-2">

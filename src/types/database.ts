@@ -181,13 +181,6 @@ export type Database = Omit<GeneratedDatabase, "public"> & {
         };
     };
     Functions: {
-      read_role_policy: { Args: { p_tenant_id: string }; Returns: Json };
-      read_role_history: { Args: { p_tenant_id: string }; Returns: Json };
-      save_role_policy: { Args: { p_tenant_id: string; p_revision: number; p_roles: Json }; Returns: number };
-      read_affaire_assignment: { Args: { p_tenant_id: string; p_project_id: string }; Returns: Json };
-      transfer_affaire: { Args: { p_tenant_id: string; p_project_id: string; p_owner: string; p_expected: string }; Returns: { user_id: string } };
-      update_affaire_fiche: { Args: { p_tenant_id: string; p_project_id: string; p_patch: Json }; Returns: boolean };
-    } & {
       [K in keyof GeneratedFunctions]: RefineRpc<GeneratedFunctions[K], K extends keyof NullableArguments ? NullableArguments[K] : never>;
     };
   };

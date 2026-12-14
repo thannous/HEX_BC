@@ -140,7 +140,7 @@ function AccessTable({ ownerRole }: { ownerRole: Role | null }) {
           </th>
           <Permission allowed={inScope(row.open, possibleOwner)} />
           {row.open === "all" && row.edit === "own" && possibleOwner
-            ? <td className="text-center text-[11px]">Si responsable</td>
+            ? <td className="text-center text-xs">Si responsable</td>
             : <Permission allowed={inScope(row.edit, possibleOwner)} />}
           <Permission allowed={row.assign} />
         </tr>;

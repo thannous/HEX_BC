@@ -82,5 +82,5 @@ export function policyOf(profile?: { rolePolicy?: RolePolicy } | null) {
 }
 
 export function allows(profile: { tenant_role: Role | null; rolePolicy?: RolePolicy } | null | undefined, action: Action) {
-  return !!profile?.tenant_role && policyOf(profile)[profile.tenant_role][action];
+  return !!profile?.tenant_role && policyOf(profile)[profile.tenant_role]?.[action] === true;
 }

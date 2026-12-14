@@ -39,7 +39,7 @@ export type AffaireContext = AuthenticatedTenantContext & { rolePolicy?: RolePol
 
 export const getAffaireContext = requestMemo(async (): Promise<AffaireContext> => {
   const context = await getAuthenticatedContext();
-  const policy = await readRolePolicy(context.supabase, context.tenantId);
+  const policy = await readRolePolicy(context.supabase, context.tenantId, context.membership);
   return policy.revision ? { ...context, rolePolicy: policy.roles } : context;
 });
 

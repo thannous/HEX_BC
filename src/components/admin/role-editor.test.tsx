@@ -2,10 +2,10 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_ROLES } from "@/lib/auth/role-policy";
-import { RoleEditor } from "./role-editor";
+import { RoleEditor } from "@/app/dashboard/admin/roles/role-editor";
 
 const save = vi.hoisted(() => vi.fn());
-vi.mock("./actions", () => ({ saveRoles: save }));
+vi.mock("@/app/dashboard/admin/roles/actions", () => ({ saveRoles: save }));
 
 afterEach(() => {
   cleanup();

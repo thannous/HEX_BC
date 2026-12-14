@@ -1238,7 +1238,7 @@ export async function assignDirectionProjectOwner(
   return confirmTransfer(data, error, ownerUserId);
 }
 
-function confirmTransfer(data: { user_id: string } | null, error: PostgrestError | null, ownerUserId: string) {
+function confirmTransfer(data: unknown, error: PostgrestError | null, ownerUserId: string) {
   if (error) {
     if (error.message.includes("AFFAIRE_RECIPIENT_UNAVAILABLE")) {
       throw conflict("Ce membre ne peut plus chiffrer cette affaire. Actualisez l’équipe.", undefined, "OWNER_CHANGED");
@@ -1249,7 +1249,7 @@ function confirmTransfer(data: { user_id: string } | null, error: PostgrestError
     }
     throw mapSupabaseError(error, "Impossible de réaffecter cette affaire.");
   }
-  if (data?.user_id !== ownerUserId) throw conflict("L’affaire ou son responsable a changé. Actualisez la fiche.", undefined, "OWNER_CHANGED");
+  if (!data || typeof data !== "object" || !("user_id" in data) || data.user_id !== ownerUserId) throw conflict("L’affaire ou son responsable a changé. Actualisez la fiche.", undefined, "OWNER_CHANGED");
 }
 
 export async function updateDirectionAlertStatus(input: {

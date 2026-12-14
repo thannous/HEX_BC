@@ -102,7 +102,8 @@ function createSupabaseMock(
         data: { user: { id: USER_ID } },
       })),
     },
-    rpc: vi.fn(async (_name: string, params: Record<string, unknown>) => {
+    rpc: vi.fn(async (name: string, params: Record<string, unknown>) => {
+      if (name === "read_role_policy") return { data: null, error: null };
       updatePayloads.push({
         ...(params.p_patch as Record<string, unknown>),
         updated_by: params.p_actor_user_id,

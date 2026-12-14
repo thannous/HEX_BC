@@ -631,10 +631,11 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     )
       throw badRequest("Sélection incomplète ou fichier non exploitable.");
     await complete(store, id, files);
-    await store.requireCurrentTriage(id, cmd.selection);
     const receipt = sha(cmd.operation + store.user + JSON.stringify(cmd.selection));
     const path = id + "/choices/" + receipt;
-    if (!(await store.list(id + "/choices")).includes(receipt))
+    const existing = (await store.list(id + "/choices")).includes(receipt);
+    await store.requireCurrentTriage(id, cmd.selection);
+    if (!existing)
       await store.save(
         path,
         Buffer.from(
@@ -672,6 +673,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
       .map((doc) => doc.id)
       .sort();
     const revision: Revision = { date: saved.date, receipt: cmd.receipt, documents };
+    await store.requireCurrentTriage(id, saved);
     await store.save(journal + next, Buffer.from(JSON.stringify(revision)));
     const { context } = store.access;
     // Keep an independent copy of the scope on each retained piece. Removing any one
@@ -703,6 +705,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     }
     if ((await store.list(id + "/revisions")).length !== next + 1)
       throw conflict("La sélection a changé. Reprenez le dépôt.");
+    await store.requireCurrentTriage(id, saved);
     await store.save(id + "/applied/" + cmd.receipt, Buffer.from(JSON.stringify(decision)));
     return { finished: true };
   }
@@ -721,6 +724,9 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     content.digest,
     content.file.size,
   );
+  // Reconstruction and the duplicate lookup can outlive a change of decision
+  // in another tab. Recheck before either attaching or creating a working copy.
+  await store.requireCurrentTriage(id, saved);
   if (duplicate?.message === INTAKE_DUPLICATE_MESSAGE) return record(duplicate.documentId);
   if (duplicate) throw conflict(duplicate.message);
   const form = new FormData();

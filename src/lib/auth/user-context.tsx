@@ -51,19 +51,25 @@ export function UserProvider({
   children: React.ReactNode;
 }>) {
   const [profile, setProfile] = useState<UserProfile | null>(initialProfile);
+  const [serverProfile, setServerProfile] = useState(initialProfile);
+  // A refreshed layout replaces the full snapshot, including permissions.
+  // A local account switch must also change both identity and tenant in the
+  // same render, before any consumer can reuse the previous member's data.
+  if (serverProfile !== initialProfile) {
+    setServerProfile(initialProfile);
+    setProfile(initialProfile);
+  }
 
   const value = useMemo(
     () => ({
       userEmail: initialUserEmail,
-      tenantId: initialProfile?.tenant_id ?? null,
+      tenantId: profile?.tenant_id ?? null,
       tenantName,
-      profile: profile && initialProfile && profile.tenant_id === initialProfile.tenant_id && profile.id === initialProfile.id
-        ? { ...profile, rolePolicy: initialProfile.rolePolicy, tenant_role: initialProfile.tenant_role }
-        : profile ? initialProfile : null,
+      profile,
       setProfile,
       aiDefaultSource,
     }),
-    [aiDefaultSource, initialUserEmail, initialProfile, profile, tenantName]
+    [aiDefaultSource, initialUserEmail, profile, tenantName]
   );
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>;

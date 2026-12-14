@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { requestMemo } from "@/lib/supabase/request-memo";
-import type { ServerSupabaseClient, TenantRole } from "@/lib/auth/tenant-context";
+import type { ActiveTenantMembership, ServerSupabaseClient, TenantRole } from "@/lib/auth/tenant-context";
 import {
   ACTION_KEYS, available, canOpen, DEFAULT_ROLES, nameIssue, ROLES, SCOPES,
   type Action, type PolicySnapshot,
@@ -33,16 +33,29 @@ const snapshot = z.object({ revision: z.number().int().positive(), roles: stored
 const history = z.array(snapshot.extend({ at: z.string(), by: z.string() }));
 export type PolicyHistory = z.infer<typeof history>;
 
-export const readRolePolicy = requestMemo(async (
+function parsePolicy(data: unknown, installed = true) {
+  if (data === null) return { revision: 0, roles: DEFAULT_ROLES, installed };
+  return { ...snapshot.parse(data), installed };
+}
+
+const fetchRolePolicy = requestMemo(async (
   supabase: ServerSupabaseClient, tenantId: string,
 ): Promise<PolicySnapshot & { installed: boolean }> => {
   const { data, error } = await supabase.rpc("read_role_policy", { p_tenant_id: tenantId });
   // Only an absent RPC means the application has been installed before its migration.
   // Never substitute defaults for refused, corrupted or unavailable settings.
   if (error && error.code !== "PGRST202") throw new Error("Impossible de lire les permissions.");
-  if (error || data === null) return { revision: 0, roles: DEFAULT_ROLES, installed: !error };
-  return { ...snapshot.parse(data), installed: true };
+  return parsePolicy(error ? null : data, !error);
 });
+
+export async function readRolePolicy(
+  supabase: ServerSupabaseClient, tenantId: string, membership?: ActiveTenantMembership,
+): Promise<PolicySnapshot & { installed: boolean }> {
+  if (membership?.tenant_id === tenantId && membership.affaire_role_policy !== undefined) {
+    return parsePolicy(membership.affaire_role_policy);
+  }
+  return fetchRolePolicy(supabase, tenantId);
+}
 
 export async function readRoleHistory(supabase: ServerSupabaseClient, tenantId: string) {
   const { data, error } = await supabase.rpc("read_role_history", { p_tenant_id: tenantId });

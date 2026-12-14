@@ -8,6 +8,11 @@ function client(data: unknown, code?: string) {
 }
 
 describe("Permissions des affaires", () => {
+  it("denies missing or unrecognised roles without breaking navigation", () => {
+    expect(allows(null, "assign")).toBe(false);
+    expect(allows({ tenant_role: "member" as never }, "assign")).toBe(false);
+  });
+
   it("keeps stable profile IDs and separates assignment from membership management", () => {
     const roles = structuredClone(DEFAULT_ROLES);
     roles.director.name = "Responsable études";
