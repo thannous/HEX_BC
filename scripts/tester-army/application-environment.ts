@@ -8,6 +8,17 @@ import { createLocalCiEnvironment } from "../../src/test/supabase-cli";
 export const ARMY_PR_BUILD_API_PORT = 8431;
 export const ARMY_DEFAULT_APP_PORT = 3107;
 
+/** Align main's compiler cache with the PR's inlined public origin. The
+ * allocator still rejects a busy, reserved or ephemeral port. */
+export function armyBuildStackOptions(env: Readonly<Record<string, string | undefined>>) {
+  const pr = env.GITHUB_EVENT_NAME === "pull_request";
+  const main = env.GITHUB_EVENT_NAME === "push" && env.GITHUB_REF === "refs/heads/main";
+  return {
+    ...(pr || main ? { preferredApiPort: ARMY_PR_BUILD_API_PORT } : {}),
+    ...(pr ? { applicationOnly: true } : {}),
+  };
+}
+
 /**
  * The app, build and journey environment of a backend, without the ARMY account: what run-tester-army-ci.ts gives its
  * production build and server, and what the army-build job gives the build it hands the shards (army-build.ts).
