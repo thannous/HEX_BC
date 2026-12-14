@@ -65,6 +65,12 @@ export function parse(text: string, expected: number, atMost = false): Part[] | 
 }
 
 export const available = (shift: Shift) => capacity - shift.absence;
+// The grid cell shows durations only: retyping them keeps the start already chosen for each site that stays.
+export const keepStarts = (parts: Part[], before: Part[]) =>
+  parts.map((part) => {
+    const from = before.find((old) => old.site === part.site)?.from;
+    return from === undefined ? part : { ...part, from };
+  });
 export const planKey = (parts: Part[]) =>
   layout(parts)
     .map((slot) => slot.from + slot.site + slot.to)

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { findings, findingsSummary } from "./findings";
-import { changeShift, costs, parse, planProblem, summarize, total, type Part } from "./model";
+import { changeShift, costs, keepStarts, parse, planProblem, summarize, total, type Part } from "./model";
 import { previewWeek } from "./preview-week";
 import { between, capacity, inspect, starts } from "./slots";
 
@@ -107,6 +107,27 @@ describe("planning findings", () => {
     // The plan never changes what was worked, nor its cost.
     expect(summarize(shorter.people).allocated).toBe(1680);
     expect(total(costs(shorter), (row) => row.labor)).toBe(total(costs(week), (row) => row.labor));
+  });
+  it("keeps the chosen start of each site that stays when a day's durations are retyped", () => {
+    const before: Part[] = [
+      { site: "C", hours: 4 },
+      { site: "V", hours: 3, from: 11 },
+    ];
+    const retyped = (text: string) => keepStarts(parse(text, capacity, true) as Part[], before);
+    expect(retyped("2C 3V")).toEqual([
+      { site: "C", hours: 2 },
+      { site: "V", hours: 3, from: 11 },
+    ]);
+    expect(inspect(retyped("2C 3V"), 0).free).toEqual([
+      { from: 2, to: 3 },
+      { from: 6, to: 7 },
+    ]);
+    // Shortening the second slot no longer moves it after the first one: the overlap stays and is refused.
+    expect(planProblem(retyped("4C 2V"), 0)).toBe("Clinique du Parc et La Verrière se chevauchent de 11 h à 12 h (1 h).");
+    expect(retyped("5C 2R")).toEqual([
+      { site: "C", hours: 5 },
+      { site: "R", hours: 2 },
+    ]);
   });
   it("reads a plan up to the working day and a statement to the exact presence", () => {
     expect(parse("4R", 7, true)).toEqual([{ site: "R", hours: 4 }]);

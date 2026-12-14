@@ -11,6 +11,7 @@ import {
   total,
   hours,
   h,
+  keepStarts,
   notation,
   parse,
   planProblem,
@@ -72,7 +73,8 @@ function Entry({
       }}
       onBlur={() => {
         if (draft === value) return;
-        const parts = parse(draft, plan ? capacity : shift.present, plan);
+        const typed = parse(draft, plan ? capacity : shift.present, plan);
+        const parts = plan && typeof typed !== "string" ? keepStarts(typed, shift.plan) : typed;
         const problem = typeof parts === "string" ? parts : plan ? planProblem(parts, shift.absence) : null;
         setDraft(value);
         if (typeof parts === "string" || problem) {
