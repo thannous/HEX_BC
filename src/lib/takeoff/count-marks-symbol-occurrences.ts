@@ -148,6 +148,18 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     }
     return true;
   }
+  // A shared divider can make one frame exact and its neighbour
+  // noisy. Each exposed end must contain more than a single stripe
+  // and a speck, with at least one stripe's worth of white space.
+  function extendsBoth(a: Box, b: Box, w: number, h: number, shared: number, total: number) {
+    const width = b.x1 - b.x0, height = b.y1 - b.y0;
+    if (a.x1 - a.x0 !== width || a.y1 - a.y0 !== height) return false;
+    const stripe = w === width ? width : h === height ? height : 0;
+    if (!stripe) return false;
+    const area = width * height - w * h;
+    const separate = (ink: number) => ink - shared > stripe + 1 && area - (ink - shared) >= stripe;
+    return separate(total) && separate(countInk(a.x0, a.y0, width, height));
+  }
   function covered(hit: T, rank: "exact" | "noisy" | "approximate") {
     if (interrupted()) return true;
     const b = hit.box;
@@ -174,7 +186,8 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       // dark pixel to belong to one or two disjoint full copies.
       const shared = countInk(x, y, w, h);
       const total = countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-      if (shared >= (small ? 1 : fraction) * total) {
+      if (shared >= (small ? 1 : fraction) * total &&
+        !(rank === "noisy" && !clipped && extendsBoth(a, b, w, h, shared, total))) {
         return !(rank === "noisy" && noisy && distinct(a, b));
       }
       if (!fragment) return false;

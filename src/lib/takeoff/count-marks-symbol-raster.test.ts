@@ -66,21 +66,25 @@ describe("symbol searches on a binary page", () => {
   });
 
   it.each([
-    { gap: 10, exclude: "none", dust: false },
-    { gap: 20, exclude: "none", dust: false },
-    { gap: 20, exclude: "left", dust: true },
-    { gap: 20, exclude: "right", dust: true },
-    { gap: 14, exclude: "none", dust: true },
-  ])("keeps overlapping complete frames with a gap of $gap, excluding $exclude", ({ gap, exclude, dust }) => {
+    { gap: 10, exclude: "none", dust: false, bars: [] },
+    { gap: 20, exclude: "none", dust: false, bars: [] },
+    { gap: 20, exclude: "left", dust: true, bars: [] },
+    { gap: 20, exclude: "right", dust: true, bars: [] },
+    { gap: 14, exclude: "none", dust: true, bars: [] },
+    { gap: 20, exclude: "none", dust: false, bars: [20] },
+    { gap: 20, exclude: "left", dust: false, bars: [20] },
+    { gap: 20, exclude: "right", dust: false, bars: [19] },
+    { gap: 13, exclude: "none", dust: true, bars: [13, 26] },
+  ])("keeps overlapping frames (gap $gap, bars $bars, exclude $exclude)", ({ gap, exclude, dust, bars }) => {
     const width = 160, height = 90, ink = new Uint8Array(width * height);
     const positions = [[0, 0], [60, 40], [60 + gap, 40]];
     for (const [left, top] of positions) {
       for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
-        if (x === 0 || x === 39 || y === 0 || y === 23) ink[(top + y) * width + left + x] = 1;
+        if (x === 0 || x === 39 || y === 0 || y === 23 || bars.includes(x)) ink[(top + y) * width + left + x] = 1;
       }
     }
-    // Each frame adds a vertical stroke inside its neighbour. A
-    // stray pixel in the left frame can also break the score tie.
+    // A divider can coincide with a border of the other frame.
+    // The overlap may then leave one copy exact and the other noisy.
     if (dust) ink[43 * width + 63] = 1;
     const page = { width, height, ink };
     const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 41 / width, y1: 25 / height })!;
