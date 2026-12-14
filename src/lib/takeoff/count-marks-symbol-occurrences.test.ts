@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { indexRasterPage } from "./count-marks-symbol-bits";
-import { preferCompleteSymbols, type ExcludedOrigins } from "./count-marks-symbol-occurrences";
+import { prepareCompleteSymbols, type ExcludedOrigins } from "./count-marks-symbol-occurrences";
 
 describe("choosing between complete symbol alignments", () => {
   it("stops rescoring dense hatching without accepting the undecided candidate", () => {
@@ -19,11 +19,11 @@ describe("choosing between complete symbol alignments", () => {
     const candidates = [0, 170].map(x => ({
       box: { x0: x, y0: 0, x1: x + 95, y1: height }, x: x + 47.5, y: 6, confidence: 0.96,
     }));
-    const selected = preferCompleteSymbols([], [], candidates, countInk, page, () => ++polls > 1, excluded);
+    const selected = prepareCompleteSymbols([], candidates, countInk, page, () => ++polls > 1, excluded)([]);
     expect(scored).toBeGreaterThan(0);
     expect(scored).toBeLessThan(80);
     expect(selected).toEqual([candidates[0]]);
-    const complete = preferCompleteSymbols([], [], candidates, countInk, page, () => false, excluded);
+    const complete = prepareCompleteSymbols([], candidates, countInk, page, () => false, excluded)([]);
     expect(complete).toEqual(candidates);
   });
 
@@ -35,7 +35,7 @@ describe("choosing between complete symbol alignments", () => {
     const hits = [1, 25, 50].map(x => ({
       box: { x0: x, y0: 12, x1: x + 12, y1: 24 }, x: x + 6, y: 18, confidence: 1,
     }));
-    const result = preferCompleteSymbols([], hits, [], countInk, page, () => false);
+    const result = prepareCompleteSymbols(hits, [], countInk, page, () => false)([]);
     expect(result).toEqual(hits);
   });
 });

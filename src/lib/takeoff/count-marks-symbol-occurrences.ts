@@ -52,10 +52,10 @@ function nearExcluded({ rows, width, height }: ExcludedOrigins, b: Box, suppress
 
 // Only a full-size, pixel-checked copy can absorb a shifted match or a
 // smaller crop. Unrelated approximations retain their usual distance test.
-export function preferCompleteSymbols<T extends SymbolOccurrence>(found: T[], exact: T[], anchored: T[],
+export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], anchored: T[],
   countInk: ReturnType<typeof indexRasterPage>["countInk"], page: Pick<RasterPage, "width" | "height">, expired: () => boolean,
   excluded?: ExcludedOrigins) {
-  if (!exact.length && !anchored.length && !excluded) return found;
+  if (!exact.length && !anchored.length && !excluded) return (found: T[]) => found;
   const preferred: T[] = [];
   let work = 0, stopped = false;
   function interrupted() {
@@ -122,6 +122,10 @@ export function preferCompleteSymbols<T extends SymbolOccurrence>(found: T[], ex
   for (const hit of byFit(anchored)) if (!covered(hit, "noisy")) preferred.push(hit);
   // Retain scan order for unrelated, equally good matches at the result cap.
   const selected = new Set(preferred);
-  const remaining = found.filter(hit => !covered(hit, "approximate"));
-  return collapseSymbolOccurrences(complete.filter(hit => selected.has(hit)).concat(remaining));
+  const confirmed = complete.filter(hit => selected.has(hit));
+  // Once verified, the copies survive a timeout in any later pass.
+  return (found: T[]) => {
+    const remaining = stopped || expired() ? [] : found.filter(hit => !covered(hit, "approximate"));
+    return collapseSymbolOccurrences(confirmed.concat(remaining));
+  };
 }

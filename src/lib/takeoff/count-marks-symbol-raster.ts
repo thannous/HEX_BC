@@ -1,6 +1,6 @@
 import * as bits from "./count-marks-symbol-bits";
 import {
-  collapseSymbolOccurrences, preferCompleteSymbols, type ExcludedOrigins, type SymbolOccurrence,
+  collapseSymbolOccurrences, prepareCompleteSymbols, type ExcludedOrigins, type SymbolOccurrence,
 } from "./count-marks-symbol-occurrences";
 import type { Box } from "./vectors/geometry";
 
@@ -199,6 +199,10 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   const withNoise: Pixel[] = [];
   let noiseTruncated = false;
   const anchored: typeof hits = [];
+  let combine: ((found: typeof hits) => typeof hits) | undefined;
+  function verified() {
+    return combine ??= prepareCompleteSymbols(exact, anchored, countInk, page, expired, excluded);
+  }
 
   function expired() {
     if (performance.now() < options.deadline && !options.aborted?.()) return false;
@@ -396,6 +400,8 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
         inspect(x, y, "anchor");
       }
       withNoise.length = 0;
+      // Resolve full-size matches before spending time on the coarse grid.
+      verified();
       const probeY = probes.map(start => Math.floor(start / page.width));
       for (let y = 0; y <= maxY; y += 2) {
         if (overBudget()) { limited = true; break; }
@@ -428,7 +434,8 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     if (limited) break;
   }
   const sorted = collapseSymbolOccurrences(hits);
-  let occurrences = preferCompleteSymbols(sorted, exact, anchored, countInk, page, expired, excluded);
+  const withCopies = verified();
+  let occurrences = withCopies(sorted);
   if (!limited && (sorted.length < 3 || occurrences.length < 3)) {
     const interested = keypoints(page, MAX_KEYPOINTS, options.deadline, original);
     for (const degrees of [90, 180, 270, -15, 15, -30, 30]) {
@@ -445,7 +452,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     limited ||= interested.limited;
     // Keep confirmed results if the fallback runs out of time.
     if (!expired()) {
-      const updated = preferCompleteSymbols(collapseSymbolOccurrences(hits), exact, anchored, countInk, page, expired, excluded);
+      const updated = withCopies(collapseSymbolOccurrences(hits));
       if (!expired()) occurrences = updated;
     }
   }

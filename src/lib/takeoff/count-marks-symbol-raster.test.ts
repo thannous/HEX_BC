@@ -249,6 +249,23 @@ describe("symbol searches on a binary page", () => {
     expect(result.occurrences[0].box).toEqual({ x0, y0, x1: width, y1: height });
   });
 
+  it("keeps all complete matches when the later search is interrupted", () => {
+    const positions = [[0, 0], [64, 0], [128, 0], [217, 103]];
+    const { page, symbol } = sheet(257, 127, positions);
+    let visits = 0;
+    const stopped = matchRasterSymbol(page, symbol, {
+      ...options,
+      eligible: p => {
+        if (p.x === 20 / page.width && p.y === 12 / page.height) visits++;
+        return true;
+      },
+      aborted: () => visits >= 2,
+    });
+    expect(visits).toBeGreaterThanOrEqual(2);
+    expect(stopped.limited).toBe(true);
+    expect(stopped.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(positions);
+  });
+
   it("bounds and interrupts the exact pass even when earlier copies were found", () => {
     const { page, symbol } = sheet(257, 127, [[0, 0], [64, 0], [128, 0], [217, 103]]);
     const capped = matchRasterSymbol(page, symbol, { ...options, maxHits: 3 });
