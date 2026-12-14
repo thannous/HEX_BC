@@ -62,7 +62,7 @@ async function begin({ source, href = estimate, target = href, history = false, 
 it.each([
   [estimate, false, "Réponse initiale"],
   [estimate, true, "Chargement"],
-  [`${estimate}/edit`, false, "Chargement"],
+  [`${estimate}/edit`, false, "Réponse initiale"],
   [`${estimate}/print`, false, "Chargement"],
   ["/dashboard/estimates/new", false, "Chargement"],
   [hub, false, "Accueil"],
@@ -117,6 +117,18 @@ it.each(["tab=versions", "view=overview&tab=versions", "view=estimate"])("keeps 
 });
 
 it.each([
+  estimate,
+  hub,
+  `${hub}?view=overview`,
+  `${hub}?view=estimate`,
+])("waits for the editor on a tracked link from %s", async (source) => {
+  const finish = await begin({ source, href: `${estimate}/edit` });
+  expect(screen.getByText("Consulter")).toBeVisible();
+  expect(screen.queryByText("Chargement")).toBeNull();
+  await finish();
+});
+
+it.each([
   { source: `${estimate}/edit` },
   { source: `${hub}?view=documents` },
   { source: `${hub}?tab=versions#intake` },
@@ -124,7 +136,18 @@ it.each([
   { source: `${hub}?view=estimate&metreOptions=1` },
   { source: `${hub}?view=overview&intakeDocument=id` },
   { source: `${hub}/takeoff?view=overview` },
-  { source: `${hub}?view=overview`, href: `${estimate}/edit` },
+  { source: `${hub}?view=overview`, href: `${estimate}/edit?openVersionZero=1` },
+  { source: `${hub}?view=documents`, href: `${estimate}/edit` },
+  { source: `${hub}?view=estimate&metreOptions=1`, href: `${estimate}/edit` },
+  { source: `${hub}/takeoff`, href: `${estimate}/edit` },
+  { source: hub, href: `${estimate}/edit`, target: `${other}/edit` },
+  { source: estimate, href: `${other}/edit` },
+  { source: estimate, href: `${estimate}/edit`, click: false },
+  { source: estimate, href: `${estimate}/edit`, history: true },
+  { source: estimate, href: `${estimate}/edit#ligne` },
+  { source: `${estimate}?historyPage=2`, href: `${estimate}/edit` },
+  { source: `${estimate}/edit`, href: `${other}/edit` },
+  { source: hub, href: `https://outside.invalid${estimate}/edit`, target: `${estimate}/edit` },
   { source: `${hub}?view=overview`, href: `${estimate}?historyPage=2` },
   { source: `${hub}?view=overview`, target: other },
   { source: `${hub}?view=overview`, history: true },

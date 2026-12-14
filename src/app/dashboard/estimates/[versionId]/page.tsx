@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { getEstimateSendBlockers } from "@/lib/estimates/version-lifecycle-server";
 import Link from "next/link";
+import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { notFound } from "next/navigation";
 import { GitCompareArrowsIcon, PencilIcon, PrinterIcon } from "lucide-react";
 
@@ -319,10 +320,10 @@ async function renderEstimateV3Detail(input: {
             </Link>
             <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={input.canEditVersion} />
             {input.canEditVersion ? (
-              <Link className={buttonVariants({ variant: "primary", size: "md" })} href={`/dashboard/estimates/${versionId}/edit`}>
+              <NavigationLink className={buttonVariants({ variant: "primary", size: "md" })} href={`/dashboard/estimates/${versionId}/edit`}>
                 <PencilIcon aria-hidden="true" />
                 Éditer
-              </Link>
+              </NavigationLink>
             ) : null}
           </>
         }
@@ -682,13 +683,13 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
             </Link>
             <EstimateDetailActionsMenu versionId={versionId} versionStatus={version.status} canEditVersion={canEditVersion} />
             {canEditVersion ? (
-              <Link
+              <NavigationLink
                 className={buttonVariants({ variant: "primary", size: "md" })}
                 href={`/dashboard/estimates/${versionId}/edit`}
               >
                 <PencilIcon aria-hidden="true" />
                 Éditer
-              </Link>
+              </NavigationLink>
             ) : null}
           </>
         }
