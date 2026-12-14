@@ -122,7 +122,7 @@ import {
 } from "@/hooks/useEstimateColumnOrder";
 import { EstimateColumnOrderContext } from "@/components/estimates/context/EstimateColumnOrderContext";
 import { useEstimateSectionVisibility } from "@/components/estimates/hooks/useEstimateSectionVisibility";
-import { useIsMobileViewport } from "@/hooks/useIsTablet";
+import { useCompactEstimateViewport } from "@/hooks/useIsTablet";
 import { useUiMode } from "@/hooks/useUiMode";
 import {
   type EstimateQualityFlagKey,
@@ -593,7 +593,7 @@ export function EstimateEditorTable({
   const columnPreset = columnVisibility.preset;
   const setColumnPresetAuto = columnVisibility.setPresetAuto;
   const { mode: uiMode, isSimplified } = useUiMode();
-  const isMobileViewport = useIsMobileViewport();
+  const isMobileViewport = useCompactEstimateViewport();
   const [consultationOpen, setConsultationOpen] = useState(false);
   const [priceGapsOpen, setPriceGapsOpen] = useState(false);
   const [showFullTableOnMobile, setShowFullTableOnMobile] = useState(false);
@@ -710,13 +710,10 @@ export function EstimateEditorTable({
   }, [mobileEditorLineIndex, visibleLineIdList]);
 
   useEffect(() => {
-    if (
-      mobileEditorItemId !== null &&
-      (!isMobileViewport || mobileEditorItem === null)
-    ) {
+    if (mobileEditorItemId !== null && mobileEditorItem === null) {
       setMobileEditorItemId(null);
     }
-  }, [isMobileViewport, mobileEditorItem, mobileEditorItemId]);
+  }, [mobileEditorItem, mobileEditorItemId]);
 
   const sectionLevelById = useMemo(() => {
     const map = new Map<string, number>();
@@ -2439,7 +2436,7 @@ export function EstimateEditorTable({
             currency={currency}
           />
 
-          {isMobileViewport && mobileEditorItem ? (
+          {mobileEditorItem ? (
             <MobileEstimateLineEditor
               open
               item={mobileEditorItem}
