@@ -299,6 +299,16 @@ describe("matchLine", () => {
       .toEqual(["v0", "v1", "v2", "v3"]);
   });
 
+  it("checks a grade as a whole word and keeps every grade of a shared catalogue label", () => {
+    const valves = prepareCatalogue(["316L", "304L 316", "304L 316", "316L"].map((grade, index) => article({
+      id: "v" + index, product_type: "Vanne", grade, dimensions: index === 1 ? "DN20" : "DN25",
+    })));
+    const asked = line({ product_type: "Vanne", material_precision: "316", dimension: "DN25" });
+    expect(ids(matchLine(asked, valves))).toEqual(["v2"]);
+    expect(ids(matchLine({ ...asked, material_precision: "316L" }, valves))).toEqual(["v0", "v3"]);
+    expect(ids(matchLine({ ...asked, material_precision: "304L" }, valves))).toEqual(["v2"]);
+  });
+
   it("warns when a usual name brings a size that cannot be compared with the line's", () => {
     const odOnly = prepareCatalogue([article({ id: "manchon-pvc", product_type: "Manchon", material: "PVC", dimensions: "DN32", aliases: ["manchon colle"] })]);
     const [candidate] = matchLine(line({ product_type: "manchon colle", material: "PVC", dimension: "32" }), odOnly);

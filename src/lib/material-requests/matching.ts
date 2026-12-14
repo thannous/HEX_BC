@@ -59,7 +59,7 @@ type PreparedArticle = {
   angle: number | null;
   materialWords: ReadonlySet<string>;
   /** Grade and standard words (« 304L », « EN 10255 »), compared with the line's precision. */
-  precision: Precision;
+  precision: Precision | null;
   gradeLabel: string | null;
   size: SizeReading | null;
   sizeLabel: string | null;
@@ -216,7 +216,11 @@ function sizeLabel(size: SizeReading | null) {
 }
 
 export function prepareCatalogue(articles: readonly MatchArticle[]): PreparedCatalogue {
+  const byGrade = new Map<string, Precision | null>();
   return articles.map((article) => {
+    // The same grade and standard recur across sizes. Share only within this catalogue.
+    const gradeLabel = [article.grade, article.standard].map((value) => value?.trim()).filter(Boolean).join(" ") || null;
+    if (gradeLabel && !byGrade.has(gradeLabel)) byGrade.set(gradeLabel, precisionOf(gradeLabel));
     // A size column that holds none (« pour profil 38/24 ») leaves the designation to tell it.
     const size = readSize(article.dimensions, article.material)
       ?? readSize(article.product_type, article.material)
@@ -226,8 +230,8 @@ export function prepareCatalogue(articles: readonly MatchArticle[]): PreparedCat
       words: new Set([...words(article.product_type), ...words(article.designation)]),
       angle: angleOf(article.product_type) ?? angleOf(article.designation),
       materialWords: words(article.material),
-      precision: precisionOf(article.grade, article.standard),
-      gradeLabel: [article.grade, article.standard].map((value) => value?.trim()).filter(Boolean).join(" ") || null,
+      precision: gradeLabel ? byGrade.get(gradeLabel) ?? null : null,
+      gradeLabel,
       size,
       sizeLabel: sizeLabel(size),
       references: new Set([article.reference, ...article.supplier_skus].map(referenceKey).filter(Boolean)),
@@ -238,8 +242,11 @@ export function prepareCatalogue(articles: readonly MatchArticle[]): PreparedCat
 
 type MaterialVerdict = "same" | "family" | "unknown" | "different";
 
+const PRECISION_KINDS = ["grade", "pressure", "standard", "other"] as const;
+type PrecisionKind = (typeof PRECISION_KINDS)[number];
+
 /** What a word of a precision says: a grade (« 316L », « A4 »), a pressure class (« PN16 »), a standard number. */
-function precisionKind(word: string): "grade" | "pressure" | "standard" | "other" | null {
+function precisionKind(word: string): PrecisionKind | null {
   if (["en", "iso", "din", "nf", "norme", "classe"].includes(word)) return null;
   if (/^pn\d+$/.test(word)) return "pressure";
   if (/^\d{3}[a-z]{0,2}$/.test(word) || /^a[24]$/.test(word)) return "grade";
@@ -247,22 +254,29 @@ function precisionKind(word: string): "grade" | "pressure" | "standard" | "other
   return /^\d{1,2}$/.test(word) ? null : "other";
 }
 
-type Precision = ReadonlyMap<string, ReadonlySet<string>> | null;
+// Typically one word per kind. Keep all alternatives when the label lists several.
+type Alternatives = string | string[];
+type Precision = Partial<Record<PrecisionKind, Alternatives>>;
 
-/** Classify the few words of each grade once per article and once per request line. */
-function precisionOf(...texts: Array<string | null>): Precision {
-  let kinds: Map<string, Set<string>> | null = null;
-  for (const text of texts) {
-    if (!text) continue;
-    for (const word of foldText(text).split(/[^a-z0-9]+/)) {
-      if (!word || STOP_WORDS.has(word)) continue;
-      const kind = precisionKind(word);
-      if (!kind) continue;
-      kinds ??= new Map();
-      kinds.set(kind, (kinds.get(kind) ?? new Set()).add(word));
-    }
+/** Group words once per grade label and once per request line. */
+function precisionOf(text: string | null): Precision | null {
+  if (!text) return null;
+  let kinds: Precision | null = null;
+  for (const word of foldText(text).split(/[^a-z0-9]+/)) {
+    if (!word || STOP_WORDS.has(word)) continue;
+    const kind = precisionKind(word);
+    if (!kind) continue;
+    kinds ??= {};
+    const prior = kinds[kind];
+    if (!prior) kinds[kind] = word;
+    else if (typeof prior === "string") kinds[kind] = [prior, word];
+    else prior.push(word);
   }
   return kinds;
+}
+
+function agreesWith(word: string, offered: Alternatives) {
+  return typeof offered === "string" ? offered === word : offered.includes(word);
 }
 
 /**
@@ -271,20 +285,15 @@ function precisionOf(...texts: Array<string | null>): Precision {
  * conflict; agreement on one of them with no conflict is the same precision. Without a precision on the line
  * there is nothing to compare; when the article says nothing of what the line asks, it is unknown.
  */
-function comparePrecisions(asked: Precision, offered: Precision): "none" | "same" | "unknown" | "different" {
+function comparePrecisions(asked: Precision | null, offered: Precision | null): "none" | "same" | "unknown" | "different" {
   if (!asked) return "none";
   if (!offered) return "unknown";
   let shared = false;
-  for (const [kind, words] of asked) {
-    const theirs = offered.get(kind);
-    if (!theirs) continue;
-    let agree = false;
-    for (const word of words) {
-      if (theirs.has(word)) {
-        agree = true;
-        break;
-      }
-    }
+  for (const kind of PRECISION_KINDS) {
+    const words = asked[kind];
+    const theirs = offered[kind];
+    if (!words || !theirs) continue;
+    const agree = typeof words === "string" ? agreesWith(words, theirs) : words.some((word) => agreesWith(word, theirs));
     if (!agree && kind !== "other") return "different";
     shared ||= agree;
   }
