@@ -1,3 +1,4 @@
+import { sampleHeading } from "../../vectors/sample-heading";
 import { readItemKey } from "../item-keys";
 import { indexSymbolPage } from "./symbols";
 import { mergeTextLines } from "../../vectors/labels";
@@ -7,7 +8,6 @@ import {
   emptyBox,
   extendBox,
   SegmentIndex,
-  textFrame,
   type Point,
   type Segment,
 } from "../../vectors/geometry";
@@ -44,16 +44,8 @@ export function installationRegions(e: Sheet["extraction"], reading: {
   const field = (p: Point) => !excluded.some((box) => boxContains(box, p));
   // Some schedules have no surrounding frame. Exclude the immediate sample rows
   // under an explicit heading, in its own writing direction even on a turned page.
-  const headings = e.texts.filter((text) =>
-    /^(?:l[ée]gendes?|d[ée]tail type)(?:$|[\s:–—-])/iu.test(text.str.trim())
-  ).map((text) => ({ ...text, axes: textFrame(text.angle) }));
-  const onInstallation = (point: Point) => field(point) && !headings.some((heading) => {
-    const dx = point.x - heading.x, dy = point.y - heading.y;
-    const along = heading.axes.along(dx, dy), up = heading.axes.up(dx, dy);
-    return along >= -heading.height && along <= Math.max(heading.width, 14 * heading.height)
-      && up >= -4 * heading.height && up <= heading.height;
-  });
-  return { field, onInstallation };
+  const heading = sampleHeading(e.texts);
+  return { field, onInstallation: (point: Point) => field(point) && !heading(point) };
 }
 
 export function readDeterministic(sheet: Sheet) {

@@ -1,3 +1,4 @@
+import { compareCopies, incompatibleCopies } from "./plan-inventory";
 import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "./scope-restrictions";
 import { isSameDocument } from "@/lib/takeoff/page-contributions";
 import { findPlanRevisionConflicts, getDeclaredPlanReference, hasCyclicPlanRevisionDecisions, inferPlanLogicalReference, validPlanRevisionDecisions } from "@/lib/takeoff/plan-revision-identity";
@@ -140,8 +141,7 @@ export function resolveDeducedPlanVersions(preparation: TakeoffPreparation, {
     omitted.alternate_of = keep.document_id;
   }
   const calibrationId = draft.conventions.calibration?.document_id;
-  const activePlans = combineIdenticalPlans ? plans.filter((plan) => plan.active).sort((a, b) =>
-    Number(b.document_id === calibrationId) - Number(a.document_id === calibrationId) || a.document_id.localeCompare(b.document_id)) : [];
+  const activePlans = combineIdenticalPlans ? plans.filter((plan) => plan.active).sort((a, b) => compareCopies(a, b, calibrationId)) : [];
   for (const source of activePlans) {
     if (!source.content_hash) continue;
     const prior = retained.get(source.content_hash);
@@ -149,6 +149,8 @@ export function resolveDeducedPlanVersions(preparation: TakeoffPreparation, {
       retained.set(source.content_hash, source);
       continue;
     }
+    // Never combine a conflicting manual interpretation, calibration or selection silently.
+    if (incompatibleCopies(prior, source, calibrationId)) continue;
     // Preserve both source identities and the combined page selection in the snapshot.
     prior.pages_before_deduplication ??= prior.pages;
     prior.pages = prior.pages.length && source.pages.length ? [...new Set([...prior.pages, ...source.pages])].sort((a, b) => a - b) : [];

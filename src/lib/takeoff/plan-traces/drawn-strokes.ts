@@ -91,6 +91,7 @@ export type DrawnStrokeStyle = {
   dashed: boolean;
   /** The innermost named optional-content layer it is drawn under, or null. */
   layer: string | null;
+  layerName?: string | null;
 };
 
 /** The printed strokes of a visible page, as compact arrays: segment i is segments[4i .. 4i + 4). */

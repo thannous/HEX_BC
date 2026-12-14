@@ -907,7 +907,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       .map((trace) => trace.value) ?? record.adds.slice(0, written).map(({ points }) => valueOf(points))
       .filter((value): value is PlanTraceValue => value !== null);
     const sum = values.length ? sumPlanTraceValues(values) : null;
-    const total = sum && !("refused" in sum) ? formatHandQuantity(sum.total, HAND_MEASURE_UNIT.length) : uiText("Sans échelle");
+    const total = sum && !("refused" in sum) ? [formatHandQuantity(sum.total, HAND_MEASURE_UNIT.length), sum.note].filter(Boolean).join(" · ")
+      : uiText("Sans échelle");
     const skipped = record.skipped;
     // Facts joined by « · », each a message of its own.
     const text = complete ? [ids.length > 1 ? uiFill(uiText("{count} parcours ajoutés"), { count: ids.length }) : uiText("Parcours ajouté"), total,
@@ -1512,7 +1513,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (!values.length) return null;
     const sum = sumPlanTraceValues(values);
     const valued = values.find((value): value is Extract<PlanTraceValue, { measure: "length"; metres: number }> => "metres" in value);
-    return "refused" in sum || !valued ? values[0]! : { ...valued, metres: sum.total };
+    return { value: "refused" in sum || !valued ? values[0]! : { ...valued, metres: sum.total }, note: "refused" in sum ? null : sum.note };
   }, [followShown, valueOf]);
 
   // What the page can still hold at most (the view leaves out ink and notes, so the room is never under-said): a
@@ -1563,7 +1564,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setScaleFirst(null);
     },
     follow: {
-      shown: followShown, value: followValue, room, tappedAt: followTool.tappedAt,
+      shown: followShown, value: followValue?.value ?? null, note: followValue?.note, room, tappedAt: followTool.tappedAt,
+      inspect: points => { if (size) shownFrame?.centre(halfwayAlong(points, size).point); },
+      measure: valueOf,
       take: () => void take(followShown?.polylines ?? []),
       nextCandidate: followTool.nextCandidate, toggleAxis: followTool.toggleAxis, nextPath: followTool.nextPath,
       sameStyle: () => void followTool.sameStyle().then((refusal) => {

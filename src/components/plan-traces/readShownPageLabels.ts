@@ -15,7 +15,7 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
  * pdf.js gives a page's text whatever the optional content that holds it: a page that hides a layer could give a label
  * nobody sees, so it gives none (as count-mark-labels.ts labelPageReadable). A page without text (a scan) gives none.
  */
-export type ShownPageLabels = { status: "read"; labels: LabelBlock[]; lines: string[] } | { status: "none"; reason: "hidden_layer" | "no_text" };
+export type ShownPageLabels = { status: "read"; labels: LabelBlock[]; lines: string[]; texts?: VectorText[] } | { status: "none"; reason: "hidden_layer" | "no_text" };
 export type ReadShownPageLabels = () => Promise<ShownPageLabels>;
 
 export function shownPageLabelsReader(page: PDFPageProxy,
@@ -36,7 +36,7 @@ export function shownPageLabelsReader(page: PDFPageProxy,
           angle: Math.atan2(b * xx + d * xy, a * xx + c * xy) }];
       });
       if (!texts.length) return { status: "none", reason: "no_text" };
-      return { status: "read", labels: readLabelBlocks(texts, PRESELECTION_LABEL_BLOCKS), lines: texts.map((text) => text.str) };
+      return { status: "read", labels: readLabelBlocks(texts, PRESELECTION_LABEL_BLOCKS), lines: texts.map((text) => text.str), texts };
     })().catch((caught: unknown) => {
       read = null;
       throw caught;

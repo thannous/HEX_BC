@@ -19,7 +19,7 @@ import { readDrawnStrokes, type DrawnStrokesOps, type DrawnStrokesReading } from
 export type DrawnStrokesPdfJs = { OPS: DrawnStrokesOps; AnnotationMode: { DISABLE: number } };
 
 /** What it uses of a pdf.js optional-content configuration: iterating it gives each group's id and visibility. */
-export type DrawnStrokesOptionalContent = Iterable<[unknown, { visible?: boolean }]>;
+export type DrawnStrokesOptionalContent = Iterable<[unknown, { visible?: boolean; name?: string | null }]>;
 
 /** The ids of the optional-content groups a configuration hides. */
 export function hiddenOptionalContent(config: DrawnStrokesOptionalContent | null | undefined): Set<string> {

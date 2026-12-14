@@ -92,7 +92,7 @@ export const DRAWN_SELECTION_REFUSALS = {
 export const ON_RUN_PT = 2 * DRAWN_RUN_RULES.collinearPt;
 
 /** What the selection modules share: the index's core, and the strokes it reads. */
-export type SelectionContext = { core: DrawnRunCore; strokes: DrawnStrokes };
+export type SelectionContext = { core: DrawnRunCore; strokes: DrawnStrokes; exclusion?: import("./drawn-exclusion").ExclusionReader };
 
 export type FittedPolyline = {
   points: PlanPagePoint[];

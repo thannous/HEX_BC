@@ -316,6 +316,41 @@ describe("following the drawing", () => {
     expect(taken.points.every(({ y }) => Math.abs(y * SIZE.height - 403) < 0.01)).toBe(true);
   });
 
+  it("shows a legend sample outside the total from either starting point and allows undo before saving", async () => {
+    const { state, client } = double({ pages: [page()] });
+    const m = 1000 * 72 / 25.4 / 50;
+    const strokes = { ...strokesOf({ lines: [
+      [[62, 57], [100, 57]], [[340 - 4*m, 226], [340, 226]], [[340, 226], [340, 226 - 2*m]],
+      [[340, 226], [340 + 2.4*m, 226 + 1.8*m]],
+    ] }), pageSize: SIZE };
+    const plan = frame({ printedLabels: async () => ({ status: "read", labels: [], lines: ["LÉGENDE"],
+      texts: [{ str: "LÉGENDE", x: 38, y: 33, height: 8, width: 40, angle: 0 }] }) }, { status: "read", strokes });
+    mount(client, { frame: plan });
+    await startTool("Suivre un trait du plan");
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    const action = (name: string) => within(card()).getByRole("button", { name });
+    tap(77, 57);
+    expect(action("Prendre ce parcours")).toBeDisabled();
+    tap(77, 57);
+    expect(state.commands).toEqual([]);
+    for (const [x, y] of [[77, 57], [220, 226], [340, 150], [408, 277]]) {
+      tap(x, y);
+      fireEvent.click(action("Tous les traits de ce style"));
+      await waitFor(() => expect(card()).toHaveTextContent("3 traits de ce style · 9,00 m"));
+      expect(card()).toHaveTextContent("Légende · 0,67 m · Hors total");
+      expect(screen.getByTestId("mesures-main-exclu")).toBeInTheDocument();
+      fireEvent.click(action("Voir"));
+      expect(plan.centre).toHaveBeenCalled();
+      fireEvent.click(action("Réintégrer"));
+      expect(card()).toHaveTextContent("4 traits de ce style · 9,67 m");
+      fireEvent.click(action("Exclure"));
+      expect(action("Prendre les 3 traits")).toBeEnabled();
+    }
+    fireEvent.click(action("Prendre les 3 traits"));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures).toHaveLength(3);
+  });
+
   it("takes every run of a pen as tracés of their own, their count and total said first, one « Annuler » for all", async () => {
     const { state, client } = double({ pages: [page()] });
     mount(client, { frame: networkFrame() });

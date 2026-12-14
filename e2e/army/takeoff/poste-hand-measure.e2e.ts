@@ -450,7 +450,16 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await panSheet(ui, { x: dimension.x, y: dimension.y + (down ? -120 : 120) }, 0, down ? away : -away);
       expect(await onTopAt(ui, dimension.x, dimension.y)).toBe("plan");
       await penOnSheet(ui, dimension, dimension);
+      // A printed dimension is selectable, but cannot enter the measurement until explicitly restored.
+      await expect(stroke).toContainText("Cotation · Sans échelle · Hors total");
+      const take = stroke.getByRole("button", "Prendre ce parcours", exact);
+      await expect(take).toBeDisabled();
+      await stroke.getByRole("button", "Réintégrer", exact).click();
       await expect(stroke).toContainText(/Trait sélectionné/);
+      await expect(stroke).toContainText("Cotation · Sans échelle · Inclus");
+      await expect(take).toBeEnabled();
+      await stroke.getByRole("button", "Exclure", exact).click();
+      await expect(take).toBeDisabled();
       const uncovered = await app.screenshot("tablette-paysage-degage");
       await recordEvidence(army, "MAIN02", { projectId: seeded.projectId, itemId, screenshots: [portrait, aiming, posteWindow, landscape, uncovered] });
     });

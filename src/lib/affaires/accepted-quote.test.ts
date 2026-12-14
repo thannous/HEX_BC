@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import * as XLSX from "xlsx";
-import { confirmationSchema, parseQuoteLine, quoteCents, quoteTotal } from "./accepted-quote";
+import { confirmationSchema, parseQuoteLine, quoteCents, quoteTotal, reviewQuoteScope } from "./accepted-quote";
+import { readPositionedQuotePages } from "./accepted-quote-pdf";
 import { extractQuote } from "./accepted-quote-extraction";
 import { affaireIntakeClassificationAiResultSchema, affaireIntakeDocumentKindSchema } from "./intake";
 import { comparisonAmounts } from "./plan-set-comparison";
@@ -62,6 +63,76 @@ describe("reprise de devis", () => {
     expect(result.rows).toHaveLength(2);
     expect(result.rows[0]).toEqual({ ...input, source: "P. 1 · ligne 2" });
     expect(quoteTotal(result.rows.map(row => parseQuoteLine(row)!))).toBe(7502);
+  });
+
+  it.each([0,1,2,3,4,5,6,7])("préserve les mentions et rapproche le montant de la présentation %i", async mask => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    const print = (y: number, ...cells: string[]) => cells.forEach((value,i) => {
+      if (value) page.drawText(value, { x: [20,230,315,355,410,496][i], y, size: y === 812 ? 12 : 9 });
+    });
+    if (mask & 1) print(812, "DEVIS FICTIF / ESSAI LOCAL - SANS ENGAGEMENT");
+    print(780, "Désignation", "Commentaire", "Qté", "U", "P.U.", "Prix total");
+    print(756, "Tube aller", "", "24", "m", "45,00", "1 080,00");
+    print(744, "hors gaine");
+    print(732, "avec raccords");
+    print(698, "Tube retour", "", "24", "m", "50,00", "1 200,00");
+    print(686, "en gaine");
+    print(674, "avec isolation");
+    if (mask & 2) print(649, "Raccord optionnel", "", "0", "u", "18,00", "0,00");
+    if (mask & 4) print(578, "Total HT", "", "", "", "", "2 280,00");
+    const { rows, mentions } = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf"));
+    const lines = rows.filter(r => !r.unquantified).map(row => parseQuoteLine(row)!);
+    expect(lines.map(l => l.title)).toEqual(["Tube aller hors gaine avec raccords", "Tube retour en gaine avec isolation"]);
+    expect(quoteTotal(lines)).toBe(228000);
+    const option = mentions.find(m => m.option);
+    expect(!!option).toBe(!!(mask & 2));
+    const choices = option ? [{ source: option.source, target: null, reason: "Option non vendue" }] : [];
+    expect(reviewQuoteScope(mentions, lines, choices).pending).toEqual([]);
+    if (option) expect(reviewQuoteScope(mentions, lines, []).pending).toEqual([option]);
+    const short = lines.map(l => ({ ...l, title: l.title.split(" ").slice(0, 2).join(" ") }));
+    expect(quoteTotal(short)).toBe(228000);
+    expect(reviewQuoteScope(mentions, short, choices).pending.map(m => m.text))
+      .toEqual(["hors gaine", "avec raccords", "en gaine", "avec isolation"]);
+  });
+
+  it.each(["", "–"])("requires a decision for an option with zero quantity and an empty total %s", async total => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage();
+    [...table.slice(0, 3), ["A03", "Raccord optionnel", "u", "0", "18,00", total]].forEach((row, i) =>
+      row.forEach((value, j) => { if (value) page.drawText(value, { x: [35, 95, 305, 355, 410, 496][j], y: 740 - i * 22, size: 9 }); }));
+    const result = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf"));
+    expect(result.rows[2]).toMatchObject({ price: "", unquantified: true });
+    expect(reviewQuoteScope(result.mentions, result.rows.slice(0, 2), []).pending)
+      .toMatchObject([{ text: "Raccord optionnel", option: true }]);
+  });
+
+  it("preserves exclusions in a fallback table, after totals and on a continuation without prices", () => {
+    const mentions: import("./accepted-quote").QuoteMention[] = [];
+    readPositionedQuotePages([[{ cells: ["Désignation","U","Qté","P.U."], bounds: null },
+      { cells: ["hors gaine"], bounds: null }, { cells: ["Conditions de vente : hors isolation"], bounds: null }],
+      [{ cells: ["Exclus : raccords"], bounds: null }]], mentions);
+    expect(mentions.map(m => m.text)).toEqual(["hors gaine", "Conditions de vente : hors isolation", "Exclus : raccords"]);
+  });
+
+  it("rejects a billed option also marked as excluded or assigned to another source", () => {
+    const mention = { source:"P. 1 · ligne 2", text:"Option A", attachedTo:"P. 1 · ligne 2", option:true };
+    const lines = [{source:mention.source,title:mention.text}, {source:"Saisie manuelle",title:mention.text}];
+    for (const target of [null, 1]) expect(reviewQuoteScope([mention],lines,[{source:mention.source,target,reason:"Écarté"}]).pending).toEqual([mention]);
+    expect(reviewQuoteScope([mention],lines,[]).pending).toEqual([]);
+  });
+
+  it("demande un motif pour retirer une option à quantité nulle même sans colonne de total", async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([595, 842]);
+    [["N", "Désignation", "Unité", "Qté", "PU HT"], ["01", "Tube neuf", "m", "20", "12"],
+      ["02", "Option isolation", "u", "0", "18"], ["03", "Vanne", "u", "2", "21"]].forEach((row, i) =>
+      row.forEach((value, j) => page.drawText(value, { x: [24, 58, 300, 360, 430][j], y: 765 - i * 22, size: 9 })));
+    const result = await extractQuote(new File([Uint8Array.from(await pdf.save())], "vente.pdf", { type: "application/pdf" }));
+    const option = result.rows.find(row => row.title === "Option isolation");
+    expect(option?.unquantified).toBe(true);
+    expect(reviewQuoteScope(result.mentions, result.rows.filter(row => row !== option), []).pending)
+      .toMatchObject([{ text: "Option isolation", attachedTo: option?.source, option: true }]);
   });
 
   it("retrouve les postes après une coupure et sur une page sans en-tête, avec des colonnes vides", async () => {

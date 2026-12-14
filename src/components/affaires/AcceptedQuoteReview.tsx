@@ -6,7 +6,8 @@ import { LeaveImportGuard } from "@/components/products/costing-workbook/LeaveIm
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, quoteTotal, type QuoteInput } from "@/lib/affaires/accepted-quote";
+import { MAX_QUOTE_LINES, parseQuoteLine, quoteAmount, quoteCents, quoteTotal, type QuoteInput, type QuoteMention } from "@/lib/affaires/accepted-quote";
+import { QuoteScopeReview, resolveScope, type Choices } from "./QuoteScopeReview";
 import { formatCurrency, SUPPORTED_ESTIMATE_CURRENCIES, type SupportedEstimateCurrency } from "@/lib/money";
 
 const blank = { title: "", unit: "", quantity: "", price: "", source: "Saisie manuelle" };
@@ -17,7 +18,7 @@ const columns = [
 
 export function AcceptedQuoteReview({ projectId, documentId, review }: {
   projectId: string; documentId: string;
-  review: { rows: QuoteInput[]; scope: string; ignored: number; sha256: string; updatedAt: string };
+  review: { rows: QuoteInput[]; fileName: string; mentions?: QuoteMention[]; scope: string; ignored: number; sha256: string; updatedAt: string };
 }) {
   const [rows, setRows] = useState<{ id: number; row: QuoteInput; excluded?: boolean }[]>(
     () => (review.rows.length ? review.rows : [blank]).map((row, id) => ({ id, row }))
@@ -30,7 +31,10 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const parsed = rows.map(({ row }) => parseQuoteLine(row));
+  const [choices, setChoices] = useState<Choices>({});
+  const scope = resolveScope(review.mentions ?? [], rows, choices);
+  const { pending, decisions } = scope;
+  const parsed = scope.combined.map(item => parseQuoteLine(item));
   const lines = parsed.flatMap((line, index) => line && !rows[index].excluded ? [line] : []);
   const includedCount = rows.filter(item => !item.excluded).length;
   const total = lines.length === includedCount && includedCount ? quoteTotal(lines) : null;
@@ -48,15 +52,15 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
   }
 
   async function save() {
-    if (!matches || !confirmed || busy) return;
-    if (new TextEncoder().encode(JSON.stringify(lines)).length > 950_000) {
+    if (!matches || !confirmed || busy || pending.size) return;
+    if (new TextEncoder().encode(JSON.stringify({ lines, decisions })).length > 950_000) {
       setError("Le devis est trop volumineux. Raccourcissez les libellés avant de confirmer.");
       return;
     }
     setBusy(true);
     try {
       const result = await confirmQuoteAction(projectId, documentId, {
-        lines, totalCents: soldCents, discountCents, currency, confirmed, sha256: review.sha256, updatedAt: review.updatedAt,
+        lines, decisions, totalCents: soldCents, discountCents, currency, confirmed, sha256: review.sha256, updatedAt: review.updatedAt,
       });
       if (result.error) setError(result.error);
       else setDirty(false);
@@ -79,14 +83,24 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
       {(unquantified > 0 || excluded > 0) && <div className="mt-2 flex flex-wrap items-center gap-2">
         {unquantified > 0 && <Button size="sm" variant="outline" type="button" onClick={() => {
           edited();
+          const removed = new Set(rows.filter(item => item.row.unquantified).map(item => item.id));
+          setChoices(Object.fromEntries(Object.entries(choices).filter(([, choice]) => choice.id === null || !removed.has(choice.id))));
           setRows(rows.map(item => item.row.unquantified ? { ...item, excluded: true } : item));
         }}>Écarter les {unquantified} postes sans quantité ou à zéro</Button>}
         {excluded > 0 && <Button size="sm" variant="ghost" type="button" onClick={() => {
           edited();
+          const restored = new Set(rows.filter(item => item.excluded).map(item => item.row.source));
+          const next = { ...choices };
+          for (const mention of review.mentions ?? []) {
+            if (mention.option && mention.attachedTo && restored.has(mention.attachedTo)) delete next[mention.source];
+          }
+          setChoices(next);
           setRows(rows.map(item => item.excluded ? { ...item, excluded: false } : item));
         }}>Rétablir les {excluded} postes écartés</Button>}
       </div>}
     </div>
+    {/\.pdf$/i.test(review.fileName) && <QuoteScopeReview {...{ projectId, documentId, rows, scope, choices }}
+      fileName={review.fileName} onChange={next => { edited(); setChoices(next); }} />}
     <div className="max-h-[50vh] overflow-auto rounded-card border">
       <table className="w-full text-left text-sm tabular-nums" aria-label="Postes du devis accepté">
         <thead className="sticky top-0 z-10 bg-surface-subtle"><tr>
@@ -109,13 +123,19 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
                 }} />
               {key === "title" && <>
                 <small className="block pt-1 text-muted-foreground">{row.source}</small>
+                {scope.append.get(id)?.map((text, i) => <small key={i} className="block">+ {text}</small>)}
+                {scope.combined[index].title.length > 400 && <small className="text-warning">Libellé trop long, limitez-le à 400 caractères.</small>}
                 {!line && row.reviewNote && <small className="block pt-1 text-warning">{row.reviewNote}</small>}
               </>}
             </td>)}
             <td className="whitespace-nowrap p-2 pt-4 text-right">{line ? formatCurrency(quoteAmount(line)!, currency) :
               <span className="text-warning">À vérifier</span>}</td>
             <td className="p-2"><Button variant="ghost" aria-label={`Retirer le poste ${index + 1}`}
-              onClick={() => { edited(); setRows(rows.filter(item => item.id !== id)); }}>Retirer</Button></td>
+              onClick={() => {
+                edited();
+                setChoices(Object.fromEntries(Object.entries(choices).filter(([, choice]) => choice.id !== id)));
+                setRows(rows.filter(item => item.id !== id));
+              }}>Retirer</Button></td>
           </tr>;
         })}</tbody>
       </table>
@@ -141,11 +161,11 @@ export function AcceptedQuoteReview({ projectId, documentId, review }: {
         </strong></p>
       </div>
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={confirmed} disabled={!matches} onChange={event => setConfirmed(event.target.checked)} />
+        <input type="checkbox" className="mt-1" checked={confirmed} disabled={!matches || pending.size > 0} onChange={event => setConfirmed(event.target.checked)} />
         Je confirme que le client a accepté ce devis et que les postes correspondent à la vente. La référence sera définitive.
       </label>
       {error && <p role="alert" className="text-danger">{error}</p>}
-      <Button className="justify-self-start" disabled={!confirmed || !matches || busy} onClick={save}>
+      <Button className="justify-self-start" disabled={!confirmed || !matches || busy || pending.size > 0} onClick={save}>
         {busy ? "Validation en cours…" : "Figer la référence"}
       </Button>
     </section>

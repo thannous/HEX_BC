@@ -32,7 +32,7 @@ export default async function AcceptedQuotePage({ params }: {
       parents={[{ label: "Dossier", href: dossier }]} />
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 className="break-all font-semibold">{frozen?.file_name ?? review?.fileName}</h2>
-      {!frozen && <a className="text-sm text-primary underline" target="_blank" rel="noopener noreferrer"
+      {!frozen && !/\.pdf$/i.test(review.fileName) && <a className="text-sm text-primary underline" target="_blank" rel="noopener noreferrer"
         href={affaireIntakeFileUrl(projectId, documentId, "preview") + (/\.pdf$/i.test(review.fileName) ? "" : "?download=1")}>
         Consulter l’original
       </a>}
@@ -52,6 +52,9 @@ export default async function AcceptedQuotePage({ params }: {
         </div>
         </> : <p>La comparaison des plans est désactivée pour cette entreprise.</p>}
       </section>
+      {frozen.lines[0].scopeReview?.map(item => <p key={item.source} className="break-words text-sm">
+        {item.source} · {item.text} · {item.target === null ? `Hors prestation · ${item.reason}` : `Poste ${item.target + 1}`}
+      </p>)}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm tabular-nums">
           <caption className="py-2 text-left">Postes vendus · {frozen.sha256.slice(0, 8)} · validation du {new Date(frozen.confirmed_at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })}</caption>

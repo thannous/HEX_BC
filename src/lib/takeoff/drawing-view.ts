@@ -57,7 +57,7 @@ export function drawingPurpose(plan: Plan, page: number): DrawingKind | undefine
   const selected = triage?.accepted && triage.pages.find(row => row.page === page && row.proposal !== "review");
   if (selected) {
     if (selected.type === "schema") return "synoptique";
-    if (selected.type === "coupe") return "coupe";
+    if (selected.type === "coupe" || selected.type === "detail") return selected.type;
     // A generic network or architecture label alone cannot turn a schematic into a scaled plan.
     if (selected.type === "reseau" || selected.type === "architecture") {
       const explicit = view?.pages?.find(row => row.page === page)?.kind;
