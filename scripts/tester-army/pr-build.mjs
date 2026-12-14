@@ -12,6 +12,19 @@ const git = (ref) => execFileSync("git", ["rev-parse", "--verify", ref], { encod
 const successful = (entry) => entry?.status === "completed" && entry.conclusion === "success";
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
 
+// Match repeated bundles farther apart than the cache action’s default window.
+// The consumer auto-detects either tar format, always after digest verification.
+export function packArchive(directory, archive) {
+  const args = ["-cf", archive, "-C", directory, "."];
+  const options = { env: { PATH: process.env.PATH }, stdio: "pipe" };
+  try {
+    execFileSync("tar", ["--use-compress-program=zstd -q -T2 -3 --long=27", ...args], options);
+  } catch {
+    console.log("PR build compression failed. Repacking the archive without zstd.");
+    execFileSync("tar", args, options);
+  }
+}
+
 async function digest(file) {
   if (!(await lstat(file)).isFile()) throw new Error("Expected a regular build archive");
   const hash = createHash("sha256");
@@ -169,7 +182,7 @@ async function main([command, directory, cache], env = process.env) {
   if (command === "pack") {
     await confirmBase(pull.base.sha, base, metadata(env.GITHUB_TOKEN, AbortSignal.timeout(6000)));
     await mkdir(cache, { recursive: true });
-    execFileSync("tar", ["-cf", archive, "-C", directory, "."]);
+    packArchive(directory, archive);
     await writeFile(receipt, JSON.stringify({ run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT) }));
     await appendFile(env.GITHUB_OUTPUT, `base=${base}\ntree=${tree}\nsha256=${await digest(archive)}\n`);
     return;

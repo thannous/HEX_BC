@@ -1228,15 +1228,15 @@ jobs:
   # fail-safe empty file list is one shard of the whole full selection. The
   # army-takeoff job is the check.
   army-takeoff-shard:
-    name: army-takeoff shard ${{ matrix.shard }}/${{ matrix.total }}
+    name: &takeoff-shard-name army-takeoff shard ${{ matrix.shard }}/${{ matrix.total }}
     needs: [army-select, army-build]
-    if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.full_only_mode != 'none' && (github.event_name != 'pull_request' || needs.army-select.outputs.takeoff_remaining != '[]') }}
+    if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.full_only_mode != 'none' && github.event_name != 'pull_request' }}
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && needs.army-select.outputs.takeoff_remaining || needs.army-select.outputs.takeoff_shards) }}
+        include: ${{ fromJSON(needs.army-select.outputs.takeoff_shards) }}
     env:
       CI: "1"
       DO_NOT_TRACK: "1"
@@ -1437,6 +1437,26 @@ jobs:
           # A rerun replaces the artifact of the attempt before it: the name stays unique.
           overwrite: true
 
+  # Remaining PR shards can prepare their private database as soon as the
+  # selector finishes. Only the verified build may be consumed, as above.
+  army-takeoff-pr-shard:
+    name: *takeoff-shard-name
+    needs: [army-select]
+    if: ${{ !cancelled() && needs.army-select.result == 'success' && needs.army-select.outputs.full_only_mode != 'none' && needs.army-select.outputs.takeoff_remaining != '[]' && github.event_name == 'pull_request' }}
+    runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.army-select.outputs.takeoff_remaining) }}
+    env:
+      CI: "1"
+      DO_NOT_TRACK: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_TELEMETRY_DISABLED: "1"
+      SUPABASE_TELEMETRY_DISABLED: "1"
+    steps: *takeoff-shard-steps
+
   army-takeoff-pr-first:
     name: army-takeoff shard ${{ matrix.shard }} (préparé)
     needs: [army-pr-scope, proof]
@@ -1635,7 +1655,7 @@ jobs:
   # succeeded and their evidence ran exactly the selected full-only journeys.
   army-takeoff:
     name: ${{ github.event.pull_request.draft && 'Brouillon · army-takeoff' || 'army-takeoff' }}
-    needs: [army-select, army-takeoff-shard, army-takeoff-pr-first, proof]
+    needs: [army-select, army-takeoff-shard, army-takeoff-pr-shard, army-takeoff-pr-first, proof]
     if: ${{ !cancelled() && (github.event.pull_request.draft != true || needs.proof.outputs.prepare == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1743,7 +1763,7 @@ jobs:
           PLAN_DIR: ${{ steps.verifier.outputs.ready != 'true' && needs.army-select.outputs.full_only_mode == 'none' && '.' || 'army-critical-selection' }}
           SELECT_RESULT: ${{ needs.army-select.result }}
           FIRST_RESULT: ${{ github.event_name == 'pull_request' && format(',army-takeoff-pr-first={0}', needs.army-takeoff-pr-first.result) || '' }}
-          SHARDS_RESULT: ${{ needs.army-takeoff-shard.result }}
+          SHARDS_RESULT: ${{ github.event_name == 'pull_request' && needs.army-takeoff-pr-shard.result || needs.army-takeoff-shard.result }}
         run: >-
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/aggregate-shards.ts takeoff
           --plan "$RUNNER_TEMP/$INPUT_DIR/$PLAN_DIR/selection.json"
