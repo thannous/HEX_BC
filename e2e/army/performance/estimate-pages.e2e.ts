@@ -28,7 +28,7 @@ const PAGES = [
   { page: "print", suffix: "/print", content: '.estimate-document [aria-label="Lignes du devis"] tbody tr' },
 ] as const;
 
-type Recorder = { contentMs: number | null; longTasks: Array<{ startMs: number; durationMs: number }> };
+type Recorder = { contentMs: number | null; pendingFetches: number; longTasks: Array<{ startMs: number; durationMs: number }> };
 type Fixture = {
   corpus: string; runPrefix: string; projectId: string; versionId: string; expectedItems: number;
   expectedTotals: number[]; workbook: { sha256: string };
@@ -55,9 +55,16 @@ armyTest(
       if (window.top !== window) return;
       const page = pages.find(({ pathname }) => location.pathname === pathname);
       if (!page) return;
-      const recorder: Recorder = { contentMs: null, longTasks: [] };
+      const recorder: Recorder = { contentMs: null, pendingFetches: 0, longTasks: [] };
       (window as typeof window & { __armyEstimatePages?: Recorder }).__armyEstimatePages = recorder;
       performance.setResourceTimingBufferSize(2_000);
+      // Resource Timing lists a request only once it has ended: the fetches still in flight are counted here, so a
+      // slow read is never left out of a visit. A response's body still being read ends as a new timeline entry.
+      const nativeFetch = window.fetch;
+      window.fetch = (...request) => {
+        recorder.pendingFetches += 1;
+        return nativeFetch(...request).finally(() => { recorder.pendingFetches -= 1; });
+      };
       if (PerformanceObserver.supportedEntryTypes.includes("longtask")) {
         new PerformanceObserver((list) => {
           for (const entry of list.getEntries()) recorder.longTasks.push({ startMs: entry.startTime, durationMs: entry.duration });
@@ -84,18 +91,16 @@ armyTest(
         // The editor is open once its draft lock is held and its lines can be typed in.
         if (page === "edit") await waitForDraftLease({ app, browser, screen });
         await expect.poll(async () => (await measure(browser)).lcpMs, { timeout: 15_000 }).toBeTruthy();
-        // Settled: no request has started or ended and no long task has been reported for a second (fifteen at
-        // most). Both pages the server renders still load deferred fragments and hydrate after their load event.
+        // Settled: no fetch is in flight, and no request has ended and no long task has been reported for a second
+        // (fifteen at most). Both pages the server renders still load deferred fragments and hydrate after their load.
         await browser.evaluate(async () => {
           const recorder = (window as typeof window & { __armyEstimatePages?: Recorder }).__armyEstimatePages!;
           const deadline = performance.now() + 15_000;
           let seen = "";
           let quietSince = performance.now();
           while (performance.now() < deadline) {
-            const entries = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
-            const pending = entries.filter((entry) => entry.responseEnd === 0).length;
-            const state = `${entries.length}/${recorder.longTasks.length}`;
-            if (state !== seen || pending > 0) {
+            const state = `${performance.getEntriesByType("resource").length}/${recorder.longTasks.length}`;
+            if (state !== seen || recorder.pendingFetches > 0) {
               seen = state;
               quietSince = performance.now();
             } else if (performance.now() - quietSince >= 1_000) break;
