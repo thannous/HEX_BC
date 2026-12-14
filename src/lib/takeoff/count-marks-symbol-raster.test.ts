@@ -99,9 +99,16 @@ describe("symbol searches on a binary page", () => {
   });
 
   it.each([
-    { w: 80, h: 12, drawing: true, split: false }, { w: 80, h: 12, drawing: true, split: true },
-    { w: 90, h: 8, drawing: false, split: false }, { w: 90, h: 8, drawing: false, split: true },
-  ])("separates parallel strokes with a white gap on a $w × $h frame (gap $split)", ({ w, h, drawing, split }) => {
+    { w: 80, h: 12, drawing: true, shape: "thick", exclude: false },
+    { w: 80, h: 12, drawing: true, shape: "pinholes", exclude: false },
+    { w: 80, h: 12, drawing: true, shape: "pair", exclude: false },
+    { w: 80, h: 12, drawing: true, shape: "pipe", exclude: false },
+    { w: 80, h: 12, drawing: true, shape: "pipe", exclude: true },
+    { w: 90, h: 8, drawing: false, shape: "thick", exclude: false },
+    { w: 90, h: 8, drawing: false, shape: "pinholes", exclude: false },
+    { w: 90, h: 8, drawing: false, shape: "pair", exclude: false },
+  ])("separates $w × $h frames ($shape, exclude $exclude)", ({ w, h, drawing, shape, exclude }) => {
+    const split = shape === "pair" || shape === "pipe";
     const width = 200, height = 70, ink = new Uint8Array(width * height);
     for (let y = 0; y < h; y++) for (let x = 0; x < w + 3; x++) {
       const rail = y === 0 || y === h - 1;
@@ -110,12 +117,19 @@ describe("symbol searches on a binary page", () => {
       const side = split ? [0, 3, w - 1, w + 2].includes(x) : x < 4 || x >= w - 1;
       if (rail || side) ink[(30 + y) * width + 100 + x] = 1;
     }
+    if (shape === "pinholes") {
+      ink[(h === 8 ? 32 : 33) * width + 102] = 0;
+      ink[(h === 8 ? 35 : 38) * width + 102] = 0;
+    }
+    // A crossing pipe fills the gap on the left. Only the two
+    // right sides now show that these are two separate frames.
+    if (shape === "pipe") for (let y = 20; y <= 52; y++) ink.fill(1, y * width + 101, y * width + 103);
     const page = { width, height, ink };
     const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: (w + 1) / width, y1: (h + 1) / height })!;
-    const matches = matchRasterSymbol(page, symbol, { ...options, drawing });
+    const matches = matchRasterSymbol(page, symbol, { ...options, drawing, eligible: p => !exclude || p.x * width < 141 });
     expect(matches.limited).toBe(false);
     const origins = matches.occurrences.map(hit => hit.box.x0).sort((a, b) => a - b);
-    if (split) expect(origins).toEqual([0, 100, 103]);
+    if (split) expect(origins).toEqual(exclude ? [0, 100] : [0, 100, 103]);
     else {
       expect(origins).toHaveLength(2);
       expect(origins[0]).toBe(0);
