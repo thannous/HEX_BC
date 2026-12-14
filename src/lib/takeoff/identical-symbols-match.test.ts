@@ -212,6 +212,19 @@ describe("a match in slices that never holds the process long", () => {
 });
 
 describe("the copy framed on a scan of many", () => {
+  it("preserves two nearby frames whose strokes were distinguished on the scan", () => {
+    const width = 160, height = 90, ink = new Uint8Array(width * height);
+    for (const [left, top] of [[0, 0], [60, 40], [70, 40]]) {
+      for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
+        if (x === 0 || x === 39 || y === 0 || y === 23) ink[(top + y) * width + left + x] = 1;
+      }
+    }
+    const box = { x0: 0, y0: 0, x1: 41 / width, y1: 25 / height };
+    const answer = identicalRasterSymbols({ width, height, ink }, box, performance.now() + 10_000, undefined, undefined, true);
+    expect(answer.status).toBe("raster");
+    expect(answer.occurrences.map(hit => Math.round(hit.box.x0 * width))).toEqual([0, 60, 70]);
+  });
+
   it("keeps the framed copy, first, past the raster matcher's 200 results", () => {
     // 225 separated L shapes on a fictional scan (15 by 15, 30 px apart), each 12 by 12 px, strokes 2 px thick.
     const side = 15, pitch = 30, size = side * pitch;

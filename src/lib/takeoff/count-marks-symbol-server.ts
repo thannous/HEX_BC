@@ -255,8 +255,12 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
     if (signal.aborted) throw conflict(INTERRUPTED);
     // A read cut short by the deadline says nothing of the page: the search is out of time, as when its reader cannot open.
     if (!sourceFrame) throw performance.now() >= deadline ? internalError(UNFINISHED) : badRequest("La page de l’exemple n’est pas lisible.");
-    reader = await openSymbolReader(thread, { bytes: sourceBytes, key: first.plan.answerId, ...sourceFrame }, command.example.box,
-      deadline, signal).catch(() => { if (signal.aborted) return null; throw internalError(UNFINISHED); });
+    // Only the example's bytes live across calls. Keep its parser only for another selected page in that same plan.
+    const sourcePages = first.source.pages;
+    const multiplePages = !first.sent && first.pages.some(page => page !== sourceFrame.page && first.scope.has(page) &&
+      (!first.kept || first.kept.includes(page)) && (!sourcePages.length || sourcePages.includes(page)));
+    reader = await openSymbolReader(thread, { bytes: sourceBytes, key: first.plan.answerId, ...sourceFrame, multiplePages },
+      command.example.box, deadline, signal).catch(() => { if (signal.aborted) return null; throw internalError(UNFINISHED); });
     if (signal.aborted) throw conflict(INTERRUPTED);
     if (!reader) throw badRequest(UNSUITABLE);
     const search = reader.search;
@@ -350,7 +354,10 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
           const wanted = pages.slice(pages.indexOf(page)).filter((number) =>
             withinSeal(number) && (!selected || selected.has(number)) && !seen.has(plan.sha256 + ":" + number))
             .slice(0, SYMBOL_SEARCH_LIMITS.pages - pagesStarted + 1);
-          const found = bytes ? await pageFrames(thread, bytes, wanted, signal, deadline, true).catch(() => []) : [];
+          // A single selected page of the original bytes was already measured at open.
+          const sourceOnly = plan === first.plan && bytes === sourceBytes && wanted.length === 1 && wanted[0] === sourceFrame.page;
+          const found = sourceOnly ? [sourceFrame]
+            : bytes ? await pageFrames(thread, bytes, wanted, signal, deadline, true).catch(() => []) : [];
           if (signal.aborted) throw conflict(INTERRUPTED);
           frames = new Map(found.map((frame) => [frame.page, frame.geometry]));
         }
@@ -401,7 +408,11 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
     const result = symbolSearchResultSchema.parse(data);
     return currentSearchResult(access, result, await readPreparationRecord(context, projectId));
   } finally {
-    void reader?.close();
-    taken.release();
+    // An interrupted search can still own the PDF reader process.
+    try {
+      await reader?.close();
+    } finally {
+      taken.release();
+    }
   }
 }

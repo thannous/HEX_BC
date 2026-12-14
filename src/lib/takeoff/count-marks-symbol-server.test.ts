@@ -55,9 +55,11 @@ function snapshot(plan: typeof plans[number]) {
 
 let copyCheck: { promise: Promise<unknown>; resolve: (value: unknown) => void };
 let lastCopyAsked: boolean;
+let sourcePages: number[];
 type Saved = { data: null; error: { message: string } };
 let save: ReturnType<typeof vi.fn<(args: unknown) => Saved>>;
 let order: string[];
+const frames = vi.fn(async (_op: string, args: { pages: number[] }) => args.pages.map((page) => ({ page, geometry })));
 const close = vi.fn(async () => { order.push("close"); });
 const release = vi.fn(() => { order.push("release"); });
 
@@ -65,11 +67,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   order = [];
   lastCopyAsked = false;
+  sourcePages = [1];
   copyCheck = Promise.withResolvers();
   const session = createSupabaseFake({
     tables: {
       takeoff_item_answers: () => ({ data: plans.map((plan) => ({ id: plan.answerId, job_id: plan.jobId, plan_logical_id: plan.fileId,
-        plan_file_id: plan.fileId, plan_generation: null, plan_content_sha256: plan.sha256, searched_pages: [1], unreadable_pages: [] })),
+        plan_file_id: plan.fileId, plan_generation: null, plan_content_sha256: plan.sha256, searched_pages: plan === plans[0] ? sourcePages : [1], unreadable_pages: [] })),
       error: null }),
       takeoff_jobs: () => ({ data: plans.map((plan) => ({ id: plan.jobId, status: "completed", preparation_snapshot: snapshot(plan) })),
         error: null }),
@@ -94,7 +97,7 @@ beforeEach(() => {
   vi.mocked(readPreparationRecord).mockResolvedValue(null);
   vi.mocked(readPlanRevisionSelection).mockResolvedValue((() => []) as never);
   vi.mocked(readAttestedTakeoffPlan).mockResolvedValue(new Uint8Array([37, 80, 68, 70]).buffer);
-  const thread = { call: vi.fn(async (_op: string, args: { pages: number[] }) => args.pages.map((page) => ({ page, geometry }))) };
+  const thread = { call: frames };
   vi.mocked(takeSymbolSearchThread).mockReturnValue({ thread, release } as never);
   vi.mocked(openSymbolReader).mockResolvedValue({ search: vi.fn(async () => ({ status: "vector", marks: [] })), close } as never);
 });
@@ -102,17 +105,39 @@ beforeEach(() => {
 const command = () => ({ itemId: ITEM, intentKey: "33333333-3333-4333-8333-333333333333",
   example: { answerId: plans[0].answerId, page: 1, box: { x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.2 } }, exclusions: [] });
 
+describe("a symbol search's source document", () => {
+  it.each([false, true])("reuses the source reader only for several selected source pages (%s)", async multiple => {
+    sourcePages = multiple ? [1, 2] : [1];
+    copyCheck.resolve({ data: [{ current_copy: true }], error: null });
+    await expect(searchCountSymbols(M3_PROJECT_ID, command(), new AbortController().signal)).rejects.toThrow();
+    expect(vi.mocked(openSymbolReader).mock.calls[0]?.[1]).toMatchObject({ multiplePages: multiple });
+    // A one-page source already has its geometry. A separate plan always needs its own frames.
+    expect(frames.mock.calls.map(([, args]) => args.pages)).toEqual(multiple ? [[1], [1, 2], [1]] : [[1], [1]]);
+    expect(save).toHaveBeenCalledOnce();
+    expect(order.slice(0, 2)).toEqual(["close", "release"]);
+  });
+});
+
 describe("a symbol search the member leaves", () => {
   it("saves nothing when they leave while the last plan's current copy is checked", async () => {
     const controller = new AbortController();
+    const closing = Promise.withResolvers<void>();
+    close.mockImplementationOnce(async () => { await closing.promise; order.push("closed"); });
     const search = searchCountSymbols(M3_PROJECT_ID, command(), controller.signal);
+    const interrupted = expect(search).rejects.toMatchObject({ status: 409, message: "La recherche de symboles a été interrompue." });
     // The last plan's check is under way: the member leaves, and the check finds the copy unresolved.
     await vi.waitFor(() => expect(lastCopyAsked).toBe(true));
     controller.abort();
     copyCheck.resolve({ data: [{ current_copy: false }], error: null });
-    await expect(search).rejects.toMatchObject({ status: 409, message: "La recherche de symboles a été interrompue." });
+    try {
+      await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+      expect(release).not.toHaveBeenCalled();
+    } finally {
+      closing.resolve();
+      await interrupted;
+    }
     expect(save).not.toHaveBeenCalled();
-    expect(release).toHaveBeenCalled();
+    expect(order).toEqual(["closed", "release"]);
   });
 
   it("hands the plans' downloads the request's abort", async () => {

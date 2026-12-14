@@ -62,8 +62,49 @@ describe("makeSymbolReader on a drawn page", () => {
     const found = await search!({ ...source, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" }, []);
     expect(["raster", "limited"]).toContain(found.status);
     expect(found.marks.length).toBeGreaterThan(0);
-    // The finer picture once, then the example and the sheet searched both at the usual size.
+    // The example already rendered at the usual size is also the first sheet searched.
+    expect(pictureEdges()).toEqual([4800, 1600]);
+    const again = await search!({ ...source, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" }, []);
+    expect(again).toEqual(found);
     expect(pictureEdges()).toEqual([4800, 1600, 1600]);
+  }, 30_000);
+
+  it("uses the last page's sample when its turn arrives, exactly once", async () => {
+    const { example } = await pumpExample();
+    const doc = await PDFDocument.load(sheet.bytes);
+    const [copy] = await doc.copyPages(doc, [0]);
+    doc.addPage(copy);
+    const bytes = await doc.save();
+    const last = doc.getPageCount();
+    const [first, source] = await countMarkPageFrames(bytes, [1, last]);
+    vi.mocked(renderPdfPages).mockResolvedValueOnce(timeout);
+    const search = await makeSymbolReader({ bytes, ...source }, example, performance.now() + 20_000);
+    const target = { bytes, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
+    await search!({ ...target, ...first }, []);
+    const found = await search!({ ...target, ...source }, []);
+    expect(found.marks.length).toBeGreaterThan(0);
+    expect(vi.mocked(renderPdfPages).mock.calls.map(([, options]) => options.pages)).toEqual([[last], [last], [1]]);
+    expect(await search!({ ...target, ...source }, [])).toEqual(found);
+    expect(pictureEdges()).toEqual([4800, 1600, 1600, 1600]);
+  }, 30_000);
+
+  it.each(["bytes", "rotation", "crop", "abort"] as const)("releases the first picture on a different target or stop (%s)", async (change) => {
+    vi.mocked(renderPdfPages).mockResolvedValueOnce(timeout);
+    const { source, example } = await pumpExample();
+    const search = await makeSymbolReader(source, example, performance.now() + 20_000);
+    const target = { ...source, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" };
+    const controller = new AbortController();
+    const { signal } = controller;
+    if (change === "abort") controller.abort();
+    const result = await search!({ ...target, bytes: change === "bytes" ? Uint8Array.from(source.bytes) : source.bytes,
+      geometry: { ...source.geometry, rotation: change === "rotation" ? 180 : source.geometry.rotation,
+        view_box: change === "crop" ? [1, 0, 1 + source.geometry.width, source.geometry.height] : source.geometry.view_box } },
+      [], { signal, aborted: () => signal.aborted });
+    if (change === "abort") expect(result).toEqual({ status: "limit", marks: [] });
+    else expect(result.marks.length).toBeGreaterThan(0);
+    expect(pictureEdges()).toEqual(change === "abort" ? [4800, 1600] : [4800, 1600, 1600]);
+    await search!(target, []);
+    expect(pictureEdges().filter(edge => edge === 1600)).toHaveLength(change === "abort" ? 2 : 3);
   }, 30_000);
 
   it.each(["time left", "page expired", "cancelled"])("bounds the target fallback after timeout: %s", async (state) => {

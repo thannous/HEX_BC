@@ -2,11 +2,13 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./count-marks-symbol-reader-server", () => ({ makeSymbolReader: vi.fn() }));
+vi.mock("./vectors/bounded-document", () => ({ boundedVectorDocument: vi.fn() }));
 
 import { makeSymbolReader } from "./count-marks-symbol-reader-server";
 import { sharedBytes } from "./symbol-thread-protocol";
 import { openSymbolReader, setSymbolThreadFactory, SymbolThread } from "./symbol-thread-server";
 import { inProcessSymbolThread } from "./symbol-thread.test-utils";
+import { boundedVectorDocument } from "./vectors/bounded-document";
 
 // Review of the thread (2026-12-09): a reader kept every plan's bytes it searched until the search ended (up to twelve
 // plans of 50 MiB). It now keeps the example's only, which it knows by their identity. The reader is a double here; the
@@ -41,6 +43,35 @@ describe("the search's reader in its thread", () => {
     expect(handed[0]).not.toBe(source);
     await reader.close();
     thread.terminate();
+  });
+
+  it.each(["complete", "unsuitable", "error", "aborted"])("closes a multipage source on %s", async (outcome) => {
+    const thread = new SymbolThread(60_000);
+    const bytes = sharedBytes(new Uint8Array([37, 80, 68, 70]));
+    const close = vi.fn(async () => undefined);
+    const extract = vi.fn();
+    vi.mocked(boundedVectorDocument).mockReturnValueOnce({ close, extract });
+    if (outcome === "error") vi.mocked(makeSymbolReader).mockRejectedValueOnce(new Error("Page fictive illisible"));
+    if (outcome === "unsuitable") vi.mocked(makeSymbolReader).mockResolvedValueOnce(null);
+    const signal = outcome === "aborted" ? AbortSignal.abort() : undefined;
+    try {
+      const opening = openSymbolReader(thread, { bytes, key: "s", page: 1, geometry, multiplePages: true }, box,
+        performance.now() + 60_000, signal);
+      if (outcome === "error") await expect(opening).rejects.toThrow("Page fictive illisible");
+      else {
+        const handle = await opening;
+        if (outcome === "complete") {
+          expect(handle).not.toBeNull();
+          expect(close).not.toHaveBeenCalled();
+          await handle!.close();
+          await handle!.close();
+        } else expect(handle).toBeNull();
+      }
+      expect(vi.mocked(makeSymbolReader).mock.calls.at(-1)?.[4]).toBe(extract);
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      thread.terminate();
+    }
   });
 
   it("closes nothing in a thread that stopped since the reader opened", async () => {
