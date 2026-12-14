@@ -22,7 +22,7 @@ export type TenantRole = Database["public"]["Enums"]["tenant_role"];
 export type ActiveTenantMembership = Pick<
   Database["public"]["Tables"]["tenant_memberships"]["Row"],
   "id" | "tenant_id" | "user_id" | "role" | "is_default" | "created_at" | "updated_at"
->;
+> & { affaire_role_policy?: unknown };
 
 type TenantMembershipRow = Pick<
   Database["public"]["Tables"]["tenant_memberships"]["Row"],
@@ -93,16 +93,21 @@ async function loadActiveTenantMembership(
   supabase: ServerSupabaseClient,
   userId: string
 ): Promise<ActiveTenantMembershipLookup> {
-  const { data, error } = await supabase
+  const fields = "id, tenant_id, user_id, role, is_default, created_at, updated_at, tenants!inner(is_active, name)";
+  const read = (columns: string) => supabase
     .from("tenant_memberships")
-    .select(
-      "id, tenant_id, user_id, role, is_default, created_at, updated_at, tenants!inner(is_active, name)"
-    )
+    .select(columns)
     .eq("user_id", userId)
     .eq("tenants.is_active", true)
     .order("is_default", { ascending: false })
     .order("created_at", { ascending: true })
     .limit(1);
+  const result = await read(fields + ", affaire_role_policy");
+  // During a rolling upgrade the computed field can still be absent. Only
+  // that precise error permits the older query and separate policy RPC.
+  const missingField = ["42703", "PGRST204"].includes(result.error?.code ?? "") &&
+    result.error?.message.includes("affaire_role_policy");
+  const { data, error } = missingField ? await read(fields) : result;
   const row = data?.[0] as unknown as
     | (ActiveTenantMembership & { tenants?: { name?: string | null } | null })
     | undefined;

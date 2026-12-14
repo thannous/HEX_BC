@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { MembershipsManager } from "./MembershipsManager";
 
 const user = { profile: { tenant_role: "admin" }, tenantId: "demo" };
-vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => user }));
+vi.mock("@/lib/auth/user-context", () => ({ useUserContext: () => user, useOptionalUserContext: () => user }));
 vi.mock("@/components/feedback/confirm-provider", () => ({ useConfirm: () => vi.fn() }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({}) }));
 
@@ -16,7 +16,7 @@ afterEach(() => {
 
 it("shows a member’s role once in the named selector", async () => {
   vi.stubGlobal("fetch", async () => Response.json({
-    tenant: { name: "Atelier fictif" }, current_user_id: "admin", candidates: [],
+    tenant: { id: "demo", name: "Atelier fictif" }, current_user_id: "admin", candidates: [],
     memberships: [{ id: "m", user_id: "other", user_full_name: "Camille", role: "engineer", created_at: "2026-03-15" }],
   }));
   render(<MembershipsManager />);

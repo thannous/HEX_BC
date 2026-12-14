@@ -349,6 +349,7 @@ function createSupabaseMock(input?: {
       args: { p_limit?: number; p_offset?: number; p_job_id?: string | null; p_tenant_id?: string } = {},
       options?: SelectOptions
     ) => {
+      if (name === "read_role_policy") return { data: null, error: null };
       if (name === "read_takeoff_apply_items") {
         return {
           select: vi.fn(() => createSelectBuilder(
@@ -478,7 +479,9 @@ describe("listActivityCenterJobs", () => {
     const reads = [
       ...supabase.from.mock.calls.map(([table], index) => [table, supabase.from.mock.invocationCallOrder[index]!] as const),
       ...supabase.rpc.mock.calls.map(([name], index) => [name, supabase.rpc.mock.invocationCallOrder[index]!] as const),
-    ].filter(([table]) => table !== "estimate_projects");
+    ].filter(([table]) => table !== "estimate_projects" && table !== "read_role_policy");
+    const policy = supabase.rpc.mock.calls.findIndex(([name]) => name === "read_role_policy");
+    expect(supabase.rpc.mock.invocationCallOrder[policy]).toBeLessThan(marker);
     expect(reads.length).toBeGreaterThan(0);
     expect(Math.min(...reads.map(([, order]) => order))).toBeGreaterThan(marker);
     expect(vi.mocked(assertTakeoffEnabled).mock.invocationCallOrder.at(-1)!).toBeLessThan(marker);
@@ -549,7 +552,7 @@ describe("listActivityCenterJobs", () => {
       tenantId: TENANT_ID, tenantRole: "director", userId: "director", supabase,
     } as never);
     await expect(listActivityCenterJobs({ project_id: PROJECT_ID })).rejects.toMatchObject({ status: 404 });
-    expect(supabase.rpc).not.toHaveBeenCalled();
+    expect(supabase.rpc.mock.calls.map(([name]) => name)).toEqual(["read_role_policy"]);
   });
 
   it("computes blocking counters from the full filtered result set, not only the current page", async () => {

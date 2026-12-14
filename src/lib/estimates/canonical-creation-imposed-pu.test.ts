@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/auth/role-policy-server", () => import("@/test/default-role-policy"));
+
 // Création d'un brouillon depuis un import DPGF dont les PU de vente sont imposés : le vrai moteur 3 calcule le pied
 // que la création persiste. Seuls la lecture du contexte (rôles, ventilation) et la RPC sont remplacées.
 vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture"));

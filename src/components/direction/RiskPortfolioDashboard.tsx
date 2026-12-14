@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/layout/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
+import { allows } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { formatSubmissionDeadline } from "@/lib/affaires/submission-deadline";
 import type { DirectionPortfolioCard } from "@/lib/direction/server";
@@ -43,7 +44,7 @@ function submissionSignal(card: DirectionPortfolioCard) {
 
 export function RiskPortfolioDashboard({ cards }: Readonly<{ cards: DirectionPortfolioCard[] }>) {
   const [assigning, setAssigning] = useState<string | null>(null);
-  const admin = useOptionalUserContext()?.profile?.tenant_role === "admin";
+  const canAssign = allows(useOptionalUserContext()?.profile, "assign");
   if (!cards.length) {
     return <EmptyState icon={<ChartColumnIcon aria-hidden="true" />} headingLevel={2}
       title="Aucun dossier dans ce périmètre" description="Essayez une autre période ou un autre responsable." />;
@@ -61,7 +62,7 @@ export function RiskPortfolioDashboard({ cards }: Readonly<{ cards: DirectionPor
               <h3 className="break-words font-semibold"><Link className="underline underline-offset-2" href={href}>{card.projectName}</Link></h3>
               <p className="text-sm text-muted-foreground">{card.clientName ?? "Client non précisé"} · {card.ownerName ?? "Responsable à vérifier"}{card.lotLabels?.length ? " · " + card.lotLabels.join(", ") : ""}</p>
             </div>
-            {admin && <Button size="sm" variant="outline" onClick={() => setAssigning(card.projectId)}>Affecter le chiffrage</Button>}
+            {canAssign && <Button size="sm" variant="outline" onClick={() => setAssigning(card.projectId)}>Affecter le chiffrage</Button>}
           </div>
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div><dt className="text-muted-foreground">Remise client</dt>
@@ -99,6 +100,6 @@ export function RiskPortfolioDashboard({ cards }: Readonly<{ cards: DirectionPor
         </article>;
       })}
     </div>
-    {admin && assigning && <AffaireAssignmentDialog projectId={assigning} onClose={() => setAssigning(null)} />}
+    {canAssign && assigning && <AffaireAssignmentDialog projectId={assigning} onClose={() => setAssigning(null)} />}
   </section>;
 }

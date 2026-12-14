@@ -1,5 +1,7 @@
 import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
+import { apiRequest, armyTest, ownEstimate } from "../critical/fixtures";
+import { signUpDedicatedOwner } from "./dedicated-owner";
 
 
 // The owned runner seeds a dossier with a real document and brief. Navigation
@@ -300,4 +302,42 @@ test("affaire workbench keeps its sections in the affaire's column from 64rem an
     return rail.left > 0 && rail.right < innerWidth && document.documentElement.scrollWidth <= innerWidth;
   })).toBe(true);
   await expect(purchases).toBeFocused();
+});
+
+// Settings are organisation-wide. This test owns its account and company on the
+// disposable loopback stack, never the default account shared by the workers.
+armyTest("An administrator confirms a profile change and the affaire reflects it after reopening", {
+  session: "army", tags: ["critical", "local", "affaire-workbench"], trace: "off", timeout: 120_000,
+}, async ({ app, browser, screen, army }) => {
+  await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "ROLE01" });
+  await browser.setViewport({ width: 1280, height: 900 });
+  await app.open("/dashboard/admin");
+  await screen.getByRole("link", /Rôles et permissions/).click();
+  const director = screen.getByLabel("Nom du profil Directeur", { exact: true });
+  await expect(director).toHaveValue("Directeur");
+  await director.fill("Pilotage");
+  const assignment = screen.getByLabel("Affecter le chiffrage · Pilotage", { exact: true });
+  await expect(assignment).not.toBeChecked();
+  await assignment.click();
+  await screen.getByRole("button", "Voir les changements", { exact: true }).click();
+  await expect(screen.getByText("Directeur → Pilotage", { exact: true })).toBeVisible();
+  await screen.getByRole("button", "Confirmer les changements", { exact: true }).click();
+  await expect(screen.getByText("Réglages enregistrés", { exact: true })).toBeVisible();
+  await app.open("/dashboard/admin/roles");
+  await expect(director).toHaveValue("Pilotage");
+  await expect(assignment).toBeChecked();
+  await screen.getByRole("button", "Historique des modifications", { exact: true }).click();
+  await expect(screen.getByText("Pilotage · Affecter le chiffrage · autorisé", { exact: true })).toBeVisible();
+
+  const created = await apiRequest<{ data: { project: { id: string }; version: { id: string } } }>(
+    browser, "POST", "/api/estimates", {
+      project: { name: army.projectName }, version: { title: "Affaire fictive", expected_calc_engine_version: 3 },
+    });
+  expect(created.status).toBe(201);
+  const { project, version } = created.body.data;
+  ownEstimate(army, { projectId: project.id, versionId: version.id });
+  await app.open(`/dashboard/affaires/${project.id}?view=overview`);
+  await screen.getByRole("button", /Chargé d’affaires.*Accès à l’affaire/).click();
+  const table = screen.getByRole("table", "Accès à cette affaire par profil", { exact: true });
+  await expect(table.getByRole("row", /Pilotage\s*Oui\s*Non\s*Oui/)).toBeVisible();
 });

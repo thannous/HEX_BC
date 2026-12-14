@@ -18,7 +18,7 @@ const resource = "rpc/read_estimate_version_items";
 function fixture(answer: InMemoryRestHandler, tenant = tenantId) {
   const api = createInMemoryRestApi({
     estimate_projects: [{ id: projectId, tenant_id: tenant, user_id: ownerId, is_archived: false }],
-  }, { [resource]: answer });
+  }, { [resource]: answer, "rpc/read_role_policy": () => Response.json(null) });
   vi.mocked(getAuthenticatedContext).mockResolvedValue({
     supabase: api.client, userId: ownerId, tenantId, tenantRole: "engineer", isTenantAdmin: false,
   } as never);
@@ -53,7 +53,7 @@ describe("fetchAffaireRegisterScopeOptions", () => {
   it("does not read options for another tenant's project", async () => {
     const requests = fixture(() => [], ownerId);
     await expect(fetchAffaireRegisterScopeOptions({ projectId, versionId })).rejects.toMatchObject({ status: 404 });
-    expect(requests.map(({ table }) => table)).toEqual(["estimate_projects"]);
+    expect(requests.map(({ table }) => table)).toEqual(["rpc/read_role_policy", "estimate_projects"]);
   });
 
   it.each([

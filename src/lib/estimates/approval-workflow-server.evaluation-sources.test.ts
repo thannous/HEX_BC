@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/auth/role-policy-server", () => import("@/test/default-role-policy"));
+
 import { createInMemoryRestApi, type InMemoryRestHandler } from "@/test/in-memory-rest-api";
 
 vi.mock("@/lib/supabase/server", () => ({

@@ -1,3 +1,4 @@
+import { roleAllows } from "@/lib/auth/role-policy-server";
 import { COMPANY_INFO } from "@/lib/company-info";
 import {
   failEstimateEmailDispatch, findActiveEstimateEmailDispatch,
@@ -29,6 +30,7 @@ type SendEstimateEmailInput = {
 export async function sendEstimateEmail(input: SendEstimateEmailInput): Promise<EstimateEmailReceipt> {
   const loaded = await loadVersionForEmail(input.versionId);
   const { context } = loaded;
+  if (!await roleAllows(context, "send")) throw forbidden("Votre profil ne permet pas d’envoyer un devis.");
   let version = loaded.version;
   // Lot 2, sous-lots 2.1 puis 2.7 : le moteur est lu strictement avant la configuration d'envoi,
   // toute relecture, tout gel, toute réservation et toute livraison ; une v3 s'émet sous le

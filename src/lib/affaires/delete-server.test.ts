@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/auth/role-policy-server", () => import("@/test/default-role-policy"));
+
 const getAuthenticatedContextMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/auth/tenant-context", () => ({

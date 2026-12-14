@@ -3,11 +3,13 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
+import type { RolePolicy } from "@/lib/auth/role-policy";
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
 import type { UiMode } from "@/lib/ui-mode";
 import type { Database } from "@/types/database";
 
 export type UserProfile = {
+  rolePolicy?: RolePolicy;
   id: string;
   full_name: string;
   phone: string | null;
@@ -49,6 +51,14 @@ export function UserProvider({
   children: React.ReactNode;
 }>) {
   const [profile, setProfile] = useState<UserProfile | null>(initialProfile);
+  const [serverProfile, setServerProfile] = useState(initialProfile);
+  // A refreshed layout replaces the full snapshot, including permissions.
+  // A local account switch must also change both identity and tenant in the
+  // same render, before any consumer can reuse the previous member's data.
+  if (serverProfile !== initialProfile) {
+    setServerProfile(initialProfile);
+    setProfile(initialProfile);
+  }
 
   const value = useMemo(
     () => ({

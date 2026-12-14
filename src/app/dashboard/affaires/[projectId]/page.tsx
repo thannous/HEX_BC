@@ -212,7 +212,8 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       ? directionSignalsResult.value
       : { latestJobId: null, alerts: [] };
   const viewerRole = profile?.tenant_role ?? null;
-  const isReadOnlyReview = viewerRole === "director";
+  const isReadOnlyReview = viewerRole === "director" || viewerRole === "viewer" ||
+    (viewerRole !== "admin" && summary.project.isOwner === false);
 
   const timeline =
     timelineResult.status === "fulfilled" ? timelineResult.value : null;
@@ -376,7 +377,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       approvalJournal={approvalJournal}
       directionSignals={directionSignals}
       isReadOnlyReview={isReadOnlyReview}
-      canCreateEstimate={canWriteEstimateWorkflows(viewerRole)}
+      canCreateEstimate={!isReadOnlyReview && canWriteEstimateWorkflows(viewerRole)}
       plansSummary={effectivePlansSummary}
       takeoffEnabled={takeoffEnabled}
       projectVersions={projectVersions.map((version) => ({

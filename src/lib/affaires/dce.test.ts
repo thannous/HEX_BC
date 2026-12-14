@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { zipSync, type Zippable } from "fflate";
 import { DCE_BYTES, MAX_BATCH_BYTES, MAX_PARTS_PER_REQUEST, PART_BYTES, dceManifest, usable } from "./dce";
 import { inventory, zipSources, fromFile } from "./dce-input";
-import { buildTriage, identify, propose } from "./dce-triage";
+import { buildTriage, identify, prioritizeCopies, propose } from "./dce-triage";
 import { applyDce, transfer } from "./dce-client";
 
 const hash = "a".repeat(64);
@@ -222,10 +222,33 @@ describe("Dossier complet", () => {
       identify(files[2].path, "Fourreaux à la charge du lot 22"),
     ]);
     expect(lots.map((l) => l.name)).toEqual(["Lot 22 · Plomberie", "Lot 34 · Tuyauterie"]);
-    expect(propose(rows[1], [lots[1].name])[0]).toBe("review");
+    const scope = [lots[1].name];
+    const ranked = prioritizeCopies(rows, scope);
+    expect(ranked[0].copy).toBe(1);
+    expect(ranked[1].copy).toBeUndefined();
+    expect(ranked.map(row => propose(row, scope)[0])).toEqual(["skip", "keep", "review"]);
+    expect(prioritizeCopies(rows, scope, ["keep"])[1].copy).toBe(0);
     expect(propose(rows[2], [lots[1].name])[0]).toBe("review");
     expect(identify("sans nom.pdf", "Water services").found).toContain("Plomberie");
     expect(identify("sans nom.pdf", "").reading).toBe("empty");
+  });
+
+  it("only excludes byte-identical copies, including repeated indices, with stable manifest positions", () => {
+    const files = [
+      { ...sample, path: "Lot 22/Plan_RevA.pdf" },
+      { ...sample, path: "Lot 22/Plan_RevB.pdf" },
+      { ...sample, path: "Lot 22/Autre.pdf", parts: ["b".repeat(64)] },
+      { ...sample, path: "Lot 22/Copie.pdf" },
+      { ...sample, path: "Lot 22/Vide.txt", size: 0, parts: [] },
+      { ...sample, path: "Lot 22/Vide aussi.txt", size: 0, parts: [] },
+    ];
+    const { rows } = buildTriage(files, files.map(f => identify(f.path)));
+    const scope = ["Lot 22"];
+    const ranked = prioritizeCopies(rows, scope);
+    expect(ranked.map(row => propose(row, scope)[0])).toEqual(["keep", "skip", "keep", "skip", "reference", "reference"]);
+    const preferred = prioritizeCopies(rows, scope, [undefined, undefined, undefined, "keep"]);
+    expect(preferred.map(row => row.copy)).toEqual([3, 3, undefined, undefined, undefined, undefined]);
+    expect(preferred.map(row => row.index)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   it("keeps the first explicit source after a later trade refinement and preserves numeric ordering", () => {

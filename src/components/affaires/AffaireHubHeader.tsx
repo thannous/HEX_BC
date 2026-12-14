@@ -62,8 +62,7 @@ function OverviewActions({ head }: { head: AffaireOverviewHead }) {
  * h1, with its status, the interlocutor and the page's actions (« Modifier la fiche » a quiet first one), then its known
  * facts on one line (reference, client, scope, remise date). In the other sections the trail ends on the section's
  * name, with the stage, the version and the interlocutor. The fiche is the overview's: a section offers no « Modifier la
- * fiche ». The hub's sections (with its section switch) stand under the head. A director reads the affaire: no edit,
- * the review mode said under the frame.
+ * fiche ». The hub's sections (with its section switch) stand under the head. Access to the fiche is independent of estimate actions.
  */
 export function AffaireHubHeader({
   projectId,
@@ -73,6 +72,7 @@ export function AffaireHubHeader({
   stage,
   currentVersion,
   readOnlyReview,
+  canEditFiche,
   editing,
   onEditingChange,
   editPortalTarget,
@@ -88,6 +88,7 @@ export function AffaireHubHeader({
   stage: JourneyStageLabel | undefined;
   currentVersion: Pick<AffaireHubVersionSummary, "versionNumber" | "status"> | null;
   readOnlyReview: boolean;
+  canEditFiche?: boolean;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
   editPortalTarget: HTMLElement | null;
@@ -123,12 +124,12 @@ export function AffaireHubHeader({
             {edit?.("ghost")}
             <AffaireAssignment projectId={projectId} />
           </div>
-          <OverviewActions head={edit ? overview : { ...overview, onAddDocuments: undefined }} />
+          <OverviewActions head={!readOnlyReview ? overview : { ...overview, onAddDocuments: undefined }} />
         </>}
         sections={sections} />
     );
   };
-  if (!readOnlyReview) {
+  if (canEditFiche ?? !readOnlyReview) {
     return (
       <AffairePersistedProjectDetails
         projectId={projectId}

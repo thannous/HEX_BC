@@ -1,3 +1,4 @@
+import { readRolePolicy } from "@/lib/auth/role-policy-server";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
 import { readAllRows, readAllRowsInChunks, type CompleteRowsQuery } from "@/lib/supabase/read-all";
 import type { PostgrestError } from "@supabase/supabase-js";
@@ -1207,11 +1208,17 @@ export async function assignDirectionProjectOwner(
   expectedOwnerUserId: string,
 ): Promise<void> {
   const context = await getAuthenticatedContext();
-  // The direction can read the portfolio. Only an administrator may transfer ownership under the project policies.
-  if (context.tenantRole !== "admin") throw forbidden("Seul un administrateur peut affecter le chiffrage.");
+  const policy = await readRolePolicy(context.supabase, context.tenantId);
+  if (!policy.roles[context.tenantRole].assign) throw forbidden("Votre profil ne permet pas d’affecter le chiffrage.");
 
   if (!expectedOwnerUserId || ownerUserId === expectedOwnerUserId) {
     throw badRequest("Choisissez un nouveau responsable.");
+  }
+  if (policy.revision) {
+    const { data, error } = await context.supabase.rpc("transfer_affaire", {
+      p_project_id: projectId, p_tenant_id: context.tenantId, p_expected: expectedOwnerUserId, p_owner: ownerUserId,
+    });
+    return confirmTransfer(data, error, ownerUserId);
   }
   const target = (await listDirectionOwnerOptions()).find((member) => member.userId === ownerUserId);
   if (!target || (target.role !== "admin" && target.role !== "engineer")) {
@@ -1228,6 +1235,10 @@ export async function assignDirectionProjectOwner(
     .select("user_id")
     .maybeSingle();
 
+  return confirmTransfer(data, error, ownerUserId);
+}
+
+function confirmTransfer(data: unknown, error: PostgrestError | null, ownerUserId: string) {
   if (error) {
     if (error.message.includes("AFFAIRE_RECIPIENT_UNAVAILABLE")) {
       throw conflict("Ce membre ne peut plus chiffrer cette affaire. Actualisez l’équipe.", undefined, "OWNER_CHANGED");
@@ -1238,7 +1249,7 @@ export async function assignDirectionProjectOwner(
     }
     throw mapSupabaseError(error, "Impossible de réaffecter cette affaire.");
   }
-  if (data?.user_id !== ownerUserId) throw conflict("L’affaire ou son responsable a changé. Actualisez la fiche.", undefined, "OWNER_CHANGED");
+  if (!data || typeof data !== "object" || !("user_id" in data) || data.user_id !== ownerUserId) throw conflict("L’affaire ou son responsable a changé. Actualisez la fiche.", undefined, "OWNER_CHANGED");
 }
 
 export async function updateDirectionAlertStatus(input: {

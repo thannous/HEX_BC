@@ -26,6 +26,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await waitForHydration(page.browser);
   await page.getByRole("button",{name:"Dossier ou ZIP · 2 Gio"}).click();
   const zip=zipSync({"Lot 12_Plumbing/CCTP.txt":Buffer.from("Alimentations sanitaires"),"Lot 18_Ventilation/plan.txt":Buffer.from("Bouches"),"maquette.nwd":Buffer.from("original"),
+    "Lot 18_Ventilation/Copie.txt":Buffer.from("Alimentations sanitaires"),
     "Lot 12_Plumbing/PLB-DET-019_Planning-general_Rev02.txt":Buffer.from("Planification des travaux")});
   await page.getByLabel("Archive du dossier").setInputFiles({name:"dossier.zip",mimeType:"application/zip",buffer:Buffer.from(zip)});
   await page.getByRole("checkbox",{name:/Lot 18 · Ventilation/}).uncheck();
@@ -34,6 +35,10 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:"Vue d’ensemble",exact:true}).click();
   await expect(page.getByText("1 pièce à vérifier",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"Vérifier les pièces",exact:true}).click();
+  await page.getByRole("button",{name:"Écartées (1)",exact:true}).click();
+  await expect(page.getByText(/^Écartée \(doublon exact\) · pièce \d+$/)).toBeVisible();
+  await expect(page.getByRole("combobox",{name:/Décision pour .*Copie.txt/})).toHaveValue("skip");
+  await page.getByRole("button",{name:"À vérifier (1)",exact:true}).click();
   const search = page.getByRole("searchbox",{name:"Rechercher une pièce"});
   await search.fill("PLB-DET-019");
   await expect(page.getByText("Planning general",{exact:true})).toBeVisible();
@@ -41,7 +46,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:/Planning general.*Nom d’origine.*PLB-DET-019/}).click();
   await expect(page.getByRole("link",{name:/Télécharger l’original.*Rev02/})).toBeVisible();
   await page.getByRole("button",{name:"Sélectionner ce groupe (1)"}).click();
-  await page.getByRole("button",{name:"Mettre en référence"}).click();
+  await page.getByRole("button",{name:"Garder pour information"}).click();
   await page.getByRole("button",{name:"Annuler le dernier tri"}).click();
   await page.getByRole("combobox",{name:/Décision pour .*PLB-DET-019/}).selectOption({value:"reference"});
   const {client}=await localClient();
@@ -52,7 +57,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   expect((await documents()).data).toEqual([{file_name:"CCTP.txt"}]);
   await page.getByRole("button",{name:/Ouvrir le dépôt/}).click();
   await page.getByRole("button", { name: "Revoir les lots" }).click();
-  await page.getByRole("button", { name: "Originaux 4" }).click();
+  await page.getByRole("button", { name: "Originaux 5" }).click();
   await expect(page.getByRole("link",{name:/maquette.nwd/})).toBeVisible();
   const directory = path.resolve(".e2e/army/critical/artifacts/dossier-complet", page.army.runPrefix);
   for (const lot of ["Lot 01.01", "Lot 01.02"]) {
@@ -226,6 +231,11 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }).uncheck();
   await button("Valider les lots").click();
   await expect(button("À vérifier (2)")).toBeVisible();
+  await page.browser.reload();
+  await waitForHydration(page.browser);
+  await button("Revoir les lots").click();
+  await expect(page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ })).not.toBeChecked();
+  await button("Valider les lots").click();
   await expect(page.getByRole("button", { name: /Indices à comparer 2/ })).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Rechercher une pièce" });
   const a = page.getByRole("combobox", { name: /Décision pour .*RevA/ });
@@ -238,12 +248,20 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   }
   await b.selectOption({ value: "keep" });
   await button("Sélectionner ce groupe (2)").click();
-  await button("Mettre en référence").click();
+  await button("Garder pour information").click();
   await expect(b).toHaveValue("reference");
   await button("Annuler le dernier tri").click();
   await expect(b).toHaveValue("keep");
   await expect(a).toHaveValue("review");
   await a.selectOption({ value: "reference" });
+  await expect(button("À vérifier (0)")).toBeVisible();
+  await page.browser.reload();
+  await waitForHydration(page.browser);
+  await button("Toutes (15)").click();
+  await search.fill("Plomberie/Dessins");
+  await expect(a).toHaveValue("reference");
+  await expect(b).toHaveValue("keep");
+  expect(await documents()).toEqual([]);
   await search.fill("Circulateurs");
   await button("Classeurs (1)").click();
   await page.getByRole("button", { name: /Aperçu de Besoins.*À recouper/ }).click();
@@ -264,7 +282,7 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await expect(a).toHaveValue("reference");
   await expect(b).toHaveValue("keep");
   await expect(button("Retenues (13)")).toBeVisible();
-  await expect(button("En référence (2)")).toBeVisible();
+  await expect(button("Pour information (2)")).toBeVisible();
   await page.getByRole("button", { name: /^Aperçu de .*RevA/ }).click();
   const original = await page.browser.waitForDownload(() =>
     page.getByRole("link", { name: "Télécharger l’original", exact: true }).click());

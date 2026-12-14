@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/auth/role-policy-server", () => import("@/test/default-role-policy"));
+
 // The HTTP pagination contract is exercised with the real SDK in read-all.test.ts.
 // These retained domain tests supply complete query results at the reader boundary.
 vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture"));

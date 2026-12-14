@@ -38,6 +38,7 @@ function database() {
   const lot = { id: uploadId, tenant_id: tenantId, project_id: projectId, get status() { return lotStatus; } };
   return {
     rpc: async (name: string) => {
+      if (name === "read_role_policy") return { data: null, error: null };
       expect(name).toBe("intake_current_brief_active");
       return { data: false, error: null };
     },

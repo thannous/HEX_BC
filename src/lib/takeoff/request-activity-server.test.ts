@@ -237,7 +237,7 @@ describe("readTakeoffRequestActivity: one light projection", () => {
     const many = await read();
     expect([...db.statements].sort()).toEqual(one);
     expect(one).toEqual([
-      "member:estimate_projects", "member:feature_flags", "member:rpc:can_access_takeoff_project", "member:takeoff_jobs",
+      "member:estimate_projects", "member:feature_flags", "member:rpc:can_access_takeoff_project", "member:rpc:read_role_policy", "member:takeoff_jobs",
       "member:takeoff_jobs", "member:takeoff_launch_requests", "member:tenant_memberships", "service:marker",
       "service:rpc:read_takeoff_launch_unknown_calls", "service:takeoff_jobs", "service:takeoff_jobs",
       "service:takeoff_launch_requests",
