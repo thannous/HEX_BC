@@ -120,6 +120,46 @@ describe("shared PR build cache provenance", () => {
     expect(states).toEqual([]);
   });
 
+  it("can transfer a published cache during cleanup but requires a fresh, complete success before extraction", async () => {
+    const current = { ...caller, attempt: 1 };
+    const published = { ...green, name: "Save this PR merge's production build" };
+    const saved = { ...job, run_attempt: 1, steps: [published, step] };
+    const cleanup = { ...saved, status: "in_progress", conclusion: null };
+    const pending = { jobs: [cleanup], total_count: 1 };
+    for (const [success, last] of [
+      [true, { jobs: [saved], total_count: 1 }],
+      [false, { jobs: [{ ...saved, conclusion: "failure" }], total_count: 1 }],
+      [false, { jobs: [{ ...saved, steps: [published] }], total_count: 1 }],
+      [false, { jobs: [saved], total_count: 2 }],
+      [false, { jobs: [saved, saved], total_count: 2 }],
+      [false, pending],
+    ] as const) {
+      const waits: number[] = [];
+      const pause = async (ms: number) => { waits.push(ms); };
+      await waitForBuild(current, async () => pending, pause);
+      expect(waits).toEqual([]);
+      const sequence = [pending, pending, last];
+      const accepted = await verifiedBuild({ ...input, attempt: 1 }, async () => sequence.shift() ?? last, current, pause);
+      expect(accepted).toBe(success);
+      expect(sequence).toEqual([]);
+      expect(waits.length).toBeLessThanOrEqual(4);
+      expect(waits.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(6000);
+    }
+  });
+
+  it("keeps polling for a missing publication step, incomplete list or failed marker", async () => {
+    const current = { run: input.run, attempt: 1 };
+    const saved = { ...green, name: "Save this PR merge's production build" };
+    for (const [steps, total_count] of [[[step], 1], [[saved], 1], [[saved, step], 2],
+      [[{ ...saved, conclusion: "failure" }, step], 1], [[saved, { ...step, conclusion: "skipped" }], 1]] as const) {
+      let calls = 0;
+      await waitForBuild(current, async () => ({
+        jobs: [{ ...job, steps, status: ++calls === 1 ? "in_progress" : "completed", run_attempt: 1 }], total_count,
+      }), async () => {});
+      expect(calls).toBe(2);
+    }
+  });
+
   it("allows at most two publication probes after a successful compilation, never for a failed step", async () => {
     const current = { run: 42, attempt: 1 };
     for (const [conclusion, done, expected] of [["success", 14, 14], ["success", Infinity, 15], ["failure", Infinity, 13]] as const) {

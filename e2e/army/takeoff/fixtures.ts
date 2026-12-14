@@ -34,7 +34,7 @@ export async function localTakeoffFixture(army: ArmyState, ids: OwnedEstimate, e
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
   const login = await client.auth.signInWithPassword({ email, password });
-  if (login.error) throw new Error("Local ARMY fixture login failed.");
+  if (login.error || !login.data.user?.id) throw new Error("Local ARMY fixture login failed.");
   const version = await client.from("estimate_versions").select("tenant_id, project_id").eq("id", ids.versionId).single();
   if (version.error || version.data.project_id !== ids.projectId) throw new Error("Owned fixture version unavailable.");
   const project = await client.from("estimate_projects").select("name").eq("id", ids.projectId).single();
@@ -44,6 +44,7 @@ export async function localTakeoffFixture(army: ArmyState, ids: OwnedEstimate, e
   if (tenant.error || !/^ARMY\b/.test(tenant.data.name)) throw new Error("A dedicated ARMY tenant is required.");
   return {
     client,
+    userId: login.data.user.id,
     tenantId,
     async seed(level: "A" | "B" | "C", items: TakeoffSeedItem[], source = "ARMY-revision.pdf") {
       const { client: worker } = await localTakeoffWorkerClient(army, ids.versionId, email, password);
@@ -85,7 +86,7 @@ export async function localTakeoffWorkerClient(army: ArmyState, versionId: strin
     ...ids, tenantId: fixture.tenantId, backend: new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin,
     boundary: "Local worker-state prerequisite only; UI and API assertions use the ordinary authenticated account.",
   });
-  return { tenantId: fixture.tenantId, client: createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {
+  return { userId: fixture.userId, tenantId: fixture.tenantId, client: createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   }) };
 }
