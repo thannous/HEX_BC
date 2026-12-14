@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCwIcon, UserPlusIcon } from "lucide-react";
 
@@ -116,6 +117,13 @@ export function MembershipsManager() {
         const data = await fetchMembershipApi<MembershipsResponse>("/api/tenants/memberships");
         if (requestId !== latestRequestRef.current) return;
 
+        if (data.tenant.id !== tenantId) {
+          setMemberships([]);
+          setCurrentUserId(null);
+          setTenantName("");
+          setLookup(undefined);
+          throw new Error("L’organisation active a changé. Rechargez la page.");
+        }
         setTenantName(data.tenant.name);
         setMemberships(data.memberships);
         setCurrentUserId(data.current_user_id);
@@ -160,7 +168,7 @@ export function MembershipsManager() {
   async function handleAddMembership(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!result?.member || isSubmitting) return;
+    if (!tenantId || !result?.member || isSubmitting) return;
 
     setIsSubmitting(true);
 
@@ -171,6 +179,7 @@ export function MembershipsManager() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          expected_tenant_id: tenantId,
           user_id: result.member.id,
           role: selectedRole,
         }),
@@ -193,7 +202,7 @@ export function MembershipsManager() {
   }
 
   async function handleChangeRole(membership: MembershipRecord, role: TenantRole) {
-    if (membership.role === role) return;
+    if (!tenantId || membership.role === role) return;
 
     setUpdatingMembershipId(membership.id);
 
@@ -203,7 +212,7 @@ export function MembershipsManager() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ role, expected_tenant_id: tenantId }),
       });
 
       toast.success({ title: "Rôle mis à jour." });
@@ -288,6 +297,9 @@ export function MembershipsManager() {
         title={PAGE_TITLE}
         description={tenantName}
         actions={<>
+          <Link className="text-sm font-medium text-primary underline-offset-4 hover:underline" href="/dashboard/admin/roles">
+            Rôles et permissions
+          </Link>
           {ownMembership && !ownMembership.is_default &&
             <Button variant="secondary" loading={isSettingDefault} onClick={() => void handleSetDefault()}>
               Définir par défaut

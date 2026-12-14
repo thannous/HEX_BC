@@ -249,6 +249,9 @@ export async function createMembership(input: CreateMembershipInput) {
   const { supabase, membership: actorMembership } =
     await getAuthenticatedContext();
   assertTenantAdmin(actorMembership.role);
+  if (input.expected_tenant_id && input.expected_tenant_id !== actorMembership.tenant_id) {
+    throw forbidden("L’organisation active a changé. Rechargez la page.");
+  }
 
   const { data: existingMembership, error: existingMembershipError } = await supabase
     .from("tenant_memberships")
@@ -318,6 +321,9 @@ export async function updateMembership(membershipId: string, input: UpdateMember
   const { supabase, membership: actorMembership } =
     await getAuthenticatedContext();
   assertTenantAdmin(actorMembership.role);
+  if (input.expected_tenant_id && input.expected_tenant_id !== actorMembership.tenant_id) {
+    throw forbidden("L’organisation active a changé. Rechargez la page.");
+  }
 
   const targetMembership = await getMembershipByIdOrThrow(supabase, membershipId);
 

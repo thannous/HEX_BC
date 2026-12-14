@@ -4,12 +4,12 @@ import { readTender, tenderFields, tenderColumns, type ProjectType } from "@/lib
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { readRolePolicy } from "@/lib/auth/role-policy-server";
 import { affaireOwnerFilter } from "@/lib/affaires/access-server";
 import {
   getCurrentMembershipOrThrow,
 } from "@/lib/affaires/import-flow-server";
 import { affaireSiteContactsSchema, readAffaireSiteContacts } from "@/lib/affaires/site-contacts";
-import { ensureEngineerOrAdmin } from "@/lib/auth/engineer-or-admin";
 import type { AffaireCustomerContact } from "@/lib/customers/contracts";
 import {
   AFFAIRE_CUSTOMER_CONTACT_EMBED,
@@ -163,40 +163,44 @@ async function saveAffaireProjectMetadata(parsed: UpdateAffaireProjectMetadataIn
   }
 
   const membership = await getCurrentMembershipOrThrow(supabase, user.id);
-  try {
-    ensureEngineerOrAdmin(membership.role);
-  } catch {
+  const { revision, roles } = await readRolePolicy(supabase, membership.tenant_id);
+  if (roles[membership.role].edit === "none") {
     throw new AffaireMetadataRefusal("Votre rôle ne permet pas de modifier cette affaire.");
   }
   const owner = affaireOwnerFilter({ userId: user.id, tenantRole: membership.role }, "write");
   const link = await customerLinkColumns(
     { supabase, tenantId: membership.tenant_id }, parsed.projectId, parsed.customerId, parsed.customerContactId);
 
-  let query = supabase
-    .from("estimate_projects")
-    .update({
-      name: parsed.projectName.trim(),
-      // A linked affaire's client is its fiche's name, which the database sets.
-      ...(link.customer_id ? {} : { client_name: toNonEmptyString(parsed.clientName) }),
-      reference: toNonEmptyString(parsed.reference),
-      ...(parsed.siteAddress !== undefined
-        ? { site_address: toNonEmptyString(parsed.siteAddress) }
-        : {}),
-      ...(parsed.siteContacts !== undefined ? { site_contacts: parsed.siteContacts } : {}),
-      ...tenderColumns(parsed),
-      ...link,
-    })
-    .eq("id", parsed.projectId)
-    .eq("tenant_id", membership.tenant_id)
-    .eq("is_archived", false);
+  const patch = {
+    name: parsed.projectName.trim(),
+    // A linked affaire's client is its fiche's name, which the database sets.
+    ...(link.customer_id ? {} : { client_name: toNonEmptyString(parsed.clientName) }),
+    reference: toNonEmptyString(parsed.reference),
+    ...(parsed.siteAddress !== undefined
+      ? { site_address: toNonEmptyString(parsed.siteAddress) }
+      : {}),
+    ...(parsed.siteContacts !== undefined ? { site_contacts: parsed.siteContacts } : {}),
+    ...tenderColumns(parsed),
+    ...link,
+  };
 
-  if (owner) {
-    query = query.eq("user_id", owner);
+  async function save() {
+    if (revision) {
+      // Only a narrow set of metadata columns can be delegated. The RPC
+      // checks membership and scope again against the locked project.
+      const result = await supabase.rpc("update_affaire_fiche", {
+        p_tenant_id: membership.tenant_id, p_project_id: parsed.projectId, p_patch: patch,
+      });
+      if (result.error || result.data !== true) return { data: null, error: result.error };
+      return supabase.from("estimate_projects").select(RETURNED_COLUMNS)
+        .eq("id", parsed.projectId).eq("tenant_id", membership.tenant_id).eq("is_archived", false).maybeSingle();
+    }
+    let query = supabase.from("estimate_projects").update(patch)
+      .eq("id", parsed.projectId).eq("tenant_id", membership.tenant_id).eq("is_archived", false);
+    if (owner) query = query.eq("user_id", owner);
+    return query.select(RETURNED_COLUMNS).maybeSingle();
   }
-
-  const { data: row, error } = await query
-    .select(RETURNED_COLUMNS)
-    .maybeSingle();
+  const { data: row, error } = await save();
 
   if (error) {
     // TI-768: a fiche or an interlocutor that the database refuses is said in French; anything else as before.

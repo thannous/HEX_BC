@@ -8,8 +8,8 @@ import { requestCache } from "@/lib/http/route-request-scope";
 import { readAffaireSiteContacts, type AffaireSiteContact } from "@/lib/affaires/site-contacts";
 import { toAffaireCustomerContact, type AffaireCustomerContactRow } from "@/lib/customers/repository";
 import type { AffaireCustomerContact } from "@/lib/customers/contracts";
-import { affaireOwnerFilter, readAffaireRow } from "@/lib/affaires/access-server";
-import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { affaireOwnerFilter, canAccessAffaire, getAffaireContext as getAuthenticatedContext, readAffaireRow } from "@/lib/affaires/access-server";
+import { inScope, policyOf } from "@/lib/auth/role-policy";
 import { normalizeAffaireCounters } from "@/lib/affaires/status-counts";
 import type { DashboardQuery } from "@/lib/affaires/dashboard";
 import {
@@ -207,6 +207,9 @@ type AffaireHubDpgfMappingRow = Pick<
 >;
 
 export type AffaireHubProject = {
+  isOwner?: boolean;
+  canEditFiche?: boolean;
+  canManageDeposits?: boolean;
   id: string;
   name: string;
   reference: string | null;
@@ -938,8 +941,7 @@ export const findReadableAffaireProject = requestCache(async (
     throw mapSupabaseError(error, "Impossible de charger le projet affaire.");
   }
 
-  const ownerScopeUserId = affaireOwnerFilter(context, "read");
-  if (!data || data.is_archived || (ownerScopeUserId && data.user_id !== ownerScopeUserId)) return null;
+  if (!data || data.is_archived || !canAccessAffaire(context, data.user_id, "read")) return null;
   return data as AffaireHubProjectRow;
 });
 
@@ -1195,6 +1197,9 @@ async function fetchAffaireHubSummaryWithContext(
   return {
     project: {
       id: project.id,
+      isOwner: project.user_id === context.userId,
+      canEditFiche: inScope(policyOf(context)[context.tenantRole].edit, project.user_id === context.userId),
+      canManageDeposits: policyOf(context)[context.tenantRole].dossier,
       name: project.name,
       reference: project.reference,
       clientName: project.client_name,
@@ -1720,6 +1725,9 @@ async function fetchAffaireListRowsWithContext<TPageSize extends number>(
 ): Promise<AffaireListPageResult<TPageSize>> {
   const decodedCursor = query.cursor ? decodeAffaireCursor(query.cursor) : null;
   assertAffaireCursorMatchesSort(decodedCursor, query.sort);
+  if (context.rolePolicy?.[context.tenantRole].open === "none") {
+    return { items: [], pageSize: query.size, nextCursor: null, hasNextPage: false };
+  }
   const targetRowCount = query.size + 1;
   const rows: ListAffairesPageRow[] = [];
   let pageCursor = decodedCursor;
@@ -2008,6 +2016,9 @@ async function fetchAffaireCountersWithContext(
   context: AffaireContext,
   query: Pick<NormalizedAffaireListQuery, "q" | "status" | "favoritesOnly">
 ): Promise<AffaireCountersResult> {
+  if (context.rolePolicy?.[context.tenantRole].open === "none") {
+    return { totalCount: 0, filteredCount: 0, statusCounts: { draft: 0, sending: 0, sent: 0, accepted: 0, archived: 0 } };
+  }
   const { data, error } = await context.supabase.rpc("get_affaires_counters", {
     p_tenant_id: context.tenantId,
     p_owner_user_id: affaireOwnerFilter(context, "read"),

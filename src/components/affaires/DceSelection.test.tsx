@@ -176,7 +176,7 @@ describe("Dossier de consultation", () => {
     const { rerender } = render(view({ ...source, legacy: true }));
     await user.click(screen.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }));
     await user.click(button("Valider les lots"));
-    for (const label of ["Toutes (242)", "Retenues (67)", "À vérifier (7)", "En référence (154)", "Écartées (14)"])
+    for (const label of ["Toutes (242)", "Retenues (67)", "À vérifier (7)", "Pour information (154)", "Écartées (14)"])
       expect(button(label)).toBeVisible();
     await user.click(button("Écartées (14)"));
     expect(screen.getByText("Écartée (doublon exact) · pièce 1")).toBeVisible();
@@ -230,7 +230,7 @@ describe("Dossier de consultation", () => {
     await user.click(dialog.getByRole("button", { name: "Fermer l’aperçu" }));
     await user.click(button("Toutes (4)"));
     expect(button("À vérifier (1)")).toBeVisible();
-    expect(button("En référence (3)")).toBeVisible();
+    expect(button("Pour information (3)")).toBeVisible();
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -318,7 +318,7 @@ describe("Dossier de consultation", () => {
     expect(action("Fichier suivant")).toBeDisabled();
     await user.click(action("Fichier précédent"));
     expect(action("À vérifier")).toHaveAttribute("aria-pressed", "true");
-    await user.click(action("En référence"));
+    await user.click(action("Pour information"));
     await user.click(action("Valider"));
     expect(action("Validé")).toBeDisabled();
     await user.click(action("Fichier suivant"));
@@ -327,13 +327,13 @@ describe("Dossier de consultation", () => {
     await user.click(action("Valider et passer"));
     expect(dialog.getByText("Plan A.pdf")).toBeVisible();
     expect(action("Validé")).toBeDisabled();
-    expect(action("En référence")).toHaveAttribute("aria-pressed", "true");
+    expect(action("Pour information")).toHaveAttribute("aria-pressed", "true");
     await user.click(action("Écarter"));
     await user.click(action("Fermer l’aperçu"));
     await user.click(action("Fermer sans valider"));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("searchbox")).toHaveValue("Plan");
-    expect(button("En référence (1)")).toBeVisible();
+    expect(button("Pour information (1)")).toBeVisible();
     expect(button("À vérifier (1)")).toBeVisible();
     expect(button("Écartées (1)")).toBeVisible();
     await user.click(button("Annuler le dernier tri"));
@@ -356,7 +356,7 @@ describe("Dossier de consultation", () => {
     await user.click(button(/Aperçu de.*Plan A/));
     const reader = within(await screen.findByRole("dialog"));
     await user.click(reader.getByRole("button", { name: "Fichier suivant" }));
-    await user.click(reader.getByRole("button", { name: "En référence" }));
+    await user.click(reader.getByRole("button", { name: "Pour information" }));
     rerender(<DceSelection {...props} view="overview" />);
     expect(screen.queryByRole("dialog")).toBeNull();
     rerender(<DceSelection {...props} view="dossier" />);
@@ -365,7 +365,7 @@ describe("Dossier de consultation", () => {
     expect(reopened.getByText("À valider")).toBeVisible();
     await user.click(reopened.getByRole("button", { name: "Fermer l’aperçu" }));
     await user.click(reopened.getByRole("button", { name: "Valider et fermer" }));
-    expect(button("En référence (1)")).toBeVisible();
+    expect(button("Pour information (1)")).toBeVisible();
     expect(screen.getByRole("combobox", { name: /Plan A/ })).toHaveValue("review");
     expect(props.submit).not.toHaveBeenCalled();
   });
@@ -554,7 +554,7 @@ describe("Dossier de consultation", () => {
       expect.stringContaining("&index=1"),
     );
     await user.click(button("Sélectionner ce groupe (1)"));
-    await user.click(button("Mettre en référence"));
+    await user.click(button("Garder pour information"));
     await user.click(button("Vue d’ensemble"));
     expect(screen.getByText("Sélection à ajouter au dossier de travail")).toBeVisible();
     await user.click(button("Revoir la sélection"));
@@ -587,7 +587,7 @@ describe("Dossier de consultation", () => {
       />,
     );
     await user.click(button("Revoir la sélection"));
-    await user.click(button("En référence (2)"));
+    await user.click(button("Pour information (2)"));
     await user.type(screen.getByRole("searchbox"), "maquette");
     expect(within(screen.getByRole("combobox")).getByRole("option", { name: "Retenir" })).toBeDisabled();
     await user.click(button("Sélectionner la pièce"));

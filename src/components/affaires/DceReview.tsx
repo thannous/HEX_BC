@@ -535,7 +535,7 @@ export function DceReview({
               Retenir{actionable !== checked.size ? " (" + actionable + " exploitables)" : ""}
             </Button>
             <Button type="button" variant="outline" onClick={() => change(checked, "reference")}>
-              Mettre en référence
+              Garder pour information
             </Button>
             <Button type="button" variant="outline" onClick={() => change(checked, "skip")}>
               Écarter

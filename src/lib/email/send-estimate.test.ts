@@ -77,6 +77,7 @@ function createContext(
     isTenantAdmin: false,
     membership: { role: "engineer" },
     supabase: {
+      rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
       from: vi.fn((table: string) => {
         if (table !== "estimate_versions") {
           throw new Error(`Unexpected table ${table}`);

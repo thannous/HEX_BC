@@ -1245,6 +1245,7 @@ export function AffaireHub({
         stage={journey.stages.find((stage) => stage.key === journey.current)?.label}
         currentVersion={summary.currentVersion ?? null}
         readOnlyReview={isReadOnlyReview}
+        canEditFiche={summary.project.canEditFiche}
         editing={editingProject}
         onEditingChange={setEditingProject}
         editPortalTarget={projectEditorTarget}
@@ -1317,14 +1318,14 @@ export function AffaireHub({
       )}
 
       <IntakeUploadFeedback feedback={uploadFeedback} />
-      <FolderInput.Provider value={isFreshStartState && !isReadOnlyReview && intakeWorkspace?.canManageDocuments
+      <FolderInput.Provider value={summary.project.canManageDeposits !== false && isFreshStartState && !isReadOnlyReview && intakeWorkspace?.canManageDocuments
         ? { open: () => dceInput.current?.open(), drop: (data) => dceInput.current?.drop(data) } : null}>
       <AffaireWorkbench>
-        {addressRead && !isReadOnlyReview && intakeWorkspace?.canManageDocuments && !showImportFlow &&
+        {addressRead && summary.project.canManageDeposits !== false && !isReadOnlyReview && intakeWorkspace?.canManageDocuments && !showImportFlow &&
           (activeSection === "overview" || activeSection === "dossier") &&
           <DceWorkspace inputRef={dceInput} integrated={isFreshStartState} key={summary.project.id} projectId={summary.project.id} onReload={dossier.reload}
             view={activeSection} navigate={selectGuardedSection} />}
-        {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
+        {(summary.project.canEditFiche ?? !isReadOnlyReview) && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {!showImportFlow && activeSection === "submission" && <AffaireSubmissionSummary projectId={summary.project.id}
           pendingChecks={!journey.canShowOutput ? journey.draftChecks : undefined}
           deadline={summary.project.submissionDeadlineAt} documents={intakeWorkspace?.documents} onOpenDossier={() => selectSection("dossier")} />}

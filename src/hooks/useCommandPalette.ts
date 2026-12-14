@@ -11,6 +11,7 @@ import {
 
 import { getAssistantOpener, subscribeAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { normalizeAffaireSearch } from "@/lib/affaires/list-search";
+import { allows } from "@/lib/auth/role-policy";
 import { useUserContext } from "@/lib/auth/user-context";
 import { UUID_PATTERN } from "@/lib/value-guards";
 import { useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
@@ -110,17 +111,17 @@ export function buildNavigationItems(input: BuildNavGroupsInput): CommandItem[] 
   return buildNavigationItemsFromNavGroups(buildNavGroups(input));
 }
 
-export function assignmentCommands(pathname: string, role: BuildNavGroupsInput["role"]): CommandItem[] {
-  if (role !== "admin") return [];
+export function assignmentCommands(pathname: string, role: BuildNavGroupsInput["role"], canAssign = role === "admin"): CommandItem[] {
   const id = /^\/dashboard\/affaires\/([^/]+)/.exec(pathname)?.[1];
   const current = Boolean(id && UUID_PATTERN.test(id));
-  const items: CommandItem[] = [{
+  const items: CommandItem[] = [];
+  if (canAssign) items.push({
     id: "action-assign-affaire", group: "actions", label: "Affecter le chiffrage",
     description: current ? "Responsable de cette affaire" : "Affaires · Plus d’actions sur la ligne de l’affaire",
     keywords: ["assigner", "équipe", "equipe", "confier", "responsable"],
     href: current ? `/dashboard/affaires/${id}#affectation` : "/dashboard/affaires",
-  }];
-  items.push({
+  });
+  if (role === "admin") items.push({
     id: "action-manage-members", group: "actions", label: "Gérer les membres de l’organisation",
     keywords: ["ajouter", "équipe", "equipe", "utilisateur"], href: "/dashboard/memberships",
   });
@@ -203,6 +204,7 @@ export function useCommandPalette() {
   const { isExpert } = useUiMode();
   const { status: takeoffStatus, enabled: isTakeoffEnabled } = useTakeoffEnabled();
   const tenantRole = profile?.tenant_role ?? null;
+  const canAssign = allows(profile, "assign");
 
   const navigationItems = useMemo(
     () =>
@@ -257,8 +259,8 @@ export function useCommandPalette() {
               }),
           }),
     }));
-    return [...ACTION_ITEMS, ...assignmentCommands(pathname, tenantRole), ...assistantActions, ...contextualActions, ...navigationItems];
-  }, [navigationItems, cockpitSuggestions, openAssistant, pathname, tenantRole]);
+    return [...ACTION_ITEMS, ...assignmentCommands(pathname, tenantRole, canAssign), ...assistantActions, ...contextualActions, ...navigationItems];
+  }, [navigationItems, cockpitSuggestions, openAssistant, pathname, tenantRole, canAssign]);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

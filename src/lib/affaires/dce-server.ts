@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { z } from "zod";
-import { ApiError, badRequest, conflict, internalError, notFound, unprocessableEntity } from "@/lib/http/api-response";
+import { ApiError, badRequest, conflict, forbidden, internalError, notFound, unprocessableEntity } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { requireAffaireAccess, readAffaireRow } from "./access-server";
 import {
@@ -118,6 +118,9 @@ let recent: {
 async function archive(projectId: string, preview?: AbortSignal) {
   preview?.throwIfAborted();
   const { context, project } = await requireAffaireAccess(projectId, "write");
+  if (context.rolePolicy && !context.rolePolicy[context.tenantRole].dossier) {
+    throw forbidden("Votre profil ne permet pas de gérer les dépôts de cette affaire.");
+  }
   const { data: identity } = await readAffaireRow(context.supabase, context.tenantId, projectId);
   if (!identity?.created_at || identity.user_id !== project.user_id) throw notFound("Affaire introuvable.");
   const storage = createServiceRoleClient().storage.from(AFFAIRE_INTAKE_BUCKET);

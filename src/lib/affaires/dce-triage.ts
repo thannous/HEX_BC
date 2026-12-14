@@ -64,7 +64,7 @@ export function identify(path: string, text?: string) {
 }
 export type Signal = ReturnType<typeof identify> & { study?: DocumentStudy };
 export type Decision = "keep" | "review" | "skip" | "reference";
-export const labels = { keep: "Retenir", review: "À vérifier", skip: "Écarter", reference: "En référence" };
+export const labels = { keep: "Retenir", review: "À vérifier", skip: "Écarter", reference: "Pour information" };
 
 function workbookLots(s: Signal) {
   return !s.number && s.study?.kind === "excel" ? s.study.lots : [];

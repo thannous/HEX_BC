@@ -1,5 +1,7 @@
 "use server";
 
+import { z } from "zod";
+import { ROLES } from "@/lib/auth/role-policy";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -15,6 +17,18 @@ import type { TakeoffRiskStatus } from "@/lib/takeoff/types";
 export async function readDirectionProjectOwnerAction(projectId: string) {
   if (!UUID_PATTERN.test(projectId)) throw new Error("Affaire introuvable.");
   const { project, context } = await requireAffaireAccess(projectId, "read");
+  if (context.rolePolicy) {
+    const { data, error } = await context.supabase.rpc("read_affaire_assignment", {
+      p_tenant_id: context.tenantId, p_project_id: projectId,
+    });
+    if (error) throw new Error("Responsable indisponible.");
+    const member = z.object({ userId: z.string().uuid(), label: z.string(), role: z.enum(ROLES) });
+    const details = z.object({
+      current: member.extend({ role: z.enum(ROLES).nullable() }),
+      candidates: z.array(member),
+    }).parse(data);
+    return { projectName: project.name, ...details };
+  }
   if (context.tenantRole !== "admin" && context.tenantRole !== "director") {
     throw new Error("Affectation réservée à la direction et aux administrateurs.");
   }

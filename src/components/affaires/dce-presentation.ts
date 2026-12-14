@@ -7,7 +7,7 @@ export const decisions = ["review", "keep", "reference", "skip"] as const;
 export const formats = {
   keep: "Retenues",
   review: "À vérifier",
-  reference: "En référence",
+  reference: "Pour information",
   skip: "Écartées",
 };
 

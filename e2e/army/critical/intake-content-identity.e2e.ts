@@ -41,7 +41,7 @@ test("A complete dossier keeps its originals separate until lots and pieces are 
   await page.getByRole("button",{name:/Planning general.*Nom d’origine.*PLB-DET-019/}).click();
   await expect(page.getByRole("link",{name:/Télécharger l’original.*Rev02/})).toBeVisible();
   await page.getByRole("button",{name:"Sélectionner ce groupe (1)"}).click();
-  await page.getByRole("button",{name:"Mettre en référence"}).click();
+  await page.getByRole("button",{name:"Garder pour information"}).click();
   await page.getByRole("button",{name:"Annuler le dernier tri"}).click();
   await page.getByRole("combobox",{name:/Décision pour .*PLB-DET-019/}).selectOption({value:"reference"});
   const {client}=await localClient();
@@ -243,7 +243,7 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   }
   await b.selectOption({ value: "keep" });
   await button("Sélectionner ce groupe (2)").click();
-  await button("Mettre en référence").click();
+  await button("Garder pour information").click();
   await expect(b).toHaveValue("reference");
   await button("Annuler le dernier tri").click();
   await expect(b).toHaveValue("keep");
@@ -277,7 +277,7 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await expect(a).toHaveValue("reference");
   await expect(b).toHaveValue("keep");
   await expect(button("Retenues (13)")).toBeVisible();
-  await expect(button("En référence (2)")).toBeVisible();
+  await expect(button("Pour information (2)")).toBeVisible();
   await page.getByRole("button", { name: /^Aperçu de .*RevA/ }).click();
   const original = await page.browser.waitForDownload(() =>
     page.getByRole("link", { name: "Télécharger l’original", exact: true }).click());

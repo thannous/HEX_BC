@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
+import { allows, inScope, policyOf, ROLES, type Role } from "@/lib/auth/role-policy";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
@@ -13,7 +14,6 @@ import type { readDirectionProjectOwnerAction } from "@/app/dashboard/_actions/d
 
 type Assignment = Awaited<ReturnType<typeof readDirectionProjectOwnerAction>>;
 type Props = { projectId: string };
-const roles = { admin: "Administrateur", engineer: "Ingénieur", director: "Directeur", viewer: "Lecteur" };
 
 function useAssignment(projectId: string) {
   const [record, setRecord] = useState<{ id: string; data: Assignment | null }>();
@@ -41,7 +41,9 @@ function AssignmentDialog({ projectId, assignment, reload, onClose }: Props &
   const [failure, setFailure] = useState<string | null>(null);
   const next = assignment?.candidates.find((member) => member.userId === selectedId);
   const current = assignment?.current;
-  const admin = useOptionalUserContext()?.profile?.tenant_role === "admin";
+  const profile = useOptionalUserContext()?.profile;
+  const admin = profile?.tenant_role === "admin";
+  const policy = policyOf(profile);
   async function confirm() {
     if (!current || !next || pending || failure) return;
     setPending(true);
@@ -80,21 +82,20 @@ function AssignmentDialog({ projectId, assignment, reload, onClose }: Props &
           onChange={(event) => setSelectedId(event.target.value)}>
           <option value="">Choisir un membre…</option>
           {assignment.candidates.map((member) =>
-            <option key={member.userId} value={member.userId}>{member.label} · {roles[member.role]}</option>)}
+            <option key={member.userId} value={member.userId}>{member.label} · {policy[member.role].name}</option>)}
         </NativeSelect>
         <p role="status" className="text-sm leading-reading">
-          {next && current ? <>{next.label} pourra ouvrir et modifier l’affaire, ses pièces et son chiffrage.{" "}
-            {current.role === "engineer" ? `${current.label} perdra l’accès à cette affaire.`
-              : current.role === "admin" ? `${current.label} gardera ses droits d’administration.`
-              : current.role === "director" ? `${current.label} gardera un accès en lecture.`
-              : "L’ancien responsable ne conservera que les droits de son rôle."}
+          {next && current ? <>{next.label} deviendra responsable de cette affaire.{" "}
+            {current.role && policy[current.role].open === "own"
+              ? current.label + " perdra l’accès à cette affaire."
+              : "Les autorisations de chaque profil continueront de s’appliquer."}
           </> : "Cette affaire a un seul responsable. L’affectation le remplace, sans changer les rôles dans l’organisation."}
         </p>
         {next?.role === "engineer" && <p className="text-sm text-muted-foreground">
           Les lignes restent accessibles. L’historique des imports d’un autre utilisateur reste privé. Le brief peut nécessiter une actualisation après le transfert.
         </p>}
       </div> :
-      <p className="text-sm">Aucun autre ingénieur ou administrateur disponible.{" "}
+      <p className="text-sm">Aucun autre responsable disponible.{" "}
         {admin ? <Link className="underline" href="/dashboard/memberships">Gérer les membres</Link>
           : "Contactez un administrateur pour ajouter un collègue."}</p>)}
   </AffaireConfirmDialog>;
@@ -115,11 +116,8 @@ function Permission({ allowed }: { allowed: boolean }) {
   </td>;
 }
 
-function AccessTable({ ownerRole }: { ownerRole: keyof typeof roles | null }) {
-  // Only an engineer or an admin can be assigned. An existing owner who was
-  // demoted to viewer still has read access, but cannot edit the fiche.
-  const engineer = !ownerRole || ownerRole === "engineer";
-  const viewer = ownerRole === "viewer";
+function AccessTable({ ownerRole }: { ownerRole: Role | null }) {
+  const policy = policyOf(useOptionalUserContext()?.profile);
   return <table className="w-full text-xs">
     <caption className="sr-only">Accès à cette affaire par profil</caption>
     <thead className="text-muted-foreground">
@@ -131,18 +129,22 @@ function AccessTable({ ownerRole }: { ownerRole: keyof typeof roles | null }) {
       </tr>
     </thead>
     <tbody>
-      {(["admin", "director", "engineer", "viewer"] as const).map(role =>
-        <tr key={role} className="border-t border-border">
-          <th scope="row" className="py-2 text-left font-medium">
-            {roles[role]}
-            {((role === "engineer" && engineer) || (role === "viewer" && viewer)) &&
+      {ROLES.map((role) => {
+        const row = policy[role];
+        const possibleOwner = !ownerRole || ownerRole === role;
+        return <tr key={role} className="border-t border-border">
+          <th scope="row" className="max-w-36 wrap-anywhere py-2 text-left font-medium">
+            {row.name}
+            {possibleOwner && row.open === "own" &&
               <span className="block font-normal text-muted-foreground">Si responsable</span>}
           </th>
-          <Permission allowed={role === "admin" || role === "director" || (role === "engineer" ? engineer : viewer)} />
-          <Permission allowed={role === "admin" || (role === "engineer" && engineer)} />
-          <Permission allowed={role === "admin"} />
-        </tr>
-      )}
+          <Permission allowed={inScope(row.open, possibleOwner)} />
+          {row.open === "all" && row.edit === "own" && possibleOwner
+            ? <td className="text-center text-[11px]">Si responsable</td>
+            : <Permission allowed={inScope(row.edit, possibleOwner)} />}
+          <Permission allowed={row.assign} />
+        </tr>;
+      })}
     </tbody>
   </table>;
 }
@@ -150,11 +152,12 @@ function AccessTable({ ownerRole }: { ownerRole: keyof typeof roles | null }) {
 function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
   label: string;
   self: boolean;
-  ownerRole: keyof typeof roles | null;
+  ownerRole: Role | null;
   onAssign?: () => void;
   onRetry?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const admin = useOptionalUserContext()?.profile?.tenant_role === "admin";
   useEffect(() => {
     // The command palette links directly to the assignment options.
     const show = () => { if (window.location.hash === "#affectation") setOpen(true); };
@@ -180,8 +183,10 @@ function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
         </p>
       </div>
       <AccessTable ownerRole={ownerRole} />
+      {admin && <Link className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        href="/dashboard/admin/roles">Gérer les rôles et permissions</Link>}
       {!ownerRole && <p className="text-xs text-muted-foreground">
-        Un responsable passé au profil Lecteur conserve la lecture de son affaire.
+        Les droits personnels dépendent du profil du responsable.
       </p>}
       {onRetry && <Button type="button" size="sm" variant="outline" onClick={onRetry}>Actualiser le responsable</Button>}
       {onAssign && <Button type="button" size="sm" variant="outline" onClick={() => {
@@ -195,22 +200,22 @@ function AssignmentOptions({ label, self, ownerRole, onAssign, onRetry }: {
 function ManagerAssignment({ projectId }: Props) {
   const state = useAssignment(projectId);
   const profile = useOptionalUserContext()?.profile;
-  const admin = profile?.tenant_role === "admin";
+  const canAssign = allows(profile, "assign");
   const [open, setOpen] = useState(false);
   const label = state.assignment?.current.label ?? (state.assignment === null ? "Indisponible" : "Chargement…");
   return <>
     <AssignmentOptions label={label} self={!!profile?.id && state.assignment?.current.userId === profile.id}
       ownerRole={state.assignment?.current.role ?? (profile?.id && state.assignment?.current.userId === profile.id ? profile.tenant_role : null)}
-      onAssign={admin ? () => setOpen(true) : undefined}
+      onAssign={canAssign ? () => setOpen(true) : undefined}
       onRetry={state.assignment === null ? state.reload : undefined} />
-    {admin && open && <AssignmentDialog projectId={projectId} {...state} onClose={() => setOpen(false)} />}
+    {canAssign && open && <AssignmentDialog projectId={projectId} {...state} onClose={() => setOpen(false)} />}
   </>;
 }
 
 export function AffaireAssignment({ projectId }: Props) {
   const profile = useOptionalUserContext()?.profile;
   if (!profile?.tenant_role) return null;
-  const manager = profile.tenant_role === "admin" || profile.tenant_role === "director";
+  const manager = policyOf(profile)[profile.tenant_role].open === "all";
   return manager
     ? <ManagerAssignment key={projectId} projectId={projectId} />
     : <AssignmentOptions key={projectId} label={profile.full_name} ownerRole={profile.tenant_role} self />;

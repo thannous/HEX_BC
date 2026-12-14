@@ -6,7 +6,7 @@ const { query, client, membership } = vi.hoisted(() => {
   };
   return {
     query,
-    client: { auth: { getUser: vi.fn() }, from: vi.fn() },
+    client: { auth: { getUser: vi.fn() }, from: vi.fn(), rpc: vi.fn() },
     membership: vi.fn(),
   };
 });
@@ -25,6 +25,7 @@ describe("affaire site address", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     client.auth.getUser.mockResolvedValue({ data: { user: { id: "owner" } }, error: null });
+    client.rpc.mockResolvedValue({ data: null, error: null });
     client.from.mockReturnValue(query);
     for (const method of [query.update, query.eq, query.select]) method.mockReturnValue(query);
     membership.mockResolvedValue({ role: "engineer", tenant_id: "tenant" });

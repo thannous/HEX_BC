@@ -1,3 +1,4 @@
+import { readRolePolicy } from "@/lib/auth/role-policy-server";
 import { redirect } from "next/navigation";
 import { requestCache } from "@/lib/http/route-request-scope";
 
@@ -44,6 +45,7 @@ export const getUserProfile = requestCache(async (userId: string) => {
     ui_mode: normalizeUiMode(profileData.ui_mode),
     tenant_id: membership?.tenant_id ?? null,
     tenant_role: membership?.role ?? null,
+    rolePolicy: membership ? (await readRolePolicy(supabase, membership.tenant_id)).roles : undefined,
   } as UserProfile;
 });
 

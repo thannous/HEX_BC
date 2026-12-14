@@ -1,6 +1,8 @@
 import "server-only";
 
 import { getAuthenticatedContext, type AuthenticatedTenantContext, type ServerSupabaseClient, type TenantRole } from "@/lib/auth/tenant-context";
+import { inScope, type RolePolicy } from "@/lib/auth/role-policy";
+import { readRolePolicy } from "@/lib/auth/role-policy-server";
 import { forbidden, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { AFFAIRE_CUSTOMER_CONTACT_EMBED } from "@/lib/customers/repository";
 import { requestMemo } from "@/lib/supabase/request-memo";
@@ -8,8 +10,7 @@ import { requestMemo } from "@/lib/supabase/request-memo";
 export type AffaireAccessMode = "read" | "write";
 
 /**
- * What each role of the tenant may do on an affaire of the tenant it does not own. The owner of an
- * affaire reads and writes it whatever their role.
+ * Native maximum on other users’ projects, further narrowed by the active policy.
  */
 const MODES_ON_ANY_AFFAIRE: Record<TenantRole, readonly AffaireAccessMode[]> = {
   admin: ["read", "write"],
@@ -34,12 +35,20 @@ export type AffaireAccessProject = {
   is_archived: boolean;
 };
 
+export type AffaireContext = AuthenticatedTenantContext & { rolePolicy?: RolePolicy };
+
+export const getAffaireContext = requestMemo(async (): Promise<AffaireContext> => {
+  const context = await getAuthenticatedContext();
+  const policy = await readRolePolicy(context.supabase, context.tenantId);
+  return policy.revision ? { ...context, rolePolicy: policy.roles } : context;
+});
+
 export type AffaireAccess = {
-  context: AuthenticatedTenantContext;
+  context: AffaireContext;
   project: AffaireAccessProject;
 };
 
-type Member = Pick<AuthenticatedTenantContext, "userId" | "tenantRole">;
+type Member = Pick<AffaireContext, "userId" | "tenantRole" | "rolePolicy">;
 
 /**
  * The affaire's row as the member's client reads it in their tenant, whatever its owner or archive state. Read once per
@@ -59,6 +68,11 @@ export const readAffaireRow = requestMemo(
 
 /** The role rule alone: the caller still checks that the affaire is in the member's tenant and not archived. */
 export function canAccessAffaire(member: Member, affaireOwnerId: string, mode: AffaireAccessMode): boolean {
+  const row = member.rolePolicy?.[member.tenantRole];
+  if (row && !inScope(row.open, affaireOwnerId === member.userId)) return false;
+  if (row && mode === "read") return true;
+  // Metadata edits and transfers are separate operations. Opening a fiche
+  // never enables estimate, document or takeoff writes on another project.
   return affaireOwnerId === member.userId || MODES_ON_ANY_AFFAIRE[member.tenantRole].includes(mode);
 }
 
@@ -67,17 +81,23 @@ export function canAccessAffaire(member: Member, affaireOwnerId: string, mode: A
  * or null when the member's role reaches every affaire.
  */
 export function affaireOwnerFilter(member: Member, mode: AffaireAccessMode): string | null {
+  const row = member.rolePolicy?.[member.tenantRole];
+  if (row) {
+    // Callers short-circuit "none". An RPC must never receive a fabricated owner ID.
+    if (row.open !== "all") return member.userId;
+    if (mode === "read") return null;
+  }
   return MODES_ON_ANY_AFFAIRE[member.tenantRole].includes(mode) ? null : member.userId;
 }
 
 type AffaireAccessCheck = {
-  context: AuthenticatedTenantContext;
+  context: AffaireContext;
   project: AffaireAccessProject | null;
   allowed: boolean;
 };
 
 async function checkAffaireAccess(projectId: string, mode: AffaireAccessMode): Promise<AffaireAccessCheck> {
-  const context = await getAuthenticatedContext();
+  const context = await getAffaireContext();
   const { data: project, error } = await readAffaireRow(context.supabase, context.tenantId, projectId);
 
   // A failed read rejects, so the request memo never holds it.

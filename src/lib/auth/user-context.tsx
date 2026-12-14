@@ -3,11 +3,13 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
+import type { RolePolicy } from "@/lib/auth/role-policy";
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
 import type { UiMode } from "@/lib/ui-mode";
 import type { Database } from "@/types/database";
 
 export type UserProfile = {
+  rolePolicy?: RolePolicy;
   id: string;
   full_name: string;
   phone: string | null;
@@ -53,13 +55,15 @@ export function UserProvider({
   const value = useMemo(
     () => ({
       userEmail: initialUserEmail,
-      tenantId: profile?.tenant_id ?? null,
+      tenantId: initialProfile?.tenant_id ?? null,
       tenantName,
-      profile,
+      profile: profile && initialProfile && profile.tenant_id === initialProfile.tenant_id && profile.id === initialProfile.id
+        ? { ...profile, rolePolicy: initialProfile.rolePolicy, tenant_role: initialProfile.tenant_role }
+        : profile ? initialProfile : null,
       setProfile,
       aiDefaultSource,
     }),
-    [aiDefaultSource, initialUserEmail, profile, tenantName]
+    [aiDefaultSource, initialUserEmail, initialProfile, profile, tenantName]
   );
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>;

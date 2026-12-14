@@ -31,6 +31,10 @@ export function DceMethod({ volume, extracts }: { volume: number; extracts: numb
         exploitable du lot choisi et écarte les copies. Vos classements manuels sont prioritaires.
       </p>
       <p>
+        « Pour information » regroupe les pièces à consulter pour comprendre le projet et les liens
+        entre lots. Elles restent hors métré et chiffrage.
+      </p>
+      <p>
         Les originaux sont conservés, même pour les pièces écartées. Seules les pièces retenues et
         exploitables sont copiées pour le chiffrage, jusqu’à 50 Mo par pièce. Les ajouts précédents sont
         conservés.
