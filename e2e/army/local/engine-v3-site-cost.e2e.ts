@@ -4,6 +4,7 @@ import { expect } from "e2e";
 import { apiRequest, armyTest, readEstimate, recordEvidence, saveLineEditsWithShortcut } from "../critical/fixtures";
 import { connectedApi } from "../extended/connected-support";
 import { querySql } from "./calculation-gate-support";
+import { observeSiteCatalogue } from "./site-cost-catalogue";
 import {
   fillCell, prepareV3Draft, seedLines, showStandardColumns, waitForDraftLease, type Envelope, type Ui,
 } from "./engine-v3-editor-support";
@@ -60,7 +61,7 @@ armyTest("SC54101 a site cost replaces the catalogue base for one quote, keeps i
 
     // The catalogue as it stands before any site cost: the product, its offers, its suppliers and the reference
     // price the catalogue proposes for 10 units.
-    const measureCatalogue = async () => {
+    const measureCatalogue = observeSiteCatalogue(async () => {
       const [rows] = await querySql(`select jsonb_build_object(
           'product', (select to_jsonb(p) from public.products p where p.id = '${product.id}'),
           'offers', (select coalesce(jsonb_agg(to_jsonb(s) order by s.id), '[]'::jsonb) from public.supplier_pricebook s
@@ -69,10 +70,10 @@ armyTest("SC54101 a site cost replaces the catalogue base for one quote, keeps i
             where s.tenant_id = '${draft.owner.tenantId}'),
           'validations', (select count(*) from public.product_reference_price_validations v where v.product_id = '${product.id}')
         )::text;`);
-      const proposal = await connectedApi<{ proposal: Record<string, unknown> }>(ui, "GET",
+      const proposal = await connectedApi<{ proposal: { as_of: string; fingerprint: string } }>(ui, "GET",
         `/api/catalogue/reference-price?product_id=${product.id}&quantity=10&transport_mode=excluded`);
       return { tables: JSON.parse(rows) as { offers: unknown[]; suppliers: string[] }, proposal: proposal.proposal };
-    };
+    });
     const catalogueBefore = await measureCatalogue();
     expect(catalogueBefore.tables.offers).toHaveLength(2);
 
@@ -154,7 +155,6 @@ armyTest("SC54101 a site cost replaces the catalogue base for one quote, keeps i
 
     // 6. The catalogue is as it was: same product row, same offers, same suppliers, same proposed reference price.
     const catalogueAfter = await measureCatalogue();
-    expect(catalogueAfter).toEqual(catalogueBefore);
     expect(catalogueAfter.tables.suppliers).not.toContain(siteSupplier);
 
     // 7. Reopened, the line still says where its cost comes from.
@@ -187,7 +187,7 @@ armyTest("SC54101 a site cost replaces the catalogue base for one quote, keeps i
     const copiedTube = copy.items.find((item) => item.title === tubeLine.title);
     expect(siteState(copiedTube)).toEqual([900, product.id, null, "site", "included", site, 1, 3453, 34530]);
     expect(copiedTube?.fo_price_origin).toEqual(savedTube?.fo_price_origin);
-    expect(await measureCatalogue()).toEqual(catalogueBefore);
+    await measureCatalogue();
     await record("sc541-outcome", { product, offers, catalogueBefore, catalogueAfter, savedTube, savedFitting, copiedTube,
       pdf: { sha256: pdf.sha256, text: pdf.text }, screenshots: [formScreenshot, siteScreenshot, reopenedScreenshot] });
   });
