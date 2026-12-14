@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { drawingPageKind } from "./drawing-view";
 import { buildPdfChunks, ownedChunkPages } from "@/lib/takeoff/chunking";
 import { TAKEOFF_ITEM_ANSWER_LIMITS } from "@/lib/takeoff/item-answer-limits";
 import {
@@ -92,6 +93,22 @@ describe("remapPosteFragmentReading", () => {
 describe("mergePosteReadings", () => {
   const viewReadings = (entries: Reading[]) => read((call, key, local) => fragmentOf(call) === 1
     ? measured(key, local.pages, entries) : notFound(key, local.pages), { items: [LAVABO] });
+  it.each([["Synoptique EF.pdf",1],["Coupe A.pdf",1],["Plan de détail.pdf",1],["Plan RDC local B.pdf",2]] as const)(
+    "reconciles an automatically classified %s without losing separate work", (document_name, factor) => {
+      for (const length of [false, true]) {
+        const unit = length ? "m" : "u", quantity = length ? 12 : 2;
+        const item = poste(LAVABO.id, length ? "Tube" : "Vanne", unit, {}, length ? "axe" : null);
+        const entries: Reading[] = [1,2].map(page => ({ page, basis:length ? "axe" : null, asRequested:length,
+          quantity, unit, method:length ? "scaled_measure" : "symbol_count", evidence: "V01 EF DN40" }));
+        const fragments = read((call,key,local) => fragmentOf(call) === 1 ? measured(key,local.pages,entries) : notFound(key,local.pages),
+          {items:[item],pageScales:new Map([[21,50],[22,50]])});
+        const [answer] = mergePosteReadings({ items:[item], planPages:PLAN_PAGES, fragments,
+          views:new Map([[21,"implantation"],[22,drawingPageKind({ document_name },1)!]]) }).answers;
+        expect(answer.quantity?.value).toBe(quantity * factor);
+        expect(answer.observations[1].role).toBe(factor === 1 ? "alternative" : "contribution");
+      }
+    });
+
   it("counts the layout once and keeps the schematic as evidence", () => {
     const fragments = viewReadings([{ page: 1, quantity: 2 }, { page: 2, quantity: 2 }]);
     const [answer] = mergePosteReadings({ items: [LAVABO], planPages: PLAN_PAGES, fragments,

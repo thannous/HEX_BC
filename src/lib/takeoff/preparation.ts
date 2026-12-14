@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { incompatibleCopies } from "./plan-inventory";
 import { drawingViewSchema } from "./drawing-view";
 
 import { takeoffPageTriageSchema } from "@/lib/takeoff/page-triage";
@@ -356,7 +357,7 @@ export function evaluateTakeoffPreparation(
     block("sources_required", "sources", "Sélectionnez au moins une pièce de référence.");
   }
   const seenIds = new Set<string>();
-  const selectedPlanCopies = new Map<string, string>();
+  const selectedPlanCopies = new Map<string, TakeoffPreparationSource>();
   const logicalSources = new Map<string, TakeoffPreparationSource>();
   for (const source of activeSources) {
     const path = `sources.${source.document_id}`;
@@ -364,12 +365,14 @@ export function evaluateTakeoffPreparation(
       block("source_duplicate", path, "Une même pièce est sélectionnée plusieurs fois.", source.document_id);
     }
     seenIds.add(source.document_id);
-    if (requireExplicitConfirmations && source.kind === "plan" && source.content_hash) {
+    if ((deduced || requireExplicitConfirmations) && source.kind === "plan" && source.content_hash) {
       const earlierCopy = selectedPlanCopies.get(source.content_hash);
-      if (earlierCopy) {
-        block("source_duplicate", path, `« ${earlierCopy} » et « ${source.document_name} » ont le même contenu. Gardez une seule copie et choisissez les pages à lire.`, source.document_id);
+      if (earlierCopy && incompatibleCopies(earlierCopy, source, preparation.conventions.calibration?.document_id)) {
+        block("source_revision_conflict", path, `« ${earlierCopy.document_name} » et « ${source.document_name} » ont le même contenu mais des choix de lecture différents. Gardez une seule copie après vérification des vues et des pages.`, source.document_id);
+      } else if (earlierCopy && requireExplicitConfirmations) {
+        block("source_duplicate", path, `« ${earlierCopy.document_name} » et « ${source.document_name} » ont le même contenu. Gardez une seule copie et choisissez les pages à lire.`, source.document_id);
       } else {
-        selectedPlanCopies.set(source.content_hash, source.document_name);
+        selectedPlanCopies.set(source.content_hash, source);
       }
     }
     if (!implicitDossierConfirmation && !source.confirmed) {

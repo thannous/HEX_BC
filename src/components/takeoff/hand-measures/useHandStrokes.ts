@@ -35,7 +35,8 @@ async function readStrokes({ reader, printed }: Source): Promise<HandStrokes> {
     if (stored && stored.printed === printed) return { status: "read", index: stored.index };
     // Only the follow tool needs labels. If text is hidden or unreadable the printed ink is still usable.
     const page = await printed?.().catch(() => null);
-    const index = createDrawnSelectionIndex(read.strokes, page?.status === "read" ? page.labels : undefined);
+    const index = createDrawnSelectionIndex(read.strokes, page?.status === "read" ? page.labels : undefined,
+      page?.status === "read" ? page.texts : undefined);
     if (page !== null) indexes.set(read.strokes, { printed, index });
     return { status: "read", index };
   } catch {

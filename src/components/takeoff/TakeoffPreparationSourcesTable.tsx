@@ -12,6 +12,7 @@ import { readPlanFilenameRevision } from "@/lib/takeoff/plan-revision-identity";
 import { categoryFromName } from "@/lib/affaires/document-triage";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
+import { describePlanPages } from "@/lib/takeoff/plan-inventory";
 import { describePlanRole, planViews } from "./preparation-scope";
 import { drawingMethod } from "@/lib/takeoff/drawing-view";
 import { formatPageSelection } from "@/lib/takeoff/page-selection";
@@ -99,6 +100,7 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
           const rules = source.kind === "other" && categoryFromName(source.document_name) === "reglement";
           const retained = retainedSources.find(plan => plan.document_id === source.document_id);
           const plan = retained ?? source;
+          const pageRoles = checked && plan.kind === "plan" ? describePlanPages(plan) : null;
           const views = plan.kind === "plan" ? planViews(plan) : [];
           const role = rules ? "Règlement à vérifier pour les échéances et les livrables, hors lecture du plan."
             : !checked ? null : source.kind === "plan" ? (retained ? describePlanRole(retained, draft.scope) : "Sélection à vérifier")
@@ -136,10 +138,13 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
               <td colSpan={5}>
                 {role && views.length ? <Disclosure className="text-xs text-muted-foreground"
                   label={`${views.length === 1 ? views[0].label : "Vues multiples"} · ${role}`}>
+                  {pageRoles && (pageRoles.roles.length > 1 || pageRoles.uncertain || plan.drawing_view?.scaleSheets) &&
+                    pageRoles.roles.map(text => <p key={text} className="pt-1">{text}</p>)}
                   {views.map(({ kind, label }) => <p key={kind} className="pt-1">
                     {views.length > 1 && <strong>{label} · </strong>}{drawingMethod[kind]}
                   </p>)}
                 </Disclosure> : role ? <p className="text-xs text-muted-foreground">{role}</p> : null}
+                {pageRoles?.uncertain && <p className="text-xs text-warning">Vérifiez les vues ambiguës et leur échelle dans le dossier avant de mesurer.</p>}
                 <fieldset disabled={locked} className="takeoff-prep-detail min-w-0">
                   {suggestedRevision && <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span>{source.plan_identity?.revision ? "Cartouche" : "Nom du fichier"} · vérifiez l’indice sur le plan.</span>

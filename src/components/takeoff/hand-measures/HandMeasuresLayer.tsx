@@ -271,6 +271,10 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
             stroke={strokes.follow.colour} strokeWidth={Math.max(1.5, strokes.follow.width - 0.5)} strokeDasharray="7 6" strokeLinecap="butt"
             strokeLinejoin="round" strokeOpacity={0.9} />
         ))}
+        {follow.shown?.exceptions.map(({ points, included }, i) => included ? null : (
+          <polyline key={`hors-mesure-${i}`} data-testid="mesures-main-exclu" points={svgPointsOf(points, width, height)}
+            fill="none" stroke="var(--warning)" strokeWidth={4} strokeDasharray="3 4" />
+        ))}
         {(follow.shown?.inferred ?? []).map((points, index) => (
           <polyline key={`raccord-${index}`} data-testid="mesures-main-raccord" points={svgPointsOf(points, width, height)} fill="none"
             stroke="var(--warning)" strokeWidth={Math.max(2, strokes.follow.width)} strokeLinecap="round" strokeLinejoin="round" />

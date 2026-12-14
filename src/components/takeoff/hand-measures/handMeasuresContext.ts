@@ -185,6 +185,7 @@ export type HandMeasuresContextValue = {
   /** « Suivre un trait » : what is selected before it is taken, and how to change it. */
   follow: {
     shown: FollowShown | null;
+    note?: string | null;
     value: PlanTraceValue | null;
     /** The tool's last tap, normalised, whatever it found (a printed label where no stroke is), while the tool is on. */
     tappedAt: PlanTracePoint | null;
@@ -195,6 +196,8 @@ export type HandMeasuresContextValue = {
     toggleAxis: () => void;
     nextPath: () => void;
     sameStyle: () => void;
+    inspect: (points: PlanTracePoint[]) => void;
+    measure: (points: PlanTracePoint[]) => PlanTraceValue | null;
     back: () => void;
     clear: () => void;
   };

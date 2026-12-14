@@ -457,7 +457,8 @@ function nearbyStrokes(index: SegmentGrid) {
 
 /** Readable cotes of the page with the length the drawing gives them at 1/denominator: cotes, then scale bar graduations. */
 export function findCotes(texts: readonly VectorText[], index: SegmentGrid, denominator: number,
-  include: DimensionFilter = allDimensions, detailed = false): Cote[] {
+  include: DimensionFilter = allDimensions, detailed = false,
+  onDimension?: (line: number, firstTick: number, lastTick: number) => void): Cote[] {
   const cotes: Cote[] = [];
   const nearby = nearbyStrokes(index);
   // A bar that is not read gives its numbers back to the cotes.
@@ -493,7 +494,7 @@ export function findCotes(texts: readonly VectorText[], index: SegmentGrid, deno
     const ends = [{ x: line.x0, y: line.y0 }, { x: line.x1, y: line.y1 }];
     // The cote spans its two ticks, even when the line runs past them.
     const tickAt = (end: 0 | 1) => {
-      let closest: number | undefined;
+      let closest: { id: number; t: number } | undefined;
       const a = pointAlong(line, end === 0 ? -0.02 : 0.85);
       const b = pointAlong(line, end === 0 ? 0.15 : 1.02);
       for (const id of nearby(ends[end], reach, a, b, 1)) {
@@ -501,7 +502,7 @@ export function findCotes(texts: readonly VectorText[], index: SegmentGrid, deno
         if (id === lineId || Math.abs(other.x1 - other.x0) > 2 * reach || Math.abs(other.y1 - other.y0) > 2 * reach) continue;
         const t = crossingAt(line, other, end);
         if (t === null || segmentLength(other) > 2 * reach) continue;
-        if (closest === undefined || (end === 0 ? t > closest : t < closest)) closest = t;
+        if (closest === undefined || (end === 0 ? t > closest.t : t < closest.t)) closest = { id, t };
       }
       return closest;
     };
@@ -509,7 +510,8 @@ export function findCotes(texts: readonly VectorText[], index: SegmentGrid, deno
     if (start === undefined) continue;
     const end = tickAt(1);
     if (end === undefined) continue;
-    const span: [Point, Point] = [pointAlong(line, start), pointAlong(line, end)];
+    onDimension?.(lineId, start.id, end.id);
+    const span: [Point, Point] = [pointAlong(line, start.t), pointAlong(line, end.t)];
     if (!include(span, parsed.value_m)) continue;
     const measured = pointsToMetres(dimensionSpan(span), denominator);
     if (measured > COTE_PLAUSIBLE_RATIO * parsed.value_m || measured * COTE_PLAUSIBLE_RATIO < parsed.value_m) continue;

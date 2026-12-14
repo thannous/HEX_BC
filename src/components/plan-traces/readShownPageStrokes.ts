@@ -41,15 +41,21 @@ export function createShownPageStrokesReader(optionalContent?: () => Promise<Dra
     signal.throwIfAborted();
     // The configuration can be mutable or a one-shot iterable. Use one snapshot for the
     // cache key and the walk, even if a layer changes while pdf.js gets the operators.
-    const hiddenLayers = hiddenOptionalContent(config);
-    const layers = JSON.stringify([...hiddenLayers].sort());
+    const groups = config ? [...config] : [];
+    const hiddenLayers = hiddenOptionalContent(groups);
+    const names = new Map(groups.map(([id, group]) => [String(id), group?.name]));
+    const layers = JSON.stringify([[...hiddenLayers].sort(), [...names]]);
     let entry = recent.get(page);
     recent.delete(page);
     if (!entry || entry.layers !== layers || entry.controller.signal.aborted) {
       const controller = new AbortController();
-      const result = import("pdfjs-dist").then((pdfjs) => {
+      const result = import("pdfjs-dist").then(async (pdfjs) => {
         controller.signal.throwIfAborted();
-        return readPageDrawnStrokes(pdfjs as unknown as DrawnStrokesPdfJs, page, { hiddenLayers, signal: controller.signal });
+        const read = await readPageDrawnStrokes(pdfjs as unknown as DrawnStrokesPdfJs, page, { hiddenLayers, signal: controller.signal });
+        if (read.status !== "read" || !names.size) return read;
+        const styles = read.strokes.styles.map(style => style.layer && names.get(style.layer)
+          ? { ...style, layerName: names.get(style.layer) } : style);
+        return { ...read, strokes: { ...read.strokes, styles } };
       });
       const created = { layers, result, controller, readers: 0, settled: false };
       result.then(() => { created.settled = true; }, () => {
