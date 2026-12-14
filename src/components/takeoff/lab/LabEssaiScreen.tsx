@@ -245,7 +245,15 @@ export function LabEssaiScreen() {
       footer={(
         <div className="flex w-full min-w-0 flex-col gap-2">
           {launchError ? <Alert variant="danger" className="px-4 py-2 text-xs">{launchError}</Alert> : null}
-          <Button className="w-full" leftIcon={<Play />} loading={launching} disabled={Boolean(blocked)} onClick={() => void launch()}>
+          {keyConfigured && (
+            <p role="status" id={fieldId + "-ceiling"} aria-label="Plafond de la clé API"
+              className="m-0 border-l-2 border-warning-border pl-2 text-xs text-foreground">
+              Clé API OpenAI · Plafond de l’essai{" "}
+              <strong className="block text-sm tabular-nums">{formatAiCeiling(apiCeiling)}</strong>
+            </p>
+          )}
+          <Button className="w-full" leftIcon={<Play />} loading={launching} disabled={Boolean(blocked)}
+            aria-describedby={keyConfigured ? fieldId + "-ceiling" : undefined} onClick={() => void launch()}>
             {launchLabel}
           </Button>
           {/* Whole at every width: a reason that blocks the launch is read, never guessed from an ellipsis. */}
@@ -384,9 +392,8 @@ export function LabEssaiScreen() {
         </Button>
         <p className="m-0 text-xs text-muted-foreground">Même document et même prompt pour chaque configuration.</p>
         {keyConfigured ? (
-          <p role="status" aria-label="Plafond de la clé API" className="m-0 border-l-2 border-warning-border pl-2 text-xs text-foreground">
-            {`Clé API OpenAI · facturé sur votre compte · plafond ${formatAiCeiling(apiCeiling)}. `
-              + "OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond."}
+          <p className="m-0 text-xs text-muted-foreground">
+            OpenAI compte l’entrée avant l’analyse. Les configurations sur clé API se partagent le plafond de l’essai.
           </p>
         ) : null}
       </LabStep>

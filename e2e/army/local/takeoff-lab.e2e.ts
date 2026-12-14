@@ -551,6 +551,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await browser.reload();
     await expect(labLimit).toHaveValue("2,50");
     await expect(screen.getByLabel("Message de l’assistant", { exact: true })).toHaveValue("5,00");
+    await labLimit.scrollIntoView();
     const profileScreenshot = await app.screenshot("lab05-profile-key-saved-1440");
 
     // The lab, ChatGPT disconnected: drawing it reaches neither the Keychain nor OpenAI; the source is picked explicitly.
@@ -573,8 +574,8 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     // Keep the historical Terra billing and redaction checks on an explicit selection.
     await config.getByLabel("Modèle").selectOption({ value: "gpt-6.1-terra" });
     await config.getByLabel("Effort").selectOption({ value: "medium" });
-    await expect(screen.getByRole("status", "Plafond de la clé API")).toHaveText("Clé API OpenAI · facturé sur votre compte · plafond 2,50 € (2,70 $ US). "
-      + "OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond.");
+    await expect(screen.getByRole("status", "Plafond de la clé API")).toHaveText("Clé API OpenAI · Plafond de l’essai 2,50 € (2,70 $ US)");
+    const offerScreenshot = await app.screenshot("lab05-plafond-avant-envoi-1440");
     const launched = await launchLabRun(browser, () => screen.getByRole("button", "Lancer · 1 configuration").click());
     expect(launched.status).toBe(201);
     expect(heldHistory.reproduced()).toBe(true);
@@ -707,7 +708,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     const anonymous = await rawRequest({ method: "GET", path: "/api/ai-access/api-key", host: `127.0.0.1:${port}` });
     expect(anonymous.status).toBe(401);
     await writeFile(path.join(artifacts, "lab05-evidence.json"), JSON.stringify({ runId: run.id, echoRunId: echoRun.id, suffix,
-      keySha256: createHash("sha256").update(key).digest("hex"), transport: sent.length, screenshots: { profileScreenshot, labScreenshot } }, null, 2));
+      keySha256: createHash("sha256").update(key).digest("hex"), transport: sent.length, screenshots: { profileScreenshot, offerScreenshot, labScreenshot } }, null, 2));
   } finally {
     heldHistory?.release();
     // The sentinel: the key is in no stored file, transport entry, evidence, result file of this journey written so far,

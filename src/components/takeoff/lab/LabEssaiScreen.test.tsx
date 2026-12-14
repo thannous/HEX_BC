@@ -180,9 +180,12 @@ describe("LabEssaiScreen", () => {
     await waitFor(() => expect((screen.getByLabelText("Modèle") as HTMLSelectElement).value).toBe("gpt-6.1-terra"));
     expect([...(screen.getByLabelText("Effort") as HTMLSelectElement).options].map((option) => option.textContent)).toEqual([
       "Automatique", "Sans raisonnement", "Faible", "Moyen", "Élevé", "Très élevé", "Maximum"]);
-    expect(screen.getByRole("status", { name: "Plafond de la clé API" }).textContent).toBe(
-      "Clé API OpenAI · facturé sur votre compte · plafond 5,00 € (5,41 $ US). OpenAI compte l’entrée avant l’analyse ; la sortie est limitée à ce qui reste sous le plafond.");
-    fireEvent.click(screen.getByRole("button", { name: /^Lancer/ }));
+    const launch = screen.getByRole("button", { name: /^Lancer/ });
+    const limit = screen.getByRole("status", { name: "Plafond de la clé API" });
+    expect(limit).toHaveTextContent("Clé API OpenAI · Plafond de l’essai 5,00 € (5,41 $ US)");
+    expect(launch).toHaveAttribute("aria-describedby", limit.id);
+    expect(launch.parentElement).toContainElement(limit);
+    fireEvent.click(launch);
     await waitFor(() => expect(labApi.launch).toHaveBeenCalled());
     expect(vi.mocked(labApi.launch).mock.calls[0][0].configs).toEqual([
       { provider: "api_key", apiProvider: "openai", model: "gpt-6.1-terra", reasoningEffort: null, connectionId: "8c3e2b1a-4d5f-4a6b-9c7d-0e1f2a3b4c5d" }]);
