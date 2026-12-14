@@ -6,6 +6,9 @@ import {
   EstimateDocument,
   type EstimateDocumentProps,
 } from "@/components/EstimateDocument";
+import { EstimateDocumentTableRows } from "@/components/estimate-document/EstimateDocumentTableRows";
+import { EstimateV3DraftSummary } from "@/components/estimates/v3/EstimateV3DraftSummary";
+import { ESTIMATE_PDF_PRESETS } from "@/lib/estimates/pdf-layout";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import type { Database } from "@/types/database";
 
@@ -343,5 +346,73 @@ describe("EstimateDocument - EST-121", () => {
 
     const lineRowMarkup = findTableRowMarkup(markup, "Ligne split");
     expect(lineRowMarkup).not.toContain("Maj:");
+  });
+});
+
+describe("Tableaux de lecture et d’impression", () => {
+  it("réutilise le format des quantités et conserve toutes les lignes dans le HTML initial", () => {
+    const rows = Array.from({ length: 160 }, (_, index) => ({
+      item: createEstimateItem({ title: "Tube <EF> " + index, quantity: 1.23456 }),
+      depth: 1,
+    }));
+    const props = {
+      rows, numberingById: {}, sectionTotalsById: {}, lineSplitsById: {}, lineUnitPriceHtById: {},
+      currency: "EUR", layout: ESTIMATE_PDF_PRESETS.client_detailed,
+    } as const;
+    const formats = vi.spyOn(Intl, "NumberFormat");
+    try {
+      const html = renderToStaticMarkup(createElement(EstimateDocumentTableRows, props));
+      expect(html.match(/<tr /g)).toHaveLength(rows.length);
+      expect(html).toContain("Tube &lt;EF&gt; 159");
+      expect(html).toContain("1,235");
+      expect(formats.mock.calls.length).toBeLessThanOrEqual(2);
+    } finally {
+      formats.mockRestore();
+    }
+  });
+
+  it("ne transmet que le contenu visible après filtrage des kits et des colonnes", () => {
+    const kit = createSection({ id: "kit", title: "Réseau", source_metadata: { kit_metier: true } });
+    const child = createEstimateItem({ id: "child", title: "interne", parent_id: kit.id });
+    const line = createEstimateItem({
+      id: "identifiant-interne", source_metadata: { annexe: "hors-document" },
+      quantity: 4, pu_ht_cents: 500, line_total_ht_cents: 2000, title: "Essais",
+    });
+    const result = EstimateDocumentTableRows({
+      rows: [{ item: kit, depth: 0 }, { item: child, depth: 1 }, { item: line, depth: 0 }],
+      layout: { ...ESTIMATE_PDF_PRESETS.client_detailed, priceMode: "total_only", showSectionSubtotals: false, showNumbering: false },
+      numberingById: { kit: "invisible" }, lineUnitPriceHtById: {}, lineSplitsById: {},
+      sectionTotalsById: {
+        kit: { totalHtCents: 3500, totalTtcCents: 4200, foTotalCents: 3000, moTotalCents: 500,
+          moAtelierTotalCents: 0, moChantierTotalCents: 500 },
+      },
+      currency: "EUR",
+    });
+    const serialized = JSON.stringify(result.props);
+    expect(serialized).not.toMatch(/interne|hors-document|invisible|tenant_id|pu_ht_cents/);
+    expect(serialized).toContain(formatCurrency(3500, "EUR"));
+    expect(serialized).toContain(formatCurrency(2000, "EUR"));
+    expect(serialized).not.toContain('"' + formatCurrency(500, "EUR") + '"');
+    expect(serialized.length).toBeLessThan(512);
+  });
+
+  it("affiche les montants v3 enregistrés, le statut et les valeurs manquantes", () => {
+    const html = renderToStaticMarkup(createElement(EstimateV3DraftSummary, {
+      currency: "EUR",
+      summary: { totalHtCents: 2020, totalTaxCents: 404, payableTtcCents: 2424,
+        grossHtCents: 2020, discountAppliedCents: 0, commercialRoundingCents: 0, taxByRate: [], costSubtotalCents: null },
+      items: [
+        createSection(),
+        createEstimateItem({ title: "Essai & mesure", quantity: 2, unit_code: "m", pu_ht_cents: 1010, line_total_ht_cents: 2020 }),
+        createEstimateItem({ title: "À revoir", pricing_status: "not_priced", quantity: null, pu_ht_cents: null, line_total_ht_cents: null }),
+      ],
+    }));
+    expect(html).not.toContain("Section test");
+    expect(html).toContain("Essai &amp; mesure");
+    expect(html).toContain('data-label="PU HT">' + formatCurrency(1010, "EUR"));
+    expect(html).toContain('data-label="Net HT">' + formatCurrency(2020, "EUR"));
+    expect(html).toContain('data-label="Net HT">—');
+    expect(html).toContain('data-label="Statut">Non chiffrée');
+    expect(html).toContain('data-label="TVA">20 %');
   });
 });

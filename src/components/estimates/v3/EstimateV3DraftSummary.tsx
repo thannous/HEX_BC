@@ -8,6 +8,7 @@ import {
 } from "@/lib/estimates/v3-editor";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { EstimateV3LineRows, type DraftLineText } from "./EstimateV3LineRows";
 import reading from "@/components/estimates/estimate-reading.module.css";
 
 /**
@@ -60,8 +61,16 @@ export function EstimateV3DraftSummary({
   currency,
   issued = false,
 }: Readonly<{ summary: EstimateV3SummaryView; items: readonly Line[]; currency: SupportedEstimateCurrency; issued?: boolean }>) {
-  const lines = items.filter((item) => item.item_type === "line");
   const money = (cents: number | null) => (cents === null ? "—" : formatCurrency(cents, currency));
+  const lines = items.filter((item) => item.item_type === "line").map((line): DraftLineText => ({
+    title: line.title,
+    quantity: line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity),
+    unit: line.unit_code ? { code: line.unit_code, label: formatEstimateV3UnitLabel(line.unit_code) } : null,
+    status: STATUS_LABELS.get(line.pricing_status ?? "priced") ?? line.pricing_status,
+    tax: line.tax_rate_bp === null ? "—" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`,
+    price: money(line.pu_ht_cents),
+    total: money(line.line_total_ht_cents),
+  }));
   return (
     <Card className={reading.linePanel} data-testid="estimate-v3-draft-summary">
       <div className={reading.panelHeading}>
@@ -86,21 +95,7 @@ export function EstimateV3DraftSummary({
               <th scope="col" role="columnheader">Net HT</th>
             </tr>
           </thead>
-          <tbody role="rowgroup">
-            {lines.map((line) => (
-              <tr key={line.id} role="row">
-                <th scope="row" role="rowheader">{line.title}</th>
-                <td role="cell" data-label="Quantité">
-                  {line.quantity === null ? "—" : QUANTITY_FORMAT.format(line.quantity)}
-                  {line.unit_code ? <> <abbr title={formatEstimateV3UnitLabel(line.unit_code)}>{line.unit_code}</abbr></> : null}
-                </td>
-                <td role="cell" data-label="Statut">{STATUS_LABELS.get(line.pricing_status ?? "priced") ?? line.pricing_status}</td>
-                <td role="cell" data-label="TVA">{line.tax_rate_bp === null ? "—" : `${formatEstimateV3TaxRate(line.tax_rate_bp)} %`}</td>
-                <td role="cell" data-label="PU HT">{money(line.pu_ht_cents)}</td>
-                <td role="cell" data-label="Net HT">{money(line.line_total_ht_cents)}</td>
-              </tr>
-            ))}
-          </tbody>
+          <EstimateV3LineRows rows={lines} />
         </table>
       ) : (
         <p className={reading.panelHeading}>Aucune ligne dans cette version.</p>
