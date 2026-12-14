@@ -396,6 +396,34 @@ describe("Tableaux de lecture et d’impression", () => {
     expect(serialized.length).toBeLessThan(512);
   });
 
+  it.each([255, 257])("livre les %i lignes v3 en HTML, sans répéter les en-têtes", (count) => {
+    const items = Array.from({ length: count }, (_, index) => createEstimateItem({
+      title: `Repère #${index}`,
+      pu_ht_cents: index === 120 ? 2_147_483_647 : null,
+      line_total_ht_cents: index === count - 1 ? -2_147_483_647 : null,
+    }));
+    const html = renderToStaticMarkup(createElement(EstimateV3DraftSummary, {
+      currency: "EUR",
+      summary: { totalHtCents: 0, totalTaxCents: 0, payableTtcCents: 0, grossHtCents: 0,
+        discountAppliedCents: 0, commercialRoundingCents: 0, taxByRate: [], costSubtotalCents: null },
+      items: [createSection(), ...items],
+    }));
+    const groups = html.split("<tbody").slice(1);
+    expect(groups.length).toBe(count < 256 ? 1 : 9);
+    expect(html.match(/<thead/g)).toHaveLength(1);
+    expect(Array.from(html.matchAll(/scope="row" role="rowheader">([^<]+)</g), (match) => match[1]))
+      .toEqual(items.map((item) => item.title));
+    expect(html).toContain(formatCurrency(2_147_483_647, "EUR"));
+    expect(html).toContain(formatCurrency(-2_147_483_647, "EUR"));
+    if (count < 256) {
+      expect(html).not.toContain('role="region"');
+    } else {
+      expect(html).toContain('role="region" aria-label="Lignes du devis" tabindex="0"');
+      expect(groups.at(-1)).toContain("--lines:1");
+      expect(html).toContain(`--total-length:${formatCurrency(-2_147_483_647, "EUR").length}`);
+    }
+  });
+
   it("affiche les montants v3 enregistrés, le statut et les valeurs manquantes", () => {
     const html = renderToStaticMarkup(createElement(EstimateV3DraftSummary, {
       currency: "EUR",

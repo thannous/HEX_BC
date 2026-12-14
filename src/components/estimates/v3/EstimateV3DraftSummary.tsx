@@ -71,6 +71,34 @@ export function EstimateV3DraftSummary({
     price: money(line.pu_ht_cents),
     total: money(line.line_total_ht_cents),
   }));
+  // Widths have to agree even between rows whose layout runs independently.
+  const large = lines.length >= 256;
+  const priceLength = large ? lines.reduce((max, row) => Math.max(max, row.price.length), 0) : 0;
+  const totalLength = large ? lines.reduce((max, row) => Math.max(max, row.total.length), 0) : 0;
+  const moneyColumns = { "--price-length": priceLength, "--total-length": totalLength } as React.CSSProperties;
+  const table = lines.length > 0 ? (
+    <table
+      className={reading.estimateLines}
+      style={large ? moneyColumns : undefined}
+      role="table"
+    >
+      <caption className="sr-only">Lignes du devis</caption>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Désignation</th>
+          <th scope="col" role="columnheader">Quantité</th>
+          <th scope="col" role="columnheader">Statut</th>
+          <th scope="col" role="columnheader">TVA</th>
+          <th scope="col" role="columnheader">PU HT</th>
+          <th scope="col" role="columnheader">Net HT</th>
+        </tr>
+      </thead>
+      <EstimateV3LineRows rows={lines} grouped={large} />
+    </table>
+  ) : (
+    <p className={reading.panelHeading}>Aucune ligne dans cette version.</p>
+  );
+
   return (
     <Card className={reading.linePanel} data-testid="estimate-v3-draft-summary">
       <div className={reading.panelHeading}>
@@ -82,24 +110,16 @@ export function EstimateV3DraftSummary({
         </p>
       </div>
       <EstimateV3DraftTotals summary={summary} currency={currency} />
-      {lines.length > 0 ? (
-        <table className={reading.estimateLines} role="table">
-          <caption className="sr-only">Lignes du devis</caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">Désignation</th>
-              <th scope="col" role="columnheader">Quantité</th>
-              <th scope="col" role="columnheader">Statut</th>
-              <th scope="col" role="columnheader">TVA</th>
-              <th scope="col" role="columnheader">PU HT</th>
-              <th scope="col" role="columnheader">Net HT</th>
-            </tr>
-          </thead>
-          <EstimateV3LineRows rows={lines} />
-        </table>
-      ) : (
-        <p className={reading.panelHeading}>Aucune ligne dans cette version.</p>
-      )}
+      {large ? (
+        <div
+          className={priceLength + totalLength <= 15 ? `${reading.lineScroll} ${reading.shortAmounts}` : reading.lineScroll}
+          role="region"
+          aria-label="Lignes du devis"
+          tabIndex={0}
+        >
+          {table}
+        </div>
+      ) : table}
     </Card>
   );
 }
