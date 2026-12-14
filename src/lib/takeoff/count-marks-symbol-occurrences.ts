@@ -81,36 +81,37 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       .sort((a, b) => b.hit.confidence - a.hit.confidence || a.cut - b.cut)
       .map(entry => entry.hit);
   }
-  // Each noisy copy may lack one pixel. If each placement needs
-  // at least two pixels of its own inside their shared rectangle,
-  // both patterns are present. Repeated stripes align instead.
-  const shifts = new Map<number, boolean>();
+  // Each noisy copy may lack one pixel. Require two pixels of its
+  // own inside the overlap, with a gap between the strokes. A single
+  // thick line can fit several adjacent alignments.
+  const repeating = new Set<number>();
   function distinct(a: Box, b: Box) {
     if (!template) return false;
     const { width, height, ink } = template;
     const dx = a.x0 - b.x0, dy = a.y0 - b.y0;
-    // A thick printed stroke can provide two adjacent pixel alignments.
-    if (Math.max(Math.abs(dx), Math.abs(dy)) <= 1) return false;
+    const w = Math.abs(dx) + 1, h = Math.abs(dy) + 1;
+    if (w <= 2 && h <= 2) return false;
+    const x0 = Math.min(a.x0, b.x0), y0 = Math.min(a.y0, b.y0);
     // Only overlapping placements reach this point, so |dx| < width.
     const key = dy * 2 * width + dx;
-    const cached = shifts.get(key);
-    if (cached !== undefined) return cached;
-    let left = 0, right = 0;
+    if (repeating.has(key)) return false;
+    let left = 0, right = 0, different = false;
     const shift = dy * width + dx;
     const endX = Math.min(width, width - dx), endY = Math.min(height, height - dy);
     for (let y = Math.max(0, -dy); y < endY; y++) {
       for (let x = Math.max(0, -dx); x < endX; x++) {
         const i = y * width + x;
         if (ink[i] === ink[i + shift]) continue;
+        different = true;
+        const px = x0 + x + (ink[i] ? 0 : dx), py = y0 + y + (ink[i] ? 0 : dy);
+        if (countInk(px, py, w, h) === w * h) continue;
         if (ink[i]) left++;
         else right++;
-        if (left > 1 && right > 1) {
-          shifts.set(key, true);
-          return true;
-        }
+        if (left > 1 && right > 1) return true;
       }
     }
-    shifts.set(key, false);
+    // Only the template's periodicity is independent of page content.
+    if (!different) repeating.add(key);
     return false;
   }
   // A third placement can borrow a different bar from each of two

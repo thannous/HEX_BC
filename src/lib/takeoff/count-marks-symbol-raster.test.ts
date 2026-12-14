@@ -98,6 +98,32 @@ describe("symbol searches on a binary page", () => {
     }
   });
 
+  it.each([
+    { w: 80, h: 12, drawing: true, split: false }, { w: 80, h: 12, drawing: true, split: true },
+    { w: 90, h: 8, drawing: false, split: false }, { w: 90, h: 8, drawing: false, split: true },
+  ])("separates parallel strokes with a white gap on a $w × $h frame (gap $split)", ({ w, h, drawing, split }) => {
+    const width = 200, height = 70, ink = new Uint8Array(width * height);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w + 3; x++) {
+      const rail = y === 0 || y === h - 1;
+      if (x < w && (rail || x === 0 || x === w - 1)) ink[y * width + x] = 1;
+      // Either one frame with thick sides or two frames three pixels apart.
+      const side = split ? [0, 3, w - 1, w + 2].includes(x) : x < 4 || x >= w - 1;
+      if (rail || side) ink[(30 + y) * width + 100 + x] = 1;
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: (w + 1) / width, y1: (h + 1) / height })!;
+    const matches = matchRasterSymbol(page, symbol, { ...options, drawing });
+    expect(matches.limited).toBe(false);
+    const origins = matches.occurrences.map(hit => hit.box.x0).sort((a, b) => a - b);
+    if (split) expect(origins).toEqual([0, 100, 103]);
+    else {
+      expect(origins).toHaveLength(2);
+      expect(origins[0]).toBe(0);
+      expect(origins[1]).toBeGreaterThanOrEqual(100);
+      expect(origins[1]).toBeLessThanOrEqual(103);
+    }
+  });
+
   it.each(["none", "left", "right"])("rejects a third grid assembled from two stronger grids, excluding %s", exclude => {
     const width = 160, height = 90, ink = new Uint8Array(width * height);
     // A placement at x=66 has its own bars relative to either copy
