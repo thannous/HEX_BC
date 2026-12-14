@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+
+import { indexRasterPage, readBits } from "./count-marks-symbol-bits";
+import { cropRasterSymbol, matchRasterSymbol, symbolBitmap } from "./count-marks-symbol-raster";
+
+const options = { scale: 1, deadline: Infinity, maxHits: 200, drawing: true, eligible: () => true };
+
+function sheet(width: number, height: number, positions: number[][]) {
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (const [left, top] of positions) {
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
+      if (x === 0 || x === 39 || y === 0 || y === 23 ||
+        ((x === 10 || x === 29) && y >= 6 && y < 18) ||
+        ((y === 11 || y === 12) && x >= 10 && x < 30)) {
+        rgba[4 * ((top + y) * width + left + x) + 3] = 255;
+      }
+    }
+  }
+  const page = symbolBitmap(width, height, rgba);
+  const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 41 / width, y1: 25 / height })!;
+  return { page, symbol };
+}
+
+describe("symbol searches on a binary page", () => {
+  it("packs unaligned rows with the same opacity and darkness cutoffs, including a partial last byte", () => {
+    const width = 37, height = 13;
+    const rgba = Uint8ClampedArray.from({ length: width * height * 4 }, (_, i) => (i * 13 + (i % 5)) % 256);
+    rgba.set([0, 0, 0, 127, 0, 0, 0, 128, 170, 170, 169, 255, 170, 170, 170, 255]);
+    rgba.set([0, 0, 0, 255], rgba.length - 4);
+    const page = symbolBitmap(width, height, rgba);
+    expect(page.ink.byteLength).toBe(Math.ceil(width * height / 8) + 4);
+    const { original } = indexRasterPage(page);
+    expect(original).toBe(page.ink);
+    const pixels = Array.from({ length: width * height }, (_, i) => readBits(original, i) & 1);
+    expect(pixels.slice(0, 4)).toEqual([0, 1, 1, 0]);
+    expect(pixels.at(-1)).toBe(1);
+    expect(pixels).toEqual(pixels.map((_, i) => {
+      const [r, g, b, a] = rgba.subarray(4 * i, 4 * (i + 1));
+      return Number(a >= 128 && 3 * r + 6 * g + b < 1700);
+    }));
+  });
+
+  it.each([false, true])("counts every exact copy once on all parities and edges, exclusion %s", (exclude) => {
+    const positions = [[0, 0], [64, 0], [128, 0], [217, 0], [0, 103], [217, 103], [53, 53], [144, 53], [105, 76]];
+    const { page, symbol } = sheet(257, 127, positions);
+    const result = matchRasterSymbol(page, symbol, { ...options, eligible: p => !exclude || p.x > 0.5 });
+    const wanted = positions.filter(([x]) => !exclude || x + 20 > 257 / 2);
+    expect(result.limited).toBe(false);
+    expect(result.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toHaveLength(wanted.length);
+    for (const [x, y] of wanted) {
+      expect(result.occurrences.map(hit => hit.box)).toContainEqual({ x0: x, y0: y, x1: x + 40, y1: y + 24 });
+    }
+  });
+
+  it.each([false, true])("counts two full shapes and the rotated copy without duplicating a smaller angle (notch %s)", (notch) => {
+    const width = 400, height = 180, ink = new Uint8Array(width * height);
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
+      if (x < 4 || y < 3 || (notch && x > 21 && x < 26 && y < 13)) {
+        ink[y * width + x] = 1;
+        ink[(101 + y) * width + 157 + x] = 1;
+        ink[(96 + x) * width + 323 - y] = 1;
+      }
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 42 / width, y1: 28 / height })!;
+    const result = matchRasterSymbol(page, symbol, options);
+    expect(result.occurrences).toHaveLength(3);
+    expect(result.occurrences).toContainEqual(expect.objectContaining({
+      box: { x0: 300, y0: 96, x1: 324, y1: 136 }, method: "symbol_keypoints",
+    }));
+  });
+
+  it.each([
+    { teeth: 18, step: 5, top: 11, noise: 1, drawing: true, neighbour: false },
+    { teeth: 15, step: 5, top: 10, noise: 0, drawing: false, neighbour: false },
+    { teeth: 18, step: 5, top: 11, noise: 1, drawing: true, neighbour: true },
+    { teeth: 15, step: 3, top: 10, noise: 5, drawing: false, neighbour: true },
+  ])("separates adjacent repeating shapes from shifted matches ($teeth, $noise, $neighbour)", ({
+    teeth, step, top, noise, drawing, neighbour,
+  }) => {
+    const width = 300, height = 72, ink = new Uint8Array(width * height);
+    const span = (teeth - 1) * step + 1;
+    const boxes = [];
+    for (const y0 of [top, top + 20, top + 40]) {
+      for (const x0 of neighbour ? [1, span + 2] : [1]) {
+        for (let y = y0; y < y0 + 5; y++) {
+          for (let i = 0; i < teeth; i++) ink[y * width + x0 + i * step] = 1;
+        }
+        boxes.push({ x0, y0, x1: x0 + span, y1: y0 + 5 });
+      }
+    }
+    // A speck or a short stroke next to the middle symbol, including on the neighbouring one.
+    for (let i = 0; i < noise; i++) ink[(top + 20 + (noise === 1 ? 2 : i)) * width + span + 3] = 1;
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: (1 + span) / width, y1: 17 / height })!;
+    const result = matchRasterSymbol(page, symbol, { ...options, drawing });
+    expect(result.limited).toBe(false);
+    expect(result.occurrences).toHaveLength(boxes.length);
+    expect(result.occurrences.map(hit => hit.box)).toEqual(expect.arrayContaining(boxes));
+  });
+
+  it("prefers the full six rows to a five-row crop at the same confidence", () => {
+    const width = 40, height = 15, ink = new Uint8Array(width * height);
+    for (const x of [0, 20, 35]) for (let row = 5; row < 11; row++) ink.set([1, 0, 0, 1, 1], row * width + x);
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 6 / width, y1: 1 })!;
+    const result = matchRasterSymbol(page, symbol, options);
+    expect(result.occurrences.map(hit => hit.box)).toEqual([0, 20, 35].map(x => ({ x0: x, y0: 5, x1: x + 5, y1: 11 })));
+  });
+
+  it("finds the exact lower-right copy before noise uses up the match budget", () => {
+    const width = 101, height = 101, side = 16;
+    let state = 42;
+    const pixel = () => {
+      state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+      return Number(state < 0x86000000);
+    };
+    const page = { width, height, ink: Uint8Array.from({ length: width * height }, pixel) };
+    const ink = Uint8Array.from({ length: side * side }, pixel);
+    ink[0] = ink[ink.length - 1] = 1;
+    const x0 = width - side, y0 = height - side;
+    for (let y = 0; y < side; y++) page.ink.set(ink.subarray(y * side, (y + 1) * side), (y0 + y) * width + x0);
+    const symbol = { width: side, height: side, ink, pageWidth: width, pageHeight: height };
+    const result = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    expect(result.limited).toBe(true);
+    expect(result.occurrences[0].box).toEqual({ x0, y0, x1: width, y1: height });
+  });
+
+  it("bounds and interrupts the exact pass even when earlier copies were found", () => {
+    const { page, symbol } = sheet(257, 127, [[0, 0], [64, 0], [128, 0], [217, 103]]);
+    const capped = matchRasterSymbol(page, symbol, { ...options, maxHits: 3 });
+    expect(capped.occurrences).toHaveLength(3);
+    expect(capped.limited).toBe(true);
+    let cancel = false;
+    const stopped = matchRasterSymbol(page, symbol, { ...options, aborted: () => cancel, eligible(point) {
+      if (point.x === 237 / page.width && point.y === 115 / page.height) cancel = true;
+      return true;
+    } });
+    expect(cancel).toBe(true);
+    expect(stopped.limited).toBe(true);
+    expect(stopped.occurrences.some(hit => hit.box.x0 === 217)).toBe(false);
+  });
+});

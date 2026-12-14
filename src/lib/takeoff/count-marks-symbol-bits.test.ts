@@ -56,6 +56,24 @@ describe("packed symbol matching", () => {
     expect(result.occurrences.map(hit => hit.box.y0)).toEqual([11, 31, 51]);
   });
 
+  it("counts odd strips across several prefix wraps on an unaligned last row", () => {
+    const width = 471, height = 385;
+    const ink = Uint8Array.from({ length: width * height }, (_, i) => Number((i * 3 + (i % 7)) % 17 > 2));
+    const { countInk } = indexRasterPage({ width, height, ink });
+    const check = (x: number, y: number, w: number, h: number) => {
+      let expected = 0;
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) expected += ink[j * width + i];
+      expect(countInk(x, y, w, h)).toBe(expected);
+    };
+    // First force the dense index. Then query both row parities and bypass it above the 16-bit range.
+    for (let i = 0; i < 96; i++) countInk(0, 0, 96, 96);
+    for (const w of [1, 23, 24, 25, 95, 96]) for (const h of [1, 2, 95, 96]) {
+      check(width - w, height - h, w, h);
+      check(0, height - h - 1, w, h);
+    }
+    check(0, 0, width, height);
+  });
+
   it("counts a window across a prefix wrap and keeps the lower-right drawing", () => {
     const width = 353, height = 241;
     const ink = new Uint8Array(width * height).fill(1);

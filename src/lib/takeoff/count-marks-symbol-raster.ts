@@ -5,6 +5,7 @@ import { boxArea, type Box } from "./vectors/geometry";
 // inside every pixel window can otherwise invoke millions of getters.
 const { countBits, indexRasterPage, patternWindows, probeCandidates, readBits, WINDOW } = bits;
 
+type Page = bits.RasterPage;
 type Bitmap = { width: number; height: number; ink: Uint8Array };
 type Pixel = { x: number; y: number };
 export type RasterSymbol = Bitmap & { pageWidth: number; pageHeight: number };
@@ -27,17 +28,25 @@ const SCAN_MAX_EXTRA_INK = 2.4;
 const DRAWING_MIN_CONFIDENCE = 0.93;
 const DRAWING_MAX_EXTRA_INK = 1.6;
 
-export function symbolBitmap(width: number, height: number, rgba: Uint8ClampedArray): Bitmap {
-  const ink = new Uint8Array(width * height);
-  for (let i = 0; i < ink.length; i++) {
-    const p = i * 4;
-    ink[i] = Number(rgba[p + 3] >= 128 && 3 * rgba[p] + 6 * rgba[p + 1] + rgba[p + 2] < 1700);
+export function symbolBitmap(width: number, height: number, rgba: Uint8ClampedArray): Page {
+  const size = width * height;
+  const bytes = new Uint8Array(Math.ceil(size / 8) + 4);
+  for (let i = 0; i < size; i += 8) {
+    let mask = 0;
+    const count = Math.min(8, size - i);
+    for (let bit = 0; bit < count; bit++) {
+      const p = (i + bit) * 4;
+      mask |= Number(rgba[p + 3] >= 128 && 3 * rgba[p] + 6 * rgba[p + 1] + rgba[p + 2] < 1700) << bit;
+    }
+    bytes[i >>> 3] = mask;
   }
-  return { width, height, ink };
+  return { width, height, ink: new DataView(bytes.buffer) };
 }
 
 /** Remove the empty margin of the rectangle, keeping the pixels and their scale in the source sheet. */
-export function cropRasterSymbol(page: Bitmap, box: Box): RasterSymbol | null {
+export function cropRasterSymbol(page: Page, box: Box): RasterSymbol | null {
+  const source = page.ink;
+  const pixel = source instanceof DataView ? (index: number) => readBits(source, index) & 1 : (index: number) => source[index];
   const left = Math.max(0, Math.floor(box.x0 * page.width));
   const top = Math.max(0, Math.floor(box.y0 * page.height));
   const right = Math.min(page.width, Math.ceil(box.x1 * page.width));
@@ -45,7 +54,7 @@ export function cropRasterSymbol(page: Bitmap, box: Box): RasterSymbol | null {
   let x0 = right, x1 = left, y0 = bottom, y1 = top, dark = 0;
   for (let y = top; y < bottom; y++) {
     for (let x = left; x < right; x++) {
-      if (!page.ink[y * page.width + x]) continue;
+      if (!pixel(y * page.width + x)) continue;
       dark++;
       x0 = Math.min(x0, x);
       y0 = Math.min(y0, y);
@@ -60,7 +69,7 @@ export function cropRasterSymbol(page: Bitmap, box: Box): RasterSymbol | null {
   const ink = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
     const first = (y + y0) * page.width + x0;
-    ink.set(page.ink.subarray(first, first + width), y * width);
+    for (let x = 0; x < width; x++) ink[y * width + x] = pixel(first + x);
   }
   return { width, height, ink, pageWidth: page.width, pageHeight: page.height };
 }
@@ -108,28 +117,38 @@ function offsets(bitmap: Bitmap, stride: number) {
   return indices;
 }
 
-/** Endpoints and bends provide anchor points for a limited rotation pass. Ignore straight strokes and solid regions. */
-function interestAt({ width, ink }: Bitmap, i: number) {
-  if (!ink[i]) return false;
-  const neighbours = [ink[i - width - 1], ink[i - width], ink[i - width + 1], ink[i + 1],
-    ink[i + width + 1], ink[i + width], ink[i + width - 1], ink[i - 1]];
-  let count = 0;
-  let transitions = 0;
+// The centre pixel of a 3×3 patch is an endpoint or a bend when
+// the stroke changes direction, excluding straight runs and solid ink.
+// Evaluate the clockwise neighbourhood rule just once per possible patch.
+const pointForPatch = Uint8Array.from({ length: 512 }, (_, patch) => {
+  if (!(patch & 16)) return 0;
+  const neighbours = [0, 1, 2, 5, 8, 7, 6, 3].map(i => (patch >>> i) & 1);
+  let count = 0, transitions = 0;
   for (let j = 0; j < neighbours.length; j++) {
     count += neighbours[j];
     transitions += Number(neighbours[j] > neighbours[(j + 1) % neighbours.length]);
   }
-  return count >= 1 && count <= 5 && (transitions !== 2 || !neighbours.some((value, j) => value && neighbours[(j + 4) % 8]));
-}
+  return Number(count >= 1 && count <= 5 && (transitions !== 2 ||
+    !neighbours.some((value, j) => value && neighbours[(j + 4) % 8])));
+});
 
-function keypoints(bitmap: Bitmap, limit: number, deadline: number) {
+function keypoints({ width, height, ink }: Page, limit: number, deadline: number, original = bits.packInk(ink)) {
   const points: Pixel[] = [];
-  for (let y = 1; y < bitmap.height - 1; y++) {
+  for (let y = 1; y < height - 1; y++) {
     if (performance.now() >= deadline) return { points, limited: true };
-    for (let x = 1; x < bitmap.width - 1; x++) {
-      if (!interestAt(bitmap, y * bitmap.width + x)) continue;
-      if (points.length >= limit) return { points, limited: true };
-      points.push({ x, y });
+    for (let left = 1; left < width - 1; left += WINDOW) {
+      let candidates = readBits(original, y * width + left) & 0xffffff;
+      while (candidates) {
+        const x = left + 31 - Math.clz32(candidates & -candidates);
+        if (x >= width - 1) break;
+        candidates &= candidates - 1;
+        const i = y * width + x - 1;
+        const patch = (readBits(original, i - width) & 7) | (readBits(original, i) & 7) << 3 |
+          (readBits(original, i + width) & 7) << 6;
+        if (!pointForPatch[patch]) continue;
+        if (points.length >= limit) return { points, limited: true };
+        points.push({ x, y });
+      }
     }
   }
   return { points, limited: false };
@@ -154,7 +173,45 @@ export function collapseSymbolOccurrences<T extends SymbolOccurrence>(hits: T[])
   return found;
 }
 
-export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
+// Comparing the densest windows first tightens the upper bound sooner.
+// Keep starts and masks adjacent for the inner loop.
+function packedWindows(indices: number[], denseFirst = false) {
+  const windows = patternWindows(indices);
+  if (denseFirst) windows.sort((a, b) => countBits(b.mask) - countBits(a.mask));
+  const result = new Int32Array(windows.length * 2);
+  for (let i = 0; i < windows.length; i++) {
+    result[2 * i] = windows[i].start;
+    result[2 * i + 1] = windows[i].mask;
+  }
+  return result;
+}
+
+// Only a full-size, pixel-checked copy can absorb a shifted match or a
+// smaller crop. Unrelated approximations retain their usual distance test.
+function includeExact<T extends SymbolOccurrence>(found: T[], exact: T[], anchored: T[],
+  countInk: ReturnType<typeof indexRasterPage>["countInk"]) {
+  const preferred: T[] = [];
+  function covered(hit: T, fraction: number) {
+    const b = hit.box;
+    return preferred.some(other => {
+      const a = other.box;
+      if (b.x0 >= a.x0 && b.y0 >= a.y0 && b.x1 <= a.x1 && b.y1 <= a.y1) return true;
+      const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
+      const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
+      if (w <= 0 || h <= 0 || w * h < fraction * Math.max(boxArea(a), boxArea(b))) return false;
+      return countInk(x, y, w, h) >= fraction * countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    });
+  }
+  // Two exact matches need almost complete overlap. With a noisy
+  // match, the centre may land in the gap between adjacent copies.
+  for (const hit of exact) if (!covered(hit, 0.9)) preferred.push(hit);
+  anchored.sort((a, b) => b.confidence - a.confidence);
+  for (const hit of anchored) if (!covered(hit, 0.45)) preferred.push(hit);
+  const remaining = found.filter(hit => !covered(hit, 0.45));
+  return collapseSymbolOccurrences(preferred.concat(remaining));
+}
+
+export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   scale: number; deadline: number; maxHits: number; eligible: (centre: Pixel) => boolean;
   /** The page is drawn from its own vector drawing (no scan noise): the stricter tuning applies. */
   drawing?: boolean;
@@ -162,11 +219,94 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
   aborted?: () => boolean;
 }) {
   const { original, tolerant, countInk } = indexRasterPage(page);
+  // A full row without tolerant ink contributes no successful probes at any x.
+  // Reading up to the next row may only keep extra rows.
+  const rowInk = new Uint8Array(page.height);
+  for (let y = 0; y < page.height; y++) {
+    for (let x = 0; x < page.width; x += WINDOW) {
+      if (!readBits(tolerant, y * page.width + x)) continue;
+      rowInk[y] = 1;
+      break;
+    }
+  }
   const minConfidence = options.drawing ? DRAWING_MIN_CONFIDENCE : SCAN_MIN_CONFIDENCE;
   const maxExtraInk = options.drawing ? DRAWING_MAX_EXTRA_INK : SCAN_MAX_EXTRA_INK;
   const hits: Array<SymbolOccurrence & { method: "symbol_raster" | "symbol_keypoints" }> = [];
   let limited = false;
   let searched = false;
+  const exact: typeof hits = [];
+  const withNoise: Pixel[] = [];
+  const anchored: typeof hits = [];
+
+  const overBudget = () => performance.now() >= options.deadline || options.aborted?.() === true ||
+    hits.length + exact.length + anchored.length >= MAX_TENTATIVE_HITS;
+
+  // A stride-two scan can miss a perfect copy if no neighbour earns
+  // refinement. Search the requested scale first, before approximate
+  // hits can exhaust the page budget. Anchors only reject candidates.
+  function exactCopies(pattern: Bitmap) {
+    const maxX = page.width - pattern.width, maxY = page.height - pattern.height;
+    if (maxX < 0 || maxY < 0) return;
+    const foreground = offsets(pattern, page.width);
+    const dark = foreground.length;
+    if (dark < 12) return;
+    searched = true;
+    const probes = [foreground[0], foreground[dark - 1], foreground[dark >> 1],
+      foreground[dark >> 2], foreground[(dark * 3) >> 2]];
+    const firstRow = Math.floor(probes[0] / page.width);
+    const lastRow = Math.floor(probes[1] / page.width);
+    // White anchors reject solid areas of a dark scan as cheaply as
+    // black anchors reject empty rows. Both values are part of the proof.
+    const empty = (i: number) => i < 0 ? -1 : Math.floor(i / pattern.width) * page.width + i % pattern.width;
+    const firstWhite = empty(pattern.ink.indexOf(0)), lastWhite = empty(pattern.ink.lastIndexOf(0));
+    const invert = firstWhite >= 0 && dark > pattern.ink.length / 2;
+    const bitsOfPattern = bits.packInk(pattern.ink);
+    const windows: { start: number; expected: number; mask: number }[] = [];
+    for (let row = 0; row < pattern.height; row++) {
+      for (let x = 0; x < pattern.width; x += WINDOW) {
+        const mask = (1 << Math.min(WINDOW, pattern.width - x)) - 1;
+        const expected = readBits(bitsOfPattern, row * pattern.width + x) & mask;
+        windows.push({ start: row * page.width + x, expected, mask });
+      }
+    }
+    for (let y = 0; y <= maxY; y++) {
+      if (overBudget()) { limited = true; break; }
+      if (!rowInk[y + firstRow] || !rowInk[y + lastRow]) continue;
+      for (let left = 0; left <= maxX; left += WINDOW) {
+        const row = y * page.width + left;
+        let candidates = invert
+          ? ~(readBits(original, row + firstWhite) | readBits(original, row + lastWhite)) & 0xffffff
+          : readBits(original, row + probes[0]) & 0xffffff;
+        if (!candidates) continue;
+        for (let i = invert ? 0 : 1; i < probes.length && candidates; i++) candidates &= readBits(original, row + probes[i]);
+        check: while (candidates) {
+          const x = left + 31 - Math.clz32(candidates & -candidates);
+          candidates &= candidates - 1;
+          if (x > maxX) break;
+          const base = y * page.width + x;
+          // Every foreground pixel must match. A stray stroke on
+          // white is a candidate for normal scoring, never a proof.
+          let extra = 0;
+          for (const { start, expected, mask } of windows) {
+            const word = readBits(original, base + start) & mask;
+            if (word === expected) continue;
+            if ((word & expected) !== expected) continue check;
+            extra += countBits(word ^ expected);
+            if (extra * 10 > dark) continue check;
+          }
+          if (extra) {
+            if (withNoise.length < MAX_TENTATIVE_HITS) withNoise.push({ x, y });
+            continue;
+          }
+          const centre = { x: x + pattern.width / 2, y: y + pattern.height / 2 };
+          if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) continue;
+          if (overBudget()) { limited = true; return; }
+          exact.push({ ...centre, box: { x0: x, y0: y, x1: x + pattern.width, y1: y + pattern.height },
+            confidence: 1, method: "symbol_raster" });
+        }
+      }
+    }
+  }
 
   function scan(pattern: Bitmap, anchors?: { points: Pixel[]; reference: Pixel }) {
     const method = anchors ? "symbol_keypoints" as const : "symbol_raster" as const;
@@ -187,13 +327,16 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
     searched = true;
     const midX = pattern.width / 2, midY = pattern.height / 2;
     const dark = foreground.length;
-    const strokes = patternWindows(foreground), neighbourhood = patternWindows(near);
-
+    const packed = packedWindows(foreground, true), zone = packedWindows(near);
     // A place is kept from the threshold; a coarse place (every other pixel) is refined around from the scan's own
     // threshold, so a stricter one still finds a copy that only scores on its exact pixel.
     const kept = anchors ? minConfidence + 0.02 : minConfidence;
     const seeded = Math.min(kept, anchors ? SCAN_MIN_CONFIDENCE + 0.02 : SCAN_MIN_CONFIDENCE);
-    const inspect = (x: number, y: number, probed = false): number => {
+    // The explained term never exceeds 34 points except when padded
+    // offsets overlap. A strict deficit cannot be recovered later.
+    const minimum = (score: number) => pattern.width === page.width ? 0 : Math.floor((score - 0.34) * 100 * dark);
+    const seedScore = minimum(seeded), fullScore = minimum(kept);
+    const inspect = (x: number, y: number, probed = false, output = hits): number => {
       if (x < 0 || y < 0 || x > maxX || y > maxY) return 0;
       const base = y * page.width + x;
       if (!probed) {
@@ -203,42 +346,54 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
       }
       const ink = countInk(x, y, pattern.width, pattern.height);
       if (ink < dark * 0.45 || ink > dark * maxExtraInk) return 0;
-      const centre = { x: x + midX, y: y + midY };
-      if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) return 0;
-      let recalled = 0, exact = 0, explained = 0;
-      for (let k = 0; k < strokes.length;) {
-        const end = Math.min(k + 8, strokes.length);
-        for (; k < end; k++) {
-          const { start, mask } = strokes[k];
-          recalled += countBits(readBits(tolerant, base + start) & mask);
-          exact += countBits(readBits(original, base + start) & mask);
+      let missed = 0, shifted = 0, explained = 0;
+      const threshold = probed ? seeded : kept;
+      const lower = probed ? seedScore : fullScore;
+      for (let k = 0; k < packed.length;) {
+        const end = Math.min(k + 8, packed.length);
+        for (; k < end; k += 2) {
+          const start = packed[k], mask = packed[k + 1];
+          missed += countBits(~readBits(tolerant, base + start) & mask);
+          shifted += countBits(~readBits(original, base + start) & mask);
         }
         // Even a perfect suffix cannot rescue some candidates. Only bound
         // the explained ink when padded offsets are distinct.
-        const remaining = strokes[end - 1].remaining;
-        if (recalled + remaining < 0.78 * dark) return 0;
-        if (pattern.width < page.width &&
-          0.49 * (recalled + remaining) / dark + 0.34 * ink / ink + 0.17 * (exact + remaining) / dark < seeded) return 0;
+        if (dark - missed < 0.78 * dark) return 0;
+        if (49 * (dark - missed) + 17 * Math.min(dark - shifted, ink) < lower) return 0;
       }
-      for (const { start, mask } of neighbourhood) {
+      for (let j = 0; j < zone.length; j += 2) {
+        const start = zone[j], mask = zone[j + 1];
         explained += countBits(readBits(original, base + start) & mask);
       }
-      const confidence = 0.49 * recalled / dark + 0.34 * explained / ink + 0.17 * exact / dark;
+      const confidence = 0.49 * (dark - missed) / dark + 0.34 * explained / ink + 0.17 * (dark - shifted) / dark;
+      if (confidence < threshold) return 0;
+      const centre = { x: x + midX, y: y + midY };
+      if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) return 0;
       if (confidence >= kept) {
-        hits.push({ ...centre, box: { x0: x, y0: y, x1: x + pattern.width, y1: y + pattern.height }, confidence, method });
+        output.push({ ...centre, box: { x0: x, y0: y, x1: x + pattern.width, y1: y + pattern.height }, confidence, method });
       }
       return confidence;
     };
 
-    const overBudget = () => performance.now() >= options.deadline || hits.length >= MAX_TENTATIVE_HITS || options.aborted?.() === true;
     if (anchors) {
       for (const [i, point] of anchors.points.entries()) {
         if (i % 64 === 0 && overBudget()) { limited = true; break; }
         inspect(point.x - anchors.reference.x, point.y - anchors.reference.y);
       }
     } else {
+      // Extra seeds are for the unscaled pass only. Keep them out
+      // of the count that decides whether to try rotations.
+      if (exact.length) for (const { x, y } of withNoise) {
+        if (overBudget()) { limited = true; return; }
+        inspect(x, y, false, anchored);
+      }
+      withNoise.length = 0;
+      const probeY = probes.map(start => Math.floor(start / page.width));
       for (let y = 0; y <= maxY; y += 2) {
         if (overBudget()) { limited = true; break; }
+        let present = 0;
+        for (const dy of probeY) present += rowInk[y + dy];
+        if (present < 8) continue;
         for (let left = 0; left <= maxX; left += WINDOW) {
           let candidates = probeCandidates(tolerant, y * page.width + left, probes);
           // Visit surviving positions left to right, preserving the order of tied matches.
@@ -259,12 +414,15 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
 
   for (const scale of SCALES) {
     const pattern = turn(symbol, options.scale * scale, 0);
-    if (pattern) scan(pattern);
+    // Keep exact copies separate until rotations have been considered.
+    if (pattern && scale === 1) exactCopies(pattern);
+    if (pattern && !limited) scan(pattern);
     if (limited) break;
   }
-  let occurrences = collapseSymbolOccurrences(hits);
-  if (!limited && occurrences.length < 3) {
-    const interested = keypoints(page, MAX_KEYPOINTS, options.deadline);
+  const sorted = collapseSymbolOccurrences(hits);
+  let occurrences = exact.length ? includeExact(sorted, exact, anchored, countInk) : sorted;
+  if (!limited && (sorted.length < 3 || occurrences.length < 3)) {
+    const interested = keypoints(page, MAX_KEYPOINTS, options.deadline, original);
     for (const degrees of [90, 180, 270, -15, 15, -30, 30]) {
       for (const scale of [1, 0.82, 1.22]) {
         if (limited) break;
@@ -278,6 +436,7 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
     }
     limited ||= interested.limited || performance.now() >= options.deadline;
     occurrences = collapseSymbolOccurrences(hits);
+    if (exact.length) occurrences = includeExact(occurrences, exact, anchored, countInk);
   }
   return { searched, occurrences: occurrences.slice(0, options.maxHits),
     limited: limited || occurrences.length > options.maxHits };
