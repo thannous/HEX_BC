@@ -516,6 +516,23 @@ armyTest("TKPC04 reprendre un devis PDF et justifier +260 EUR entre deux indices
   await expect(screen.getByLabel("PU HT 1", { exact: true })).toHaveValue("45,00");
   await expect(screen.getByLabel("PU HT 2", { exact: true })).toHaveValue("50,00");
   await expect(screen.getByLabel("Poste 1", { exact: true })).toHaveValue("Tube aller hors gaine avec raccords");
+  await app.open(await browser.evaluate(() => window.location.pathname));
+  await screen.getByRole("button", "Consulter l’original", { exact: true }).click();
+  const preview = screen.getByRole("dialog", "Vente fictive.pdf", { exact: true });
+  await expect(preview.getByRole("button", "Agrandir le PDF", { exact: true })).toBeEnabled();
+  const previewGeometry = () => browser.evaluate(() => {
+    const region = document.querySelector<HTMLElement>('[role="dialog"] [aria-label="Aperçu PDF"]')!;
+    const box = region.getBoundingClientRect();
+    return { top: region.scrollTop, overflow: region.scrollHeight - region.clientHeight,
+      x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  });
+  await expect.poll(async () => (await previewGeometry()).overflow).toBeGreaterThan(100);
+  const viewport = await previewGeometry();
+  await browser.mouse.move(viewport.x, viewport.y);
+  await browser.mouse.wheel(0, 130);
+  await expect.poll(async () => (await previewGeometry()).top).toBeGreaterThan(viewport.top);
+  await expect(preview.getByRole("button", "100 %", { exact: true })).toBeVisible();
+  await preview.getByRole("button", "Fermer", { exact: true }).click();
   await screen.getByLabel("Montant HT vendu").fill("2270");
   const accepted = screen.getByLabel(/Je confirme que le client/);
   await expect(accepted).toBeDisabled();

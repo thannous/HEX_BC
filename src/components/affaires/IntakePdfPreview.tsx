@@ -22,6 +22,7 @@ import { hasCommercialQuoteCover } from "@/lib/affaires/intake-commercial-quote"
 
 import dynamic from "next/dynamic";
 import type { PlanScaleSource, ZonePresentation } from "./PlanZoneEditor";
+import "./AffaireDocumentDesk.css";
 
 const PlanZoneEditor = dynamic(() => import("./PlanZoneEditor"), { ssr: false });
 const MIN_ZOOM = 0.5;
