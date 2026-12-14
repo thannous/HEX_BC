@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { ApiKeyAccessState, ApiKeyOfferedModel } from "@/lib/ai/access/contracts";
 import { apiKeyErrorMessage } from "@/lib/ai/access/api-key-errors";
+import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { boundModelTest, formatUsd, formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { isLocalRuntimeBuild } from "@/lib/local-runtime";
 
@@ -33,10 +34,18 @@ const OPENAI_USAGE_URL = "https://platform.openai.com/usage";
 
 const linkClass = "inline-flex min-h-11 items-center gap-2 rounded-tag text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-function testAnnouncement(model: string) {
+function canTest(model: string, state: ApiKeyAccessState | null) {
   const bound = boundModelTest(model);
+  return bound.status === "priced" && bound.nanoUsd <= aiCeiling("shortQuestion", state);
+}
+
+function testAnnouncement(model: string, state: ApiKeyAccessState | null) {
+  const bound = boundModelTest(model);
+  if (bound.status === "priced" && bound.nanoUsd > aiCeiling("shortQuestion", state)) {
+    return "Ce test dépasse votre plafond de question courte de " + formatAiCeiling(aiCeiling("shortQuestion", state)) + ".";
+  }
   return bound.status === "priced"
-    ? `Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${formatUsdCeiling(bound.nanoUsd)}, sans aucun document client.`
+    ? `Le test envoie un petit appel facturable sur votre compte API OpenAI, au plus ${formatUsdCeiling(bound.nanoUsd)}, sans aucun document client.` + " Plafond de question courte de " + formatAiCeiling(aiCeiling("shortQuestion", state)) + "."
     : "Le tarif de ce modèle n’est pas connu : le test n’est pas proposé.";
 }
 
@@ -202,8 +211,8 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
               </p>
               <FieldLabel htmlFor={`${id}-candidate-model`}>Modèle à tester</FieldLabel>
               <ModelSelect id={`${id}-candidate-model`} models={needsTest} value={model} onChange={setModel} disabled={busy} />
-              {model ? <p className="text-xs text-muted-foreground">{testAnnouncement(model)}</p> : null}
-              <Button type="button" disabled={busy || !candidate.trim() || !model} onClick={() => save(model)}>Tester le modèle et enregistrer</Button>
+              {model ? <p className="text-xs text-muted-foreground">{testAnnouncement(model, state)}</p> : null}
+              <Button type="button" disabled={busy || !candidate.trim() || !canTest(model, state)} onClick={() => save(model)}>Tester le modèle et enregistrer</Button>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -221,13 +230,13 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
               <FieldLabel htmlFor={`${id}-model`}>Modèle à tester</FieldLabel>
               <ModelSelect id={`${id}-model`} models={models} value={selectedModel} onChange={setModel} disabled={busy} />
             </div>
-            <Button type="button" variant="outline" disabled={busy || !selectedModel} onClick={() => void run(async () => {
+            <Button type="button" variant="outline" disabled={busy || !canTest(selectedModel, state)} onClick={() => void run(async () => {
               const result = await aiAccessApi.test(selectedModel);
               setState(result.state);
               setMessage({ text: `Modèle testé le ${formatAccessDate(result.at)} : ${result.model} a répondu. Coût estimé : ${formatUsd(result.costNanoUsd)}.` });
             })}>Tester le modèle</Button>
           </div>
-          {selectedModel ? <p className="text-xs text-muted-foreground">{testAnnouncement(selectedModel)}</p> : null}
+          {selectedModel ? <p className="text-xs text-muted-foreground">{testAnnouncement(selectedModel, state)}</p> : null}
           {confirmRemove ? (
             <Alert variant="warning">
               <div className="space-y-2">

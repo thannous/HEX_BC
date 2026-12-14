@@ -3,7 +3,7 @@ import type { ChatGptAvailableModel, ChatGptPreferences } from "@/lib/ai/chatgpt
 
 export type AiRequestSource = AiBillingSource | "decisions";
 export type AiRequestSettingsValue = { source: AiRequestSource | null; preferences: ChatGptPreferences | null };
-export type AiRequestSourceOption = {
+export type AiRequestSourceOption = import("./request-ceilings").CeilingSource & {
   available: boolean;
   message: string;
   models?: readonly ChatGptAvailableModel[];

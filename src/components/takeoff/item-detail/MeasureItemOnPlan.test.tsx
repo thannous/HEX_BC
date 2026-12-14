@@ -41,13 +41,13 @@ function openMeasure(search = "") {
 }
 
 it("uses the selected key and its frozen preview without also submitting a forfait setting", async () => {
-  readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions());
+  readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key", 541));
   vi.mocked(fetchItemMeasureReadings).mockResolvedValue(null);
   vi.mocked(previewItemRemeasure).mockResolvedValue({
     plans: [{ key: PLAN_RDC, name: "RDC" }], items: [{ itemId: basinLine.itemId, label: basinLine.label }],
     payer: { memberId: MEMBER, name: "Léa" }, running: false, skipped: [], previewDigest: "a".repeat(64),
     subscription: { state: "ready", model: "gpt-6.2-sol", reasoningEffort: "high" },
-    payment: { source: "personal_api_key", maxCostCents: 2500 },
+    payment: { source: "personal_api_key", maxCostCents: 541 },
     detail: { hostProof: "f".repeat(64), revision: "B", pages: [1, 2], pageCount: 2, previousPages: [1, 2], effect: "replace" },
     reading: { state: "ready", calls: 2, budgetTokens: 2000, summary: "Deux appels maximum." },
   });
@@ -55,9 +55,9 @@ it("uses the selected key and its frozen preview without also submitting a forfa
   openMeasure();
   fireEvent.click(screen.getByRole("button", { name: "Mesurer ce poste" }));
   expect(await screen.findByLabelText("Source IA")).toHaveValue("personal_api_key");
-  expect(screen.getByText(/Plafond pour cette demande.*25.*US/)).toBeVisible();
+  expect(screen.getByText(/Plafond pour cette demande.*5,00 € \(5,41 \$ US\)/)).toBeVisible();
   // With the key the request's bound is its dollar ceiling: no token budget is announced.
-  expect(await screen.findByText("Deux appels maximum. Plafond de cette demande · 25,00 $ US.")).toBeVisible();
+  expect(await screen.findByText("Deux appels maximum. Plafond de cette demande · 5,00 € (5,41 $ US).")).toBeVisible();
   expect(screen.queryByText(/jetons|Budget réservé/)).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Modèle"), { target: { value: "gpt-6.2-sol" } });
   fireEvent.change(screen.getByLabelText("Effort de raisonnement"), { target: { value: "high" } });
@@ -67,7 +67,7 @@ it("uses the selected key and its frozen preview without also submitting a forfa
   window.addEventListener(ANALYSIS_PROGRESS_WAKE_EVENT, wakes);
   fireEvent.click(button);
   expect(sendItemRemeasure).toHaveBeenCalledWith(DETAIL_PROJECT, expect.objectContaining({ setting: null,
-    payment_choice: { source: "personal_api_key", model: "gpt-6.2-sol", effort: "high", expectedConnectionId: FIXTURE_KEY_CONNECTION, expectedMaxCostCents: 2500 },
+    payment_choice: { source: "personal_api_key", model: "gpt-6.2-sol", effort: "high", expectedConnectionId: FIXTURE_KEY_CONNECTION, expectedMaxCostCents: 541 },
     host_proof: "f".repeat(64), preview_digest: "a".repeat(64) }));
   // The new request reads the plans: the affaire's takeoff check follows it at once.
   await waitFor(() => expect(wakes).toHaveBeenCalledTimes(1));

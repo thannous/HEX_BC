@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
 import { TAKEOFF_NANO_USD_PER_CENT } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "../TakeoffPaymentFields";
@@ -210,7 +210,7 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
             {reading ? (
               <p data-testid="poste-remeasure-reading">
                 {/* A key's request is bounded by its dollar ceiling alone: no token budget is announced for it. */}
-                <TakeoffReasonText message={reading.summary} /> {keyCeilingCents ? `Plafond de cette demande : ${formatUsdCeiling(keyCeilingCents * TAKEOFF_NANO_USD_PER_CENT)}`
+                <TakeoffReasonText message={reading.summary} /> {keyCeilingCents ? `Plafond de cette demande : ${formatAiCeiling(keyCeilingCents * TAKEOFF_NANO_USD_PER_CENT)}`
                   : viaKey ? "Plafond de cette demande : celui de votre clé API OpenAI"
                   : `Budget réservé sur votre forfait : ${formatItemCount(reading.budgetTokens, "jeton", "jetons")} au plus`}
                 {" "}({formatItemCount(reading.calls, "appel payant", "appels payants")}).

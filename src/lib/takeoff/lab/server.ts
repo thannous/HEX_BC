@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 
 import { DEFAULT_AI_ANALYSIS_PREFERENCES, resolveApiAnalysisPreferences } from "@/lib/ai/access/contracts";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
-import { LAB_API_KEY_CEILING_NANO_USD } from "@/lib/ai/access/openai-pricing";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { assertLocalChatGptHost, getLocalChatGptCredential, getLocalChatGptState } from "@/lib/ai/chatgpt-local-auth";
 import { listLocalChatGptModels } from "@/lib/ai/chatgpt-local-inference";
 import { getOpenAiDecisionsCapability, OPENAI_DECISIONS_MODEL } from "@/lib/ai/decisions";
@@ -132,9 +132,9 @@ export async function readLabState(access: LabAccess): Promise<LabState> {
     },
     analysis_defaults: analysisDefaults,
     api_key: {
-      status: apiKey.status, provider: "openai", ceiling_nano_usd: LAB_API_KEY_CEILING_NANO_USD,
+      status: apiKey.status, provider: "openai", ceiling_nano_usd: aiCeiling("lab", apiKey.status === "saved" ? apiKey : null),
       suffix: apiKey.status === "saved" ? apiKey.connection.suffix : null,
-      connection_id: apiKey.status === "saved" ? apiKey.connection.connectionId : null,
+      connection_id: apiKey.status === "saved" ? apiKey.connection.offerId ?? apiKey.connection.connectionId : null,
       models: apiKey.status === "saved" ? apiKey.connection.offeredModels : [],
       place_label: apiKey.status === "saved" ? apiKey.connection.placeLabel : apiKey.status === "empty" ? apiKey.placeLabel : null,
       message: apiKey.status === "saved" ? null : apiKey.status === "empty" ? "Ajoutez votre clé API OpenAI dans Mon profil." : apiKey.message,

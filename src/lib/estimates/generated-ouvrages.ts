@@ -46,7 +46,7 @@ import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { LocalChatGptOverrideUnavailableError } from "@/lib/ai/chatgpt-local-inference";
 import { chatGptReasoningEffortSchema } from "@/lib/ai/chatgpt-model-preferences";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { StructuredAiError, structuredAiFailureMessage } from "@/lib/ai/structured-ai-diagnostic";
@@ -1353,10 +1353,10 @@ async function requestGeneratedOuvrages(
   try {
     if (connection) {
       const api = openAiApiKeyAccess();
-      const ceiling = AI_REQUEST_CEILINGS_NANO_USD.generationOrDocument;
+      const ceiling = aiCeiling("generationOrDocument", connection);
       // One paid call per generation, including when its result is unusable.
       const prepared = await api.prepare(owner, {
-        ...preferences, expectedVersion: connection.version, prompt, schema, files: [],
+        ...preferences, expectedVersion: connection.version, expectedConnectionId: connection.id, prompt, schema, files: [],
         allotmentNanoUsd: ceiling, outputCap: 8_192, minOutputTokens: 4_096,
       });
       const answer = await api.execute<GeminiGeneratedOuvrageExchange>(owner, prepared, { timeoutMs: 120_000 });
@@ -2506,6 +2506,7 @@ export async function readGeneratedOuvrageAiOptions(versionId: string) {
     available: option?.ok === true,
     message: option?.message ?? "Source indisponible.",
     models: option?.ok ? option.models : [],
+    ...(option?.ok && option.connection?.ceilings && { ceilings: option.connection.ceilings }),
     preferences: option?.ok ? option.preferences : null,
   });
   return {

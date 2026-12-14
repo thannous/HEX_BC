@@ -1,7 +1,7 @@
 import { formatUsdCeiling, OPENAI_LIVE_PRICING } from "@/lib/ai/access/openai-pricing";
 import type { AiBillingSource } from "@/lib/ai/access/contracts";
 import type { assistantTurnSettingsSchema } from "@/lib/assistant/conversation";
-import { ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
+import { aiCeiling, formatAiCeiling, type CeilingSource } from "@/lib/ai/request-ceilings";
 import type { AssistantPage } from "@/lib/assistant/page-context";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import { z } from "zod";
@@ -36,7 +36,9 @@ export function voiceCloseUnconfirmed(expiresAt: number, now = Date.now()) {
     ? ` Vous pourrez redémarrer au plus tard le ${retryDate.format(expiresAt)} (heure de Paris).`
     : " Vous pouvez redémarrer la voix.");
 }
-export const VOICE_KEY_PRICE = `Voix · ${formatUsdCeiling(OPENAI_LIVE_PRICING.activeNanoUsdPerMinute)}/min active, facturation à la seconde, ${VOICE_MAX_SECONDS / 60} min max. Modèle de lecture facturé en plus, plafonné à ${formatUsdCeiling(ASSISTANT_KEY_CEILING)} par réponse.`;
+export const voiceKeyPrice = (source?: CeilingSource) => `Voix · ${formatUsdCeiling(OPENAI_LIVE_PRICING.activeNanoUsdPerMinute)}/min active, facturation à la seconde, ${VOICE_MAX_SECONDS / 60} min max. Modèle de lecture facturé en plus, plafonné à ${formatAiCeiling(aiCeiling("assistantMessage", source))} par réponse.`;
+
+export const VOICE_KEY_PRICE = voiceKeyPrice();
 
 export type VoiceHistory = Array<{ role: "user" | "assistant"; content: string }>;
 /**

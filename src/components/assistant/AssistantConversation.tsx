@@ -10,13 +10,13 @@ import { assistantTurnSettings, useAssistantAiSettings } from "@/components/ai/A
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings } from "@/lib/ai/request-settings";
 import { readAssistantStream } from "@/lib/assistant/client-stream";
 import type { AssistantContextLevel } from "@/lib/assistant/context-label";
 import type { AssistantActionChip } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath, assistantPageTool } from "@/lib/assistant/page-context";
-import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
+import { ASSISTANT_CEILING_MESSAGE } from "@/lib/assistant/request-settings";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
 import {
   ASSISTANT_FILE_FORMAT_MESSAGE, ASSISTANT_FILE_LIMIT_MESSAGE, ASSISTANT_MAX_FILE_BYTES, ASSISTANT_MAX_FILES,
@@ -716,7 +716,7 @@ export default function AssistantConversation({ business, context, userId, tenan
     : options ? ready ? null : "Choisissez une source et un modèle disponibles dans Réglages IA."
     : shared?.error ?? "Chargement des réglages IA…";
   const source = !options || !aiChoice?.source ? null : aiChoice.source === "personal_api_key"
-    ? "Clé API · " + formatUsdCeiling(ASSISTANT_KEY_CEILING) + " au plus par message" : AI_REQUEST_SOURCE_LABELS[aiChoice.source];
+    ? "Clé API · " + formatAiCeiling(aiCeiling("assistantMessage", options.sources.personal_api_key)) + " au plus par message" : AI_REQUEST_SOURCE_LABELS[aiChoice.source];
   // A placeholder that fits the screen: the workbook's import excludes lines, a tool screen measures and checks, a phone
   // keeps it short.
   const placeholder = turnContext.kind === "workbook" && workbookSnapshot ? "Ex. Écarte les articles en acier galvanisé…"

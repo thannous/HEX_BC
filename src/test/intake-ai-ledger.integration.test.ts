@@ -8,6 +8,7 @@ import { launchAffaireIntakeAnalysis, readAffaireIntakeAiOptions } from "@/app/d
 import { readIntakeAiBatch } from "@/lib/affaires/intake-ai-server";
 import { INTAKE_AI_BUDGET_STOP } from "@/lib/affaires/intake-ai-settings";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
+import { DEFAULT_AI_CEILINGS } from "@/lib/ai/request-ceilings";
 import { E2E_SECRET_STORE } from "@/lib/ai/access/secret-store";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { recoverIntakeAnalysisLaunch } from "@/lib/workflows/intake-launch-recovery";
@@ -131,14 +132,21 @@ it.runIf(process.env.MERGEONE_TEST_INTAKE_AI_LEDGER === "1")(
       if (saved.outcome !== "saved" || saved.state.status !== "saved") throw new Error("Fictional fixture key was not saved");
       const { connectionId, version } = saved.state.connection;
       await api.saveAnalysisPreferences(owner, { billingSource: "personal_api_key", apiModel: model, apiReasoningEffort: effort }, connectionId);
-      expect(await readAffaireIntakeAiOptions(projectId)).toMatchObject({ defaultSource: "personal_api_key", keyConnectionId: connectionId });
+      // €1.85 admits exactly $2 after rounding, keeping the tight historical recovery case.
+      const limits = await api.saveCeilings(owner, {
+        offerId: saved.state.connection.offerId!, ceilings: { ...DEFAULT_AI_CEILINGS, documentBatch: 185 },
+      });
+      if (limits.status !== "saved" || !limits.connection.offerId) throw new Error("Missing offer");
+      const offerId = limits.connection.offerId;
+      expect(await readAffaireIntakeAiOptions(projectId)).toMatchObject({ defaultSource: "personal_api_key", keyConnectionId: offerId,
+        sources: { personal_api_key: { ceilings: { documentBatch: 185 } } } });
       await expect(launchAffaireIntakeAnalysis(projectId, {
-        source: "personal_api_key", model, effort, expectedConnectionId: connectionId,
+        source: "personal_api_key", model, effort, expectedConnectionId: offerId,
       }, "classify")).resolves.toEqual({ message: null });
       const queued = await service.from("affaire_intake_uploads").select("id").eq("project_id", projectId).eq("status", "launch_queued").single();
       expect(queued.error).toBeNull();
       launchId = queued.data!.id;
-      const selection = { source: "personal_api_key", connection: { id: connectionId, version }, preferences: { model, reasoningEffort: effort } };
+      const selection = { source: "personal_api_key", ceilingNanoUsd: 2_000_000_000, connection: { id: connectionId, version }, preferences: { model, reasoningEffort: effort } };
       expect(await readIntakeAiBatch(service, launchId, scope)).toMatchObject({
         selection, remaining_nano_usd: 2_000_000_000,
       });
@@ -155,6 +163,7 @@ it.runIf(process.env.MERGEONE_TEST_INTAKE_AI_LEDGER === "1")(
       });
 
       // A profile change between attempts cannot alter this accepted launch.
+      await api.saveCeilings(owner, { offerId, ceilings: DEFAULT_AI_CEILINGS });
       await api.saveAnalysisPreferences(owner, {
         billingSource: "chatgpt_plan", apiModel: model, apiReasoningEffort: "low",
       }, connectionId);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  boundCountedCall, boundModelTest, costOfOpenAiUsage, formatUsd, formatUsdCeiling, LAB_API_KEY_CEILING_NANO_USD,
+  boundCountedCall, boundModelTest, costOfOpenAiUsage, formatUsd, formatUsdCeiling,
   LAB_MIN_USEFUL_OUTPUT_TOKENS, labMaxOutputTokens, maxOutputWithin, MODEL_TEST_CEILING_NANO_USD, OPENAI_PRICE_TABLE, offeredOpenAiModels, openAiQualifiedModel,
 } from "@/lib/ai/access/openai-pricing";
 
@@ -87,9 +87,9 @@ describe("bound of a call whose input OpenAI counted", () => {
 describe("output budget from what is left under the ceiling", () => {
   it("takes the largest output the allotment can pay once the counted input is priced, never above the cap", () => {
     // Sol, 300 000 input tokens: the input alone (1,50 $) passes 1,00 $; nothing is left.
-    expect(maxOutputWithin({ model: "gpt-6.2-sol", inputTokens: 300_000, allotmentNanoUsd: LAB_API_KEY_CEILING_NANO_USD, cap: 64_000 })).toBe(0);
+    expect(maxOutputWithin({ model: "gpt-6.2-sol", inputTokens: 300_000, allotmentNanoUsd: 1_000_000_000, cap: 64_000 })).toBe(0);
     // Sol, one dense page of 40 000 tokens: 0,20 $ of input leaves 0,80 $, that is 80 000 output tokens, capped at 64 000.
-    expect(maxOutputWithin({ model: "gpt-6.2-sol", inputTokens: 40_000, allotmentNanoUsd: LAB_API_KEY_CEILING_NANO_USD, cap: 64_000 })).toBe(64_000);
+    expect(maxOutputWithin({ model: "gpt-6.2-sol", inputTokens: 40_000, allotmentNanoUsd: 1_000_000_000, cap: 64_000 })).toBe(64_000);
     // Half the ceiling each for two configurations: 0,30 $ left, 30 000 tokens.
     expect(maxOutputWithin({ model: "gpt-6.2-sol", inputTokens: 40_000, allotmentNanoUsd: 500_000_000, cap: 64_000 })).toBe(30_000);
     for (const [inputTokens, allotment] of [[40_000, 500_000_000], [150_000, 1_000_000_000], [250_000, 1_000_000_000], [271_000, 700_000_000]] as const) {

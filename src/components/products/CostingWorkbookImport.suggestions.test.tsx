@@ -84,7 +84,7 @@ const PERSONAL_SOURCES = {
     preferences: { model: "plan-a", reasoningEffort: "high" },
   },
   personal_api_key: {
-    available: true, message: "Clé API OpenAI : 0,10 $ US au plus par demande.",
+    available: true, message: "Clé API OpenAI : 5,00 € (5,41 $ US) au plus par demande.",
     models: [{ id: "key-a", name: "Clé A", reasoningEfforts: ["low", "high"], defaultReasoningEffort: "high" }],
     preferences: { model: "key-a", reasoningEffort: "low" },
   },
@@ -191,7 +191,7 @@ describe("CostingWorkbookImport, proposals", () => {
     expect(modelSelect).toHaveValue(model);
     expect(within(modelSelect).getAllByRole("option").map((option) => option.textContent)).toEqual(labels);
     expect(screen.getByLabelText("Effort de raisonnement")).toHaveValue(effort);
-    if (defaultProvider === "personal_api_key") expect(screen.getByText(/0,10 \$ US au plus par demande/)).toBeVisible();
+    if (defaultProvider === "personal_api_key") expect(screen.getByText(/5,00 € \(5,41 \$ US\) au plus par demande/)).toBeVisible();
     expect(suggestions()).toHaveLength(0);
   });
 
@@ -442,7 +442,7 @@ describe("CostingWorkbookImport, proposals", () => {
     await user.selectOptions(source, "");
     expect(source).toHaveValue("personal_api_key");
     await toggleAiSettings(user);
-    expect(screen.getByText(/2 demandes et coûter jusqu’à 0,20 \$ US/)).toBeVisible();
+    expect(screen.getByText(/2 demandes et coûter jusqu’à 10,00 € \(10,82 \$ US\)/)).toBeVisible();
     const stop = screen.getByRole("button", { name: "Arrêter" });
     expect(stop).toBeEnabled();
     if (outcome === "stop") {

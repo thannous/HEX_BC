@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { voiceMeter, voiceSubtitle } from "@/lib/assistant/dock-presentation";
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { connectAssistantVoice, IDLE_VOICE, type VoiceStatus, type VoiceView } from "@/lib/assistant/voice-client";
-import { VOICE_KEY_PRICE, voiceEstimateVersion, type VoiceMaterialState, type VoiceStart } from "@/lib/assistant/voice-contract";
+import { voiceKeyPrice, voiceEstimateVersion, type VoiceMaterialState, type VoiceStart } from "@/lib/assistant/voice-contract";
 import { cn } from "@/lib/utils";
 
 import { FIELD_CONTROL } from "./AssistantComposer";
@@ -217,9 +217,9 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
           aria-describedby={priceId} className={FIELD_CONTROL} onClick={start} disabled={blocked} />}>
           <Mic aria-hidden="true" className="size-4" />
         </TooltipTrigger>
-        <TooltipContent className="max-w-72">{VOICE_KEY_PRICE}</TooltipContent>
+        <TooltipContent className="max-w-72">{voiceKeyPrice(options?.sources.personal_api_key)}</TooltipContent>
       </Tooltip>
-      <span id={priceId} className="sr-only">{VOICE_KEY_PRICE}</span>
+      <span id={priceId} className="sr-only">{voiceKeyPrice(options?.sources.personal_api_key)}</span>
     </>
   ) : null;
 

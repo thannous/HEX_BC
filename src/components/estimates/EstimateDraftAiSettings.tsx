@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { loadEstimateDraftAiOptions } from "@/app/dashboard/estimates/_actions/draft-ai-settings";
 import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { Alert } from "@/components/ui/alert";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import type { EstimateDraftAiRequest } from "@/lib/estimates/schemas";
 
@@ -66,7 +66,7 @@ export function EstimateDraftAiSettings({ settings, locked = false }: {
       value={value}
       onChange={setValue}
       sourcePicker={{ label: "Source d’IA" }}
-      keyCeiling={{ nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.generationOrDocument }}
+      keyCeiling={{ nanoUsd: aiCeiling("generationOrDocument", options.sources.personal_api_key) }}
       locked={locked}
     />
   );

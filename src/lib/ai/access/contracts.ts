@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiCeilingsSchema, type CeilingSource } from "@/lib/ai/request-ceilings";
 
 import { chatGptPreferencesSchema, chatGptReasoningEffortSchema, DEFAULT_CHATGPT_MODEL, type ChatGptPreferences, type ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 
@@ -67,6 +68,8 @@ export type ApiKeyConnectionView = {
   verification: ApiKeyVerification;
   /** Opaque and unique across owners and replacements: a page sends it back with a launch. */
   connectionId: string;
+  /** Consent for the displayed ceilings, separate from the durable key identity used by workers. */
+  offerId?: string;
   version: number;
   savedAt: string;
   lastTest: { at: string; model: string } | null;
@@ -77,9 +80,13 @@ export type ApiKeyConnectionView = {
 
 export type ApiKeyAccessState = (
   | { status: "unavailable"; message: string; notice?: string }
-  | { status: "empty"; placeLabel: string; /** Something the member should know about the last change (a deferred Keychain cleanup). */ notice?: string }
+  | { status: "empty"; offerId?: string; placeLabel: string; /** Something the member should know about the last change (a deferred Keychain cleanup). */ notice?: string }
   | { status: "saved"; connection: ApiKeyConnectionView }
-) & { analysisPreferences?: AiAnalysisPreferences };
+) & CeilingSource & { analysisPreferences?: AiAnalysisPreferences };
+
+export const aiCeilingsUpdateSchema = z.strictObject({
+  ceilings: aiCeilingsSchema, offerId: z.uuid(),
+});
 
 /** A model this code qualified, priced, and offered by the key's model list (or not checked: `verified` false). */
 export type ApiKeyOfferedModel = {

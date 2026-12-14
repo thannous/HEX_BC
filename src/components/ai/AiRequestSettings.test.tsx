@@ -41,7 +41,7 @@ describe("AiRequestSettings", () => {
     render(<Settings sources={SOURCES} defaultSource="personal_api_key" sourcePicker={sourcePicker} keyCeiling={keyCeiling} onChange={onChange} />);
     const source = screen.getByLabelText("Source d’IA");
     expect(source).toHaveValue("personal_api_key");
-    expect(source).toHaveAccessibleDescription(/0,10 \$ US au plus par demande/);
+    expect(source).toHaveAccessibleDescription(/5,00 € \(5,41 \$ US\) au plus par demande/);
     expect(within(screen.getByLabelText("Modèle")).getAllByRole("option")).toHaveLength(1);
     expect(screen.getByLabelText("Modèle")).toHaveValue("redaction");
     expect(screen.getByLabelText("Effort de raisonnement")).toBeDisabled();
@@ -53,7 +53,7 @@ describe("AiRequestSettings", () => {
     expect(screen.queryByLabelText("Modèle")).not.toBeInTheDocument();
     await user.selectOptions(source, "");
     expect(onChange).toHaveBeenLastCalledWith({ source: null, preferences: null });
-    expect(screen.queryByText(/0,10 \$ US/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/5,00 € \(5,41 \$ US\)/)).not.toBeInTheDocument();
   });
 
   it.each([

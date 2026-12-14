@@ -1,4 +1,5 @@
 import "server-only";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 
 import { z } from "zod";
 
@@ -74,6 +75,7 @@ export async function resolveAssistantAccess(
       throw conflict("Rechargez l’assistant pour vérifier la clé API et le plafond avant l’envoi.", undefined, "ASSISTANT_AI_CONNECTION_CHANGED");
     }
     return { source: resolved.source, preferences: resolved.preferences,
+      ceilingNanoUsd: aiCeiling("assistantMessage", resolved.connection),
       connectionId: resolved.connection.id, connectionVersion: resolved.connection.version };
   } else {
     if (!planGrant) throw conflict("Connectez votre compte ChatGPT dans Mon profil.", undefined, "AI_AUTH_REQUIRED");

@@ -3,8 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { AssistantDockContext, type WorkbookStatus } from "@/components/assistant/dock-context";
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { formatAiCeiling, AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
 import { inspectCostingWorkbookColumns } from "@/lib/catalogue/costing-workbook";
 
 import { WorkbookAssistantProvider, type WorkbookAssistant } from "./assistant";
@@ -127,7 +126,7 @@ it("asks before a whole-tab analysis of more than ten requests, and lets the off
   const user = userEvent.setup();
   stubSuggestions();
   renderAnalysis(sheet(600), "personal_api_key");
-  const ceiling = formatUsdCeiling(12 * AI_REQUEST_CEILINGS_NANO_USD.shortQuestion);
+  const ceiling = formatAiCeiling(AI_REQUEST_CEILINGS_NANO_USD.shortQuestion, 12);
   // What the scope will use is said in plain text next to the send button, before anything is sent.
   expect(screen.getByText(`Jusqu’à 12 demandes et ${ceiling} au total.`)).toBeVisible();
 

@@ -85,6 +85,8 @@ async function readArbiters(context: Context): Promise<Pick<PriceReusePreview, "
     available: option?.ok === true,
     message: option?.message ?? "Cette source d’IA est indisponible.",
     models: option?.ok ? option.models : [],
+    ...(option?.ok && option.connection?.id && { offerId: option.connection.id }),
+    ...(option?.ok && option.connection?.ceilings && { ceilings: option.connection.ceilings }),
     preferences: option?.ok ? option.preferences : null,
   });
   const decisions = getOpenAiDecisionsCapability();

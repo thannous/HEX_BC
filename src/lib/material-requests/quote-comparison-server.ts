@@ -11,7 +11,6 @@ import { materialRequestAnalysisModelUnavailable, prepareMaterialRequestDocument
 import {
   buildQuoteComparisonPrompt,
   compareMaterialRequestQuote,
-  QUOTE_COMPARISON_API_CEILING_NANO_USD,
   QUOTE_COMPARISON_MAX_BYTES,
   QUOTE_COMPARISON_PROMPT_VERSION,
   quoteComparisonAnswerSchema,
@@ -57,7 +56,6 @@ export async function analyzeMaterialRequestQuote(
       schema: quoteComparisonAnswerSchema,
       file: { mimeType, data: bytes.toString("base64") },
       promptVersion: QUOTE_COMPARISON_PROMPT_VERSION,
-      ceiling: QUOTE_COMPARISON_API_CEILING_NANO_USD,
     });
     return { ...compareMaterialRequestQuote(answer.data, quote.message, pages), file_id: fileId, model: answer.model };
   } catch (error) {

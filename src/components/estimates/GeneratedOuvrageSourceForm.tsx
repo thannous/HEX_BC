@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldLabel } from "@/components/ui/field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling } from "@/lib/ai/request-ceilings";
 import { defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 
 import { GENERATED_OUVRAGE_FALLBACK_SECTION_LABEL } from "./generated-ouvrage-types";
@@ -142,7 +142,7 @@ export function GeneratedOuvrageSourceForm({
           value={value}
           onChange={setChoice}
           sourcePicker={{ label: "Source d’IA" }}
-          keyCeiling={{ nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.generationOrDocument }}
+          keyCeiling={{ nanoUsd: aiCeiling("generationOrDocument", options.sources.personal_api_key) }}
           locked={isGenerating}
         />
       ) : typeof settings === "string" ? <Alert variant="danger">{settings}</Alert>

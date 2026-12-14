@@ -105,7 +105,7 @@ export function normalizeIntakeTranscription(row: {
 /** Why a reading stopped, in the words of the dossier. */
 export function intakeTranscriptionFailureMessage(code: string | null) {
   switch (code) {
-    case "AI_KEY_CEILING": return "La transcription a atteint le plafond du lot de 2,00 $ US.";
+    case "AI_KEY_CEILING": return "La transcription a atteint le plafond fixé pour ce lot.";
     case "AI_KEY_MODEL_NOT_OFFERED":
     case "MODEL_UNAVAILABLE": return "Pour relancer la transcription, choisissez une source qui propose GPT‑6.3 Astra avec un effort élevé.";
     case "AI_QUOTA": return "La limite du forfait ChatGPT a été atteinte pendant la lecture.";

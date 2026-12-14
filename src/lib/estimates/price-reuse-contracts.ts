@@ -1,3 +1,4 @@
+import { aiCeilingsSchema } from "@/lib/ai/request-ceilings";
 import { z } from "zod";
 
 import { AI_BILLING_SOURCES } from "@/lib/ai/access/contracts";
@@ -34,7 +35,7 @@ const arbitrationSelection = {
 export const priceReuseArbitrationInputSchema = z.discriminatedUnion("provider", [
   z.object({ ...arbitrationReference, provider: z.literal("decisions"), line_ids: arbitrationLines(PRICE_REUSE_ARBITRATION_MAX_LINES) }).strict(),
   z.object({ ...arbitrationReference, provider: z.literal("chatgpt"), line_ids: arbitrationLines(PRICE_REUSE_ARBITRATION_MAX_LINES), ...arbitrationSelection }).strict(),
-  z.object({ ...arbitrationReference, provider: z.literal("personal_api_key"), line_ids: arbitrationLines(PRICE_REUSE_KEY_MAX_LINES), ...arbitrationSelection }).strict(),
+  z.object({ ...arbitrationReference, provider: z.literal("personal_api_key"), offerId: z.uuid().optional(), line_ids: arbitrationLines(PRICE_REUSE_KEY_MAX_LINES), ...arbitrationSelection }).strict(),
 ]);
 
 export const priceReuseApplyInputSchema = z.object({
@@ -57,6 +58,8 @@ export const priceReuseApplyInputSchema = z.object({
 
 const arbiterSchema = z.object({ available: z.boolean(), message: z.string() });
 const personalArbiterSchema = arbiterSchema.extend({
+  ceilings: aiCeilingsSchema.optional(),
+  offerId: z.uuid().optional(),
   models: z.array(z.object({
     id: z.string(), name: z.string(), reasoningEfforts: z.array(chatGptReasoningEffortSchema),
     defaultReasoningEffort: chatGptReasoningEffortSchema.nullable(),

@@ -4927,7 +4927,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     path: "/api/estimates/{versionId}/lines/{lineId}/explanation",
     summary: "Générer une explication de prix",
     description:
-      "Génère ou remplace l’explication pour la révision affichée, avec la source, le modèle et le niveau d’effort explicitement choisis. Un appel avec la clé API OpenAI est plafonné à 0,10 USD.",
+      "Génère ou remplace l’explication pour la révision affichée, avec la source, le modèle et le niveau d’effort explicitement choisis. La clé API OpenAI utilise le plafond de question courte du profil (5 € par défaut, convertis et affichés en USD avant envoi).",
     tags: ["Estimate Diagnostics"],
     parameters: [versionIdPathParameter, estimateLineIdPathParameter, estimateExplanationDetailQueryParameter, priceExplanationOriginHeader],
     requestBody: jsonBody({

@@ -1,5 +1,7 @@
 "use client";
 
+import { aiCeiling } from "@/lib/ai/request-ceilings";
+
 import { useEffect, useId, useRef, useState } from "react";
 import { ScanSearch } from "lucide-react";
 
@@ -11,7 +13,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { compareMaterialRequestQuoteFile } from "@/lib/material-requests/client";
 import type { MaterialRequestFile } from "@/lib/material-requests/contracts";
 import {
-  QUOTE_COMPARISON_API_CEILING_NANO_USD,
   type MaterialRequestQuoteComparison as Comparison,
   type QuoteComparisonLine,
 } from "@/lib/material-requests/quote-comparison";
@@ -221,7 +222,7 @@ export function MaterialRequestQuoteComparison({
             if (value.preferences) setSettings({ ...settings, preferences: value.preferences });
           }}
           modelLabel="Modèle d’analyse" fieldsClassName="grid gap-4 sm:grid-cols-2" effortFallback="automatic"
-          keyCeiling={{ nanoUsd: QUOTE_COMPARISON_API_CEILING_NANO_USD, message: (ceiling) => `Clé API OpenAI · jusqu’à ${ceiling} par pièce` }} />
+          keyCeiling={{ nanoUsd: aiCeiling("generationOrDocument", settings), message: (ceiling) => `Clé API OpenAI · jusqu’à ${ceiling} par pièce` }} />
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="outline" loading={busy}

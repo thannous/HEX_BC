@@ -804,7 +804,7 @@ describe("estimate explanations service", () => {
       source: KEY.source, model: KEY.model, effort: KEY.reasoningEffort, expectedConnectionId: KEY.connectionId,
     });
     expect(prepare).toHaveBeenCalledWith(owner, expect.objectContaining({
-      expectedVersion: 12, model: KEY.model, reasoningEffort: KEY.reasoningEffort, allotmentNanoUsd: 100_000_000, files: [],
+      expectedVersion: 12, model: KEY.model, reasoningEffort: KEY.reasoningEffort, allotmentNanoUsd: 5_410_000_000, files: [],
     }));
     expect(execute).toHaveBeenCalledWith(owner, prepared, expect.objectContaining({ timeoutMs: 60_000 }));
     expect(callStructuredAi).not.toHaveBeenCalled();

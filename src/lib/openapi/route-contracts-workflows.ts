@@ -461,7 +461,7 @@ const estimateWorkflowContracts: RouteContract[] = [
     method: "post",
     path: "/api/estimates/{versionId}/price-reuse/arbitration",
     summary: "Departager les lignes a verifier",
-    description: "Sans ecriture. Recalcule la comparaison et n'envoie a la source choisie que les lignes encore to_review avec leurs candidats. decisions utilise le modele fixe de l'API Decisions facturee separement, seulement si MERGEONE_OPENAI_DECISIONS=1 et une cle serveur. chatgpt et personal_api_key utilisent le forfait ChatGPT et la cle OpenAI de MergeOne local avec les preferences du membre authentifie par defaut. Toute selection explicite de modele ou d'effort doit etre proposee par sa source. personal_api_key partage un plafond de 0,10 USD entre tous les lots de la demande et conserve les reponses recues en cas d'arret. Chaque reponse est une proposition (reference_line_id ou null, confiance ; no_match signale un choix explicite sans correspondance). Aucun repli entre sources. Reference modifiee depuis la comparaison : 409 PRICE_REUSE_REFERENCE_CHANGED.",
+    description: "Sans ecriture. Recalcule la comparaison et n'envoie a la source choisie que les lignes encore to_review avec leurs candidats. decisions utilise le modele fixe de l'API Decisions facturee separement, seulement si MERGEONE_OPENAI_DECISIONS=1 et une cle serveur. chatgpt et personal_api_key utilisent le forfait ChatGPT et la cle OpenAI de MergeOne local avec les preferences du membre authentifie par defaut. Toute selection explicite de modele ou d'effort doit etre proposee par sa source. Pour personal_api_key, transmettre offerId avec la demande. Les lots partagent le plafond de question courte du profil (5 EUR par defaut, convertis et affiches en USD avant envoi). Les reponses recues sont conservees en cas d'arret. Chaque reponse est une proposition (reference_line_id ou null, confiance ; no_match signale un choix explicite sans correspondance). Aucun repli entre sources. Reference modifiee depuis la comparaison : 409 PRICE_REUSE_REFERENCE_CHANGED.",
     tags: ["Estimates"],
     pathParameters: [versionIdParameter],
     body: { schema: priceReuseArbitrationInputSchema, description: "Reference, source, lignes et choix facultatifs de modele et d'effort pour le forfait ChatGPT ou la cle personnelle." },
@@ -540,7 +540,7 @@ const estimateWorkflowContracts: RouteContract[] = [
     description: `Produit un brouillon de structure hybride depuis les sources disponibles. ${estimateGenerationConflictDescription}`,
     tags: ["Estimates"],
     pathParameters: [versionIdParameter],
-    body: { schema: generateEstimateStructureDraftSchema, description: `Stratégie et choix IA. Une génération avec la clé personnelle est plafonnée à 1 USD. ${estimateDraftAiChoiceErrorDescription}` },
+    body: { schema: generateEstimateStructureDraftSchema, description: `Stratégie et choix IA. La clé personnelle utilise le plafond de génération du profil (5 € par défaut, convertis et affichés en USD avant envoi). ${estimateDraftAiChoiceErrorDescription}` },
     success: [{ status: "201", description: "Brouillon de structure genere." }],
   },
   {
@@ -586,7 +586,7 @@ const estimateWorkflowContracts: RouteContract[] = [
     description: `Génère un brouillon à revoir pour les lots sélectionnés, avec ou sans IA. ${estimateGenerationConflictDescription}`,
     tags: ["Estimates"],
     pathParameters: [versionIdParameter],
-    body: { schema: generateVersionZeroDraftSchema, description: `Brief, lots et choix IA. La structure et les lignes partagent le plafond de 1 USD avec la clé personnelle. ${estimateDraftAiChoiceErrorDescription}` },
+    body: { schema: generateVersionZeroDraftSchema, description: `Brief, lots et choix IA. Avec la clé personnelle, la structure et les lignes partagent le plafond de génération du profil (5 € par défaut, convertis et affichés en USD avant envoi). ${estimateDraftAiChoiceErrorDescription}` },
     success: [{ status: "201", description: "Brouillon version zero genere." }],
   },
   {

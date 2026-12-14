@@ -2076,7 +2076,7 @@ describe("structure and V0 generation routes", () => {
       ok: true,
       source: choice.source,
       preferences: { model, reasoningEffort: choice.effort },
-      connection: { version, id: connectionId },
+      connection: { version, id: connectionId, ceilings: { ...(await import("@/lib/ai/request-ceilings")).DEFAULT_AI_CEILINGS, generationOrDocument: 93 } },
     });
 
     return { choice, sent, prepare: vi.spyOn(access, "prepare") };

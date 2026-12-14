@@ -13,9 +13,9 @@ import { assertLocalChatGptHost, hasLocalChatGptPlanAccess, isLocalChatGptEnable
 import { readChatGptStore, type ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import type { ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { callOpenAiDecisions, getOpenAiDecisionsCapability, type OpenAiDecisionQuestion } from "@/lib/ai/decisions";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling, formatAiCeiling, type CeilingSource } from "@/lib/ai/request-ceilings";
 import { AI_REQUEST_PROFILE_UNREADABLE } from "@/lib/ai/request-settings";
-import { AI_REQUEST_KEY_MISSING, readAiRequestDefaultSource, resolveAiRequest } from "@/lib/ai/request-settings-server";
+import { AI_REQUEST_KEY_MISSING, readAiRequestDefaultSource, readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, intakeAiDocumentKindSchema } from "@/lib/affaires/intake";
@@ -58,7 +58,7 @@ type Writing = TakeoffPreparationAssistanceCapabilities["writing"];
 /** Where the proposals are written: resolved once per request, never switched after a failure. */
 type WritingRoute =
   | { kind: "chatgpt" }
-  | { kind: "personal_api_key"; preferences: ChatGptPreferences; connection: { id: string; version: number } };
+  | { kind: "personal_api_key"; preferences: ChatGptPreferences; connection: { id: string; version: number } & CeilingSource };
 
 const unavailable = (message: string, provider: Writing["provider"] = null, billing: Writing["billing"] = null) =>
   ({ writing: { status: "unavailable", provider, billing, message } as Writing, route: null });
@@ -74,21 +74,25 @@ function keyRefusal(reason: string, message: string) {
  * effort, or the member's own OpenAI key with the key's model and effort. A missing or broken source is reported, never
  * replaced by the other. Read-only: no key is opened and no provider is called.
  */
-async function resolveWriting(owner: ChatGptOwner): Promise<{ writing: Writing; route: WritingRoute | null }> {
+async function resolveWriting(owner: ChatGptOwner, request?: { offerId?: string }): Promise<{ writing: Writing; route: WritingRoute | null }> {
   if (!isLocalChatGptEnabled()) return unavailable(NO_AI_HERE);
   assertLocalChatGptHost((await headers()).get("host"));
   const source = await readAiRequestDefaultSource(owner);
   if (!source) return unavailable(AI_REQUEST_PROFILE_UNREADABLE);
   if (source === "personal_api_key") {
-    const selection = await resolveAiRequest(owner, PROFILE_POLICY, { source });
+    const selection = request
+      ? await resolveAiRequest(owner, PROFILE_POLICY, { source, expectedConnectionId: request.offerId })
+      : (await readAiRequestOptions(owner, { ...PROFILE_POLICY, allowedSources: [source] })).options.personal_api_key;
+    if (!selection) return unavailable(AI_REQUEST_KEY_MISSING);
     if (!selection.ok) return unavailable(keyRefusal(selection.reason, selection.message), "openai_api", "personal_api_key");
     if (!selection.connection) return unavailable("Ajoutez votre clé API OpenAI dans Mon profil.", "openai_api", "personal_api_key");
     return {
       writing: { status: "available", provider: "openai_api", billing: "personal_api_key",
-        message: "L’assistance utilise la clé API OpenAI de Mon profil, avec son modèle : appels facturés à votre compte OpenAI." },
-      route: { kind: "personal_api_key", preferences: selection.preferences, connection: selection.connection },
+        message: "L’assistance utilise la clé API OpenAI de Mon profil, avec un plafond de " + formatAiCeiling(aiCeiling("generationOrDocument", selection.connection)) + " par demande." },
+      route: request ? { kind: "personal_api_key", preferences: selection.preferences, connection: selection.connection } : null,
     };
   }
+  if (request?.offerId) return unavailable("La source IA a changé dans Mon profil. Rechargez la demande pour reprendre.");
   const store = await readChatGptStore(owner);
   if (!store.selectedId) return unavailable("Connectez ChatGPT dans Mon profil.", "chatgpt", "chatgpt_plan");
   const profile = store.profiles.find((entry) => entry.id === store.selectedId);
@@ -112,7 +116,7 @@ async function writeProposals<T>(route: WritingRoute, owner: ChatGptOwner, promp
 }> {
   const options = { prompt, schema, timeoutMs: TIMEOUT_MS, context: { tenantId: owner.tenantId, promptVersion } };
   if (route.kind === "chatgpt") return callStructuredAi(options, owner);
-  const ceiling = AI_REQUEST_CEILINGS_NANO_USD.generationOrDocument;
+  const ceiling = aiCeiling("generationOrDocument", route.connection);
   const api = openAiApiKeyAccess();
   const prepared = await api.prepare(owner, {
     ...route.preferences, expectedVersion: route.connection.version, expectedConnectionId: route.connection.id,
@@ -136,7 +140,7 @@ function writingFailure(route: WritingRoute, error: unknown) {
   // An answer past its ceiling, or of an unknown cost, is not kept: said in this assistance's words, not a bench's.
   if (error.code === "AI_KEY_CEILING_EXCEEDED") {
     const cost = error.costNanoUsd === null ? "plus que prévu" : formatUsdCeiling(error.costNanoUsd);
-    return `OpenAI a annoncé ${cost} pour cette assistance, au-delà de son plafond de ${formatUsdCeiling(AI_REQUEST_CEILINGS_NANO_USD.generationOrDocument)} : ses propositions ne sont pas reprises. ${KEY_SPEND_CHECK}`;
+    return `OpenAI a annoncé ${cost} pour cette assistance, au-delà de son plafond : ses propositions ne sont pas reprises. ${KEY_SPEND_CHECK}`;
   }
   if (error.code === "AI_KEY_COST_UNKNOWN") return `Le coût de cet appel à OpenAI n’est pas connu : ses propositions ne sont pas reprises. ${KEY_SPEND_CHECK}`;
   // Any other key failure carries a fixed message of its own (spend limit, refused key); nothing else reaches the page.
@@ -193,13 +197,14 @@ export async function generateTakeoffPreparationAssistance(input: {
   revision: number | null;
   sourceFingerprint: string;
   instruction?: string;
+  offerId?: string;
   briefDocumentIds?: string[];
 }): Promise<TakeoffPreparationAssistance> {
   if (!input.owner.userId || !input.owner.tenantId || !input.projectId) throw new Error("Un contexte d’affaire autorisé est requis.");
   const preparation = takeoffPreparationSchema.parse(input.preparation);
   const sources = takeoffPreparationSchema.shape.sources.parse(input.sources);
   const instruction = z.string().trim().max(2000).parse(input.instruction ?? "");
-  const { writing, route } = await resolveWriting(input.owner);
+  const { writing, route } = await resolveWriting(input.owner, input);
   const capabilities: TakeoffPreparationAssistanceCapabilities = { writing, decisions: getOpenAiDecisionsCapability() };
   const requestExclusions = explicitExclusions(instruction);
   const preparationFingerprint = hash({ tenant: input.owner.tenantId, project: input.projectId, preparation,

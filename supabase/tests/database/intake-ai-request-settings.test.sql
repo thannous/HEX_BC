@@ -77,6 +77,25 @@ select is(public.read_affaire_intake_ai_batch((select batch_id from paid),pg_tem
 select is(public.read_affaire_intake_ai_batch((select batch_id from paid),pg_temp.tenant(),pg_temp.f(20),pg_temp.f(2)),
   null::jsonb,'a valid id reveals no selection for the wrong payer');
 
+-- The server records exactly the displayed dollar cents and rejects invalid service inputs.
+create temp table personal_limit as select * from pg_temp.start_batch(
+  '{"source":"personal_api_key","preferences":{"model":"gpt-6.3-astra"},"connection":{"id":"fixture","version":2},"ceilingNanoUsd":5410000000}',true);
+select is((pg_temp.read_batch((select batch_id from personal_limit))->>'ceiling_nano_usd')::bigint,
+  5410000000::bigint,'the authorized euro conversion is frozen for this batch');
+select ok(public.reserve_affaire_intake_ai_call((select batch_id from personal_limit),pg_temp.tenant(),pg_temp.f(20),
+  pg_temp.f(1),null,'classification','gpt-6.3-astra','high',5400000000) is not null,
+  'a reservation can exceed the old fixed cap on this new batch');
+select is(public.reserve_affaire_intake_ai_call((select batch_id from personal_limit),pg_temp.tenant(),pg_temp.f(20),
+  pg_temp.f(1),null,'transcription','gpt-6.3-astra','high',10000001),null::uuid,
+  'a resumed stage cannot exceed the remaining cent');
+select is((pg_temp.read_batch((select batch_id from personal_limit))->>'remaining_nano_usd')::bigint,
+  10000000::bigint,'refusal does not debit the last cent');
+select throws_ok($$select pg_temp.start_batch(
+  '{"source":"personal_api_key","preferences":{"model":"gpt-6.3-astra"},"connection":{"id":"fixture","version":2},"ceilingNanoUsd":10100001}',true)$$,
+  '22023','INTAKE_SELECTION_INVALID','a fractional dollar cent cannot be admitted');
+select throws_ok($$select pg_temp.start_batch('{"source":"rules_only","ceilingNanoUsd":5410000000}',true)$$,
+  '22023','INTAKE_SELECTION_INVALID','rules cannot authorize a budget');
+
 create temp table retried as select result.* from pg_temp.start_batch(
   '{"source":"personal_api_key","preferences":{"model":"gpt-6.1-terra","reasoningEffort":"high"},"connection":{"id":"second","version":3}}',true
 ) as result;
@@ -127,7 +146,7 @@ select is(public.reserve_affaire_intake_ai_call(
   'an exhausted batch cannot resume spending on a smaller call');
 select is((pg_temp.read_batch((select batch_id from paid))->>'remaining_nano_usd')::bigint,
   800000000::bigint,'refused calls do not consume budget');
-select ok((pg_temp.read_batch((select batch_id from paid))->>'budget_stop_message') like '%2,00 $ US%',
+select ok((pg_temp.read_batch((select batch_id from paid))->>'budget_stop_message') like '%plafond du lot%',
   'the batch keeps the reason for stopping in French');
 
 update public.affaire_intake_uploads set processing_lease_expires_at = now() - interval '31 minutes'

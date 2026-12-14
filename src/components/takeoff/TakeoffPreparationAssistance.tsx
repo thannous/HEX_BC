@@ -1,5 +1,6 @@
 "use client";
 
+import { useProfileKeyCeiling } from "@/components/ai/useProfileKeyCeiling";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { Plus } from "lucide-react";
 import Link from "next/link";
@@ -45,6 +46,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
   onGoTo: (place: TakeoffAssistancePlace) => void;
   onOrderQuestions: (ids: string[]) => void;
 }) {
+  const offer = useProfileKeyCeiling("generationOrDocument");
   const [instruction, setInstruction] = useState("");
   const [submittedInstruction, setSubmittedInstruction] = useState("");
   const [busy, setBusy] = useState(false);
@@ -79,7 +81,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
     onOrderQuestions([]);
     try {
       const expectedRevision = await save();
-      const response = unwrapTakeoffActionResult(await assistTakeoffPreparationAction({ projectId, expectedRevision, instruction: submitted || undefined }));
+      const response = unwrapTakeoffActionResult(await assistTakeoffPreparationAction({ projectId, expectedRevision, ...(offer && { offerId: offer.offerId }), instruction: submitted || undefined }));
       baseDraft.current = before;
       setResult(response);
       setAccepted([]);
@@ -136,6 +138,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
     <label className="grid gap-1 text-sm"><span className="font-medium">{draft.scope.instruction ? "Précision pour l’assistant" : "Consigne pour le métré"}</span>
       <Textarea maxLength={2000} value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ex. Pas de locaux techniques."
         disabled={disabled || busy} className="min-h-20 px-4 py-2" /></label>
+    {offer && <p className="text-sm text-muted-foreground">{offer.notice}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="outline" size="sm" className={TOUCH} onClick={() => void propose()} disabled={disabled || busy}>
         {busy ? "Analyse en cours…" : instruction.trim() ? "Analyser la consigne" : "Proposer un cadrage"}</Button>

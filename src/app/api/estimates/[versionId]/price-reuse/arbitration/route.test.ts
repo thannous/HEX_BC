@@ -1,3 +1,4 @@
+import { DEFAULT_AI_CEILINGS } from "@/lib/ai/request-ceilings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "127.0.0.1:3153" }) }));
@@ -69,7 +70,7 @@ beforeEach(() => {
   vi.mocked(readLocalChatGptModelOptions).mockResolvedValue({ models: planModels, preferences: { model: "plan-a", reasoningEffort: "low" } });
   vi.mocked(getOpenAiDecisionsCapability).mockReturnValue({ status: "available", model: "gpt-6-luna", billing: "separate_api", message: "Configuré." });
   key.state.mockResolvedValue({
-    status: "saved", connection: { connectionId: id(10), version: 4, offeredModels: [
+    status: "saved", ceilings: { ...DEFAULT_AI_CEILINGS, shortQuestion: 10 }, connection: { connectionId: id(10), version: 4, offeredModels: [
       { id: "gpt-6.1-terra", name: "Terra", reasoningEfforts: ["low", "high"], defaultReasoningEffort: "low" },
       { id: "gpt-6.2-sol", name: "Sol", reasoningEfforts: ["low", "high"], defaultReasoningEffort: "low" },
     ] }, analysisPreferences: { billingSource: "personal_api_key", apiModel: "gpt-6.1-terra", apiReasoningEffort: "low" },

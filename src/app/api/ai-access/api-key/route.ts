@@ -1,4 +1,4 @@
-import { ApiKeySaveRequestSchema, aiAnalysisPreferencesUpdateSchema } from "@/lib/ai/access/contracts";
+import { ApiKeySaveRequestSchema, aiAnalysisPreferencesUpdateSchema, aiCeilingsUpdateSchema } from "@/lib/ai/access/contracts";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { apiKeyOk, apiKeyRouteError, readJsonBody, requireApiKeyOwner } from "@/lib/ai/access/route-boundary";
 import { badRequest } from "@/lib/http/api-response";
@@ -24,7 +24,7 @@ export async function PUT(request: Request) {
   }
 }
 
-/** Refresh the key’s catalog, or save the photo analysis settings without calling the provider. */
+/** Refresh the key’s catalog, or save profile settings and personal spending ceilings without calling the provider. */
 export async function PATCH(request: Request) {
   try {
     // Next can wrap a bodyless PATCH in an empty stream. Use the HTTP framing to distinguish it from JSON.
@@ -33,7 +33,10 @@ export async function PATCH(request: Request) {
     const owner = await requireApiKeyOwner(request, { write: true, json: hasPayload });
     const access = openAiApiKeyAccess();
     if (!hasPayload) return apiKeyOk(await access.refreshModels(owner));
-    const parsed = aiAnalysisPreferencesUpdateSchema.safeParse(await readJsonBody(request));
+    const body = await readJsonBody(request);
+    const limits = aiCeilingsUpdateSchema.safeParse(body);
+    if (limits.success) return apiKeyOk(await access.saveCeilings(owner, limits.data));
+    const parsed = aiAnalysisPreferencesUpdateSchema.safeParse(body);
     if (!parsed.success) throw badRequest("Réglages IA invalides.", undefined, "AI_KEY_BODY");
     const { connectionId, ...preferences } = parsed.data;
     return apiKeyOk(await access.saveAnalysisPreferences(owner, preferences, connectionId));

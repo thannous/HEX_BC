@@ -70,7 +70,7 @@ describe("PriceReuseDialog AI settings", () => {
     const model = screen.getByLabelText("Modèle");
     const effort = screen.getByLabelText("Effort de raisonnement");
     expect(source).toHaveValue("personal_api_key");
-    expect(source).toHaveAccessibleDescription(/0,10 \$ US au plus par demande/);
+    expect(source).toHaveAccessibleDescription(/5,00 € \(5,41 \$ US\) au plus par demande/);
     expect(model).toHaveValue("gpt-6.1-terra");
     expect(effort).toHaveValue("low");
     expect(arbitrateEstimatePriceReuse).not.toHaveBeenCalled();

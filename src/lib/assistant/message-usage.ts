@@ -19,7 +19,7 @@ type Call = {
 
 /** One anonymous record per local message. Never pass an owner, prompt, identifier, error, tool arguments or a provider payload to the logger. */
 export function createMessageUsage(
-  { source, preferences }: Pick<AssistantAccess, "source" | "preferences">,
+  { source, preferences, ceilingNanoUsd = ASSISTANT_KEY_CEILING }: Pick<AssistantAccess, "source" | "preferences" | "ceilingNanoUsd">,
   sizes: { rulesBytes: number; toolsBytes: number; offeredTools: number },
 ) {
   const id = crypto.randomUUID();
@@ -69,8 +69,8 @@ export function createMessageUsage(
         durationMs: Math.max(0, Date.now() - started), ...sizes, generations: sent.length, calls,
         priceTable: OPENAI_PRICE_TABLE.id, estimateKind: paid ? "api" : "api_equivalent",
         estimatedNanoUsd: known ? sent.reduce((sum, call) => sum + (call.estimatedNanoUsd ?? 0), 0) : null,
-        ceilingNanoUsd: paid ? ASSISTANT_KEY_CEILING : null,
-        remainingBoundNanoUsd: paid ? (sent.length ? sent.at(-1)!.remainingBoundNanoUsd : ASSISTANT_KEY_CEILING) : null,
+        ceilingNanoUsd: paid ? ceilingNanoUsd : null,
+        remainingBoundNanoUsd: paid ? (sent.length ? sent.at(-1)!.remainingBoundNanoUsd : ceilingNanoUsd) : null,
       };
     },
   };

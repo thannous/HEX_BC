@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
 import type { CostingWorkbookArticle } from "@/lib/catalogue/costing-workbook";
 import { requestWorkbookSuggestions } from "@/lib/catalogue/costing-workbook-suggestions-client";
 import {
@@ -45,7 +44,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
   onSearch: (search: DuplicateSearch | null) => void;
 }>) {
   const { busy, waiting, applyEdits, rows, revision, isCurrentRevision } = useWorkbookEditor();
-  const { provider, requestOptions, lockSettings } = useWorkbookAssistant();
+  const { provider, requestOptions, lockSettings, sources } = useWorkbookAssistant();
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
@@ -148,7 +147,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
       </div>
       {provider === "personal_api_key" && requestCount > 1 ? (
         <p className="text-xs text-muted-foreground">
-          {`Cette recherche peut envoyer ${requestCount} demandes et coûter jusqu’à ${formatUsdCeiling(requestCount * AI_REQUEST_CEILINGS_NANO_USD.shortQuestion)} au total.`}
+          {`Cette recherche peut envoyer ${requestCount} demandes et coûter jusqu’à ${formatAiCeiling(aiCeiling("shortQuestion", typeof sources === "object" ? sources?.providers.personal_api_key : null), requestCount)} au total.`}
         </p>
       ) : null}
       {provider === "decisions" && requestCount > 1 ? (

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { readLocalChatGptSubscription, type LocalChatGptSubscription } from "@/lib/ai/chatgpt-takeoff";
 import type { AuthenticatedTenantContext as Context } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -107,7 +107,7 @@ export async function readAutomaticTakeoffPayerNotice(context: Context, project:
   if (error) databaseError(error, "Impossible de vérifier qui paiera les appels du métré.");
   if (typeof data !== "string") return null;
   if (explicit?.apiMandate) {
-    const ceiling = formatUsdCeiling(explicit.apiMandate.maxNanoUsd);
+    const ceiling = formatAiCeiling(explicit.apiMandate.maxNanoUsd);
     return { message: `Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de ${ceiling}.`, digest: data };
   }
   return { message: TAKEOFF_AUTOMATIC_PAYER_NOTICE, digest: data };

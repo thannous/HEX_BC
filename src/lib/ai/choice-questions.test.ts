@@ -1,3 +1,4 @@
+import { DEFAULT_AI_CEILINGS } from "@/lib/ai/request-ceilings";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,7 +14,7 @@ const api = vi.hoisted(() => ({ state: vi.fn(), prepare: vi.fn(), execute: vi.fn
 vi.mock("@/lib/ai/access/openai-api", () => ({ openAiApiKeyAccess: () => api }));
 
 import { ApiKeyError, apiKeyErrorMessage } from "@/lib/ai/access/api-key-errors";
-import { boundCountedCall, costOfOpenAiUsage, maxOutputWithin, MODEL_TEST_CEILING_NANO_USD } from "@/lib/ai/access/openai-pricing";
+import { boundCountedCall, costOfOpenAiUsage, maxOutputWithin } from "@/lib/ai/access/openai-pricing";
 import { readLocalChatGptModelOptions } from "@/lib/ai/chatgpt-local-inference";
 import type { ChatGptAvailableModel, ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import {
@@ -67,6 +68,7 @@ const PLAN_MODELS: ChatGptAvailableModel[] = [
 const PLAN_DEFAULT: ChatGptPreferences = { model: "plan-a", reasoningEffort: "high" };
 /** A saved key whose default model is Terra at a low effort, and whose photo override is Sol at a high one. */
 const SAVED_KEY = {
+  ceilings: { ...DEFAULT_AI_CEILINGS, shortQuestion: 10 },
   status: "saved",
   connection: {
     provider: "openai", place: "local", placeLabel: "Sur ce Mac", suffix: "abcd", verification: "models_listed",
@@ -519,7 +521,7 @@ describe("askChoiceQuestions on the personal API key (6)", () => {
     const result = await ask("personal_api_key", questions(3));
 
     expect(result.status).toBe("available");
-    expect(CHOICE_API_KEY_CEILING_NANO_USD).toBe(MODEL_TEST_CEILING_NANO_USD);
+    expect(CHOICE_API_KEY_CEILING_NANO_USD).toBe(5_410_000_000);
     expect(api.prepare).toHaveBeenCalledTimes(1);
     const [owner, input] = api.prepare.mock.calls[0];
     expect(owner).toEqual(OWNER);
@@ -804,7 +806,8 @@ describe("availability", () => {
       providers: {
         chatgpt_plan: { available: true, message: "Connexion ChatGPT configurée.", models: PLAN_MODELS, preferences: PLAN_DEFAULT },
         personal_api_key: {
-          available: true, message: "Clé API OpenAI enregistrée : appels facturés à votre compte OpenAI, 0,10 $ US au plus par demande.",
+          available: true, message: "Clé API OpenAI enregistrée : appels facturés à votre compte OpenAI, 0,10 € (0,10 $ US) au plus par demande.",
+          offerId: SAVED_KEY.connection.connectionId, ceilings: SAVED_KEY.ceilings,
           models: SAVED_KEY.connection.offeredModels, preferences: { model: "gpt-6.1-terra", reasoningEffort: "low" },
         },
         decisions: { available: true, message: "Decisions configuré. Un appel par demande, jusqu’à 100 questions et 200 Kio de données." },

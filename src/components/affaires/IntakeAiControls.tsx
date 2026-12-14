@@ -5,8 +5,7 @@ import { readAffaireIntakeAiOptions } from "@/app/dashboard/affaires/_actions/in
 import { AiRequestSettings } from "@/components/ai/AiRequestSettings";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
-import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
+import { aiCeiling, formatAiCeiling } from "@/lib/ai/request-ceilings";
 import { defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import type { IntakeAiChoice, IntakeAiOptions } from "@/lib/affaires/intake-ai-settings";
 import { INTAKE_TRANSCRIPTION_MODEL, INTAKE_TRANSCRIPTION_REASONING_EFFORT } from "@/lib/affaires/intake-transcription";
@@ -63,8 +62,8 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
       <>
         <Button type="button" disabled={!choice} loading={disabled}
           onClick={() => { if (choice) onSubmit(choice); }}>{submitLabel}</Button>
-        {!briefOnly && choice?.source === "personal_api_key" && <p className="basis-full text-xs text-muted-foreground">
-          {transcriptionNotice} {batchCeiling(formatUsdCeiling(AI_REQUEST_CEILINGS_NANO_USD.documentBatch))}
+        {choice?.source === "personal_api_key" && <p className="basis-full text-xs text-muted-foreground">
+          {!briefOnly && transcriptionNotice} {batchCeiling(formatAiCeiling(aiCeiling("documentBatch", data.sources.personal_api_key)))}
         </p>}
         {!choice && <p role="status" className="text-xs text-muted-foreground">Source IA par défaut indisponible. Vérifiez vos réglages dans Mon profil.</p>}
       </>
@@ -80,7 +79,7 @@ export function IntakeAiControls({ projectId, retry = false, driveOnly = false, 
       onChange={setSelection}
       locked={disabled}
       sourcePicker={{ label: "Source de l’IA", rulesOnlyLabel: reviewByRules ? "Règles du dossier" : allowRules ? "Sans source personnelle" : undefined }}
-      keyCeiling={{ nanoUsd: AI_REQUEST_CEILINGS_NANO_USD.documentBatch, message: batchCeiling }}
+      keyCeiling={{ nanoUsd: aiCeiling("documentBatch", data.sources.personal_api_key), message: batchCeiling }}
     />}
     {driveOnly && <p className="text-sm">MergeOne relira les fichiers actuels dans Drive et conservera les classements manuels.
       {" "}Les copies de métré et les lignes de chiffrage déjà importées resteront inchangées.</p>}
