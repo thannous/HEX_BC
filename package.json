@@ -112,7 +112,7 @@
     "jose": "6.3.0",
     "libheif-js": "1.23.5",
     "lucide-react": "^1.88.0",
-    "motion": "^14.14.0",
+    "motion": "^15.0.2",
     "next": "16.5.0",
     "onnxruntime-web": "1.31.1",
     "pdf-lib": "^1.17.1",
