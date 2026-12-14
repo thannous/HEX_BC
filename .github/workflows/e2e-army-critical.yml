@@ -773,11 +773,15 @@ jobs:
           compiler: ${{ hashFiles('package-lock.json', 'next.config.ts') }}
           depth: ${{ env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && '2' || '' }}
       - name: Complete fallback checkout before using the restored inputs
+        id: fallback_checkout
         if: env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && steps.parallel_cache.outputs.expanded != 'true' && steps.qualified.outputs.source == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Verify the complete checkout
+        if: steps.fallback_checkout.outcome == 'success'
+        run: bash .github/actions/restore-army-inputs/complete.sh
       - *verify-node
       - name: Setup Node.js
         if: steps.fast_node.outputs.ready != 'true'
@@ -996,10 +1000,14 @@ jobs:
           services: ${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
           depth: ${{ env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && '1' || '' }}
       - name: Complete fallback checkout before using the restored inputs
+        id: fallback_checkout
         if: env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && steps.parallel_cache.outputs.expanded != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify the complete checkout
+        if: steps.fallback_checkout.outcome == 'success'
+        run: bash .github/actions/restore-army-inputs/complete.sh
       - name: Restore node_modules cache
         if: steps.parallel_cache.outputs.modules != 'true'
         id: node_modules_cache
@@ -1306,10 +1314,14 @@ jobs:
           services: ${{ hashFiles('package-lock.json', 'src/test/supabase-cli.ts') }}
           depth: ${{ env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && '1' || '' }}
       - name: Complete fallback checkout before using the restored inputs
+        id: fallback_checkout
         if: env.ARMY_PUBLIC_PR == 'true' && runner.os == 'Linux' && runner.arch == 'X64' && steps.parallel_cache.outputs.expanded != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify the complete checkout
+        if: steps.fallback_checkout.outcome == 'success'
+        run: bash .github/actions/restore-army-inputs/complete.sh
       - name: Restore node_modules cache
         if: steps.parallel_cache.outputs.modules != 'true'
         id: node_modules_cache
