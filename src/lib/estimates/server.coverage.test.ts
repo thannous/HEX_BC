@@ -738,6 +738,13 @@ describe("estimate server coverage additions", () => {
       ["lines.tenant_id", TENANT_ID], ["lines.item_type", "line"],
     ]);
 
+    const child = variantsBuilder.data.find(row => row.id === "variant-c")!;
+    child.variant_label = "A";
+    const repeated = await listEstimateVersionVariants("variant-b");
+    expect(repeated.items.map(row => [row.version_number, row.variant_label, row.line_count])).toEqual([
+      [1, null, 9990], [2, "A", 2], [4, "A", 1], [3, "B", 0], [5, "D", 1],
+    ]);
+
     // A missing version or a malformed aggregate must not appear as a zero.
     lineItemsBuilder.data[0].lines = [];
     await expect(listEstimateVersionVariants("variant-b")).rejects.toThrow("Lecture incomplète");

@@ -52,9 +52,9 @@ const items: Row[] = [
   { ...unpriced, id: lineA, tenant_id: tenantId, version_id: versionId, parent_id: sectionA, position: 1, title: "Tube cuivre" },
   { ...unpriced, id: lineB, tenant_id: tenantId, version_id: versionId, parent_id: sectionB, position: 1, title: "Vanne à sphère" },
   { ...unpriced, id: otherVersionLine, tenant_id: tenantId, version_id: "another-version", parent_id: null, position: 0, title: "Ligne d’un autre devis" },
-  { ...unpriced, id: "priced", tenant_id: tenantId, version_id: versionId, parent_id: null, position: 499, title: "Tube PVC", unit_price_ht_cents: 10000 },
-  // Cross the RPC's 500-row boundary without adding other flagged lines.
-  ...Array.from({ length: 496 }, (_, index) => ({
+  { ...unpriced, id: "priced", tenant_id: tenantId, version_id: versionId, parent_id: null, position: 999, title: "Tube PVC", unit_price_ht_cents: 10000 },
+  // Cross the RPC's 1,000-row boundary without adding other flagged lines.
+  ...Array.from({ length: 996 }, (_, index) => ({
     id: `section-${index}`, tenant_id: tenantId, version_id: versionId,
     item_type: "section", parent_id: null, position: index + 3, title: `Lot ${index + 3}`,
   })),
@@ -115,8 +115,8 @@ describe("lire_blocages_envoi", () => {
       version: url.searchParams.get("p_version_id"),
       offset: url.searchParams.get("offset"),
       limit: url.searchParams.get("limit"),
-    }))).toEqual(["0", "500"].map((offset) => ({
-      method: "GET", tenant: tenantId, version: versionId, offset, limit: "500",
+    }))).toEqual(["0", "1000"].map((offset) => ({
+      method: "GET", tenant: tenantId, version: versionId, offset, limit: "1000",
     })));
   });
 

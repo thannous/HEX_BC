@@ -40,10 +40,12 @@ type ReadRevision = Partial<Pick<Version, "updated_at" | "content_revision">>;
  */
 type UnreadableOfferChoices = { unreadableOfferChoiceIds?: Set<string>; fresh?: boolean };
 
-const PAGE_SIZE = 500;
-// The smaller send projection fits twice as many rows in a response. Keep whole editor rows at their existing size.
-const SEND_PAGE_SIZE = 1000;
+const MIN_PAGE_SIZE = 500;
+const PAGE_SIZE = 1000;
 const PAGE_CONCURRENCY = 4;
+// Each page of the RPC walks the whole version. Halve those walks on full
+// reads while keeping at most 2,000 rows of provenance in flight, as before.
+const FULL_ROW_BUDGET = 2000;
 /** Identifiers per `in` filter: about 3,7 Ko of query string. */
 const IN_FILTER_CHUNK = 100;
 /** Far above any section depth: a deeper walk means a cyclic or corrupt hierarchy. */
@@ -324,7 +326,8 @@ function itemPage(input: ItemsScope, start: number, pageSize: number, filter?: I
 
 /** Every item of the version, or those whose `column` is in `values`, by pages; never a partial set. */
 function readItemPages(input: ItemsScope & UnreadableOfferChoices, filter?: ItemFilter) {
-  return readCheckedPages(input, PAGE_SIZE, (start, size) => itemPage(input, start, size, filter));
+  return readCheckedPages(input, filter ? MIN_PAGE_SIZE : PAGE_SIZE,
+    (start, size) => itemPage(input, start, size, filter), FULL_ROW_BUDGET);
 }
 
 // Include both sort keys, even when the caller does not need the position. Never populate the full-row cache.
@@ -338,14 +341,14 @@ const SEND_FIELDS = `
 `;
 
 export function readEstimateGatingItems(input: ItemsScope & UnreadableOfferChoices) {
-  return readCheckedPages(input, SEND_PAGE_SIZE,
+  return readCheckedPages(input, PAGE_SIZE,
     (start, size) => itemPage(input, start, size).select(SEND_FIELDS)
   );
 }
 
 /** Only the summary needs parent ids, to order the correction links under their sections. */
 export function readEstimateGatingTree(input: ItemsScope & UnreadableOfferChoices) {
-  return readCheckedPages(input, SEND_PAGE_SIZE,
+  return readCheckedPages(input, PAGE_SIZE,
     (start, size) => itemPage(input, start, size).select(`${SEND_FIELDS},parent_id`)
   );
 }
@@ -355,14 +358,16 @@ type CheckedFields = "fo_price_origin" | "status_reason" | "offer_choice";
 async function readCheckedPages<Row extends { id: string } & Record<CheckedFields, unknown>>(
   input: UnreadableOfferChoices,
   requestedSize: number,
-  loadPage: (start: number, size: number) => PromiseLike<PostgrestResponse<Row>>
+  loadPage: (start: number, size: number) => PromiseLike<PostgrestResponse<Row>>,
+  rowBudget = PAGE_SIZE * PAGE_CONCURRENCY
 ) {
   let pageSize = requestedSize;
   const items: Array<Omit<Row, CheckedFields> & Pick<Item, CheckedFields>> = [];
   const ids = new Set<string>();
   let expectedCount: number | null = null;
   for (let offset = 0; ;) {
-    const offsets: number[] = Array.from({ length: expectedCount === null ? 1 : PAGE_CONCURRENCY }, (_, index) => offset + index * pageSize)
+    const concurrency = Math.min(PAGE_CONCURRENCY, Math.floor(rowBudget / pageSize));
+    const offsets: number[] = Array.from({ length: expectedCount === null ? 1 : concurrency }, (_, index) => offset + index * pageSize)
       .filter(start => expectedCount === null || start < expectedCount);
     const pages = await Promise.all(offsets.map(start => loadPage(start, pageSize)));
     for (const { data, error, count } of pages) {
@@ -373,7 +378,7 @@ async function readCheckedPages<Row extends { id: string } & Record<CheckedField
       }
       const batch = data ?? [];
       // An installation may cap the response below 1000. Keep covering the exact count, in order, even there.
-      if (expectedCount === null && batch.length >= PAGE_SIZE && batch.length < pageSize && batch.length < count) {
+      if (expectedCount === null && batch.length >= MIN_PAGE_SIZE && batch.length < pageSize && batch.length < count) {
         pageSize = batch.length;
       }
       expectedCount = count;

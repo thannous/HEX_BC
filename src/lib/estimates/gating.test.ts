@@ -1566,7 +1566,7 @@ describe("estimate send gating", () => {
 
       expect([...log].sort()).toEqual([
         `rpc("read_estimate_version_items", {"p_tenant_id":"${TENANT_ID}","p_version_id":"${VERSION_ID}"}, {"count":"exact","get":true})`
-          + `.order("position", {"ascending":true}).order("id", {"ascending":true}).abortSignal({}).range(0, 499)`,
+          + `.order("position", {"ascending":true}).order("id", {"ascending":true}).abortSignal({}).range(0, 999)`,
         `from("margin_tiers").select("id", {"count":"exact"}).eq("tenant_id", "${TENANT_ID}")`
           + `.order("threshold_cents", {"ascending":true}).order("position", {"ascending":true})`,
         `from("estimate_documents").select("id").eq("tenant_id", "${TENANT_ID}").eq("version_id", "${VERSION_ID}").limit(1)`,

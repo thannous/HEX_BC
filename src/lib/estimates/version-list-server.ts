@@ -479,7 +479,7 @@ export async function listEstimateVersionVariants(
       { count: "exact" }
     )
     .eq("tenant_id", tenantId)
-    .eq("project_id", version.project_id), { pageSize: 1000 });
+    .eq("project_id", version.project_id));
 
   if (versionsError) {
     throw mapSupabaseError(
@@ -608,8 +608,9 @@ export async function listEstimateVersionVariants(
         }
       }
 
-      if (leftLabel) return -1;
-      if (rightLabel) return 1;
+      // Labels are unique per parent. Two branches can each have an A.
+      if (leftLabel && !rightLabel) return -1;
+      if (rightLabel && !leftLabel) return 1;
 
       if (left.version_number !== right.version_number) {
         return left.version_number - right.version_number;

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Isolated regression for copies into a v1, written before their fix (docs/testing/copy-row-limit-v2.md).
-// The copies read each version by pages of 500, in several requests. Ways that can fail:
+// The copies read subtrees in pages of 500 and full versions in pages of 1,000. Ways that can fail:
 //  P1 the source version is edited between two pages, its item count unchanged: the duplicated section mixes two
 //     revisions and the copy still answers 201;
 //  P2 the same during a section import, on its source;
@@ -154,7 +154,7 @@ describe("copies into a v1 read pinned versions", () => {
   });
 
   it("P3, P4: refuses to import into a v2 target that changes between two pages, before any insert", async () => {
-    const target = v2Draft(TARGET_ID, 600);
+    const target = v2Draft(TARGET_ID, 1100);
     target.editAfterFirstPage = true;
     const supabase = arrange([v2Draft(SOURCE_ID, 2, SECTION_ID), target]);
 
