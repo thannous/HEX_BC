@@ -108,6 +108,9 @@ export default async function AffairePlanComparisonPage({ params, searchParams }
             href={`${plansHref}/comparer?devis=${selectedEstimate?.id}`}>Comparer deux jeux</Link>}
         </div>}
       </form></Disclosure> : <p>{!estimates.length ? "Un devis accepté est nécessaire pour chiffrer les écarts." : "Ajoutez au moins deux PDF dans un même jeu ou dans deux jeux de plans."}</p>}
+      {!estimates.length && sets.length > 0 && <Link className="text-sm text-primary underline" href={plansHref + "#plans-par-contenu"}>
+        Comparer les dessins sans chiffrage
+      </Link>}
       {!estimates.length && choices.canEdit && <p>Pour une vente réalisée ailleurs, classez la pièce en « Devis accepté » dans le{" "}
         <Link className="underline" href={affaireSectionHref(projectId, "dossier")}>dossier</Link> puis reprenez ses postes.</p>}
       {selectedEstimate?.documentId && <Link className="text-sm text-primary underline"

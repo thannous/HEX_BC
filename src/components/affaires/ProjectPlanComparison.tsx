@@ -4,34 +4,21 @@ import { useMemo, useRef, useState } from "react";
 
 import { savePlanComparisonAction } from "@/app/dashboard/affaires/[projectId]/plans/_actions/comparison";
 import { PlanComparisonPosts } from "@/components/affaires/PlanComparisonPosts";
-import { PlanPdfComparison, PlanPdfSingle, type ComparisonPdf } from "@/components/affaires/PlanRevisionComparison";
+import { PlanPdfComparison, PlanPdfSingle } from "@/components/affaires/PlanRevisionComparison";
 import { LeaveImportGuard } from "@/components/products/costing-workbook/LeaveImportGuard";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useIsHydrated } from "@/hooks/useIsHydrated";
-import { suggestPlanPairs, type ComparisonFile, type ComparisonProof, type ComparisonRow,
+import { suggestPlanPairs, type ComparisonProof, type ComparisonRow,
   type ComparisonSelection,
 } from "@/lib/affaires/plan-set-comparison";
 import type { loadPlanComparison } from "@/lib/affaires/plan-set-comparison-server";
+import { comparisonPdf } from "./comparison-pdf";
 import { labelledPlanFile } from "@/lib/takeoff/plan-index-label";
 
 type Data = Awaited<ReturnType<typeof loadPlanComparison>>;
 type View = { beforeId: string | null; afterId: string | null; before: number; after: number };
 
-function comparisonPdf(file: ComparisonFile): ComparisonPdf {
-  const url = `/api/takeoff/plan-sets/${file.setId}/files/${file.id}?include_download_url=1`;
-  return {
-    url, label: file.name,
-    async resolveUrl() {
-      const response = await fetch(url, { cache: "no-store" });
-      if (!response.ok) throw new Error("Plan indisponible.");
-      const result = await response.json() as { data?: { plan_file?: { download_url?: string | null; file_size_bytes?: number | null } } };
-      const signed = result.data?.plan_file?.download_url;
-      if (!signed) throw new Error("Plan indisponible.");
-      return { url: signed, bytes: result.data?.plan_file?.file_size_bytes ?? null };
-    },
-  };
-}
 
 function sheetView(beforeId: string | null, afterId: string | null): View {
   return { beforeId, afterId, before: 1, after: 1 };

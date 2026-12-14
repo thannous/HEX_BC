@@ -376,12 +376,14 @@ armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis é
   })).error).toBeNull();
   (army.ownedTakeoffAffaires ??= []).push(projectId);
   const referenceId = randomUUID(), revisedId = randomUUID();
+  const plans: string[] = [];
   for (const [planSetId, index, length] of [[referenceId, "A", 24], [revisedId, "B", 32]] as const) {
     expect((await setup.from("plan_sets").insert({
       id: planSetId, tenant_id: tenantId, project_id: projectId, name: `Indice ${index}`,
     })).error).toBeNull();
     (army.ownedPlanSets ??= []).push({ projectId, planSetId, tenantId });
     const id = randomUUID(), name = `PLB-01_${index}.pdf`;
+    plans.push(id);
     const storage = `${tenantId}/${planSetId}/${id}/${name}`;
     const bytes = await plumbingSheet(length, 4, false);
     expect((await setup.storage.from("plan-files").upload(storage, bytes, { contentType: "application/pdf" })).error).toBeNull();
@@ -393,6 +395,12 @@ armyTest("TKPC02 reprendre un devis externe et valoriser un écart sans devis é
 
   const dir = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
   await mkdir(dir, { recursive: true });
+  await app.open(`/dashboard/affaires/${projectId}/plans`);
+  await expect(screen.getByText("Plans par contenu · 2", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Comparer les dessins sans chiffrage", { exact: true })).toBeVisible();
+  await screen.getByLabel("Plan de départ").selectOption({ value: plans[0] });
+  await screen.getByLabel("Version de travail").selectOption({ value: plans[1] });
+  await expect(screen.getByRole("img", "Superposition", { exact: true })).toBeVisible();
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
     ["Désignation", "Unité", "Qté", "PU HT"], ["Tube fictif", "m", 24, 45], ["Tube fictif", "m", 24, 50],

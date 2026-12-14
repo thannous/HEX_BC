@@ -270,6 +270,31 @@ describe("takeoff preparation business admission", () => {
     expect(snapshot.readiness.reservations).toEqual([]);
   });
 
+  it("keeps the reviewed drawing on exact copies, but never chooses between contradictory decisions", () => {
+    const a = { ...countingPreparation().sources[0], document_id:"a", content_hash:"a".repeat(64), pages:[1] };
+    const b = { ...a, document_id:"b", drawing_view:{kind:"synoptique" as const,manual:true as const} };
+    const draft = buildDeducedTakeoffPreparation({ sources:[a,b], planSetId:"set-a" });
+    expect(resolveDeducedPlanVersions(draft).sources.map(s => s.active)).toEqual([false,true]);
+    draft.sources[0].drawing_view = {kind:"implantation", manual:true};
+    const review = resolveDeducedPlanVersions(draft);
+    expect(review.sources.every(s => s.active)).toBe(true);
+    expect(evaluateTakeoffPreparation(review).blockers.some(b => b.code === "source_revision_conflict")).toBe(true);
+    draft.sources[1].active = false;
+    expect(resolveDeducedPlanVersions(draft).sources.map(s => s.active)).toEqual([true,false]);
+  });
+
+  it("keeps a confirmed scale on the retained copy and blocks incompatible scales", () => {
+    const hash = "a".repeat(64);
+    const a = { ...countingPreparation().sources[0], document_id: "a", content_hash: hash };
+    const b = { ...a, document_id: "b", sheet_scales: { sha256: hash, pages: [{ page: 1, denominator: 100, basis: "confirmed" as const }] } };
+    const draft = buildDeducedTakeoffPreparation({ sources: [a, b], planSetId: "set-a" });
+    expect(resolveDeducedPlanVersions(draft).sources.find(s => s.active)?.sheet_scales).toEqual(b.sheet_scales);
+    draft.sources[0].sheet_scales = { sha256: hash, pages: [{ page: 1, denominator: 50, basis: "confirmed" }] };
+    const conflict = resolveDeducedPlanVersions(draft);
+    expect(conflict.sources.every(s => s.active)).toBe(true);
+    expect(evaluateTakeoffPreparation(conflict).blockers.some(b => b.code === "source_revision_conflict")).toBe(true);
+  });
+
   it("retains every source identity while measuring identical plan bytes once", () => {
     const a = { ...countingPreparation().sources[0], document_id: "a", content_hash: "a".repeat(64), pages: [1] };
     const b = { ...a, document_id: "b", pages: [2] };

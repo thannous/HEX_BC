@@ -16,6 +16,7 @@ import {
   JourneyTextLink,
 } from "@/components/journey/JourneyPage";
 import { formatFileSize } from "@/components/takeoff/PlanFileCard";
+import { PlanInventory } from "./PlanInventory";
 import { PlanSetRows } from "@/components/takeoff/PlanSetCard";
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import { PlanSetFormModal } from "@/components/takeoff/PlanSetFormModal";
@@ -97,6 +98,7 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
   const waiting = !sets && !error;
   const isSlowLoading = useDelayedLoadingIndicator(waiting);
 
+  const [inventoryVersion, setInventoryVersion] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -130,11 +132,13 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
 
   const handleSetDeleted = useCallback((projectId?: string) => {
     if (projectId) setUnsynchronizedProjectId(projectId);
+    setInventoryVersion(value => value + 1);
     mutate();
   }, [mutate]);
 
   const handleFilesChanged = useCallback((projectId?: string) => {
     if (projectId) setUnsynchronizedProjectId(projectId);
+    setInventoryVersion(value => value + 1);
     mutate();
   }, [mutate]);
 
@@ -241,6 +245,7 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
                   description="Ouvrez un jeu ci-dessous et glissez-y vos PDF : l’IA s’en servira pour préparer le métré."
                 />
               )}
+              {totalFiles > 0 && <PlanInventory key={inventoryVersion} projectId={projectId} sets={loaded} version={inventoryVersion} />}
               <div className="plan-center-table table-scroll">
                 <table className="register-table plan-center" aria-labelledby="plan-sets-heading">
                   <PlanCenterHead />
@@ -265,7 +270,7 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
           label="Repères des plans"
           facts={[
             { label: "Jeux de plans", value: factValue(loaded?.length) },
-            { label: "Plans PDF", value: factValue(totalFiles) },
+            { label: "Fichiers des jeux", value: factValue(totalFiles) },
             ...(totalSizeBytes > 0 ? [{ label: "Taille totale", value: formatFileSize(totalSizeBytes) }] : []),
           ]}
         >
