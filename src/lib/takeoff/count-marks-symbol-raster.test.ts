@@ -5,7 +5,7 @@ import { cropRasterSymbol, matchRasterSymbol, symbolBitmap } from "./count-marks
 
 const options = { scale: 1, deadline: Infinity, maxHits: 200, drawing: true, eligible: () => true };
 
-function sheet(width: number, height: number, positions: number[][]) {
+function sheet(width: number, height: number, positions: number[][], pipe = false) {
   const rgba = new Uint8ClampedArray(width * height * 4);
   for (const [left, top] of positions) {
     for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
@@ -16,6 +16,7 @@ function sheet(width: number, height: number, positions: number[][]) {
       }
     }
   }
+  if (pipe) for (let x = 46; x < 101; x++) rgba[4 * (68 * width + x) + 3] = 255;
   const page = symbolBitmap(width, height, rgba);
   const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 41 / width, y1: 25 / height })!;
   return { page, symbol };
@@ -50,6 +51,27 @@ describe("symbol searches on a binary page", () => {
     for (const [x, y] of wanted) {
       expect(result.occurrences.map(hit => hit.box)).toContainEqual({ x0: x, y0: y, x1: x + 40, y1: y + 24 });
     }
+  });
+
+  it.each([false, true])("keeps overlapping frames without shifting a copy across the boundary (exclude %s)", exclude => {
+    const positions = [[0, 0], [31, 51], [49, 75], [32, 93]];
+    const { page, symbol } = sheet(102, 143, positions);
+    // The second centre is right on the line. An approximation at x=32
+    // must not move it across that line. The final two intersect.
+    const result = matchRasterSymbol(page, symbol, { ...options, eligible: p => !exclude || p.x > 0.5 });
+    const wanted = exclude ? positions.slice(2) : positions;
+    expect(result.limited).toBe(false);
+    expect(result.occurrences).toHaveLength(wanted.length);
+    expect(result.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(expect.arrayContaining(wanted));
+  });
+
+  it("finds the complete frame crossed by one horizontal line without using rotation fallback", () => {
+    const positions = [[0, 0], [70, 0], [0, 97], [53, 53]];
+    const { page, symbol } = sheet(128, 128, positions, true);
+    const result = matchRasterSymbol(page, symbol, options);
+    expect(result.limited).toBe(false);
+    expect(result.occurrences).toHaveLength(4);
+    expect(result.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(expect.arrayContaining(positions));
   });
 
   it.each([false, true])("counts two full shapes and the rotated copy without duplicating a smaller angle (notch %s)", (notch) => {
@@ -132,6 +154,23 @@ describe("symbol searches on a binary page", () => {
     const full = matchRasterSymbol(page, symbol, { ...options, maxHits: 4000 });
     expect(full.limited).toBe(true);
     expect(full.occurrences.map(hit => hit.box)).toContainEqual({ x0: 22, y0: 450, x1: 27, y1: 455 });
+  });
+
+  it("keeps a better noisy copy when a shifted, lower-scoring match is excluded", () => {
+    const width = 300, height = 72, ink = new Uint8Array(width * height);
+    for (const top of [11, 31, 51]) {
+      for (let y = top; y < top + 5; y++) {
+        for (let i = 0; i < 18; i++) ink[y * width + 1 + 5 * i] = 1;
+      }
+    }
+    for (let y = 25; y <= 41; y++) ink[y * width + 91] = 1;
+    ink[33 * width + 7] = ink[33 * width + 89] = 1;
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, x1: 0.32, y0: 9 / height, y1: 17 / height })!;
+    const result = matchRasterSymbol(page, symbol, { ...options, eligible: p => p.x < 46 / width });
+    expect(result.limited).toBe(false);
+    expect(result.occurrences).toHaveLength(3);
+    expect(result.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(expect.arrayContaining([[1, 11], [1, 31], [1, 51]]));
   });
 
   it("prefers the full six rows to a five-row crop at the same confidence", () => {

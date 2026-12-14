@@ -186,29 +186,56 @@ function packedWindows(indices: number[], denseFirst = false) {
   return result;
 }
 
+// An excluded copy must not reappear as an approximation shifted just
+// across a boundary. Two bits per origin on affected rows only, one
+// for exact copies and the other for copies with extra ink. Neither
+// takes a place in the page's result or candidate budget.
+type Excluded = { width: number; height: number; rows: Array<Uint32Array | undefined> };
+
+function nearExcluded({ rows, width, height }: Excluded, b: Box, includeNoisy: boolean, covers: (box: Box) => boolean) {
+  const firstWord = Math.max(0, b.x0 - width + 1) >>> 5;
+  for (let y = Math.max(0, b.y0 - height + 1); y < b.y1 && y < rows.length; y++) {
+    const row = rows[y];
+    if (!row) continue;
+    for (let k = firstWord; k * 32 < b.x1; k++) {
+      let mask = row[2 * k] | (includeNoisy ? row[2 * k + 1] : 0);
+      while (mask) {
+        const x = k * 32 + 31 - Math.clz32(mask & -mask);
+        if (covers({ x0: x, y0: y, x1: x + width, y1: y + height })) return true;
+        mask &= mask - 1;
+      }
+    }
+  }
+  return false;
+}
+
 // Only a full-size, pixel-checked copy can absorb a shifted match or a
 // smaller crop. Unrelated approximations retain their usual distance test.
 function includeExact<T extends SymbolOccurrence>(found: T[], exact: T[], anchored: T[],
-  countInk: ReturnType<typeof indexRasterPage>["countInk"]) {
-  if (!exact.length && !anchored.length) return found;
+  countInk: ReturnType<typeof indexRasterPage>["countInk"], excluded?: Excluded) {
+  if (!exact.length && !anchored.length && !excluded) return found;
   const preferred: T[] = [];
-  function covered(hit: T, fraction: number) {
+  function covered(hit: T, rank: "exact" | "noisy" | "approximate") {
+    const fraction = rank === "exact" ? 0.9 : 0.45;
     const b = hit.box;
-    return preferred.some(other => {
-      const a = other.box;
+    const covers = (a: Box) => {
       if (b.x0 >= a.x0 && b.y0 >= a.y0 && b.x1 <= a.x1 && b.y1 <= a.y1) return true;
       const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
       const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
       if (w <= 0 || h <= 0 || w * h < fraction * Math.max(boxArea(a), boxArea(b))) return false;
       return countInk(x, y, w, h) >= fraction * countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    });
+    };
+    if (preferred.some(other => covers(other.box))) return true;
+    // A shifted candidate outside the selection cannot veto an
+    // admitted copy of the same or higher rank.
+    return rank !== "exact" && !!excluded && nearExcluded(excluded, b, rank === "approximate", covers);
   }
   // Two exact matches need almost complete overlap. With a noisy
   // match, the centre may land in the gap between adjacent copies.
-  for (const hit of exact) if (!covered(hit, 0.9)) preferred.push(hit);
+  for (const hit of exact) if (!covered(hit, "exact")) preferred.push(hit);
   anchored.sort((a, b) => b.confidence - a.confidence);
-  for (const hit of anchored) if (!covered(hit, 0.45)) preferred.push(hit);
-  const remaining = found.filter(hit => !covered(hit, 0.45));
+  for (const hit of anchored) if (!covered(hit, "noisy")) preferred.push(hit);
+  const remaining = found.filter(hit => !covered(hit, "approximate"));
   return collapseSymbolOccurrences(preferred.concat(remaining));
 }
 
@@ -236,6 +263,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   let limited = false;
   let searched = false;
   const exact: typeof hits = [];
+  let excluded: Excluded | undefined;
   const withNoise: Pixel[] = [];
   let noiseTruncated = false;
   const anchored: typeof hits = [];
@@ -257,7 +285,12 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       foreground[dark >> 2], foreground[(dark * 3) >> 2]];
     const firstRow = Math.floor(probes[0] / page.width);
     const lastRow = Math.floor(probes[1] / page.width);
-    const noiseAllowance = Math.floor(dark / 10);
+    // A one-pixel pipe through a sparse drawing may add a stroke up
+    // to the longer side. Bound it to a quarter of the template ink:
+    // even if all the extra ink is unexplained, the score is >= 0.932.
+    const pipe = options.drawing && dark < pattern.ink.length / 2
+      ? Math.min(Math.max(pattern.width, pattern.height), Math.floor(dark / 4)) : 0;
+    const noiseAllowance = Math.max(Math.floor(dark / 10), pipe);
     const minWhite = pattern.ink.length - dark - noiseAllowance;
     const dense = dark > pattern.ink.length / 2 && minWhite > 0;
     // A dark scan can pass every foreground probe. Count the white
@@ -320,7 +353,12 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
             if (extra > noiseAllowance) continue check;
           }
           const centre = { x: x + pattern.width / 2, y: y + pattern.height / 2 };
-          if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) continue;
+          if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) {
+            excluded ??= { width: pattern.width, height: pattern.height, rows: [] };
+            const origins = excluded.rows[y] ??= new Uint32Array(2 * Math.ceil(page.width / 32));
+            origins[2 * (x >>> 5) + Number(extra > 0)] |= 1 << (x & 31);
+            continue;
+          }
           if (overBudget()) { limited = true; return; }
           // Keep the budget available for perfect copies anywhere on
           // the page, even after filling the secondary list.
@@ -450,7 +488,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     if (limited) break;
   }
   const sorted = collapseSymbolOccurrences(hits);
-  let occurrences = includeExact(sorted, exact, anchored, countInk);
+  let occurrences = includeExact(sorted, exact, anchored, countInk, excluded);
   if (!limited && (sorted.length < 3 || occurrences.length < 3)) {
     const interested = keypoints(page, MAX_KEYPOINTS, options.deadline, original);
     for (const degrees of [90, 180, 270, -15, 15, -30, 30]) {
@@ -466,7 +504,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     }
     limited ||= interested.limited || performance.now() >= options.deadline;
     occurrences = collapseSymbolOccurrences(hits);
-    occurrences = includeExact(occurrences, exact, anchored, countInk);
+    occurrences = includeExact(occurrences, exact, anchored, countInk, excluded);
   }
   return { searched, occurrences: occurrences.slice(0, options.maxHits),
     limited: limited || noiseTruncated || occurrences.length > options.maxHits };
