@@ -3,8 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
-import { endpoint, sameSelection, type Dossier, type Selection } from "@/lib/affaires/dce-client";
-import { buildTriage, propose, type Decision } from "@/lib/affaires/dce-triage";
+import { endpoint, sameSelection, saveDceDraft, type Dossier, type Selection, type Triage } from "@/lib/affaires/dce-client";
+import { buildTriage, prioritizeCopies, propose } from "@/lib/affaires/dce-triage";
 import { counts, presentRow } from "./dce-presentation";
 import { DceMethod, DceSummary } from "./DceSummary";
 import { DceReview } from "./DceReview";
@@ -34,6 +34,7 @@ const Originals = memo(function Originals({ project, id, files }: { project: str
 export function DceSelection({
   project,
   dossier,
+  reloadTriage,
   disabled,
   submit,
   view,
@@ -41,11 +42,13 @@ export function DceSelection({
 }: DceNavigation & {
   project: string;
   dossier: Dossier;
+  reloadTriage?: () => Promise<void>;
   disabled: boolean;
   submit: (v: Selection) => void;
 }) {
   const { files, signals, choice, id } = dossier;
-  const [priorNames] = useState(() => choice?.lots ??
+  const restored = dossier.draft ?? choice;
+  const [priorNames] = useState(() => restored?.lots ??
     (dossier.legacy ? buildTriage(files, signals).lots.map(l => l.name) : []));
   const { rows, lots: detected } = useMemo(() => buildTriage(files, signals, priorNames), [files, signals, priorNames]);
   // Enrichment can split one trade across several lots. Keep the old scope
@@ -61,15 +64,34 @@ export function DceSelection({
   }, [detected, initialLots]);
   const lotNames = useMemo(() => new Set(lots.map(lot => lot.name)), [lots]);
   const [selected, setSelected] = useState(
-    () => choice?.lots.filter(name => lotNames.has(name)) ?? lots.filter((l) => l.suggested).map((l) => l.name),
+    () => restored?.lots.filter(name => lotNames.has(name)) ?? lots.filter((l) => l.suggested).map((l) => l.name),
   );
   const checkedLots = useMemo(() => new Set(selected), [selected]);
   const [extra, setExtra] = useState(
-    () => choice?.lots.filter((name) => !lotNames.has(name)).join(", ") ?? "",
+    () => restored?.lots.filter((name) => !lotNames.has(name)).join(", ") ?? "",
   );
 
-  const [selection, setSelection] = useState<Selection | undefined>(choice);
-  const [editing, setEditing] = useState(!choice);
+  const [selection, setSelection] = useState<Triage | undefined>(() => {
+    if (dossier.draft) {
+      const { lots, decisions, confirmed } = dossier.draft;
+      return { lots, decisions, confirmed };
+    }
+    if (!choice) return undefined;
+    // Older receipts do not track explicit clicks. Preserve overrides of the
+    // original proposal if the user later changes the lot selection.
+    // Older receipts required manual review of every copy, and possibly the
+    // first file too (e.g. indices with identical contents). Keep the whole group.
+    const originals = new Set(rows.flatMap(row => row.copy === undefined ? [] : [row.copy]));
+    const confirmed = rows.flatMap((row, i) =>
+      row.copy !== undefined || originals.has(i) || propose(row, choice.lots)[0] !== choice.decisions[i] ? [i] : [],
+    );
+    return { lots: choice.lots, decisions: choice.decisions, confirmed };
+  });
+  const [editing, setEditing] = useState(!restored);
+  const [revision, setRevision] = useState(dossier.draft?.revision ?? 0);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const writing = useRef(false);
   const active = useMemo(() => {
     const names = new Set([...selected, ...extra.split(",").map(s => s.trim()).filter(Boolean)]);
     // A formerly detected scope may now appear under “Autres lots”. Reuse the
@@ -81,12 +103,23 @@ export function DceSelection({
   }, [selected, extra, selection?.lots, choice?.lots]);
   const scope = selection?.lots ?? active;
   const overview = view === "overview";
+  const ranked = useMemo(() => prioritizeCopies(rows, scope, selection?.decisions), [rows, scope, selection]);
   // A file's display name and search keys are needed only in the review.
-  const presented = useMemo(
+  const formatted = useMemo(
     () => editing ? [] : rows.map(row => presentRow(row, scope)),
     [editing, rows, scope],
   );
-  const values = selection?.decisions ?? (overview ? rows.map(row => propose(row, scope)[0]) : []);
+  const presented = useMemo(() => {
+    if (editing || !selection) return [];
+    const manual = new Set(selection.confirmed);
+    return ranked.map((row, i) => {
+      const item = row === rows[i] ? formatted[i] : presentRow(row, scope);
+      if (row.copy === undefined || !manual.has(row.copy) || selection.decisions[row.copy] !== "keep")
+        return item;
+      return { ...item, retainedBy: row.copy };
+    });
+  }, [editing, selection, ranked, rows, formatted, scope]);
+  const values = selection?.decisions ?? (overview ? ranked.map(row => propose(row, scope)[0]) : []);
   const stats = counts(values);
   const invalid = active.length > 20 || active.some((s) => s.length > 160);
   const mismatch = selection && JSON.stringify(selection.lots) !== JSON.stringify(active);
@@ -101,28 +134,71 @@ export function DceSelection({
     panel.current?.focus({ preventScroll: true });
     panel.current?.scrollIntoView?.({ block: "start" });
   }, [step]);
-  const [history, setHistory] = useState<Decision[][]>([]);
-  function validate() {
+  const [history, setHistory] = useState<Triage[]>([]);
+  async function save(next: Triage) {
+    if (writing.current || disabled) return false;
+    writing.current = true;
+    setSaving(true);
+    setError("");
+    try {
+      const version = await saveDceDraft(project, id, choice?.receipt ?? null, revision, next);
+      setRevision(version);
+      setSelection(next);
+      return true;
+    } catch (reason) {
+      setError(reason instanceof Error && !(reason instanceof TypeError) && reason.name !== "TimeoutError"
+        ? reason.message : "Connexion interrompue. Réessayez.");
+      return false;
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+  async function recover() {
+    if (!reloadTriage || writing.current) return;
+    writing.current = true;
+    setSaving(true);
+    try {
+      await reloadTriage();
+      setError("");
+    } catch {
+      setError("Impossible de recharger le tri. Réessayez.");
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+  const alert = error && (
+    <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-sm text-warning">
+      Enregistrement non confirmé. {error}
+      {reloadTriage && <Button type="button" size="sm" variant="outline" onClick={recover}>
+        Recharger le tri enregistré
+      </Button>}
+    </div>
+  );
+  async function validate() {
     if (!selection || mismatch) {
-      setSelection({
-        lots: active,
-        decisions:
-          choice && JSON.stringify(choice.lots) === JSON.stringify(active)
-            ? choice.decisions
-            : rows.map((row) => propose(row, active)[0]),
-      });
+      const confirmed = selection?.confirmed ?? [];
+      const manual = new Set(confirmed);
+      const previous = selection?.decisions.map((value, i) => manual.has(i) ? value : undefined);
+      const decisions = prioritizeCopies(rows, active, previous).map((row, i) =>
+        selection && manual.has(i) ? selection.decisions[i] : propose(row, active)[0],
+      );
+      if (!await save({ lots: active, decisions, confirmed })) return;
       setHistory([]);
     }
+    setError("");
     setEditing(false);
   }
   return (
     <fieldset
       ref={panel}
       tabIndex={-1}
-      disabled={disabled}
+      disabled={disabled || saving}
       className="mb-4 min-w-0 scroll-mt-24 rounded-card border border-border bg-surface px-4 py-2 text-sm sm:px-6 sm:pt-4"
     >
       <legend className="sr-only">Dossier de consultation</legend>
+      {alert}
       {overview ? (
         <DceSummary
           stats={stats}
@@ -182,18 +258,19 @@ export function DceSelection({
 
               {mismatch && (
                 <p className="text-warning" role="status">
-                  Changer de lots remplace le tri en cours. Les pièces déjà ajoutées sont conservées.
+                  Seules les propositions automatiques seront recalculées. Vos classements et les pièces déjà ajoutées sont conservés.
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" disabled={!active.length || invalid} onClick={validate}>
-                  Valider les lots
+                  {saving ? "Enregistrement…" : "Valider les lots"}
                 </Button>
                 {selection && (
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => {
+                      setError("");
                       setSelected(selection.lots.filter(name => lotNames.has(name)));
                       setExtra(
                         selection.lots.filter((name) => !lotNames.has(name)).join(", "),
@@ -217,17 +294,23 @@ export function DceSelection({
             id={id}
             rows={presented}
             selection={selection}
+            saving={saving}
+            error={alert}
+            recorded={revision > 0}
             stats={stats}
-            onEdit={() => setEditing(true)}
-            onChange={(decisions) => {
-              setHistory([...history.slice(-19), selection.decisions]);
-              setSelection({ ...selection, decisions });
+            onEdit={() => {
+              setError("");
+              setEditing(true);
+            }}
+            onChange={async (next) => {
+              if (!await save(next)) return false;
+              setHistory([...history.slice(-19), selection]);
+              return true;
             }}
             undo={
               history.length
-                ? () => {
-                    setSelection({ ...selection, decisions: history[history.length - 1] });
-                    setHistory(history.slice(0, -1));
+                ? async () => {
+                    if (await save(history[history.length - 1])) setHistory(history.slice(0, -1));
                   }
                 : undefined
             }

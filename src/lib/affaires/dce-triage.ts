@@ -129,26 +129,30 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
     }
   }
   const copies = new Map<string, number>();
-  const revisions = new Map<string, number>();
+  const revisions = new Map<string, Set<number>>();
   const keys = files.map((file) =>
     file.path
       .replace(/[-_ ](?:ind(?:ice)?|rev(?:ision)?|[pc])[-_ ]?[a-z0-9]{1,4}(?=\.[^.]+$)/i, "")
       .toLowerCase(),
   );
-  keys.forEach((key) => revisions.set(key, (revisions.get(key) ?? 0) + 1));
   const rows = signals.map((s, i) => {
     const linked = workbookLots(s);
     const lots = linked.length ? linked.map(lot => numbered.get(lot.number)!.name) : s.number
       ? [numbered.get(s.number)!.name]
       : s.found.flatMap((name) => lotsByTrade.get(name) ?? [name]);
-    const key = files[i].parts.join(",");
+    // The full ordered sequence of verified SHA-256 fragments and byte length
+    // identify non-empty originals, independently of their names and folders.
+    const key = files[i].size && files[i].parts.length ? files[i].size + ":" + files[i].parts.join(",") : "";
     const copy = key ? copies.get(key) : undefined;
     if (key && copy === undefined) copies.set(key, i);
+    const contents = revisions.get(keys[i]) ?? new Set<number>();
+    contents.add(copy ?? i);
+    revisions.set(keys[i], contents);
     return {
       ...s,
       lots: [...new Set(lots)],
       copy,
-      revision: revisions.get(keys[i])! > 1,
+      revision: false,
       file: files[i],
       index: i,
     };
@@ -157,6 +161,8 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
   // instead of scanning the entire dossier again for every lot.
   const groups = new Map<string, { first: string; count: number; explicit?: string; written?: string; cited?: string }>();
   for (const row of rows) {
+    // Two indices with identical bytes do not need a revision comparison.
+    row.revision = revisions.get(keys[row.index])!.size > 1;
     let written: boolean | undefined;
     for (const name of row.lots) {
       let group = groups.get(name);
@@ -186,13 +192,45 @@ export function buildTriage(files: DceFile[], signals: Signal[], priorNames: str
   });
   return { rows, lots };
 }
+
+type TriageRow = ReturnType<typeof buildTriage>["rows"][number];
+
+// Keep manifest indices stable. Only redirect the links within each exact
+// content group, even when its best representative occurs later in the ZIP.
+export function prioritizeCopies(
+  rows: TriageRow[], lots: string[], choices?: readonly (Decision | undefined)[],
+) {
+  const leaders = new Map<number, number>();
+  function rank(row: TriageRow) {
+    const decision = choices?.[row.index];
+    const inScope = row.lots.some(lot => lots.includes(lot));
+    if (decision === "keep") return 5;
+    if (decision === "skip") return -1;
+    if (!usable(row.file)) return inScope ? 1 : 0;
+    if (!inScope) return 2;
+    return row.lots.length === 1 && !row.common && row.reading !== "empty" ? 4 : 3;
+  }
+  for (const row of rows) {
+    if (row.copy === undefined) continue;
+    const current = leaders.get(row.copy) ?? row.copy;
+    leaders.set(row.copy, rank(row) > rank(rows[current]) ? row.index : current);
+  }
+  if (!leaders.size) return rows;
+  return rows.map(row => {
+    const first = row.copy ?? row.index;
+    const best = leaders.get(first);
+    if (best === undefined || best === first) return row;
+    return { ...row, copy: best === row.index ? undefined : best };
+  });
+}
+
 export function propose(
-  row: ReturnType<typeof buildTriage>["rows"][number],
+  row: TriageRow,
   selected: string[],
 ): [Decision, string, string] {
   if (row.copy !== undefined)
     return [
-      "review",
+      "skip",
       "Doublon exact de la pièce " + (row.copy + 1) + " · " + (row.lots.join(", ") || "lot à vérifier"),
       "Doublons exacts",
     ];

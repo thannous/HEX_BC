@@ -7,7 +7,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { usable } from "@/lib/affaires/dce";
-import { endpoint, type Selection } from "@/lib/affaires/dce-client";
+import { endpoint, type Triage } from "@/lib/affaires/dce-client";
 import { labels, type Decision } from "@/lib/affaires/dce-triage";
 import { counts, decisions, formats, searchText, type PresentedRow } from "./dce-presentation";
 import { adviseReading, roleName } from "./dce-study-advice";
@@ -29,10 +29,13 @@ type Props = {
   project: string;
   id: string;
   rows: PresentedRow[];
-  selection: Selection;
+  selection: Triage;
+  saving: boolean;
+  recorded: boolean;
+  error: React.ReactNode;
   stats: ReturnType<typeof counts>;
   onEdit: () => void;
-  onChange: (next: Decision[]) => void;
+  onChange: (next: Triage) => Promise<boolean>;
   undo?: () => void;
   submit: () => void;
 };
@@ -92,7 +95,7 @@ function Piece({
           <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
           <span className="sr-only">Aperçu de </span>
           <span className="min-w-0">
-            <PieceTitle row={row} open={false} priority={priority} />
+            <PieceTitle row={row} open={false} priority={priority} value={value} />
             {row.advice && (
               <span className="block wrap-anywhere pb-1 text-xs font-normal text-muted-foreground">
                 <strong>{roleName[row.advice.role]}</strong> · {row.advice.label}
@@ -106,7 +109,7 @@ function Piece({
           open={open}
           onOpenChange={setOpen}
           contentClassName="space-y-2 py-2 text-sm text-muted-foreground"
-          label={<PieceTitle row={row} open={open} />}
+          label={<PieceTitle row={row} open={open} value={value} />}
         >
           <Details row={row} url={url} />
         </Disclosure>
@@ -120,7 +123,7 @@ function Piece({
           onChange={(e) => decide(e.target.value as Decision)}
         >
           {decisions.map((key) => (
-            <option key={key} disabled={key === "keep" && !usable(row.file)} value={key}>
+            <option key={key} disabled={key === "keep" && (!usable(row.file) || row.retainedBy !== undefined)} value={key}>
               {labels[key]}
             </option>
           ))}
@@ -130,11 +133,19 @@ function Piece({
   );
 }
 
-function PieceTitle({ row, open, priority }: { row: PresentedRow; open: boolean; priority?: string }) {
+function PieceTitle({ row, open, priority, value }: {
+  row: PresentedRow; open: boolean; priority?: string; value: Decision;
+}) {
   return (
     <span className="block min-w-0 py-1 @3xl:flex @3xl:items-baseline @3xl:gap-2">
       <span className="block wrap-anywhere font-semibold text-foreground @3xl:max-w-[52%] @3xl:shrink-0">
         {row.title}
+        {value === "skip" && row.copy !== undefined && (
+          <span className="ml-2 text-xs font-normal text-muted-foreground">Écartée (doublon exact) · pièce {row.copy + 1}</span>
+        )}
+        {row.retainedBy !== undefined && (
+          <span className="ml-2 text-xs font-normal text-muted-foreground">Pièce {row.retainedBy + 1} déjà retenue</span>
+        )}
       </span>
       <span className="sr-only">Nom d’origine</span>
       <span
@@ -305,6 +316,9 @@ export function DceReview({
   id,
   rows: inputRows,
   selection,
+  saving,
+  recorded,
+  error,
   stats,
   onEdit,
   onChange,
@@ -368,13 +382,38 @@ export function DceReview({
       .filter((item) => previewKind(item.name));
     setReader({ items, position: items.indexOf(row), draft: null });
   }
-  const actionable = relevant.filter((row) => checked.has(row.index) && usable(row.file)).length;
-  function change(indices: Set<number>, state: Decision) {
-    const next = values.map((v, i) =>
-      indices.has(i) && (state !== "keep" || usable(rows[i].file)) ? state : v,
-    );
-    if (next.some((v, i) => v !== values[i])) onChange(next);
+  const actionable = new Set(relevant
+    .filter(row => checked.has(row.index) && usable(row.file) && row.retainedBy === undefined)
+    .map(row => row.copy ?? row.index)).size;
+  async function change(indices: Set<number>, state: Decision) {
+    const confirmed = new Set(selection.confirmed);
+    // A group action retains at most one new copy per identity. An explicit
+    // choice of another copy supersedes automatic retention of its sibling.
+    const retained = new Map<number, number>();
+    if (state === "keep") {
+      for (const index of indices) {
+        const row = rows[index];
+        if (!usable(row.file) || row.retainedBy !== undefined) continue;
+        const key = row.copy ?? index;
+        if (!retained.has(key) || key === index) retained.set(key, index);
+      }
+    }
+    const next = values.map((v, i) => {
+      if (state === "keep") {
+        const winner = retained.get(rows[i].copy ?? i);
+        if (winner === undefined) return v;
+        if (winner !== i) return confirmed.has(i) ? v : "skip";
+      } else if (!indices.has(i)) return v;
+      confirmed.add(i);
+      return state;
+    });
+    // Explicitly accepting the proposed value is a manual choice too.
+    if (confirmed.size !== selection.confirmed.length || next.some((v, i) => v !== values[i])) {
+      if (!await onChange({ lots, decisions: next, confirmed: [...confirmed].sort((a, b) => a - b) }))
+        return false;
+    }
     select(new Set());
+    return true;
   }
   return (
     <div className="@container space-y-4 pb-4">
@@ -387,6 +426,9 @@ export function DceReview({
           <Button type="button" variant="link" size="sm" onClick={onEdit}>
             Revoir les lots
           </Button>
+          <span role="status" className="ml-2 text-xs text-muted-foreground">
+            {saving ? "Enregistrement…" : recorded && !error ? "Tri enregistré" : null}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground" role="status">
@@ -565,6 +607,9 @@ export function DceReview({
           update={(position, draft) => setReader({ items: reader.items, position, draft })}
           url={url}
           values={values}
+          confirmedIndices={selection.confirmed}
+          saving={saving}
+          error={error}
           decide={(i, value) => change(new Set([i]), value)}
           close={() => setReader(null)}
         />

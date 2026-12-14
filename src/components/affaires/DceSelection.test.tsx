@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dossier } from "@/lib/affaires/dce-client";
 import { identify } from "@/lib/affaires/dce-triage";
 import { studyWorkbook } from "@/lib/affaires/workbook-analysis";
@@ -10,6 +10,8 @@ import * as presentation from "./dce-presentation";
 import { DceSelection } from "./DceSelection";
 import { DceWorkspace } from "./DceWorkspace";
 import * as client from "@/lib/affaires/dce-client";
+
+vi.mock("./IntakePdfPreview", () => ({ IntakePdfPreview: () => null }));
 
 const paths = [
   "Lot 21 Plomberie/CCTP.txt",
@@ -37,6 +39,69 @@ function Example({ submit, source = dossier }: { submit: () => void; source?: Do
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 
 describe("Dossier de consultation", () => {
+  beforeEach(() => {
+    vi.spyOn(client, "saveDceDraft").mockImplementation(async (_project, _id, _receipt, revision) => revision + 1);
+  });
+  afterEach(() => {
+    vi.mocked(client.saveDceDraft).mockRestore();
+  });
+
+  it("reopens the validated lot and the confirmed piece before adding any documents", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const files = ["Lot 21 Plomberie/Plan Plomberie.pdf", "Lot 22 Ventilation/Plan Ventilation.pdf"].map((path, i) => ({
+      path, size: 12, parts: [String(i).repeat(64)],
+    }));
+    const source = { ...dossier, files, signals: files.map(f => identify(f.path)) };
+    const props = { project: "demo", view: "dossier" as const, submit, disabled: false, navigate: vi.fn() };
+    const initial = render(<DceSelection {...props} dossier={source} />);
+    await user.click(screen.getByRole("checkbox", { name: /Lot 22/ }));
+    expect(client.saveDceDraft).not.toHaveBeenCalled();
+    await user.click(button("Valider les lots"));
+    expect(client.saveDceDraft).toHaveBeenCalledWith("demo", dossier.id, null, 0,
+      { lots: [lot], decisions: ["keep", "reference"], confirmed: [] });
+    await user.click(button(/Aperçu de.*Plomberie/));
+    await user.click(await screen.findByRole("button", { name: "Valider" }));
+    const draft: client.Triage = { lots: [lot], decisions: ["keep", "reference"], confirmed: [0] };
+    expect(client.saveDceDraft).toHaveBeenLastCalledWith("demo", dossier.id, null, 1, draft);
+    initial.unmount();
+    render(<DceSelection {...props} dossier={{ ...source, draft: { ...draft, revision: 2 } }} />);
+    expect(screen.getByText("Tri enregistré")).toBeVisible();
+    await user.click(button(/Aperçu de.*Plomberie/));
+    expect(await screen.findByRole("button", { name: "Validé" })).toBeDisabled();
+    await user.click(button("Fermer l’aperçu"));
+    await user.click(button("Revoir les lots"));
+    expect(screen.getByRole("checkbox", { name: /Lot 22/ })).not.toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: /Lot 21/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Lot 22/ }));
+    await user.click(button("Valider les lots"));
+    expect(client.saveDceDraft).toHaveBeenLastCalledWith("demo", dossier.id, null, 2,
+      { lots: ["Lot 22 · Ventilation"], decisions: ["keep", "keep"], confirmed: [0] });
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("waits for the server and keeps the proposed edit open when validation fails", async () => {
+    const user = userEvent.setup();
+    const files = [{ path: "Lot 21 Plomberie/Plan.pdf", size: 12, parts: ["0".repeat(64)] }];
+    const source = { ...dossier, files, signals: files.map(f => identify(f.path)) };
+    render(<DceSelection project="demo" view="dossier" dossier={source}
+      submit={vi.fn()} disabled={false} navigate={vi.fn()} />);
+    vi.mocked(client.saveDceDraft).mockRejectedValueOnce(new Error("Dépôt indisponible"));
+    await user.click(button("Valider les lots"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Dépôt indisponible");
+    await user.click(button("Valider les lots"));
+    await user.click(button(/Aperçu de/));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Écarter" }));
+    vi.mocked(client.saveDceDraft).mockRejectedValueOnce(new Error("Tri modifié ailleurs"));
+    await user.click(dialog.getByRole("button", { name: "Valider" }));
+    expect(dialog.getByRole("alert")).toHaveTextContent("Tri modifié ailleurs");
+    expect(dialog.getByRole("button", { name: "Écarter" })).toHaveAttribute("aria-pressed", "true");
+    expect(dialog.queryByText("Validé")).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Valider" }));
+    expect(dialog.getByRole("button", { name: "Validé" })).toBeDisabled();
+  });
+
   it.each([1, 2])("preserves an unnumbered trade and manual decisions after finding %i numbered lots", async (count) => {
     const user = userEvent.setup();
     const submit = vi.fn();
@@ -111,16 +176,19 @@ describe("Dossier de consultation", () => {
     const { rerender } = render(view({ ...source, legacy: true }));
     await user.click(screen.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }));
     await user.click(button("Valider les lots"));
-    for (const label of ["Toutes (242)", "Retenues (67)", "À vérifier (21)", "En référence (154)", "Écartées (0)"])
+    for (const label of ["Toutes (242)", "Retenues (67)", "À vérifier (7)", "En référence (154)", "Écartées (14)"])
       expect(button(label)).toBeVisible();
+    await user.click(button("Écartées (14)"));
+    expect(screen.getByText("Écartée (doublon exact) · pièce 1")).toBeVisible();
+    await user.click(button("À vérifier (7)"));
     await user.selectOptions(screen.getByRole("combobox", { name: /Décision pour .*Liste.xlsx/ }), "skip");
     const signals = source.signals.slice();
     signals[86] = identify(inventory[86].path, "Plomberie");
     rerender(view({ ...source, signals }));
     await user.click(button("Revoir les lots"));
     await user.click(button("Valider les lots"));
-    expect(button("Écartées (1)")).toBeVisible();
-    expect(button("À vérifier (20)")).toBeVisible();
+    expect(button("Écartées (15)")).toBeVisible();
+    expect(button("À vérifier (6)")).toBeVisible();
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -346,6 +414,51 @@ describe("Dossier de consultation", () => {
     expect(props.submit).not.toHaveBeenCalled();
   });
 
+  it("restores the latest triage after a conflict on the only deposit without running extraction", async () => {
+    const user = userEvent.setup();
+    const listing = vi.spyOn(client, "previewDce").mockResolvedValueOnce({ ids: [dossier.id] })
+      .mockResolvedValueOnce({ draft: {
+        lots: [lot], decisions: ["keep", "reference", "skip", "reference"], confirmed: [0, 1], revision: 3,
+      } });
+    const open = vi.spyOn(client, "openDce").mockResolvedValueOnce(dossier);
+    try {
+      vi.mocked(client.saveDceDraft).mockRejectedValueOnce(new Error("Le tri a changé."));
+      render(<DceWorkspace projectId="demo" view="dossier" navigate={vi.fn()} onReload={vi.fn()} />);
+      await user.click(await screen.findByRole("button", { name: "Valider les lots" }));
+      await user.click(button("Recharger le tri enregistré"));
+      expect(button("Retenues (1)")).toBeVisible();
+      await user.click(button("Écartées (1)"));
+      expect(within(screen.getByRole("combobox")).getByRole("option", { name: "Retenir" })).toBeDisabled();
+      await user.click(button("Sélectionner la pièce"));
+      expect(button(/^Retenir/)).toBeDisabled();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(listing).toHaveBeenLastCalledWith("demo", { preview: "open", id: dossier.id });
+    } finally {
+      listing.mockRestore();
+      open.mockRestore();
+    }
+  });
+
+  it("preserves both explicit decisions for identical revisions from an older receipt", async () => {
+    const user = userEvent.setup();
+    const files = ["Lot 21 Plomberie/Plan_RevA.pdf", "Lot 21 Plomberie/Plan_RevB.pdf",
+      "Lot 22 Ventilation/Note.txt"].map((path, i) => ({ path, size: 12, parts: [String(i === 2 ? 1 : 0).repeat(64)] }));
+    const source: Dossier = {
+      ...dossier, files, signals: files.map(f => identify(f.path)),
+      choice: {
+        lots: [lot], decisions: ["keep", "skip", "reference"], operation: "old", receipt: "r", done: [], finished: true,
+      },
+    };
+    render(<DceSelection project="demo" dossier={source} view="dossier" submit={vi.fn()} disabled={false} navigate={vi.fn()} />);
+    await user.click(button("Revoir les lots"));
+    await user.click(screen.getByRole("checkbox", { name: /Lot 21/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Lot 22/ }));
+    await user.click(button("Valider les lots"));
+    expect(client.saveDceDraft).toHaveBeenLastCalledWith("demo", dossier.id, "r", 0, {
+      lots: ["Lot 22 · Ventilation"], decisions: ["keep", "skip", "keep"], confirmed: [0, 1],
+    });
+  });
+
   it("reopens the latest receipt when another tab changed the selection on the same deposit", async () => {
     const user = userEvent.setup();
     const initial: Dossier = {
@@ -426,7 +539,7 @@ describe("Dossier de consultation", () => {
     const user = userEvent.setup(),
       submit = vi.fn();
     render(<Example submit={submit} />);
-    expect(screen.getByText("2 pièces à vérifier")).toBeVisible();
+    expect(screen.getByText("1 pièce à vérifier")).toBeVisible();
     expect(screen.queryByRole("combobox")).toBeNull();
     await user.click(button("Vérifier les lots"));
     await user.click(button("Valider les lots"));
@@ -443,12 +556,12 @@ describe("Dossier de consultation", () => {
     await user.click(button("Sélectionner ce groupe (1)"));
     await user.click(button("Mettre en référence"));
     await user.click(button("Vue d’ensemble"));
-    expect(screen.getByText("1 pièce à vérifier")).toBeVisible();
-    await user.click(button("Vérifier les pièces"));
+    expect(screen.getByText("Sélection à ajouter au dossier de travail")).toBeVisible();
+    await user.click(button("Revoir la sélection"));
     await user.click(button("Annuler le dernier tri"));
-    expect(button("À vérifier (2)")).toHaveAttribute("aria-pressed", "true");
+    expect(button("À vérifier (1)")).toHaveAttribute("aria-pressed", "true");
     await user.clear(query);
-    await user.click(button("Sélectionner les 2 pièces"));
+    await user.click(button("Sélectionner la pièce"));
     await user.click(button("Écarter"));
     expect(submit).not.toHaveBeenCalled();
     await user.click(button("Ajouter la sélection (1)"));

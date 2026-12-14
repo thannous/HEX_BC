@@ -226,6 +226,11 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ }).uncheck();
   await button("Valider les lots").click();
   await expect(button("À vérifier (2)")).toBeVisible();
+  await page.browser.reload();
+  await waitForHydration(page.browser);
+  await button("Revoir les lots").click();
+  await expect(page.getByRole("checkbox", { name: /Lot 22 · Ventilation/ })).not.toBeChecked();
+  await button("Valider les lots").click();
   await expect(page.getByRole("button", { name: /Indices à comparer 2/ })).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Rechercher une pièce" });
   const a = page.getByRole("combobox", { name: /Décision pour .*RevA/ });
@@ -244,6 +249,14 @@ test("TI-830 tri, analyse locale multifeuille et validation explicite de treize 
   await expect(b).toHaveValue("keep");
   await expect(a).toHaveValue("review");
   await a.selectOption({ value: "reference" });
+  await expect(button("À vérifier (0)")).toBeVisible();
+  await page.browser.reload();
+  await waitForHydration(page.browser);
+  await button("Toutes (15)").click();
+  await search.fill("Plomberie/Dessins");
+  await expect(a).toHaveValue("reference");
+  await expect(b).toHaveValue("keep");
+  expect(await documents()).toEqual([]);
   await search.fill("Circulateurs");
   await button("Classeurs (1)").click();
   await page.getByRole("button", { name: /Aperçu de Besoins.*À recouper/ }).click();

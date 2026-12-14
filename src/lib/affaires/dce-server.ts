@@ -8,6 +8,7 @@ import { studyWorkbook, workbookSnippet } from "./workbook-analysis";
 import { studyPdf } from "./document-study";
 import { readWordText, WordReadError, WORD_MAX_INPUT_BYTES } from "./intake-word-reader";
 import { createHash } from "node:crypto";
+import { gzipSync, gunzipSync } from "node:zlib";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { z } from "zod";
 import { ApiError, badRequest, conflict, internalError, notFound, unprocessableEntity } from "@/lib/http/api-response";
@@ -42,6 +43,14 @@ const selection = z
       .max(DCE_FILES),
   })
   .strict();
+// A draft can contain unresolved pieces and need not contain any working copies.
+// Only approve accepts a final selection. Never use a draft as a copy receipt.
+const draftSelection = selection.extend({
+  decisions: z.array(z.enum(["keep", "skip", "reference", "review"])).min(1).max(DCE_FILES),
+  confirmed: z.array(index).max(DCE_FILES),
+});
+const draftRevision = z.number().int().min(0).max(999_999_999);
+const draftPath = (id: string, revision: number) => id + "/drafts/" + String(revision).padStart(10, "0");
 const commands = z.discriminatedUnion("action", [
   z.object({ action: z.literal("list") }),
   z.object({ action: z.literal("begin"), files: dceManifest }),
@@ -66,6 +75,10 @@ const commands = z.discriminatedUnion("action", [
     cached: z.boolean(),
     pages: z.number().int().min(1).max(10).optional(),
     namePages: z.number().int().min(1).max(10).optional(),
+  }),
+  z.object({
+    action: z.literal("draft"), id: dceHash, revision: draftRevision,
+    receipt: dceHash.nullable(), selection: draftSelection,
   }),
   z.object({ action: z.literal("approve"), id: dceHash, selection, operation: z.string().uuid() }),
   z.object({ action: z.literal("copy"), id: dceHash, receipt: dceHash, index }),
@@ -97,6 +110,7 @@ let recent: {
   expiry: NodeJS.Timeout;
   local?: Set<string>;
   choice?: { inventory: string; receipt: string };
+  draft?: z.infer<typeof draftSelection> & { revision: number };
 } | undefined;
 
 // Service-only namespace. Never accept a bucket, object name, company or user from the browser.
@@ -214,6 +228,36 @@ async function archive(projectId: string, preview?: AbortSignal) {
     recent = { key, files, expiry };
     return files;
   }
+  // Immutable, zero-padded slots give us compare-and-set across workers without
+  // enumerating every previous edit. A retry of the same bytes is idempotent.
+  async function lastRevision(id: string) {
+    preview?.throwIfAborted();
+    const { data, error } = await storage.list(root + id + "/drafts", {
+      offset: 0, limit: 1, sortBy: { column: "name", order: "desc" },
+    }, { signal: preview });
+    preview?.throwIfAborted();
+    if (error || (data.length && !/^\d{10}$/.test(data[0].name)))
+      throw internalError("Impossible de retrouver le dernier tri. Rouvrez le dépôt.");
+    return data.length ? Number(data[0].name) : 0;
+  }
+  async function latestDraft(id: string) {
+    const revision = await lastRevision(id);
+    if (!revision) return undefined;
+    const cache = recent?.key === root + manifest(id) ? recent : undefined;
+    if (cache?.draft?.revision === revision) return cache.draft;
+    const bytes = await load(draftPath(id, revision), preview);
+    const record = JSON.parse(gunzipSync(bytes, { maxOutputLength: 128 * 1024 }).toString());
+    const draft = { ...draftSelection.parse(record.selection), revision };
+    if (cache) cache.draft = draft;
+    return draft;
+  }
+  async function requireCurrentTriage(id: string, value: z.infer<typeof selection>) {
+    const draft = await latestDraft(id);
+    if (draft && (JSON.stringify(draft.lots) !== JSON.stringify(value.lots) ||
+      draft.decisions.length !== value.decisions.length ||
+      draft.decisions.some((v, i) => v !== value.decisions[i])))
+      throw conflict("Le tri a changé. Rechargez le tri avant d’ajouter la sélection.");
+  }
   async function latestChoice(id: string) {
     type Choice = z.infer<typeof selection> & { date: string; receipt: string };
     const folder = id + "/choices";
@@ -301,6 +345,9 @@ async function archive(projectId: string, preview?: AbortSignal) {
     list,
     present,
     latestChoice,
+    lastRevision,
+    latestDraft,
+    requireCurrentTriage,
     load,
     read,
     save,
@@ -487,6 +534,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
   if (cmd.action === "open") {
     await complete(store, id, files);
     const latest = await store.latestChoice(id);
+    const draft = await store.latestDraft(id);
     const known = new Set(await store.list(id + "/signals"));
     const cached: string[] = [], legacy: string[] = [];
     for (let start = 0; start < files.length; start += 5) {
@@ -498,6 +546,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     }
     return {
       count: files.length,
+      ...(draft && { draft }),
       choice: latest
         ? {
             ...latest,
@@ -547,6 +596,29 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
       await store.save(id + "/signals/" + signalKey(files, cmd.index + page), Buffer.from(JSON.stringify(signals.slice(page, page + 5))));
     return { files: batch, signals };
   }
+  if (cmd.action === "draft") {
+    const { decisions, confirmed, lots } = cmd.selection;
+    if (
+      decisions.length !== files.length ||
+      decisions.some((v, i) => v === "keep" && !usable(files[i])) ||
+      confirmed.some((i, n) => i >= files.length || (n > 0 && i <= confirmed[n - 1])) ||
+      new Set(lots).size !== lots.length
+    ) throw badRequest("Le tri ne correspond pas aux pièces du dépôt.");
+    const current = await store.lastRevision(id);
+    const revision = cmd.revision + 1;
+    if (current !== cmd.revision && current !== revision)
+      throw conflict("Le tri a changé dans un autre onglet. Rouvrez le dépôt.");
+    if (!current) {
+      await complete(store, id, files);
+      if (((await store.latestChoice(id))?.receipt ?? null) !== cmd.receipt)
+        throw conflict("La sélection a changé. Rouvrez le dépôt.");
+    }
+    // The slot belongs to the immutable manifest, so even identical files
+    // keep their own decision by index. No names or file contents are copied.
+    const bytes = gzipSync(JSON.stringify({ by: store.user, selection: cmd.selection }));
+    await store.save(draftPath(id, revision), bytes);
+    return { revision };
+  }
   if (cmd.action === "approve") {
     const { decisions } = cmd.selection;
     if (
@@ -556,6 +628,7 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
     )
       throw badRequest("Sélection incomplète ou fichier non exploitable.");
     await complete(store, id, files);
+    await store.requireCurrentTriage(id, cmd.selection);
     const receipt = sha(cmd.operation + store.user + JSON.stringify(cmd.selection));
     const path = id + "/choices/" + receipt;
     if (!(await store.list(id + "/choices")).includes(receipt))
@@ -575,6 +648,8 @@ export async function dceAction(projectId: string, input: unknown, body?: File, 
   const saved = await store.read<z.infer<typeof selection> & { date: string }>(
     id + "/choices/" + cmd.receipt,
   );
+  // An interrupted addition may resume directly at copy or finish, without approve.
+  await store.requireCurrentTriage(id, saved);
   if (cmd.action === "finish") {
     // Reserve a shared revision before any row update, even for disjoint selections.
     // An overlapping writer either loses the immutable slot or must cover the previous
