@@ -364,7 +364,7 @@ async function renderEstimateV3Detail(input: {
                 versionId={versionId}
                 projectId={version.project_id}
                 summary={input.approvalSummary}
-                isEmpty={items.filter((item) => item.item_type === "line").length === 0}
+                isEmpty={!items.some((item) => item.item_type === "line")}
                 submissionOverview={{
                   coveragePercent: plansSummary?.coveragePercent ?? null,
                   exceptionCount: plansSummary?.exceptionCount ?? null,
@@ -475,6 +475,7 @@ export default async function EstimateDetailPage({
   const calcEngineVersion = requireHistoricalEngine(estimateEngine);
   const preserveStoredSnapshot = resolveEstimateAmountsSource(calcEngineVersion, version) === "frozen";
   const currency = normalizeEstimateCurrency(version.currency) ?? "EUR";
+  const lines = items.filter((item) => item.item_type === "line");
   const [versionTimeline, variantComparison, isLaborSplitEnabled] = await Promise.all([
     listEstimateProjectVersions({
       projectId: version.project_id,
@@ -482,7 +483,7 @@ export default async function EstimateDetailPage({
       pageSize: VERSION_TIMELINE_PAGE_SIZE,
       anchorVersionId: versionId,
     }),
-    listEstimateVersionVariants(versionId),
+    listEstimateVersionVariants(versionId, { version, lineCount: lines.length }),
     preserveStoredSnapshot
       ? Promise.resolve(true)
       : isFeatureEnabled(version.tenant_id, LABOR_SPLIT_FEATURE_FLAG_KEY, {
@@ -527,20 +528,18 @@ export default async function EstimateDetailPage({
     });
   }
 
-  const lineItemsForTotals = items
-    .filter((item) => item.item_type === "line")
-    .map((item) => ({
-      ...item,
-      labor_role_hourly_rate_cents: item.labor_role_id
-        ? (laborRateById[item.labor_role_id] ?? 0)
-        : 0,
-      labor_role_atelier_hourly_rate_cents: item.labor_role_atelier_id
-        ? (laborRateById[item.labor_role_atelier_id] ?? 0)
-        : 0,
-      labor_role_chantier_hourly_rate_cents: item.labor_role_chantier_id
-        ? (laborRateById[item.labor_role_chantier_id] ?? 0)
-        : 0,
-    }));
+  const lineItemsForTotals = lines.map((item) => ({
+    ...item,
+    labor_role_hourly_rate_cents: item.labor_role_id
+      ? (laborRateById[item.labor_role_id] ?? 0)
+      : 0,
+    labor_role_atelier_hourly_rate_cents: item.labor_role_atelier_id
+      ? (laborRateById[item.labor_role_atelier_id] ?? 0)
+      : 0,
+    labor_role_chantier_hourly_rate_cents: item.labor_role_chantier_id
+      ? (laborRateById[item.labor_role_chantier_id] ?? 0)
+      : 0,
+  }));
   // EST-E26 (T6, étape 6) : injecter le barème du tenant (marginTiers requis).
   // Hors brouillon, le mode est figé sur "fixed" : un devis transmis affiche
   // la marge qu'il a persistée, pas le barème du jour (cf. resolveRenderMarginMode).
@@ -739,7 +738,7 @@ export default async function EstimateDetailPage({
                 versionId={versionId}
                 projectId={version.project_id}
                 summary={approvalSummary}
-                isEmpty={items.filter((i) => i.item_type === "line").length === 0}
+                isEmpty={lines.length === 0}
                 submissionOverview={{
                   coveragePercent: plansSummary?.coveragePercent ?? null,
                   exceptionCount: plansSummary?.exceptionCount ?? null,

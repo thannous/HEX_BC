@@ -611,6 +611,7 @@ describe("estimate server coverage additions", () => {
         },
         {
           id: "variant-b",
+          content_revision: 23,
           project_id: PROJECT_ID,
           version_number: 3,
           status: "draft",
@@ -744,6 +745,24 @@ describe("estimate server coverage additions", () => {
     expect(repeated.items.map(row => [row.version_number, row.variant_label, row.line_count])).toEqual([
       [1, null, 9990], [2, "A", 2], [4, "A", 1], [3, "B", 0], [5, "D", 1],
     ]);
+
+    const displayed = {
+      id: "variant-b", tenant_id: TENANT_ID, project_id: PROJECT_ID,
+      content_revision: 23, updated_at: "2026-02-22T10:00:00.000Z",
+    };
+    const counted = await listEstimateVersionVariants("variant-b", { version: displayed, lineCount: 8 });
+    expect(counted.items.find((row) => row.id === displayed.id)?.line_count).toBe(8);
+    expect(lineItemsBuilder.in.mock.calls.at(-1)?.[1]).toHaveLength(4);
+    expect(lineItemsBuilder.in.mock.calls.at(-1)?.[1]).not.toContain(displayed.id);
+
+    for (const change of [
+      { id: "variant-c" }, { tenant_id: "another" }, { project_id: "another" },
+      { updated_at: "2026-02-22T10:00:00.000001Z" }, { content_revision: 24 },
+    ]) {
+      const fresh = await listEstimateVersionVariants("variant-b", { version: { ...displayed, ...change }, lineCount: 8 });
+      expect(fresh.items.find((row) => row.id === displayed.id)?.line_count).toBe(0);
+      expect(lineItemsBuilder.in.mock.calls.at(-1)?.[1]).toContain(displayed.id);
+    }
 
     // A missing version or a malformed aggregate must not appear as a zero.
     lineItemsBuilder.data[0].lines = [];
