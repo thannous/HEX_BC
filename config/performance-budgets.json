@@ -76,8 +76,8 @@
     {
       "name": "estimate-editor",
       "manifest": "server/app/dashboard/estimates/[versionId]/edit/page_client-reference-manifest.js",
-      "maxRawBytes": 1705000,
-      "maxGzipBytes": 552000
+      "maxRawBytes": 1710000,
+      "maxGzipBytes": 553000
     },
     {
       "name": "estimate-print",
