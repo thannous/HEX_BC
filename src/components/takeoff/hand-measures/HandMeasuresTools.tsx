@@ -364,6 +364,8 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       ) : null}
       {shown && !shown.reading ? (
         <>
+          {shown.partialReview && <p className="basis-full text-xs text-warning">Vérifiez les légendes et cotations. Leur détection est incomplète.</p>}
+          {follow.note && <p role="status" className="basis-full text-xs text-warning">{follow.note}</p>}
           {shown.exceptions.length > 0 && (
             <div className="max-h-32 basis-full overflow-auto" aria-label="Éléments hors mesure" role="group">
               {shown.exceptions.map(({ points, reason, included, toggle }, i) => (

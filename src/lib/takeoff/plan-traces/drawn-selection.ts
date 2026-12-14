@@ -31,6 +31,7 @@ import type { PlanPagePoint } from "@/lib/takeoff/plan-traces/geometry";
 export type DrawnSelectionIndex = DrawnRunIndex & {
   labels?: readonly LabelBlock[];
   exclusion?: ReturnType<typeof drawnExclusion>;
+  partialReview?: boolean;
   candidates(point: PlanPagePoint, tolerance: number): DrawnRun[];
   snap(point: PlanPagePoint, tolerance: number, options?: { styleIndex?: number }): DrawnSnap | null;
   path(from: PlanPagePoint, to: PlanPagePoint, tolerance: number, options?: DrawnPathOptions): DrawnPathResult;
@@ -52,7 +53,7 @@ export function createDrawnSelectionIndex(strokes: DrawnStrokes, labels?: readon
   const path = createPathFinder(context, snapper.snapOnRun);
   const axes = createAxisReader(context);
   return {
-    ...core.index, exclusion, ...(labels?.length && { labels }),
+    ...core.index, exclusion, partialReview: !texts?.length || strokes.count > 30_000 || texts.length > 3_000, ...(labels?.length && { labels }),
     candidates: snapper.candidates,
     snap: snapper.snap,
     path,

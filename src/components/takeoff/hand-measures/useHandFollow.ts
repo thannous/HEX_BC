@@ -37,13 +37,14 @@ type RunSelection = { kind: "run"; anchor: PlanPagePoint; candidates: DrawnRun[]
 type PathSelection = { kind: "path"; anchor: PlanPagePoint; paths: DrawnPath[]; index: number; base: RunSelection };
 type StyleSelection =
   | { kind: "style"; base: RunSelection; status: "reading" }
-  | { kind: "style"; base: RunSelection; status: "ready"; runs: DrawnRun[] };
+  | { kind: "style"; base: RunSelection; status: "ready"; runs: DrawnRun[]; kept?: Set<DrawnRun> };
 export type FollowSelection = RunSelection | PathSelection | StyleSelection;
 
 export type FollowShown = {
   kind: "run" | "axis" | "path" | "style";
   /** The polylines « Prendre » lays, normalised to the page. */
   polylines: PlanTracePoint[][];
+  partialReview: boolean;
   exceptions: { points: PlanTracePoint[]; reason: string; included: boolean; toggle: () => void }[];
   /** Provenance and the corresponding strokes on the selected portion only. */
   joins: NonNullable<DrawnRun["joins"]>;
@@ -292,8 +293,16 @@ export function useHandFollow({ index, size, active, page }: {
       const points = toTrace(line.points);
       const reason = index?.exclusion?.(line);
       if (reason) {
-        const included = overrides?.owner === selection && overrides.kept.has(i);
-        exceptions.push({ points, reason, included, toggle: () => setOverrides(current => {
+        const style = selection.kind === "style" && selection.status === "ready" ? selection : null;
+        const included = style ? !!style.kept?.has(style.runs[i]) : overrides?.owner === selection && overrides.kept.has(i);
+        exceptions.push({ points, reason, included, toggle: () => style ? setSelection(current => {
+          if (current !== style) return current;
+          const kept = new Set(style.kept);
+          const run = style.runs[i];
+          if (kept.has(run)) kept.delete(run);
+          else kept.add(run);
+          return { ...style, kept };
+        }) : setOverrides(current => {
           const kept = new Set(current?.owner === selection ? current.kept : []);
           if (kept.has(i)) kept.delete(i);
           else kept.add(i);
@@ -307,7 +316,7 @@ export function useHandFollow({ index, size, active, page }: {
     const pageSize = index?.strokes.pageSize;
     return {
       kind: selection.kind === "style" ? "style" : selection.kind === "path" ? "path" : axisTaken ? "axis" : "run",
-      polylines, joins, exceptions,
+      polylines, joins, exceptions, partialReview: selection.kind === "style" && !!index?.partialReview,
       // One overlay per gap up to the preview budget. Still count every gap in the caption.
       inferred: joins.slice(0, 256).map(b => toTrace(b.via ? [b.from, b.via, b.to] : [b.from, b.to])),
       candidates: base.candidates.length,
@@ -318,7 +327,7 @@ export function useHandFollow({ index, size, active, page }: {
       reading: searching || (selection.kind === "style" && selection.status === "reading"),
       anchor: pageSize ? { x: base.anchor.x / pageSize.width, y: base.anchor.y / pageSize.height } : { x: 0, y: 0 },
     };
-  }, [index, overrides, searching, selection, toTrace]);
+  }, [index, overrides, searching, selection, setSelection, toTrace]);
   const tappedAt = active && tapped && tapped.page === page ? tapped.point : null;
 
   /** The run or the axis under a hovering pointer, before any tap: what a tap there would select. */
