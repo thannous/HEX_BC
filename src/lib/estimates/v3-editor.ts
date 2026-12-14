@@ -95,7 +95,10 @@ export function isEstimateV3PricingStatus(value: unknown): value is EstimateLine
 
 /** Index des lignes calculées par le moteur pur (aperçu de `useEstimateV3Settings`). */
 export function indexEstimateV3Lines(breakdown: EstimateV3Breakdown | null | undefined): EstimateV3LineIndex {
-  return breakdown ? new Map(breakdown.lines.map((line) => [line.id, line])) : EMPTY_LINES;
+  if (!breakdown) return EMPTY_LINES;
+  const index = new Map<string, EstimateV3LineResult>();
+  for (const line of breakdown.lines) index.set(line.id, line);
+  return index;
 }
 
 /** Ligne calculée d'un élément de la grille, ou nulle (section, ligne en cours de création). */
@@ -116,27 +119,45 @@ function toHours(value: string | null): number | null {
  * grille somment des nets, Σ = HT) ; le brut affiché au PT vient de l'aperçu. Ces lignes ne sont
  * qu'affichées : l'état de l'éditeur et les écritures gardent les saisies.
  */
+export function createEstimateV3Projection() {
+  let previous: { items: EditorEstimateItem[]; displayed: EditorEstimateItem[] } | undefined;
+  return (items: EditorEstimateItem[], index: EstimateV3LineIndex) => {
+    const displayed = applyEstimateV3PreviewToItems(items, index, previous);
+    previous = displayed === items ? undefined : { items, displayed };
+    return displayed;
+  };
+}
+
 export function applyEstimateV3PreviewToItems(
   items: EditorEstimateItem[],
-  index: EstimateV3LineIndex
+  index: EstimateV3LineIndex,
+  previous?: { items: EditorEstimateItem[]; displayed: EditorEstimateItem[] }
 ): EditorEstimateItem[] {
   if (index.size === 0) return items;
-  let hasChanges = false;
-  const projectedItems = items.map((item) => {
+  let projectedItems = items;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
     const line = findEstimateV3Line(index, item.id);
-    if (!line) return item;
+    if (!line) continue;
     const hMo = toHours(line.h_mo);
     const hMoAtelier = toHours(line.h_mo_atelier);
     const hMoChantier = toHours(line.h_mo_chantier);
-    // The server has already persisted these derived values for unchanged
-    // lines. Keep their identities so one edit does not invalidate every row.
-    if (item.pu_ht_cents === line.pu_ht_cents && item.line_total_ht_cents === line.line_total_ht_cents &&
-      item.line_tax_cents === line.line_tax_cents && item.line_total_ttc_cents === line.line_total_ttc_cents &&
-      item.snapshot_fo_ht_cents === line.snapshot_fo_ht_cents && item.snapshot_mo_ht_cents === line.snapshot_mo_ht_cents &&
-      item.snapshot_mo_atelier_ht_cents === line.snapshot_mo_atelier_ht_cents && item.snapshot_mo_chantier_ht_cents === line.snapshot_mo_chantier_ht_cents &&
-      item.h_mo === hMo && item.h_mo_atelier === hMoAtelier && item.h_mo_chantier === hMoChantier) return item;
-    hasChanges = true;
-    return {
+    // In a draft the persisted FO/MO snapshots are null. Reuse the
+    // projection only for the same immutable input row and equal derived fields.
+    const candidate = previous?.items[i] === item ? previous.displayed[i] : item;
+    if (candidate.pu_ht_cents === line.pu_ht_cents && candidate.line_total_ht_cents === line.line_total_ht_cents &&
+      candidate.line_tax_cents === line.line_tax_cents && candidate.line_total_ttc_cents === line.line_total_ttc_cents &&
+      candidate.snapshot_fo_ht_cents === line.snapshot_fo_ht_cents && candidate.snapshot_mo_ht_cents === line.snapshot_mo_ht_cents &&
+      candidate.snapshot_mo_atelier_ht_cents === line.snapshot_mo_atelier_ht_cents && candidate.snapshot_mo_chantier_ht_cents === line.snapshot_mo_chantier_ht_cents &&
+      candidate.h_mo === hMo && candidate.h_mo_atelier === hMoAtelier && candidate.h_mo_chantier === hMoChantier) {
+      if (candidate !== item) {
+        if (projectedItems === items) projectedItems = items.slice();
+        projectedItems[i] = candidate;
+      }
+      continue;
+    }
+    if (projectedItems === items) projectedItems = items.slice();
+    projectedItems[i] = {
       ...item,
       pu_ht_cents: line.pu_ht_cents,
       line_total_ht_cents: line.line_total_ht_cents,
@@ -150,8 +171,8 @@ export function applyEstimateV3PreviewToItems(
       h_mo_atelier: hMoAtelier,
       h_mo_chantier: hMoChantier,
     } as EditorEstimateItem;
-  });
-  return hasChanges ? projectedItems : items;
+  }
+  return projectedItems;
 }
 
 function withoutDerivedKeys(payload: EstimateItemUpdatePayload): EstimateItemUpdatePayload {

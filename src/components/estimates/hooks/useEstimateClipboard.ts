@@ -1,5 +1,6 @@
 "use client";
 
+import { readEstimateEditorUnit } from "@/lib/estimates/editor-items";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { PasteProposalContext, type PasteSession } from "../editor/proposal-context";
 import { useContext, useLayoutEffect, useCallback, useEffect, useMemo, useState, type RefObject } from "react";
@@ -64,7 +65,7 @@ type UseEstimateClipboardParams = {
   itemNumberById: Readonly<Record<string, string>>;
   selectedLineIdList: string[];
   hasSelectedLines: boolean;
-  mergedUnitDrafts: Record<string, string>;
+  unitDrafts: Record<string, string>;
   supplyTypeById: Map<string, SupplyType>;
   /** Sous-lot 2.8, règle 2 : sur une v3, les rôles MO dont l'un, actif, est choisi pour les lignes collées. */
   v3LaborRoles?: readonly LaborRole[] | null;
@@ -135,7 +136,7 @@ export function useEstimateClipboard({
   itemNumberById,
   selectedLineIdList,
   hasSelectedLines,
-  mergedUnitDrafts,
+  unitDrafts,
   supplyTypeById,
   v3LaborRoles = null,
   onPasteRows,
@@ -437,11 +438,10 @@ export function useEstimateClipboard({
   const copySelectedRowsToClipboard = useCallback(async () => {
     if (!hasSelectedLines) return;
 
-    const lineById = new Map(
-      items
-        .filter((item): item is EstimateItem => item.item_type === "line")
-        .map((item) => [item.id, item])
-    );
+    const lineById = new Map<string, EstimateItem>();
+    for (const item of items) {
+      if (item.item_type === "line") lineById.set(item.id, item);
+    }
     const rows = selectedLineIdList
       .map((itemId) => lineById.get(itemId) ?? null)
       .filter((item): item is EstimateItem => item !== null)
@@ -450,8 +450,8 @@ export function useEstimateClipboard({
         quantity: item.quantity,
         unit: isV3Paste
           // v3 (2.8) : une ligne non chiffrée sort avec la mention de son statut, relue comme ce statut au collage.
-          ? v3ClipboardUnit({ unit_code: (mergedUnitDrafts[item.id] ?? "").trim() || null, pricing_status: item.pricing_status ?? null })
-          : (mergedUnitDrafts[item.id] ?? item.description ?? "").trim() || null,
+          ? v3ClipboardUnit({ unit_code: item.unit_code?.trim() || null, pricing_status: item.pricing_status ?? null })
+          : readEstimateEditorUnit(item, unitDrafts).trim() || null,
         unit_price_ht:
           typeof item.unit_price_ht_cents === "number"
             ? Number((item.unit_price_ht_cents / 100).toFixed(2))
@@ -491,7 +491,7 @@ export function useEstimateClipboard({
     textarea.select();
     document.execCommand("copy");
     document.body.removeChild(textarea);
-  }, [hasSelectedLines, isV3Paste, items, mergedUnitDrafts, selectedLineIdList, supplyTypeById]);
+  }, [hasSelectedLines, isV3Paste, items, unitDrafts, selectedLineIdList, supplyTypeById]);
 
   useEffect(() => {
     const handlePaste = (event: ClipboardEvent) => {

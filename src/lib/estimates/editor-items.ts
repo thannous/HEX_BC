@@ -80,6 +80,22 @@ export function getEstimateEditorItemClientKey(item: {
   return item._clientKey ?? item.id;
 }
 
+/** A draft can predate the server id. An explicit empty string clears the stored value. */
+export function readEstimateEditorDraft(
+  item: { id: string; _clientKey?: string },
+  drafts: Readonly<Record<string, string>>
+) {
+  return drafts[item.id] ?? (item._clientKey === undefined ? undefined : drafts[item._clientKey]);
+}
+
+export function readEstimateEditorUnit(
+  item: Pick<EditorEstimateItem, "id" | "_clientKey" | "item_type" | "description">,
+  drafts: Readonly<Record<string, string>>
+) {
+  if (item.item_type !== "line") return "";
+  return readEstimateEditorDraft(item, drafts) ?? item.description ?? "";
+}
+
 /**
  * Lignes relues du serveur, avec la clé client que la grille leur donnait déjà :
  * une ligne connue garde sa clé, une nouvelle reçoit la sienne.

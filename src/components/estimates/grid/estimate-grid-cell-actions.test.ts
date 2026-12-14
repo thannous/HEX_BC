@@ -81,6 +81,15 @@ function range(rowIds: string[], columnKeys: string[]): GridSelection {
 }
 
 describe("readEstimateGridCellText", () => {
+  it("copies the temporary draft until a saved row gets its own, including an explicit empty unit", () => {
+    const item = { ...line("a", { description: "ml", unit_code: "u" }), _clientKey: "tmp:b" };
+    const drafts = { "tmp:b": "m2" };
+    const legacy = { ...context, isV3: false };
+    expect(readEstimateGridCellText(item, "unit", { ...legacy, legacyUnitByItemId: drafts })).toBe("m2");
+    expect(readEstimateGridCellText(item, "unit", { ...legacy, legacyUnitByItemId: { ...drafts, a: "" } })).toBe("");
+    expect(readEstimateGridCellText(item, "unit", { ...context, legacyUnitByItemId: drafts })).toBe("u");
+  });
+
   it("reads inputs with a French decimal comma and no grouping", () => {
     const item = line("a", { quantity: 1234.5, unit_price_ht_cents: 123456, k_fo: 1.02 });
     expect(readEstimateGridCellText(item, "quantity", context)).toBe("1234,5");

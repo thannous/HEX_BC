@@ -21,9 +21,7 @@ import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 
 import { useVirtualList } from "@/hooks/useVirtualList";
 import { type SpreadsheetCell } from "@/hooks/useSpreadsheetNavigation";
-import { type EstimateQualityFlagKey } from "@/lib/estimate-quality";
 import {
-  buildHierarchyIndex,
   collectSubtreeMetrics,
   isAncestorOrSelf,
   resolveSectionLevel,
@@ -54,7 +52,6 @@ type EstimateVirtualizationConfig = {
 
 const DEFAULT_VIRTUAL_MAX_HEIGHT = 640;
 const EMPTY_ITEMS: EstimateItem[] = [];
-const EMPTY_QUALITY_FLAGS: EstimateQualityFlagKey[] = [];
 const EMPTY_SORTABLE_IDS: string[] = [];
 // Module constants on purpose: `useSensor` memoises on the identity of its
 // options. Written inline they were new at every render of the table, the
@@ -70,9 +67,6 @@ export type VirtualizedItemRow = {
   item: EstimateItem;
   depth: number;
   treeConnectorMeta: TreeConnectorMeta;
-  unitValue: string;
-  supplyTypeValue: string;
-  qualityFlags: EstimateQualityFlagKey[];
 };
 
 export type VirtualizedSuggestionRow = {
@@ -88,6 +82,7 @@ export type UseEstimateDndVirtualizationInput = {
   canReorder: boolean;
   maxSectionDepth: number;
   itemsByParent: Map<string, EstimateItem[]>;
+  itemById: Map<string, EstimateItem>;
   onReorder: (parentId: string | null, orderedIds: string[]) => void;
   onMoveItem: (
     itemId: string,
@@ -99,9 +94,6 @@ export type UseEstimateDndVirtualizationInput = {
   hasVisibleRows: boolean;
   getVisibleItems: (parentId: string | null) => EstimateItem[];
   depthMap: Map<string, number>;
-  mergedUnitDrafts: Record<string, string>;
-  mergedSupplyTypeDrafts: Record<string, string>;
-  qualityFlagsByItemId: Record<string, EstimateQualityFlagKey[]>;
   suggestionsByItemId: Map<string, SuggestionPreview[]>;
   virtualization?: EstimateVirtualizationConfig;
   tableCardRef: RefObject<HTMLDivElement | null>;
@@ -115,14 +107,12 @@ export function useEstimateDndVirtualization({
   canReorder,
   maxSectionDepth,
   itemsByParent,
+  itemById,
   onReorder,
   onMoveItem,
   hasVisibleRows,
   getVisibleItems,
   depthMap,
-  mergedUnitDrafts,
-  mergedSupplyTypeDrafts,
-  qualityFlagsByItemId,
   suggestionsByItemId,
   virtualization,
   tableCardRef,
@@ -156,9 +146,6 @@ export function useEstimateDndVirtualization({
           item,
           depth: rowDepth,
           treeConnectorMeta,
-          unitValue: mergedUnitDrafts[item.id] ?? "",
-          supplyTypeValue: mergedSupplyTypeDrafts[item.id] ?? "",
-          qualityFlags: qualityFlagsByItemId[item.id] ?? EMPTY_QUALITY_FLAGS,
         });
 
         const suggestions = suggestionsByItemId.get(item.id);
@@ -182,9 +169,6 @@ export function useEstimateDndVirtualization({
   }, [
     depthMap,
     getVisibleItems,
-    mergedSupplyTypeDrafts,
-    mergedUnitDrafts,
-    qualityFlagsByItemId,
     shouldVirtualize,
     suggestionsByItemId,
   ]);
@@ -220,19 +204,10 @@ export function useEstimateDndVirtualization({
     useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS)
   );
 
-  const itemById = useMemo(() => {
-    const map = new Map<string, EstimateItem>();
-    itemsByParent.forEach((siblings) => {
-      siblings.forEach((item) => {
-        map.set(item.id, item);
-      });
-    });
-    return map;
-  }, [itemsByParent]);
-
+  // Both maps include even the siblings hidden by the current filters.
   const hierarchyIndex = useMemo(
-    () => buildHierarchyIndex(Array.from(itemById.values())),
-    [itemById]
+    () => ({ byId: itemById, childrenByParentId: itemsByParent }),
+    [itemById, itemsByParent]
   );
 
   const resolveDepth = useCallback(

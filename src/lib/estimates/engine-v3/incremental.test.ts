@@ -9,6 +9,8 @@ import {
   type EstimateV3ItemInput,
   type EstimateV3Params,
 } from "@/lib/estimates/engine-v3";
+import { normalizeEstimateV3Input } from "@/lib/estimates/engine-v3/input";
+import { computeV3LineGross } from "@/lib/estimates/engine-v3/line";
 
 const UUID_1 = "10000000-0000-4000-8000-000000000001";
 const UUID_2 = "10000000-0000-4000-8000-000000000002";
@@ -166,24 +168,93 @@ describe("createEstimateV3IncrementalBreakdownRunner", () => {
     expect(actualError?.field).toBe("items[1].id");
   });
 
-  it("preserves ESTIMATE_V3_INPUT_INVALID precedence over earlier ESTIMATE_AMOUNT_OVERFLOW in fused computeEstimateV3Breakdown", () => {
-    const overflowLine = makeLine(UUID_1, {
-      quantity: 100_000,
-      unit_price_ht_cents: 100_000_000,
-    });
-    const invalidLaterLine = makeLine(UUID_2, {
-      quantity: -5,
-    });
-    let caught: EstimateV3Error | null = null;
-    try {
-      computeEstimateV3Breakdown({
-        params: baseParams(),
-        items: [overflowLine, invalidLaterLine],
-      });
-    } catch (error) {
-      caught = error instanceof EstimateV3Error ? error : null;
+  it("checks duplicate ids on both sides of a reused line when order changes", () => {
+    const run = createEstimateV3IncrementalBreakdownRunner();
+    const a = makeLine(UUID_1);
+    const b = makeLine(UUID_2, { imposed_pu_ht_cents: 500 });
+    const c = makeLine(UUID_3);
+    const params = baseParams();
+    for (const items of [[b, b, c], [a, b, b]]) {
+      const first = { params, items: [a, b, c] };
+      expect(run(first)).toEqual(computeEstimateV3Breakdown(first));
+      expect(() => run({ params, items })).toThrowError(expect.objectContaining({
+        code: ESTIMATE_V3_INPUT_INVALID,
+        field: items[0] === b ? "items[1].id" : "items[2].id",
+      }));
+      expect(run(first)).toEqual(computeEstimateV3Breakdown(first));
+      const moved = { params, items: [a, c, b] };
+      expect(run(moved)).toEqual(computeEstimateV3Breakdown(moved));
     }
-    expect(caught?.code).toBe(ESTIMATE_V3_INPUT_INVALID);
-    expect(caught?.field).toBe("items[1].quantity");
+  });
+
+  it.each([computeEstimateV3Breakdown, createEstimateV3IncrementalBreakdownRunner()])(
+    "reports a later invalid input before an earlier overflow and recovers after failure",
+    (compute) => {
+      const first = makeLine(UUID_1);
+      const second = makeLine(UUID_2);
+      const input = { params: baseParams(), items: [first, second] };
+      const expected = computeEstimateV3Breakdown(input);
+      expect(compute(input)).toEqual(expected);
+      Object.assign(first, { quantity: 100_000, unit_price_ht_cents: 100_000_000 });
+      second.quantity = -5;
+      expect(() => compute(input)).toThrowError(expect.objectContaining({
+        code: ESTIMATE_V3_INPUT_INVALID, field: "items[1].quantity",
+      }));
+      Object.assign(first, makeLine(UUID_1));
+      Object.assign(second, makeLine(UUID_2));
+      expect(compute(input)).toEqual(expected);
+    }
+  );
+
+  it("forgets imposed prices, unpriced lines and changes to previously returned amounts", () => {
+    const run = createEstimateV3IncrementalBreakdownRunner();
+    const line = makeLine(UUID_1, { imposed_pu_ht_cents: 3341 });
+    const input = { params: baseParams({ labor_split_enabled: true }), items: [line, makeLine(UUID_2)] };
+    const previous = run(input);
+    previous.lines[1].gross_ht_cents = 0;
+    previous.totals.total_ht_cents = 0;
+    expect(run(input)).toEqual(computeEstimateV3Breakdown(input));
+    line.imposed_pu_ht_cents = null;
+    line.pricing_status = "included";
+    expect(run(input)).toEqual(computeEstimateV3Breakdown(input));
+    line.pricing_status = "priced";
+    line.labor_rate_atelier_cents = null;
+    expect(run(input)).toEqual(computeEstimateV3Breakdown(input));
+    line.labor_rate_atelier_cents = 5010;
+    expect(run(input)).toEqual(computeEstimateV3Breakdown(input));
+  });
+
+  it("matches the exact workshop/site calculation across scales, ties and missing rates", () => {
+    const run = createEstimateV3IncrementalBreakdownRunner();
+    const params = baseParams({ labor_split_enabled: true, discount_bp: 0, rounding_mode: "none" });
+    const line = makeLine(UUID_1, { quantity: 1, unit_price_ht_cents: 0 });
+    const input = { params, items: [line] };
+    const samples: Partial<EstimateV3ItemInput>[] = [
+      { h_mo_atelier_per_unit: 0.125, h_mo_chantier_per_unit: "0.2" },
+      { h_mo_atelier_per_unit: "0.1001", h_mo_chantier_per_unit: "0.2", k_mo_atelier: 1.033 },
+      { labor_rate_chantier_cents: null },
+      { h_mo_majoration: 0 },
+      { k_mo_chantier: 0 },
+      { h_mo_atelier_per_unit: 0.5, h_mo_chantier_per_unit: 0.5, labor_rate_atelier_cents: 1,
+        labor_rate_chantier_cents: 1, k_mo_atelier: 1, k_mo_chantier: 1, h_mo_majoration: 1 },
+      { quantity: "0.001", h_mo_atelier_per_unit: "10.0001", k_mo_atelier: "1.011",
+        h_mo_majoration: "1.1234", labor_rate_atelier_cents: 19483123 },
+    ];
+    for (const sample of samples) {
+      Object.assign(line, makeLine(UUID_1, { quantity: 1, unit_price_ht_cents: 0, ...sample }));
+      const normalized = normalizeEstimateV3Input(input);
+      const exact = computeV3LineGross(normalized.lines[0], normalized.params);
+      const result = run(input);
+      expect(result.lines[0]).toMatchObject({
+        pu_ht_cents: Number(exact.pu),
+        gross_ht_cents: Number(exact.gross),
+        cost_ht_cents: Number(exact.cost),
+        gross_mo_atelier_ht_cents: Number(exact.grossMoAtelier),
+        gross_mo_chantier_ht_cents: Number(exact.grossMoChantier),
+        h_mo_atelier: exact.hoursMoAtelier,
+        h_mo_chantier: exact.hoursMoChantier,
+      });
+      expect(run(input)).toEqual(result);
+    }
   });
 });

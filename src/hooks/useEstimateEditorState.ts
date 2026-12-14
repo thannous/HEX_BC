@@ -85,13 +85,12 @@ import { useEstimateV3Settings } from "@/hooks/useEstimateV3Settings";
 import type { EstimateTotals } from "@/lib/estimate-calculations";
 import {
   resolveEditorEngineContext, resolveEditorStoredMarginMultiplier,
-  resolveEditorQualityItems,
 } from "@/lib/estimates/editor-engine";
 import {
   convertEstimateV3Items, ESTIMATE_V3_EDITOR_WRITER,
 } from "@/lib/estimates/v3-editor-writer";
 import {
-  buildEstimateV3ItemUpdatePayload, buildEstimateV3SummaryView, indexEstimateV3Lines,
+  buildEstimateV3ItemUpdatePayload, buildEstimateV3SummaryView,
   type EstimateV3GridModel,
 } from "@/lib/estimates/v3-editor";
 import {
@@ -723,9 +722,31 @@ export function useEstimateEditorState({
     return map;
   }, [laborRoles]);
 
+  const {
+    totals,
+    editorDisplayItems,
+    v3Lines,
+    persistedTotals,
+    computePersistedTotals,
+  } = useEstimateEditorCalculation({
+    items,
+    settings,
+    savedSettings,
+    version,
+    calcEngineVersion,
+    isReadOnly,
+    isLaborSplitEnabled,
+    laborRateById,
+    laborRateAtelierById,
+    laborRateChantierById,
+    v3Breakdown,
+  });
+
   const deferredItems = useDeferredValue(items);
-  // Lot 2, sous-lot 2.6 (revue, F26-25) : contrôles qualité d'une v3 sur les heures du moteur, jamais un h_mo périmé.
-  const qualityItems = useMemo(() => resolveEditorQualityItems(deferredItems, v3Breakdown), [deferredItems, v3Breakdown]);
+  // La grille et les alertes V3 doivent voir les mêmes quantités, heures
+  // et prix imposés. Projeter le nouvel aperçu sur des saisies différées
+  // mélangeait deux révisions et relançait tous les contrôles une seconde fois.
+  const qualityItems = isV3 ? editorDisplayItems : deferredItems;
 
   const handleQualityVersionConflict = useCallback(
     (error: unknown) =>
@@ -740,7 +761,7 @@ export function useEstimateEditorState({
     reloadToken: reloadNonce,
     items,
     deferredItems: qualityItems,
-    v3Breakdown,
+    imposedPuLinesById: v3Breakdown ? v3Lines : undefined,
     categories,
     settings,
     isReadOnly,
@@ -794,25 +815,6 @@ export function useEstimateEditorState({
     editorDocument,
     getItemsSnapshot,
     foProvisionBySupplyTypeId,
-  });
-
-  const {
-    totals,
-    editorDisplayItems,
-    persistedTotals,
-    computePersistedTotals,
-  } = useEstimateEditorCalculation({
-    items,
-    settings,
-    savedSettings,
-    version,
-    calcEngineVersion,
-    isReadOnly,
-    isLaborSplitEnabled,
-    laborRateById,
-    laborRateAtelierById,
-    laborRateChantierById,
-    v3Breakdown,
   });
 
   const exportController = useEstimateEditorExportController({
@@ -1803,11 +1805,11 @@ export function useEstimateEditorState({
 
   const v3Grid = useMemo<EstimateV3GridModel | null>(
     () => (v3Breakdown === undefined ? null : {
-      lines: indexEstimateV3Lines(v3Breakdown), allowedTaxRatesBp,
+      lines: v3Lines, allowedTaxRatesBp,
       saleCoefficientFo: v3Breakdown?.params.sale_coefficient_fo ?? null,
       offerReserve: { canDeclare: canDeclareOfferReserve, save: saveOfferChoice, suggestEstablishedOn },
     }),
-    [v3Breakdown, allowedTaxRatesBp, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
+    [v3Breakdown, v3Lines, allowedTaxRatesBp, canDeclareOfferReserve, saveOfferChoice, suggestEstablishedOn]
   );
   const closeEstimateStructureDraftDialog = useCallback(
     (result?: { createdItemIds?: string[]; mergedItemIds?: string[] }) => {

@@ -4,7 +4,6 @@ import {
   createContext,
   useContext,
   useLayoutEffect,
-  useMemo,
   useReducer,
   useRef,
   useState,
@@ -345,20 +344,6 @@ export function useEstimateV3Line(itemId: string): EstimateV3LineResult | null {
  */
 export function readEstimateV3GridLineMargin(grid: EstimateV3GridModel, itemId: string) {
   return readEstimateV3LineMargin(findEstimateV3Line(grid.lines, itemId));
-}
-
-/**
- * Unités des lignes lues hors de la cellule « U » (copie vers le presse-papiers) : sur une v3, le code du référentiel
- * `unit_code`, jamais `description` (vide sur une ligne faite par la grille) ; v1 : les brouillons d'unité.
- */
-export function useEstimateV3UnitDrafts(
-  items: ReadonlyArray<Pick<EstimateItem, "id" | "item_type" | "unit_code">>,
-  historicalDrafts: Record<string, string>
-): Record<string, string> {
-  const isV3 = useEstimateV3IsActive();
-  return useMemo(() => (isV3
-    ? Object.fromEntries(items.filter((item) => item.item_type === "line").map((item) => [item.id, item.unit_code ?? ""]))
-    : historicalDrafts), [isV3, historicalDrafts, items]);
 }
 
 type PatchItem = (itemId: string, patch: ItemPatch, options?: { persist?: boolean }) => void;

@@ -9,9 +9,7 @@
 import {
   ALLOCATED_PAIR,
   allocateExactInt32,
-  allocateExactPair,
   allocateExactPairNum,
-  allocateExactTrusted,
 } from "@/lib/estimates/engine-v3/allocate";
 import {
   type DecimalReadMode,
@@ -19,7 +17,6 @@ import {
   exactFloorDiv,
   formatHours3Num,
   formatScaled,
-  INT32_MAX,
   INT32_MAX_NUM,
   INTEGER_BOUNDS,
   MAX_EXACT_SAFE,
@@ -29,10 +26,8 @@ import {
   POW10_NUM,
   roundHalfUpNum,
   roundHalfUpToScale,
-  toCents,
   ZERO,
 } from "@/lib/estimates/engine-v3/decimal";
-import { computeCommercialRounding, computeDiscountApplied } from "@/lib/estimates/engine-v3/discount";
 import { amountOverflow, ESTIMATE_AMOUNT_OVERFLOW, EstimateV3Error, invalidInput } from "@/lib/estimates/engine-v3/errors";
 import {
   BASIS_POINTS_BOUNDS,
@@ -43,17 +38,15 @@ import {
   K_FO_BOUNDS,
   MAJORATION_BOUNDS,
   normalizeItemIdentity,
-  normalizeLowerUuid,
   normalizeV3LineBag,
   normalizeV3Params,
   PRICING_STATUSES,
   QUANTITY_BOUNDS,
   type Bag,
-  type NormalizedV3Line,
   type NormalizedV3Params,
 } from "@/lib/estimates/engine-v3/input";
 import { computeV3LineGross, type V3LineGross } from "@/lib/estimates/engine-v3/line";
-import { computeTaxByRateFromArrays, computeTaxByRateInt32 } from "@/lib/estimates/engine-v3/tax";
+import { computeTaxByRateInt32 } from "@/lib/estimates/engine-v3/tax";
 import type {
   EstimateV3Breakdown,
   EstimateV3CanonicalTotals,
@@ -101,206 +94,6 @@ function assertEngineInvariant(condition: boolean, label: string) {
   if (!condition) throw new Error(`ESTIMATE_V3_ENGINE_INVARIANT_BROKEN: ${label}`);
 }
 
-function finalizeV3Breakdown(
-  params: NormalizedV3Params,
-  lines: readonly NormalizedV3Line[],
-  gross: readonly V3LineGross[]
-): EstimateV3Breakdown {
-  const lineCount = lines.length;
-  const lineKeys = new Array<string>(lineCount);
-  const grossWeights = new Array<bigint>(lineCount);
-  const pricedFlags = new Array<boolean>(lineCount);
-  const taxRates = new Array<bigint>(lineCount);
-  let grossTotal = ZERO;
-  let costTotal = ZERO;
-
-  for (let i = 0; i < lineCount; i += 1) {
-    const line = lines[i];
-    const computed = gross[i];
-    lineKeys[i] = line.id;
-    grossWeights[i] = computed.gross;
-    pricedFlags[i] = computed.priced;
-    taxRates[i] = line.taxRateBp;
-    grossTotal += computed.gross;
-    costTotal += computed.cost;
-  }
-
-  toCents(grossTotal, "gross_ht_cents");
-  toCents(costTotal, "cost_subtotal_cents");
-  const discountApplied = computeDiscountApplied(grossTotal, params.discount);
-  const commercialRounding = computeCommercialRounding(
-    grossTotal - discountApplied,
-    params.roundingMode,
-    params.roundingStepCents
-  );
-  const totalReduction = discountApplied + commercialRounding;
-  const netTotal = grossTotal - totalReduction;
-
-  const hasReduction = totalReduction > ZERO;
-  const reductions = hasReduction
-    ? allocateExactTrusted(totalReduction, lineKeys, grossWeights)
-    : null;
-  const nets = hasReduction ? new Array<bigint>(lineCount) : grossWeights;
-  if (hasReduction && reductions) {
-    for (let i = 0; i < lineCount; i += 1) {
-      nets[i] = grossWeights[i] - reductions[i];
-    }
-  }
-
-  const { groups, lineTax } = computeTaxByRateFromArrays(
-    lineKeys,
-    pricedFlags,
-    taxRates,
-    nets,
-    params.reverseCharge
-  );
-  let taxTotal = ZERO;
-  for (let i = 0; i < groups.length; i += 1) {
-    taxTotal += groups[i].tax;
-  }
-  const ttcTotal = netTotal + taxTotal;
-  toCents(ttcTotal, "total_ttc_cents");
-
-  const warnings: EstimateV3Warning[] = [];
-  const resultLines = new Array<EstimateV3LineResult>(lineCount);
-  let sumNets = ZERO;
-  let sumLineTax = ZERO;
-  let boundsOk = true;
-  let foMoOk = true;
-  let laborSplitOk = true;
-
-  for (let i = 0; i < lineCount; i += 1) {
-    const line = lines[i];
-    const computed = gross[i];
-    if (!computed.priced) {
-      warnings.push({ code: "ESTIMATE_V3_LINE_NOT_PRICED", line_id: line.id, pricing_status: line.pricingStatus });
-    } else if (computed.laborRateMissing) {
-      warnings.push({ code: "ESTIMATE_V3_LABOR_RATE_MISSING", line_id: line.id });
-    }
-
-    const reduction = reductions ? reductions[i] : ZERO;
-    const net = nets[i];
-    const tax = lineTax[i];
-    let fo: bigint;
-    let mo: bigint;
-    let atelier: bigint;
-    let chantier: bigint;
-
-    if (reduction === ZERO) {
-      fo = computed.grossFo;
-      mo = computed.grossMo;
-      atelier = computed.grossMoAtelier;
-      chantier = computed.grossMoChantier;
-    } else {
-      [fo, mo] = allocateExactPair(net, computed.grossFo, computed.grossMo);
-      if (computed.laborSplit) {
-        [atelier, chantier] = allocateExactPair(mo, computed.grossMoAtelier, computed.grossMoChantier);
-      } else {
-        // Sans ventilation, le brut chantier porte toute la MO : le net chantier aussi (I-01).
-        atelier = ZERO;
-        chantier = mo;
-      }
-    }
-
-    sumNets += net;
-    sumLineTax += tax;
-    if (net < ZERO || net > computed.gross) boundsOk = false;
-    if (fo + mo !== net) foMoOk = false;
-    if (
-      atelier + chantier !== mo ||
-      computed.grossMoAtelier + computed.grossMoChantier !== computed.grossMo
-    ) {
-      laborSplitOk = false;
-    }
-
-    const lineTtc = net + tax;
-    if (lineTtc > INT32_MAX) {
-      throw amountOverflow(`items[${line.itemIndex}].line_total_ttc_cents`);
-    }
-
-    resultLines[i] = {
-      id: line.id,
-      pu_ht_cents: computed.pu === null ? null : Number(computed.pu),
-      gross_ht_cents: Number(computed.gross),
-      gross_fo_ht_cents: Number(computed.grossFo),
-      gross_mo_ht_cents: Number(computed.grossMo),
-      gross_mo_atelier_ht_cents: Number(computed.grossMoAtelier),
-      gross_mo_chantier_ht_cents: Number(computed.grossMoChantier),
-      cost_ht_cents: Number(computed.cost),
-      reduction_cents: Number(reduction),
-      line_total_ht_cents: Number(net),
-      snapshot_fo_ht_cents: Number(fo),
-      snapshot_mo_ht_cents: Number(mo),
-      snapshot_mo_atelier_ht_cents: Number(atelier),
-      snapshot_mo_chantier_ht_cents: Number(chantier),
-      line_tax_cents: Number(tax),
-      line_total_ttc_cents: Number(lineTtc),
-      h_mo: computed.hoursMo,
-      h_mo_atelier: computed.hoursMoAtelier,
-      h_mo_chantier: computed.hoursMoChantier,
-      pricing_status: line.pricingStatus,
-      tax_rate_bp: Number(line.taxRateBp),
-      labor_split: computed.laborSplit,
-      computed_pu_ht_cents: computed.computedPu === null ? null : Number(computed.computedPu),
-      pu_imposed: computed.imposed,
-    };
-  }
-
-  const taxBreakdownRows = new Array<EstimateV3TaxBreakdownRow>(groups.length);
-  for (let i = 0; i < groups.length; i += 1) {
-    const group = groups[i];
-    taxBreakdownRows[i] = {
-      rate_bp: Number(group.rateBp),
-      base_cents: Number(group.base),
-      tax_cents: Number(group.tax),
-    };
-  }
-
-  const totals: EstimateV3CanonicalTotals = {
-    gross_ht_cents: Number(grossTotal),
-    discount_applied_cents: Number(discountApplied),
-    commercial_rounding_cents: Number(commercialRounding),
-    total_ht_cents: Number(netTotal),
-    total_tax_cents: toCents(taxTotal, "total_tax_cents"),
-    total_ttc_cents: Number(ttcTotal),
-    rounding_adjustment_cents: 0,
-    cost_subtotal_cents: Number(costTotal),
-    realized_sale_coefficient: realizedSaleCoefficient(netTotal, costTotal),
-    tax_breakdown: taxBreakdownRows,
-  };
-
-  // Invariants du §4 (défaut du moteur s'ils cassent : jamais rendus comme un résultat).
-  assertEngineInvariant(sumNets === netTotal, "Σ nets = HT");
-  assertEngineInvariant(boundsOk, "0 <= net <= brut");
-  assertEngineInvariant(sumLineTax === taxTotal, "Σ TVA de ligne = Σ T_r");
-  assertEngineInvariant(netTotal >= ZERO && netTotal <= INT32_MAX, "HT dans l'entier PostgreSQL");
-  assertEngineInvariant(foMoOk, "FO net + MO net = net");
-  assertEngineInvariant(laborSplitOk, "atelier + chantier = MO");
-  assertEngineInvariant(commercialRounding < params.roundingStepCents, "A < pas");
-
-  const discount: EstimateV3DiscountSummary = {
-    kind: params.discount.kind,
-    requested_cents: params.discount.kind === "amount" ? Number(params.discount.requestedCents) : null,
-    rate_bp: params.discount.kind === "rate" ? Number(params.discount.rateBp) : null,
-    base_cents: Number(grossTotal),
-    applied_cents: Number(discountApplied),
-  };
-
-  return {
-    engine: 3,
-    params: resolvedParams(params),
-    lines: resultLines,
-    totals,
-    discount,
-    commercial_rounding: {
-      mode: params.roundingMode,
-      step_cents: Number(params.roundingStepCents),
-      applied_cents: Number(commercialRounding),
-    },
-    warnings,
-  };
-}
-
 /** Calcul v3 d'une entrée typée (façade, éditeur). */
 export function computeEstimateV3Breakdown(input: EstimateV3Input): EstimateV3Breakdown {
   return computeEstimateV3BreakdownFromUnknown(input);
@@ -323,31 +116,7 @@ function derivedHoursNum(qU: number, qS: number, hU: number, hS: number): string
   return formatHours3Num(units);
 }
 
-/**
- * Même calcul sur une entrée non typée : tout écart de forme est refusé. `canonical` applique le
- * contrat JSON du jumeau SQL (nombres JSON seulement, adaptateur `computeEstimateV3Canonical`).
- *
- * Exécute la lecture + calcul brut en une passe sur des tableaux typés `Int32Array` sans `BigInt`
- * ni objets intermédiaires sur le chemin nominal (repli `BigInt` automatique par ligne dès qu'un
- * intermédiaire approche `MAX_EXACT_SAFE`, en ventilation MO, ou en débordement), en préservant
- * strictement l'ordre des erreurs (`ESTIMATE_V3_INPUT_INVALID` avant `ESTIMATE_AMOUNT_OVERFLOW`).
- */
-export function computeEstimateV3BreakdownFromUnknown(
-  rawInput: unknown,
-  mode: DecimalReadMode = "editor"
-): EstimateV3Breakdown {
-  if (!isBag(rawInput)) throw invalidInput("input", "objet { params, items } attendu");
-  const params = normalizeV3Params(rawInput.params, mode);
-  if (!Array.isArray(rawInput.items)) throw invalidInput("items", "tableau attendu");
-
-  const rawItems = rawInput.items;
-  const rawLen = rawItems.length;
-  const cFoU = Number(params.saleCoefficientFo.units);
-  const cFoS = params.saleCoefficientFo.scale;
-  const cMoU = Number(params.saleCoefficientMo.units);
-  const cMoS = params.saleCoefficientMo.scale;
-  const laborSplitEnabled = params.laborSplitEnabled;
-
+function createGrossColumns(rawLen: number) {
   const itemIdxArr = new Int32Array(rawLen);
   const taxRateArr = new Int32Array(rawLen);
   const puArr = new Int32Array(rawLen);
@@ -366,8 +135,144 @@ export function computeEstimateV3BreakdownFromUnknown(
   const hoursMoArr: (string | null)[] = [];
   const hoursAtArr: (string | null)[] = [];
   const hoursChArr: (string | null)[] = [];
+  return {
+    itemIdxArr, taxRateArr, puArr, grossArr, grossFoArr, grossMoArr, grossAtArr,
+    grossChArr, costArr, pricedArr, flagsArr, computedPuByLine,
+    lineKeys, statusArr, hoursMoArr, hoursAtArr, hoursChArr,
+  };
+}
 
-  const seen = new Set<string>();
+type GrossSnapshot = {
+  params: NormalizedV3Params;
+  columns: ReturnType<typeof createGrossColumns>;
+  items: EstimateV3ItemInput[];
+};
+
+// Ne conserver que les valeurs du contrat (y compris les champs hérités),
+// jamais une référence à un objet de saisie modifiable.
+function snapshotInput(item: EstimateV3ItemInput): EstimateV3ItemInput {
+  return {
+    id: item.id,
+    item_type: item.item_type,
+    parent_id: item.parent_id,
+    quantity: item.quantity,
+    unit_price_ht_cents: item.unit_price_ht_cents,
+    k_fo: item.k_fo,
+    fo_provision: item.fo_provision,
+    h_mo_per_unit: item.h_mo_per_unit,
+    h_mo_atelier_per_unit: item.h_mo_atelier_per_unit,
+    h_mo_chantier_per_unit: item.h_mo_chantier_per_unit,
+    h_mo_majoration: item.h_mo_majoration,
+    k_mo: item.k_mo,
+    k_mo_atelier: item.k_mo_atelier,
+    k_mo_chantier: item.k_mo_chantier,
+    labor_rate_cents: item.labor_rate_cents,
+    labor_rate_atelier_cents: item.labor_rate_atelier_cents,
+    labor_rate_chantier_cents: item.labor_rate_chantier_cents,
+    imposed_pu_ht_cents: item.imposed_pu_ht_cents,
+    pricing_status: item.pricing_status,
+    tax_rate_bp: item.tax_rate_bp,
+    unit_code: item.unit_code,
+  };
+}
+
+function sameV3LineInputFields(left: EstimateV3ItemInput, right: EstimateV3ItemInput): boolean {
+  return (
+    left.id === right.id &&
+    left.parent_id === right.parent_id &&
+    Object.is(left.quantity, right.quantity) &&
+    Object.is(left.unit_price_ht_cents, right.unit_price_ht_cents) &&
+    Object.is(left.k_fo, right.k_fo) &&
+    Object.is(left.fo_provision, right.fo_provision) &&
+    Object.is(left.h_mo_per_unit, right.h_mo_per_unit) &&
+    Object.is(left.h_mo_atelier_per_unit, right.h_mo_atelier_per_unit) &&
+    Object.is(left.h_mo_chantier_per_unit, right.h_mo_chantier_per_unit) &&
+    Object.is(left.h_mo_majoration, right.h_mo_majoration) &&
+    Object.is(left.k_mo, right.k_mo) &&
+    Object.is(left.k_mo_atelier, right.k_mo_atelier) &&
+    Object.is(left.k_mo_chantier, right.k_mo_chantier) &&
+    Object.is(left.labor_rate_cents, right.labor_rate_cents) &&
+    Object.is(left.labor_rate_atelier_cents, right.labor_rate_atelier_cents) &&
+    Object.is(left.labor_rate_chantier_cents, right.labor_rate_chantier_cents) &&
+    Object.is(left.imposed_pu_ht_cents ?? null, right.imposed_pu_ht_cents ?? null) &&
+    left.pricing_status === right.pricing_status &&
+    Object.is(left.tax_rate_bp, right.tax_rate_bp) &&
+    left.unit_code === right.unit_code
+  );
+}
+
+function reusableGross(snapshot: GrossSnapshot | undefined, params: NormalizedV3Params, items: unknown[]) {
+  if (!snapshot) return;
+  const prior = snapshot.params;
+  if (items.length !== snapshot.items.length ||
+    prior.saleCoefficientFo.units !== params.saleCoefficientFo.units ||
+    prior.saleCoefficientFo.scale !== params.saleCoefficientFo.scale ||
+    prior.saleCoefficientMo.units !== params.saleCoefficientMo.units ||
+    prior.saleCoefficientMo.scale !== params.saleCoefficientMo.scale ||
+    prior.laborSplitEnabled !== params.laborSplitEnabled) return;
+
+  // Réutiliser les colonnes d'une ligne restée à sa place même en cas de
+  // déplacement ailleurs. Seul un ordre identique garantit l'unicité des ids.
+  let sameOrder = true;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (!isBag(item) || item.item_type !== "line") return;
+    if (item.id !== snapshot.items[i].id) sameOrder = false;
+  }
+  return { ...snapshot, sameOrder };
+}
+
+/** Un cache privé par aperçu. Les répartitions et les erreurs suivent le moteur complet. */
+export function createEstimateV3IncrementalBreakdownRunner(): (input: EstimateV3Input) => EstimateV3Breakdown {
+  const cache: { current?: GrossSnapshot } = {};
+  return (input) => computeBreakdown(input, "editor", cache);
+}
+
+/**
+ * Même calcul sur une entrée non typée : tout écart de forme est refusé. `canonical` applique le
+ * contrat JSON du jumeau SQL (nombres JSON seulement, adaptateur `computeEstimateV3Canonical`).
+ *
+ * Exécute la lecture + calcul brut en une passe sur des tableaux typés `Int32Array` sans `BigInt`
+ * ni objets intermédiaires sur le chemin nominal (repli `BigInt` automatique par ligne dès qu'un
+ * intermédiaire approche `MAX_EXACT_SAFE`, en cas de PU imposé ou en débordement), en préservant
+ * strictement l'ordre des erreurs (`ESTIMATE_V3_INPUT_INVALID` avant `ESTIMATE_AMOUNT_OVERFLOW`).
+ */
+export function computeEstimateV3BreakdownFromUnknown(
+  rawInput: unknown,
+  mode: DecimalReadMode = "editor"
+): EstimateV3Breakdown {
+  return computeBreakdown(rawInput, mode);
+}
+
+function computeBreakdown(
+  rawInput: unknown,
+  mode: DecimalReadMode,
+  cache?: { current?: GrossSnapshot }
+): EstimateV3Breakdown {
+  if (!isBag(rawInput)) throw invalidInput("input", "objet { params, items } attendu");
+  const params = normalizeV3Params(rawInput.params, mode);
+  if (!Array.isArray(rawInput.items)) throw invalidInput("items", "tableau attendu");
+
+  const rawItems = rawInput.items;
+  const rawLen = rawItems.length;
+  const cFoU = Number(params.saleCoefficientFo.units);
+  const cFoS = params.saleCoefficientFo.scale;
+  const cMoU = Number(params.saleCoefficientMo.units);
+  const cMoS = params.saleCoefficientMo.scale;
+  const laborSplitEnabled = params.laborSplitEnabled;
+
+  const previous = reusableGross(cache?.current, params, rawItems);
+  // Les colonnes seront modifiées en place. Ne jamais republier un calcul interrompu.
+  if (cache) cache.current = undefined;
+  const columns = previous?.columns ?? createGrossColumns(rawLen);
+  const snapshots = cache ? previous?.items ?? new Array<EstimateV3ItemInput>(rawLen) : undefined;
+  const {
+    itemIdxArr, taxRateArr, puArr, grossArr, grossFoArr, grossMoArr, grossAtArr,
+    grossChArr, costArr, pricedArr, flagsArr, computedPuByLine,
+    lineKeys, statusArr, hoursMoArr, hoursAtArr, hoursChArr,
+  } = columns;
+
+  const seen = previous?.sameOrder ? null : new Set<string>();
   const lastValidParent = { raw: null as string | null };
   let firstOverflowField: string | null = null;
   let lineCount = 0;
@@ -391,11 +296,11 @@ export function computeEstimateV3BreakdownFromUnknown(
     }
     const li = lineCount;
     lineCount += 1;
-    lineKeys.push(id);
-    statusArr.push(normalized.pricingStatus);
-    hoursMoArr.push(computed.hoursMo);
-    hoursAtArr.push(computed.hoursMoAtelier);
-    hoursChArr.push(computed.hoursMoChantier);
+    lineKeys[li] = id;
+    statusArr[li] = normalized.pricingStatus;
+    hoursMoArr[li] = computed.hoursMo;
+    hoursAtArr[li] = computed.hoursMoAtelier;
+    hoursChArr[li] = computed.hoursMoChantier;
     itemIdxArr[li] = itemIndex;
     taxRateArr[li] = Number(normalized.taxRateBp);
     pricedArr[li] = computed.priced ? 1 : 0;
@@ -424,10 +329,26 @@ export function computeEstimateV3BreakdownFromUnknown(
     if (item.item_type !== "section" && item.item_type !== "line") {
       throw invalidInput(`items[${index}].item_type`, "« section » ou « line » attendu");
     }
-    const id = normalizeItemIdentity(item, index, lastValidParent);
-    if (seen.has(id)) throw invalidInput(`items[${index}].id`, "identifiant d'élément en double");
-    seen.add(id);
+    // Après un dépassement, les indices ne sont plus alignés. Relire le
+    // reste pour conserver la priorité d'une éventuelle erreur de saisie.
+    const reuse = previous && lineCount === index &&
+      sameV3LineInputFields(previous.items[index], item as EstimateV3ItemInput);
+    const id = reuse ? lineKeys[index] : normalizeItemIdentity(item, index, lastValidParent);
+    if (seen) {
+      if (seen.has(id)) throw invalidInput(`items[${index}].id`, "identifiant d'élément en double");
+      seen.add(id);
+    }
     if (item.item_type === "section") continue;
+    if (reuse) {
+      const gross = grossArr[index];
+      grossTotal += gross;
+      costTotal += costArr[index];
+      if (gross > maxGross) maxGross = gross;
+      lineCount++;
+      continue;
+    }
+    if (previous && (flagsArr[index] & FLAG_PU_IMPOSED)) computedPuByLine.delete(index);
+    if (snapshots) snapshots[index] = snapshotInput(item as EstimateV3ItemInput);
 
     const status = item.pricing_status;
     if (typeof status !== "string" || !PRICING_STATUSES.has(status)) {
@@ -576,25 +497,29 @@ export function computeEstimateV3BreakdownFromUnknown(
     }
 
     // 11. k_mo_atelier (optionnel)
-    let kMoAtNonNeutral = false;
+    let kAtU = 1;
+    let kAtS = 0;
     const rawKMoAt = item.k_mo_atelier;
     if (rawKMoAt !== null && rawKMoAt !== undefined) {
       if (!parseDecimalToNum(rawKMoAt, index, "k_mo_atelier", COST_COEFFICIENT_BOUNDS, mode)) {
         pushBigIntFallbackLine(item, index, id);
         continue;
       }
-      kMoAtNonNeutral = !(PARSED_NUM_DEC.s === 0 && PARSED_NUM_DEC.u === 1);
+      kAtU = PARSED_NUM_DEC.u;
+      kAtS = PARSED_NUM_DEC.s;
     }
 
     // 12. k_mo_chantier (optionnel)
-    let kMoChNonNeutral = false;
+    let kChU = 1;
+    let kChS = 0;
     const rawKMoCh = item.k_mo_chantier;
     if (rawKMoCh !== null && rawKMoCh !== undefined) {
       if (!parseDecimalToNum(rawKMoCh, index, "k_mo_chantier", COST_COEFFICIENT_BOUNDS, mode)) {
         pushBigIntFallbackLine(item, index, id);
         continue;
       }
-      kMoChNonNeutral = !(PARSED_NUM_DEC.s === 0 && PARSED_NUM_DEC.u === 1);
+      kChU = PARSED_NUM_DEC.u;
+      kChS = PARSED_NUM_DEC.s;
     }
 
     // 13. labor_rate_cents (optionnel)
@@ -612,6 +537,7 @@ export function computeEstimateV3BreakdownFromUnknown(
 
     // 14. labor_rate_atelier_cents (optionnel)
     let rAtPresent = false;
+    let rAtU = 0;
     const rawRateAt = item.labor_rate_atelier_cents;
     if (rawRateAt !== null && rawRateAt !== undefined) {
       if (!parseDecimalToNum(rawRateAt, index, "labor_rate_atelier_cents", INTEGER_BOUNDS, mode)) {
@@ -619,10 +545,12 @@ export function computeEstimateV3BreakdownFromUnknown(
         continue;
       }
       rAtPresent = true;
+      rAtU = PARSED_NUM_DEC.u;
     }
 
     // 15. labor_rate_chantier_cents (optionnel)
     let rChPresent = false;
+    let rChU = 0;
     const rawRateCh = item.labor_rate_chantier_cents;
     if (rawRateCh !== null && rawRateCh !== undefined) {
       if (!parseDecimalToNum(rawRateCh, index, "labor_rate_chantier_cents", INTEGER_BOUNDS, mode)) {
@@ -630,6 +558,7 @@ export function computeEstimateV3BreakdownFromUnknown(
         continue;
       }
       rChPresent = true;
+      rChU = PARSED_NUM_DEC.u;
     }
 
     const laborSplit =
@@ -638,27 +567,26 @@ export function computeEstimateV3BreakdownFromUnknown(
         (hChPresent && hChU > 0) ||
         rAtPresent ||
         rChPresent ||
-        kMoAtNonNeutral ||
-        kMoChNonNeutral);
-
-    if (laborSplit) {
-      pushBigIntFallbackLine(item, index, id);
-      continue;
-    }
+        kAtU !== 1 || kAtS !== 0 ||
+        kChU !== 1 || kChS !== 0);
 
     const priced = status === "priced";
     if (!priced) {
       const li = lineCount;
       lineCount += 1;
-      lineKeys.push(id);
-      statusArr.push(status as EstimateV3PricingStatus);
-      hoursMoArr.push(hPresent ? "0.000" : null);
-      hoursAtArr.push(hAtPresent ? "0.000" : null);
-      hoursChArr.push(hChPresent ? "0.000" : null);
+      lineKeys[li] = id;
+      statusArr[li] = status as EstimateV3PricingStatus;
+      hoursMoArr[li] = hPresent ? "0.000" : null;
+      hoursAtArr[li] = hAtPresent ? "0.000" : null;
+      hoursChArr[li] = hChPresent ? "0.000" : null;
       itemIdxArr[li] = index;
       taxRateArr[li] = taxRateBp;
       pricedArr[li] = 0;
-      flagsArr[li] = 0;
+      flagsArr[li] = laborSplit ? FLAG_LABOR_SPLIT : 0;
+      if (previous) {
+        puArr[li] = grossArr[li] = grossFoArr[li] = grossMoArr[li] = 0;
+        grossAtArr[li] = grossChArr[li] = costArr[li] = 0;
+      }
       continue;
     }
 
@@ -692,10 +620,34 @@ export function computeEstimateV3BreakdownFromUnknown(
     }
 
     // MO_u = maj × h × t × k_mo
-    const laborRateMissing = hPresent && hU > 0 && !rPresent;
+    const laborRateMissing = laborSplit
+      ? (hAtU > 0 && !rAtPresent) || (hChU > 0 && !rChPresent)
+      : hU > 0 && !rPresent;
     let moU = 0;
     let moS = 0;
-    if (hPresent && hU > 0 && rPresent && rU > 0 && kmoU > 0 && majU > 0) {
+    let atelierWeight = 0;
+    let chantierWeight = 0;
+    if (laborSplit) {
+      // Même échelle avant addition. Aucune part n'est arrondie séparément.
+      const atU = hAtU * rAtU * kAtU;
+      const chU = hChU * rChU * kChU;
+      const atS = atU === 0 ? 0 : hAtS + kAtS;
+      const chS = chU === 0 ? 0 : hChS + kChS;
+      const scale = Math.max(atS, chS);
+      if (atU >= MAX_EXACT_SAFE || chU >= MAX_EXACT_SAFE || scale > 15) {
+        pushBigIntFallbackLine(item, index, id);
+        continue;
+      }
+      atelierWeight = atU * POW10_NUM[scale - atS];
+      chantierWeight = chU * POW10_NUM[scale - chS];
+      const sum = atelierWeight + chantierWeight;
+      moU = sum * majU;
+      moS = scale + majS;
+      if (sum >= MAX_EXACT_SAFE || moU >= MAX_EXACT_SAFE || moS > 15) {
+        pushBigIntFallbackLine(item, index, id);
+        continue;
+      }
+    } else if (hU > 0 && rU > 0 && kmoU > 0 && majU > 0) {
       const hr = hU * rU;
       const hrk = hr * kmoU;
       moU = hrk * majU;
@@ -776,24 +728,31 @@ export function computeEstimateV3BreakdownFromUnknown(
     allocateExactPairNum(grossVal, foSaleAligned, moSaleAligned);
     const grossFo = ALLOCATED_PAIR.a;
     const grossMo = ALLOCATED_PAIR.b;
+    let grossAtelier = 0;
+    if (laborSplit && grossMo > 0) {
+      // Sans PU imposé, majoration et coefficient de vente sont des facteurs
+      // communs non nuls dès que la part MO est positive. Le ratio est exact.
+      allocateExactPairNum(grossMo, atelierWeight, chantierWeight);
+      grossAtelier = ALLOCATED_PAIR.a;
+    }
 
     const li = lineCount;
     lineCount += 1;
-    lineKeys.push(id);
-    statusArr.push("priced");
-    hoursMoArr.push(hoursMo);
-    hoursAtArr.push(hoursAt);
-    hoursChArr.push(hoursCh);
+    lineKeys[li] = id;
+    statusArr[li] = "priced";
+    hoursMoArr[li] = hoursMo;
+    hoursAtArr[li] = hoursAt;
+    hoursChArr[li] = hoursCh;
     itemIdxArr[li] = index;
     taxRateArr[li] = taxRateBp;
     pricedArr[li] = 1;
-    flagsArr[li] = laborRateMissing ? FLAG_LABOR_RATE_MISSING : 0;
+    flagsArr[li] = (laborRateMissing ? FLAG_LABOR_RATE_MISSING : 0) | (laborSplit ? FLAG_LABOR_SPLIT : 0);
     puArr[li] = pu;
     grossArr[li] = grossVal;
     grossFoArr[li] = grossFo;
     grossMoArr[li] = grossMo;
-    grossAtArr[li] = 0;
-    grossChArr[li] = grossMo;
+    grossAtArr[li] = grossAtelier;
+    grossChArr[li] = grossMo - grossAtelier;
     costArr[li] = costVal;
     grossTotal += grossVal;
     costTotal += costVal;
@@ -978,6 +937,7 @@ export function computeEstimateV3BreakdownFromUnknown(
     applied_cents: discountApplied,
   };
 
+  if (cache && snapshots && lineCount === rawLen) cache.current = { params, columns, items: snapshots };
   return {
     engine: 3,
     params: resolvedParams(params),
@@ -990,124 +950,5 @@ export function computeEstimateV3BreakdownFromUnknown(
       applied_cents: commercialRounding,
     },
     warnings,
-  };
-}
-
-type CachedV3GrossLine = {
-  snapshot: EstimateV3ItemInput;
-  normalized: NormalizedV3Line;
-  gross: V3LineGross;
-};
-
-function sameV3LineInputFields(left: EstimateV3ItemInput, right: EstimateV3ItemInput): boolean {
-  return (
-    left.id === right.id &&
-    left.parent_id === right.parent_id &&
-    Object.is(left.quantity, right.quantity) &&
-    Object.is(left.unit_price_ht_cents, right.unit_price_ht_cents) &&
-    Object.is(left.k_fo, right.k_fo) &&
-    Object.is(left.fo_provision, right.fo_provision) &&
-    Object.is(left.h_mo_per_unit, right.h_mo_per_unit) &&
-    Object.is(left.h_mo_atelier_per_unit, right.h_mo_atelier_per_unit) &&
-    Object.is(left.h_mo_chantier_per_unit, right.h_mo_chantier_per_unit) &&
-    Object.is(left.h_mo_majoration, right.h_mo_majoration) &&
-    Object.is(left.k_mo, right.k_mo) &&
-    Object.is(left.k_mo_atelier, right.k_mo_atelier) &&
-    Object.is(left.k_mo_chantier, right.k_mo_chantier) &&
-    Object.is(left.labor_rate_cents, right.labor_rate_cents) &&
-    Object.is(left.labor_rate_atelier_cents, right.labor_rate_atelier_cents) &&
-    Object.is(left.labor_rate_chantier_cents, right.labor_rate_chantier_cents) &&
-    Object.is(left.imposed_pu_ht_cents ?? null, right.imposed_pu_ht_cents ?? null) &&
-    left.pricing_status === right.pricing_status &&
-    Object.is(left.tax_rate_bp, right.tax_rate_bp) &&
-    left.unit_code === right.unit_code
-  );
-}
-
-/**
- * Exécuteur incrémental pour l'aperçu éditeur v3 : mémorise `NormalizedV3Line` et `V3LineGross`
- * par ligne tant que les coefficients de vente, le flag de ventilation et les champs de la ligne
- * sont inchangés. Une édition d'une ligne ne recalcule que cette ligne + la répartition globale.
- * Sortie 100 % bit-exacte avec `computeEstimateV3Breakdown`.
- */
-export function createEstimateV3IncrementalBreakdownRunner(): (input: EstimateV3Input) => EstimateV3Breakdown {
-  let cachedFoUnits = ZERO;
-  let cachedFoScale = -1;
-  let cachedMoUnits = ZERO;
-  let cachedMoScale = -1;
-  let cachedLaborSplit = false;
-  let lineCache = new Map<string, CachedV3GrossLine>();
-
-  return (input: EstimateV3Input): EstimateV3Breakdown => {
-    const params = normalizeV3Params(input.params, "editor");
-    const paramsChanged =
-      params.saleCoefficientFo.units !== cachedFoUnits ||
-      params.saleCoefficientFo.scale !== cachedFoScale ||
-      params.saleCoefficientMo.units !== cachedMoUnits ||
-      params.saleCoefficientMo.scale !== cachedMoScale ||
-      params.laborSplitEnabled !== cachedLaborSplit;
-
-    if (paramsChanged) {
-      cachedFoUnits = params.saleCoefficientFo.units;
-      cachedFoScale = params.saleCoefficientFo.scale;
-      cachedMoUnits = params.saleCoefficientMo.units;
-      cachedMoScale = params.saleCoefficientMo.scale;
-      cachedLaborSplit = params.laborSplitEnabled;
-      lineCache = new Map();
-    }
-
-    const rawItems = input.items;
-    const lineCount = rawItems.length;
-    const seen = new Set<string>();
-    const lines: NormalizedV3Line[] = [];
-    const gross: V3LineGross[] = [];
-    const nextCache = new Map<string, CachedV3GrossLine>();
-
-    for (let index = 0; index < lineCount; index += 1) {
-      const item = rawItems[index];
-      if (!item || item.item_type !== "line" || typeof item.id !== "string") {
-        // Fallback complet si des sections ou une entrée non conforme sont présentes.
-        return computeEstimateV3BreakdownFromUnknown(input, "editor");
-      }
-      const lowerId = normalizeLowerUuid(item.id);
-      if (lowerId === null || seen.has(lowerId)) {
-        return computeEstimateV3BreakdownFromUnknown(input, "editor");
-      }
-      seen.add(lowerId);
-
-      const cached = lineCache.get(lowerId);
-      if (cached && sameV3LineInputFields(cached.snapshot, item)) {
-        const normalized =
-          cached.normalized.itemIndex === index
-            ? cached.normalized
-            : { ...cached.normalized, itemIndex: index };
-        lines.push(normalized);
-        gross.push(cached.gross);
-        nextCache.set(lowerId, { snapshot: cached.snapshot, normalized, gross: cached.gross });
-        continue;
-      }
-
-      if (
-        item.parent_id !== null &&
-        item.parent_id !== undefined &&
-        (typeof item.parent_id !== "string" || normalizeLowerUuid(item.parent_id) === null)
-      ) {
-        return computeEstimateV3BreakdownFromUnknown(input, "editor");
-      }
-
-      const normalized = normalizeV3LineBag(
-        item as unknown as Record<string, unknown>,
-        index,
-        lowerId,
-        "editor"
-      );
-      const computedGross = computeV3LineGross(normalized, params);
-      lines.push(normalized);
-      gross.push(computedGross);
-      nextCache.set(lowerId, { snapshot: { ...item }, normalized, gross: computedGross });
-    }
-
-    lineCache = nextCache;
-    return finalizeV3Breakdown(params, lines, gross);
   };
 }

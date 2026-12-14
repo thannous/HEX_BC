@@ -1,4 +1,5 @@
 import { effectiveKfoValue } from "@/lib/estimates/unified-kfo";
+import { readEstimateEditorUnit } from "@/lib/estimates/editor-items";
 import { parseKfoDraft } from "@/lib/estimates/editor-values";
 import {
   SPREADSHEET_COLUMN_KEYS,
@@ -33,7 +34,7 @@ export type EstimateGridCellContext = {
   currency: SupportedEstimateCurrency;
   supplyTypeOptions: readonly EstimateTypeOption[];
   laborRoleOptions: readonly EstimateTypeOption[];
-  /** v1 only: the unit text shown for each line (draft over stored value). */
+  /** v1 only: sparse drafts keyed by server or temporary id. */
   legacyUnitByItemId: Readonly<Record<string, string>>;
 };
 
@@ -182,7 +183,7 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
   }),
   [K.unit]: {
     read: (item, context) =>
-      context.isV3 ? (item.unit_code ?? "") : (context.legacyUnitByItemId[item.id] ?? item.description ?? ""),
+      context.isV3 ? (item.unit_code ?? "") : readEstimateEditorUnit(item, context.legacyUnitByItemId),
     parse: (text, item, context) => {
       if (!context.isV3) {
         const value = singleLine(text);

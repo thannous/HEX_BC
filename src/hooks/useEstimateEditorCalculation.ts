@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import {
   computeEstimateBreakdown,
@@ -13,7 +13,7 @@ import {
 } from "@/lib/estimate-calculations";
 import { type CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
 import type { EstimateV3Breakdown } from "@/lib/estimates/engine-v3";
-import { applyEstimateV3PreviewToItems, indexEstimateV3Lines } from "@/lib/estimates/v3-editor";
+import { createEstimateV3Projection, indexEstimateV3Lines, type EstimateV3LineIndex } from "@/lib/estimates/v3-editor";
 import type {
   EditorEstimateItem,
   EstimateItem,
@@ -217,6 +217,7 @@ type EstimateEditorCalculationInput = {
 type EstimateEditorCalculationResult = {
   totals: EstimateTotals | null;
   editorDisplayItems: EditorEstimateItem[];
+  v3Lines: EstimateV3LineIndex;
   persistedTotals: EstimateTotals | null;
   /** Same calculation as `persistedTotals`, for rows about to be written. */
   computePersistedTotals: (items: EditorEstimateItem[]) => EstimateTotals | null;
@@ -514,10 +515,9 @@ export function useEstimateEditorCalculation(
     version,
   ]);
 
-  const editorDisplayItems = useMemo(() => {
-    if (isV3) return applyEstimateV3PreviewToItems(items, indexEstimateV3Lines(v3Breakdown));
-    return items;
-  }, [isV3, items, v3Breakdown]);
+  const v3Lines = useMemo(() => indexEstimateV3Lines(v3Breakdown), [v3Breakdown]);
+  const [projectLines] = useState(createEstimateV3Projection);
+  const editorDisplayItems = useMemo(() => projectLines(items, v3Lines), [items, projectLines, v3Lines]);
 
   const computePersistedTotals = useCallback(
     (nextItems: EditorEstimateItem[]) => {
@@ -561,6 +561,7 @@ export function useEstimateEditorCalculation(
   return {
     totals,
     editorDisplayItems,
+    v3Lines,
     persistedTotals,
     computePersistedTotals,
   };

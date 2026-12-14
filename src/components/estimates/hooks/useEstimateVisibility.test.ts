@@ -102,6 +102,11 @@ describe("useEstimateVisibility", () => {
       "line-3",
     ]);
     expect(result.current.itemById.has("line-2")).toBe(true);
+    expect(result.current.visibleLineIdList).toEqual(["line-1", "line-3"]);
+    expect(result.current.bulkMoveDestinations).toEqual([
+      { id: null, label: "Racine" }, { id: "section-1", label: "Section" },
+    ]);
+    expect(result.current.depthMap.get("line-2")).toBe(1);
   });
 
   // TI-746, review 1 (M4): « Lignes à chiffrer » shows the « Prix manquant » lines and the « Non chiffrée » ones.

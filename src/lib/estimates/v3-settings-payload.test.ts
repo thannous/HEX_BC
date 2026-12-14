@@ -258,6 +258,12 @@ describe("v3 settings save payload (lot 2, sous-lot 2.6)", () => {
 
     assertParity({ draft, lines: baseLines, laborRoles: roles1, laborSplitEnabled: false });
 
+    // The calling collection can retain its identity across rate changes.
+    roles1[0].hourly_rate_cents = 6550;
+    assertParity({ draft, lines: baseLines, laborRoles: roles1, laborSplitEnabled: false });
+    roles1[0].hourly_rate_cents = 5500;
+    assertParity({ draft, lines: baseLines, laborRoles: roles1, laborSplitEnabled: false });
+
     // Edit one line without changing order (skips sort, reuses untouched line inputs & gross)
     const editedLines = baseLines.map((line) =>
       line.id === line1Id ? { ...line, quantity: 15, unit_price_ht_cents: 3100 } : line
@@ -304,5 +310,12 @@ describe("v3 settings save payload (lot 2, sous-lot 2.6)", () => {
         laborSplitEnabled: false,
       })
     );
+
+    // The failed edit also removed the other lines. Re-validate with the same id and position.
+    const last = invalidLines.find(line => line.id === line1Id)!;
+    const reduced = { draft: nextDraft, lines: [last], laborRoles: roles2, laborSplitEnabled: true };
+    expect(calculator(reduced).breakdown).toBeNull();
+    assertParity({ ...reduced, lines: [{ ...last, pricing_status: "priced" }] });
+    assertParity({ draft, lines: baseLines, laborRoles: roles1, laborSplitEnabled: false });
   });
 });

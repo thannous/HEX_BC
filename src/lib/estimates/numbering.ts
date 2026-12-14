@@ -16,6 +16,24 @@ function sortByPositionThenId(
   return left.id.localeCompare(right.id);
 }
 
+/** One grid, one numbering. Keep only the tree fields, never previous quote lines. */
+export function createEstimateItemNumberingSelector() {
+  let tree: EstimateNumberingItem[] = [];
+  let numbers: Record<string, string> = {};
+  return (items: readonly EstimateNumberingItem[]) => {
+    if (tree.length === items.length && items.every((item, i) => {
+      const row = tree[i];
+      return item.id === row.id && item.parent_id === row.parent_id &&
+        item.position === row.position && item.item_type === row.item_type;
+    })) return numbers;
+
+    const next = computeEstimateItemNumbering(items);
+    tree = items.map(({ id, parent_id, position, item_type }) => ({ id, parent_id, position, item_type }));
+    numbers = next;
+    return numbers;
+  };
+}
+
 export function computeEstimateItemNumbering(
   sourceItems: readonly EstimateNumberingItem[]
 ) {
