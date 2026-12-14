@@ -66,6 +66,24 @@
       "manifest": "server/app/dashboard/affaires/[projectId]/plans/comparer/page_client-reference-manifest.js",
       "maxRawBytes": 480000,
       "maxGzipBytes": 172000
+    },
+    {
+      "name": "estimate-detail",
+      "manifest": "server/app/dashboard/estimates/[versionId]/page_client-reference-manifest.js",
+      "maxRawBytes": 725000,
+      "maxGzipBytes": 243000
+    },
+    {
+      "name": "estimate-editor",
+      "manifest": "server/app/dashboard/estimates/[versionId]/edit/page_client-reference-manifest.js",
+      "maxRawBytes": 1705000,
+      "maxGzipBytes": 552000
+    },
+    {
+      "name": "estimate-print",
+      "manifest": "server/app/dashboard/estimates/[versionId]/print/page_client-reference-manifest.js",
+      "maxRawBytes": 635000,
+      "maxGzipBytes": 218000
     }
   ]
 }
