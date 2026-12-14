@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import ExcelJS from "exceljs";
+import { callServerAction, serverActionId } from "./server-action";
 import { createClient } from "@supabase/supabase-js";
 import type { Browser } from "@e2e-dev/web";
 import { expect, type App, type Screen } from "e2e";
@@ -258,28 +259,52 @@ export async function retainReference(c: Case, key: "A" | "B") {
 }
 
 export async function createRegister(c: Case) {
-  // Every fixture project has exactly one version; the hub selects it itself.
-  // The ordinary read below verifies that the canonical entry used that ID.
-  await c.app.open(`/dashboard/affaires/${c.scenario.projectId}#register`);
   const entries = [
     { key: "H1", kind: "assumption", text: "ARMY hypothèse : accès de pose disponibles en zone B ; à confirmer." },
     { key: "M1", kind: "missing_piece", text: "ARMY pièce manquante : détail D-B des traversées en zone B." },
   ];
+  // Owned variants use the same two user actions as the nominal form,
+  // in order, while the browser still holds the editor session.
+  const path = `/dashboard/affaires/${c.scenario.projectId}`;
+  const prepared = process.env.E2E_CALC_V3_OWNED_STACK === "1" && c.scenario !== c.fixture.scenarios.nominal;
+  if (prepared) {
+    const action = await serverActionId("createAffaireRegisterEntryAction");
+    for (const entry of entries) {
+      const result = await callServerAction(c.browser, action, {
+        projectId: c.scenario.projectId, versionId: c.scenario.versionId, kind: entry.kind,
+        text: entry.text, severity: "warning", scopeType: "lot", scopeId: c.scenario.sectionB,
+        scopeRef: null, scopeLabel: null, sourceFileName: null,
+      }, path);
+      expect([result.status, result.ok, result.digest]).toEqual([200, true, null]);
+    }
+  }
+  await c.app.open(path + "#register");
   for (const entry of entries) {
-    // The plus is decorative; use the compact register's accessible label.
-    await c.screen.getByRole("button", "Ajouter un point", { exact: true }).tap();
-    await c.screen.getByLabel("Type", { exact: true }).selectOption({ value: entry.kind });
-    await c.screen.getByLabel("Sévérité", { exact: true }).selectOption({ value: "warning" });
-    await c.screen.getByLabel("Scope", { exact: true }).selectOption({ value: "lot" });
-    await c.screen.getByLabel("Lot cible", { exact: true }).selectOption({ value: c.scenario.sectionB });
-    await c.screen.getByLabel("Texte", { exact: true }).fill(entry.text);
-    await c.screen.getByRole("button", "Ajouter au registre", { exact: true }).tap();
-    await expect(c.screen.getByLabel("Texte", { exact: true })).toBeHidden();
+    if (!prepared) {
+      // The plus is decorative; use the compact register's accessible label.
+      await c.screen.getByRole("button", "Ajouter un point", { exact: true }).tap();
+      await c.screen.getByLabel("Type", { exact: true }).selectOption({ value: entry.kind });
+      await c.screen.getByLabel("Sévérité", { exact: true }).selectOption({ value: "warning" });
+      await c.screen.getByLabel("Scope", { exact: true }).selectOption({ value: "lot" });
+      await c.screen.getByLabel("Lot cible", { exact: true }).selectOption({ value: c.scenario.sectionB });
+      await c.screen.getByLabel("Texte", { exact: true }).fill(entry.text);
+      await c.screen.getByRole("button", "Ajouter au registre", { exact: true }).tap();
+      await expect(c.screen.getByLabel("Texte", { exact: true })).toBeHidden();
+    }
     // The register lists the point (the overview, read first and kept behind it, names it too).
     await expect(c.screen.getByTestId("register-entry").filter({ hasText: entry.text })).toBeVisible();
   }
   const client = await ordinaryClient(c);
-  const result = await client.from("affaire_register_entries").select("id,kind,code,text,status,scope_type,scope_id,version_id,origin_kind,is_active").eq("tenant_id", c.fixture.owner.tenantId).eq("project_id", c.scenario.projectId).order("kind");
+  const readRegister = () => client.from("affaire_register_entries").select("id,kind,code,text,status,scope_type,scope_id,version_id,origin_kind,is_active").eq("tenant_id", c.fixture.owner.tenantId).eq("project_id", c.scenario.projectId).order("kind");
+  // The dossier reconciles missing plans asynchronously. Its initial HTML
+  // can still list just the two manual points when the hub opens.
+  let result = await readRegister();
+  if (!result.error && !result.data.some((row) => row.code === "missing_plans")) {
+    await expect.poll(async () => {
+      result = await readRegister();
+      return result.error !== null || result.data.some((row) => row.code === "missing_plans");
+    }, { timeout: 8_000, intervals: [50, 100, 200, 400, 800] }).toBe(true);
+  }
   if (result.error) throw new Error("Ordinary register read failed.");
   expect(result.data).toHaveLength(3);
   const manual = result.data.filter((entry) => entry.origin_kind === "manual");

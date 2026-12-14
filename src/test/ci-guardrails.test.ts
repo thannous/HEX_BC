@@ -336,11 +336,14 @@ describe("CI and local quality guardrails", () => {
   it("only overlaps the same pinned Node download on internal PR jobs, keeping the installer fallback", () => {
     const install = read("scripts/tester-army/prepared-node.sh");
     const version = install.match(/^version=([\d.]+)$/mu)?.[1];
-    const downloads = ARMY_WORKFLOWS.filter(({ file }) => !file.includes("-full")).map(({ file }) => {
+    const files = ARMY_WORKFLOWS.map(({ file }) => file).filter(file => !file.includes("-full"));
+    const downloads = [...files, ".github/workflows/quality-gate.yml"].map(file => {
       const workflow = read(file);
       const jobIds = file.includes("-critical")
         ? ["army-pr-scope", "army-select", "army-build", "army-critical-shard", "army-takeoff-shard"]
-        : ["army-calc-v3-plan", "army-calc-v3-group"];
+        : file.includes("-calc-v3")
+          ? ["army-calc-v3-plan", "army-calc-v3-group"]
+          : ["static", "typecheck", "tests", "node-tests", "build"];
       for (const id of jobIds) {
         const job = workflowJobs(workflow)[id];
         expect(job.indexOf("prefetch-node")).toBeGreaterThan(-1);
@@ -360,7 +363,7 @@ describe("CI and local quality guardrails", () => {
       expect(step).toContain(`/node-${version}-linux-x64.tar.gz`);
       return step;
     });
-    expect(downloads[1]).toBe(downloads[0]);
+    for (const step of downloads.slice(1)) expect(step).toBe(downloads[0]);
   });
 
   it.skipIf(process.platform === "win32")("activates only a complete Node release matching both pins", () => {
