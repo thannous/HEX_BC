@@ -312,7 +312,7 @@ describe("symbol searches on a binary page", () => {
     expect(faint.box.x1).toBe(58 + dx);
   });
 
-  it("finds the smaller neighbour at an odd offset even if the grid seed scores too low", () => {
+  it.each([[63, 37, 3], [63, 38, 1], [64, 37, 2]])("checks the smaller neighbour at (%i, %i) once", (x0, y0, count) => {
     const width = 153, height = 98, ink = new Uint8Array(width * height);
     const frame = (left: number, top: number, w: number, h: number) => {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -324,16 +324,30 @@ describe("symbol searches on a binary page", () => {
     frame(0, 0, 24, 18);
     frame(36, 39, 24, 18);
     // Scaling to 68% drops the thin central stroke.
-    frame(63, 37, 16, 12);
+    frame(x0, y0, 16, 12);
     const page = { width, height, ink };
     const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 25 / width, y1: 19 / height })!;
-    const matches = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    // A neighbouring grid cell can score below the threshold or
+    // be excluded even when the small frame itself is admitted.
+    let checked = 0;
+    const matches = matchRasterSymbol(page, symbol, {
+      ...options, drawing: false, eligible: ({ x, y }) => {
+        if (Math.abs(x * width - x0 - 8) < 0.01 && Math.abs(y * height - y0 - 6) < 0.01) checked++;
+        if (y0 === 38) return x * width > 70;
+        if (x0 === 64) return y * height > 42;
+        return true;
+      },
+    });
+    expect(checked).toBe(1);
     expect(matches.limited).toBe(false);
-    expect(matches.occurrences).toHaveLength(3);
-    expect(matches.occurrences.map(hit => hit.box)).toContainEqual({ x0: 63, y0: 37, x1: 79, y1: 49 });
+    expect(matches.occurrences).toHaveLength(count);
+    expect(matches.occurrences.map(hit => hit.box)).toContainEqual({ x0, y0, x1: x0 + 16, y1: y0 + 12 });
   });
 
-  it.each([{ omit: [] }, { omit: [34] }, { omit: [0, 34, 68] }])("rejects a faint bridge with $omit omitted", ({ omit }) => {
+  it.each([
+    { omit: [], dust: false }, { omit: [34], dust: false }, { omit: [0, 34, 68], dust: false },
+    { omit: [], dust: true }, { omit: [34], dust: true }, { omit: [0, 34, 68], dust: true },
+  ])("rejects a faint bridge with $omit omitted and dust $dust", ({ omit, dust }) => {
     const width = 89, height = 11, ink = new Uint8Array(width * height);
     const origins = [0, 34, 68];
     for (const left of origins) {
@@ -342,13 +356,16 @@ describe("symbol searches on a binary page", () => {
       }
       ink[5 * width + left + 10] = 1;
     }
+    if (dust) ink[4 * width + 44] = 1;
     const page = { width, height, ink };
     const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 22 / width, y1: 1 })!;
     const matches = matchRasterSymbol(page, symbol, {
       ...options, eligible: ({ x }) => !omit.includes(Math.round(x * width - 10.5)),
     });
     expect(matches.limited).toBe(false);
-    expect(matches.occurrences.map(hit => hit.box.x0)).toEqual(origins.filter(x => !omit.includes(x)));
+    // Perfect copies precede the dusty centre even if their scores tie.
+    const expected = dust ? [0, 68, 34] : origins;
+    expect(matches.occurrences.map(hit => hit.box.x0)).toEqual(expected.filter(x => !omit.includes(x)));
   });
 
   it.each([[171, 67], [171, 0], [0, 67]])("finds isolated dots on a smaller copy at (%i, %i)", (left, top) => {
@@ -384,6 +401,21 @@ describe("symbol searches on a binary page", () => {
     expect(matches.occurrences.map(hit => hit.box)).toEqual([{ x0: 0, y0: 0, x1: 8, y1: 17 }]);
   });
 
+  it.each([false, true])("rejects stripes reduced to one pipe on a different sheet, horizontal %s", horizontal => {
+    const width = 117, height = 49, ink = new Uint8Array(width * height);
+    const target = new Uint8Array(ink.length);
+    for (let y = 0; y < 17; y++) {
+      for (const x of [0, 3, 6, 7]) ink[y * width + x] = 1;
+      target[horizontal ? 25 * width + y : y * width + 25] = 1;
+    }
+    const symbol = cropRasterSymbol({ width, height, ink }, { x0: 0, y0: 0, x1: 9 / width, y1: 18 / height })!;
+    const matches = matchRasterSymbol({ width, height, ink: target }, symbol, {
+      ...options, drawing: false, scale: 0.68,
+    });
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences).toEqual([]);
+  });
+
   it("prefers the full six rows to a five-row crop at the same confidence", () => {
     const width = 40, height = 15, ink = new Uint8Array(width * height);
     for (const x of [0, 20, 35]) for (let row = 5; row < 11; row++) ink.set([1, 0, 0, 1, 1], row * width + x);
@@ -391,6 +423,22 @@ describe("symbol searches on a binary page", () => {
     const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 6 / width, y1: 1 })!;
     const result = matchRasterSymbol(page, symbol, options);
     expect(result.occurrences.map(hit => hit.box)).toEqual([0, 20, 35].map(x => ({ x0: x, y0: 5, x1: x + 5, y1: 11 })));
+  });
+
+  it("uses the candidate budget once for pixels shared by adjacent grid cells", () => {
+    const width = 102, height = 56, ink = new Uint8Array(width * height);
+    const expected: number[][] = [];
+    for (const top of [0, 28]) for (const left of [0, 34, 68]) {
+      expected.push([left, top]);
+      for (let y = 0; y < 17; y++) for (let x = 0; x < 21; x++) {
+        if ((x + y) % 3 !== 1) ink[(top + y) * width + left + x] = 1;
+      }
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 22 / width, y1: 18 / height })!;
+    const matches = matchRasterSymbol(page, symbol, { ...options, drawing: false });
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual(expected);
   });
 
   it("finds the exact lower-right copy before noise uses up the match budget", () => {

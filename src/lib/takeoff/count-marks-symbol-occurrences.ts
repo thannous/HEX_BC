@@ -85,7 +85,7 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     const b = hit.box;
     const clipped = rank !== "approximate" && clipsLine(b);
     let partial: Box | undefined, previous = 0;
-    const covers = (a: Box, perfect: boolean) => {
+    const covers = (a: Box, stronger: boolean) => {
       if (b.x0 >= a.x0 && b.y0 >= a.y0 && b.x1 <= a.x1 && b.y1 <= a.y1) return true;
       const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
       const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
@@ -96,8 +96,8 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       // symbol even when it doesn't occupy half of its area.
       const small = w * h < minArea && w * h * 3 < 2 * boxArea(b);
       // A faint alignment may borrow all its ink from two separate
-      // exact copies, even if it is only missing one central pixel.
-      const fragment = rank === "approximate" || (rank === "noisy" && perfect);
+      // stronger copies, even if it is only missing one central pixel.
+      const fragment = rank === "approximate" || (rank === "noisy" && stronger);
       if (!fragment && w * h < minArea) return false;
       // Downsampling can erase whole stripes. A crop can also span
       // the gap between two copies. For small overlaps require every
@@ -115,21 +115,22 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
     // crop even when that alignment wasn't the best one.
     const blockers = rank === "approximate" ? complete : preferred;
     // Preferred candidates start with the accepted exact copies.
-    if (blockers.some((other, i) => covers(other.box, rank === "noisy" && i < confirmedExact))) return true;
+    if (blockers.some((other, i) => covers(other.box, i < confirmedExact || other.confidence > hit.confidence))) return true;
     if (!exclusions.length || (rank === "exact" && !clipped)) return false;
     // Use the same priority across the selection boundary. An equally
     // good match outside the selection cannot veto an admitted copy.
     return exclusions.some(excluded => nearExcluded(excluded, b, (other, noisy) => {
       if (interrupted()) return true;
-      if (!covers(other, !noisy)) return false;
-      if (rank === "approximate") return true;
+      if (rank === "approximate") return covers(other, true);
       if (rank === "exact" && noisy) return false;
-      if (rank === "noisy" && !noisy) return true;
+      if (rank === "noisy" && !noisy) return covers(other, true);
       const betterFit = clipped && !clipsLine(other);
       // The scoring pass can't exceed one unless padded offsets overlap.
       if (!betterFit && hit.confidence >= 1 && excluded.width < page.width) return false;
       const score = noisy ? excluded.score?.(other.x0, other.y0) ?? 0 : 1;
-      return score > hit.confidence || (score === hit.confidence && betterFit);
+      // Only a stronger neighbour can contribute ink to a fragment.
+      if (score > hit.confidence) return covers(other, true);
+      return score === hit.confidence && betterFit && covers(other, false);
     }));
   }
   // Exact matches need almost complete overlap unless one cuts a

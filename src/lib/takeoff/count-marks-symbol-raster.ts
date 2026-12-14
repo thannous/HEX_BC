@@ -109,6 +109,14 @@ function turn(symbol: RasterSymbol, scale: number, angle: number): Bitmap | null
       }
     }
   }
+  // Resampling can collapse all the stripes into a single row or
+  // column. A pipe is not evidence of such a symbol, even at the
+  // requested scale on a different sheet or after a quarter turn.
+  if (scale < 1) {
+    const first = ink.indexOf(1);
+    if (first < 0 || Math.floor(first / width) === Math.floor(ink.lastIndexOf(1) / width) ||
+      !ink.some((pixel, i) => pixel && i % width !== first % width)) return null;
+  }
   return { width, height, ink };
 }
 
@@ -378,12 +386,8 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     const seedScore = minimum(seeded), fullScore = minimum(kept);
     const scaled = pattern.width !== Math.round(options.scale * symbol.width) ||
       pattern.height !== Math.round(options.scale * symbol.height);
-    // After resampling, a striped template can turn into a single
-    // horizontal or vertical line. That could match any pipe.
     const firstRow = Math.floor(foreground[0] / page.width);
     const lastRow = Math.floor(foreground[dark - 1] / page.width);
-    if (scaled && !anchors && (firstRow === lastRow ||
-      foreground.every(i => i % page.width === foreground[0] % page.width))) return;
     const inspect = (x: number, y: number, kind: "grid" | "anchor" | "refined" | "score" = "refined"): number => {
       const probed = kind === "grid";
       if (x < 0 || y < 0 || x > maxX || y > maxY) return 0;
@@ -461,7 +465,9 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
         for (let i = 0; i < packed.length; i += 2) {
           if ((readBits(original, base + packed[i]) & packed[i + 1]) !== packed[i + 1]) return;
         }
-        if (countInk(x, y, pattern.width, pattern.height) === dark) inspect(x, y);
+        if (countInk(x, y, pattern.width, pattern.height) !== dark) return false;
+        inspect(x, y);
+        return true;
       };
       const blank = pattern.ink.indexOf(0);
       const white = blank < 0 ? -1 : Math.floor(blank / pattern.width) * page.width + blank % pattern.width;
@@ -472,11 +478,16 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
           readBits(original, base + probes[6]);
         return mask;
       };
+      // A neighbouring grid point may already have refined the
+      // shared pixel. Keep one row of coordinates so duplicate hits
+      // do not consume the candidate budget.
+      const refined = new Int32Array((maxX >> 1) + 1);
       const probeY = probes.map(start => Math.floor(start / page.width));
       for (let y = 0; y <= maxY; y += 2) {
         if (overBudget()) { limited = true; break; }
         let present = 0;
         for (const dy of probeY) present += rowInk[y + dy];
+        let nextX = 0;
         const above = scaled && rowInk[y + firstRow] && rowInk[y + lastRow];
         const below = scaled && y < maxY && rowInk[y + 1 + firstRow] && rowInk[y + 1 + lastRow];
         if (present < 8 && !above && !below) continue;
@@ -494,16 +505,18 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
             const x = left + 31 - Math.clz32(pos);
             candidates &= candidates - 1;
             if (!(seeds & pos) || inspect(x, y, "grid") < seeded) {
-              if (upper & (pos << 1)) checkCopy(x + 1, y);
-              if (lower & pos) checkCopy(x, y + 1);
+              if ((upper & (pos << 1)) && checkCopy(x + 1, y)) nextX = x + 2;
+              if ((lower & pos) && checkCopy(x, y + 1)) refined[x >> 1] = y + 2;
               if (lower & (pos << 1)) checkCopy(x + 1, y + 1);
               continue;
             }
             inspect(x + 1, y);
             inspect(x, y + 1);
             inspect(x + 1, y + 1);
-            inspect(x - 1, y);
-            inspect(x, y - 1);
+            if (nextX !== x) inspect(x - 1, y);
+            if (refined[x >> 1] !== y) inspect(x, y - 1);
+            nextX = x + 2;
+            refined[x >> 1] = y + 2;
           }
         }
       }
