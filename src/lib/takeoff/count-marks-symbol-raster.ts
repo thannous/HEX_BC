@@ -190,6 +190,7 @@ function packedWindows(indices: number[], denseFirst = false) {
 // smaller crop. Unrelated approximations retain their usual distance test.
 function includeExact<T extends SymbolOccurrence>(found: T[], exact: T[], anchored: T[],
   countInk: ReturnType<typeof indexRasterPage>["countInk"]) {
+  if (!exact.length && !anchored.length) return found;
   const preferred: T[] = [];
   function covered(hit: T, fraction: number) {
     const b = hit.box;
@@ -236,6 +237,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   let searched = false;
   const exact: typeof hits = [];
   const withNoise: Pixel[] = [];
+  let noiseTruncated = false;
   const anchored: typeof hits = [];
 
   const overBudget = () => performance.now() >= options.deadline || options.aborted?.() === true ||
@@ -294,13 +296,16 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
             extra += countBits(word ^ expected);
             if (extra * 10 > dark) continue check;
           }
-          if (extra) {
-            if (withNoise.length < MAX_TENTATIVE_HITS) withNoise.push({ x, y });
-            continue;
-          }
           const centre = { x: x + pattern.width / 2, y: y + pattern.height / 2 };
           if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) continue;
           if (overBudget()) { limited = true; return; }
+          // Keep the budget available for perfect copies anywhere on
+          // the page, even after filling the secondary list.
+          if (extra) {
+            if (withNoise.length < MAX_TENTATIVE_HITS) withNoise.push({ x, y });
+            else noiseTruncated = true;
+            continue;
+          }
           exact.push({ ...centre, box: { x0: x, y0: y, x1: x + pattern.width, y1: y + pattern.height },
             confidence: 1, method: "symbol_raster" });
         }
@@ -336,7 +341,8 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     // offsets overlap. A strict deficit cannot be recovered later.
     const minimum = (score: number) => pattern.width === page.width ? 0 : Math.floor((score - 0.34) * 100 * dark);
     const seedScore = minimum(seeded), fullScore = minimum(kept);
-    const inspect = (x: number, y: number, probed = false, output = hits): number => {
+    const inspect = (x: number, y: number, kind: "grid" | "anchor" | "refined" = "refined"): number => {
+      const probed = kind === "grid";
       if (x < 0 || y < 0 || x > maxX || y > maxY) return 0;
       const base = y * page.width + x;
       if (!probed) {
@@ -368,8 +374,9 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
       const confidence = 0.49 * (dark - missed) / dark + 0.34 * explained / ink + 0.17 * (dark - shifted) / dark;
       if (confidence < threshold) return 0;
       const centre = { x: x + midX, y: y + midY };
-      if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) return 0;
+      if (kind !== "anchor" && !options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) return 0;
       if (confidence >= kept) {
+        const output = kind === "anchor" ? anchored : hits;
         output.push({ ...centre, box: { x0: x, y0: y, x1: x + pattern.width, y1: y + pattern.height }, confidence, method });
       }
       return confidence;
@@ -383,9 +390,9 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     } else {
       // Extra seeds are for the unscaled pass only. Keep them out
       // of the count that decides whether to try rotations.
-      if (exact.length) for (const { x, y } of withNoise) {
+      for (const { x, y } of withNoise) {
         if (overBudget()) { limited = true; return; }
-        inspect(x, y, false, anchored);
+        inspect(x, y, "anchor");
       }
       withNoise.length = 0;
       const probeY = probes.map(start => Math.floor(start / page.width));
@@ -400,7 +407,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
           while (candidates) {
             const x = left + 31 - Math.clz32(candidates & -candidates);
             candidates &= candidates - 1;
-            if (inspect(x, y, true) < seeded) continue;
+            if (inspect(x, y, "grid") < seeded) continue;
             inspect(x + 1, y);
             inspect(x, y + 1);
             inspect(x + 1, y + 1);
@@ -420,7 +427,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     if (limited) break;
   }
   const sorted = collapseSymbolOccurrences(hits);
-  let occurrences = exact.length ? includeExact(sorted, exact, anchored, countInk) : sorted;
+  let occurrences = includeExact(sorted, exact, anchored, countInk);
   if (!limited && (sorted.length < 3 || occurrences.length < 3)) {
     const interested = keypoints(page, MAX_KEYPOINTS, options.deadline, original);
     for (const degrees of [90, 180, 270, -15, 15, -30, 30]) {
@@ -436,8 +443,8 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     }
     limited ||= interested.limited || performance.now() >= options.deadline;
     occurrences = collapseSymbolOccurrences(hits);
-    if (exact.length) occurrences = includeExact(occurrences, exact, anchored, countInk);
+    occurrences = includeExact(occurrences, exact, anchored, countInk);
   }
   return { searched, occurrences: occurrences.slice(0, options.maxHits),
-    limited: limited || occurrences.length > options.maxHits };
+    limited: limited || noiseTruncated || occurrences.length > options.maxHits };
 }

@@ -99,6 +99,41 @@ describe("symbol searches on a binary page", () => {
     expect(result.occurrences.map(hit => hit.box)).toEqual(expect.arrayContaining(boxes));
   });
 
+  it("counts two noisy shapes once after excluding the only perfect copy in the legend", () => {
+    const width = 300, height = 72, ink = new Uint8Array(width * height);
+    for (const top of [10, 30, 50]) {
+      for (let y = top; y < top + 5; y++) {
+        for (let i = 0; i < 15; i++) ink[y * width + 1 + 5 * i] = 1;
+      }
+      if (top !== 10) ink[(top + 2) * width + 2] = 1;
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, x1: 0.32, y0: 9 / height, y1: 17 / height })!;
+    const result = matchRasterSymbol(page, symbol, { ...options, drawing: false, eligible: p => p.y > 20 / height });
+    expect(result.limited).toBe(false);
+    expect(result.occurrences.map(hit => hit.box)).toEqual([30, 50].map(y0 => ({ x0: 1, y0, x1: 72, y1: y0 + 5 })));
+  });
+
+  it("reserves the page budget for included copies even on a noisy page", () => {
+    const width = 600, height = 600, ink = new Uint8Array(width * height);
+    function paint(x: number, y: number, noise: boolean) {
+      for (let i = 0; i < 5; i++) ink.set([1, 0, 1, 0, 1], (y + i) * width + x);
+      if (noise) ink[(y + 1) * width + x + 1] = 1;
+    }
+    for (let i = 0; i < 50; i++) for (let j = 0; j < 36; j++) paint(1 + 10 * i, 1 + 10 * j, true);
+    for (const x of [2, 12, 22]) paint(x, 450, false);
+    paint(401, 501, true);
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 1 / width, x1: 11 / width, y0: 449 / height, y1: 456 / height })!;
+    const selected = matchRasterSymbol(page, symbol, { ...options, eligible: p => p.y > 0.7 });
+    expect(selected.limited).toBe(false);
+    expect(selected.occurrences).toHaveLength(4);
+    expect(selected.occurrences.map(hit => hit.box)).toContainEqual({ x0: 401, y0: 501, x1: 406, y1: 506 });
+    const full = matchRasterSymbol(page, symbol, { ...options, maxHits: 4000 });
+    expect(full.limited).toBe(true);
+    expect(full.occurrences.map(hit => hit.box)).toContainEqual({ x0: 22, y0: 450, x1: 27, y1: 455 });
+  });
+
   it("prefers the full six rows to a five-row crop at the same confidence", () => {
     const width = 40, height = 15, ink = new Uint8Array(width * height);
     for (const x of [0, 20, 35]) for (let row = 5; row < 11; row++) ink.set([1, 0, 0, 1, 1], row * width + x);
