@@ -75,6 +75,7 @@ describe("symbol searches on a binary page", () => {
     { gap: 20, exclude: "left", dust: false, bars: [20] },
     { gap: 20, exclude: "right", dust: false, bars: [19] },
     { gap: 13, exclude: "none", dust: true, bars: [13, 26] },
+    { gap: 10, exclude: "none", dust: false, bars: [10, 20, 30] },
   ])("keeps overlapping frames (gap $gap, bars $bars, exclude $exclude)", ({ gap, exclude, dust, bars }) => {
     const width = 160, height = 90, ink = new Uint8Array(width * height);
     const positions = [[0, 0], [60, 40], [60 + gap, 40]];
@@ -157,6 +158,26 @@ describe("symbol searches on a binary page", () => {
       ...options, eligible: ({ x }) => x * width < 60 || exclude === "none" || (exclude === "left" ? x * width > 80 : x * width < 80),
     });
     const wanted = exclude === "left" ? [0, 75] : exclude === "right" ? [0, 60] : [0, 60, 75];
+    expect(matches.limited).toBe(false);
+    expect(matches.occurrences.map(hit => hit.box.x0).sort((a, b) => a - b)).toEqual(wanted);
+  });
+
+  it.each(["none", "left", "right"])("ignores an alignment made of two exact combs and a speck, excluding %s", exclude => {
+    const width = 100, height = 30, ink = new Uint8Array(width * height);
+    for (const left of [1, 46]) {
+      for (let x = left; x < left + 43; x += 3) {
+        for (let y = 10; y < 15; y++) ink[y * width + x] = 1;
+      }
+    }
+    // A shifted match at x=7 borrows thirteen teeth from one comb
+    // and two from the other. The speck alone is not a new symbol.
+    ink[12 * width + 44] = 1;
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 44 / width, y1: 16 / height })!;
+    const matches = matchRasterSymbol(page, symbol, {
+      ...options, eligible: p => exclude === "none" || (exclude === "left" ? p.x > 0.45 : p.x < 0.45),
+    });
+    const wanted = exclude === "left" ? [46] : exclude === "right" ? [1] : [1, 46];
     expect(matches.limited).toBe(false);
     expect(matches.occurrences.map(hit => hit.box.x0).sort((a, b) => a - b)).toEqual(wanted);
   });

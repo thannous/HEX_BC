@@ -128,7 +128,8 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
   // A third placement can borrow a different bar from each of two
   // stronger grids. Compare the actual pattern, not the area of their
   // boxes: two overlapping frames can still have independent strokes.
-  function borrowed(b: Box, sources: Box[]) {
+  type Source = { box: Box; noisy: boolean };
+  function borrowed(b: Box, sources: Source[]) {
     if (!template || sources.length < 2) return false;
     const { ink, width, height } = template;
     for (let y = 0; y < height; y++) {
@@ -136,9 +137,12 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
         if (!ink[y * width + x]) continue;
         const px = x + b.x0, py = y + b.y0;
         let explained = false;
-        for (const a of sources) {
+        for (const { box: a, noisy } of sources) {
           if (interrupted()) return true;
-          if (px >= a.x0 && py >= a.y0 && px < a.x1 && py < a.y1 && ink[(py - a.y0) * width + px - a.x0]) {
+          // Every ink pixel inside an exact match belongs to that
+          // symbol. For a noisy match check the actual template.
+          if (px >= a.x0 && py >= a.y0 && px < a.x1 && py < a.y1 &&
+            (!noisy || ink[(py - a.y0) * width + px - a.x0])) {
             explained = true;
             break;
           }
@@ -151,27 +155,30 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
   // A shared divider can make one frame exact and its neighbour
   // noisy. Each exposed end must contain more than a single stripe
   // and a speck, with at least one stripe's worth of white space.
-  function extendsBoth(a: Box, b: Box, w: number, h: number, shared: number, total: number) {
+  function extendsBoth(a: Box, b: Box) {
     const width = b.x1 - b.x0, height = b.y1 - b.y0;
     if (a.x1 - a.x0 !== width || a.y1 - a.y0 !== height) return false;
+    const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
+    const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
     const stripe = w === width ? width : h === height ? height : 0;
     if (!stripe) return false;
     const area = width * height - w * h;
+    const shared = countInk(x, y, w, h);
     const separate = (ink: number) => ink - shared > stripe + 1 && area - (ink - shared) >= stripe;
-    return separate(total) && separate(countInk(a.x0, a.y0, width, height));
+    return separate(countInk(b.x0, b.y0, width, height)) && separate(countInk(a.x0, a.y0, width, height));
   }
   function covered(hit: T, rank: "exact" | "noisy" | "approximate") {
     if (interrupted()) return true;
     const b = hit.box;
     const clipped = rank !== "approximate" && clipsLine(b);
     let partial: Box | undefined, previous = 0;
-    let sources: Box[] | undefined;
+    let sources: Source[] | undefined;
     const covers = (a: Box, stronger: boolean, noisy = false) => {
       if (b.x0 >= a.x0 && b.y0 >= a.y0 && b.x1 <= a.x1 && b.y1 <= a.y1) return true;
       const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0);
       const w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
       if (w <= 0 || h <= 0) return false;
-      if (rank === "noisy" && stronger && noisy) (sources ??= []).push(a);
+      if (rank === "noisy" && stronger) (sources ??= []).push({ box: a, noisy });
       const fraction = rank !== "exact" || (clipped && !clipsLine(a)) ? 0.45 : 0.9;
       const minArea = fraction * Math.max(boxArea(a), boxArea(b));
       // A smaller-scale crop may fit almost entirely within the full
@@ -186,8 +193,7 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
       // dark pixel to belong to one or two disjoint full copies.
       const shared = countInk(x, y, w, h);
       const total = countInk(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-      if (shared >= (small ? 1 : fraction) * total &&
-        !(rank === "noisy" && !clipped && extendsBoth(a, b, w, h, shared, total))) {
+      if (shared >= (small ? 1 : fraction) * total && !(rank === "noisy" && !clipped && extendsBoth(a, b))) {
         return !(rank === "noisy" && noisy && distinct(a, b));
       }
       if (!fragment) return false;
@@ -236,7 +242,8 @@ export function prepareCompleteSymbols<T extends SymbolOccurrence>(exact: T[], a
   return (found: T[]) => {
     const remaining = stopped || expired() ? [] : found.filter(hit => !covered(hit, "approximate"));
     return collapseSymbolOccurrences(confirmed.concat(remaining),
-      (a, b) => noisy.has(a) && noisy.has(b) && distinct(a.box, b.box));
+      (a, b) => (noisy.has(a) && noisy.has(b) && distinct(a.box, b.box))
+        || (selected.has(a) && selected.has(b) && extendsBoth(a.box, b.box)));
   };
 }
 
