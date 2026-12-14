@@ -198,6 +198,7 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
   const exclusions: ExcludedOrigins[] = [];
   const withNoise: Pixel[] = [];
   let noiseTruncated = false;
+  let keypointsTruncated = false;
   const anchored: typeof hits = [];
   let combine: ((found: typeof hits) => typeof hits) | undefined;
   function verified() {
@@ -280,9 +281,12 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
           if (count < minWhite) continue;
         }
         const row = y * page.width + left;
-        let candidates = readBits(original, row + probes[0]) & 0xffffff;
+        let candidates = readBits(original, row + probes[0]) & readBits(original, row + probes[1])
+          & readBits(original, row + probes[2]) & 0xffffff;
+        if (!candidates) continue;
+        candidates &= readBits(original, row + probes[3]) & readBits(original, row + probes[4]);
         if (white >= 0) candidates &= ~readBits(original, row + white);
-        for (let i = 1; i < probes.length && candidates; i++) candidates &= readBits(original, row + probes[i]);
+        for (let i = 5; i < probes.length && candidates; i++) candidates &= readBits(original, row + probes[i]);
         if (!candidates) continue;
         check: while (candidates) {
           const x = left + 31 - Math.clz32(candidates & -candidates);
@@ -459,7 +463,9 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
         if (reference) scan(pattern, { points: interested.points, reference });
       }
     }
-    limited ||= interested.limited;
+    // The feature-point cap only truncates that fallback. The exact
+    // search still observes the shared deadline and candidate limit.
+    keypointsTruncated = interested.limited;
     // Keep confirmed results if the fallback runs out of time.
     if (!expired()) {
       sorted = collapseSymbolOccurrences(hits);
@@ -493,5 +499,5 @@ export function matchRasterSymbol(page: Page, symbol: RasterSymbol, options: {
     }
   }
   return { searched, occurrences: occurrences.slice(0, options.maxHits),
-    limited: limited || noiseTruncated || occurrences.length > options.maxHits || expired() };
+    limited: limited || keypointsTruncated || noiseTruncated || occurrences.length > options.maxHits || expired() };
 }

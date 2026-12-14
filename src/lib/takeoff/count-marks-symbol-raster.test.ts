@@ -124,6 +124,24 @@ describe("symbol searches on a binary page", () => {
     expect(filtered.occurrences.every(hit => hit.box.x1 < x0)).toBe(true);
   });
 
+  it("still finds exact turns after the feature-point limit is reached in a legend", () => {
+    const width = 503, height = 282, ink = new Uint8Array(width * height);
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
+      if (x >= 4 && y >= 3) continue;
+      ink[y * width + x] = 1;
+      ink[(168 + y) * width + 100 + x] = ink[(168 + y) * width + 210 + x] = 1;
+      ink[(242 + x) * width + 502 - y] = 1;
+    }
+    for (let y = 30; y <= 145; y += 4) {
+      for (let x = 2; x <= 498; x += 4) ink[y * width + x] = ink[y * width + x + 1] = 1;
+    }
+    const page = { width, height, ink };
+    const symbol = cropRasterSymbol(page, { x0: 0, y0: 0, x1: 42 / width, y1: 28 / height })!;
+    const selected = matchRasterSymbol(page, symbol, { ...options, eligible: p => p.y * height > 26 });
+    expect(selected.limited).toBe(true);
+    expect(selected.occurrences.map(hit => [hit.box.x0, hit.box.y0])).toEqual([[100, 168], [210, 168], [479, 242]]);
+  });
+
   it.each([
     { teeth: 18, step: 5, top: 11, noise: 1, drawing: true, neighbour: false },
     { teeth: 15, step: 5, top: 10, noise: 0, drawing: false, neighbour: false },
