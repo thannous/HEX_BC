@@ -250,8 +250,38 @@ describe("the Quality Gate audit step", () => {
       "        run: npm run audit:dependencies",
       "",
     ].join("\n"));
-    // The signatures check is untouched and always blocks.
-    expect(step(workflow, "Verify dependency signatures")).toBe("        if: ${{ !cancelled() }}\n        run: npm run audit:signatures\n");
+    // The signatures check always runs and always blocks. Its receipt comes from the cache of main alone, at a
+    // path outside the checkout, and main saves it again only after the registry itself answered (TI-791).
+    expect(step(workflow, "Verify dependency signatures")).toBe([
+      "        id: signature_audit",
+      "        if: ${{ !cancelled() }}",
+      "        env:",
+      "          MERGEONE_AUDIT_SIGNATURES_RECEIPT: ${{ runner.temp }}/signature-audit/receipt.json",
+      "        run: npm run audit:signatures",
+      "",
+    ].join("\n"));
+    // The pinned commit of the cache action changes with its updates; the rest of each step does not.
+    const cacheStep = (name: string) => step(workflow, name).replace(/@[a-f0-9]{40} # v\S+/u, "@pinned");
+    const receiptKey = "signature-audit-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'scripts/audit-signature*.mjs') }}-";
+    expect(cacheStep("Restore signature audit receipt")).toBe([
+      "        id: signature_receipt",
+      "        if: ${{ !cancelled() }}",
+      "        uses: actions/cache/restore@pinned",
+      "        with:",
+      "          path: ${{ runner.temp }}/signature-audit",
+      `          key: ${receiptKey}\${{ github.run_id }}-\${{ github.run_attempt }}`,
+      "          restore-keys: |",
+      `            ${receiptKey}`,
+      "",
+    ].join("\n"));
+    expect(cacheStep("Save signature audit receipt")).toBe([
+      "        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signature_audit.outputs.receipt != '' }}",
+      "        uses: actions/cache/save@pinned",
+      "        with:",
+      "          path: ${{ runner.temp }}/signature-audit",
+      "          key: ${{ steps.signature_receipt.outputs.cache-primary-key }}",
+      "",
+    ].join("\n"));
     // The static job keeps its full history, which the base needs.
     expect(workflow).toMatch(/^ {2}static:\n(?: {4}.*\n|\n)*? {10}fetch-depth: 0\n/mu);
   });

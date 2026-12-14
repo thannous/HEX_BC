@@ -1392,6 +1392,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     // must NEVER be saved outside a push to protected main.
     const mainOnlySaveSteps: Array<{ file: string; workflow: string; stepName: string }> = [
       { file: "quality-gate.yml", workflow: quality, stepName: "Save node_modules cache" },
+      { file: "quality-gate.yml", workflow: quality, stepName: "Save signature audit receipt" },
       { file: "quality-gate.yml", workflow: quality, stepName: "Save jsdom compile cache" },
       { file: "quality-gate.yml", workflow: quality, stepName: "Save Node compile cache" },
       { file: "quality-gate.yml", workflow: quality, stepName: "Save production build cache\n" },
