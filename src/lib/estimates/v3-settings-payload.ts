@@ -538,6 +538,13 @@ function buildV3PreviewParams(
   };
 }
 
+function previewLaborRates(roles: readonly EstimateV3PreviewLaborRole[]) {
+  // Un changement de tarif peut conserver les mêmes objets dans le formulaire.
+  const rates = new Map<string, number>();
+  for (const role of roles) rates.set(role.id, role.hourly_rate_cents);
+  return rates;
+}
+
 /**
  * Entrée du moteur pour l'aperçu : champ par champ celle du serveur (`buildEstimateV3Input`,
  * `v3-persistence.ts`), avec les réglages du brouillon comme version prospective (`settings-atomic.ts`) et le
@@ -552,11 +559,7 @@ export function buildEstimateV3PreviewInput(input: {
   laborSplitEnabled: boolean;
 }): EstimateV3Input {
   const { draft } = input;
-  const rates = new Map<string, number>();
-  for (let i = 0; i < input.laborRoles.length; i += 1) {
-    const role = input.laborRoles[i];
-    rates.set(role.id, role.hourly_rate_cents);
-  }
+  const rates = previewLaborRates(input.laborRoles);
   const eligible: EstimateV3PreviewLine[] = [];
   for (let i = 0; i < input.lines.length; i += 1) {
     const line = input.lines[i];
@@ -589,34 +592,24 @@ export function computeEstimateV3SettingsPreview(input: Parameters<typeof buildE
 }
 
 /**
- * Calculateur d'aperçu incrémental pour l'éditeur v3 : réutilise la carte des rôles, l'ordre trié
- * des lignes (tant que positions et identifiants sont inchangés), les entrées par ligne inchangées
- * et le cache de brut du moteur v3. Résultat strictement identique à `computeEstimateV3SettingsPreview`.
+ * Calculateur d'aperçu incrémental pour l'éditeur v3 : conserve l'ordre trié des lignes
+ * et vérifie chaque entrée à sa position, y compris les tarifs de main-d'œuvre.
+ * Le moteur réutilise les bruts inchangés. Résultat strictement identique à `computeEstimateV3SettingsPreview`.
  */
 export function createEstimateV3SettingsPreviewCalculator(): (
   input: Parameters<typeof buildEstimateV3PreviewInput>[0]
 ) => EstimateV3SettingsPreview {
-  const runBreakdown = createEstimateV3IncrementalBreakdownRunner();
-  let cachedRolesRef: readonly EstimateV3PreviewLaborRole[] | null = null;
-  let cachedRates = new Map<string, number>();
+  let runBreakdown = createEstimateV3IncrementalBreakdownRunner();
   let prevRawLength = -1;
   let prevRawIds: string[] = [];
   let prevRawPositions: number[] = [];
   let prevRawTypes: string[] = [];
   let prevSortedRawIndexes: number[] = [];
-  let cachedItemById = new Map<string, EstimateV3ItemInput>();
+  let cachedByRawIndex: (EstimateV3ItemInput | undefined)[] = [];
 
   return (input) => {
     try {
-      if (input.laborRoles !== cachedRolesRef) {
-        cachedRolesRef = input.laborRoles;
-        const nextRates = new Map<string, number>();
-        for (let i = 0; i < input.laborRoles.length; i += 1) {
-          const role = input.laborRoles[i];
-          nextRates.set(role.id, role.hourly_rate_cents);
-        }
-        cachedRates = nextRates;
-      }
+      const rates = previewLaborRates(input.laborRoles);
 
       const rawLines = input.lines;
       const rawLength = rawLines.length;
@@ -661,19 +654,21 @@ export function createEstimateV3SettingsPreviewCalculator(): (
       const defaultTaxRateBp = input.draft.tax_rate_bp;
       const sortedCount = prevSortedRawIndexes.length;
       const items = new Array<EstimateV3ItemInput>(sortedCount);
-      const nextItemById = new Map<string, EstimateV3ItemInput>();
 
+      // Une modification de position peut déplacer beaucoup de lignes dans le
+      // tri sans changer leurs entrées. Conserver les emplacements du tableau source.
+      const next = orderUnchanged ? cachedByRawIndex : new Array<EstimateV3ItemInput | undefined>(rawLength);
       for (let i = 0; i < sortedCount; i += 1) {
-        const line = rawLines[prevSortedRawIndexes[i]];
-        const prevItem = cachedItemById.get(line.id);
-        const item =
-          prevItem && matchesCachedPreviewItem(line, prevItem, cachedRates, defaultTaxRateBp)
+        const index = prevSortedRawIndexes[i];
+        const line = rawLines[index];
+        const prevItem = cachedByRawIndex[index];
+        items[i] =
+          prevItem && matchesCachedPreviewItem(line, prevItem, rates, defaultTaxRateBp)
             ? prevItem
-            : toPreviewV3ItemInput(line, cachedRates, defaultTaxRateBp);
-        items[i] = item;
-        nextItemById.set(line.id, item);
+            : toPreviewV3ItemInput(line, rates, defaultTaxRateBp);
+        next[index] = items[i];
       }
-      cachedItemById = nextItemById;
+      cachedByRawIndex = next;
 
       const breakdown = runBreakdown({
         params: buildV3PreviewParams(input.draft, input.laborSplitEnabled),
@@ -681,6 +676,15 @@ export function createEstimateV3SettingsPreviewCalculator(): (
       });
       return { breakdown, error: null };
     } catch (error) {
+      // La projection peut échouer après le tri, avant le remplacement des
+      // colonnes. Libérer les deux caches, y compris les lignes supprimées.
+      prevRawLength = -1;
+      prevRawIds = [];
+      prevRawPositions = [];
+      prevRawTypes = [];
+      prevSortedRawIndexes = [];
+      cachedByRawIndex = [];
+      runBreakdown = createEstimateV3IncrementalBreakdownRunner();
       return {
         breakdown: null,
         error: error instanceof Error ? error.message : "Aperçu du moteur de calcul 3 indisponible.",
