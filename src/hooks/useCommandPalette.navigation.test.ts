@@ -15,10 +15,11 @@ describe("command palette navigation", () => {
       expect(assignmentCommands(path, role)).toEqual([]);
     }
   });
-  it.each(["admin", "director", "engineer", "viewer", null] as const)("limits the planning shortcut for %s", (role) => {
+  it.each(["admin", "director", "engineer", "viewer", null] as const)("limits the planning and Finance shortcuts for %s", (role) => {
     const groups = buildNavGroups({ role, uiMode: "simplified", featureFlags: { takeoffEnabled: false } });
     const commands = buildNavigationItemsFromNavGroups(groups);
     expect(commands.some(item => item.href === "/dashboard/planning")).toBe(role === "admin");
+    expect(commands.some(item => item.href === "/dashboard/finance")).toBe(role === "admin");
   });
 
   it("finds the sections by the words of their pages", () => {
@@ -29,5 +30,7 @@ describe("command palette navigation", () => {
     expect(byKeyword("produit")).toContain("Référentiel");
     expect(byKeyword("indice")).toContain("Tarifs");
     expect(byKeyword("prix")).toContain("Tarifs");
+    expect(byKeyword("trésorerie")).toContain("Finance");
+    expect(byKeyword("facturation")).toContain("Finance");
   });
 });

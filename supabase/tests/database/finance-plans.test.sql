@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
-select plan(43);
+select plan(45);
 create function pg_temp.f(n integer) returns uuid language sql immutable as $$
   select ('9af98100-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
 $$;
@@ -109,31 +109,43 @@ select pg_temp.sign_in(4);
 select set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub',pg_temp.f(4),'app_metadata',jsonb_build_object('role','admin'))::text,true);
 select is(public.read_document_naming(pg_temp.f(10))->'counters','{"DEV":1}'::jsonb,'global badge retains DEV but cannot disclose finance counters');
 reset role;
--- Switching company moves Finance with it. Only the active company counts,
--- even for a member who administers both.
+-- Switching company moves Finance with it. Member 1 administers both companies
+-- for the time of the check, so the role alone cannot explain a refusal.
 update public.tenant_memberships set is_default=false where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
 update public.tenant_memberships set is_default=true where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(11);
+update public.tenant_memberships set role='admin' where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
 insert into public.tenant_memberships(tenant_id,user_id,role,is_default) values (pg_temp.f(11),pg_temp.f(2),'admin',false);
 set local role service_role;
 select isnt_empty($$select * from public.save_finance_plan(pg_temp.f(11),pg_temp.f(1),pg_temp.sheet())$$,
   'after switching, the admin of the active company creates its worksheet');
 select throws_ok($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(1),pg_temp.sheet())$$,
-  '42501', null, 'after switching, the company left behind refuses the submission');
+  '42501', null, 'after switching, an admin of the company left behind cannot submit there');
 select throws_ok($$select * from public.save_finance_plan(pg_temp.f(11),pg_temp.f(2),pg_temp.sheet())$$,
   '42501', null, 'an admin of both companies cannot submit outside the active one');
 set local role authenticated;
 select pg_temp.sign_in(1);
 select results_eq('select tenant_id from public.finance_plans', array[pg_temp.f(11)],
-  'after switching, only the active company is readable');
+  'after switching, an admin of both companies reads the new active one only');
 select pg_temp.sign_in(2);
 select results_eq('select tenant_id from public.finance_plans', array[pg_temp.f(10)],
   'an admin of both companies reads the active one only');
 reset role;
+update public.tenant_memberships set role='director' where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
 update public.tenant_memberships set is_default=false where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(11);
 update public.tenant_memberships set is_default=true where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
 set local role authenticated;
 select pg_temp.sign_in(1);
 select is_empty('select * from public.finance_plans','switching back to the company where the member is a director closes Finance');
+reset role;
+-- A suspended company is nobody's active company: its worksheet closes for its own admin.
+update public.tenants set is_active=false where id=pg_temp.f(10);
+set local role service_role;
+select throws_ok($$select * from public.save_finance_plan(pg_temp.f(10),pg_temp.f(2),pg_temp.sheet())$$,
+  '42501', null, 'a suspended company refuses its admin''s submission');
+set local role authenticated;
+select pg_temp.sign_in(2);
+select results_eq('select tenant_id from public.finance_plans', array[pg_temp.f(11)],
+  'the worksheet of a suspended company is no longer readable by its admin');
 reset role;
 select * from finish();
 rollback;

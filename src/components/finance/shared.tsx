@@ -49,8 +49,14 @@ export const releaseNames = {
 export function num(v: number, precision = 2) {
   return (v === 0 ? 0 : v).toLocaleString("fr-FR", { maximumFractionDigits: precision }).replace("-", "−");
 }
+// An amount with cents shows both decimals: 1 368,50 €, never 1 368,5 €.
 export function eur(cents: number | null) {
-  return cents === null ? "—" : num(cents / 100) + " €";
+  if (cents === null) return "—";
+  const euros = (cents === 0 ? 0 : cents / 100).toLocaleString("fr-FR", {
+    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  return euros.replace("-", "−") + " €";
 }
 export const signed = (c: number) => (c > 0 ? "+" : "") + eur(c);
 export const percent = (ratio: number | null) => (ratio === null ? "—" : num(100 * ratio, 1) + " %");

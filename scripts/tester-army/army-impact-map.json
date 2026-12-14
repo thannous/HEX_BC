@@ -393,7 +393,7 @@
     },
     {
       "id": "finance",
-      "note": "FIN01 : seul l'administrateur de la société active ouvre Finance ; l'exemple reste sans sauvegarde et la feuille s'enregistre sous son nom.",
+      "note": "FIN01 : seul l'administrateur de la société active ouvre Finance ; l'exemple reste sans sauvegarde et la feuille s'enregistre sous son nom. NOM01 et NOM02 suivent, la nomenclature affichant les numéros SIT, FAC et AVO calculés par src/lib/finance/numbering.ts.",
       "paths": [
         "src/app/dashboard/finance/**",
         "src/components/finance/**",
@@ -401,7 +401,8 @@
         "e2e/army/critical/finance-access.e2e.ts"
       ],
       "journeys": [
-        "e2e/army/critical/finance-access.e2e.ts"
+        "e2e/army/critical/finance-access.e2e.ts",
+        "e2e/army/critical/nomenclature.e2e.ts"
       ]
     },
     {
