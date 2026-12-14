@@ -152,6 +152,21 @@ describe("local Supabase CI", () => {
     expect(applicationStackConfig(source.replaceAll("\n", "\r\n"))).toBe(expected.replaceAll("\n", "\r\n"));
   });
 
+  it("omits extra services only for the empty PR producer and preserves API, Auth and database inputs", () => {
+    const source = fs.readFileSync(path.join(process.cwd(), "supabase/config.toml"), "utf8");
+    const app = applicationStackConfig(source);
+    expect(applicationStackConfig(source, false)).toBe(app);
+    let expected = app;
+    for (const service of ["local_smtp", "storage", "realtime", "edge_runtime"]) {
+      const section = `[${service}]\nenabled = `;
+      expect(app).toContain(section + "true");
+      expected = expected.replace(section + "true", section + "false");
+    }
+    expect(applicationStackConfig(source, true)).toBe(expected);
+    expect(applicationStackConfig(source.replaceAll("\n", "\r\n"), true)).toBe(expected.replaceAll("\n", "\r\n"));
+    expect(applicationStackConfig(expected, true)).toBe(expected);
+  });
+
   it("keeps the normal stack on the RLS path and uses the compact profile for the PR build and private runner", async () => {
     const bare = createDependencies();
     await withBareLocalStack(async () => {}, { ...bare.dependencies, applicationOnly: true });

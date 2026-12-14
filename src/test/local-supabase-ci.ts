@@ -337,10 +337,12 @@ interface IsolatedProjectOptions {
   applicationOnly?: boolean;
 }
 
-// Applied to the ephemeral config only. Keep the application services (including
-// Realtime, Storage, local mail and Edge), migrations and all checks unchanged.
-export function applicationStackConfig(config: string) {
-  return config.replace(/^(\[(?:studio|analytics)\]\r?\nenabled = )true(\r?)$/gmu, "$1false$2");
+// Only the empty PR build stack can omit the mail, storage, realtime and
+// edge services. All journey stacks keep them and the RLS stack uses the
+// project's unmodified service selection.
+export function applicationStackConfig(config: string, bare = false) {
+  const app = config.replace(/^(\[(?:studio|analytics)\]\r?\nenabled = )true(\r?)$/gmu, "$1false$2");
+  return bare ? app.replace(/^(\[(?:realtime|local_smtp|storage|edge_runtime)\]\r?\nenabled = )true(\r?)$/gmu, "$1false$2") : app;
 }
 
 /** A copy of the project configuration with ports reserved for a native stack. */
@@ -392,7 +394,7 @@ async function prepareIsolatedProject(additionalReservedPorts: ReadonlySet<numbe
     else prepareProjectInputs(sourceDirectory, targetDirectory, rootDirectory, environment, options.applicationOnly);
 
     const { config, ports } = await prepareNativeStackConfig(sourceDirectory, projectId, additionalReservedPorts, options.preferredApiPort);
-    fs.writeFileSync(path.join(targetDirectory, "config.toml"), options.applicationOnly ? applicationStackConfig(config) : config, "utf8");
+    fs.writeFileSync(path.join(targetDirectory, "config.toml"), options.applicationOnly ? applicationStackConfig(config, options.bare) : config, "utf8");
     return { projectId, rootDirectory, ports: Object.values(ports), canUseStartupMigrations: !options.bare && isSupabaseSeedEnabled(config) === false };
   } catch (error) {
     removeIsolatedProject({ projectId, rootDirectory });
