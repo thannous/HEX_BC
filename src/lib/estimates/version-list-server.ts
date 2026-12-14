@@ -154,7 +154,7 @@ export { DEFAULT_CURRENCY, normalizeEstimateCurrencyOrThrow } from "@/lib/estima
 const DEFAULT_VERSION_TIMELINE_PAGE_SIZE = 20;
 
 const MAX_VERSION_TIMELINE_PAGE_SIZE = 100;
-
+const TIMELINE_FIELDS = "id, project_id, version_number, status, title, updated_at, created_at, total_ttc_cents, total_ht_cents, currency, parent_version_id, variant_label";
 
 function variantLabelToSequenceIndex(label: string | null | undefined) {
   const normalized = toNonEmptyString(label)?.toUpperCase();
@@ -231,6 +231,12 @@ export async function listEstimateProjectVersions(input: {
     .eq("tenant_id", tenantId)
     .eq("project_id", input.projectId));
 
+  // Match audit_logs RLS, including platform admins with a non-admin membership.
+  // Only an explicit denial can skip the join. Keep normal RLS on any failed check.
+  const auditRole = isTenantAdmin(context.tenantRole) ? null : startConcurrentRead(
+    supabase.rpc("has_tenant_role", { target_tenant_id: tenantId, allowed_roles: ["admin"] }, { get: true })
+  ).catch(() => null);
+
   const { data: projectData, error: projectError } = await projectPromise;
 
   if (projectError || !projectData) {
@@ -254,37 +260,15 @@ export async function listEstimateProjectVersions(input: {
     min: 1,
   });
 
-  if (anchorPromise) {
-    const { data: anchorData, error: anchorError } = await anchorPromise;
-
-    if (anchorError) {
-      throw mapSupabaseError(
-        anchorError,
-        "Impossible de déterminer la position de la version courante."
-      );
-    }
-
-    if (anchorData?.version_number !== undefined) {
-      const { count: newerCount, error: newerCountError } = await supabase
-        .from("estimate_versions")
-        .select("id", { count: "exact", head: true })
-        .eq("tenant_id", tenantId)
-        .eq("project_id", input.projectId)
-        .gt("version_number", anchorData.version_number);
-
-      if (newerCountError) {
-        throw mapSupabaseError(
-          newerCountError,
-          "Impossible de déterminer la pagination des versions."
-        );
-      }
-
-      page = Math.floor((newerCount ?? 0) / pageSize) + 1;
-    }
+  const anchor = await anchorPromise;
+  if (anchor?.error) {
+    throw mapSupabaseError(
+      anchor.error,
+      "Impossible de déterminer la position de la version courante."
+    );
   }
 
   const { count: totalCountRaw, error: totalCountError } = await totalCountPromise;
-
   if (totalCountError) {
     throw mapSupabaseError(
       totalCountError,
@@ -294,25 +278,43 @@ export async function listEstimateProjectVersions(input: {
 
   const totalCount = totalCountRaw ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  if (totalPages > 1 && anchor?.data?.version_number !== undefined) {
+    const { count: newerCount, error: newerCountError } = await supabase
+      .from("estimate_versions")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("project_id", input.projectId)
+      .gt("version_number", anchor.data.version_number);
+
+    if (newerCountError) {
+      throw mapSupabaseError(
+        newerCountError,
+        "Impossible de déterminer la pagination des versions."
+      );
+    }
+    page = Math.floor((newerCount ?? 0) / pageSize) + 1;
+  }
   const safePage = Math.min(page, totalPages);
   const rangeStart = (safePage - 1) * pageSize;
   const rangeEnd = rangeStart + pageSize - 1;
 
   // Keep the latest visible, attributed edit for each version, even if a
   // newer version has more audit events than PostgREST's page limit.
-  const { data: versionsData, error: versionsError } = await supabase
-    .from("estimate_versions")
-    .select(
-      "id, project_id, version_number, status, title, updated_at, created_at, total_ttc_cents, total_ht_cents, currency, parent_version_id, variant_label, actor:audit_logs!audit_logs_estimate_version_id_fkey(record_id, user_id)"
-    )
+  const audit = await auditRole;
+  const versions = supabase.from("estimate_versions");
+  const selection = audit?.data === false && !audit.error
+    ? versions.select(TIMELINE_FIELDS)
+    : versions
+      .select(`${TIMELINE_FIELDS}, actor:audit_logs!audit_logs_estimate_version_id_fkey(record_id, user_id)`)
+      .eq("actor.tenant_id", tenantId)
+      .eq("actor.table_name", "estimate_versions")
+      .not("actor.user_id", "is", null)
+      .order("created_at", { referencedTable: "actor", ascending: false })
+      .order("id", { referencedTable: "actor", ascending: false })
+      .limit(1, { referencedTable: "actor" });
+  const { data: versionsData, error: versionsError } = await selection
     .eq("tenant_id", tenantId)
     .eq("project_id", input.projectId)
-    .eq("actor.tenant_id", tenantId)
-    .eq("actor.table_name", "estimate_versions")
-    .not("actor.user_id", "is", null)
-    .order("created_at", { referencedTable: "actor", ascending: false })
-    .order("id", { referencedTable: "actor", ascending: false })
-    .limit(1, { referencedTable: "actor" })
     .order("version_number", { ascending: false })
     .order("updated_at", { ascending: false })
     .range(rangeStart, rangeEnd);
@@ -324,7 +326,7 @@ export async function listEstimateProjectVersions(input: {
   const rows = versionsData ?? [];
   const latestAuditUserByVersionId = new Map<string, string>();
   for (const row of rows) {
-    const actor = row.actor[0];
+    const actor = "actor" in row ? row.actor[0] : undefined;
     if (actor?.record_id === row.id && actor.user_id) latestAuditUserByVersionId.set(row.id, actor.user_id);
   }
 
