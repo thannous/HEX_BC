@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { appendFile, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { expand } from "./expand.mjs";
 
 const revision = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9";
 const checksum = "8522c6be9a4650a3b1571f7222293f262cc4c4708fbe061d8ed04654d476cf16";
@@ -77,18 +78,38 @@ export async function parallel(script, inputs, env) {
     console.log(`Army cache ${input.name}: ${hit ? "restored" : "fallback"} in ${Date.now() - began} ms`);
     return hit;
   }));
-  for (const [index, result] of results.entries()) {
-    if (result.status === "fulfilled" && result.value) await appendFile(env.GITHUB_OUTPUT, inputs[index].name + "=true\n");
-  }
+  return results.flatMap((result, index) =>
+    result.status === "fulfilled" && result.value ? [inputs[index].name + "=true"] : []);
 }
 
-async function main(env) {
+// Hold back cache outputs until the whole public checkout is proven.
+// An incomplete checkout must cause the ordinary checkout and cache
+// actions to run, even if a concurrent cache restore succeeded.
+export async function restoreInputs(env, checkout = expand, restore = restoreCaches) {
+  const started = Date.now();
+  const [source, cache] = await Promise.allSettled([
+    env.INPUT_DEPTH ? checkout(env) : true,
+    restore(env),
+  ]);
+  if (source.status !== "fulfilled" || !source.value) {
+    console.log("Retrying the complete checkout and ordinary cache actions.");
+    return;
+  }
+  const lines = cache.status === "fulfilled" ? cache.value : [];
+  if (env.INPUT_DEPTH) {
+    console.log(`Army full checkout and cache inputs joined in ${Date.now() - started} ms`);
+    lines.push("expanded=true");
+  }
+  if (lines.length) await appendFile(env.GITHUB_OUTPUT, lines.join("\n") + "\n");
+}
+
+async function restoreCaches(env) {
   const inputs = requests(env);
-  if (!inputs.length) return;
+  if (!inputs.length) return [];
   const directory = await mkdtemp(path.join(env.RUNNER_TEMP, "army-restores-"));
-  await parallel(await distribution(directory), inputs, env);
+  return parallel(await distribution(directory), inputs, env);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.env).catch(() => console.log("Using the standard cache actions."));
+  restoreInputs(process.env).catch(() => console.log("Using the standard cache actions."));
 }
