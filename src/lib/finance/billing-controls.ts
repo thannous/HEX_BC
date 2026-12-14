@@ -15,6 +15,8 @@ export type BillingDocument = {
   retention: number;
   /** Receipts already banked for this document. */
   paid: number;
+  /** Where giving the retention back stands. Absent when the sheet does not follow it. */
+  release?: "watch" | "blocked" | "confirmed" | "released";
 };
 
 /** A credit note: an amount including tax taken off the balance of one issued document. */
@@ -34,19 +36,26 @@ export type Settlement = {
 /** A figure that is not shown is null or absent. It is never read as zero. */
 export type DisplayedDocument = { id: string } & { [Figure in keyof Settlement]?: number | null };
 
+/** A line of the register or of the forecast, named by the document it comes from. */
+export type DisplayedLine = { sourceId: string; value: number | null };
+
+/**
+ * What a screen, an export or a forecast shows. A line that names no document of the sheet is another
+ * guarantee or another flow: it is left alone. A document shown twice is controlled twice.
+ */
 export type DisplayedFigures = {
   documents: readonly DisplayedDocument[];
-  /** Guarantee register: the retentions held, each named by the document it was withheld on. */
-  retentions?: readonly { sourceId: string; value: number }[];
-  /** Expected cash-in: the balance of a document, or the release of its retention. */
-  receipts?: readonly { kind: "balance" | "retention"; sourceId: string; value: number }[];
+  /** Guarantee register: the retention withheld on each issued document. A released one may have left it. */
+  retentions?: readonly DisplayedLine[];
+  /** Expected cash-in: the balance of a document, or its retention given back. */
+  receipts?: readonly (DisplayedLine & { kind: "balance" | "retention" })[];
 };
 
 export const BILLING_CONTROLS = {
   "SAI-01": {
     family: "Saisie",
-    title: "Montants exploitables",
-    formula: "Montants entiers en centimes, de zéro à un milliard d’euros. Taux de 0 à 100 %.",
+    title: "Saisie exploitable",
+    formula: "Identifiant unique. Montants entiers en centimes, de zéro à un milliard d’euros. Taux de 0 à 100 %.",
     source: "Saisie de la pièce et de ses avoirs.",
   },
   "TVA-01": {
@@ -64,8 +73,8 @@ export const BILLING_CONTROLS = {
   "TVA-03": {
     family: "TVA",
     title: "Taux de TVA usuel",
-    formula: "Taux de 20 %, 10 %, 5,5 %, 2,1 % ou 0 % en autoliquidation.",
-    source: "Taux en vigueur en France métropolitaine, vérifiés le 14 décembre 2026.",
+    formula: "Taux de 20 %, 10 %, 5,5 %, 2,1 %, ou 0 % en autoliquidation ou en exonération.",
+    source: "Taux en vigueur en France continentale, vérifiés le 14 décembre 2026.",
   },
   "RET-01": {
     family: "Retenues",
@@ -83,25 +92,27 @@ export const BILLING_CONTROLS = {
     family: "Retenues",
     title: "Plafond de la retenue",
     formula: "Taux de retenue inférieur ou égal à 5 %.",
-    source: "Loi n° 71-584 du 16 juillet 1971, article 1.",
+    source: "Loi n° 71-584 du 16 juillet 1971, article 1er.",
   },
   "RET-04": {
     family: "Retenues",
     title: "Registre des garanties",
-    formula: "La retenue d’une pièce émise figure une seule fois, pour son montant. Une situation à facturer n’y figure pas.",
+    formula:
+      "La retenue d’une pièce émise figure une seule fois, pour son montant. Une retenue restituée peut en être sortie. Une situation à facturer n’y figure pas.",
     source: "Pièces émises et registre des garanties.",
   },
   "RET-05": {
     family: "Retenues",
     title: "Restitution prévue",
-    formula: "Restitution prévue = retenue de la facture émise, une seule fois, hors litige.",
+    formula:
+      "Une restitution prévue égale la retenue de la facture émise, hors litige. Elle est confirmée et comptée une seule fois.",
     source: "Pièces émises et prévision de trésorerie.",
   },
   "AVO-01": {
     family: "Avoirs",
     title: "Rattachement de l’avoir",
-    formula: "Avoir de montant positif, imputé sur une facture émise.",
-    source: "Avoirs saisis.",
+    formula: "Avoir de montant positif, saisi une seule fois, imputé sur une facture émise.",
+    source: "Avoirs saisis et état de la facture.",
   },
   "AVO-02": {
     family: "Avoirs",
@@ -112,7 +123,7 @@ export const BILLING_CONTROLS = {
   "AVO-03": {
     family: "Avoirs",
     title: "Avoir sans encaissement",
-    formula: "Un avoir réduit le solde de sa facture. Il ne crée aucun encaissement.",
+    formula: "Un avoir réduit le solde de sa facture. Aucune ligne de la prévision ne porte un avoir.",
     source: "Avoirs saisis et prévision de trésorerie.",
   },
   "ENC-01": {
@@ -136,13 +147,14 @@ export const BILLING_CONTROLS = {
   "ENC-04": {
     family: "Encaissements",
     title: "Prévision d’encaissement",
-    formula: "Encaissement prévu = reste à encaisser de la facture émise, une seule fois, hors litige.",
+    formula:
+      "Un encaissement prévu égale le reste à encaisser de la facture émise, hors litige. Il est compté une seule fois.",
     source: "Pièces émises et prévision de trésorerie.",
   },
   "RAP-01": {
     family: "Rapprochement",
     title: "Rapprochement de la pièce",
-    formula: "TTC = retenue + règlements reçus + avoirs imputés + reste à encaisser.",
+    formula: "TTC affiché = retenue + règlements reçus + avoirs imputés + reste à encaisser.",
     source: "Montants affichés de la pièce et règlements saisis.",
   },
 } as const satisfies Record<string, { family: string; title: string; formula: string; source: string }>;
@@ -151,10 +163,12 @@ export type BillingControlId = keyof typeof BILLING_CONTROLS;
 
 export type BillingControlResult = {
   rule: BillingControlId;
-  /** Reference of the document or credit note the control ran on. */
+  /** Reference and id of the document or credit note the control ran on. */
   subject: string;
+  subjectId: string;
   /** « review » is unusual and may be right; « unchecked » lacked the figure to compare. */
   status: "ok" | "anomaly" | "review" | "unchecked";
+  /** In cents, when the control compares two amounts. */
   expected?: number;
   found?: number;
 };
@@ -169,6 +183,11 @@ const isAmount = (value: number) => Number.isSafeInteger(value) && value >= 0 &&
 const isRate = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= MAX_RATE_BP;
 const share = (amountCents: number, rateBp: number) =>
   Number(roundHalfAwayFromZero(BigInt(amountCents) * BigInt(rateBp), BigInt(MAX_RATE_BP)));
+const countBy = <Row>(rows: readonly Row[], key: (row: Row) => string) => {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(key(row), (counts.get(key(row)) ?? 0) + 1);
+  return counts;
+};
 
 /** The amounts of one document, or null when its entries cannot be computed exactly. */
 export function settleDocument(document: BillingDocument, credited = 0): Settlement | null {
@@ -181,22 +200,29 @@ export function settleDocument(document: BillingDocument, credited = 0): Settlem
   return { tax, gross, retained, net, credited, outstanding: net - paid - credited };
 }
 
-function settlements(sheet: BillingSheet) {
+/** Each document with its amounts: null when an entry is wrong, or when another document shares its id. */
+function settle(sheet: BillingSheet): [BillingDocument, Settlement | null][] {
   const credited = new Map<string, number>();
-  for (const credit of sheet.credits ?? []) {
-    credited.set(credit.invoiceId, (credited.get(credit.invoiceId) ?? 0) + credit.value);
+  for (const { invoiceId, value } of sheet.credits ?? []) {
+    // A credit note without an exact amount leaves its invoice uncomputed: it is never read as zero.
+    credited.set(invoiceId, (credited.get(invoiceId) ?? 0) + (isAmount(value) ? value : Number.NaN));
   }
-  return new Map(sheet.invoices.map((d) => [d.id, settleDocument(d, credited.get(d.id) ?? 0)]));
+  const uses = countBy(sheet.invoices, (document) => document.id);
+  return sheet.invoices.map((document) => [
+    document,
+    uses.get(document.id) === 1 ? settleDocument(document, credited.get(document.id) ?? 0) : null,
+  ]);
 }
 
-/** The reference figures of a sheet: what its documents, guarantee register and cash forecast must show. */
+/**
+ * The reference figures of a sheet: the amounts of each document, the retentions its guarantee register
+ * lists, and the most a cash forecast may show, one balance per issued invoice that is still owed.
+ */
 export function settleSheet(sheet: BillingSheet) {
-  const settled = settlements(sheet);
   const documents: (Settlement & { id: string })[] = [];
   const retentions: { sourceId: string; value: number }[] = [];
   const receipts: { kind: "balance"; sourceId: string; value: number }[] = [];
-  for (const { id, state } of sheet.invoices) {
-    const amounts = settled.get(id);
+  for (const [{ id, state }, amounts] of settle(sheet)) {
     if (!amounts) continue;
     documents.push({ id, ...amounts });
     if (state !== "draft" && amounts.retained > 0) retentions.push({ sourceId: id, value: amounts.retained });
@@ -218,73 +244,93 @@ const FIGURE_CONTROLS = [
 ] as const;
 
 type Shown = number | null | undefined;
+type Subject = { id: string; reference: string };
 const missing = (value: Shown): value is null | undefined => value === null || value === undefined;
-const sumFor = (rows: readonly { sourceId: string; value: number }[], sourceId: string) =>
-  rows.reduce((total, row) => (row.sourceId === sourceId ? total + row.value : total), 0);
+/** The total of the lines, or null as soon as one of them shows no amount. */
+const total = (lines: readonly DisplayedLine[]) =>
+  lines.reduce<number | null>((sum, { value }) => (sum === null || missing(value) ? null : sum + value), 0);
 
 /**
- * Runs every control of BILLING_CONTROLS that applies and returns one result per control and subject,
- * the conforming ones included. Each displayed figure is compared with its own recomputation, so a wrong
- * VAT amount carried into the total shows on both. A wrong entry never throws: SAI-01 reports it.
+ * Runs every control of BILLING_CONTROLS that applies and returns their results, the conforming ones
+ * included: one per control and document or credit note, and one per line for a document displayed twice
+ * or a receipt forecast twice. Each displayed figure is compared with its own recomputation, so a wrong
+ * VAT amount carried into the total shows on both. A wrong amount never throws: SAI-01 reports it.
  */
 export function controlBilling(sheet: BillingSheet, displayed: DisplayedFigures): BillingControlResult[] {
   const results: BillingControlResult[] = [];
-  const verdict = (rule: BillingControlId, subject: string, conforms: boolean, otherwise: "anomaly" | "review") =>
-    results.push({ rule, subject, status: conforms ? "ok" : otherwise });
-  const compare = (rule: BillingControlId, subject: string, expected: number, found: Shown, conforms = found === expected) =>
-    results.push(
-      missing(found)
-        ? { rule, subject, status: "unchecked", expected }
-        : { rule, subject, status: conforms ? "ok" : "anomaly", expected, found },
-    );
+  const report = (
+    rule: BillingControlId,
+    { id, reference }: Subject,
+    status: BillingControlResult["status"],
+    amounts: { expected?: number; found?: number } = {},
+  ) => results.push({ rule, subject: reference, subjectId: id, status, ...amounts });
+  const verdict = (rule: BillingControlId, subject: Subject, conforms: boolean, otherwise: "anomaly" | "review") =>
+    report(rule, subject, conforms ? "ok" : otherwise);
+  const compare = (rule: BillingControlId, subject: Subject, expected: number, found: Shown, conforms = found === expected) =>
+    missing(found)
+      ? report(rule, subject, "unchecked", { expected })
+      : report(rule, subject, conforms ? "ok" : "anomaly", { expected, found });
 
-  const settled = settlements(sheet);
-  const documents = new Map(sheet.invoices.map((d) => [d.id, d]));
-  const shown = new Map(displayed.documents.map((d) => [d.id, d]));
-
-  for (const { id, reference, state, vat, retention, paid } of sheet.invoices) {
-    const amounts = settled.get(id);
-    verdict("SAI-01", reference, Boolean(amounts), "anomaly");
+  const known = new Map<string, { document: BillingDocument; amounts: Settlement }>();
+  for (const [document, amounts] of settle(sheet)) {
+    const { id, state, vat, retention, paid, release } = document;
+    verdict("SAI-01", document, amounts !== null, "anomaly");
     if (!amounts) continue;
+    known.set(id, { document, amounts });
 
-    verdict("TVA-03", reference, USUAL_VAT_BP.has(vat), "review");
-    verdict("RET-03", reference, retention <= RETENTION_CAP_BP, "review");
-    verdict("ENC-03", reference, amounts.outstanding >= 0, "anomaly");
-    if (state === "draft") compare("ENC-01", reference, 0, paid);
+    verdict("TVA-03", document, USUAL_VAT_BP.has(vat), "review");
+    verdict("RET-03", document, retention <= RETENTION_CAP_BP, "review");
+    verdict("ENC-03", document, amounts.outstanding >= 0, "anomaly");
+    if (state === "draft") compare("ENC-01", document, 0, paid);
 
-    const figures = shown.get(id);
-    for (const [rule, figure] of FIGURE_CONTROLS) compare(rule, reference, amounts[figure], figures?.[figure]);
-    // The identity holds on the displayed figures themselves, whatever their recomputation says.
-    const { gross, retained, credited, outstanding } = figures ?? {};
-    if (missing(gross) || missing(retained) || missing(credited) || missing(outstanding)) {
-      results.push({ rule: "RAP-01", subject: reference, status: "unchecked" });
-    } else {
-      compare("RAP-01", reference, gross, retained + paid + credited + outstanding);
+    const shown = displayed.documents.filter((figures) => figures.id === id);
+    for (const figures of shown.length > 0 ? shown : [undefined]) {
+      for (const [rule, figure] of FIGURE_CONTROLS) compare(rule, document, amounts[figure], figures?.[figure]);
+      // The identity holds on the displayed figures themselves, whatever their recomputation says.
+      const { gross, retained, credited, outstanding } = figures ?? {};
+      if (missing(gross) || missing(retained) || missing(credited) || missing(outstanding)) {
+        report("RAP-01", document, "unchecked");
+      } else {
+        compare("RAP-01", document, retained + paid + credited + outstanding, gross);
+      }
     }
 
-    const due = state === "draft" ? 0 : amounts.retained;
-    const held = displayed.retentions?.filter((line) => line.sourceId === id);
-    if (due > 0 || held?.length) {
-      compare("RET-04", reference, due, held && sumFor(held, id), held?.length === (due > 0 ? 1 : 0) && sumFor(held, id) === due);
+    // A line worth nothing withholds nothing. A retention given back may have left the register.
+    const lines = displayed.retentions?.filter((line) => line.sourceId === id && line.value !== 0);
+    const gone = state === "draft" || (release === "released" && lines?.length === 0);
+    const due = gone ? 0 : amounts.retained;
+    if (due > 0 || lines?.length) {
+      const held = lines && total(lines);
+      compare("RET-04", document, due, held, lines?.length === (due > 0 ? 1 : 0) && held === due);
     }
   }
 
-  for (const { id, invoiceId, reference, value } of sheet.credits ?? []) {
+  const documents = new Map(sheet.invoices.map((document) => [document.id, document]));
+  const credits = sheet.credits ?? [];
+  const uses = countBy(credits, (credit) => credit.id);
+  for (const credit of credits) {
+    const { id, invoiceId, value } = credit;
     const target = documents.get(invoiceId);
-    verdict("AVO-01", reference, isAmount(value) && value > 0 && target !== undefined && target.state !== "draft", "anomaly");
-    compare("AVO-03", reference, 0, displayed.receipts && sumFor(displayed.receipts, id));
+    const attached = target !== undefined && target.state !== "draft";
+    verdict("AVO-01", credit, isAmount(value) && value > 0 && uses.get(id) === 1 && attached, "anomaly");
+    if (displayed.receipts) {
+      verdict("AVO-03", credit, displayed.receipts.every((receipt) => receipt.sourceId !== id), "anomaly");
+    } else {
+      report("AVO-03", credit, "unchecked");
+    }
   }
 
   const counted = new Set<string>();
   for (const { kind, sourceId, value } of displayed.receipts ?? []) {
-    const document = documents.get(sourceId);
-    const amounts = settled.get(sourceId);
+    const { document, amounts } = known.get(sourceId) ?? {};
     if (!document || !amounts) continue;
     const first = !counted.has(kind + sourceId);
     counted.add(kind + sourceId);
-    const due = kind === "balance" ? amounts.outstanding : amounts.retained;
+    // Only a confirmed release is expected, when the sheet follows releases at all.
+    const confirmed = document.release === undefined || document.release === "confirmed";
+    const due = kind === "balance" ? amounts.outstanding : confirmed ? amounts.retained : 0;
     const expected = document.state === "issued" && first ? Math.max(due, 0) : 0;
-    compare(kind === "balance" ? "ENC-04" : "RET-05", document.reference, expected, value);
+    compare(kind === "balance" ? "ENC-04" : "RET-05", document, expected, value);
   }
   return results;
 }

@@ -173,6 +173,77 @@ const cases: Case[] = [
     }),
     flagged: [`ENC-04 ${dispute.reference} anomaly`, `RET-05 ${dispute.reference} anomaly`],
   },
+  {
+    name: "a credit note whose amount is unknown",
+    sheet: { invoices: [invoice], credits: [{ ...credit, value: null as unknown as number }] },
+    flagged: [`AVO-01 ${A} anomaly`, `SAI-01 ${F} anomaly`],
+  },
+  {
+    name: "a credit note entered twice",
+    sheet: { invoices: [invoice], credits: [credit, credit] },
+    flagged: [`AVO-01 ${A} anomaly`, `AVO-01 ${A} anomaly`],
+  },
+  {
+    name: "two documents under one id",
+    sheet: { invoices: [invoice, { ...dispute, id: invoice.id }] },
+    flagged: [`SAI-01 ${dispute.reference} anomaly`, `SAI-01 ${F} anomaly`],
+  },
+  {
+    name: "a document displayed twice, once with a wrong VAT amount",
+    display: (f) => ({ ...f, documents: [{ ...f.documents[0], tax: 1 }, f.documents[0]] }),
+    flagged: [`TVA-01 ${F} anomaly`],
+  },
+  {
+    name: "a register line and a forecast line without their amount",
+    display: (f) => ({
+      ...f,
+      retentions: [{ sourceId: invoice.id, value: null }],
+      receipts: [{ kind: "balance", sourceId: invoice.id, value: null }],
+    }),
+    flagged: [`ENC-04 ${F} unchecked`, `RET-04 ${F} unchecked`],
+  },
+  {
+    name: "a retention release forecast twice",
+    display: (f) => ({ ...f, receipts: [1, 2].map(() => ({ kind: "retention", sourceId: invoice.id, value: 72_000 })) }),
+    flagged: [`RET-05 ${F} anomaly`],
+  },
+  {
+    name: "a retention release that is not confirmed, or already made",
+    sheet: {
+      invoices: [
+        { ...invoice, release: "watch" },
+        { ...dispute, state: "issued", release: "released" },
+      ],
+    },
+    display: (f) => ({
+      ...f,
+      receipts: [...f.receipts, ...[invoice, dispute].map(({ id }) => ({ kind: "retention" as const, sourceId: id, value: 72_000 }))],
+    }),
+    flagged: [`RET-05 ${dispute.reference} anomaly`, `RET-05 ${F} anomaly`],
+  },
+  {
+    name: "a forecast on a situation that is not invoiced yet",
+    sheet: { invoices: [situation] },
+    display: (f) => ({ ...f, receipts: [{ kind: "balance", sourceId: situation.id, value: 1_368_000 }] }),
+    flagged: [`ENC-04 ${situation.reference} anomaly`],
+  },
+  {
+    name: "the negative balance of an overpaid invoice forecast as cash-in",
+    sheet: { invoices: [{ ...invoice, paid: 1_400_000 }] },
+    display: (f) => ({ ...f, receipts: [{ kind: "balance", sourceId: invoice.id, value: -32_000 }] }),
+    flagged: [`ENC-03 ${F} anomaly`, `ENC-04 ${F} anomaly`],
+  },
+  {
+    name: "a wrong entry alone, whatever the forecast says of its document",
+    sheet: { invoices: [{ ...invoice, paid: -1 }] },
+    display: (f) => ({ ...f, receipts: [{ kind: "balance", sourceId: invoice.id, value: 1 }] }),
+    flagged: [`SAI-01 ${F} anomaly`],
+  },
+  {
+    name: "a credit note forecast as a retention release",
+    display: (f) => ({ ...f, receipts: [...f.receipts, { kind: "retention", sourceId: credit.id, value: 0 }] }),
+    flagged: [`AVO-03 ${A} anomaly`],
+  },
 ];
 
 describe("billing controls", () => {
@@ -194,12 +265,51 @@ describe("billing controls", () => {
     ]);
   });
 
-  it("accepts the release of a retention for its exact amount, once the invoice is settled", () => {
+  it("orients each result: what the entries give, what is displayed, and on which document", () => {
+    const figures = settleSheet(reconciliation);
+    const results = controlBilling(reconciliation, { ...figures, documents: [{ ...figures.documents[0], gross: 1_200_000 }] });
+
+    expect(results.filter((result) => result.status === "anomaly")).toEqual([
+      { rule: "TVA-02", subject: F, subjectId: invoice.id, status: "anomaly", expected: 1_440_000, found: 1_200_000 },
+      { rule: "RAP-01", subject: F, subjectId: invoice.id, status: "anomaly", expected: 1_440_000, found: 1_200_000 },
+    ]);
+  });
+
+  it("accepts the balance and the confirmed release of one invoice side by side", () => {
+    const sheet = { invoices: [{ ...invoice, release: "confirmed" as const }], credits: [credit] };
+    const figures = settleSheet(sheet);
+    const release = { kind: "retention" as const, sourceId: invoice.id, value: 72_000 };
+
+    expect(flagged(sheet, { ...figures, receipts: [...figures.receipts, release] })).toEqual([]);
+    expect(flagged(reconciliation, { ...figures, receipts: [release] })).toEqual([]);
+  });
+
+  it("accepts an invoice settled to the cent and forecasts nothing more for it", () => {
     const sheet = { invoices: [{ ...invoice, paid: 1_254_000 }], credits: [credit] };
     const figures = settleSheet(sheet);
 
+    expect(figures.documents[0].outstanding).toBe(0);
     expect(figures.receipts).toEqual([]);
-    expect(flagged(sheet, { ...figures, receipts: [{ kind: "retention", sourceId: invoice.id, value: 72_000 }] })).toEqual([]);
+    expect(flagged(sheet, figures)).toEqual([]);
+  });
+
+  it("accepts a credit note on a disputed invoice", () => {
+    const sheet = { invoices: [dispute], credits: [{ ...credit, invoiceId: dispute.id }] };
+
+    expect(flagged(sheet, settleSheet(sheet))).toEqual([]);
+  });
+
+  it("lets a released retention stay in the register or leave it, and ignores a line worth nothing", () => {
+    const sheet = { invoices: [{ ...invoice, release: "released" as const }, { ...dispute, retention: 0 }] };
+    const figures = settleSheet(sheet);
+    const nothing = { sourceId: dispute.id, value: 0 };
+
+    expect(figures.retentions).toEqual([{ sourceId: invoice.id, value: 72_000 }]);
+    expect(flagged(sheet, { ...figures, retentions: [...figures.retentions, nothing] })).toEqual([]);
+    expect(flagged(sheet, { ...figures, retentions: [nothing] })).toEqual([]);
+    expect(flagged(sheet, { ...figures, retentions: [{ sourceId: invoice.id, value: 36_000 }] })).toEqual([
+      `RET-04 ${F} anomaly`,
+    ]);
   });
 
   it.each(cases)("reports $name", ({ sheet = reconciliation, display = (figures) => figures, flagged: expected }) => {
@@ -234,18 +344,26 @@ describe("billing controls", () => {
       retained: 6_000_000_000,
       net: 113_999_999_999,
     });
-    expect(settleDocument({ ...invoice, ht: 100_000_000_001 })).toBeNull();
-    expect(settleDocument({ ...invoice, paid: -1 })).toBeNull();
+    expect(settleDocument({ ...invoice, ht: 100_000_000_000, vat: 10_000, retention: 10_000 })).toMatchObject({
+      tax: 100_000_000_000,
+      retained: 200_000_000_000,
+      net: 0,
+    });
+    for (const wrong of [{ ht: 100_000_000_001 }, { vat: 10_001 }, { retention: 10_001 }, { paid: -1 }, { ht: 0.5 }]) {
+      expect(settleDocument({ ...invoice, ...wrong })).toBeNull();
+    }
+    expect(settleDocument(invoice, 100_000_000_001)).toBeNull();
   });
 
-  it("reconciles every document of a sweep and agrees with the tax rounding of orders and estimates", () => {
+  it("agrees over a sweep with amounts recomputed the way orders and estimates round their tax", () => {
     const invoices: BillingDocument[] = [];
     const credits = [];
     for (const ht of [1, 3, 15, 25, 105, 995, 33_333, 1_234_567, 99_999_999_999]) {
       for (const vat of [0, 210, 550, 1000, 2000]) {
         for (const retention of [0, 250, 500]) {
           const id = `${ht}-${vat}-${retention}`;
-          const net = settleDocument({ ...invoice, ht, vat, retention })!.net;
+          const gross = ht + computeTaxCents(ht, vat);
+          const net = gross - computeTaxCents(gross, retention);
           const paid = Math.floor(net / 3);
           invoices.push({ id, reference: id, state: "issued", ht, vat, retention, paid });
           if (net - paid > 1) credits.push({ id: `avo-${id}`, invoiceId: id, reference: `AVO-${id}`, value: Math.floor((net - paid) / 2) });
@@ -257,11 +375,14 @@ describe("billing controls", () => {
 
     expect(flagged(sheet, figures)).toEqual([]);
     expect(figures.documents).toHaveLength(135);
-    for (const [index, { tax, gross, retained, credited, outstanding }] of figures.documents.entries()) {
-      const { ht, vat, retention, paid } = invoices[index];
-      expect(tax).toBe(computeTaxCents(ht, vat));
-      expect(retained).toBe(computeTaxCents(gross, retention));
-      expect(retained + paid + credited + outstanding).toBe(ht + tax);
+    for (const [index, document] of figures.documents.entries()) {
+      const { id, ht, vat, retention, paid } = invoices[index];
+      const tax = computeTaxCents(ht, vat);
+      const retained = computeTaxCents(ht + tax, retention);
+      const credited = credits.find((credit) => credit.invoiceId === id)?.value ?? 0;
+      const outstanding = ht + tax - retained - paid - credited;
+      expect(document).toEqual({ id, tax, gross: ht + tax, retained, net: ht + tax - retained, credited, outstanding });
+      expect(outstanding).toBeGreaterThan(0);
     }
   });
 });
