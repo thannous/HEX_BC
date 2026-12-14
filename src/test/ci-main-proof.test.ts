@@ -454,6 +454,12 @@ describe("ci-main-proof cryptographic reuse", () => {
     expect(buildDigest.digest).toMatch(/^[0-9a-f]{64}$/u);
     expect(smokeDigest.digest).toMatch(/^[0-9a-f]{64}$/u);
 
+    const cacheScript = ".github/actions/restore-army-inputs/restore.mjs";
+    writeFixtureFile(root, cacheScript, "// new cache logic\n");
+    expect(computeScopeDigest("build", { root, runnerImage: ["ubuntu24", "20261201.1"] }).digest)
+      .not.toBe(buildDigest.digest);
+    fs.unlinkSync(path.join(root, cacheScript));
+
     const nodeBefore = computeScopeDigest("tests-node", {
       root, runnerImage: ["ubuntu24", "20261201.1"], env: { SHARD: "1/2" },
     }).digest;

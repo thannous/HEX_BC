@@ -308,7 +308,7 @@ export const SCOPES = {
         "scripts/typecheck-cache.mjs",
         "scripts/typecheck-ci.mjs",
       ]);
-      for (const dir of [...COMMON_DIRECTORIES, "public", "config"]) {
+      for (const dir of [...COMMON_DIRECTORIES, "public", "config", ".github/actions/restore-army-inputs"]) {
         for (const f of walkFiles(root, dir)) files.add(f);
       }
       // Every non-test source file in src/, plus production-build-smoke.ts and all build/post-compile script closures.

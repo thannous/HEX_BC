@@ -1408,7 +1408,16 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     }
 
     // PR Turbopack build cache must use a PR-scoped key prefix and refuse fork PR writes.
+    const buildInputs = stepNamed(quality, "Restore dependencies and the production compiler cache together");
+    expect(buildInputs).toContain("github.event.pull_request.head.repo.full_name == github.repository");
+    expect(buildInputs).toContain("steps.build_proof.outputs.reused != 'true'");
+    expect(buildInputs).toContain("uses: ./.github/actions/restore-army-inputs");
+    expect(buildInputs).toContain("modules: ${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}");
+    expect(buildInputs).toContain("production: ${{ hashFiles('.nvmrc', 'package-lock.json', 'next.config.ts', 'tsconfig.json', 'postcss.config.mjs') }}");
+    expect(buildInputs).toContain("pr: ${{ github.event.pull_request.number }}");
+    expect(buildInputs).toContain("base: ${{ github.event.pull_request.base.sha }}");
     const prRestore = stepNamed(quality, "Restore production build cache (PR)");
+    expect(prRestore).toContain("lookup-only: ${{ steps.build_inputs.outputs.production == 'true' }}");
     expect(prRestore).toContain("path: .next/cache/turbopack");
     expect(prRestore).toContain("key: production-next-turbopack-pr-${{ github.event.pull_request.number }}-");
     const prSave = stepNamed(quality, "Save production build cache (PR)");

@@ -2,7 +2,7 @@
 
 ## PR en échec
 
-Conserver le run initial et les deux SHA. Diagnostiquer avant de relancer.
+Garder le run initial et les deux SHA. Diagnostiquer avant relance.
 
 - Corriger le diff et pousser.
 - Incident ou succès ailleurs au même SHA, joindre la preuve puis lancer
@@ -16,9 +16,10 @@ Chercher `PR build refused`.
 `Verified main advance` confirme le parent testé si `main` a avancé.
 Sans archive vérifiée, le groupe recompile.
 
-Node vérifié (SHA-256, `.nvmrc`) ou `setup-node`. En PR, checkout public,
-modules, services hors Studio et Analytics et Turbopack en parallèle,
-avec repli complet. OpenAPI et Next avant performance, PDF et Word.
+Node vérifié (SHA-256, `.nvmrc`) ou `setup-node`. En PR, modules et
+Turbopack en parallèle pour Qualité et Army. Army y joint le checkout
+public et les services hors Studio et Analytics. Repli complet.
+OpenAPI et Next avant performance, PDF et Word.
 
 Calc attend la qualification et le plan de `Army PR scope`.
 `parallelCases` indique deux navigateurs. Preuves et vérificateur arrivent
@@ -26,14 +27,14 @@ ensemble, sinon réinstallation de Node et collecte séparée.
 
 ## Preuves partagées
 
-Garder **toute la phase**. Pour `critical` ou `full` réussis,
-`archiveCopies` compte les fichiers partagés. Vérifier chaque SHA-256 dans
-`runs/<date>/` puis, si le fichier manque, à la racine de la phase.
+Garder **toute la phase**. Si `critical` ou `full` réussit, `archiveCopies`
+compte les fichiers partagés. Vérifier chaque SHA-256 dans `runs/<date>/`
+ou, si absent, à la racine de la phase.
 Les lots en échec et les archives sources restent complets.
 
 ## Matrice RLS
 
-Les piles de PR déléguées laissent pgTAP et son classeur à `rls-matrix`.
+En PR déléguée, `rls-matrix` gère pgTAP et son classeur.
 
 `DB_CI_PARALLEL_PGTAP=1 npm run db:ci:local` répartit pgTAP sur trois piles
 isolées, une par défaut. Plafonds, RLS et intégration suivent leur succès.
