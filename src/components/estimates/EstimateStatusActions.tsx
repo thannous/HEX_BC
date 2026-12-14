@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
-import { EstimateSendBlockers } from "@/components/estimates/EstimateSendBlockers";
+import { EstimateSendBlockerList } from "@/components/estimates/EstimateSendBlockers";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,15 +14,11 @@ import {
   releaseEstimateDraftLock,
   renewEstimateDraftLock,
 } from "@/lib/estimates/client-locks";
-import {
-  fetchEstimateSendGating,
-  type EstimateSendGatingFlag,
-} from "@/lib/estimates/version-lifecycle-client";
+import { useEstimateDeliveryBlockers, type InitialDeliveryBlockers } from "@/components/estimates/useEstimateDeliveryBlockers";
 import { getEstimateDraftLockSessionId } from "@/lib/estimates/draft-lock-session-client";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { hasEstimateEditorMutationSession } from "@/lib/estimates/editor-mutations";
 import { ESTIMATE_DRAFT_LOCK_SESSION_HEADER } from "@/lib/estimates/lock-session";
-import type { SendBlockerLine } from "@/lib/estimates/send-blockers";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { SendIcon } from "lucide-react";
 
@@ -38,6 +34,7 @@ type EstimateEmailDispatchProblem = {
 };
 
 type EstimateStatusActionsProps = {
+  initialBlockers?: InitialDeliveryBlockers;
   versionId: string;
   currentStatus: EstimateStatus;
   /** updated_at réel de la version, utilisé comme jeton de concurrence (If-Match). */
@@ -45,7 +42,6 @@ type EstimateStatusActionsProps = {
   projectName?: string;
   /** The affaire, for the register's blockers. */
   projectId?: string | null;
-  sendBlockerLines?: readonly SendBlockerLine[];
   clientEmail?: string;
   emailDispatchProblem?: EstimateEmailDispatchProblem | null;
 };
@@ -67,12 +63,12 @@ const STATUS_TRANSITIONS: Record<
 const SEND_ICON = <SendIcon aria-hidden="true" />;
 
 export function EstimateStatusActions({
+  initialBlockers,
   versionId,
   currentStatus,
   updatedAt,
   projectName,
   projectId = null,
-  sendBlockerLines = [],
   clientEmail,
   emailDispatchProblem = null,
 }: EstimateStatusActionsProps) {
@@ -80,46 +76,21 @@ export function EstimateStatusActions({
   const [isPending, setIsPending] = useState(false);
   const [sendModalOpen, setSendModalOpen] = useState(false);
   const [sendModalMounted, setSendModalMounted] = useState(false);
-  const [isRefreshingPdf, startPdfRefresh] = useTransition();
+  const [isRefreshing, startRefresh] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  // The blockers the gating names when « Marquer envoyé » is refused, each with what lifts it (TI-691).
-  const [sendBlockers, setSendBlockers] = useState<EstimateSendGatingFlag[] | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { sendBlockers, refused, notice, beforeRefresh, dismissNotice } = useEstimateDeliveryBlockers(
+    versionId, updatedAt, currentStatus === "draft", initialBlockers
+  );
+  const displayedError = error ?? (refused
+    ? "Envoi refusé. Corrigez les points bloquants avant de marquer le devis envoyé."
+    : null);
   const statusChangePendingRef = useRef(false);
 
-  /** Reads the send's preconditions again; `false` when the read failed. */
-  const readSendBlockers = useCallback(async () => {
-    try {
-      const gating = await fetchEstimateSendGating(versionId);
-      setSendBlockers(gating.blockingFlags.length > 0 ? gating.blockingFlags : null);
-      return gating.blockingFlags;
-    } catch {
-      return null;
-    }
-  }, [versionId]);
-
-  // A draft names what blocks its send as the page opens, before « Marquer envoyé » is refused (TI-691), and again
-  // whenever the page reads the version anew.
-  useEffect(() => {
-    if (currentStatus !== "draft") return;
-    let current = true;
-    void fetchEstimateSendGating(versionId)
-      .then((gating) => {
-        if (current) setSendBlockers(gating.blockingFlags.length > 0 ? gating.blockingFlags : null);
-      })
-      .catch(() => undefined);
-    return () => {
-      current = false;
-    };
-  }, [currentStatus, versionId, updatedAt]);
-
   const handlePdfReady = useCallback(() => {
-    // The PDF changes the version: the page's concurrency token is read again with it.
-    startPdfRefresh(() => router.refresh());
-    void readSendBlockers().then((flags) => {
-      if (flags?.length === 0) setNotice("PDF généré : le devis peut être marqué envoyé.");
-    });
-  }, [readSendBlockers, router]);
+    setError(null);
+    beforeRefresh("pdf");
+    startRefresh(() => router.refresh());
+  }, [beforeRefresh, router]);
 
   const handleStatusChange = useCallback(
     async (nextStatus: EstimateStatus) => {
@@ -127,7 +98,7 @@ export function EstimateStatusActions({
       statusChangePendingRef.current = true;
       setIsPending(true);
       setError(null);
-      setNotice(null);
+      dismissNotice();
       let ownsNewLease = false;
       let intervalId: number | undefined;
       let renewal: Promise<void> | null = null;
@@ -204,13 +175,11 @@ export function EstimateStatusActions({
           let message =
             errorObject?.message ?? "Impossible de mettre à jour le statut.";
           if (code === "ESTIMATE_GATING_BLOCKED") {
-            const flags = await readSendBlockers();
-            if (flags && flags.length > 0) {
-              setError("Envoi refusé : levez d’abord les points bloquants listés ci-dessous.");
-              return;
-            }
-            message =
-              "Envoi bloqué : des anomalies bloquantes doivent être corrigées avant de marquer le devis envoyé.";
+            // Freezing an unsealed V3 draft can advance the revision before a refusal.
+            // Refresh the page and its links together, without checking the old token.
+            beforeRefresh("refused");
+            startRefresh(() => router.refresh());
+            return;
           } else if (code === "VERSION_CONFLICT") {
             message =
               "Le devis a été modifié entre-temps. Rechargez la page avant de réessayer.";
@@ -219,8 +188,8 @@ export function EstimateStatusActions({
           return;
         }
 
-        setSendBlockers(null);
-        router.refresh();
+        beforeRefresh("status");
+        startRefresh(() => router.refresh());
       } catch (statusError) {
         setError(statusError instanceof Error
           ? statusError.message
@@ -234,7 +203,7 @@ export function EstimateStatusActions({
         setIsPending(false);
       }
     },
-    [versionId, currentStatus, updatedAt, router, readSendBlockers]
+    [versionId, currentStatus, updatedAt, router, beforeRefresh, dismissNotice]
   );
 
   const [providerMessageId, setProviderMessageId] = useState("");
@@ -315,7 +284,7 @@ export function EstimateStatusActions({
                 type="button"
                 variant="primary"
                 size="xs"
-                disabled={isPending || isRefreshingPdf}
+                disabled={isPending || isRefreshing}
                 onClick={() => {
                   setSendModalMounted(true);
                   setSendModalOpen(true);
@@ -356,7 +325,7 @@ export function EstimateStatusActions({
             type="button"
             variant="primary"
             size="sm"
-            disabled={isPending || isRefreshingPdf}
+            disabled={isPending || isRefreshing}
             onClick={() => {
               setSendModalMounted(true);
               setSendModalOpen(true);
@@ -373,6 +342,7 @@ export function EstimateStatusActions({
         {transitions.map((transition) => (
           <Button
             key={transition.nextStatus}
+            disabled={isRefreshing}
             type="button"
             variant="outline"
             size="sm"
@@ -383,20 +353,19 @@ export function EstimateStatusActions({
           </Button>
         ))}
       </div>
-      {error && (
+      {displayedError && (
         <p className="mt-2 text-xs text-danger" role="alert">
-          {error}
+          {displayedError}
         </p>
       )}
       {sendBlockers && currentStatus === "draft" ? (
         <Alert variant="warning" className="mt-2 px-4 py-2 text-xs" data-testid="estimate-send-blockers-alert">
           <AlertDescription>
-            <EstimateSendBlockers
+            <EstimateSendBlockerList
               flags={sendBlockers}
               versionId={versionId}
               versionStatus={currentStatus}
               projectId={projectId}
-              lines={sendBlockerLines}
               onPdfReady={handlePdfReady}
             />
           </AlertDescription>
@@ -416,7 +385,7 @@ export function EstimateStatusActions({
         defaultSubject={defaultSubject}
         defaultRecipient={clientEmail}
         onSent={() => router.refresh()}
-        onPdfPrepared={() => startPdfRefresh(() => router.refresh())}
+        onPdfPrepared={() => startRefresh(() => router.refresh())}
       />}
     </>
   );

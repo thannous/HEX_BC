@@ -367,7 +367,7 @@ async function loadApprovalEvaluationSources(input: {
   // in this order (items, then the discount evidence, then the margin evidence).
   const items = startConcurrentRead(loadApprovalSummaryItems({
     context: input.context,
-    versionId: input.versionId,
+    version: input.access.version,
   }));
   const fixedDiscountEvidence = startConcurrentRead(loadCanonicalFixedDiscountEvidence({
     supabase: input.context.supabase, tenantId: input.context.tenantId,

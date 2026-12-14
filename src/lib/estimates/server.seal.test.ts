@@ -374,6 +374,7 @@ function createSupabaseSealMock(input: {
     const itemsPromise = Promise.resolve(input.estimateItemsResult);
     const estimateItemsBuilder = {
       eq: vi.fn(),
+      abortSignal: vi.fn().mockReturnThis(),
       order: vi.fn(),
       range: vi.fn((first: number, last: number) =>
         Promise.resolve({

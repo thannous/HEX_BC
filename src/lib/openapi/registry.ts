@@ -1,6 +1,7 @@
 import { revisionRequestSchema, revisionResponseSchema } from "@/lib/takeoff/contribution-revision-contracts";
 import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib/takeoff/item-redistribution-contracts";
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
+import { estimateSendBlockersSchema } from "@/lib/estimates/send-blocker-display";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
 import { selectedReferencePriceSchema } from "@/lib/estimates/reference-quantity";
 import { estimateLinePriceSourcesSchema, kitPriceOptionsSchema } from "@/lib/estimates/kit-price-sources";
@@ -1940,7 +1941,7 @@ const apiEstimateEventsSchemaDefinition = successResponseSchemaDefinition(
 );
 const apiEstimateGatingSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateGatingResponse",
-  estimateGatingDataSchema
+  z.union([estimateGatingDataSchema, estimateSendBlockersSchema])
 );
 const apiEstimateChangelogSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateChangelogResponse",
@@ -4832,9 +4833,11 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     path: "/api/estimates/{versionId}/gating",
     summary: "Verifier le gating d'envoi",
     description:
-      "Retourne l'etat des prerequis pour l'envoi (verrous, donnees requises, etc.).",
+      "Retourne les prérequis d’envoi. Sur la page d’un brouillon, la vue blockers limite chaque alerte aux trois premières lignes à corriger et au nombre restant, dans l’ordre du devis.",
     tags: ["Estimate Diagnostics"],
-    parameters: [versionIdPathParameter],
+    parameters: [versionIdPathParameter,
+      queryParameter({ name: "view", description: "Alertes bloquantes du brouillon pour le panneau d’envoi.", schemaName: "EstimateGatingView", schema: z.literal("blockers"), required: false }),
+    ],
     responses: {
       "200": jsonResponse(
         "Etat de gating retourne.",

@@ -220,6 +220,7 @@ function createListBuilder<T>(dataOrFactory: T[] | (() => T[])) {
     is: vi.fn(),
     gte: vi.fn(),
     lte: vi.fn(),
+    abortSignal: vi.fn().mockReturnThis(),
     order: vi.fn(),
     range: vi.fn(),
     limit: vi.fn(),

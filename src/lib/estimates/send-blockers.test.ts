@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ESTIMATE_GATING_FLAG_KEYS } from "@/lib/estimates/gating-policy";
 
-import { editorSendAlertFlags, estimateLinesInOrder, presentSendBlockers, sendBlockersNameLines, type EstimateTreeRow } from "./send-blockers";
+import { displaySendBlockers, editorSendAlertFlags, estimateLinesInOrder, presentSendBlockers, sendBlockersNameLines, type EstimateTreeRow } from "./send-blockers";
 
 const versionId = "version-1";
 const projectId = "affaire-1";
@@ -83,6 +83,13 @@ describe("presentSendBlockers", () => {
     expect(reading.blocking[0]!.target).toEqual({ kind: "lines", more: 2, lines: [
       { id: "c-line", title: "Tube cuivre" }, { id: "b-line", title: "Calorifuge" }, { id: "d-line", title: "Vanne à sphère" },
     ] });
+    const display = displaySendBlockers([
+      flag("missing_price", { item_ids: ["a-line", "b-line", "c-line", "d-line", "e-line", "other", "a-line", versionId] }),
+      flag("no_pdf_generated", { item_ids: ["e-line"] }),
+      flag("critical_open_questions", { item_ids: ["a-line"] }),
+    ], versionId, rows);
+    expect(display.map(({ target }) => target)).toEqual([reading.blocking[0]!.target, null, null]);
+    expect(JSON.stringify(display)).not.toMatch(/Collier|Manchon|a-line|e-line|item_ids/);
   });
 
   it("gives a version flag no line, and a register flag the affaire's register filtered on its entries", () => {

@@ -673,12 +673,13 @@ async function logEstimateApprovalEvent(input: {
 
 export async function loadApprovalSummaryItems(input: {
   context: AuthenticatedContext;
-  versionId: string;
+  version: Pick<VersionAccessRow, "id" | "content_revision" | "updated_at">;
 }) {
   const items = await readAllEstimateItems({
     supabase: input.context.supabase,
     tenantId: input.context.tenantId,
-    versionId: input.versionId,
+    versionId: input.version.id,
+    revision: input.version,
   });
   return items.map(({ id, category_id, item_type, title, parent_id, position }) => ({
     id, category_id, item_type, title, parent_id, position,
@@ -715,10 +716,7 @@ export async function syncEstimateApprovalSummary(input: {
   };
   // The items and both evidences are independent reads of the same authorized version.
   const [items, fixedDiscountEvidence, v3MarginEvidence] = await Promise.all([
-    loadApprovalSummaryItems({
-      context: input.context,
-      versionId: input.version.id,
-    }),
+    loadApprovalSummaryItems({ context: input.context, version: input.version }),
     loadCanonicalFixedDiscountEvidence(evidenceInput),
     loadV3MarginEvidence(evidenceInput),
   ]);

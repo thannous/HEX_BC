@@ -6,6 +6,7 @@ import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlo
 import { UiText } from "@/components/i18n/ui-copy";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
+import type { DisplaySendBlocker } from "@/lib/estimates/send-blocker-display";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 import { resolveEstimateReadinessCategoryFromGatingFlagKey } from "@/lib/estimates/readiness";
 import { buildSendBlockerRegisterHref, formatSendBlockerRegisterAction } from "@/lib/estimates/send-blocker-remedies";
@@ -34,7 +35,7 @@ type EstimateSendBlockersProps = {
   onPdfReady?: () => void;
 };
 
-function forceNote(flags: readonly EstimateSendGatingFlag[]) {
+function forceNote(flags: readonly DisplaySendBlocker[]) {
   const unforceable = flags.filter((flag) => isNeverForcedSendBlocker(flag.key));
   if (unforceable.length === 0) return "Un administrateur peut aussi forcer l’envoi.";
   const one = unforceable.length === 1;
@@ -50,30 +51,39 @@ function forceNote(flags: readonly EstimateSendGatingFlag[]) {
  * Names each blocker of the send with its description and the action that lifts it (TI-691): « PDF absent » is not a
  * line, and a bare « des anomalies bloquantes » left the owner with nothing to correct.
  */
-export function EstimateSendBlockers({
+export function EstimateSendBlockers({ flags, lines, ...props }: Readonly<EstimateSendBlockersProps>) {
+  const presented = presentClientSendBlockerFlags(flags, { versionId: props.versionId, projectId: props.projectId ?? null, lines });
+  const display = flags.map((flag, index) => {
+    const target = presented[index]?.target;
+    return { ...flag, target: target?.kind === "lines" ? target : null };
+  });
+  return <EstimateSendBlockerList {...props} flags={display} />;
+}
+
+type DisplayProps = Omit<EstimateSendBlockersProps, "flags" | "lines"> & { flags: readonly DisplaySendBlocker[] };
+
+export function EstimateSendBlockerList({
   flags,
   versionId,
   versionStatus,
   projectId = null,
-  lines,
   onShowLine,
   showForceNote = false,
   collapsible = false,
   onBeforeGeneratePdf,
   onPdfPrepared,
   onPdfReady,
-}: Readonly<EstimateSendBlockersProps>) {
+}: Readonly<DisplayProps>) {
   const count = flags.length;
   // The editor counts other warnings separately. Here only send blockers count.
   const title = count === 1 ? "Un point bloque l’envoi." : `${count} points bloquent l’envoi.`;
-  const presented = presentClientSendBlockerFlags(flags, { versionId, projectId, lines });
   const list = (
     <>
       <ul className="space-y-2" aria-label="Points bloquant l’envoi">
-        {flags.map((flag, index) => {
+        {flags.map((flag) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const registerAction = formatSendBlockerRegisterAction(flag);
-          const target = presented[index]?.target;
+          const { target } = flag;
           return (
             <li key={flag.key} className="rounded-control border border-border bg-surface px-4 py-2 text-foreground">
               <p className="text-sm font-semibold">

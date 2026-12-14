@@ -288,6 +288,7 @@ function createSupabaseMock(input: {
   const estimateItemsBuilder = {
     eq: vi.fn(),
     order: vi.fn(),
+    abortSignal: vi.fn().mockReturnThis(),
     range: vi.fn((from: number, to: number) =>
       Promise.resolve({
         data: recalculationItems.slice(from, to + 1),

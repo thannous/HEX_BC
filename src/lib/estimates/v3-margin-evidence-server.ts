@@ -78,7 +78,8 @@ const loadV3MarginEvidenceForRevision = requestCache(async (
     },
   };
   const { data, error } = await input.supabase.from("estimate_versions").select("*")
-    .eq("tenant_id", input.tenantId).eq("id", input.authorizedVersion.id).single();
+    .eq("tenant_id", input.tenantId).eq("id", input.authorizedVersion.id)
+    .abortSignal(new AbortController().signal).single();
   if (error) throw mapSupabaseError(error, "Impossible de charger la preuve de marge.");
   if (!data) throw notFound("Version de chiffrage introuvable.");
   const version = data;
@@ -86,7 +87,7 @@ const loadV3MarginEvidenceForRevision = requestCache(async (
   // aucune preuve, la marque retombe sur le gel frais ou devient indisponible.
   if (version.tenant_id !== input.tenantId || (["id", "project_id", "status", "updated_at", "content_revision",
     "total_ht_cents"] as const).some((key) => input.authorizedVersion[key] !== version[key])) return null;
-  const items = await readAllEstimateItems({ supabase: input.supabase, tenantId: input.tenantId, versionId: version.id });
+  const items = await readAllEstimateItems({ supabase: input.supabase, tenantId: input.tenantId, versionId: version.id, revision: version });
   const { breakdown } = await calculateEstimateV3SnapshotForItems({
     supabase: input.supabase,
     tenantId: input.tenantId,

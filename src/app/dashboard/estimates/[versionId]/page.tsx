@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { getEstimateSendBlockers } from "@/lib/estimates/version-lifecycle-server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GitCompareArrowsIcon, PencilIcon, PrinterIcon } from "lucide-react";
@@ -50,7 +52,6 @@ import type { getEstimateApprovalSummary } from "@/lib/estimates/approval-summar
 import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
-import { estimateLinesInOrder } from "@/lib/estimates/send-blockers";
 import { canAccessOwnerResource } from "@/lib/estimates/server-context";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
@@ -166,17 +167,30 @@ function EstimateLastSendLine({ send }: { send: EstimateLastSend | null }) {
   );
 }
 
+/** Resolve only the concise result for this authorized draft. A speculative page must not start this work. */
+async function readInitialBlockers(versionId: string, updatedAt: string) {
+  try {
+    const input = await headers();
+    if (input.has("next-router-prefetch") || input.get("purpose") === "prefetch" ||
+      input.get("sec-purpose")?.includes("prefetch")) return null;
+    const result = await getEstimateSendBlockers(versionId, { page: true });
+    return result.versionId === versionId && result.versionUpdatedAt === updatedAt && result.draft
+      ? { versionId, updatedAt, blockers: result.blockers } : null;
+  } catch {
+    // Preserve the fresh client-side check when the draft changed or the read failed.
+    return null;
+  }
+}
+
 function EstimateDeliveryPanel({
   version,
   projectName,
-  items,
   canEditVersion,
   emailDispatch,
   clientEmail,
 }: Readonly<{
   version: EstimateVersion;
   projectName: string | null | undefined;
-  items: Awaited<ReturnType<typeof readAllEstimateItems>>;
   canEditVersion: boolean;
   emailDispatch: EstimateEmailDispatchState;
   /** TI-768: the recipient the send proposes: the affaire's interlocutor for a draft, the one its issued copy froze otherwise. */
@@ -190,12 +204,12 @@ function EstimateDeliveryPanel({
       <h2 className={reading.panelTitle}>Envoi du devis</h2>
       {hasActions ? (
         <EstimateStatusActions
+          initialBlockers={version.status === "draft" ? readInitialBlockers(version.id, version.updated_at) : undefined}
           versionId={version.id}
           currentStatus={version.status}
           updatedAt={version.updated_at}
           projectName={projectName ?? undefined}
           projectId={version.project_id}
-          sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
           emailDispatchProblem={emailDispatch.problem}
           clientEmail={clientEmail ?? undefined}
         />
@@ -341,7 +355,7 @@ async function renderEstimateV3Detail(input: {
       <div className={reading.detailColumns}>
         <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
+          <EstimateDeliveryPanel version={version} projectName={project?.name} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
           <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           {input.approvalSummary ? (
@@ -450,6 +464,7 @@ export default async function EstimateDetailPage({
     supabase,
     tenantId: version.tenant_id,
     versionId,
+    revision: version,
   });
   if (usesSaleCoefficients(estimateEngine)) {
     return renderEstimateV3Detail({
@@ -716,7 +731,7 @@ export default async function EstimateDetailPage({
           />
         </div>
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
+          <EstimateDeliveryPanel version={version} projectName={project?.name} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           {approvalSummary ? (
             <EstimateApprovalSummaryCard summary={approvalSummary}>
               <EstimateApprovalActions

@@ -215,6 +215,7 @@ function createSupabasePdfMock(input?: PdfMockInput) {
   const itemsPromise = Promise.resolve(itemsResult);
   const itemsBuilder = {
     eq: vi.fn(),
+    abortSignal: vi.fn().mockReturnThis(),
     order: vi.fn(),
     range: vi.fn((first: number, last: number) =>
       Promise.resolve({

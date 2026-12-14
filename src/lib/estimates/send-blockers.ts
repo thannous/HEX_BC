@@ -1,3 +1,4 @@
+import type { DisplaySendBlocker } from "@/lib/estimates/send-blocker-display";
 import { ESTIMATE_GATING_ALWAYS_BLOCKING_FLAG_KEYS } from "@/lib/estimates/gating-policy";
 import { resolveEstimateReadinessCategoryFromGatingFlagKey, type EstimateReadinessCategory } from "@/lib/estimates/readiness";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
@@ -163,4 +164,20 @@ export function presentClientSendBlockerFlags(
 ) {
   const present = createSendBlockerPresenter(scope);
   return flags.map(({ itemIds, ...flag }) => present({ ...flag, item_ids: itemIds }));
+}
+
+/** A draft's detail page needs the correction links, without receiving every line or every id the rules examined. */
+export function displaySendBlockers(
+  flags: readonly GatingFlag[], versionId: string, rows: readonly EstimateTreeRow[]
+): DisplaySendBlocker[] {
+  const withLines = flags.some((flag) => namesLines(flag) && !formatSendBlockerRegisterAction(flag) &&
+    flag.item_ids.some((id) => id !== versionId));
+  const present = createSendBlockerPresenter({
+    versionId, projectId: null, lines: withLines ? estimateLinesInOrder(rows) : [],
+  });
+  return flags.map((flag) => {
+    const { key, category, label, description } = flag;
+    const { target } = present(flag);
+    return { key, category, label, description, target: target.kind === "lines" ? target : null };
+  });
 }

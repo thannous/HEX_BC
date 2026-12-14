@@ -618,6 +618,26 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       // Observées d'abord, pour que le rouge les enregistre toutes deux : « Préparer le PDF » de la fiche (V3M-12) et
       // « Envoyer » de l'éditeur (V3M-13) d'un brouillon v3.
       await app.open(`/dashboard/estimates/${ids.versionId}`);
+      // Only the isolated emission profile may try a status change. A first
+      // refusal freezes the draft but must still name what is missing on it.
+      await waitForHydration(browser);
+      const missingPdf = screen.getByRole("list", "Points bloquant l’envoi", { exact: true })
+        .getByText("PDF absent", { exact: true });
+      await expect(missingPdf).toBeVisible({ timeout: 30_000 });
+      const beforeAttempt = await readEstimate(browser, ids.versionId);
+      const [refusal] = await Promise.all([
+        browser.waitForResponse(new URL(`/api/estimates/${ids.versionId}/status`, app.baseUrl!).href, { timeout: 60_000 }),
+        screen.getByRole("button", "Marquer envoyé", { exact: true }).click(),
+      ]);
+      expect(refusal.status).toBe(400);
+      expect((await refusal.json<{ error: { code: string } }>()).error.code).toBe("ESTIMATE_GATING_BLOCKED");
+      await expect(screen.getByText(/^Envoi refusé\./)).toBeVisible();
+      const frozen = await readEstimate(browser, ids.versionId);
+      expect(frozen.version.status).toBe("draft");
+      expect(frozen.version.updated_at).not.toBe(beforeAttempt.version.updated_at);
+      expect(frozen.version.total_ttc_cents).toBe(1576);
+      await expect(missingPdf).toBeVisible({ timeout: 30_000 });
+      await record("refused-without-pdf", { status: refusal.status, draft: true, liftedByFreeze: false });
       const draftActions = await detailActions();
       const draftMenu = { prepare: await presence(draftActions.getByRole("button", "Préparer le PDF", { exact: true })),
         ...await templateOffer(draftActions), summary: await summaryCard() };
@@ -643,6 +663,7 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       const [generation] = await Promise.all([browser.waitForResponse(pdfEndpoint, { timeout: 120_000 }), generate.click()]);
       await expect.poll(async () => (await storedPdfState(browser, ids.versionId)).documentStatus, { timeout: 120_000 }).toBe("ready");
       await expect(layout).toBeHidden({ timeout: 30_000 });
+      await expect(missingPdf).toHaveCount(0, { timeout: 30_000 });
       const draftPdf = await pdfText(await storedPdfBytes(browser, ids.versionId));
       const draft = await readEstimate(browser, ids.versionId);
       const prepared = { generation: [200, 202].includes(generation.status), status: draft.version.status, document: oneLineDocument(draftPdf.text) };
