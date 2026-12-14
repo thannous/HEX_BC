@@ -481,13 +481,16 @@ export function V3UnitField({
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         onChange={(event) => {
+          event.currentTarget.setCustomValidity("");
           setDraft(event.target.value);
           setError(null);
         }}
-        onBlur={() => {
+        onBlur={(event) => {
           if (draft === null) return;
           const resolution = resolveEstimateV3UnitInput(draft, item.unit_code);
           if (resolution.kind === "invalid") {
+            // The sheet can close in this same event, before React renders the error.
+            event.currentTarget.setCustomValidity(resolution.message);
             setError(resolution.message);
             return;
           }

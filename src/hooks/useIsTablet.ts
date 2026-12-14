@@ -22,6 +22,18 @@ function getServerSnapshot(): boolean {
 }
 
 const mobileViewportStore = createMediaQueryStore(MOBILE_VIEWPORT_QUERY);
+// The estimate grid keeps its desktop layout on wide tablets and ordinary laptop windows.
+const compactEstimateStore = createMediaQueryStore([
+  MOBILE_VIEWPORT_QUERY,
+  "(max-width: 1023px) and (pointer: coarse)",
+  "(max-width: 1023px) and (orientation: portrait)",
+  "(max-width: 1023px) and (max-height: 520px)",
+].join(", "));
+
+export function useCompactEstimateViewport(): boolean {
+  return useSyncExternalStore(compactEstimateStore.subscribe, compactEstimateStore.getSnapshot, getServerSnapshot);
+}
+
 const wideViewportStore = createMediaQueryStore(WIDE_VIEWPORT_QUERY);
 
 export function useIsMobileViewport(): boolean {

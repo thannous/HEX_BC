@@ -58,6 +58,8 @@ export type AssemblyDraftItem = {
   laborHours: string;
   costType: AssemblyCostType;
   unitCostEuros: string;
+  /** Historical field kept across edits. It is not a second K FO. */
+  lossCoeffBp?: number;
   yieldValue: string;
   yieldUnit: string;
   sourceMetadata: unknown;
@@ -134,6 +136,7 @@ export function toDraftItems(
           : String(defaultQuantity),
       laborHours: String(laborHours),
       costType: item.cost_type ?? "material",
+      lossCoeffBp: item.loss_coeff_bp,
       unitCostEuros: String((item.unit_cost_ht_cents ?? 0) / 100),
       yieldValue:
         item.yield_value === null || item.yield_value === undefined
@@ -175,7 +178,7 @@ export function linkToArticle(item: AssemblyDraftItem, article: AssemblyLinkedAr
   };
 }
 
-/** The quantity a line's hours are for: an empty quantity is saved as none, which an estimate reads as 1. */
+/** The quantity a line's hours are for: an empty quantity uses the default 1, just as on insertion in an estimate. */
 export function readLineQuantity(item: Pick<AssemblyDraftItem, "defaultQuantity">) {
   return Math.max(readFiniteNumber(item.defaultQuantity, 1), 0);
 }

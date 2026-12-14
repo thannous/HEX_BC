@@ -23,9 +23,11 @@ async function editAndSaveMobileLine(screen: Screen, title: string, quantity: st
   const priceInput = editor.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true });
   await quantityInput.scrollIntoView();
   await quantityInput.fill(quantity);
+  await expect(quantityInput).toHaveValue(quantity);
   // Moving to the next real field commits the quantity through its blur handler.
   await priceInput.scrollIntoView();
   await priceInput.fill(unitPriceHt);
+  await expect(priceInput).toHaveValue(unitPriceHt);
   await editor.getByRole("button", "Terminer", { exact: true }).tap();
   await expect(editor).toBeHidden();
   await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText("En attente");
@@ -59,18 +61,54 @@ armyTest("MB02 mobile creation and decimal editing persist exact cents after rel
   await editAndSaveMobileLine(screen, title, "2,5", "12,50");
   await waitForAutoSave(ui, ids.versionId, (state) => state.items.some((item) => item.id === line.id && item.line_total_ht_cents === 3125), army);
   const editor = await openMobileLine(screen, title);
+  const summary = editor.getByTestId("estimate-mobile-line-summary");
+  await expect(summary).toContainText("2,5");
+  await expect(summary).toContainText("PU vendu HT 12,50");
+  await expect(summary).toContainText("31,25");
+  const done = editor.getByRole("button", "Terminer", { exact: true });
   const quantity = editor.getByLabel(`Quantité pour ${title}`, { exact: true });
   await quantity.scrollIntoView();
+  await quantity.fill("2,75");
+  const screenshots = [];
+  for (const viewport of [{ width: 923, height: 307 }, { width: 1180, height: 820 }, { width: 834, height: 1210 }]) {
+    await browser.setViewport(viewport);
+    await expect(editor).toBeVisible();
+    await expect(quantity).toHaveValue("2,75");
+    await expect(summary).toContainText("31,25");
+    await expect(editor).toContainText("Montants avant saisie");
+    await expect(done).toBeVisible();
+    screenshots.push(await app.screenshot(`ligne-${viewport.width}`));
+    const fits = await browser.evaluate(() => {
+      const dialog = document.querySelector('[data-testid="estimate-mobile-line-editor"]')!;
+      return ["[data-modal-autofocus]", '[data-testid="estimate-mobile-line-summary"]'].every(selector => {
+        const box = dialog.querySelector(selector)!.getBoundingClientRect();
+        return box.top >= -1 && box.left >= -1 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1;
+      });
+    });
+    expect(fits).toBe(true);
+  }
+  await quantity.fill("2,5");
+  await done.tap();
+  await expect(editor).toBeHidden();
+  await expect(screen.getByTestId("estimate-mobile-list")).toBeVisible();
+  await expect(browser.locator(".estimate-table-scroll[data-mobile-view=compact]")).toBeHidden();
+  await openMobileLine(screen, title);
+  await browser.setViewport({ width: 390, height: 844 });
   await quantity.fill("2oops");
   await editor.getByTestId("estimate-mobile-line-title-input").tap();
   await expect(quantity).toHaveAttribute("aria-invalid", "true");
+  await done.tap();
+  await expect(editor).toBeVisible();
+  await expect(editor).toContainText("Saisie à corriger");
+  await expect(quantity).toHaveValue("2oops");
+  screenshots.push(await app.screenshot("ligne-erreur"));
   await browser.reload();
   const reloadedEditor = await openMobileLine(screen, title);
   await expect(reloadedEditor.getByLabel(`Quantité pour ${title}`, { exact: true })).toHaveValue("2,5");
   await expect(reloadedEditor.getByLabel(`Prix d’achat unitaire HT pour ${title}`, { exact: true })).toHaveValue("12,5");
   const state = await readEstimate(browser, ids.versionId), saved = state.items.find((item) => item.id === line.id)!;
   expect([saved.quantity, saved.unit_price_ht_cents, saved.line_total_ht_cents, state.version.total_tax_cents, state.version.total_ttc_cents]).toEqual([2.5, 1250, 3125, 625, 3750]);
-  await recordEvidence(army, "mobile-persistence", { ids, saved, totals: [3125, 625, 3750], rejected: "2oops" });
+  await recordEvidence(army, "mobile-persistence", { ids, saved, screenshots, totals: [3125, 625, 3750], rejected: "2oops" });
 });
 
 armyTest("MB03 mobile export downloads the persisted business values", options, async ({ app, browser, screen, army }) => {

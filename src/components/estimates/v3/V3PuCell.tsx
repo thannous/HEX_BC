@@ -316,8 +316,8 @@ export function V3ImposedPuField({
         inputMode="decimal"
         value={draft.value}
         aria-label={copy.fieldLabel(item.title || copy.untitled)}
-        aria-invalid={draft.invalid || undefined}
-        aria-describedby={describedByIds(description && describedId, draft.refused !== null && refusedId)}
+        aria-invalid={priced && (draft.invalid || draft.refused !== null) || undefined}
+        aria-describedby={describedByIds(description && describedId, priced && draft.refused !== null && refusedId)}
         placeholder={copy.computedPlaceholder(line?.computed_pu_ht_cents ?? null)}
         onFocus={draft.onFocus}
         onKeyDown={draft.onKeyDown}
@@ -326,8 +326,10 @@ export function V3ImposedPuField({
         disabled={isReadOnly || !priced}
       />
       {description ? <span id={describedId} className="mt-1 block text-xs text-slate-500">{description}</span> : null}
-      {draft.refused !== null ? (
-        <InvalidDraftReason id={refusedId} refusedDraft={draft.refused}>{copy.refusal(draft.refused)}</InvalidDraftReason>
+      {priced && draft.refused !== null ? (
+        <span id={refusedId} role="alert" className="mt-1 block break-words text-sm text-destructive">
+          {copy.refusal(draft.refused)}
+        </span>
       ) : null}
     </>
   );

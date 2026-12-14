@@ -30,15 +30,20 @@ import type {
   EstimateAssemblyDetail,
   EstimateAssemblyLaborRole,
   EstimateAssemblySummary,
+  EstimateAssemblySupplyType,
 } from "@/lib/estimates/assemblies-client";
+import { AssemblyIllustration } from "./AssemblyIllustration";
+import { formatHourlyRate } from "./assembly-editor-draft";
 import { isArticleToChooseLine } from "@/lib/estimates/assembly-article-link";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
-import { formatEUR } from "@/lib/money";
+import { formatEUR, quantityAmountCents } from "@/lib/money";
+import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
 
 type AssemblyLibraryTableProps = {
   assemblies: EstimateAssemblySummary[];
   busyAssemblyId: string | null;
   laborRoles: EstimateAssemblyLaborRole[];
+  supplyTypes?: EstimateAssemblySupplyType[];
   refreshedAssemblies?: Readonly<Record<string, EstimateAssemblyDetail>>;
   onEdit: (assembly: EstimateAssemblySummary) => void;
   onRename: (assembly: EstimateAssemblySummary) => void;
@@ -72,35 +77,20 @@ function computePreviewMetrics(
   detail: EstimateAssemblyDetail,
   laborRoles: EstimateAssemblyLaborRole[],
 ) {
-  let directCostCents = 0;
-  let laborHours = 0;
-
-  detail.items.forEach((item) => {
-    const quantity = Math.max(item.default_quantity ?? 0, 0);
-    const unitCostCents = Math.max(item.unit_cost_ht_cents ?? 0, 0);
-    const isLabor = (item.cost_type ?? "material") === "labor";
-    const itemLaborHours = Math.max(
-      item.h_mo ?? (isLabor ? quantity : 0),
-      0,
-    );
-    const supplyCostCents = isLabor
-      ? 0
-      : quantity * unitCostCents * Math.max(item.k_fo ?? 1, 0);
-    const laborRateCents =
-      laborRoles.find((role) => role.id === item.labor_role_id)
-        ?.hourly_rate_cents ?? (isLabor ? unitCostCents : 0);
-    const laborCostCents =
-      itemLaborHours * laborRateCents * Math.max(item.k_mo ?? 1, 0);
-
-    directCostCents += Math.round(supplyCostCents + laborCostCents);
-    laborHours += itemLaborHours;
-  });
+  const metrics = computeAssemblyMetrics(
+    detail.items.map(({ default_quantity, unit_cost_ht_cents, cost_type, h_mo, k_fo, k_mo, labor_role_id }) => ({
+      default_quantity: default_quantity ?? 1, unit_cost_ht_cents, cost_type, h_mo, k_fo, k_mo, labor_role_id,
+    })),
+    new Map(laborRoles.map((role) => [role.id, role.hourly_rate_cents])),
+  );
+  let directCostCents = metrics.directCostCents;
+  let laborHours = metrics.laborHours ?? 0;
 
   (detail.members ?? []).forEach((member) => {
     const quantity = Math.max(member.quantity, 0);
     const child = member.child_assembly;
     if (!child) return;
-    directCostCents += Math.round(quantity * child.ds_cents);
+    directCostCents += quantityAmountCents(quantity, child.ds_cents);
     laborHours += quantity * (child.avg_time_hours ?? 0);
   });
 
@@ -156,10 +146,17 @@ function formatLegacyGeneratedText(value: string) {
     .replace(/^Materiel de pose - /, "Matériel de pose – ");
 }
 
+function LaborRate({ roles, id }: { roles: EstimateAssemblyLaborRole[]; id: string | null }) {
+  const role = roles.find((item) => item.id === id);
+  if (!role) return id ? "Métier indisponible" : "—";
+  return <>{role.name}<span className="block text-xs">{formatHourlyRate(role.hourly_rate_cents)}</span></>;
+}
+
 type AssemblyContentPreviewProps = {
   assembly: EstimateAssemblySummary;
   detail: EstimateAssemblyDetail | undefined;
   laborRoles: EstimateAssemblyLaborRole[];
+  supplyTypes?: EstimateAssemblySupplyType[];
   isLoading: boolean;
   error: string | undefined;
   onRetry: () => void;
@@ -168,6 +165,7 @@ type AssemblyContentPreviewProps = {
 function AssemblyContentPreview({
   assembly,
   laborRoles,
+  supplyTypes,
   detail,
   isLoading,
   error,
@@ -250,10 +248,7 @@ function AssemblyContentPreview({
                     </td>
                     <td role="cell" data-label="Coût intégré" className="text-right font-mono font-semibold">
                       {formatCurrency(
-                        Math.round(
-                          member.quantity *
-                            (member.child_assembly?.ds_cents ?? 0)
-                        )
+                        quantityAmountCents(member.quantity, member.child_assembly?.ds_cents ?? 0)
                       )}
                     </td>
                   </tr>
@@ -307,7 +302,8 @@ function AssemblyContentPreview({
                 .map((item) => (
                   <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={item.id} role="row">
                     <td role="cell" className="font-medium text-foreground">
-                      {formatLegacyGeneratedText(item.title)}
+                      <AssemblyIllustration className="mr-2 inline-block h-8 w-10" title={item.title} type={item.cost_type} />
+                      <span>{formatLegacyGeneratedText(item.title)}</span>
                       {item.product_id ? (
                         <span className="block text-xs font-normal text-muted-foreground">
                           <span className="font-mono">{item.linked_article?.reference ?? "Article lié"}</span>
@@ -327,6 +323,7 @@ function AssemblyContentPreview({
                     </td>
                     <td role="cell" data-label="Type">
                       {formatCostType(item.cost_type)}
+                      {item.cost_type !== "labor" && supplyTypes && <span className="block text-xs text-info">{supplyTypes.find((family) => family.id === item.supply_type_id)?.name ?? "Non classé"}</span>}
                     </td>
                     <td role="cell" data-label="Unité">{item.unit?.trim() || "-"}</td>
                     <td role="cell" data-label="Qté" className="font-mono">
@@ -347,8 +344,7 @@ function AssemblyContentPreview({
                         : formatCurrency(item.unit_cost_ht_cents)}
                     </td>
                     <td role="cell" data-label="Rôle MO">
-                      {laborRoles.find((role) => role.id === item.labor_role_id)?.name ??
-                        (item.labor_role_id ? item.labor_role_id.slice(0, 8) : "-")}
+                      <LaborRate roles={laborRoles} id={item.labor_role_id} />
                     </td>
                     <td role="cell" data-label="K FO" className="font-mono">
                       {formatNumber(item.k_fo, "1")}
@@ -374,6 +370,7 @@ export function AssemblyLibraryTable({
   assemblies,
   busyAssemblyId,
   laborRoles,
+  supplyTypes,
   refreshedAssemblies,
   onEdit,
   onRename,
@@ -583,6 +580,7 @@ export function AssemblyLibraryTable({
                         <AssemblyContentPreview
                           assembly={assembly}
                           laborRoles={laborRoles}
+                          supplyTypes={supplyTypes}
                           detail={detail}
                           isLoading={isLoadingDetail}
                           error={loadError}

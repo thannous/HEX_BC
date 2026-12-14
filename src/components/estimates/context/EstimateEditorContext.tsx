@@ -2,6 +2,9 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 
+// A changing save label should update the open sheet without rerendering every row of the grid.
+export const EstimateSaveLabel = createContext("");
+
 export type EstimateEditorContextState = {
   visibleLineIdList: string[];
   selectedLineIdList: string[];

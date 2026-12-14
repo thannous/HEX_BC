@@ -2,6 +2,7 @@ import {
 cleanup,
 render,
 screen,
+within,
 waitFor
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -117,7 +118,7 @@ async function linkValve(user: ReturnType<typeof userEvent.setup>) {
   await user.type(designation, "Vanne fictive DN1");
   await waitFor(() => expect(document.querySelectorAll("datalist option")).toHaveLength(1));
   await user.type(designation, "5");
-  expect(screen.getByText("VAN-015")).toBeInTheDocument();
+  expect(within(screen.getByTestId("assembly-item-row")).getByText("VAN-015")).toBeInTheDocument();
 }
 
 describe("AssemblyEditorDialog", () => {
@@ -218,8 +219,9 @@ describe("AssemblyEditorDialog", () => {
       expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("9,98")
     );
     expect(screen.queryByLabelText("Prix de revient FO (€)")).not.toBeInTheDocument();
-    expect(screen.getByText("DB_I4Lsoude__Tub.I4S.50")).toBeInTheDocument();
-    expect(screen.getAllByText(/4,99/)).toHaveLength(2);
+    expect(within(screen.getByTestId("assembly-item-row")).getByText("DB_I4Lsoude__Tub.I4S.50")).toBeInTheDocument();
+    expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("4,99");
+    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("4,99");
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("search=Tube+DN50+60"),
       expect.objectContaining({ signal: expect.any(AbortSignal) })
@@ -436,7 +438,7 @@ describe("AssemblyEditorDialog", () => {
     await user.type(designation, "5");
 
     expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("21,50");
-    expect(screen.getByText("VAN-015")).toBeInTheDocument();
+    expect(within(screen.getByTestId("assembly-item-row")).getByText("VAN-015")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
@@ -773,5 +775,112 @@ describe("AssemblyEditorDialog", () => {
     );
   });
 
+  it("keeps family, labour profile, unit hours and overrides with the illustrated component when moving it", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => void>();
+    const types = [
+      { ...SUPPLY_TYPES[0], name: "Robinetterie" },
+      { ...SUPPLY_TYPES[0], id: "type-tube", name: "Tuyauterie" },
+      { ...SUPPLY_TYPES[0], id: "type-support", name: "Supportage" },
+    ];
+    const roles = [
+      { ...LABOR_ROLES[0], name: "Plombier", hourly_rate_cents: 4000 },
+      { ...LABOR_ROLES[0], id: "role-soudeur", name: "Soudeur", hourly_rate_cents: 5200 },
+      { ...LABOR_ROLES[0], id: "role-monteur", name: "Monteur", hourly_rate_cents: 3800 },
+      { ...LABOR_ROLES[0], id: "role-calorifugeur", name: "Calorifugeur", hourly_rate_cents: 4300 },
+    ];
+    render(<AssemblyEditorDialog isSubmitting={false} onSubmit={onSubmit} onClose={vi.fn()} supplyTypes={types} laborRoles={roles}
+      initialArticles={[
+        { ...VALVE_ARTICLE, unit_price_cents: 3000, labor_role_id: roles[0].id, supply_type_id: types[0].id, labor_hours_per_unit: 0.25, default_k_fo: 1.1, default_k_mo: 1.2 },
+        { id: "tube", designation: "Tube fictif", unit: "m", unit_price_cents: 800, labor_hours_per_unit: 0.1, labor_role_id: roles[1].id, supply_type_id: types[1].id },
+        { ...UNPRICED_ARTICLE, unit_price_cents: 200, labor_hours_per_unit: 0.1, labor_role_id: roles[2].id, supply_type_id: types[2].id },
+      ]}/>);
+    await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Poste test");
+    const total = screen.getByText("Coût direct estimé").nextElementSibling;
+    expect(total).toHaveTextContent("64,00");
+    await user.click(screen.getByRole("button", { name: "Ventilation" }));
+    const group = (name: string) => within(screen.getByText(name, { selector: "dt" }).parentElement!);
+    expect(group("Robinetterie").getByRole("definition")).toHaveTextContent("33,00");
+    expect(group("Tuyauterie").getByRole("definition")).toHaveTextContent("8,00");
+    expect(group("Supportage").getByRole("definition")).toHaveTextContent("2,00");
+    expect(group("Plombier").getByRole("definition")).toHaveTextContent("0,3 h12,00");
+    const fo = screen.getAllByLabelText("Coefficient FO")[0];
+    await user.clear(fo);
+    await user.type(fo, "1.2");
+    expect(group("Robinetterie").getByRole("definition")).toHaveTextContent("36,00");
+    expect(group("Plombier").getByRole("definition")).toHaveTextContent("0,3 h12,00");
+    await user.selectOptions(screen.getAllByLabelText("Rôle de main-d’œuvre")[0], roles[3].id);
+    expect(group("Calorifugeur").getByRole("definition")).toHaveTextContent("0,3 h12,90");
+    expect(total).toHaveTextContent("67,90");
+    await user.click(screen.getByRole("button", { name: "Repère 2 · Tube fictif" }));
+    await user.click(screen.getByRole("button", { name: "Déplacer le composant vers la gauche" }));
+    expect(screen.getByRole("button", { name: "Repère 1 · Tube fictif" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Déplacer le composant vers la gauche" })).toBeDisabled();
+    expect(screen.getAllByLabelText("Rôle de main-d’œuvre")[0]).toHaveValue(roles[1].id);
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(onSubmit.mock.calls[0][0].items).toMatchObject([
+      { position: 1, productId: "tube", laborRoleId: roles[1].id, supplyTypeId: types[1].id },
+      { position: 2, productId: VALVE_ARTICLE.id, laborRoleId: roles[3].id, supplyTypeId: types[0].id, laborHours: 0.25,
+        kFo: 1.2, kMo: 1.2, sourceMetadata: { hours_per_unit: 0.25, k_fo_manual: true } },
+      { position: 3, productId: UNPRICED_ARTICLE.id, laborRoleId: roles[2].id, supplyTypeId: types[2].id },
+    ]);
+  });
 
+  it("identifies an unpriced trade, retains old allowances and distinguishes a free validated price", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => void>();
+    const item = { ...ASSEMBLY.items[0], cost_type: "material" as const, product_id: VALVE_ARTICLE.id,
+      title: VALVE_ARTICLE.designation, unit_cost_ht_cents: 0, k_fo: 1, loss_coeff_bp: 75,
+      linked_article: { ...VALVE_ARTICLE, unit_price_cents: 0, has_reference_price: true, is_active: true } };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={[]} onClose={vi.fn()} onSubmit={onSubmit} />);
+    expect(screen.getByText("Taux manquant")).toBeVisible();
+    expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("0,00");
+    expect(screen.queryByText("Sans prix de référence")).toBeNull();
+    await user.click(screen.getByRole("button", {name: "Enregistrer"}));
+    expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({ laborRoleId: LABOR_ROLE_ID, lossCoeffBp: 75 });
+  });
+
+  it("uses the same default quantity and a single family across the article, preview and save", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => void>();
+    render(<AssemblyEditorDialog isSubmitting={false} laborRoles={LABOR_ROLES} supplyTypes={SUPPLY_TYPES}
+      initialArticles={[{ ...VALVE_ARTICLE, labor_role_id: LABOR_ROLE_ID, labor_hours_per_unit: 0.25, supply_type_id: SUPPLY_TYPE_ID }]}
+      onSubmit={onSubmit} onClose={vi.fn()} />);
+    await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Poste témoin");
+    await user.click(screen.getByRole("button", { name: "Détail de la ligne 1" }));
+    const type = screen.getByLabelText("Type de coût");
+    await user.selectOptions(type, "labor");
+    expect(screen.queryByLabelText("Famille FO")).toBeNull();
+    await user.selectOptions(type, "equipment");
+    expect(screen.getByLabelText("Famille FO")).toHaveValue(SUPPLY_TYPE_ID);
+    expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("21,50");
+    await user.clear(screen.getByLabelText("Quantité par défaut"));
+    expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("32,75");
+    await user.click(screen.getByRole("button", { name: "Ventilation" }));
+    expect(screen.getByText("Tube", { selector: "dt" }).nextElementSibling).toHaveTextContent("21,50");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({
+      defaultQuantity: 1, productId: VALVE_ARTICLE.id, supplyTypeId: SUPPLY_TYPE_ID,
+      sourceMetadata: { hours_per_unit: 0.25 }, costType: "equipment",
+    });
+  });
+
+  it("never converts a legacy hourly rate to an article price and restores it after a round trip", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => void>();
+    const item = { ...ASSEMBLY.items[0], labor_role_id: null };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
+      laborRoles={LABOR_ROLES} supplyTypes={SUPPLY_TYPES} onSubmit={onSubmit} onClose={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Détail de la ligne 1" }));
+    const type = screen.getByLabelText("Type de coût");
+    await user.selectOptions(type, "material");
+    expect(screen.getByLabelText("Prix de revient FO (€)")).toHaveValue(0);
+    await user.selectOptions(type, "labor");
+    expect(screen.getByLabelText("Coût direct de la ligne 1")).toHaveTextContent("90,00");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({
+      unitCostHtCents: 4500, laborRoleId: null, costType: "labor", laborHours: 2,
+    });
+  });
 });

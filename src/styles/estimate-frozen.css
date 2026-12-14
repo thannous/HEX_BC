@@ -2344,8 +2344,11 @@
     border-inline: 0;
     border-radius: 0;
   }
-  .dashboard-workspace-content
-    .estimate-table-scroll[data-mobile-view="compact"] {
+}
+
+/* Only the estimate editor opts into the compact list on narrow tablets and short landscape screens. */
+@media (max-width: 1023px) {
+  .estimate-mobile-list[data-mobile-view="compact"] + .estimate-table-scroll[data-mobile-view="compact"] {
     display: none;
   }
 
@@ -2480,6 +2483,9 @@
   }
 
   .estimate-mobile-line__total {
+    display: grid;
+    justify-items: end;
+    gap: var(--space-1);
     color: var(--slate-900);
     font-size: var(--font-size-sm);
     font-weight: 800;
@@ -2844,12 +2850,6 @@
 
   .estimate-editor-workspace [data-testid="estimate-page-toolbar-actions"] > button {
     min-height: 2.75rem;
-  }
-
-  .estimate-editor-workspace .estimate-mobile-line__total {
-    display: grid;
-    justify-items: end;
-    gap: var(--space-1);
   }
 
   .estimate-editor-workspace .estimate-totals-footer {
